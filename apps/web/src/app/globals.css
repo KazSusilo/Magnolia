@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens. Use them as Tailwind classes: bg-paper, text-ink, border-ink, text-pink-ink, bg-blue-tint, font-hand...
+ * Pink and blue are the two partners' colours (host = pink, guest = blue), not a gender thing.
+ */
+@theme {
+  --color-paper: #ffffff;
+  --color-ink: #1f1b24; /* text and pen lines */
+  --color-ink-soft: #6b6f76; /* secondary text */
+
+  --color-pink: #e8579c;
+  --color-pink-ink: #c42e5c; /* pink text on white (readable contrast) */
+  --color-pink-tint: #ffe3ee;
+
+  --color-blue: #4a86e8;
+  --color-blue-ink: #2f6fd8;
+  --color-blue-tint: #e3edfc;
+
+  /* Graph paper: a faint square every 24px, a slightly darker line every 5 squares. */
+  --grid-minor: 24px;
+  --grid-major: 120px;
+  --grid-minor-line: rgb(31 27 36 / 0.055);
+  --grid-major-line: rgb(31 27 36 / 0.11);
+}
+
+/* Fonts come from next/font in layout.tsx as CSS variables. */
+@theme inline {
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-hand: var(--font-hand-written), "Comic Sans MS", cursive;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(to right, var(--grid-major-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-major-line) 1px, transparent 1px),
+      linear-gradient(to right, var(--grid-minor-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-minor-line) 1px, transparent 1px);
+    background-size:
+      var(--grid-major) var(--grid-major),
+      var(--grid-major) var(--grid-major),
+      var(--grid-minor) var(--grid-minor),
+      var(--grid-minor) var(--grid-minor);
+  }
+}

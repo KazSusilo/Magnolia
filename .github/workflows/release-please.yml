@@ -1,0 +1,20 @@
+# Keeps a "chore(main): release x.y.z" PR open with the changelog built from commit messages.
+# Merging that PR tags the version (e.g. v0.2.0) and publishes a GitHub Release.
+name: Release Please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

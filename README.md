@@ -2,4 +2,121 @@
 
 A platform for long-distance couples to do things together live, starting with a virtual photobooth.
 
-Setup instructions, architecture, and testing docs are coming with the project skeleton.
+> **Status:** project skeleton. The photobooth is the first feature being built.
+
+## Stack
+
+| Part                              | Tech                                                                                  | Hosted on                      |
+| --------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------ |
+| Website (`apps/web`)              | Next.js, React, TypeScript, Tailwind CSS                                              | Vercel                         |
+| Realtime server (`apps/realtime`) | Cloudflare Worker + Durable Objects (one per room), WebSockets                        | Cloudflare                     |
+| Shared code (`packages/shared`)   | Room codes, message schemas (Zod), abuse limits                                       | Used by both apps              |
+| Video / audio                     | WebRTC, peer-to-peer between the two browsers (Cloudflare TURN as the fallback relay) | Doesn't go through our servers |
+
+The realtime server only introduces the two browsers to each other and keeps shared state in sync (who's in the room, countdowns, and so on). Video, audio and photos go directly between the browsers.
+
+## Project layout
+
+```
+apps/
+  web/              Next.js website
+    src/app/        Pages (App Router)
+    src/components/ UI components (+ *.test.tsx next to them)
+    e2e/            Playwright end-to-end tests
+  realtime/         Cloudflare Worker
+    src/index.ts    HTTP routes
+    src/room.ts     Room Durable Object (one per room code)
+    test/           Integration tests (run in the real Workers runtime)
+packages/
+  shared/           Code used by both apps
+    src/limits.ts   All abuse guardrail numbers in one place
+```
+
+## First-time setup
+
+1. Install **Node.js 24** ([nodejs.org](https://nodejs.org), or `nvm install` in this folder).
+2. Enable pnpm (it ships with Node; this is one-time):
+   ```bash
+   corepack enable
+   ```
+3. Install dependencies:
+   ```bash
+   pnpm install
+   ```
+4. Install the browser used by end-to-end tests (one-time):
+   ```bash
+   pnpm --filter @magnolia/web exec playwright install chromium
+   ```
+
+## Running the app locally
+
+```bash
+pnpm dev
+```
+
+This starts both apps:
+
+- Website: http://127.0.0.1:3000
+- Realtime server: http://127.0.0.1:8787 (check it at http://127.0.0.1:8787/health)
+
+Both only listen on your own machine (`127.0.0.1`), so nobody else on your network can reach them.
+
+## Testing
+
+### Automated tests (run on every push and pull request)
+
+GitHub Actions runs all of these automatically (see `.github/workflows/ci.yml`). You'll see a ✅ or ❌ on each commit and PR. To run them yourself:
+
+| Command          | What it runs                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `pnpm test`      | Unit + component tests (Vitest) and realtime-server integration tests (Workers runtime)    |
+| `pnpm test:e2e`  | End-to-end tests: a real Chrome with a fake camera clicks through the website (Playwright) |
+| `pnpm lint`      | Code-quality rules (ESLint)                                                                |
+| `pnpm typecheck` | TypeScript type errors                                                                     |
+| `pnpm format`    | Auto-formats all files (Prettier). `pnpm format:check` only checks                         |
+| `pnpm check`     | Everything above except e2e, which is the quickest way to check before you push            |
+
+Handy extras:
+
+- `pnpm --filter @magnolia/web test:e2e:ui`: opens Playwright's visual runner so you can watch each step.
+- `pnpm --filter @magnolia/shared exec vitest`: re-runs one package's tests as you save (watch mode).
+
+### Manual testing
+
+1. Run `pnpm dev`.
+2. Open http://127.0.0.1:3000 in a **normal** window and an **incognito** window (or two different browsers). Each acts as one person.
+3. Create a room in one window and join it from the other with the code.
+4. Allow camera access in both when asked.
+
+**Testing on a phone:** your phone can't reach `127.0.0.1` on your computer, and browsers only allow camera access over HTTPS. When you need this, ask for a temporary tunnel link. It makes your dev server reachable from the internet while it's running, so only start it when you're testing and stop it afterwards.
+
+## Abuse guardrails
+
+All limits (rooms per day, wrong-code attempts, room size, message rate, TURN usage cutoff, and so on) live in [`packages/shared/src/limits.ts`](packages/shared/src/limits.ts). Each feature wires up the ones it needs.
+
+## Git workflow
+
+- **`main`** is what's live. Never commit unfinished work straight to it.
+- **Every change gets its own branch and pull request (PR):**
+  ```bash
+  git checkout main && git pull         # start from the latest main
+  git checkout -b feat/photobooth-lobby # new branch for the change
+  # ...make changes...
+  git add -A
+  git commit -m "feat: add photobooth lobby"
+  git push -u origin feat/photobooth-lobby
+  ```
+  Then open the PR on GitHub, wait for CI to pass, review the changes, and click **Merge**.
+- **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org): `feat: ...` (new feature), `fix: ...` (bug fix), `chore: ...` / `docs: ...` / `test: ...` / `refactor: ...` (everything else). Version numbers are calculated from these.
+- Useful commands: `git status` (what changed), `git log --oneline` (history), `git diff` (see exact changes), `git switch main` (go back to main).
+
+## Versions and releases
+
+Versions follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.PATCH`) and are handled by [release-please](https://github.com/googleapis/release-please):
+
+1. Each time something merges into `main`, release-please updates an open PR called **"chore(main): release x.y.z"**. It contains the next version number and a `CHANGELOG.md` entry built from the commit messages.
+2. When you want to cut a release, merge that PR. It tags the commit (e.g. `v0.2.0`) and publishes a GitHub Release.
+
+While we're pre-1.0, `feat:` bumps `0.1.0 → 0.2.0` and `fix:` bumps `0.2.0 → 0.2.1`. **v1.0.0** marks the MVP.
+
+> One-time GitHub setting release-please needs: **Settings → Actions → General → Workflow permissions →** select "Read and write permissions" and tick "Allow GitHub Actions to create and approve pull requests".

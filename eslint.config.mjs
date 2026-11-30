@@ -1,0 +1,18 @@
+// Shared lint rules for the TypeScript packages (apps/web has its own config that adds Next.js rules).
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  {
+    ignores: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/.wrangler/**",
+      "**/.next/**",
+      "**/coverage/**",
+      "apps/web/**",
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+);

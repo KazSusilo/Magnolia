@@ -1,0 +1,9 @@
+pnpm-lock.yaml
+CHANGELOG.md
+.release-please-manifest.json
+**/.next/
+**/.wrangler/
+**/coverage/
+**/playwright-report/
+**/test-results/
+apps/realtime/worker-configuration.d.ts

@@ -8,3 +8,10 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - workerd
+
+# eslint-plugin-import / jsx-a11y / react (pulled in by eslint-config-next) haven't updated their
+# declared support past ESLint 9 yet, but their rules were tested working on ESLint 10.
+# Remove this once those plugins officially list ESLint 10.
+peerDependencyRules:
+  allowedVersions:
+    eslint: "10"

@@ -18,7 +18,7 @@ export function CreateBoothDialog({ open, onClose }: Props) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Start a booth"
+      title="Create a booth"
       description="You'll get a code and a link to send your partner."
     >
       <CreateForm />

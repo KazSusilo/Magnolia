@@ -57,14 +57,14 @@ export function PhotoboothLobby() {
             <ChoiceCard
               accent="pink"
               icon={<Camera className="size-6" />}
-              title="Start a booth"
+              title="Create"
               description="Get a code to send your person."
               onClick={() => open("create")}
             />
             <ChoiceCard
               accent="blue"
               icon={<Ticket className="size-6" />}
-              title="Join a booth"
+              title="Join"
               description="Got a code? Hop in."
               onClick={() => open("join")}
             />

@@ -8,10 +8,10 @@ test.describe("photobooth lobby", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
   });
 
-  test("start a booth: name is remembered and you land in the room", async ({ page }) => {
+  test("create a booth: name is remembered and you land in the room", async ({ page }) => {
     await page.goto("/photobooth");
-    await page.getByRole("button", { name: /start a booth/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Start a booth" });
+    await page.getByRole("button", { name: /^create/i }).click();
+    const dialog = page.getByRole("dialog", { name: "Create a booth" });
     await expect(dialog).toBeVisible();
 
     await dialog.getByLabel(/your name/i).fill("Alex");
@@ -28,7 +28,7 @@ test.describe("photobooth lobby", () => {
 
   test("join a booth with a messy code", async ({ page }) => {
     await page.goto("/photobooth");
-    await page.getByRole("button", { name: /join a booth/i }).click();
+    await page.getByRole("button", { name: /^join/i }).click();
     const dialog = page.getByRole("dialog", { name: "Join a booth" });
 
     await dialog.getByLabel("Booth code").fill("hhh ggg");
@@ -50,13 +50,13 @@ test.describe("photobooth lobby", () => {
 
   test("Back button and Esc close the pop-up without leaving the lobby", async ({ page }) => {
     await page.goto("/photobooth");
-    await page.getByRole("button", { name: /join a booth/i }).click();
+    await page.getByRole("button", { name: /^join/i }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.goBack();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page).toHaveURL(/\/photobooth$/);
 
-    await page.getByRole("button", { name: /start a booth/i }).click();
+    await page.getByRole("button", { name: /^create/i }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);

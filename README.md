@@ -94,6 +94,16 @@ Handy extras:
 
 All limits (rooms per day, wrong-code attempts, room size, message rate, TURN usage cutoff, and so on) live in [`packages/shared/src/limits.ts`](packages/shared/src/limits.ts). Each feature wires up the ones it needs.
 
+## Security
+
+See [`SECURITY.md`](SECURITY.md) for the threat model, which protections are in place, when to revisit it, and how to report a vulnerability. Automated checks:
+
+- **CodeQL** scans the code on every PR and weekly (results: Security → Code scanning).
+- **Dependabot** opens PRs for vulnerable or outdated dependencies.
+- **Secret scanning + push protection** blocks pushes that contain API keys or passwords.
+
+Every PR uses a template with a security checklist (`.github/pull_request_template.md`).
+
 ## Git workflow
 
 - **`main`** is what's live. Never commit unfinished work straight to it.

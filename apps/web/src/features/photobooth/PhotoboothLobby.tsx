@@ -7,6 +7,7 @@ import { useRef, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
 import { CreateBoothDialog } from "./CreateBoothDialog";
 import { JoinBoothDialog } from "./JoinBoothDialog";
+import { StripPreview } from "./SampleStrip";
 
 type Action = "create" | "join";
 
@@ -38,33 +39,39 @@ export function PhotoboothLobby() {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 py-10 sm:py-16">
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
       <Link href="/" className={`${button.ghost} -ml-2 self-start`}>
         <ArrowLeft className="size-4" /> All activities
       </Link>
 
-      <header className="mt-8 mb-10 text-center sm:mb-12">
-        <h1 className="font-hand text-7xl font-bold sm:text-8xl">Photobooth</h1>
-        <p className="mt-3 text-ink-soft">
-          Four shots, both of you in every frame, wherever you are.
-        </p>
-      </header>
+      <div className="mt-8 grid flex-1 items-center gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14">
+        <div>
+          <header className="mb-8 text-center md:text-left">
+            <h1 className="font-hand text-7xl font-bold sm:text-8xl">Photobooth</h1>
+            <p className="mt-3 text-ink-soft">
+              Four shots, both of you in every frame, wherever you are.
+            </p>
+          </header>
 
-      <div className="grid gap-6 sm:grid-cols-2">
-        <ChoiceCard
-          accent="pink"
-          icon={<Camera className="size-7" />}
-          title="Start a booth"
-          description="Get a code to send your person."
-          onClick={() => open("create")}
-        />
-        <ChoiceCard
-          accent="blue"
-          icon={<Ticket className="size-7" />}
-          title="Join a booth"
-          description="Got a code? Hop in."
-          onClick={() => open("join")}
-        />
+          <div className="mx-auto grid max-w-md gap-5 md:mx-0">
+            <ChoiceCard
+              accent="pink"
+              icon={<Camera className="size-6" />}
+              title="Start a booth"
+              description="Get a code to send your person."
+              onClick={() => open("create")}
+            />
+            <ChoiceCard
+              accent="blue"
+              icon={<Ticket className="size-6" />}
+              title="Join a booth"
+              description="Got a code? Hop in."
+              onClick={() => open("join")}
+            />
+          </div>
+        </div>
+
+        <StripPreview />
       </div>
 
       <CreateBoothDialog open={action === "create"} onClose={close} />
@@ -98,16 +105,21 @@ function ChoiceCard(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className={`group flex flex-col items-center gap-3 rounded-md border-[1.5px] border-ink bg-paper px-6 py-10 text-center shadow-[4px_4px_0_0_var(--color-ink)] transition duration-150 outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:-translate-x-0.5 focus-visible:-translate-y-0.5 ${accent.hover}`}
+      className={`group flex items-center gap-4 rounded-md border-[1.5px] border-ink bg-paper px-5 py-5 text-left shadow-[4px_4px_0_0_var(--color-ink)] transition duration-150 outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:-translate-x-0.5 focus-visible:-translate-y-0.5 ${accent.hover}`}
     >
       <span
         aria-hidden
-        className={`grid size-14 place-items-center rounded-md border-[1.5px] border-ink ${accent.tile}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-md border-[1.5px] border-ink ${accent.tile}`}
       >
         {props.icon}
       </span>
-      <span className="font-hand text-4xl leading-none font-bold">{props.title}</span>
-      <span className="text-sm text-ink-soft">{props.description}</span>
+      <span className="flex flex-1 flex-col gap-1">
+        <span className="font-hand text-3xl leading-none font-bold">{props.title}</span>
+        <span className="text-sm text-ink-soft">{props.description}</span>
+      </span>
+      <span aria-hidden className="text-xl transition group-hover:translate-x-1">
+        →
+      </span>
     </button>
   );
 }

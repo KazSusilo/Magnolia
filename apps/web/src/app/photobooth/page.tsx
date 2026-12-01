@@ -1,20 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Suspense } from "react";
+import { PhotoboothLobby } from "@/features/photobooth/PhotoboothLobby";
 
 export const metadata: Metadata = { title: "Photobooth · Magnolia" };
 
-/** Placeholder until the photobooth create/join page lands in its own PR. */
 export default function PhotoboothPage() {
+  // The lobby reads ?action= from the URL, which needs a Suspense boundary for static rendering.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 px-5 text-center">
-      <h1 className="font-hand text-6xl font-bold">Photobooth</h1>
-      <p className="text-ink-soft">Being built right now. Check back soon!</p>
-      <Link
-        href="/"
-        className="text-sm font-semibold text-pink-ink underline-offset-4 hover:underline"
-      >
-        ← Back to activities
-      </Link>
-    </main>
+    <Suspense>
+      <PhotoboothLobby />
+    </Suspense>
   );
 }

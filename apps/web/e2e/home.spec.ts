@@ -16,9 +16,9 @@ test.describe("home page", () => {
     await page.goto("/");
     await page.getByRole("link", { name: /photobooth/i }).click();
     await expect(page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByRole("heading", { name: "Photobooth" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
 
-    await page.getByRole("link", { name: /back to activities/i }).click();
+    await page.getByRole("link", { name: /all activities/i }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 

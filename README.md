@@ -124,7 +124,7 @@ Every PR uses a template with a security checklist (`.github/pull_request_templa
 
 Versions follow [Semantic Versioning](https://semver.org) (`MAJOR.MINOR.PATCH`) and are handled by [release-please](https://github.com/googleapis/release-please):
 
-1. Each time something merges into `main`, release-please updates an open PR called **"chore(main): release x.y.z"**. It contains the next version number and a `CHANGELOG.md` entry built from the commit messages.
+1. Each time something merges into `main`, release-please updates an open PR called **"chore: release x.y.z"**. It contains the next version number and a `CHANGELOG.md` entry built from the commit messages.
 2. When you want to cut a release, merge that PR. It tags the commit (e.g. `v0.2.0`) and publishes a GitHub Release.
 
 While we're pre-1.0, `feat:` bumps `0.1.0 → 0.2.0` and `fix:` bumps `0.2.0 → 0.2.1`. **v1.0.0** marks the MVP.

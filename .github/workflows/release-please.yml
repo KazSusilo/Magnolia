@@ -1,4 +1,4 @@
-# Keeps a "chore(main): release x.y.z" PR open with the changelog built from commit messages.
+# Keeps a "chore: release x.y.z" PR open with the changelog built from commit messages.
 # Merging that PR tags the version (e.g. v0.2.0) and publishes a GitHub Release.
 name: Release Please
 

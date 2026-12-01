@@ -1,0 +1,31 @@
+# Dependabot: opens PRs to update dependencies.
+# Security fixes arrive as soon as a vulnerability is published (needs "Dependabot security updates" on in repo settings).
+# Routine version bumps are batched weekly into a few grouped PRs to keep noise down.
+version: 2
+updates:
+  - package-ecosystem: npm # covers pnpm workspaces
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+      cloudflare:
+        patterns: ["wrangler", "@cloudflare/*", "miniflare"]
+      next-and-react:
+        patterns: ["next", "eslint-config-next", "react", "react-dom", "@types/react*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]

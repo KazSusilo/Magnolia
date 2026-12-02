@@ -96,11 +96,13 @@ export async function join(code: string, who: Person, opts: { origin?: string | 
 
   const ws = res.webSocket;
   const messages: ServerMessage[] = [];
+  const raw: string[] = [];
   const waiters: Array<() => void> = [];
   let closed: { code: number; reason: string } | null = null;
   const wake = () => waiters.splice(0).forEach((fn) => fn());
 
   ws.addEventListener("message", (event) => {
+    if (typeof event.data === "string") raw.push(event.data);
     const msg = parseServerMessage(event.data);
     if (msg) messages.push(msg);
     wake();
@@ -118,6 +120,18 @@ export async function join(code: string, who: Person, opts: { origin?: string | 
       return closed;
     },
     send: (msg: unknown) => ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)),
+    /** Resolves once the server sends exactly `text` (for non-JSON frames like "pong"). */
+    async nextRaw(text: string): Promise<void> {
+      for (;;) {
+        const i = raw.indexOf(text);
+        if (i >= 0) {
+          raw.splice(i, 1);
+          return;
+        }
+        if (closed) throw new Error(`Socket closed before "${text}"`);
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+    },
     /** Resolves with the next message of `type` (removing it from the queue). */
     async next<T extends ServerMessage["type"]>(
       type: T,

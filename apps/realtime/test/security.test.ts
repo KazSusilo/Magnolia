@@ -45,6 +45,13 @@ describe("who can call the API (origin check)", () => {
 
     const code = await newRoom();
     expect((await join(code, person(), { origin })).res.status).toBe(403);
+
+    const checked = await call(`/rooms/${code}/check`, {
+      origin,
+      ip: who.ip,
+      body: { deviceId: who.deviceId },
+    });
+    expect(checked.status).toBe(403);
   });
 
   it("answers the browser's pre-flight check only for our website", async () => {
@@ -223,6 +230,53 @@ describe("room lifetimes", () => {
     await runDurableObjectAlarm(stub);
     expect((await a.waitForClose()).code).toBe(CLOSE_CODES.sessionEnded);
     expect((await check(code, person())).status).toBe(404);
+  });
+
+  it("after both people leave, the room disappears 10 minutes later", async () => {
+    const code = await newRoom();
+    const a = await joined(code, person());
+    const b = await joined(code, person());
+    await a.next("welcome");
+    await b.next("welcome");
+    a.ws.close(1000, "bye");
+    b.ws.close(1001, "tab closed");
+
+    // Wait until the room has noticed it's empty.
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    for (let i = 0; i < 50; i++) {
+      const emptySince = await runInDurableObject(
+        stub,
+        async (_obj, state) =>
+          (await state.storage.get<{ emptySince: number | null }>("meta"))?.emptySince ?? null,
+      );
+      if (emptySince !== null) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    expect((await check(code, person())).status).toBe(200); // still there right after (reconnect window)
+    await rewindRoom(code, LIMITS.emptyRoomTtlMs + 1000);
+    await runDurableObjectAlarm(stub);
+    expect((await check(code, person())).status).toBe(404);
+  });
+
+  it("the 15-minute wrong-code block really lifts: after it, the same device can join again", async () => {
+    const code = await newRoom();
+    const who = person();
+    for (let i = 0; i < LIMITS.wrongCodesPerDevice; i++) await check("ZZZZZZ", who);
+    expect((await check(code, who)).status).toBe(429);
+
+    // Jump the device's block to "15 minutes later".
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", who.deviceId);
+    await runInDurableObject(
+      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      async (_obj, state) => {
+        const guesses = (await state.storage.get<{ blockedUntil?: number }>("wrong-codes"))!;
+        await state.storage.put("wrong-codes", { ...guesses, blockedUntil: Date.now() - 1 });
+      },
+    );
+
+    expect((await check(code, who)).status).toBe(200);
+    expect(await (await check("ZZZZZZ", who)).json()).toMatchObject({ attemptsLeft: 4 }); // a fresh 5
   });
 
   it("limiter counters clean themselves up after they expire", async () => {

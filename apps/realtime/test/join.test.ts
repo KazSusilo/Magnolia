@@ -112,6 +112,55 @@ describe("joining a room", () => {
     expect(await rejoin.next("welcome")).toMatchObject({ you: { role: "guest" } });
   });
 
+  it("closing the tab or losing signal (no Leave button) tells the partner too", async () => {
+    const code = await newRoom();
+    const host = await joined(code, person());
+    await host.next("welcome");
+    const guest = await joined(code, person());
+    await guest.next("welcome");
+    await host.next("peer-joined");
+
+    guest.ws.close(1001, "Tab closed"); // what the browser does when the page goes away
+    expect(await host.next("peer-left")).toEqual({ type: "peer-left", role: "guest" });
+    expect(host.closed).toBeNull();
+  });
+
+  it("if the host drops and comes back, they're the host again", async () => {
+    const code = await newRoom();
+    const hostPerson = person();
+    const host = await joined(code, hostPerson);
+    await host.next("welcome");
+    const guest = await joined(code, person());
+    await guest.next("welcome");
+
+    host.ws.close(1001, "Network dropped");
+    await guest.next("peer-left");
+
+    const back = await joined(code, hostPerson);
+    expect(await back.next("welcome")).toMatchObject({
+      you: { role: "host" },
+      peers: [{ role: "guest" }],
+    });
+    expect(await guest.next("peer-joined")).toMatchObject({ peer: { role: "host" } });
+  });
+
+  it("answers keep-alive pings so dropped connections can be detected", async () => {
+    const code = await newRoom();
+    const a = await joined(code, person());
+    await a.next("welcome");
+    a.send("ping");
+    await a.nextRaw("pong");
+  });
+
+  it("a device blocked for wrong codes can't join through a room link either", async () => {
+    const code = await newRoom();
+    const who = person();
+    for (let i = 0; i < LIMITS.wrongCodesPerDevice; i++) await check("ZZZZZZ", who);
+    const { res } = await join(code, who);
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
+  });
+
   it("requires a valid device ID and a WebSocket upgrade", async () => {
     const code = await newRoom();
     const bad = await join(code, { deviceId: "x", ip: newIp() });

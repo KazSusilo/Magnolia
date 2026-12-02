@@ -25,7 +25,7 @@ afterEach(() => {
 describe("joining a room", () => {
   it("the creator (with the host key) is host, their partner is guest; both learn about each other", async () => {
     const { code, hostKey } = await newRoomWithKey();
-    const host = await joined(code, person(), { hostKey, name: "Alex" });
+    const host = await joined(code, person(), { seatKey: hostKey, name: "Alex" });
     expect(await host.next("welcome")).toMatchObject({ you: { role: "host" }, peers: [] });
 
     const guest = await joined(code, person(), { name: "Sam" });
@@ -95,7 +95,7 @@ describe("joining a room", () => {
   it("a host whose old connection still looks alive (sudden Wi-Fi drop) can still get back in", async () => {
     const { code, hostKey, host, guest } = await roomWithHost({ guest: true });
     // The old connection hasn't been noticed as dead yet: both seats still look taken.
-    const back = await joined(code, person(), { hostKey });
+    const back = await joined(code, person(), { seatKey: hostKey });
     expect((await back.next("welcome")).you.role).toBe("host");
     expect((await host.waitForClose()).code).toBe(CLOSE_CODES.replaced);
     expect(guest.closed).toBeNull();
@@ -120,7 +120,7 @@ describe("joining a room", () => {
     for (let round = 0; round < 5; round++) {
       const { code, hostKey } = await newRoomWithKey();
       const [a, b] = await Promise.all([
-        joined(code, person(), { hostKey }),
+        joined(code, person(), { seatKey: hostKey }),
         joined(code, person()),
       ]);
       expect((await a.next("welcome")).you.role).toBe("host");
@@ -149,7 +149,7 @@ describe("joining a room", () => {
     host.ws.close(1001, "Network dropped");
     expect(await guest.next("peer-left")).toMatchObject({ role: "host" });
 
-    const back = await joined(code, hostPerson, { hostKey });
+    const back = await joined(code, hostPerson, { seatKey: hostKey });
     expect(await back.next("welcome")).toMatchObject({
       you: { role: "host" },
       peers: [{ role: "guest" }],

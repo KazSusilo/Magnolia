@@ -20,8 +20,3 @@ export function sameHash(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-
-/** A short random ID (for knocks). */
-export function generateId(): string {
-  return generateSecret().slice(0, 16);
-}

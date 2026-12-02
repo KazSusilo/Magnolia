@@ -114,16 +114,16 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     return apiError("too-many-rooms", origin, { retryAfterSeconds: toSeconds(byIp.retryAfterMs) });
   }
 
-  // The host key proves "I created this room". The room only ever stores its hash.
-  const hostKey = generateSecret();
-  const hostKeyHash = await sha256Hex(hostKey);
+  // The creator's seat key gets them back into the host seat. The room only ever stores its hash.
+  const seatKey = generateSecret();
+  const hostKeyHash = await sha256Hex(seatKey);
 
   // ~1 billion codes, so a collision is very unlikely; retry a few times just in case.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash)) {
-      return json({ code, hostKey }, 201, origin);
+      return json({ code, seatKey }, 201, origin);
     }
   }
   await device.refund("rooms");

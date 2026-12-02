@@ -77,7 +77,8 @@ export async function newRoomWithKey(
 ): Promise<{ code: string; hostKey: string }> {
   const res = await createRoom(who);
   expect(res.status).toBe(201);
-  return (await res.json()) as { code: string; hostKey: string };
+  const body = (await res.json()) as { code: string; seatKey: string };
+  return { code: body.code, hostKey: body.seatKey };
 }
 
 /** Creates a room and returns just its code. */
@@ -95,7 +96,7 @@ export function check(code: string, who: Person, turnstileToken?: string) {
 interface JoinOptions {
   origin?: string | null;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
-  hello?: { name?: string; hostKey?: string } | false;
+  hello?: { name?: string; seatKey?: string } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
@@ -167,7 +168,7 @@ export async function join(code: string, who: Person, opts: JoinOptions = {}) {
     socket.send({
       type: "hello",
       name: hello.name ?? "",
-      ...(hello.hostKey ? { hostKey: hello.hostKey } : {}),
+      ...(hello.seatKey ? { seatKey: hello.seatKey } : {}),
     });
   }
   return { res, socket };
@@ -183,11 +184,14 @@ export async function joined(code: string, who: Person, hello?: JoinOptions["hel
 type Socket = Awaited<ReturnType<typeof joined>>;
 interface HostRoom {
   code: string;
+  /** The host's seat key. */
   hostKey: string;
   hostPerson: Person;
   host: Socket;
 }
 interface PairRoom extends HostRoom {
+  /** The guest's seat key (given on their first join). */
+  guestKey: string;
   guestPerson: Person;
   guest: Socket;
 }
@@ -200,12 +204,13 @@ export async function roomWithHost(
 ): Promise<HostRoom | PairRoom> {
   const hostPerson = person();
   const { code, hostKey } = await newRoomWithKey(hostPerson);
-  const host = await joined(code, hostPerson, { hostKey, name: opts.hostName ?? "Alex" });
+  const host = await joined(code, hostPerson, { seatKey: hostKey, name: opts.hostName ?? "Alex" });
   expect((await host.next("welcome")).you.role).toBe("host");
   if (!opts.guest) return { code, hostKey, hostPerson, host };
   const guestPerson = person();
   const guest = await joined(code, guestPerson, { name: "Sam" });
-  expect((await guest.next("welcome")).you.role).toBe("guest");
+  const welcome = await guest.next("welcome");
+  expect(welcome.you.role).toBe("guest");
   await host.next("peer-joined");
-  return { code, hostKey, hostPerson, host, guestPerson, guest };
+  return { code, hostKey, hostPerson, host, guestKey: welcome.seatKey!, guestPerson, guest };
 }

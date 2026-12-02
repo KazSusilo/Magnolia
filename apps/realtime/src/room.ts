@@ -10,8 +10,14 @@ import {
   type Role,
   type ServerMessage,
 } from "@magnolia/shared";
-import { generateId, generateSecret, sameHash, sha256Hex } from "./keys";
+import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
+
+/** One seat: seat 0 is the host's, the rest are guests'. */
+interface Seat {
+  /** SHA-256 of the seat's current key (null until someone first sits here). Only one key works at a time. */
+  keyHash: string | null;
+}
 
 /** Stored when the room is created. A room without this doesn't exist. */
 interface RoomMeta {
@@ -19,27 +25,21 @@ interface RoomMeta {
   maxParticipants: number;
   /** When the room last had nobody seated (null while someone is in it). */
   emptySince: number | null;
-  /** SHA-256 of the host key. Only whoever holds the key can take the host seat. */
-  hostKeyHash: string;
+  seats: Seat[];
+  /** Whether the host has sat down at least once (until then, the host seat is only for the creator's key). */
+  hostArrived: boolean;
   /** How many times this room (and the rooms it was refreshed from) has been refreshed. */
   refreshes: number;
-  /** After the guest turns a knock down, new knocks are refused until this time. */
-  knocksPausedUntil?: number;
 }
 
-/**
- * A connection's state: `pending` until it says hello; `knocking` while asking the guest to let it into the
- * empty host seat; `seated` once it has a seat (host or guest).
- */
+/** A connection's state: `pending` until it says hello, then `seated` in seat number `seat`. */
 interface Attachment {
-  state: "pending" | "knocking" | "seated";
-  role?: Role;
+  state: "pending" | "seated";
+  seat?: number;
   name: string;
   bucket: Bucket;
   connectedAt: number;
   lastNameAt: number;
-  knockId?: string;
-  knockedAt?: number;
 }
 
 export interface CreateOptions {
@@ -50,11 +50,15 @@ export interface CreateOptions {
 
 export type RoomStatus = "open" | "full" | "not-found";
 
+const HOST_SEAT = 0;
+
 /**
- * One instance per room code. Seats: one host seat (only for the holder of the room's host key) and
- * `maxParticipants - 1` guest seats. If the host's seat is empty while a guest is in the room, a newcomer
- * without the key can only "knock", and the guest decides whether to let them in (e.g. the host on a new
- * device). Requests are processed one at a time, so seats can't be double-booked.
+ * One instance per room code, with `maxParticipants` seats (seat 0 is the host's). Each seat has one secret
+ * key, kept by whoever sits there, so a dropped connection gets its own seat back from any network.
+ *
+ * Joining without a key (a new device) takes an empty seat and gets a new key; that seat's old key stops
+ * working. Anyone with the code can do that, by design: a leaked code means making a new room anyway.
+ * Requests are processed one at a time, so seats can't be double-booked.
  * Uses the WebSocket Hibernation API, so a quiet room costs nothing while sockets stay open.
  */
 export class Room extends DurableObject<Env> {
@@ -64,7 +68,7 @@ export class Room extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  /** Creates the room. Returns false if a room with this code already exists. */
+  /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
   async create(
     maxParticipants: number,
     hostKeyHash: string,
@@ -73,11 +77,14 @@ export class Room extends DurableObject<Env> {
     if (await this.meta()) return false;
     const now = Date.now();
     const max = Math.min(Math.max(2, maxParticipants), LIMITS.absoluteMaxParticipants);
+    const seats: Seat[] = Array.from({ length: max }, () => ({ keyHash: null }));
+    seats[HOST_SEAT] = { keyHash: hostKeyHash };
     await this.ctx.storage.put<RoomMeta>("meta", {
       createdAt: opts.createdAt ?? now,
       maxParticipants: max,
       emptySince: now,
-      hostKeyHash,
+      seats,
+      hostArrived: false,
       refreshes: opts.refreshes ?? 0,
     });
     await this.scheduleAlarm();
@@ -98,7 +105,8 @@ export class Room extends DurableObject<Env> {
     const meta = await this.meta();
     if (!meta) return new Response("Room not found", { status: 404 });
 
-    // Everyone seated, plus at most one newcomer waiting to say hello or knock.
+    // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
+    // connection still looks alive).
     if (this.open().length >= meta.maxParticipants + 1) {
       return new Response("Room is full", { status: 409 });
     }
@@ -143,12 +151,8 @@ export class Room extends DurableObject<Env> {
       return;
     }
     if (me.state === "pending") {
-      if (msg.type === "hello") return this.seat(ws, me, msg);
+      if (msg.type === "hello") return this.sit(ws, me, msg);
       send(ws, { type: "error", code: "bad-message", message: "Say hello first." });
-      return;
-    }
-    if (me.state === "knocking") {
-      send(ws, { type: "error", code: "not-allowed", message: "Waiting to be let in." });
       return;
     }
 
@@ -158,8 +162,6 @@ export class Room extends DurableObject<Env> {
         return;
       case "set-name":
         return this.setName(ws, me, msg.name);
-      case "knock-answer":
-        return this.answerKnock(ws, me, msg.knockId, msg.allow);
       case "refresh-room":
         return this.refresh(ws, me);
     }
@@ -179,7 +181,7 @@ export class Room extends DurableObject<Env> {
     await this.left(ws, attachment(ws));
   }
 
-  /** Handles every deadline: hello and knock timeouts, the empty-room timeout, the 8-hour cap. */
+  /** Handles every deadline: hello timeouts, the empty-room timeout, the 8-hour cap. */
   override async alarm(): Promise<void> {
     const meta = await this.meta();
     if (!meta) return;
@@ -194,9 +196,6 @@ export class Room extends DurableObject<Env> {
       const a = attachment(ws);
       if (a.state === "pending" && now >= a.connectedAt + LIMITS.helloTimeoutMs) {
         ws.close(CLOSE_CODES.helloTimedOut, "No hello received");
-      } else if (a.state === "knocking" && now >= (a.knockedAt ?? 0) + LIMITS.knockTimeoutMs) {
-        ws.close(CLOSE_CODES.knockTimedOut, "Nobody answered");
-        this.knockEnded(a.knockId);
       }
     }
     if (
@@ -213,11 +212,24 @@ export class Room extends DurableObject<Env> {
 
   // --- Seats ---
 
-  private async seat(
+  /**
+   * Gives a newcomer a seat:
+   * 1. A valid seat key → that seat, replacing an older connection still in it (another tab, a dropped one).
+   * 2. No (valid) key → an empty seat, with a new key (the seat's old key stops working). The host seat is
+   *    used only once its host has been and gone, and only when no guest seat is free.
+   * 3. Otherwise the room is full.
+   */
+  private async sit(
     ws: WebSocket,
     me: Attachment,
     hello: Extract<ClientMessage, { type: "hello" }>,
   ) {
+    // Hash first: from reading the seats to saving them there must be no other awaits, or two people
+    // joining at the same instant could both read the same seats and one would overwrite the other's key.
+    const givenHash = hello.seatKey ? await sha256Hex(hello.seatKey) : null;
+    const newKey = generateSecret();
+    const newKeyHash = await sha256Hex(newKey);
+
     const meta = await this.meta();
     if (!meta) {
       ws.close(CLOSE_CODES.roomNotFound, "Room closed");
@@ -226,114 +238,66 @@ export class Room extends DurableObject<Env> {
     me.name = cleanDisplayName(hello.name);
     me.lastNameAt = Date.now();
 
-    // The key holder always gets the host seat, replacing an older connection (e.g. another tab).
-    if (hello.hostKey && sameHash(await sha256Hex(hello.hostKey), meta.hostKeyHash)) {
-      for (const other of this.seated(ws)) {
-        if (attachment(other).role === "host")
+    if (givenHash) {
+      const seat = meta.seats.findIndex(
+        (s) => s.keyHash !== null && sameHash(givenHash, s.keyHash),
+      );
+      if (seat >= 0) {
+        for (const other of this.inSeat(seat, ws)) {
           other.close(CLOSE_CODES.replaced, "Joined elsewhere");
-      }
-      for (const other of this.open(ws)) {
-        const a = attachment(other);
-        if (a.state === "knocking") {
-          other.close(CLOSE_CODES.roomFull, "The host is back");
-          this.knockEnded(a.knockId);
         }
+        return this.seatAs(ws, me, meta, seat);
       }
-      return this.seatAs(ws, me, "host");
     }
 
-    const seated = this.seated(ws);
-    const guests = seated.filter((s) => attachment(s).role === "guest");
-    const hostPresent = seated.some((s) => attachment(s).role === "host");
-
-    if (guests.length < meta.maxParticipants - 1) return this.seatAs(ws, me, "guest");
-
-    const someoneKnocking = this.open(ws).some((s) => attachment(s).state === "knocking");
-    if (!hostPresent && (meta.knocksPausedUntil ?? 0) > Date.now()) {
-      ws.close(CLOSE_CODES.notLetIn, "Not accepting requests right now");
+    const taken = new Set(this.seated(ws).map((s) => attachment(s).seat));
+    const freeGuestSeat = meta.seats.findIndex((_, i) => i !== HOST_SEAT && !taken.has(i));
+    const seat =
+      freeGuestSeat >= 0
+        ? freeGuestSeat
+        : meta.hostArrived && !taken.has(HOST_SEAT)
+          ? HOST_SEAT
+          : -1;
+    if (seat < 0) {
+      ws.close(CLOSE_CODES.roomFull, "Room is full");
       return;
     }
-    if (!hostPresent && !someoneKnocking) {
-      me.state = "knocking";
-      me.knockId = generateId();
-      me.knockedAt = Date.now();
-      ws.serializeAttachment(me);
-      send(ws, { type: "waiting-for-approval" });
-      for (const g of guests) send(g, { type: "knock", knockId: me.knockId, name: me.name });
-      await this.scheduleAlarm();
-      return;
-    }
-
-    ws.close(CLOSE_CODES.roomFull, "Room is full");
+    meta.seats[seat] = { keyHash: newKeyHash };
+    return this.seatAs(ws, me, meta, seat, newKey);
   }
 
-  private async seatAs(ws: WebSocket, me: Attachment, role: Role, newHostKey?: string) {
+  private async seatAs(
+    ws: WebSocket,
+    me: Attachment,
+    meta: RoomMeta,
+    seat: number,
+    newKey?: string,
+  ) {
     const others = this.seated(ws);
     me.state = "seated";
-    me.role = role;
-    delete me.knockId;
-    delete me.knockedAt;
+    me.seat = seat;
     ws.serializeAttachment(me);
 
-    const meta = await this.meta();
-    if (meta && meta.emptySince !== null) {
-      await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: null });
-    }
+    await this.ctx.storage.put<RoomMeta>("meta", {
+      ...meta,
+      emptySince: null,
+      hostArrived: meta.hostArrived || seat === HOST_SEAT,
+    });
     await this.scheduleAlarm();
 
     send(ws, {
       type: "welcome",
       you: peerOf(me),
       peers: others.map((o) => peerOf(attachment(o))),
-      maxParticipants: meta?.maxParticipants ?? LIMITS.defaultMaxParticipants,
-      ...(newHostKey ? { hostKey: newHostKey } : {}),
+      maxParticipants: meta.maxParticipants,
+      ...(newKey ? { seatKey: newKey } : {}),
     });
     for (const o of others) send(o, { type: "peer-joined", peer: peerOf(me) });
   }
 
-  private async answerKnock(ws: WebSocket, me: Attachment, knockId: string, allow: boolean) {
-    if (me.role !== "guest") {
-      send(ws, { type: "error", code: "not-allowed", message: "Only the guest can answer." });
-      return;
-    }
-    const knocker = this.open(ws).find((s) => {
-      const a = attachment(s);
-      return a.state === "knocking" && a.knockId === knockId;
-    });
-    if (!knocker) return; // already answered, timed out, or gone
-    const k = attachment(knocker);
-    this.knockEnded(knockId);
-
-    if (!allow) {
-      knocker.close(CLOSE_CODES.notLetIn, "Not let in");
-      const meta = await this.meta();
-      if (meta) {
-        await this.ctx.storage.put<RoomMeta>("meta", {
-          ...meta,
-          knocksPausedUntil: Date.now() + LIMITS.knockCooldownMs,
-        });
-      }
-      await this.scheduleAlarm();
-      return;
-    }
-    if (this.seated().some((s) => attachment(s).role === "host")) {
-      knocker.close(CLOSE_CODES.roomFull, "The host is back");
-      return;
-    }
-    // Let in as host with a brand-new key (the old one is presumably on a dead device).
-    const meta = await this.meta();
-    if (!meta) return;
-    const hostKey = generateSecret();
-    await this.ctx.storage.put<RoomMeta>("meta", {
-      ...meta,
-      hostKeyHash: await sha256Hex(hostKey),
-    });
-    await this.seatAs(knocker, k, "host", hostKey);
-  }
-
   /** Host only: create a fresh room with a new code and key, remove everyone else, delete this room. */
   private async refresh(ws: WebSocket, me: Attachment) {
-    if (me.role !== "host") {
+    if (me.seat !== HOST_SEAT) {
       send(ws, {
         type: "error",
         code: "not-allowed",
@@ -352,8 +316,8 @@ export class Room extends DurableObject<Env> {
       return;
     }
 
-    const hostKey = generateSecret();
-    const hostKeyHash = await sha256Hex(hostKey);
+    const seatKey = generateSecret();
+    const hostKeyHash = await sha256Hex(seatKey);
     let code: string | null = null;
     for (let attempt = 0; attempt < 5 && !code; attempt++) {
       const candidate = generateRoomCode();
@@ -373,7 +337,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
 
-    send(ws, { type: "room-moved", code, hostKey });
+    send(ws, { type: "room-moved", code, seatKey });
     for (const other of this.open(ws)) other.close(CLOSE_CODES.removed, "Removed by the host");
     ws.close(CLOSE_CODES.moved, "Moved to a new room");
     await this.destroy();
@@ -393,22 +357,14 @@ export class Room extends DurableObject<Env> {
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
   private async left(ws: WebSocket, me: Attachment) {
-    if (me.state === "knocking") this.knockEnded(me.knockId);
-    if (me.state === "seated" && me.role) {
-      for (const other of this.seated(ws)) send(other, { type: "peer-left", role: me.role });
+    if (me.state === "seated") {
+      for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
     }
     const meta = await this.meta();
     if (meta && this.seated(ws).length === 0 && meta.emptySince === null) {
       await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: Date.now() });
     }
     await this.scheduleAlarm();
-  }
-
-  private knockEnded(knockId: string | undefined) {
-    if (!knockId) return;
-    for (const g of this.seated()) {
-      if (attachment(g).role === "guest") send(g, { type: "knock-ended", knockId });
-    }
   }
 
   /** Sets the alarm to the earliest upcoming deadline. */
@@ -420,7 +376,6 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.open()) {
       const a = attachment(ws);
       if (a.state === "pending") deadlines.push(a.connectedAt + LIMITS.helloTimeoutMs);
-      if (a.state === "knocking") deadlines.push((a.knockedAt ?? 0) + LIMITS.knockTimeoutMs);
     }
     await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
@@ -443,14 +398,22 @@ export class Room extends DurableObject<Env> {
   private seated(except?: WebSocket): WebSocket[] {
     return this.open(except).filter((ws) => attachment(ws).state === "seated");
   }
+
+  private inSeat(seat: number, except?: WebSocket): WebSocket[] {
+    return this.seated(except).filter((ws) => attachment(ws).seat === seat);
+  }
 }
 
 function attachment(ws: WebSocket): Attachment {
   return ws.deserializeAttachment() as Attachment;
 }
 
+function roleOf(a: Attachment): Role {
+  return a.seat === HOST_SEAT ? "host" : "guest";
+}
+
 function peerOf(a: Attachment): Peer {
-  return { role: a.role ?? "guest", name: a.name };
+  return { role: roleOf(a), name: a.name };
 }
 
 function send(ws: WebSocket, message: ServerMessage): void {

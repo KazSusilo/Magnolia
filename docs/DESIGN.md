@@ -87,24 +87,34 @@ realtime server, limits and deploy built for it make every later activity much c
 
 ### Seats, the host, and reconnecting
 
-- **Host = the person who created the room**, proven by a secret **host key** (256-bit, returned only to the
-  creator's browser, sent only inside the WebSocket `hello`, never in a URL; the room stores only its hash).
-  The host role decides sides/colours on the strip, whose date is stamped, who starts the video connection, and
-  who can **Refresh room**. Booth choices are still group decisions.
-- **Seats:** one host seat (key holder only) + guest seat(s). Connecting first doesn't make you host, so an
-  intruder with a leaked code can't grab the role in the creator's first second.
-- **Host drops:** the room stays open; the guest stays guest (no promotion: it would flip sides and hand "Refresh
-  room" to whoever is left). The host seat is **reserved**. The host rejoins with their key from any route
-  (refresh, same link, history, or typing the code), and replaces any stale old connection.
-- **Host on a new device** (e.g. laptop died → phone, no key): they **knock**; the guest sees "Someone is trying to
-  rejoin as Alex. Let them in?" Yes → they become host with a **new** key (the old one stops working). No →
-  turned away, and further knocks pause for a minute. Unanswered knocks time out after 60 s. One knock at a time.
+Designed for the happy path (no ill intent): **people just join**, with no prompts. The guiding rule for abuse is
+"can a bad actor do anything worse than a leaked code already allows?" A leaked code means making a new room anyway.
+
+- **Host = the person who created the room.** What the host gets: whose date is stamped on the strip, and
+  **Refresh room**. (Colours start as host = pink, guest = blue, and will become changeable by everyone. Booth
+  choices are group decisions.)
+- **Seats and seat keys:** seat 0 is the host's; the rest are guests'. Every seat has one secret **seat key**
+  (256-bit) held by whoever sits there: the creator gets theirs from `POST /rooms`, a guest gets theirs on first
+  join. Keys are sent only inside the WebSocket `hello`, never in a URL; the room stores only their hashes.
+- **Coming back on the same device** (refresh, a Wi-Fi blip, the link, typing the code): the key returns you to your
+  own seat, replacing a stale old connection. If both people drop, both get their own seats back in any order,
+  so roles never swap.
+- **Coming back on a new device** (no key): you just join an empty seat and get a new key; that seat's old key
+  stops working (so a dead laptop coming back later can't kick the phone you're now using). The host seat is only
+  given out this way once its host has been and gone, and only if no guest seat is free; before the creator first
+  arrives it's reserved for their key.
+- **Host drops:** the room stays open and the guest stays the guest (no promotion: Wi-Fi blips would keep swapping
+  roles and whose date is on the strip).
+- **If the old connection still looks alive** (up to about a minute after a Wi-Fi drop), a new device is told
+  "room full"; the website retries quietly until the old connection times out.
+- **Leaked code (accepted):** anyone with the code can take an empty seat, including the host seat while the host
+  is away. The partner sees who joined and leaves; the couple makes a new room. No knock/approval step: it added a
+  prompt to the common case (laptop died) to defend a rare one.
 - **Refresh room** (host only): removes everyone else, kills the old code immediately, and moves the host to a new
-  room with a new code and key. It's the fix for a leaked code (kicking alone is pointless: they'd just rejoin;
-  locking keeps the leaked code alive). Keeps the original start time (no extending the 8-hour cap); max 5 per room.
+  room with a new code and key. Keeps the original start time (no extending the 8-hour cap); max 5 per room.
+  Spamming it only throws the presser into rooms nobody knows the code to.
 - **Hello first:** a connection gets a seat only after its `hello` (name + optional key); silent connections are
-  closed after 10 s. The guest seat isn't reserved when a guest drops (anyone with the code may take it); a leaked
-  code is handled by the host's Refresh room.
+  closed after 10 s.
 
 ## 7. Hosting and cost
 
@@ -178,10 +188,12 @@ Things that can only be verified or configured on the real Cloudflare setup:
 
 ### Known small risks (accepted for now)
 
-- **Hogging the waiting slot:** each room allows one connection that hasn't said hello yet (10 s). Someone with the
-  code could keep re-occupying it; it only matters if the real host's old connection also still looks alive at the
-  same moment. Fix later if seen: limit waiting connections per network per room.
-- The guest's seat isn't reserved while they reconnect (host's Refresh room covers leaked codes).
+- **Leaked codes:** anyone with the code can take an empty seat (including the host seat while the host is away)
+  and could join/leave repeatedly to spam "joined/left" (capped by 30 connections per network per minute). The
+  couple leaves and makes a new room. Revisit with accounts (paired couples won't need codes).
+- **Hogging the hello slot:** each full room allows one extra connection for 10 s (so someone back with their key
+  can replace a stale connection). Someone with the code could keep re-occupying it; it only matters if a real
+  person's old connection also still looks alive at the same moment.
 
 ## 10. Later
 
@@ -199,33 +211,35 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 
 ## 11. Decision log
 
-| #   | Decision                                                                         | Alternatives considered                           | Why                                                                                                                                      |
-| --- | -------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Next.js + TypeScript + Tailwind                                                  | Keep FastAPI + vanilla TS (LDRbooth)              | More marketable; better UI tooling                                                                                                       |
-| 2   | Peer-to-peer WebRTC                                                              | LiveKit (managed SFU)                             | 1:1 calls don't need a media server; LiveKit's free tier is capped, ~$50/month+ after                                                    |
-| 3   | Realtime server on Cloudflare Workers + DOs                                      | Node + WebSocket on Render/Fly; Supabase Realtime | Free tier never sleeps (Render: ~1 min cold start); scales per room; state lives in the room                                             |
-| 4   | Next.js backend only for HTTP work later                                         | Do everything in Next.js                          | Serverless functions can't hold WebSockets; realtime needs a long-lived server                                                           |
-| 5   | Cloudflare TURN                                                                  | Metered, Twilio, Xirsys, self-hosted coturn       | 1 TB/month free, then cheapest per GB; coturn on Hetzner (~€6/mo) as the fallback                                                        |
-| 6   | Vercel for the website                                                           | Cloudflare (OpenNext)                             | Best Next.js experience, free; moving later is cheap                                                                                     |
-| 7   | Activity-level rooms, built to go platform-level                                 | Platform-level now                                | Simpler now; switching later is small by design                                                                                          |
-| 8   | MVP = photobooth only                                                            | All activities first                              | Launch sooner, learn from users, later activities reuse the infrastructure                                                               |
-| 9   | Each person captures their own frame and sends it                                | Capture the partner's incoming video (LDRbooth)   | Partner frames from compressed video can be blurry and differ between strips                                                             |
-| 10  | Mic off by default, with a mute toggle                                           | Mic on                                            | Many couples are already on a separate call                                                                                              |
-| 11  | Host's date on the strip                                                         | Each viewer's local date                          | Across timezones the two strips could show different dates                                                                               |
-| 12  | Layered limits (Turnstile + device + IP backstop)                                | Per-IP only                                       | Per-IP blocks shared networks and is easily bypassed by bots                                                                             |
-| 13  | Small PRs per piece of a feature                                                 | One PR per feature                                | Reviewable, easy to find/undo problems, focused security review                                                                          |
-| 14  | 0.x versions until the MVP; version = finished feature                           | A version per PR                                  | Websites deploy on merge; versions are milestones. Proper release automation matters for the mobile app                                  |
-| 15  | Device-level limits + per-IP backstop (IPv6 by /64)                              | Per-IP only; per-device only                      | Shared networks vs fake devices: each layer covers the other's weakness                                                                  |
-| 16  | 5 wrong codes, countdown from the 2nd, 15-min block                              | 10 per 10 min; no countdown                       | Users get warned before they're blocked; 5 is plenty for typos                                                                           |
-| 17  | Count IP guesses before the room lookup (atomic), refund real rooms              | Count only after a miss                           | Security review showed bursts slipped past (120/120 answered); now capped at exactly 50                                                  |
-| 18  | Max session stays 8 hours                                                        | 24 hours (for couples who sleep on call)          | Owner's call for now; quiet rooms cost nothing, so raising it later is a one-line change. Revisit with video/TURN costs                  |
-| 19  | Server fails closed without origins / salt / Turnstile secret                    | Fall back to permissive defaults                  | A missing secret in production should break loudly, not run unprotected                                                                  |
-| 20  | Per-IP code checks: allow 50 → challenge to 200 → block                          | Hard block at 50; much higher hard limits         | Fixed per-IP numbers can't fit both one home and a campus. Challenging instead of blocking makes "wrong" numbers harmless to real people |
-| 21  | Create-room IP backstop 2,000/day                                                | 100/day                                           | Every create already needs Turnstile; 100 would block big shared networks                                                                |
-| 22  | Stay on the free Cloudflare plan; revisit before launch                          | Paid plan now                                     | Worst case on free is downtime, never a bill. Decide on $5/month when promoting                                                          |
-| 23  | Host = creator, proven by a secret host key; seats instead of "first to connect" | First to connect is host                          | An intruder could become host in the creator's first second, or steal the seat during a reconnect                                        |
-| 24  | "Refresh room": remove others + new code (host only)                             | Kick only; kick + lock                            | Kicking is pointless with a leaked code; locking keeps the leaked code alive and blocks the real partner                                 |
-| 25  | Host on a new device knocks; the guest approves                                  | Create a new room; seat opens after a timeout     | One tap each, and the partner is the human check. A timeout would let an intruder just wait                                              |
-| 26  | Guest is never promoted when the host drops                                      | Temporary host                                    | Would flip sides/colours and hand Refresh room to whoever is left (possibly the intruder)                                                |
-| 27  | Only failed bot checks count toward the per-network cap, after they fail         | Reserve every check first                         | Reserving first throttled real people creating rooms at the same moment on busy networks (found by a test)                               |
-| 28  | Hide-my-location toggle: later (with guest mode)                                 | Now; always on                                    | Couples mostly trust each other; relaying everything would cut free call-hours ~5-10×                                                    |
+| #   | Decision                                                                 | Alternatives considered                           | Why                                                                                                                                      |
+| --- | ------------------------------------------------------------------------ | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Next.js + TypeScript + Tailwind                                          | Keep FastAPI + vanilla TS (LDRbooth)              | More marketable; better UI tooling                                                                                                       |
+| 2   | Peer-to-peer WebRTC                                                      | LiveKit (managed SFU)                             | 1:1 calls don't need a media server; LiveKit's free tier is capped, ~$50/month+ after                                                    |
+| 3   | Realtime server on Cloudflare Workers + DOs                              | Node + WebSocket on Render/Fly; Supabase Realtime | Free tier never sleeps (Render: ~1 min cold start); scales per room; state lives in the room                                             |
+| 4   | Next.js backend only for HTTP work later                                 | Do everything in Next.js                          | Serverless functions can't hold WebSockets; realtime needs a long-lived server                                                           |
+| 5   | Cloudflare TURN                                                          | Metered, Twilio, Xirsys, self-hosted coturn       | 1 TB/month free, then cheapest per GB; coturn on Hetzner (~€6/mo) as the fallback                                                        |
+| 6   | Vercel for the website                                                   | Cloudflare (OpenNext)                             | Best Next.js experience, free; moving later is cheap                                                                                     |
+| 7   | Activity-level rooms, built to go platform-level                         | Platform-level now                                | Simpler now; switching later is small by design                                                                                          |
+| 8   | MVP = photobooth only                                                    | All activities first                              | Launch sooner, learn from users, later activities reuse the infrastructure                                                               |
+| 9   | Each person captures their own frame and sends it                        | Capture the partner's incoming video (LDRbooth)   | Partner frames from compressed video can be blurry and differ between strips                                                             |
+| 10  | Mic off by default, with a mute toggle                                   | Mic on                                            | Many couples are already on a separate call                                                                                              |
+| 11  | Host's date on the strip                                                 | Each viewer's local date                          | Across timezones the two strips could show different dates                                                                               |
+| 12  | Layered limits (Turnstile + device + IP backstop)                        | Per-IP only                                       | Per-IP blocks shared networks and is easily bypassed by bots                                                                             |
+| 13  | Small PRs per piece of a feature                                         | One PR per feature                                | Reviewable, easy to find/undo problems, focused security review                                                                          |
+| 14  | 0.x versions until the MVP; version = finished feature                   | A version per PR                                  | Websites deploy on merge; versions are milestones. Proper release automation matters for the mobile app                                  |
+| 15  | Device-level limits + per-IP backstop (IPv6 by /64)                      | Per-IP only; per-device only                      | Shared networks vs fake devices: each layer covers the other's weakness                                                                  |
+| 16  | 5 wrong codes, countdown from the 2nd, 15-min block                      | 10 per 10 min; no countdown                       | Users get warned before they're blocked; 5 is plenty for typos                                                                           |
+| 17  | Count IP guesses before the room lookup (atomic), refund real rooms      | Count only after a miss                           | Security review showed bursts slipped past (120/120 answered); now capped at exactly 50                                                  |
+| 18  | Max session stays 8 hours                                                | 24 hours (for couples who sleep on call)          | Owner's call for now; quiet rooms cost nothing, so raising it later is a one-line change. Revisit with video/TURN costs                  |
+| 19  | Server fails closed without origins / salt / Turnstile secret            | Fall back to permissive defaults                  | A missing secret in production should break loudly, not run unprotected                                                                  |
+| 20  | Per-IP code checks: allow 50 → challenge to 200 → block                  | Hard block at 50; much higher hard limits         | Fixed per-IP numbers can't fit both one home and a campus. Challenging instead of blocking makes "wrong" numbers harmless to real people |
+| 21  | Create-room IP backstop 2,000/day                                        | 100/day                                           | Every create already needs Turnstile; 100 would block big shared networks                                                                |
+| 22  | Stay on the free Cloudflare plan; revisit before launch                  | Paid plan now                                     | Worst case on free is downtime, never a bill. Decide on $5/month when promoting                                                          |
+| 23  | Host = creator; a secret key per seat instead of "first to connect"      | First to connect is host                          | An intruder could become host in the creator's first second; Wi-Fi blips could swap roles                                                |
+| 24  | "Refresh room": remove others + new code (host only)                     | Kick only; kick + lock                            | Kicking is pointless with a leaked code; locking keeps the leaked code alive and blocks the real partner                                 |
+| 25  | A new device just joins an empty seat (new key, old one revoked)         | Knock and the partner approves (built, then cut)  | Seamless happy path. A leaked code means a new room anyway, and the guest seat was already open to anyone before the partner arrives     |
+| 26  | Guest is never promoted when the host drops                              | Pass host to whoever is left                      | Wi-Fi blips would keep swapping roles and whose date is on the strip                                                                     |
+| 27  | Only failed bot checks count toward the per-network cap, after they fail | Reserve every check first                         | Reserving first throttled real people creating rooms at the same moment on busy networks (found by a test)                               |
+| 28  | Hide-my-location toggle: later (with guest mode)                         | Now; always on                                    | Couples mostly trust each other; relaying everything would cut free call-hours ~5-10×                                                    |
+| 29  | Refresh room stays host-only                                             | Either person can refresh                         | Owner's call: one clear person in charge. An intruder in the host seat is the accepted leaked-code case                                  |
+| 30  | Colours: host pink / guest blue for now, changeable by everyone later    | Colour tied to role forever                       | Colour is personal, not a permission                                                                                                     |

@@ -264,6 +264,8 @@ Every abuse protection from the design phase is enforced and tested:
   needs a quick human check up to 200, then blocked), so a whole campus keeps working while bots are stopped.
 - **Rooms:** only server-created rooms can be joined; max 2, enforced inside the room so 3 people joining at
   the same instant can't all get in; empty rooms close after 10 minutes, sessions after 8 hours.
+- **Seats:** every seat has a secret key, so dropping and coming back (any device) is seamless; the host can
+  **Refresh room** (remove everyone, new code).
 - **Flooding:** 30 connections/minute per network, 20 messages/second (bursts of 50), 16 KB message cap.
 - **Privacy:** IPs and device IDs are only ever stored as salted hashes. The server fails closed if misconfigured.
 
@@ -296,16 +298,25 @@ Every abuse protection from the design phase is enforced and tested:
 11. **"Kicking is pointless if they have the code."** That led to **Refresh room** (remove everyone, kill the leaked
     code, new code for the host) and the question **"who even is the host?"** Answer: whoever created the room,
     proven by a secret host key, because "first to connect" let an intruder grab the role.
-12. **"What if my laptop dies and I switch to my phone?"** The phone has no key, so it **knocks**, and the partner
-    taps "Let them in". The partner is the human check. Re-running the checklist on that found **knock spam**
-    (pop-up after pop-up), so a "No" now pauses knocking for a minute.
+12. **"What if my laptop dies and I switch to my phone?"** First answer: the phone **knocks** and the partner taps
+    "Let them in". Re-running the checklist on that found **knock spam** (pop-up after pop-up), so a "No" paused
+    knocking for a minute. Built and tested…
 13. **The tests found two of my own bugs**: counting every bot check up front throttled real people creating rooms
     at the same moment, and a host whose old connection still looked alive after a Wi-Fi drop was refused as
     "room full". Both fixed, with tests.
+14. **…then cut the knock.** "If a code leaks, the room is cooked anyway, so why make the happy path ask
+    permission?" Designing the no-ill-intent version first, then asking only "can a bad actor do anything worse
+    than a leaked code already allows?", untangled it. Now people **just join**; every seat has its own secret key
+    so Wi-Fi blips never swap roles; a new device takes the empty seat and the old key stops working. "Host" now
+    means only "whose date is on the strip" and "can Refresh room". Deleting a whole feature (knocks, timeouts,
+    cooldown, ~15 tests) made the design simpler and removed an accepted risk.
+15. **The checklist's "many at once" question found a race in the new code**: two people joining at the same
+    instant could overwrite each other's seat key. Fixed by doing all the slow work before reading the seats, and
+    proven by a test that fails when a delay is slipped back in.
 
 **Show on camera:** the test run (`pnpm --filter @magnolia/realtime test`, with test names reading like a spec);
 the live smoke test output (an evil site refused, a real room created, the 4-3-2-1 countdown, then the block);
 PR #11's tables; the before/after of the burst test. No UI change, so flipping versions shows nothing new here.
 
-**Numbers:** 112 server tests (180 total) · server coverage 96% · 25 mutations, 24 caught + 1 unreachable
-backup check · 0 security alerts.
+**Numbers:** 118 server tests (186 total) · server coverage 96% · 36 deliberate bugs (mutations), all 36
+caught · 0 security alerts.

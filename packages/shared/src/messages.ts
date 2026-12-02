@@ -16,37 +16,26 @@ export const PeerSchema = z.object({
 export type Peer = z.infer<typeof PeerSchema>;
 
 /**
- * The secret proving you created the room (or were let back in as its host). Only the host can Refresh
- * the room. Kept in the creator's browser; sent only inside the `hello` message, never in a URL.
+ * The secret for your seat in a room, so you get the same seat back after a dropped connection. Kept in
+ * your browser for that room; sent only inside the `hello` message, never in a URL. Joining from a new
+ * device (no key) gives you an empty seat and a new key, and that seat's old key stops working.
  */
-export const HostKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-
-const KnockIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
+export const SeatKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 export const ServerMessageSchema = z.discriminatedUnion("type", [
-  /** Sent once you have a seat. `hostKey` is included only when you were just given one (let back in as host). */
+  /** Sent once you have a seat. `seatKey` is included when you were given a new one: keep it for this room. */
   z.object({
     type: z.literal("welcome"),
     you: PeerSchema,
     peers: z.array(PeerSchema),
     maxParticipants: z.number().int().min(1),
-    hostKey: HostKeySchema.optional(),
+    seatKey: SeatKeySchema.optional(),
   }),
-  /** The host's seat is reserved; the person in the room has been asked to let you in. */
-  z.object({ type: z.literal("waiting-for-approval") }),
-  /** To the guest: someone is trying to take the empty host seat (e.g. the host on a new device). */
-  z.object({
-    type: z.literal("knock"),
-    knockId: KnockIdSchema,
-    name: z.string().max(MAX_NAME_LENGTH),
-  }),
-  /** The knock was answered or the person gave up. */
-  z.object({ type: z.literal("knock-ended"), knockId: KnockIdSchema }),
   z.object({ type: z.literal("peer-joined"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-updated"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-left"), role: RoleSchema }),
-  /** To the host after "Refresh room": go to this new room (its code and a new host key). */
-  z.object({ type: z.literal("room-moved"), code: z.string(), hostKey: HostKeySchema }),
+  /** To the host after "Refresh room": go to this new room (its code and your new seat key). */
+  z.object({ type: z.literal("room-moved"), code: z.string(), seatKey: SeatKeySchema }),
   z.object({
     type: z.literal("error"),
     code: z.enum(["bad-message", "rate-limited", "not-allowed"]),
@@ -58,11 +47,9 @@ export type ServerMessage = z.infer<typeof ServerMessageSchema>;
 const NameSchema = z.string().max(200); // cleaned and capped on the server; this just bounds the input
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
-  /** Must be the first message after connecting. Include `hostKey` if you have one for this room. */
-  z.object({ type: z.literal("hello"), name: NameSchema, hostKey: HostKeySchema.optional() }),
+  /** Must be the first message after connecting. Include `seatKey` if you have one for this room. */
+  z.object({ type: z.literal("hello"), name: NameSchema, seatKey: SeatKeySchema.optional() }),
   z.object({ type: z.literal("set-name"), name: NameSchema }),
-  /** The guest's answer to a knock. */
-  z.object({ type: z.literal("knock-answer"), knockId: KnockIdSchema, allow: z.boolean() }),
   /** Host only: remove everyone else and move to a new code. */
   z.object({ type: z.literal("refresh-room") }),
   z.object({ type: z.literal("leave") }),
@@ -77,12 +64,8 @@ export const CLOSE_CODES = {
   roomFull: 4003,
   roomNotFound: 4004,
   sessionEnded: 4008,
-  /** The host joined again from another tab/device; this older connection was replaced. */
+  /** You joined again from another tab or device with this seat's key; this older connection was replaced. */
   replaced: 4010,
-  /** The person in the room didn't let you in. */
-  notLetIn: 4011,
-  /** Nobody answered the knock in time. */
-  knockTimedOut: 4012,
   /** The host refreshed the room and removed you. */
   removed: 4013,
   /** You refreshed the room; reconnect to the new code from `room-moved`. */

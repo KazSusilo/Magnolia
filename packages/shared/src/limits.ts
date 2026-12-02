@@ -45,12 +45,8 @@ export const LIMITS = {
   emptyRoomTtlMs: 10 * 60 * 1000,
   /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
   maxSessionMs: 8 * 60 * 60 * 1000,
-  /** A new connection must say hello (name, host key) within this time. */
+  /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
-  /** How long someone knocking on the empty host seat waits for the guest to answer. */
-  knockTimeoutMs: 60 * 1000,
-  /** After the guest says "No" to a knock, new knocks are refused for this long (stops prompt spam). */
-  knockCooldownMs: 60 * 1000,
   /** "Refresh room" (remove others + new code) per original room. */
   maxRoomRefreshes: 5,
   /** Minimum time between name changes (stops a partner's screen being spammed). */

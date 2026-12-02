@@ -19,7 +19,7 @@ env:
 
 jobs:
   checks:
-    name: Format, lint, typecheck, unit & integration tests
+    name: Format, lint, typecheck, unit & integration tests (with coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,10 +32,22 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # Fails if any package's coverage drops below its minimum (see each vitest.config.ts).
+      - run: pnpm test:coverage
+      - name: Coverage summary
+        if: always()
+        run: pnpm --silent coverage:summary >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage
+          path: |
+            apps/*/coverage
+            packages/*/coverage
+          retention-days: 14
 
   e2e:
-    name: End-to-end tests (Playwright)
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -45,7 +57,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox webkit
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()

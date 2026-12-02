@@ -15,6 +15,16 @@ A platform for long-distance couples to do things together live, starting with a
 
 The realtime server only introduces the two browsers to each other and keeps shared state in sync (who's in the room, countdowns, and so on). Video, audio and photos go directly between the browsers.
 
+## Docs
+
+| Doc                                  | What's in it                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------- |
+| [`docs/DESIGN.md`](docs/DESIGN.md)   | Architecture, MVP scope, hosting/costs, and every decision with the alternatives |
+| [`docs/DEVLOG.md`](docs/DEVLOG.md)   | Everything we've done, step by step, with how to show each step on camera        |
+| [`docs/TESTING.md`](docs/TESTING.md) | When to write tests and when a change counts as tested enough                    |
+| [`SECURITY.md`](SECURITY.md)         | Threat model, protections, how to report a vulnerability                         |
+| [`docs/progress/`](docs/progress/)   | Screenshots of every PR                                                          |
+
 ## Project layout
 
 ```

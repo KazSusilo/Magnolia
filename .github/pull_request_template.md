@@ -20,6 +20,12 @@ See [docs/TESTING.md](../docs/TESTING.md) for when a change counts as tested eno
 - [ ] Checked on desktop and phone (if it changes the UI)
 - [ ] Repo-wide security alerts: CodeQL \_\_ · Dependabot \_\_ · secret scanning \_\_ · `pnpm audit` clean
 
+## Docs
+
+- [ ] [`docs/DEVLOG.md`](../docs/DEVLOG.md) entry added (what, why, visible?, how to show it on camera, story beat)
+- [ ] Screenshots in `docs/progress/<PR#>-<name>/` (if it changes the UI)
+- [ ] [`docs/DESIGN.md`](../docs/DESIGN.md) updated if an architecture or product decision changed
+
 ## Security impact: none / low / high
 
 <!-- Pick one and say why in a sentence. -->

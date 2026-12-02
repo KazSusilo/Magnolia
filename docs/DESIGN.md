@@ -1,0 +1,137 @@
+# Magnolia: design doc
+
+**Status:** living document (written 2026-12-02, capturing decisions made 2026-11-29 onwards). Update it whenever a
+decision below changes; record _why_ in the decision log at the bottom.
+
+## 1. Overview
+
+Magnolia is a web platform where long-distance couples do things together, **live**: a virtual photobooth first,
+then drawing together, questions, and mini-games. It's inspired by a friend's single-purpose photobooth (LDRbooth),
+rebuilt with a better UI, a more marketable stack, and room to grow into many activities.
+
+## 2. Goals and non-goals
+
+**Goals**
+
+- A photobooth that two people in different places can use together in seconds, with no account needed.
+- Sharp, identical photo strips for both partners.
+- **$0 to run** at small scale, with costs that grow gently and predictably.
+- Safe by default: abuse-resistant, privacy-respecting, no surprise bills.
+- A codebase that's well tested and easy to extend with new activities.
+
+**Non-goals (for now)**
+
+- Accounts, profiles, saved galleries (after the MVP).
+- Group activities beyond 4 people.
+- Watch-together/streaming (DRM makes it impractical).
+- A native mobile app (web first; App Store later).
+
+## 3. Users
+
+Long-distance couples, ~99% of sessions are exactly 2 people. Often on phones, sometimes on a separate call already
+(hence mic-off by default), sometimes using Magnolia _as_ their video call after the activity.
+
+## 4. MVP scope (v1.0)
+
+**The photobooth, end to end, deployed:** create/join with a code or link, live video between both people, a guided
+flow (Layout → Shoot → Pick → Frame → Done), download the strip. Plus abuse guardrails, tests, and a live URL.
+
+**Why only the photobooth:** it delivers the core value (doing something fun together, live) on its own; launching
+sooner lets real users tell us what to build next ("Coming soon" cards measure interest); and the rooms, video,
+realtime server, limits and deploy built for it make every later activity much cheaper.
+
+## 5. Architecture
+
+```
+            ┌──────────────────────────── Browser A ───┐        ┌──── Browser B ─────────────────────┐
+            │ Next.js website (React, Tailwind)          │        │ same website                        │
+            │ camera/mic · canvas (strips) · WebRTC      │◀══════▶│ WebRTC                              │
+            └───────────┬───────────────────────────────┘ video,  └───────────────┬────────────────────┘
+                        │  WebSocket                        audio,                  │ WebSocket
+                        │  (room state, signalling)        photos                   │
+                        ▼                                  (peer-to-peer;           ▼
+            ┌────────────────────────────────────────┐   TURN relay only if   ┌──────────────┐
+            │ Realtime server: Cloudflare Worker      │   a network blocks     │  (same)      │
+            │  + one Durable Object per room          │   direct connections)  └──────────────┘
+            │  rooms · limits · signalling relay ·    │
+            │  countdown referee · TURN credentials   │
+            └────────────────────────────────────────┘
+   Hosting: website on Vercel · realtime server + TURN on Cloudflare
+```
+
+| Part                                  | Responsibility                                                                                                                                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Website** (`apps/web`)              | All UI. Camera, canvas compositing, WebRTC peer connection. Mostly static pages.                                                                                                                                                                             |
+| **Realtime server** (`apps/realtime`) | Creates rooms and owns codes; who's in a room (max 2, up to 4 later); relays WebRTC setup messages; referee for shared state (countdown start times, shots, picks); rate limits; issues short-lived TURN credentials. **Never sees video, audio or photos.** |
+| **Shared** (`packages/shared`)        | Room codes, Zod message schemas used by both sides, abuse limits in one file.                                                                                                                                                                                |
+
+**Key flows**
+
+1. **Create:** website asks the server to create a room → unique 6-character code (`ABC-DEF`) and link.
+2. **Join:** code or link → server checks it exists and isn't full → both browsers connect to the room's Durable Object.
+3. **Connect video:** the room relays WebRTC offer/answer/ICE between the two; video then flows directly between them.
+4. **Shoot:** the room sets a countdown _start time_ for both; each person captures **their own** full-resolution frame
+   and sends it to the partner over a WebRTC data channel, so both strips are sharp and identical.
+5. **Strip:** composited in the browser (canvas), stamped with the host's date, downloaded. Nothing is uploaded.
+
+## 6. Rooms
+
+- **Activity-level rooms for now**, structured so moving to **platform-level** rooms later (one room for a date,
+  switching activities without reconnecting) is a small change: the room/call/connection layer is separate from activities.
+- **Codes** are 6 characters from a 32-character alphabet without `0/O/1/I` (~1 billion combinations), displayed
+  `ABC-DEF`. A code is an alias for an internal room; with accounts later, paired couples won't need codes at all,
+  but codes stay for guests and trying Magnolia without signing up.
+- Booth choices (layout, shot style, picks) are **group decisions**: either partner can change them and both see it live.
+
+## 7. Hosting and cost
+
+| Service                            | Free allowance (verified 2026-11-29)                                 | When it costs                       |
+| ---------------------------------- | -------------------------------------------------------------------- | ----------------------------------- |
+| Vercel Hobby (website)             | 100 GB bandwidth, 1M function calls / month; **non-commercial only** | Pro $20/seat/month once monetised   |
+| Cloudflare Workers + DOs           | 100k requests/day, 13,000 GB-s/day; fails (no bill) when exceeded    | $5/month minimum + usage            |
+| Cloudflare TURN                    | 1,000 GB / month                                                     | $0.05/GB after                      |
+| STUN (Cloudflare/Google)           | Free, unlimited                                                      | n/a                                 |
+| Later: Supabase, domain, App Store | 500 MB DB; ~$10–15/yr; $99/yr                                        | When accounts / launch / iOS arrive |
+
+Moving the website from Vercel to Cloudflare later is ~a day of work as long as we avoid Vercel-only products.
+
+## 8. Security, abuse and privacy
+
+Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
+[`packages/shared/src/limits.ts`](../packages/shared/src/limits.ts). Principles:
+
+- **Layered abuse limits:** Turnstile (proves a human), per-device limits users see, a generous hidden per-IP backstop
+  (per-IP alone would block shared networks like schools).
+- **TURN is the only resource that can bill**, so it gets a monthly cutoff below the free allowance.
+- **Privacy:** video/photos never touch our servers; names stay on the device; rate limits store hashed IPs, never raw ones.
+- Public endpoints, no auth needed (anonymous users); dev servers only listen on `127.0.0.1`.
+
+## 9. Testing
+
+[`docs/TESTING.md`](TESTING.md): unit, component, Workers-runtime integration, e2e in 4 browsers, accessibility,
+coverage minimums, and when a change counts as tested enough.
+
+## 10. Later
+
+Accounts and couple pairing (one account is enough; guests via code) · saved gallery · async activities (daily questions)
+· shared backgrounds and face filters (on-device person segmentation) · more frame art · Draw Together, Questions,
+Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately).
+
+## 11. Decision log
+
+| #   | Decision                                               | Alternatives considered                           | Why                                                                                                     |
+| --- | ------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | Next.js + TypeScript + Tailwind                        | Keep FastAPI + vanilla TS (LDRbooth)              | More marketable; better UI tooling                                                                      |
+| 2   | Peer-to-peer WebRTC                                    | LiveKit (managed SFU)                             | 1:1 calls don't need a media server; LiveKit's free tier is capped, ~$50/month+ after                   |
+| 3   | Realtime server on Cloudflare Workers + DOs            | Node + WebSocket on Render/Fly; Supabase Realtime | Free tier never sleeps (Render: ~1 min cold start); scales per room; state lives in the room            |
+| 4   | Next.js backend only for HTTP work later               | Do everything in Next.js                          | Serverless functions can't hold WebSockets; realtime needs a long-lived server                          |
+| 5   | Cloudflare TURN                                        | Metered, Twilio, Xirsys, self-hosted coturn       | 1 TB/month free, then cheapest per GB; coturn on Hetzner (~€6/mo) as the fallback                       |
+| 6   | Vercel for the website                                 | Cloudflare (OpenNext)                             | Best Next.js experience, free; moving later is cheap                                                    |
+| 7   | Activity-level rooms, built to go platform-level       | Platform-level now                                | Simpler now; switching later is small by design                                                         |
+| 8   | MVP = photobooth only                                  | All activities first                              | Launch sooner, learn from users, later activities reuse the infrastructure                              |
+| 9   | Each person captures their own frame and sends it      | Capture the partner's incoming video (LDRbooth)   | Partner frames from compressed video can be blurry and differ between strips                            |
+| 10  | Mic off by default, with a mute toggle                 | Mic on                                            | Many couples are already on a separate call                                                             |
+| 11  | Host's date on the strip                               | Each viewer's local date                          | Across timezones the two strips could show different dates                                              |
+| 12  | Layered limits (Turnstile + device + IP backstop)      | Per-IP only                                       | Per-IP blocks shared networks and is easily bypassed by bots                                            |
+| 13  | Small PRs per piece of a feature                       | One PR per feature                                | Reviewable, easy to find/undo problems, focused security review                                         |
+| 14  | 0.x versions until the MVP; version = finished feature | A version per PR                                  | Websites deploy on merge; versions are milestones. Proper release automation matters for the mobile app |

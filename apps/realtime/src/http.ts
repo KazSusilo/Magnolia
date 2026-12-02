@@ -46,6 +46,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   "bad-request": 400,
   "forbidden-origin": 403,
   "bot-check-failed": 403,
+  "challenge-required": 403,
   "room-not-found": 404,
   "room-full": 409,
   "too-many-rooms": 429,
@@ -58,6 +59,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   "bad-request": "That request doesn't look right.",
   "forbidden-origin": "This site isn't allowed to use Magnolia's server.",
   "bot-check-failed": "We couldn't verify you're a person. Please try again.",
+  "challenge-required":
+    "Lots of people on your network are using Magnolia. Please confirm you're a person.",
   "room-not-found": "No booth with that code.",
   "room-full": "This booth is already full.",
   "too-many-rooms": "You've made a lot of booths today. Please try again later.",

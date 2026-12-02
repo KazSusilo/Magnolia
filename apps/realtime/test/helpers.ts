@@ -1,4 +1,6 @@
+import { env, runInDurableObject } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
+import { hashIdentity, ipBucket } from "../src/identity";
 import { generateDeviceId, parseServerMessage, type ServerMessage } from "@magnolia/shared";
 import { expect, vi } from "vitest";
 import { SITEVERIFY_URL } from "../src/turnstile";
@@ -43,6 +45,18 @@ export function call(path: string, opts: CallOptions = {}): Promise<Response> {
   });
 }
 
+/**
+ * Pretends a network has already used `count` of a limit this window (e.g. 2,000 rooms), so tests of
+ * high limits don't need thousands of requests.
+ */
+export async function fillIpCounter(ip: string, name: "rooms" | "wrong-codes", count: number) {
+  const hash = await hashIdentity(env.IP_HASH_SALT, "ip", ipBucket(ip));
+  const stub = env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`));
+  await runInDurableObject(stub, async (_obj, state) => {
+    await state.storage.put(name, { count, resetAt: Date.now() + 60 * 60 * 1000 });
+  });
+}
+
 /** Makes Turnstile's verification endpoint answer `success` (no real network calls in tests). */
 export function mockTurnstile(success = true) {
   const realFetch = globalThis.fetch;
@@ -64,8 +78,11 @@ export async function newRoom(who: Person = person()): Promise<string> {
   return ((await res.json()) as { code: string }).code;
 }
 
-export function check(code: string, who: Person) {
-  return call(`/rooms/${code}/check`, { ip: who.ip, body: { deviceId: who.deviceId } });
+export function check(code: string, who: Person, turnstileToken?: string) {
+  return call(`/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
 }
 
 /** Opens the room's WebSocket and collects everything the server sends. */

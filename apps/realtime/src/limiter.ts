@@ -36,6 +36,22 @@ export class Limiter extends DurableObject<Env> {
     if (next) await this.ctx.storage.put(name, next);
   }
 
+  /** After a successful code check: lets this device open that room's WebSocket once, shortly after. */
+  async grantJoinPass(code: string, ttlMs: number): Promise<void> {
+    const pass: Window = { count: 1, resetAt: Date.now() + ttlMs };
+    await this.ctx.storage.put(`pass:${code}`, pass);
+    await this.scheduleCleanup(pass.resetAt);
+  }
+
+  /** Uses up a join pass. True if there was a valid one. */
+  async useJoinPass(code: string): Promise<boolean> {
+    const key = `pass:${code}`;
+    const pass = await this.ctx.storage.get<Window>(key);
+    if (!pass) return false;
+    await this.ctx.storage.delete(key);
+    return pass.resetAt > Date.now();
+  }
+
   /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */
   async codeBlockedFor(): Promise<number> {
     return blockedFor(await this.ctx.storage.get<GuessState>("wrong-codes"), Date.now());

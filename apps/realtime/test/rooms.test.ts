@@ -1,6 +1,15 @@
 import { LIMITS, isValidRoomCode } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { call, check, createRoom, mockTurnstile, newIp, newRoom, person } from "./helpers";
+import {
+  call,
+  check,
+  createRoom,
+  fillIpCounter,
+  mockTurnstile,
+  newIp,
+  newRoom,
+  person,
+} from "./helpers";
 
 beforeEach(() => {
   mockTurnstile(true);
@@ -57,14 +66,38 @@ describe("creating rooms", () => {
     expect((await createRoom(person(who.ip))).status).toBe(201);
   });
 
-  it("IP backstop: one network can't exceed 100 rooms a day, however many devices it fakes", async () => {
+  it("IP backstop: one network can't exceed 2,000 rooms a day, however many devices it fakes", async () => {
     const ip = newIp();
-    let created = 0;
-    for (let i = 0; i < LIMITS.roomsCreatedPerIpPerDay; i++) {
-      if ((await createRoom(person(ip))).status === 201) created++;
-    }
-    expect(created).toBe(LIMITS.roomsCreatedPerIpPerDay);
-    expect((await createRoom(person(ip))).status).toBe(429);
+    await fillIpCounter(ip, "rooms", LIMITS.roomsCreatedPerIpPerDay - 1);
+    expect((await createRoom(person(ip))).status).toBe(201); // the 2,000th
+    const res = await createRoom(person(ip));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ error: "too-many-rooms" });
+  });
+
+  it("a big shared network can create many rooms without anyone being blocked", async () => {
+    const ip = newIp();
+    const results = await Promise.all(Array.from({ length: 150 }, () => createRoom(person(ip))));
+    expect(results.every((r) => r.status === 201)).toBe(true);
+  });
+
+  it("if two rooms draw the same code, the second gets a different one", async () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const real = crypto.getRandomValues.bind(crypto) as (array: ArrayBufferView) => ArrayBufferView;
+    let calls = 0;
+    const fake = (array: ArrayBufferView): ArrayBufferView => {
+      // The first two code draws return identical bytes (a forced collision), then back to real randomness.
+      if (array instanceof Uint8Array && array.length === 6 && calls++ < 2) {
+        array.set(bytes);
+        return array;
+      }
+      return real(array);
+    };
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(fake as typeof crypto.getRandomValues);
+    const first = await newRoom();
+    const second = await newRoom();
+    expect(calls).toBeGreaterThanOrEqual(3); // the collision really happened and was retried
+    expect(second).not.toBe(first);
   });
 
   it.each([
@@ -133,51 +166,91 @@ describe("checking codes", () => {
     expect((await check(code, person(guesser.ip))).status).toBe(200);
   });
 
-  it("IP backstop: one network can't make more than 50 wrong guesses per window, even with new devices", async () => {
-    const ip = newIp();
-    let notFound = 0;
-    for (let i = 0; i < LIMITS.wrongCodesPerIpPerWindow; i++) {
-      if ((await check("ZZZZZZ", person(ip))).status === 404) notFound++;
-    }
-    expect(notFound).toBe(LIMITS.wrongCodesPerIpPerWindow);
-    const res = await check("ZZZZZZ", person(ip));
-    expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
-  });
+  describe("busy networks: allow → challenge → block", () => {
+    const SOFT = LIMITS.wrongCodesPerIpBeforeChallenge;
+    const HARD = LIMITS.wrongCodesPerIpHardLimit;
 
-  it("a burst of 120 simultaneous guesses from one IP can't get more than 50 answers", async () => {
-    const ip = newIp();
-    const results = await Promise.all(
-      Array.from({ length: 120 }, (_, i) =>
-        check(`ZZZ${"ABCDEFGHJK"[i % 10]}${"MNPQRSTUVW"[Math.floor(i / 10) % 10]}Z`, person(ip)),
-      ),
-    );
-    const answered = results.filter((r) => r.status === 404).length;
-    const refused = results.filter((r) => r.status === 429).length;
-    expect(answered).toBe(LIMITS.wrongCodesPerIpPerWindow);
-    expect(refused).toBe(120 - LIMITS.wrongCodesPerIpPerWindow);
-  });
+    it("the first 50 wrong codes from a network need nothing extra", async () => {
+      const ip = newIp();
+      let notFound = 0;
+      for (let i = 0; i < SOFT; i++) {
+        if ((await check("ZZZZZZ", person(ip))).status === 404) notFound++;
+      }
+      expect(notFound).toBe(SOFT);
+    });
 
-  it("correct codes don't use up a network's wrong-code budget", async () => {
-    const ip = newIp();
-    const code = await newRoom();
-    for (let i = 0; i < LIMITS.wrongCodesPerIpPerWindow + 10; i++) {
-      expect((await check(code, person(ip))).status).toBe(200);
-    }
-    expect((await check("ZZZZZZ", person(ip))).status).toBe(404);
-  });
+    it("after that, a check without a human check gets 'challenge required' (not a block)", async () => {
+      const ip = newIp();
+      await fillIpCounter(ip, "wrong-codes", SOFT);
+      const res = await check("ZZZZZZ", person(ip));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: "challenge-required" });
+    });
 
-  it("IPv6: rotating addresses inside one /64 shares one wrong-code budget", async () => {
-    const prefix = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
-    let answered = 0;
-    for (let i = 0; i < LIMITS.wrongCodesPerIpPerWindow; i++) {
-      const res = await check("ZZZZZZ", person(`${prefix}::${(i + 1).toString(16)}`));
-      if (res.status === 404) answered++;
-    }
-    expect(answered).toBe(LIMITS.wrongCodesPerIpPerWindow);
-    expect((await check("ZZZZZZ", person(`${prefix}:ffff:ffff:ffff:ffff`))).status).toBe(429);
-    // A different home (another /64) is unaffected.
-    expect((await check("ZZZZZZ", person(`${prefix.slice(0, -1)}2::1`))).status).toBe(404);
+    it("…and passes with a valid human check, for wrong and right codes alike", async () => {
+      const ip = newIp();
+      const code = await newRoom();
+      await fillIpCounter(ip, "wrong-codes", SOFT);
+      expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
+      expect((await check(code, person(ip), "valid-token")).status).toBe(200);
+    });
+
+    it("a failed human check doesn't pass and doesn't use up the network's budget", async () => {
+      vi.restoreAllMocks();
+      mockTurnstile(false);
+      const ip = newIp();
+      await fillIpCounter(ip, "wrong-codes", HARD - 1); // one attempt left before the hard limit
+      for (let i = 0; i < 20; i++) {
+        expect(await (await check("ZZZZZZ", person(ip), "bad-token")).json()).toMatchObject({
+          error: "challenge-required",
+        });
+      }
+      vi.restoreAllMocks();
+      mockTurnstile(true);
+      // The 20 failed challenges didn't use the last attempt up.
+      expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
+    });
+
+    it("past 200 attempts the network is blocked, even with valid human checks", async () => {
+      const ip = newIp();
+      await fillIpCounter(ip, "wrong-codes", HARD);
+      const res = await check("ZZZZZZ", person(ip), "valid-token");
+      expect(res.status).toBe(429);
+      expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
+    });
+
+    it("a burst of 120 simultaneous guesses gets exactly 50 answers; the rest are asked for a human check", async () => {
+      const ip = newIp();
+      const results = await Promise.all(
+        Array.from({ length: 120 }, (_, i) =>
+          check(`ZZZ${"ABCDEFGHJK"[i % 10]}${"MNPQRSTUVW"[Math.floor(i / 10) % 10]}Z`, person(ip)),
+        ),
+      );
+      expect(results.filter((r) => r.status === 404)).toHaveLength(SOFT);
+      expect(results.filter((r) => r.status === 403)).toHaveLength(120 - SOFT);
+    });
+
+    it("correct codes don't use up a network's budget", async () => {
+      const ip = newIp();
+      const code = await newRoom();
+      for (let i = 0; i < SOFT + 10; i++) {
+        expect((await check(code, person(ip))).status).toBe(200);
+      }
+      expect((await check("ZZZZZZ", person(ip))).status).toBe(404);
+    });
+
+    it("IPv6: rotating addresses inside one /64 shares one budget; another /64 is unaffected", async () => {
+      const prefix = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
+      let answered = 0;
+      for (let i = 0; i < SOFT; i++) {
+        const res = await check("ZZZZZZ", person(`${prefix}::${(i + 1).toString(16)}`));
+        if (res.status === 404) answered++;
+      }
+      expect(answered).toBe(SOFT);
+      const rotated = await check("ZZZZZZ", person(`${prefix}:ffff:ffff:ffff:ffff`));
+      expect(await rotated.json()).toMatchObject({ error: "challenge-required" });
+      expect((await check("ZZZZZZ", person(`${prefix.slice(0, -1)}2::1`))).status).toBe(404);
+    });
   });
 
   it("rejects a check without a valid device ID", async () => {

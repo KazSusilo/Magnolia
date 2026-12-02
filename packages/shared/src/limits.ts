@@ -10,8 +10,12 @@ export const LIMITS = {
   // --- Creating rooms ---
   /** Rooms one device can create per 24 hours. */
   roomsCreatedPerDevicePerDay: 30,
-  /** Backstop: rooms one IP address can create per 24 hours (high so shared networks never notice). */
-  roomsCreatedPerIpPerDay: 100,
+  /**
+   * Backstop: rooms one IP address (or IPv6 /64) can create per 24 hours. Every create already needs a
+   * Turnstile check, so this only stops paid CAPTCHA-solving farms; it's high so big shared networks
+   * (campuses, offices, mobile carriers) never notice.
+   */
+  roomsCreatedPerIpPerDay: 2000,
 
   // --- Wrong room codes ---
   /** Wrong codes a device may try. The last one triggers the block. */
@@ -22,9 +26,16 @@ export const LIMITS = {
   wrongCodeBlockMs: 15 * 60 * 1000,
   /** Show "N attempts left" once this many (or fewer) remain. */
   showAttemptsLeftAt: 3,
-  /** Backstop: wrong codes one IP may try per window. */
-  wrongCodesPerIpPerWindow: 50,
+  /**
+   * Per-IP backstop for code checks, allow → challenge → block. Up to `wrongCodesPerIpBeforeChallenge`
+   * per window, nothing extra; after that each check needs a Turnstile token (real people pass, scripts
+   * can't); past `wrongCodesPerIpHardLimit` checks are refused. Lower the hard limit while we're small.
+   */
+  wrongCodesPerIpBeforeChallenge: 50,
+  wrongCodesPerIpHardLimit: 200,
   wrongCodeIpWindowMs: 10 * 60 * 1000,
+  /** After a successful check, the device may open that room's WebSocket within this time without re-checking. */
+  joinPassMs: 2 * 60 * 1000,
 
   // --- Rooms ---
   /** People per room. Photobooth uses 2; the server supports up to 4. */

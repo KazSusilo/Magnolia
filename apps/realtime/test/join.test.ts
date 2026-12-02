@@ -1,6 +1,17 @@
 import { CLOSE_CODES, LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { check, join, joined, mockTurnstile, newIp, newRoom, person } from "./helpers";
+import { env, runInDurableObject } from "cloudflare:test";
+import { hashIdentity } from "../src/identity";
+import {
+  check,
+  fillIpCounter,
+  join,
+  joined,
+  mockTurnstile,
+  newIp,
+  newRoom,
+  person,
+} from "./helpers";
 
 beforeEach(() => {
   mockTurnstile(true);
@@ -77,6 +88,15 @@ describe("joining a room", () => {
     expect(refused).toHaveLength(1);
   });
 
+  it("two people joining an empty room at the same instant get one host and one guest, never two hosts", async () => {
+    for (let round = 0; round < 5; round++) {
+      const code = await newRoom();
+      const [a, b] = await Promise.all([joined(code, person()), joined(code, person())]);
+      const roles = [(await a.next("welcome")).you.role, (await b.next("welcome")).you.role].sort();
+      expect(roles).toEqual(["guest", "host"]);
+    }
+  });
+
   it("tells the remaining person when their partner leaves, and the seat opens up again", async () => {
     const code = await newRoom();
     const host = await joined(code, person());
@@ -96,6 +116,65 @@ describe("joining a room", () => {
     const code = await newRoom();
     const bad = await join(code, { deviceId: "x", ip: newIp() });
     expect(bad.res.status).toBe(400);
+  });
+});
+
+describe("join passes on busy networks", () => {
+  it("after a successful check, the join itself isn't counted or challenged", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    const who = person(ip);
+    expect((await check(code, who, "valid-token")).status).toBe(200);
+    expect((await join(code, who)).res.status).toBe(101);
+  });
+
+  it("without a check first, joining on a busy network asks for a human check (so the join can't be used to guess)", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    const { res } = await join(code, person(ip));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: "challenge-required" });
+  });
+
+  it("a pass works once, only for that device and that room", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const other = await newRoom();
+    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    const who = person(ip);
+    await check(code, who, "valid-token");
+
+    expect((await join(other, who)).res.status).toBe(403); // different room
+    expect((await join(code, person(ip))).res.status).toBe(403); // different device
+    expect((await join(code, who)).res.status).toBe(101); // the pass
+    expect((await join(code, who)).res.status).toBe(403); // used up
+  });
+
+  it("a pass stops working after 2 minutes", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    const who = person(ip);
+    await check(code, who, "valid-token");
+
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", who.deviceId);
+    await runInDurableObject(
+      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      (_obj, state) => state.storage.put(`pass:${code}`, { count: 1, resetAt: Date.now() - 1 }),
+    );
+    expect((await join(code, who)).res.status).toBe(403); // back to needing a human check
+  });
+
+  it("a pass for a room that expired since the check doesn't create the room", async () => {
+    const who = person();
+    const code = await newRoom();
+    await check(code, who);
+    await runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), (_obj, state) =>
+      state.storage.deleteAll(),
+    );
+    expect((await join(code, who)).res.status).toBe(404);
   });
 });
 

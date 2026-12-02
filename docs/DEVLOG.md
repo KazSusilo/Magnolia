@@ -260,7 +260,8 @@ Every abuse protection from the design phase is enforced and tested:
 - **Layered limits** (the "club entrance" analogy): Cloudflare's edge → format checks → origin allow-list →
   bot check → per-device limits → a generous per-IP backstop → the free tier's hard cap.
 - **Wrong codes:** 5 per device, "No booth with that code", then "3, 2, 1 attempts left", then a 15-minute block
-  that even a correct code can't bypass. 50 per network per 10 minutes as a backstop.
+  that even a correct code can't bypass. Per network: **allow → challenge → block** (50 checks free, then each
+  needs a quick human check up to 200, then blocked), so a whole campus keeps working while bots are stopped.
 - **Rooms:** only server-created rooms can be joined; max 2, enforced inside the room so 3 people joining at
   the same instant can't all get in; empty rooms close after 10 minutes, sessions after 8 hours.
 - **Flooding:** 30 connections/minute per network, 20 messages/second (bursts of 50), 16 KB message cap.
@@ -279,9 +280,17 @@ Every abuse protection from the design phase is enforced and tested:
    (120/120 → 50/120). Also: IPv6 homes get billions of addresses, so limits now apply per /64.
 5. **Are the limits too strict or too loose?** We checked every limit against normal use vs abuse. All kept,
    except a debate about the 8-hour session (couples who sleep on call); kept at 8 for now, easy to raise.
+6. **"What about an 80,000-student school on one IP?"** No fixed per-IP number fits both one home and a campus. The
+   fix wasn't a bigger number but changing what happens at the limit: **challenge instead of block** (the same
+   pattern logins use after failed attempts). A wrong number now costs real people a quick check, not a lockout.
+   Room creation already needs a human check every time, so its backstop went from 100 to 2,000/day.
+7. **"Can two rooms get the same code? Can two people both become host?"** Both are handled because each room
+   processes one request at a time. We added tests that force a duplicate code and that race two joins.
+8. **"$5 plan? I thought we weren't paying."** We aren't: the free plan fails instead of billing. Whether to pay
+   $5/month to stay up on a viral day is a launch-time decision, now written down in the design doc.
 
 **Show on camera:** the test run (`pnpm --filter @magnolia/realtime test`, with test names reading like a spec);
 the live smoke test output (an evil site refused, a real room created, the 4-3-2-1 countdown, then the block);
 PR #11's tables; the before/after of the burst test. No UI change, so flipping versions shows nothing new here.
 
-**Numbers:** 68 server tests (136 total) · server coverage 96% · 8/8 mutations caught · 0 security alerts.
+**Numbers:** 80 server tests (148 total) · server coverage 96.7% · 12/12 mutations caught · 0 security alerts.

@@ -95,6 +95,13 @@ realtime server, limits and deploy built for it make every later activity much c
 
 Moving the website from Vercel to Cloudflare later is ~a day of work as long as we avoid Vercel-only products.
 
+**Free vs paid Cloudflare plan (a decision for launch time, not now).** We stay on the free plan, with no card on
+file. Its only ceiling is 100,000 requests/day; past that, requests fail until 00:00 UTC (the app is down, but
+**nothing is billed**). Our own abuse limits are per person/network and don't need to grow with traffic. Total
+capacity does. Before any launch push (a post or video that could bring lots of people at once), decide between
+staying free and accepting possible downtime on a viral day, or the $5/month Workers Paid plan (no daily cap,
+pennies per extra million requests) plus usage alerts.
+
 ## 8. Security, abuse and privacy
 
 Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
@@ -105,8 +112,17 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
   → the free tier's hard cap. Per-IP alone would block shared networks (schools, offices, mobile carriers) and is
   easily bypassed by bots; per-device alone is bypassed by faking device IDs. Together they cover each other.
 - **Wrong codes:** 5 per device (the 1st shows "No booth with that code", then "3, 2, 1 attempts left"), then a
-  15-minute block that a correct code can't bypass. Per IP: 50 per 10 minutes, reserved **before** the room lookup in
-  one atomic step (refunded for real rooms) so simultaneous bursts can't exceed it. IPv6 is grouped by /64.
+  15-minute block that a correct code can't bypass.
+- **Per network: allow → challenge → block** (the standard "step-up challenge" pattern, like a login that shows a
+  CAPTCHA after failed attempts). Per IP per 10 minutes: up to 50 code checks need nothing extra; from 50 to 200 each
+  needs a Turnstile token (real people pass, usually invisibly; scripts can't); past 200 checks are refused. So big
+  shared networks (an 80,000-student campus) keep working while bots are stopped, and getting the number "wrong"
+  costs real people a quick check, not a lockout. Attempts are reserved **before** the room lookup in one atomic step
+  (refunded for real rooms and failed challenges), so simultaneous bursts can't exceed the limits. IPv6 is grouped by /64.
+- **Join passes:** a successful check gives that device a one-time pass to open that room's WebSocket within 2
+  minutes, so the join isn't counted or challenged twice. Without a pass, a join is treated like a check, so the
+  WebSocket can't be used to guess codes around the challenge.
+- **Creating rooms:** every create needs Turnstile, so the per-IP backstop (2,000/day) only stops paid CAPTCHA farms.
 - **Where limits are enforced:** inside Durable Objects, which process one request at a time, so caps (room size,
   counters) hold under concurrency. Each room is a `Room` object; each hashed device/IP is a `Limiter` object.
 - **Every limit was checked against both sides**: normal use (never hit) vs abuse (always hit). See `limits.ts` comments.
@@ -129,24 +145,27 @@ Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately)
 
 ## 11. Decision log
 
-| #   | Decision                                                            | Alternatives considered                           | Why                                                                                                                     |
-| --- | ------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 1   | Next.js + TypeScript + Tailwind                                     | Keep FastAPI + vanilla TS (LDRbooth)              | More marketable; better UI tooling                                                                                      |
-| 2   | Peer-to-peer WebRTC                                                 | LiveKit (managed SFU)                             | 1:1 calls don't need a media server; LiveKit's free tier is capped, ~$50/month+ after                                   |
-| 3   | Realtime server on Cloudflare Workers + DOs                         | Node + WebSocket on Render/Fly; Supabase Realtime | Free tier never sleeps (Render: ~1 min cold start); scales per room; state lives in the room                            |
-| 4   | Next.js backend only for HTTP work later                            | Do everything in Next.js                          | Serverless functions can't hold WebSockets; realtime needs a long-lived server                                          |
-| 5   | Cloudflare TURN                                                     | Metered, Twilio, Xirsys, self-hosted coturn       | 1 TB/month free, then cheapest per GB; coturn on Hetzner (~€6/mo) as the fallback                                       |
-| 6   | Vercel for the website                                              | Cloudflare (OpenNext)                             | Best Next.js experience, free; moving later is cheap                                                                    |
-| 7   | Activity-level rooms, built to go platform-level                    | Platform-level now                                | Simpler now; switching later is small by design                                                                         |
-| 8   | MVP = photobooth only                                               | All activities first                              | Launch sooner, learn from users, later activities reuse the infrastructure                                              |
-| 9   | Each person captures their own frame and sends it                   | Capture the partner's incoming video (LDRbooth)   | Partner frames from compressed video can be blurry and differ between strips                                            |
-| 10  | Mic off by default, with a mute toggle                              | Mic on                                            | Many couples are already on a separate call                                                                             |
-| 11  | Host's date on the strip                                            | Each viewer's local date                          | Across timezones the two strips could show different dates                                                              |
-| 12  | Layered limits (Turnstile + device + IP backstop)                   | Per-IP only                                       | Per-IP blocks shared networks and is easily bypassed by bots                                                            |
-| 13  | Small PRs per piece of a feature                                    | One PR per feature                                | Reviewable, easy to find/undo problems, focused security review                                                         |
-| 14  | 0.x versions until the MVP; version = finished feature              | A version per PR                                  | Websites deploy on merge; versions are milestones. Proper release automation matters for the mobile app                 |
-| 15  | Device-level limits + per-IP backstop (IPv6 by /64)                 | Per-IP only; per-device only                      | Shared networks vs fake devices: each layer covers the other's weakness                                                 |
-| 16  | 5 wrong codes, countdown from the 2nd, 15-min block                 | 10 per 10 min; no countdown                       | Users get warned before they're blocked; 5 is plenty for typos                                                          |
-| 17  | Count IP guesses before the room lookup (atomic), refund real rooms | Count only after a miss                           | Security review showed bursts slipped past (120/120 answered); now capped at exactly 50                                 |
-| 18  | Max session stays 8 hours                                           | 24 hours (for couples who sleep on call)          | Owner's call for now; quiet rooms cost nothing, so raising it later is a one-line change. Revisit with video/TURN costs |
-| 19  | Server fails closed without origins / salt / Turnstile secret       | Fall back to permissive defaults                  | A missing secret in production should break loudly, not run unprotected                                                 |
+| #   | Decision                                                            | Alternatives considered                           | Why                                                                                                                                      |
+| --- | ------------------------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Next.js + TypeScript + Tailwind                                     | Keep FastAPI + vanilla TS (LDRbooth)              | More marketable; better UI tooling                                                                                                       |
+| 2   | Peer-to-peer WebRTC                                                 | LiveKit (managed SFU)                             | 1:1 calls don't need a media server; LiveKit's free tier is capped, ~$50/month+ after                                                    |
+| 3   | Realtime server on Cloudflare Workers + DOs                         | Node + WebSocket on Render/Fly; Supabase Realtime | Free tier never sleeps (Render: ~1 min cold start); scales per room; state lives in the room                                             |
+| 4   | Next.js backend only for HTTP work later                            | Do everything in Next.js                          | Serverless functions can't hold WebSockets; realtime needs a long-lived server                                                           |
+| 5   | Cloudflare TURN                                                     | Metered, Twilio, Xirsys, self-hosted coturn       | 1 TB/month free, then cheapest per GB; coturn on Hetzner (~€6/mo) as the fallback                                                        |
+| 6   | Vercel for the website                                              | Cloudflare (OpenNext)                             | Best Next.js experience, free; moving later is cheap                                                                                     |
+| 7   | Activity-level rooms, built to go platform-level                    | Platform-level now                                | Simpler now; switching later is small by design                                                                                          |
+| 8   | MVP = photobooth only                                               | All activities first                              | Launch sooner, learn from users, later activities reuse the infrastructure                                                               |
+| 9   | Each person captures their own frame and sends it                   | Capture the partner's incoming video (LDRbooth)   | Partner frames from compressed video can be blurry and differ between strips                                                             |
+| 10  | Mic off by default, with a mute toggle                              | Mic on                                            | Many couples are already on a separate call                                                                                              |
+| 11  | Host's date on the strip                                            | Each viewer's local date                          | Across timezones the two strips could show different dates                                                                               |
+| 12  | Layered limits (Turnstile + device + IP backstop)                   | Per-IP only                                       | Per-IP blocks shared networks and is easily bypassed by bots                                                                             |
+| 13  | Small PRs per piece of a feature                                    | One PR per feature                                | Reviewable, easy to find/undo problems, focused security review                                                                          |
+| 14  | 0.x versions until the MVP; version = finished feature              | A version per PR                                  | Websites deploy on merge; versions are milestones. Proper release automation matters for the mobile app                                  |
+| 15  | Device-level limits + per-IP backstop (IPv6 by /64)                 | Per-IP only; per-device only                      | Shared networks vs fake devices: each layer covers the other's weakness                                                                  |
+| 16  | 5 wrong codes, countdown from the 2nd, 15-min block                 | 10 per 10 min; no countdown                       | Users get warned before they're blocked; 5 is plenty for typos                                                                           |
+| 17  | Count IP guesses before the room lookup (atomic), refund real rooms | Count only after a miss                           | Security review showed bursts slipped past (120/120 answered); now capped at exactly 50                                                  |
+| 18  | Max session stays 8 hours                                           | 24 hours (for couples who sleep on call)          | Owner's call for now; quiet rooms cost nothing, so raising it later is a one-line change. Revisit with video/TURN costs                  |
+| 19  | Server fails closed without origins / salt / Turnstile secret       | Fall back to permissive defaults                  | A missing secret in production should break loudly, not run unprotected                                                                  |
+| 20  | Per-IP code checks: allow 50 → challenge to 200 → block             | Hard block at 50; much higher hard limits         | Fixed per-IP numbers can't fit both one home and a campus. Challenging instead of blocking makes "wrong" numbers harmless to real people |
+| 21  | Create-room IP backstop 2,000/day                                   | 100/day                                           | Every create already needs Turnstile; 100 would block big shared networks                                                                |
+| 22  | Stay on the free Cloudflare plan; revisit before launch             | Paid plan now                                     | Worst case on free is downtime, never a bill. Decide on $5/month when promoting                                                          |

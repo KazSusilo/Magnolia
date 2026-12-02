@@ -121,12 +121,12 @@ random ID in the browser), so people sharing a network don't affect each other; 
 
 ### Realtime server API
 
-| Endpoint                  | Purpose                                                           | Protections                                                                                     |
-| ------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /health`             | Liveness                                                          | none (cheap, reveals nothing)                                                                   |
-| `POST /rooms`             | Create a room → `{ code }`                                        | Origin check · Turnstile · 30/device/day · 100/IP/day                                           |
-| `POST /rooms/:code/check` | Can I join? → `open` / not found (attempts left) / full / blocked | Origin check · 5 wrong codes per device then a 15-min block · 50 per IP per 10 min              |
-| `GET /rooms/:code/ws`     | Join the room (WebSocket)                                         | All of the above · 30 connections/IP/min · max 2 people · 20 msgs/s (burst 50) · 16 KB messages |
+| Endpoint                  | Purpose                                                           | Protections                                                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`             | Liveness                                                          | none (cheap, reveals nothing)                                                                                                                                      |
+| `POST /rooms`             | Create a room → `{ code }`                                        | Origin check · Turnstile · 30/device/day · 2,000/IP/day                                                                                                            |
+| `POST /rooms/:code/check` | Can I join? → `open` / not found (attempts left) / full / blocked | Origin check · 5 wrong codes per device then a 15-min block · per IP per 10 min: up to 50 free, 50–200 need a Turnstile check (`challenge-required`), 200+ blocked |
+| `GET /rooms/:code/ws`     | Join the room (WebSocket)                                         | A successful check gives a 2-minute join pass; without one, same as check · 30 connections/IP/min · max 2 people · 20 msgs/s (burst 50) · 16 KB messages           |
 
 ## Security
 

@@ -1,0 +1,78 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  blockedFor,
+  consume,
+  isExhausted,
+  recordWrongCode,
+  type GuessPolicy,
+  type GuessResult,
+  type GuessState,
+  type Window,
+} from "./windows";
+
+/**
+ * Rate-limit counters for ONE identity (a hashed device ID or a hashed IP address). One instance per
+ * identity, named "<kind>:<hash>"; raw IPs and device IDs are never stored. Counters clean themselves up.
+ */
+export class Limiter extends DurableObject<Env> {
+  /** Records one event in the named window; refuses once `limit` is reached. */
+  async consume(name: string, limit: number, windowMs: number) {
+    const now = Date.now();
+    const result = consume(await this.ctx.storage.get<Window>(name), now, limit, windowMs);
+    if (result.allowed) {
+      await this.ctx.storage.put(name, result.next);
+      await this.scheduleCleanup(result.next.resetAt);
+    }
+    return {
+      allowed: result.allowed,
+      remaining: result.remaining,
+      retryAfterMs: result.retryAfterMs,
+    };
+  }
+
+  /** True if the named window is full, without recording anything. */
+  async isExhausted(name: string, limit: number): Promise<boolean> {
+    return isExhausted(await this.ctx.storage.get<Window>(name), Date.now(), limit);
+  }
+
+  /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */
+  async codeBlockedFor(): Promise<number> {
+    return blockedFor(await this.ctx.storage.get<GuessState>("wrong-codes"), Date.now());
+  }
+
+  async recordWrongCode(policy: GuessPolicy): Promise<GuessResult> {
+    const now = Date.now();
+    const result = recordWrongCode(
+      await this.ctx.storage.get<GuessState>("wrong-codes"),
+      now,
+      policy,
+    );
+    await this.ctx.storage.put("wrong-codes", result.next);
+    await this.scheduleCleanup(
+      Math.max(result.next.blockedUntil ?? 0, result.next.failures?.resetAt ?? 0),
+    );
+    return result;
+  }
+
+  /** Deletes everything once every counter has expired. */
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const entries = await this.ctx.storage.list<Window | GuessState>();
+    let latest = 0;
+    for (const value of entries.values()) {
+      latest = Math.max(latest, expiry(value));
+    }
+    if (latest <= now) await this.ctx.storage.deleteAll();
+    else await this.ctx.storage.setAlarm(latest);
+  }
+
+  private async scheduleCleanup(at: number) {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current < at) await this.ctx.storage.setAlarm(at);
+  }
+}
+
+function expiry(value: Window | GuessState): number {
+  if ("resetAt" in value) return value.resetAt;
+  return Math.max(value.blockedUntil ?? 0, value.failures?.resetAt ?? 0);
+}

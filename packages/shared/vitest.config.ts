@@ -9,7 +9,7 @@ export default defineConfig({
       exclude: ["src/**/*.test.ts", "src/index.ts"],
       reporter: ["text", "json-summary", "html"],
       // Minimums: CI fails if coverage drops below these. Raise them as coverage improves.
-      thresholds: { lines: 85, statements: 85, functions: 90, branches: 70 },
+      thresholds: { lines: 92, statements: 92, functions: 95, branches: 75 },
     },
   },
 });

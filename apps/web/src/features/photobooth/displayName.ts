@@ -1,25 +1,14 @@
+import { cleanDisplayName } from "@magnolia/shared";
 import { useSyncExternalStore } from "react";
+
+export { MAX_NAME_LENGTH, cleanDisplayName } from "@magnolia/shared";
 
 /**
  * The person's display name, remembered in this browser only (localStorage) so the name field is
- * pre-filled next time. Never sent to our servers; it's only shown to the partner during a session.
+ * pre-filled next time. During a session it's sent to the room so your partner can see it; the room
+ * doesn't keep it after you leave.
  */
 export const DISPLAY_NAME_KEY = "magnolia:displayName";
-export const MAX_NAME_LENGTH = 24;
-
-/** Removes control characters, collapses whitespace, trims, and caps the length. */
-export function cleanDisplayName(raw: string): string {
-  const printable = Array.from(raw)
-    .filter((ch) => {
-      const code = ch.codePointAt(0) ?? 0;
-      return code >= 0x20 && code !== 0x7f;
-    })
-    .join("");
-  return Array.from(printable.replace(/\s+/g, " ").trim())
-    .slice(0, MAX_NAME_LENGTH)
-    .join("")
-    .trim();
-}
 
 const listeners = new Set<() => void>();
 

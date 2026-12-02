@@ -1,0 +1,129 @@
+import { exports } from "cloudflare:workers";
+import { generateDeviceId, parseServerMessage, type ServerMessage } from "@magnolia/shared";
+import { expect, vi } from "vitest";
+import { SITEVERIFY_URL } from "../src/turnstile";
+
+export const BASE = "http://realtime.test";
+export const ORIGIN = "http://127.0.0.1:3000"; // allowed in vitest.config.ts
+
+let ipCounter = 0;
+/** A fresh fake IP address, so tests don't share rate-limit buckets. */
+export const newIp = () =>
+  `203.0.113.${(ipCounter = (ipCounter + 1) % 250) + 1}-${crypto.randomUUID()}`;
+
+/** A person: their own device and IP. */
+export function person(ip = newIp()) {
+  return { deviceId: generateDeviceId(), ip };
+}
+export type Person = ReturnType<typeof person>;
+
+interface CallOptions {
+  ip?: string;
+  origin?: string | null;
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+/** Calls the Worker like a browser on our website would (override origin/ip to simulate others). */
+export function call(path: string, opts: CallOptions = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...opts.headers };
+  if (opts.origin !== null) headers.Origin = opts.origin ?? ORIGIN;
+  if (opts.ip) headers["CF-Connecting-IP"] = opts.ip;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  return exports.default.fetch(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+    headers,
+    body:
+      opts.body === undefined
+        ? undefined
+        : typeof opts.body === "string"
+          ? opts.body
+          : JSON.stringify(opts.body),
+  });
+}
+
+/** Makes Turnstile's verification endpoint answer `success` (no real network calls in tests). */
+export function mockTurnstile(success = true) {
+  const realFetch = globalThis.fetch;
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === SITEVERIFY_URL) return Response.json({ success });
+    return realFetch(input, init);
+  });
+}
+
+export async function createRoom(who: Person, token = "valid-token"): Promise<Response> {
+  return call("/rooms", { ip: who.ip, body: { deviceId: who.deviceId, turnstileToken: token } });
+}
+
+/** Creates a room and returns its code (fails the test if creation fails). */
+export async function newRoom(who: Person = person()): Promise<string> {
+  const res = await createRoom(who);
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { code: string }).code;
+}
+
+export function check(code: string, who: Person) {
+  return call(`/rooms/${code}/check`, { ip: who.ip, body: { deviceId: who.deviceId } });
+}
+
+/** Opens the room's WebSocket and collects everything the server sends. */
+export async function join(code: string, who: Person, opts: { origin?: string | null } = {}) {
+  const res = await call(`/rooms/${code}/ws?device=${who.deviceId}`, {
+    ip: who.ip,
+    origin: opts.origin,
+    headers: { Upgrade: "websocket" },
+  });
+  if (res.status !== 101 || !res.webSocket) return { res, socket: null };
+
+  const ws = res.webSocket;
+  const messages: ServerMessage[] = [];
+  const waiters: Array<() => void> = [];
+  let closed: { code: number; reason: string } | null = null;
+  const wake = () => waiters.splice(0).forEach((fn) => fn());
+
+  ws.addEventListener("message", (event) => {
+    const msg = parseServerMessage(event.data);
+    if (msg) messages.push(msg);
+    wake();
+  });
+  ws.addEventListener("close", (event) => {
+    closed = { code: event.code, reason: event.reason };
+    wake();
+  });
+  ws.accept();
+
+  const socket = {
+    ws,
+    messages,
+    get closed() {
+      return closed;
+    },
+    send: (msg: unknown) => ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)),
+    /** Resolves with the next message of `type` (removing it from the queue). */
+    async next<T extends ServerMessage["type"]>(
+      type: T,
+    ): Promise<Extract<ServerMessage, { type: T }>> {
+      for (;;) {
+        const i = messages.findIndex((m) => m.type === type);
+        if (i >= 0) return messages.splice(i, 1)[0] as Extract<ServerMessage, { type: T }>;
+        if (closed) throw new Error(`Socket closed (${closed.code}) before a "${type}" message`);
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+    },
+    /** Resolves once the server closes the socket. */
+    async waitForClose() {
+      while (!closed) await new Promise<void>((resolve) => waiters.push(resolve));
+      return closed as { code: number; reason: string };
+    },
+  };
+  return { res, socket };
+}
+
+/** Joins and fails the test unless the connection was accepted. */
+export async function joined(code: string, who: Person) {
+  const { res, socket } = await join(code, who);
+  expect(res.status).toBe(101);
+  return socket!;
+}

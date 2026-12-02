@@ -60,6 +60,8 @@ function JoinForm() {
         router.push(`/photobooth/${code}`);
       }}
     >
+      {/* Focus the name if we don't know it yet, otherwise go straight to the code. */}
+      <NameField value={name ?? remembered} onChange={setName} autoFocus={!remembered} />
       <div>
         <label htmlFor={codeId} className={label}>
           Booth code
@@ -73,7 +75,7 @@ function JoinForm() {
             setShownProblem(null);
           }}
           placeholder="ABC-DEF"
-          autoFocus
+          autoFocus={!!remembered}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="characters"
@@ -91,7 +93,6 @@ function JoinForm() {
           {problem ? CODE_PROBLEM_MESSAGES[problem] : "6 letters and numbers. Dashes optional."}
         </p>
       </div>
-      <NameField value={name ?? remembered} onChange={setName} />
       <button type="submit" className={`${button.primary} w-full`}>
         Join booth
       </button>

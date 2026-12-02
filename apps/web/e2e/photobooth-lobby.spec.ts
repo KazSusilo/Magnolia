@@ -72,7 +72,9 @@ test.describe("photobooth lobby", () => {
     await expect(page.getByRole("heading", { name: /doesn't look right/i })).toBeVisible();
   });
 
-  test("copy link puts the room URL on the clipboard", async ({ page, context }) => {
+  test("copy link puts the room URL on the clipboard", async ({ page, context, browserName }) => {
+    // Only Chrome lets tests read the clipboard; the button itself is checked in the component tests.
+    test.skip(browserName !== "chromium", "Clipboard reading is Chrome-only in Playwright");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.goto("/photobooth/ABCDEF");
     await page.getByRole("button", { name: "Copy link" }).click();

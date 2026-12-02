@@ -10,11 +10,11 @@
   --color-ink-soft: #6b6f76; /* secondary text */
 
   --color-pink: #e8579c;
-  --color-pink-ink: #c42e5c; /* pink text on white (readable contrast) */
+  --color-pink-ink: #b3264f; /* pink text on white (readable contrast) */
   --color-pink-tint: #ffe3ee;
 
   --color-blue: #4a86e8;
-  --color-blue-ink: #2f6fd8;
+  --color-blue-ink: #2a5fc0;
   --color-blue-tint: #e3edfc;
 
   /* Graph paper: a faint square every 24px, a slightly darker line every 5 squares. */

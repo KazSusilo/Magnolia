@@ -11,5 +11,18 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "src/**/*.test.{ts,tsx}",
+        // Covered by the e2e tests instead (server components / fonts don't run in jsdom).
+        "src/app/layout.tsx",
+        "src/app/**/[[]*[]]/page.tsx",
+      ],
+      reporter: ["text", "json-summary", "html"],
+      // Minimums: CI fails if coverage drops below these. Raise them as coverage improves.
+      thresholds: { lines: 75, statements: 75, functions: 70, branches: 75 },
+    },
   },
 });

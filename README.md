@@ -43,9 +43,9 @@ packages/
    ```bash
    pnpm install
    ```
-4. Install the browser used by end-to-end tests (one-time):
+4. Install the browsers used by end-to-end tests (one-time, ~300 MB):
    ```bash
-   pnpm --filter @magnolia/web exec playwright install chromium
+   pnpm --filter @magnolia/web exec playwright install chromium firefox webkit
    ```
 
 ## Running the app locally
@@ -65,21 +65,26 @@ Both only listen on your own machine (`127.0.0.1`), so nobody else on your netwo
 
 ### Automated tests (run on every push and pull request)
 
-GitHub Actions runs all of these automatically (see `.github/workflows/ci.yml`). You'll see a ✅ or ❌ on each commit and PR. To run them yourself:
+GitHub Actions runs all of these automatically (see `.github/workflows/ci.yml`). You'll see a ✅ or ❌ on each commit and PR, and a **coverage table** on each PR's checks summary page. To run them yourself:
 
-| Command          | What it runs                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `pnpm test`      | Unit + component tests (Vitest) and realtime-server integration tests (Workers runtime)    |
-| `pnpm test:e2e`  | End-to-end tests: a real Chrome with a fake camera clicks through the website (Playwright) |
-| `pnpm lint`      | Code-quality rules (ESLint)                                                                |
-| `pnpm typecheck` | TypeScript type errors                                                                     |
-| `pnpm format`    | Auto-formats all files (Prettier). `pnpm format:check` only checks                         |
-| `pnpm check`     | Everything above except e2e, which is the quickest way to check before you push            |
+| Command              | What it runs                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm test`          | Unit + component tests (Vitest) and realtime-server integration tests (Workers runtime)         |
+| `pnpm test:coverage` | The same, plus a coverage report. Fails if coverage drops below the minimums                    |
+| `pnpm test:e2e`      | End-to-end + accessibility tests in Chrome, Firefox, Safari (WebKit) and an iPhone-sized Safari |
+| `pnpm lint`          | Code-quality rules (ESLint)                                                                     |
+| `pnpm typecheck`     | TypeScript type errors                                                                          |
+| `pnpm format`        | Auto-formats all files (Prettier). `pnpm format:check` only checks                              |
+| `pnpm check`         | Everything above except e2e (with coverage), the quickest way to check before you push          |
 
 Handy extras:
 
+- `pnpm test:e2e --project=webkit`: run the browser tests in just one browser (`chromium`, `firefox`, `webkit`, `iphone`).
 - `pnpm --filter @magnolia/web test:e2e:ui`: opens Playwright's visual runner so you can watch each step.
 - `pnpm --filter @magnolia/shared exec vitest`: re-runs one package's tests as you save (watch mode).
+- After `pnpm test:coverage`, open `apps/web/coverage/index.html` (or any package's) to see exactly which lines aren't tested.
+
+**When to add tests and how we decide something is tested enough:** see [docs/TESTING.md](docs/TESTING.md).
 
 ### Manual testing
 

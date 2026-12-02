@@ -18,4 +18,6 @@ git switch main   # back to the latest
 | --- | ------------------------------------------------ | ------------------------------------------- |
 | #6  | Photobooth lobby: Create/Join pop-ups, room page | [06-photobooth-lobby](06-photobooth-lobby/) |
 
+The full story, including work with no screenshots (design, security, testing), is in [`../DEVLOG.md`](../DEVLOG.md).
+
 Earlier milestones are version tags: `v0.0.0` (project skeleton) and `v0.1.0` (home page).

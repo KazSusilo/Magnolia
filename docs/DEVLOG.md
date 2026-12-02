@@ -1,0 +1,241 @@
+# Dev log
+
+A running diary of everything that went into Magnolia, **including the invisible work**: security,
+testing, tooling, decisions and detours. Written so that, when it's time to record build-in-public
+content, you can walk through it top to bottom and re-enact each step.
+
+**How to use it for recording**
+
+- Each entry says which **version to flip to** (a tag) and **what to show on camera**.
+- To show the site at any point: ask Claude _"show me `<tag>`"_ (runs that exact version at
+  http://127.0.0.1:3001 without touching your work), then _"next"_ / _"flip to `<tag>`"_. Or do it yourself:
+  `git switch --detach <tag> && pnpm install && pnpm dev`, then `git switch main`.
+- Screenshots of every PR live in [`docs/progress/`](progress/). The architecture and every decision are in [`docs/DESIGN.md`](DESIGN.md).
+- Invisible work is shown through GitHub pages (Security tab, a PR's Checks, Releases) or the docs themselves.
+
+Every PR adds its own entry here (newest at the bottom). Dates are when the PR merged (UTC).
+
+---
+
+## Phase 0: Design (before any code)
+
+Everything below happened in conversation before the first line of code. The outcome is written up in
+**[`docs/DESIGN.md`](DESIGN.md)** (architecture diagram, MVP scope, decision log with alternatives). For video, this
+phase works well as a whiteboard / screen-share of `DESIGN.md` while you tell the story.
+
+### 0.1 Reverse-engineering LDRbooth
+
+**When:** 2026-11-29 · **Visible?** No
+
+**What:** A deep-dive into a friend's photobooth app. FastAPI server that only (1) tracks 2-person rooms in memory,
+(2) relays WebRTC setup messages, (3) referees the 4-shot countdown. No-framework TypeScript client where each browser
+captures **both** video frames (its own and the partner's incoming one), then a canvas builds the strip.
+
+**Weaknesses found:** partner frames come from compressed video (can be blurry, and the two strips differ); the
+countdown starts whenever each browser hears the server (timing skew); no audio; STUN only (fails on strict networks);
+in-memory rooms on a free Render instance that sleeps (~1 min cold start); fragile reconnects; no accounts or saved photos.
+
+**Show on camera:** LDRbooth's live site and repo next to the list of weaknesses. "Here's what I liked, here's what I'd fix."
+
+### 0.2 System design: what runs where
+
+**What:** The core architecture questions and their answers:
+
+- **What does the backend even do?** Since video goes directly between browsers, the server only introduces them,
+  tracks who's in the room, and referees shared state. LDRbooth's FastAPI did exactly that.
+- **Next.js backend vs a separate TypeScript server:** Next.js server functions are short-lived (request → response →
+  gone) and can't hold WebSocket connections, so live rooms need a long-lived realtime server. Next.js's backend stays
+  available for normal requests later (accounts, async activities).
+- **Video: LiveKit vs raw WebRTC:** LiveKit (a managed media server) was the easy route, but its free tier is capped
+  and it costs ~$50/month+ once real users arrive. For 1:1 calls, **peer-to-peer** WebRTC needs no media server at all,
+  and its data channel also carries realtime messages and photos.
+- **STUN vs TURN:** STUN (free) helps browsers find each other; TURN relays video when a network blocks direct
+  connections (~10–20% of calls) and is the only part that costs bandwidth.
+- **Rooms:** activity-level now (one code per activity), built so moving to platform-level (one room for a whole date)
+  is cheap. With accounts later, paired couples won't need codes; codes stay for guests.
+
+**Show on camera:** the architecture diagram in `DESIGN.md` §5; explain "video never touches our servers".
+
+### 0.3 Cost: what's free and what isn't
+
+**What:** Verified every free tier against official docs (a research agent fetched the pricing pages):
+Cloudflare Workers/Durable Objects (daily limits, **fail instead of billing**), Cloudflare TURN (1,000 GB/**month** free,
+a correction from an earlier guess), Vercel Hobby (free but **non-commercial only**), Render (sleeps after 15 min),
+Supabase (pauses after a week idle), and TURN alternatives (Metered, ExpressTURN, Twilio, Xirsys, self-hosted coturn on
+Hetzner/Oracle).
+
+**Decisions:** website on Vercel, realtime server + TURN on Cloudflare (never sleeps, $0 until real traction, then ~$5/month).
+Vercel → Cloudflare later is ~a day of work.
+
+**Show on camera:** `DESIGN.md` §7's cost table. Story beat: "I almost picked LiveKit, then saw what it costs at scale."
+
+### 0.4 Risks and obstacles
+
+**What:** A risk review before building: financial (free tiers failing on a viral day, TURN abuse, pricing changes),
+technical (Safari/iOS WebRTC quirks, different camera aspect ratios, device clock skew, two-person testing), architectural
+(P2P tops out ~4 people, no Netflix watch-together due to DRM, two hosting vendors, Cloudflare lock-in, anonymous rooms,
+React Native rewrite later, photos being sensitive data).
+
+**Show on camera:** walk through the risks and how each was answered (most by how the code is structured).
+
+### 0.5 Abuse guardrails
+
+**What:** Listed everything that needs protecting and agreed a limit for each (17 items: rooms per day, wrong-code
+attempts, room size, connection/message rates, message size, room lifetimes, TURN cutoff and credentials, video bitrate,
+photo size, usage alerts). Tweaks from the discussion: per-day instead of per-hour room limits (dates are 2–4 hours and
+bugs may need a fresh room), "X attempts left" messaging, room size configurable up to 4, long sessions allowed (Magnolia
+doubled as a better video call than WhatsApp). All numbers live in `packages/shared/src/limits.ts`.
+
+**Show on camera:** `limits.ts`. Story beat: "free tiers fail instead of billing, so limits protect availability; TURN can
+bill, so it gets a hard cutoff."
+
+### 0.6 MVP and ways of working
+
+**What:**
+
+- **MVP = the photobooth**, deployed, done well. Other activities after, reusing rooms/video/server. ("Is the MVP all the
+  games?" No: launch sooner, learn from users, reuse the infrastructure.)
+- **Process:** small PRs per piece of a feature (reviewable, easy to undo, focused security review); tests at every
+  level from day one; versions = finished features (0.x until the MVP); screenshots and progress tags on every PR for
+  recording; this dev log.
+- **Product details decided along the way:** mic off by default with a mute toggle; host's date on the strip (timezones);
+  half-shot mode previewed live in the cameras; each person sends their own full-resolution photo.
+
+**Show on camera:** `DESIGN.md` §4 (MVP) and §11 (decision log): 14 decisions, each with the alternatives and the reason.
+
+---
+
+## 1. Project skeleton → `v0.0.0`
+
+**When:** 2026-11-30 · **Tag:** `v0.0.0` · **Visible?** Barely (a placeholder page)
+
+**What:** A pnpm + Turborepo monorepo: `apps/web` (Next.js), `apps/realtime` (Cloudflare Worker with one Durable
+Object per room), `packages/shared` (room codes, message schemas, the agreed abuse limits in one file).
+Tests from day one (Vitest, Workers-runtime integration tests, Playwright), GitHub Actions CI, README with a Git cheat sheet.
+
+**Detours:**
+
+- Packages' newest versions didn't all work together: Vitest 5 for Cloudflare's renamed test plugin,
+  TypeScript held at 6.0 (ESLint's TS plugin rejects 7). ESLint started on deprecated 9, then was tested and moved to 10.
+- First push to GitHub: password auth isn't allowed any more, so we set up the `gh` CLI. Checked that the new
+  login only applies to github.com and that personal repos commit with the personal identity.
+- Learned what git worktrees are (why the code first appeared under `.claude/worktrees/`).
+
+**Show on camera:** flip to `v0.0.0` (the plain "Magnolia" page); the repo's folder structure; the first green
+CI run on GitHub (Actions tab).
+
+**Numbers:** 21 tests at launch (12 shared, 1 component, 8 realtime server).
+
+---
+
+## 2. Home page → `v0.1.0`
+
+**When:** 2026-12-01 · **PR:** #1 · **Tag:** `v0.1.0` · **Visible?** Yes
+
+**What:** The first real page. Graph-paper background (faint squares, darker every 5), handwritten headings
+(Caveat), pink/blue as the two partners' colours, an activity grid with Photobooth live and Draw Together,
+Questions and Mini-games marked "Coming soon". 2 columns on phones, 4 on desktop.
+
+**Show on camera:** flip `v0.0.0` → `v0.1.0` for the before/after. Hover the Photobooth card (pink shadow lift);
+narrow the window to show the phone layout.
+
+**Story beat:** design direction chosen from options (grid style, heading font, what pink/blue mean). Screenshot
+review caught "Coming soon" tags overlapping the row above on phones.
+
+---
+
+## 3. Security baseline
+
+**When:** 2026-12-01 · **PR:** #2 · **Visible?** No (rides along in `v0.1.0`)
+
+**What:** CodeQL code scanning on every PR, Dependabot for vulnerable dependencies, `SECURITY.md` with a threat
+model (what's at risk, example attacks, defences, status), a PR template with a security-impact checklist.
+Turned on Dependabot alerts/fixes and private vulnerability reporting.
+
+**Show on camera:** `SECURITY.md`'s threat table; the repo's **Security** tab; the PR template's security checklist on any PR.
+
+**Story beat:** "Are those three tools really enough for security?" Answer: no, they're one layer of seven.
+Talk through the threat model (room privacy, the free tier as a cost target, the TURN key, XSS…).
+
+---
+
+## 4. Versioning: release-please and the 1.0.0 surprise
+
+**When:** 2026-12-01 · **PRs:** #3 (closed), #4, #5 · **Tag:** `v0.1.0` · **Visible?** No
+
+**What:** release-please turns commit messages (`feat:`, `fix:`) into version numbers and a changelog. Its first
+release PR wrongly proposed **1.0.0** with tags like `magnolia-v1.0.0`: the config put the package name in tags,
+so it didn't recognise `v0.0.0`. PR #4 fixed the config (dry-run verified it now proposed 0.1.0), and merging
+release PR #5 created `v0.1.0`.
+
+**Decisions:** stay on 0.x until the MVP; one minor version per finished feature; the open release PR
+(#8, "release 0.2.0") waits until the photobooth is done. For websites, versions are milestones (real web apps
+use continuous deployment); proper release automation matters more once the mobile app exists.
+
+**Show on camera:** the **Releases** page (`v0.0.0`, `v0.1.0`); closed PR #3 vs PR #4 for the bug and fix.
+
+---
+
+## 5. Photobooth lobby
+
+**When:** 2026-12-01 · **PR:** #6 · **Tag:** `progress/06-photobooth-lobby` · **Visible?** Yes
+
+**What:** `/photobooth` with **Create** and **Join** stacked on the left and illustrated sample strips (classic
+and half-shots, drawn in SVG) on the right. Pop-ups (native `<dialog>`, bottom sheets on phones, Back/Esc close
+them). Join has the name on top and a typo-friendly code box (auto `ABC-DEF`, explains `0/O/1/I`). Optional names
+remembered on the device. A room page with code, copy/share, and a "waiting for partner" placeholder.
+
+**Decisions:** pop-ups vs pages (pop-ups for short tasks, the room is a real page); booth choices (layout, shot style)
+are a **group decision inside the room**, so Create stays one tap; the full booth flow designed:
+Layout → Shoot → Pick → Frame → Done, with +2 extra shots and retakes.
+
+**Show on camera:** flip to `progress/06-photobooth-lobby`: open both pop-ups, type `hhh ggg` (becomes `HHH-GGG`),
+type a `0` to see the error, press Back to close a pop-up, open a room. Screenshots in `docs/progress/06-photobooth-lobby/`.
+
+**Numbers:** 53 unit/component/integration + 11 browser tests.
+
+---
+
+## 6. Security fixes: the alerts nobody saw
+
+**When:** 2026-12-01 · **PR:** #7 · **Visible?** No
+
+**What:** "Did we run all the tests? Is security OK?" revealed **5 open alerts on `main`** that every PR check had
+missed (PR scans only flag _new_ problems). Fixed: a false-alarm "biased random" in room codes (rewritten in a
+provably unbiased form, plus a test proving every character is equally likely); 3 unpinned third-party GitHub
+Actions (pinned to exact commits); a `ws` package DoS bug (dev-only, forced to the patched version). A follow-up in
+#9 simplified the `ws` override so Dependabot recognised the fix.
+
+**Process change:** every PR summary now includes **repo-wide** alert counts, not just the PR's own scan.
+
+**Show on camera:** the Security tab's **closed** alerts; PR #7's table of alert → real risk → fix.
+
+**Story beat:** a great "lesson learned" moment: green checks ≠ secure.
+
+---
+
+## 7. Test infrastructure
+
+**When:** 2026-12-02 · **PR:** #9 · **Tag:** `progress/09-test-infra` · **Visible?** Mostly no (two text colours changed)
+
+**What:** Coverage for every package with minimums that fail CI if coverage drops (realtime server 98%, shared 90%,
+website 82%), with a coverage table on every PR's checks page. Browser tests now run in **Chrome, Firefox, Safari
+(WebKit) and iPhone**. axe accessibility scans on every page. `docs/TESTING.md`: when to write tests and when a PR is
+"tested enough". PR template gained an acceptance-criteria → tests table.
+
+**Found on the first run:** the "You"/"Partner" labels were below the 4.5:1 contrast minimum, so the pink/blue text
+colours were darkened slightly.
+
+**Show on camera:** PR #9's **Checks** page (the coverage table in the summary; the 4-browser e2e job); `docs/TESTING.md`'s
+"Is it tested enough?" checklist; flip `progress/06` → `progress/09` and zoom into the room labels for the contrast fix.
+
+**Numbers:** 54 unit/integration tests · 47 browser test runs across 4 browsers · coverage 98 / 90 / 82%.
+
+---
+
+## Decisions in progress
+
+- **Real joining (next):** two PRs, A = rooms on the server (incl. Turnstile bot check), B = connecting the website.
+  Layered abuse limits: Turnstile + per-device limits users see + a generous hidden per-IP backstop (per-IP alone
+  would block whole schools/offices on shared networks). Wrong codes: 5 guesses, a countdown of attempts left
+  from the 2nd, then a 15-minute block.

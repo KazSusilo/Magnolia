@@ -21,6 +21,16 @@ describe("generateRoomCode", () => {
     for (const ch of "0O1I") expect(ROOM_CODE_ALPHABET).not.toContain(ch);
   });
 
+  it("is unbiased: every possible byte value maps to each character exactly 8 times", () => {
+    const counts = new Map<string, number>();
+    for (let byte = 0; byte < 256; byte++) {
+      const ch = generateRoomCode(() => new Uint8Array(ROOM_CODE_LENGTH).fill(byte))[0]!;
+      counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(ROOM_CODE_ALPHABET.length);
+    for (const count of counts.values()) expect(count).toBe(256 / ROOM_CODE_ALPHABET.length);
+  });
+
   it("maps random bytes onto the alphabet", () => {
     const code = generateRoomCode(() => new Uint8Array([0, 1, 31, 32, 255, 64]));
     // indices 0, 1, 31, 32%32=0, 255%32=31, 64%32=0

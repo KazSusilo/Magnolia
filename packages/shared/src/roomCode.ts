@@ -8,14 +8,23 @@ export const ROOM_CODE_LENGTH = 6;
 
 const VALID_CODE = new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`);
 
-/** Generates a uniformly random room code. 256 is divisible by 32, so `byte % 32` has no bias. */
+/**
+ * The alphabet has exactly 32 (2^5) characters, so the low 5 bits of a random byte pick a character
+ * with no bias. If the alphabet ever changes size, this check fails loudly instead of skewing codes.
+ */
+const INDEX_MASK = 0b11111;
+if (ROOM_CODE_ALPHABET.length !== INDEX_MASK + 1) {
+  throw new Error("ROOM_CODE_ALPHABET must have exactly 32 characters");
+}
+
+/** Generates a uniformly random room code from cryptographically secure random bytes. */
 export function generateRoomCode(
   randomBytes: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n)),
 ): string {
   const bytes = randomBytes(ROOM_CODE_LENGTH);
   let code = "";
   for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
-    code += ROOM_CODE_ALPHABET[(bytes[i] ?? 0) % ROOM_CODE_ALPHABET.length];
+    code += ROOM_CODE_ALPHABET[(bytes[i] ?? 0) & INDEX_MASK];
   }
   return code;
 }

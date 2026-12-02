@@ -20,4 +20,4 @@ peerDependencyRules:
 # ws < 8.23.0 has a memory-exhaustion DoS (GHSA via Dependabot alert #1). It's only used by Miniflare
 # (local dev/test simulator), never in production. Remove once wrangler/miniflare ship ws >= 8.23.0.
 overrides:
-  ws@>=8.0.0 <8.23.0: ^8.23.0
+  ws: ^8.23.0

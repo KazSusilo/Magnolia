@@ -57,6 +57,13 @@ packages/
    ```bash
    pnpm --filter @magnolia/web exec playwright install chromium firefox webkit
    ```
+5. Create the realtime server's local settings (one-time):
+   ```bash
+   cp apps/realtime/.dev.vars.example apps/realtime/.dev.vars
+   ```
+   This file is git-ignored. It holds the allowed website origins, a local hash salt, and Cloudflare's
+   official **always-pass Turnstile test key**. Without it the server refuses every request (it fails closed
+   rather than running unprotected).
 
 ## Running the app locally
 
@@ -107,7 +114,19 @@ Handy extras:
 
 ## Abuse guardrails
 
-All limits (rooms per day, wrong-code attempts, room size, message rate, TURN usage cutoff, and so on) live in [`packages/shared/src/limits.ts`](packages/shared/src/limits.ts). Each feature wires up the ones it needs.
+All limits live in [`packages/shared/src/limits.ts`](packages/shared/src/limits.ts). They're layered: a
+Turnstile bot check on creating rooms; limits a normal person might see counted **per device** (an anonymous
+random ID in the browser), so people sharing a network don't affect each other; and a generous hidden
+**per-IP backstop** (IPv6 grouped by /64). Details and reasoning: [`docs/DESIGN.md`](docs/DESIGN.md) §8.
+
+### Realtime server API
+
+| Endpoint                  | Purpose                                                           | Protections                                                                                     |
+| ------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /health`             | Liveness                                                          | none (cheap, reveals nothing)                                                                   |
+| `POST /rooms`             | Create a room → `{ code }`                                        | Origin check · Turnstile · 30/device/day · 100/IP/day                                           |
+| `POST /rooms/:code/check` | Can I join? → `open` / not found (attempts left) / full / blocked | Origin check · 5 wrong codes per device then a 15-min block · 50 per IP per 10 min              |
+| `GET /rooms/:code/ws`     | Join the room (WebSocket)                                         | All of the above · 30 connections/IP/min · max 2 people · 20 msgs/s (burst 50) · 16 KB messages |
 
 ## Security
 

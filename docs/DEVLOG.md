@@ -233,9 +233,55 @@ colours were darkened slightly.
 
 ---
 
-## Decisions in progress
+## 8. Design doc and dev log
 
-- **Real joining (next):** two PRs, A = rooms on the server (incl. Turnstile bot check), B = connecting the website.
-  Layered abuse limits: Turnstile + per-device limits users see + a generous hidden per-IP backstop (per-IP alone
-  would block whole schools/offices on shared networks). Wrong codes: 5 guesses, a countdown of attempts left
-  from the 2nd, then a 15-minute block.
+**When:** 2026-12-02 · **PR:** #10 · **Tag:** `progress/10-design-devlog` · **Visible?** No (docs)
+
+**What:** Wrote up the design phase we'd done in conversation as `docs/DESIGN.md` (goals, MVP, architecture,
+costs, a decision log with alternatives) and started this dev log, backfilled from day one, so nothing gets
+forgotten before recording. Every PR now adds an entry (PR template checklist).
+
+**Also:** first "flip back in time" test, running `v0.0.0` side by side on port 3001 and flipping to the latest.
+
+**Show on camera:** the two docs; the PR template's Docs checklist. Story beat: "I realised I'd forget the invisible
+work, so I made the project document itself."
+
+---
+
+## 9. Real rooms on the server (the riskiest part so far)
+
+**When:** 2026-12-02 · **PR:** #11 · **Tag:** `progress/11-realtime-rooms` · **Visible?** No (server only;
+the website connects in the next PR)
+
+**What:** The realtime server now really creates and runs rooms: `POST /rooms` (with a Turnstile bot check),
+`POST /rooms/:code/check`, and the room WebSocket (names exchanged, host/guest roles, partner joined/left).
+Every abuse protection from the design phase is enforced and tested:
+
+- **Layered limits** (the "club entrance" analogy): Cloudflare's edge → format checks → origin allow-list →
+  bot check → per-device limits → a generous per-IP backstop → the free tier's hard cap.
+- **Wrong codes:** 5 per device, "No booth with that code", then "3, 2, 1 attempts left", then a 15-minute block
+  that even a correct code can't bypass. 50 per network per 10 minutes as a backstop.
+- **Rooms:** only server-created rooms can be joined; max 2, enforced inside the room so 3 people joining at
+  the same instant can't all get in; empty rooms close after 10 minutes, sessions after 8 hours.
+- **Flooding:** 30 connections/minute per network, 20 messages/second (bursts of 50), 16 KB message cap.
+- **Privacy:** IPs and device IDs are only ever stored as salted hashes. The server fails closed if misconfigured.
+
+**Story beats (lots of good material here):**
+
+1. **"Does per-IP even make sense?"** Shared networks (schools, mobile carriers) put many people behind one IP, so
+   per-IP limits alone would block innocent people, and bots rotate IPs anyway. That's how we got to layered limits.
+2. **Tests that pass on the first try are suspicious.** We deliberately broke the security code 8 ways (mutation
+   testing). 7 were caught; the survivor revealed an untested second line of defence, which now has tests.
+3. **The coverage gate caught us.** New shared code wasn't tested in its own package, CI's minimum failed, and we
+   added the missing tests.
+4. **The security review found a race:** 120 simultaneous guesses all got answers instead of 50. We fixed it
+   (count before looking up, in one step) and **proved the fix by running the new test against the old code**
+   (120/120 → 50/120). Also: IPv6 homes get billions of addresses, so limits now apply per /64.
+5. **Are the limits too strict or too loose?** We checked every limit against normal use vs abuse. All kept,
+   except a debate about the 8-hour session (couples who sleep on call); kept at 8 for now, easy to raise.
+
+**Show on camera:** the test run (`pnpm --filter @magnolia/realtime test`, with test names reading like a spec);
+the live smoke test output (an evil site refused, a real room created, the 4-3-2-1 countdown, then the block);
+PR #11's tables; the before/after of the burst test. No UI change, so flipping versions shows nothing new here.
+
+**Numbers:** 68 server tests (136 total) · server coverage 96% · 8/8 mutations caught · 0 security alerts.

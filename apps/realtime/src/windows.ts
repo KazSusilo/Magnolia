@@ -31,9 +31,10 @@ export function consume(
   return { next, allowed: true, remaining: limit - next.count, retryAfterMs: 0 };
 }
 
-/** True if the window is already full (doesn't record anything). */
-export function isExhausted(current: Window | undefined, now: number, limit: number): boolean {
-  return !!current && now < current.resetAt && current.count >= limit;
+/** Gives back one event (e.g. a reserved guess that turned out to be a correct code). */
+export function refund(current: Window | undefined, now: number): Window | undefined {
+  if (!current || now >= current.resetAt || current.count === 0) return current;
+  return { count: current.count - 1, resetAt: current.resetAt };
 }
 
 /** Wrong-room-code state for one device or IP. */

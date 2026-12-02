@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedFor, consume, isExhausted, recordWrongCode, takeToken } from "../src/windows";
+import { blockedFor, consume, recordWrongCode, refund, takeToken } from "../src/windows";
 
 const MIN = 60 * 1000;
 
@@ -22,12 +22,12 @@ describe("consume (fixed windows)", () => {
     expect(nextDay.remaining).toBe(29);
   });
 
-  it("isExhausted reports a full window without recording", () => {
-    const full = { count: 3, resetAt: 10 * MIN };
-    expect(isExhausted(full, 0, 3)).toBe(true);
-    expect(isExhausted(full, 10 * MIN, 3)).toBe(false); // expired
-    expect(isExhausted({ count: 2, resetAt: 10 * MIN }, 0, 3)).toBe(false);
-    expect(isExhausted(undefined, 0, 3)).toBe(false);
+  it("refund gives back one event in the current window only", () => {
+    const w = { count: 3, resetAt: 10 * MIN };
+    expect(refund(w, 0)).toEqual({ count: 2, resetAt: 10 * MIN });
+    expect(refund(w, 10 * MIN)).toBe(w); // window expired: nothing to give back
+    expect(refund({ count: 0, resetAt: 10 * MIN }, 0)).toEqual({ count: 0, resetAt: 10 * MIN });
+    expect(refund(undefined, 0)).toBeUndefined();
   });
 });
 

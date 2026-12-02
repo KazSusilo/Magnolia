@@ -145,6 +145,41 @@ describe("checking codes", () => {
     expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
   });
 
+  it("a burst of 120 simultaneous guesses from one IP can't get more than 50 answers", async () => {
+    const ip = newIp();
+    const results = await Promise.all(
+      Array.from({ length: 120 }, (_, i) =>
+        check(`ZZZ${"ABCDEFGHJK"[i % 10]}${"MNPQRSTUVW"[Math.floor(i / 10) % 10]}Z`, person(ip)),
+      ),
+    );
+    const answered = results.filter((r) => r.status === 404).length;
+    const refused = results.filter((r) => r.status === 429).length;
+    expect(answered).toBe(LIMITS.wrongCodesPerIpPerWindow);
+    expect(refused).toBe(120 - LIMITS.wrongCodesPerIpPerWindow);
+  });
+
+  it("correct codes don't use up a network's wrong-code budget", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    for (let i = 0; i < LIMITS.wrongCodesPerIpPerWindow + 10; i++) {
+      expect((await check(code, person(ip))).status).toBe(200);
+    }
+    expect((await check("ZZZZZZ", person(ip))).status).toBe(404);
+  });
+
+  it("IPv6: rotating addresses inside one /64 shares one wrong-code budget", async () => {
+    const prefix = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
+    let answered = 0;
+    for (let i = 0; i < LIMITS.wrongCodesPerIpPerWindow; i++) {
+      const res = await check("ZZZZZZ", person(`${prefix}::${(i + 1).toString(16)}`));
+      if (res.status === 404) answered++;
+    }
+    expect(answered).toBe(LIMITS.wrongCodesPerIpPerWindow);
+    expect((await check("ZZZZZZ", person(`${prefix}:ffff:ffff:ffff:ffff`))).status).toBe(429);
+    // A different home (another /64) is unaffected.
+    expect((await check("ZZZZZZ", person(`${prefix.slice(0, -1)}2::1`))).status).toBe(404);
+  });
+
   it("rejects a check without a valid device ID", async () => {
     const res = await call("/rooms/ABCDEF/check", { ip: newIp(), body: { deviceId: "x" } });
     expect(res.status).toBe(400);

@@ -119,21 +119,25 @@ async function guardJoin(
   const blocked = await device.codeBlockedFor();
   if (blocked > 0)
     return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(blocked) });
-  if (await ipLimiter.isExhausted("wrong-codes", LIMITS.wrongCodesPerIpPerWindow)) {
+  // Reserve this attempt against the IP's wrong-code budget BEFORE looking the room up, in one atomic
+  // step, so a burst of simultaneous guesses can't all slip past the check before any of them is
+  // counted. The reservation is given back if the code turns out to be a real room.
+  const reserved = await ipLimiter.consume(
+    "wrong-codes",
+    LIMITS.wrongCodesPerIpPerWindow,
+    LIMITS.wrongCodeIpWindowMs,
+  );
+  if (!reserved.allowed) {
     return apiError("too-many-attempts", origin, {
-      retryAfterSeconds: toSeconds(LIMITS.wrongCodeIpWindowMs),
+      retryAfterSeconds: toSeconds(reserved.retryAfterMs),
     });
   }
 
   const room = env.ROOMS.get(env.ROOMS.idFromName(code));
   const status = await room.status();
+  if (status !== "not-found") await ipLimiter.refund("wrong-codes");
   if (status === "full") return apiError("room-full", origin);
   if (status === "not-found") {
-    await ipLimiter.consume(
-      "wrong-codes",
-      LIMITS.wrongCodesPerIpPerWindow,
-      LIMITS.wrongCodeIpWindowMs,
-    );
     const result = await device.recordWrongCode({
       limit: LIMITS.wrongCodesPerDevice,
       windowMs: LIMITS.wrongCodeWindowMs,

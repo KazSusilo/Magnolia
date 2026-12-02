@@ -2,8 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import {
   blockedFor,
   consume,
-  isExhausted,
   recordWrongCode,
+  refund,
   type GuessPolicy,
   type GuessResult,
   type GuessState,
@@ -30,9 +30,10 @@ export class Limiter extends DurableObject<Env> {
     };
   }
 
-  /** True if the named window is full, without recording anything. */
-  async isExhausted(name: string, limit: number): Promise<boolean> {
-    return isExhausted(await this.ctx.storage.get<Window>(name), Date.now(), limit);
+  /** Gives back one event recorded by `consume` (e.g. a reserved guess that was a correct code). */
+  async refund(name: string): Promise<void> {
+    const next = refund(await this.ctx.storage.get<Window>(name), Date.now());
+    if (next) await this.ctx.storage.put(name, next);
   }
 
   /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */

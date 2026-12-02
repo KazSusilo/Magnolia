@@ -71,11 +71,18 @@ export async function createRoom(who: Person, token = "valid-token"): Promise<Re
   return call("/rooms", { ip: who.ip, body: { deviceId: who.deviceId, turnstileToken: token } });
 }
 
-/** Creates a room and returns its code (fails the test if creation fails). */
-export async function newRoom(who: Person = person()): Promise<string> {
+/** Creates a room and returns its code and host key (fails the test if creation fails). */
+export async function newRoomWithKey(
+  who: Person = person(),
+): Promise<{ code: string; hostKey: string }> {
   const res = await createRoom(who);
   expect(res.status).toBe(201);
-  return ((await res.json()) as { code: string }).code;
+  return (await res.json()) as { code: string; hostKey: string };
+}
+
+/** Creates a room and returns just its code. */
+export async function newRoom(who: Person = person()): Promise<string> {
+  return (await newRoomWithKey(who)).code;
 }
 
 export function check(code: string, who: Person, turnstileToken?: string) {
@@ -85,8 +92,14 @@ export function check(code: string, who: Person, turnstileToken?: string) {
   });
 }
 
-/** Opens the room's WebSocket and collects everything the server sends. */
-export async function join(code: string, who: Person, opts: { origin?: string | null } = {}) {
+interface JoinOptions {
+  origin?: string | null;
+  /** The hello sent right after connecting (like the website does). `false` sends nothing. */
+  hello?: { name?: string; hostKey?: string } | false;
+}
+
+/** Opens the room's WebSocket, says hello, and collects everything the server sends. */
+export async function join(code: string, who: Person, opts: JoinOptions = {}) {
   const res = await call(`/rooms/${code}/ws?device=${who.deviceId}`, {
     ip: who.ip,
     origin: opts.origin,
@@ -149,12 +162,50 @@ export async function join(code: string, who: Person, opts: { origin?: string | 
       return closed as { code: number; reason: string };
     },
   };
+  if (opts.hello !== false) {
+    const hello = opts.hello ?? {};
+    socket.send({
+      type: "hello",
+      name: hello.name ?? "",
+      ...(hello.hostKey ? { hostKey: hello.hostKey } : {}),
+    });
+  }
   return { res, socket };
 }
 
 /** Joins and fails the test unless the connection was accepted. */
-export async function joined(code: string, who: Person) {
-  const { res, socket } = await join(code, who);
+export async function joined(code: string, who: Person, hello?: JoinOptions["hello"]) {
+  const { res, socket } = await join(code, who, { hello });
   expect(res.status).toBe(101);
   return socket!;
+}
+
+type Socket = Awaited<ReturnType<typeof joined>>;
+interface HostRoom {
+  code: string;
+  hostKey: string;
+  hostPerson: Person;
+  host: Socket;
+}
+interface PairRoom extends HostRoom {
+  guestPerson: Person;
+  guest: Socket;
+}
+
+/** Creates a room and seats its host (with the key) and optionally a guest. */
+export async function roomWithHost(opts: { guest: true; hostName?: string }): Promise<PairRoom>;
+export async function roomWithHost(opts?: { guest?: false; hostName?: string }): Promise<HostRoom>;
+export async function roomWithHost(
+  opts: { guest?: boolean; hostName?: string } = {},
+): Promise<HostRoom | PairRoom> {
+  const hostPerson = person();
+  const { code, hostKey } = await newRoomWithKey(hostPerson);
+  const host = await joined(code, hostPerson, { hostKey, name: opts.hostName ?? "Alex" });
+  expect((await host.next("welcome")).you.role).toBe("host");
+  if (!opts.guest) return { code, hostKey, hostPerson, host };
+  const guestPerson = person();
+  const guest = await joined(code, guestPerson, { name: "Sam" });
+  expect((await guest.next("welcome")).you.role).toBe("guest");
+  await host.next("peer-joined");
+  return { code, hostKey, hostPerson, host, guestPerson, guest };
 }

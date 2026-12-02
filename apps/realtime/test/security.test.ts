@@ -18,6 +18,7 @@ import {
   mockTurnstile,
   newIp,
   newRoom,
+  roomWithHost,
   person,
 } from "./helpers";
 
@@ -155,11 +156,12 @@ describe("defense in depth: the room checks for itself", () => {
     expect(res.webSocket).toBeNull();
   });
 
-  it("a full room refuses a direct join", async () => {
-    const code = await newRoom();
-    await joined(code, person());
-    await joined(code, person());
+  it("a full room refuses a direct join (both seats plus the one waiting slot taken)", async () => {
+    const { code } = await roomWithHost({ guest: true });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const waiting = await stub.fetch("http://room/", { headers: { Upgrade: "websocket" } });
+    expect(waiting.status).toBe(101); // one newcomer may connect and say hello (then gets turned away)
+    waiting.webSocket!.accept();
     const res = await stub.fetch("http://room/", { headers: { Upgrade: "websocket" } });
     expect(res.status).toBe(409);
   });
@@ -167,12 +169,12 @@ describe("defense in depth: the room checks for itself", () => {
   it("creating an existing room again is refused (codes can't be hijacked)", async () => {
     const code = await newRoom();
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-    expect(await stub.create(2)).toBe(false);
+    expect(await stub.create(2, "attacker-hash")).toBe(false);
   });
 
   it("room size is capped at 4 even if asked for more", async () => {
     const stub = env.ROOMS.get(env.ROOMS.idFromName("BIGROOM"));
-    expect(await stub.create(1000)).toBe(true);
+    expect(await stub.create(1000, "hash")).toBe(true);
     const max = await runInDurableObject(
       stub,
       async (_obj, state) =>
@@ -233,11 +235,7 @@ describe("room lifetimes", () => {
   });
 
   it("after both people leave, the room disappears 10 minutes later", async () => {
-    const code = await newRoom();
-    const a = await joined(code, person());
-    const b = await joined(code, person());
-    await a.next("welcome");
-    await b.next("welcome");
+    const { code, host: a, guest: b } = await roomWithHost({ guest: true });
     a.ws.close(1000, "bye");
     b.ws.close(1001, "tab closed");
 

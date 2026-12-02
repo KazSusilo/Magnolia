@@ -288,9 +288,24 @@ Every abuse protection from the design phase is enforced and tested:
    processes one request at a time. We added tests that force a duplicate code and that race two joins.
 8. **"$5 plan? I thought we weren't paying."** We aren't: the free plan fails instead of billing. Whether to pay
    $5/month to stay up on a viral day is a launch-time decision, now written down in the design doc.
+9. **"Have we tested leaving and reconnecting?"** Partly, so we added tests for closing the tab, the host dropping
+   and returning, the block really lifting after 15 minutes, keep-alives, and cleanup after both people leave.
+10. **Running the 5-question checklist on our own PR** found four gaps: the host couldn't remove an unwanted guest,
+    failed bot checks were free for attackers but cost us requests, a refused create still used up the person's
+    daily rooms, and name changes could spam a partner's screen. All fixed.
+11. **"Kicking is pointless if they have the code."** That led to **Refresh room** (remove everyone, kill the leaked
+    code, new code for the host) and the question **"who even is the host?"** Answer: whoever created the room,
+    proven by a secret host key, because "first to connect" let an intruder grab the role.
+12. **"What if my laptop dies and I switch to my phone?"** The phone has no key, so it **knocks**, and the partner
+    taps "Let them in". The partner is the human check. Re-running the checklist on that found **knock spam**
+    (pop-up after pop-up), so a "No" now pauses knocking for a minute.
+13. **The tests found two of my own bugs**: counting every bot check up front throttled real people creating rooms
+    at the same moment, and a host whose old connection still looked alive after a Wi-Fi drop was refused as
+    "room full". Both fixed, with tests.
 
 **Show on camera:** the test run (`pnpm --filter @magnolia/realtime test`, with test names reading like a spec);
 the live smoke test output (an evil site refused, a real room created, the 4-3-2-1 countdown, then the block);
 PR #11's tables; the before/after of the burst test. No UI change, so flipping versions shows nothing new here.
 
-**Numbers:** 80 server tests (148 total) · server coverage 96.7% · 12/12 mutations caught · 0 security alerts.
+**Numbers:** 112 server tests (180 total) · server coverage 96% · 25 mutations, 24 caught + 1 unreachable
+backup check · 0 security alerts.

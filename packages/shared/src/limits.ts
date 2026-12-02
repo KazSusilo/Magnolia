@@ -43,8 +43,23 @@ export const LIMITS = {
   absoluteMaxParticipants: 4,
   /** How long a room stays open with nobody in it (covers refreshes and reconnects). */
   emptyRoomTtlMs: 10 * 60 * 1000,
-  /** A room closes this long after it was created. */
+  /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
   maxSessionMs: 8 * 60 * 60 * 1000,
+  /** A new connection must say hello (name, host key) within this time. */
+  helloTimeoutMs: 10 * 1000,
+  /** How long someone knocking on the empty host seat waits for the guest to answer. */
+  knockTimeoutMs: 60 * 1000,
+  /** After the guest says "No" to a knock, new knocks are refused for this long (stops prompt spam). */
+  knockCooldownMs: 60 * 1000,
+  /** "Refresh room" (remove others + new code) per original room. */
+  maxRoomRefreshes: 5,
+  /** Minimum time between name changes (stops a partner's screen being spammed). */
+  nameChangeIntervalMs: 1000,
+
+  // --- Bot checks ---
+  /** Failed Turnstile checks one IP may make per window before we stop even calling Turnstile. */
+  failedBotChecksPerIp: 20,
+  failedBotCheckWindowMs: 10 * 60 * 1000,
 
   // --- Connections and messages ---
   /** WebSocket connection attempts per IP per minute. */

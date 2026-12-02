@@ -10,6 +10,8 @@ import {
   mockTurnstile,
   newIp,
   newRoom,
+  newRoomWithKey,
+  roomWithHost,
   person,
 } from "./helpers";
 
@@ -21,36 +23,52 @@ afterEach(() => {
 });
 
 describe("joining a room", () => {
-  it("first person is host, second is guest; both learn about each other", async () => {
-    const code = await newRoom();
-    const host = await joined(code, person());
+  it("the creator (with the host key) is host, their partner is guest; both learn about each other", async () => {
+    const { code, hostKey } = await newRoomWithKey();
+    const host = await joined(code, person(), { hostKey, name: "Alex" });
     expect(await host.next("welcome")).toMatchObject({ you: { role: "host" }, peers: [] });
 
-    const guest = await joined(code, person());
+    const guest = await joined(code, person(), { name: "Sam" });
     expect(await guest.next("welcome")).toMatchObject({
-      you: { role: "guest" },
-      peers: [{ role: "host", name: "" }],
+      you: { role: "guest", name: "Sam" },
+      peers: [{ role: "host", name: "Alex" }],
     });
-    expect(await host.next("peer-joined")).toMatchObject({ peer: { role: "guest" } });
+    expect(await host.next("peer-joined")).toMatchObject({ peer: { role: "guest", name: "Sam" } });
   });
 
   it("shares names, cleaned and length-capped", async () => {
-    const code = await newRoom();
-    const host = await joined(code, person());
-    await host.next("welcome");
-    const guest = await joined(code, person());
-    await guest.next("welcome");
-    await host.next("peer-joined");
+    const { code, host } = await roomWithHost();
+    const guest = await joined(code, person(), {
+      name: "  Sam\u0000\u0007   the   Great ".padEnd(80, "x"),
+    });
+    const welcome = await guest.next("welcome");
+    expect(welcome.you.name.startsWith("Sam the Great")).toBe(true);
+    expect(Array.from(welcome.you.name).length).toBeLessThanOrEqual(24);
+    expect((await host.next("peer-joined")).peer.name).toBe(welcome.you.name);
+  });
 
-    guest.send({ type: "hello", name: "  Sam\u0000\u0007   the   Great ".padEnd(80, "x") });
-    const update = await host.next("peer-updated");
-    expect(update.peer.name.startsWith("Sam the Great")).toBe(true);
-    expect(Array.from(update.peer.name).length).toBeLessThanOrEqual(24);
-
+  it("name changes reach the partner, at most one per second", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    await new Promise((r) => setTimeout(r, LIMITS.nameChangeIntervalMs + 50));
     guest.send({ type: "set-name", name: "Sammy" });
     expect(await host.next("peer-updated")).toMatchObject({
       peer: { role: "guest", name: "Sammy" },
     });
+
+    guest.send({ type: "set-name", name: "Spam" }); // straight away: too soon
+    expect(await guest.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(host.messages.some((m) => m.type === "peer-updated")).toBe(false);
+  });
+
+  it("must say hello before anything else", async () => {
+    const code = await newRoom();
+    const { socket } = await join(code, person(), { hello: false });
+    socket!.send({ type: "set-name", name: "sneaky" });
+    expect(await socket!.next("error")).toMatchObject({ code: "bad-message" });
+    socket!.send({ type: "hello", name: "ok" });
+    expect(await socket!.next("welcome")).toMatchObject({ you: { name: "ok" } });
+    socket!.send({ type: "hello", name: "twice" });
+    expect(await socket!.next("error")).toMatchObject({ code: "bad-message" });
   });
 
   it("only rooms that were created can be joined (no making rooms by guessing a URL)", async () => {
@@ -65,46 +83,53 @@ describe("joining a room", () => {
     expect(await (await check("ZZZZZZ", who)).json()).toMatchObject({ attemptsLeft: 3 });
   });
 
-  it("turns away a third person", async () => {
-    const code = await newRoom();
-    await joined(code, person());
-    await joined(code, person());
-    const { res } = await join(code, person());
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: "room-full" });
+  it("turns away a third person once both seats are taken", async () => {
+    const { code } = await roomWithHost({ guest: true });
+    // The check says "full" straight away (what the website shows)…
     expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+    // …and a direct join is let in only long enough to say hello, then turned away.
+    const { socket } = await join(code, person());
+    expect((await socket!.waitForClose()).code).toBe(CLOSE_CODES.roomFull);
   });
 
-  it("three people joining at the exact same moment: only two get in", async () => {
-    const code = await newRoom();
+  it("a host whose old connection still looks alive (sudden Wi-Fi drop) can still get back in", async () => {
+    const { code, hostKey, host, guest } = await roomWithHost({ guest: true });
+    // The old connection hasn't been noticed as dead yet: both seats still look taken.
+    const back = await joined(code, person(), { hostKey });
+    expect((await back.next("welcome")).you.role).toBe("host");
+    expect((await host.waitForClose()).code).toBe(CLOSE_CODES.replaced);
+    expect(guest.closed).toBeNull();
+  });
+
+  it("three extra people joining at the same moment: nobody gets past the two seats", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
     const results = await Promise.all([
       join(code, person()),
       join(code, person()),
       join(code, person()),
     ]);
-    const accepted = results.filter((r) => r.res.status === 101);
-    const refused = results.filter((r) => r.res.status === 409);
-    expect(accepted).toHaveLength(LIMITS.defaultMaxParticipants);
-    expect(refused).toHaveLength(1);
+    for (const r of results) {
+      if (r.socket) expect((await r.socket.waitForClose()).code).toBe(CLOSE_CODES.roomFull);
+      else expect(r.res.status).toBe(409);
+    }
+    expect(host.closed).toBeNull();
+    expect(guest.closed).toBeNull();
   });
 
-  it("two people joining an empty room at the same instant get one host and one guest, never two hosts", async () => {
+  it("the creator and their partner joining at the same instant: the creator is always the host", async () => {
     for (let round = 0; round < 5; round++) {
-      const code = await newRoom();
-      const [a, b] = await Promise.all([joined(code, person()), joined(code, person())]);
-      const roles = [(await a.next("welcome")).you.role, (await b.next("welcome")).you.role].sort();
-      expect(roles).toEqual(["guest", "host"]);
+      const { code, hostKey } = await newRoomWithKey();
+      const [a, b] = await Promise.all([
+        joined(code, person(), { hostKey }),
+        joined(code, person()),
+      ]);
+      expect((await a.next("welcome")).you.role).toBe("host");
+      expect((await b.next("welcome")).you.role).toBe("guest");
     }
   });
 
-  it("tells the remaining person when their partner leaves, and the seat opens up again", async () => {
-    const code = await newRoom();
-    const host = await joined(code, person());
-    await host.next("welcome");
-    const guest = await joined(code, person());
-    await guest.next("welcome");
-    await host.next("peer-joined");
-
+  it("tells the remaining person when their partner leaves, and the guest seat opens up again", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
     guest.send({ type: "leave" });
     expect(await host.next("peer-left")).toEqual({ type: "peer-left", role: "guest" });
 
@@ -113,30 +138,18 @@ describe("joining a room", () => {
   });
 
   it("closing the tab or losing signal (no Leave button) tells the partner too", async () => {
-    const code = await newRoom();
-    const host = await joined(code, person());
-    await host.next("welcome");
-    const guest = await joined(code, person());
-    await guest.next("welcome");
-    await host.next("peer-joined");
-
+    const { host, guest } = await roomWithHost({ guest: true });
     guest.ws.close(1001, "Tab closed"); // what the browser does when the page goes away
     expect(await host.next("peer-left")).toEqual({ type: "peer-left", role: "guest" });
     expect(host.closed).toBeNull();
   });
 
-  it("if the host drops and comes back, they're the host again", async () => {
-    const code = await newRoom();
-    const hostPerson = person();
-    const host = await joined(code, hostPerson);
-    await host.next("welcome");
-    const guest = await joined(code, person());
-    await guest.next("welcome");
-
+  it("if the host drops and comes back with their key, they're the host again", async () => {
+    const { code, hostKey, hostPerson, host, guest } = await roomWithHost({ guest: true });
     host.ws.close(1001, "Network dropped");
-    await guest.next("peer-left");
+    expect(await guest.next("peer-left")).toMatchObject({ role: "host" });
 
-    const back = await joined(code, hostPerson);
+    const back = await joined(code, hostPerson, { hostKey });
     expect(await back.next("welcome")).toMatchObject({
       you: { role: "host" },
       peers: [{ role: "guest" }],
@@ -145,9 +158,7 @@ describe("joining a room", () => {
   });
 
   it("answers keep-alive pings so dropped connections can be detected", async () => {
-    const code = await newRoom();
-    const a = await joined(code, person());
-    await a.next("welcome");
+    const { host: a } = await roomWithHost();
     a.send("ping");
     await a.nextRaw("pong");
   });
@@ -229,28 +240,23 @@ describe("join passes on busy networks", () => {
 
 describe("flooding", () => {
   it("disconnects a connection that sends a burst of more than 50 messages; the partner stays connected", async () => {
-    const code = await newRoom();
-    const calm = await joined(code, person());
-    await calm.next("welcome");
-    const flooder = await joined(code, person());
-    await flooder.next("welcome");
-
-    for (let i = 0; i <= LIMITS.messageBurst; i++)
+    const { host: calm, guest: flooder } = await roomWithHost({ guest: true });
+    for (let i = 0; i <= LIMITS.messageBurst; i++) {
       flooder.send({ type: "set-name", name: `n${i}` });
+    }
     expect((await flooder.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
     expect(await calm.next("peer-left")).toMatchObject({ role: "guest" });
     expect(calm.closed).toBeNull();
   });
 
   it("rejects a message over 16 KB without crashing the room", async () => {
-    const code = await newRoom();
-    const a = await joined(code, person());
-    await a.next("welcome");
+    const { host: a } = await roomWithHost();
     a.send("x".repeat(LIMITS.maxMessageBytes + 1));
     expect(await a.next("error")).toMatchObject({ code: "bad-message" });
-    a.send({ type: "set-name", name: "still works" });
     a.send("not json");
     expect(await a.next("error")).toMatchObject({ code: "bad-message" });
+    a.send("ping");
+    await a.nextRaw("pong"); // still connected and working
   });
 
   it("refuses the 31st connection attempt from one IP within a minute", async () => {

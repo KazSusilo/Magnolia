@@ -200,15 +200,29 @@ describe("checking codes", () => {
       mockTurnstile(false);
       const ip = newIp();
       await fillIpCounter(ip, "wrong-codes", HARD - 1); // one attempt left before the hard limit
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 10; i++) {
         expect(await (await check("ZZZZZZ", person(ip), "bad-token")).json()).toMatchObject({
           error: "challenge-required",
         });
       }
       vi.restoreAllMocks();
       mockTurnstile(true);
-      // The 20 failed challenges didn't use the last attempt up.
+      // The 10 failed challenges didn't use the last attempt up.
       expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
+    });
+
+    it("failed human checks count toward the network's failed-check cap", async () => {
+      vi.restoreAllMocks();
+      const turnstile = mockTurnstile(false);
+      const ip = newIp();
+      await fillIpCounter(ip, "wrong-codes", SOFT);
+      for (let i = 0; i < LIMITS.failedBotChecksPerIp; i++) {
+        await check("ZZZZZZ", person(ip), "bad-token");
+      }
+      const callsBefore = turnstile.mock.calls.length;
+      const res = await check("ZZZZZZ", person(ip), "bad-token");
+      expect(res.status).toBe(429);
+      expect(turnstile.mock.calls.length).toBe(callsBefore); // Turnstile wasn't even called
     });
 
     it("past 200 attempts the network is blocked, even with valid human checks", async () => {

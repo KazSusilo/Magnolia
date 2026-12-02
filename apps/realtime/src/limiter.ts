@@ -30,6 +30,12 @@ export class Limiter extends DurableObject<Env> {
     };
   }
 
+  /** True if the named window is already full, without recording anything. */
+  async isFull(name: string, limit: number): Promise<boolean> {
+    const w = await this.ctx.storage.get<Window>(name);
+    return !!w && Date.now() < w.resetAt && w.count >= limit;
+  }
+
   /** Gives back one event recorded by `consume` (e.g. a reserved guess that was a correct code). */
   async refund(name: string): Promise<void> {
     const next = refund(await this.ctx.storage.get<Window>(name), Date.now());

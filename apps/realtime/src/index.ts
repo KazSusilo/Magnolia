@@ -9,6 +9,7 @@ import {
 } from "@magnolia/shared";
 import { apiError, checkOrigin, corsHeaders, json, readJson, toSeconds } from "./http";
 import { clientIp, limiterFor } from "./identity";
+import { generateSecret, sha256Hex } from "./keys";
 import { verifyTurnstile } from "./turnstile";
 
 export { Limiter } from "./limiter";
@@ -63,16 +64,41 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+type LimiterStub = DurableObjectStub<import("./limiter").Limiter>;
+
+/**
+ * Verifies a Turnstile token, but stops calling Turnstile at all once this network has failed too many
+ * checks (failed checks would otherwise be free for an attacker while costing us requests).
+ */
+async function verifyHuman(
+  env: Env,
+  ipLimiter: LimiterStub,
+  token: string,
+  ip: string,
+): Promise<"ok" | "failed" | { tooMany: number }> {
+  // Only failures are counted (and only after they happen), so lots of real people passing the check at
+  // the same moment on a busy network are never slowed down. This caps cost over time, not exact bursts.
+  if (await ipLimiter.isFull("bot-fails", LIMITS.failedBotChecksPerIp)) {
+    return { tooMany: LIMITS.failedBotCheckWindowMs };
+  }
+  if (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip)) return "ok";
+  await ipLimiter.consume("bot-fails", LIMITS.failedBotChecksPerIp, LIMITS.failedBotCheckWindowMs);
+  return "failed";
+}
+
 async function createRoom(request: Request, env: Env, origin: string): Promise<Response> {
   const parsed = CreateRoomRequestSchema.safeParse(await readJson(request));
   if (!parsed.success || !isValidDeviceId(parsed.data.deviceId))
     return apiError("bad-request", origin);
   const { deviceId, turnstileToken } = parsed.data;
   const ip = clientIp(request);
+  const ipLimiter = await limiterFor(env, "ip", ip);
 
-  // Bot check first, so scripts are refused before they touch anyone's counters.
-  if (!(await verifyTurnstile(env.TURNSTILE_SECRET_KEY, turnstileToken, ip))) {
-    return apiError("bot-check-failed", origin);
+  // Bot check first, so scripts are refused before they touch anyone's room counters.
+  const human = await verifyHuman(env, ipLimiter, turnstileToken, ip);
+  if (human === "failed") return apiError("bot-check-failed", origin);
+  if (human !== "ok") {
+    return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(human.tooMany) });
   }
 
   const device = await limiterFor(env, "device", deviceId);
@@ -82,19 +108,26 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
       retryAfterSeconds: toSeconds(byDevice.retryAfterMs),
     });
   }
-  const byIp = await (
-    await limiterFor(env, "ip", ip)
-  ).consume("rooms", LIMITS.roomsCreatedPerIpPerDay, DAY_MS);
+  const byIp = await ipLimiter.consume("rooms", LIMITS.roomsCreatedPerIpPerDay, DAY_MS);
   if (!byIp.allowed) {
+    await device.refund("rooms"); // the person didn't get a room, so it doesn't count against them
     return apiError("too-many-rooms", origin, { retryAfterSeconds: toSeconds(byIp.retryAfterMs) });
   }
+
+  // The host key proves "I created this room". The room only ever stores its hash.
+  const hostKey = generateSecret();
+  const hostKeyHash = await sha256Hex(hostKey);
 
   // ~1 billion codes, so a collision is very unlikely; retry a few times just in case.
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
-    if (await room.create(LIMITS.defaultMaxParticipants)) return json({ code }, 201, origin);
+    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash)) {
+      return json({ code, hostKey }, 201, origin);
+    }
   }
+  await device.refund("rooms");
+  await ipLimiter.refund("rooms");
   return json({ error: "try-again" }, 503, origin);
 }
 
@@ -115,7 +148,9 @@ async function guardJoin(
   code: string,
   deviceId: string,
   turnstileToken?: string,
-): Promise<{ room: RoomStub; device: DurableObjectStub<import("./limiter").Limiter> } | Response> {
+  /** WebSocket joins let the room decide "full": a returning host (with their key) may still get in. */
+  allowFull = false,
+): Promise<{ room: RoomStub; device: LimiterStub } | Response> {
   if (!isValidRoomCode(code)) return apiError("bad-request", origin);
 
   const ip = clientIp(request);
@@ -142,18 +177,19 @@ async function guardJoin(
   }
   const attemptsThisWindow = LIMITS.wrongCodesPerIpHardLimit - reserved.remaining;
   if (attemptsThisWindow > LIMITS.wrongCodesPerIpBeforeChallenge) {
-    const human =
-      !!turnstileToken && (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, turnstileToken, ip));
-    if (!human) {
+    const human = turnstileToken ? await verifyHuman(env, ipLimiter, turnstileToken, ip) : "failed";
+    if (human !== "ok") {
       await ipLimiter.refund("wrong-codes");
-      return apiError("challenge-required", origin);
+      return typeof human === "object"
+        ? apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(human.tooMany) })
+        : apiError("challenge-required", origin);
     }
   }
 
   const room = env.ROOMS.get(env.ROOMS.idFromName(code));
   const status = await room.status();
   if (status !== "not-found") await ipLimiter.refund("wrong-codes");
-  if (status === "full") return apiError("room-full", origin);
+  if (status === "full" && !allowFull) return apiError("room-full", origin);
   if (status === "not-found") {
     const result = await device.recordWrongCode({
       limit: LIMITS.wrongCodesPerDevice,
@@ -211,13 +247,12 @@ async function joinRoom(
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const status = await room.status();
     if (status === "not-found") return apiError("room-not-found", origin); // expired since the check
-    if (status === "full") return apiError("room-full", origin);
-    return room.fetch(request);
+    return room.fetch(request); // the room decides seats (incl. "full")
   }
 
   // No pass: treat it like a check. On a busy network this answers challenge-required, so the WebSocket
   // can't be used to guess codes around the challenge.
-  const guarded = await guardJoin(request, env, origin, code, deviceId);
+  const guarded = await guardJoin(request, env, origin, code, deviceId, undefined, true);
   if (guarded instanceof Response) return guarded;
   return guarded.room.fetch(request);
 }

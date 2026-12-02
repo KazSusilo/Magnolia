@@ -15,7 +15,8 @@ export const CreateRoomRequestSchema = z.object({
 });
 export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 
-export const CreateRoomResponseSchema = z.object({ code: z.string() });
+/** `hostKey` proves you're the host. Keep it in this browser only; send it in the WebSocket `hello`. */
+export const CreateRoomResponseSchema = z.object({ code: z.string(), hostKey: z.string() });
 export type CreateRoomResponse = z.infer<typeof CreateRoomResponseSchema>;
 
 export const CheckRoomRequestSchema = z.object({

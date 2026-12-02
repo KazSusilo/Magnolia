@@ -1,0 +1,21 @@
+# Progress screenshots
+
+A visual history of Magnolia, one folder per pull request: `<PR number>-<short name>/`, with desktop
+and phone screenshots of what that PR added. Handy for build-in-public content: the "before" of any
+change is right here, no need to check out old code.
+
+Every merged PR also gets a git tag, `progress/<PR number>-<short name>`, pointing at its commit on
+`main`. To run the site exactly as it was at that point:
+
+```bash
+git fetch --tags
+git switch --detach progress/06-photobooth-lobby
+pnpm install && pnpm dev
+git switch main   # back to the latest
+```
+
+| PR  | What                                             | Folder                                      |
+| --- | ------------------------------------------------ | ------------------------------------------- |
+| #6  | Photobooth lobby: Create/Join pop-ups, room page | [06-photobooth-lobby](06-photobooth-lobby/) |
+
+Earlier milestones are version tags: `v0.0.0` (project skeleton) and `v0.1.0` (home page).

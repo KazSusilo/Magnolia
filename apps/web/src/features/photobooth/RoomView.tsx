@@ -184,7 +184,7 @@ function Ended({
       },
       "session-ended": {
         title: "This booth has ended",
-        text: "Booths last up to 8 hours. Start a new one to keep going.",
+        text: "Start a new one to keep going.",
         actions: createNew,
       },
       removed: {

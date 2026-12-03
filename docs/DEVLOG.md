@@ -375,6 +375,13 @@ shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (ho
    laptop waking from sleep could look connected for minutes (no ping watchdog); a hung connection could show
    "Opening the booth…" forever; an ad blocker blocking the human check was a silent dead end; and pressing Refresh
    twice could create two rooms. All fixed, each with a test, and each test proven by breaking the fix on purpose.
+10. **"What are we missing?"** Two answers. First, no real-browser test of losing Wi-Fi, so we added one
+    (Playwright can take a browser offline). It failed in all four browsers: the page took ~1 minute to notice,
+    and used up its retries while offline. Now it listens for the browser's own offline/online signals:
+    "Reconnecting…" at once, retries paused, back in the room ~2 s after the internet returns. Second, keeping
+    your seat key after Leave meant a shared computer's next user could take your seat for hours. The owner's
+    idea: keys expire after **30 minutes away** but renew while you're in the room. Free (browser-side only), and
+    30 minutes outlasts an empty room (10), so roles still can't swap.
 
 **Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
 create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
@@ -382,6 +389,6 @@ and click **Rejoin**; as host, **Refresh room** and watch the partner get "The h
 wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
 Screenshots in `docs/progress/12-web-rooms/`.
 
-**Numbers:** 301 unit/integration tests (136 server · 36 shared · 129 website) · website coverage 82% → 93% ·
-97 browser test runs in 4 browsers (all passing on repeated runs) · 38 deliberate bugs, all caught · 1 independent
+**Numbers:** 309 unit/integration tests (136 server · 36 shared · 137 website) · website coverage 82% → 94% ·
+101 browser test runs in 4 browsers (all passing on repeated runs) · 45 deliberate bugs, all caught · 1 independent
 review (0 security findings, 5 reliability fixes) · 0 security alerts.

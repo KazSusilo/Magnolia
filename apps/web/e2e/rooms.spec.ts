@@ -85,6 +85,31 @@ test.describe("being in a booth together", () => {
     await sam.context.close();
   });
 
+  test("losing the internet: Reconnecting…, then back in the same seat when it returns", async ({
+    page,
+    context,
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+
+    await context.setOffline(true);
+    await expect(page.getByText("Reconnecting…")).toBeVisible();
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!"); // the room stays on screen
+    await expect(sam.page.getByTestId("room-status")).toHaveText(/waiting for your partner/i, {
+      timeout: 20_000,
+    });
+
+    await context.setOffline(false);
+    await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 30_000 });
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
+    await sam.context.close();
+  });
+
   test("reloading keeps your seat and your role", async ({ page, browser }) => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);

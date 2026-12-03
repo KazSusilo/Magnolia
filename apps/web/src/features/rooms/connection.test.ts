@@ -1,4 +1,4 @@
-import { CLOSE_CODES } from "@magnolia/shared";
+import { CLOSE_CODES, LIMITS } from "@magnolia/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, manualTimers } from "@/test/fakeSocket";
 import type { CheckResult } from "./api";
@@ -20,6 +20,8 @@ const guest = { role: "guest" as const, name: "Sam" };
 let timers: ReturnType<typeof manualTimers>;
 let check: ReturnType<typeof vi.fn<(code: string, token?: string) => Promise<CheckResult>>>;
 let takeJoinPass: ReturnType<typeof vi.fn<(code: string) => boolean>>;
+let online: boolean;
+let network: { offline: () => void; online: () => void } | null;
 
 function connect(code = CODE) {
   const conn = new RoomConnection(code, {
@@ -30,6 +32,11 @@ function connect(code = CODE) {
     setTimer: timers.setTimer,
     clearTimer: timers.clearTimer,
     random: () => 0.5, // no jitter, so delays are exact
+    isOnline: () => online,
+    watchNetwork: (offline, back) => {
+      network = { offline, online: back };
+      return () => (network = null);
+    },
   });
   conn.start();
   return conn;
@@ -52,6 +59,8 @@ beforeEach(() => {
   timers = manualTimers();
   check = vi.fn(async () => ({ ok: true }) as const);
   takeJoinPass = vi.fn(() => false);
+  online = true;
+  network = null;
 });
 
 describe("joining", () => {
@@ -289,6 +298,16 @@ describe("drops and reconnecting", () => {
     expect(FakeSocket.latest()).not.toBe(ws);
   });
 
+  it("while in the room, each keep-alive renews the seat key (so it never expires mid-date)", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    saveSeatKey(CODE, KEY, Date.now() - LIMITS.seatKeyIdleMs + 60_000); // in the room a long time: about to expire
+    timers.run(PING_INTERVAL_MS);
+    ws.serverSend("pong");
+    expect(getSeatKey(CODE, Date.now() + LIMITS.seatKeyIdleMs - 1000)).toBe(KEY);
+  });
+
   it("replies to pings keep the connection", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
@@ -317,6 +336,52 @@ describe("drops and reconnecting", () => {
     timers.run(WELCOME_TIMEOUT_MS);
     expect(FakeSocket.all).toHaveLength(1);
     expect(conn.getState()).toMatchObject({ reconnecting: false });
+  });
+
+  it("when the device goes offline: Reconnecting… straight away, and no attempts are used up while offline", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { peers: [guest] });
+    online = false;
+    network!.offline();
+    expect(ws.readyState).toBe(3);
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true, peers: [guest] });
+    expect(timers.delays()).not.toContain(RECONNECT_DELAYS_MS[0]); // paused, not counting down
+  });
+
+  it("back online: reconnects straight away", async () => {
+    const conn = connect();
+    await inRoom(conn);
+    online = false;
+    network!.offline();
+    online = true;
+    network!.online();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    const again = FakeSocket.latest();
+    again.serverOpen();
+    again.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2 });
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+  });
+
+  it("back online mid-wait skips the rest of the wait", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverClose(1006); // a normal drop: a retry is scheduled
+    expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[0]);
+    network!.online();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(timers.delays()).not.toContain(RECONNECT_DELAYS_MS[0]);
+  });
+
+  it("'online' with nothing to do is ignored; leaving the page stops listening", async () => {
+    const conn = connect();
+    await inRoom(conn);
+    network!.online();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+    conn.destroy();
+    expect(network).toBeNull();
   });
 
   it("sends keep-alive pings while connected", async () => {

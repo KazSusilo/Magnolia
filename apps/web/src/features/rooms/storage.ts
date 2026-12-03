@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * - a random device ID, used by the server only to count limits per device (it identifies nothing else);
  * - each room's seat key, sent only in that room's `hello` so you get your own seat back after a drop;
  * - the most recent room, for the "Rejoin your booth" card.
- * Seat keys are forgotten after the longest a room can last (8 hours).
+ * Seat keys are forgotten after 30 minutes away from the room (renewed while you're in it).
  */
 const DEVICE_KEY = "magnolia:deviceId";
 const SEAT_PREFIX = "magnolia:seat:";
@@ -46,7 +46,7 @@ export function getDeviceId(): string {
   return id;
 }
 
-const expired = (savedAt: number, now: number) => now - savedAt > LIMITS.maxSessionMs;
+const expired = (savedAt: number, now: number) => now - savedAt > LIMITS.seatKeyIdleMs;
 
 /** The seat key saved for this room, if it hasn't expired. */
 export function getSeatKey(code: string, now = Date.now()): string | null {
@@ -68,6 +68,12 @@ export function saveSeatKey(code: string, key: string, now = Date.now()) {
   write(SEAT_PREFIX + code, JSON.stringify({ key, savedAt: now } satisfies Saved));
   write(RECENT_KEY, JSON.stringify({ code, savedAt: now }));
   notify();
+}
+
+/** "Still here": renews this room's seat key so it doesn't expire while you're in the room. */
+export function touchSeatKey(code: string, now = Date.now()) {
+  const key = getSeatKey(code, now);
+  if (key) write(SEAT_PREFIX + code, JSON.stringify({ key, savedAt: now } satisfies Saved));
 }
 
 /** Forgets this room (you left it, or it no longer exists). */

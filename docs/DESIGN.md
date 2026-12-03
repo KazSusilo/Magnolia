@@ -98,9 +98,14 @@ realtime server, limits and deploy built for it make every later activity much c
   Refresh, opened in another tab, seat taken) never retry; each has its own screen.
 - **Liveness:** a connection that stops answering pings (2 missed, ~50 s; e.g. a laptop waking from sleep) or never
   lets us in within 15 s is treated as dropped and reconnected, instead of looking connected or "Opening…" forever.
+- **Offline/online:** when the device says it lost internet, "Reconnecting…" shows at once and retries pause
+  (no attempts used up); when it's back, it reconnects immediately.
 - **Human check failures:** if Turnstile can't load (often an ad blocker), the page says so and offers to retry.
-- **Leaving** keeps your seat key (until it expires) and only hides the Rejoin card, so coming back with
-  the code puts you in your own seat, even if both of you left and the other person returns first.
+- **Leaving** keeps your seat key and only hides the Rejoin card, so coming back with the code puts you in your
+  own seat, even if both of you left and the other person returns first.
+- **Seat keys expire after 30 minutes away** (renewed with every keep-alive while you're in the room), so on a
+  shared computer the next person can't take your seat later. 30 minutes is longer than an empty room lasts
+  (10), so roles still can't swap. Browser-side only: no server cost.
 - **Old links:** when a booth is refreshed or ends, the room keeps only a note ("refreshed"/"ended") for 24 hours.
   Opening an old link says "This booth was refreshed" / "This booth has ended" and **doesn't count as a wrong
   code** (only codes that never existed do). The code isn't given to a new room until the note expires.
@@ -276,3 +281,5 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 36  | Refreshed/ended codes are remembered for 24 h and answer "refreshed"/"ended" | Treat them as unknown codes; count silently       | An old link isn't a guess, so it shouldn't use attempts; also stops a retired code going to a stranger while old links are around        |
 | 37  | Leaving keeps the seat key; only the Rejoin card is hidden                   | Forget the key on leave                           | Forgetting it let roles swap when both left and the partner came back first (found by hand-testing)                                      |
 | 38  | Ping watchdog + 15 s join timeout                                            | Trust the browser to notice dead connections      | Half-open connections after sleep can look alive for minutes (found by the independent review)                                           |
+| 39  | Seat keys forgotten after 30 min away, renewed while in the room             | 8 hours; a "forget this device" button            | Shared computers get a short window, with no extra step for anyone and no server cost (owner's idea)                                     |
+| 40  | React to the browser's offline/online events                                 | Rely on the ping watchdog alone                   | Found by the offline e2e test: noticing took ~1 min, and retries were used up while offline                                              |

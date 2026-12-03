@@ -1,7 +1,14 @@
 import { CLOSE_CODES, parseServerMessage, type ClientMessage, type Peer } from "@magnolia/shared";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
-import { dismissRecentRoom, forgetRoom, getDeviceId, getSeatKey, saveSeatKey } from "./storage";
+import {
+  dismissRecentRoom,
+  forgetRoom,
+  getDeviceId,
+  getSeatKey,
+  saveSeatKey,
+  touchSeatKey,
+} from "./storage";
 
 /** Why you're no longer in the room (each shows its own message). */
 export type EndReason =
@@ -39,6 +46,10 @@ export interface ConnectionDeps {
   clearTimer: (id: unknown) => void;
   /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
   random: () => number;
+  /** Whether the device thinks it has internet (navigator.onLine). */
+  isOnline: () => boolean;
+  /** Calls back when the device goes offline / comes back online. Returns an unsubscribe function. */
+  watchNetwork: (onOffline: () => void, onOnline: () => void) => () => void;
 }
 
 const defaultDeps: ConnectionDeps = {
@@ -49,6 +60,16 @@ const defaultDeps: ConnectionDeps = {
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
+  isOnline: () => typeof navigator === "undefined" || navigator.onLine !== false,
+  watchNetwork: (onOffline, onOnline) => {
+    if (typeof window === "undefined") return () => {};
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  },
 };
 
 export const PING_INTERVAL_MS = 25_000;
@@ -87,6 +108,9 @@ export class RoomConnection {
   private destroyed = false;
   /** Bumped by start/destroy, so async work from an older run is ignored. */
   private run = 0;
+  private unwatchNetwork: (() => void) | null = null;
+  /** Offline: reconnecting is paused (no attempts used up) until the device is back online. */
+  private waitingForOnline = false;
 
   constructor(
     readonly code: string,
@@ -113,6 +137,11 @@ export class RoomConnection {
     this.clearTimers();
     this.stopSocket();
     this.attempt = 0;
+    this.waitingForOnline = false;
+    this.unwatchNetwork ??= this.deps.watchNetwork(
+      () => this.onOffline(),
+      () => this.onOnline(),
+    );
     const run = ++this.run;
     // "Try again" / "Use it here instead" from an ending screen must show progress again.
     if (this.state.phase !== "in-room") this.set({ phase: "checking" });
@@ -152,6 +181,8 @@ export class RoomConnection {
     this.run++;
     this.clearTimers();
     this.stopSocket();
+    this.unwatchNetwork?.();
+    this.unwatchNetwork = null;
   }
 
   // --- internals ---
@@ -276,12 +307,30 @@ export class RoomConnection {
     this.scheduleReconnect();
   }
 
+  /** The device says it lost internet: don't wait for the ping watchdog, show "Reconnecting…" now. */
+  private onOffline() {
+    if (this.socket) this.drop();
+  }
+
+  /** Back online: reconnect straight away instead of waiting out the current delay. */
+  private onOnline() {
+    if (this.destroyed || (!this.waitingForOnline && this.retryTimer === null)) return;
+    this.waitingForOnline = false;
+    if (this.retryTimer !== null) this.deps.clearTimer(this.retryTimer);
+    this.retryTimer = null;
+    void this.checkThenConnect(this.run);
+  }
+
   private scheduleReconnect() {
     if (this.destroyed) return;
+    if (this.state.phase === "in-room") this.set({ ...this.state, reconnecting: true });
+    if (!this.deps.isOnline()) {
+      this.waitingForOnline = true; // wait for "online" without using up attempts
+      return;
+    }
     const delay = RECONNECT_DELAYS_MS[this.attempt];
     if (delay === undefined) return this.end("unreachable");
     this.attempt++;
-    if (this.state.phase === "in-room") this.set({ ...this.state, reconnecting: true });
     this.retryTimer = this.deps.setTimer(
       () => {
         this.retryTimer = null;
@@ -303,6 +352,7 @@ export class RoomConnection {
       if (this.missedPongs >= MISSED_PONGS_LIMIT) return this.drop(); // silently dead: reconnect
       if (this.socket?.readyState === 1) this.socket.send("ping");
       this.missedPongs++;
+      if (this.state.phase === "in-room") touchSeatKey(this.code); // still here: keep the key fresh
       this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
     };
     this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);

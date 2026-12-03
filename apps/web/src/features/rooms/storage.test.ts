@@ -8,6 +8,7 @@ import {
   getSeatKey,
   recentRoomCode,
   saveSeatKey,
+  touchSeatKey,
   useRecentRoom,
 } from "./storage";
 
@@ -33,12 +34,31 @@ describe("seat keys", () => {
     expect(getSeatKey("GHJKLM")).toBeNull();
   });
 
-  it("are forgotten after 8 hours (the longest a room lasts)", () => {
+  it("are forgotten after 30 minutes away (so a shared computer's next user can't take your seat)", () => {
     const now = Date.now();
     saveSeatKey("ABCDEF", KEY, now);
-    expect(getSeatKey("ABCDEF", now + LIMITS.maxSessionMs - 1)).toBe(KEY);
-    expect(getSeatKey("ABCDEF", now + LIMITS.maxSessionMs + 1)).toBeNull();
+    expect(getSeatKey("ABCDEF", now + LIMITS.seatKeyIdleMs - 1)).toBe(KEY);
+    expect(getSeatKey("ABCDEF", now + LIMITS.seatKeyIdleMs + 1)).toBeNull();
     expect(getSeatKey("ABCDEF", now)).toBeNull(); // and actually deleted
+  });
+
+  it("30 minutes is longer than an empty room lasts (so roles can't swap after both leave)", () => {
+    expect(LIMITS.seatKeyIdleMs).toBeGreaterThan(LIMITS.emptyRoomTtlMs);
+  });
+
+  it("are renewed while you're in the room, so they never expire mid-date", () => {
+    const start = Date.now();
+    saveSeatKey("ABCDEF", KEY, start);
+    // 8 hours of keep-alives, every 25 s, long past 30 minutes.
+    for (let t = start; t < start + LIMITS.maxSessionMs; t += 25_000) touchSeatKey("ABCDEF", t);
+    expect(getSeatKey("ABCDEF", start + LIMITS.maxSessionMs)).toBe(KEY);
+  });
+
+  it("renewing doesn't bring back an expired key", () => {
+    const now = Date.now();
+    saveSeatKey("ABCDEF", KEY, now);
+    touchSeatKey("ABCDEF", now + LIMITS.seatKeyIdleMs + 1);
+    expect(getSeatKey("ABCDEF", now + LIMITS.seatKeyIdleMs + 2)).toBeNull();
   });
 
   it("corrupted entries are treated as no key", () => {
@@ -66,7 +86,7 @@ describe("the Rejoin offer", () => {
   it("disappears when its key expires, or when dismissed (keeping the key)", () => {
     const now = Date.now();
     saveSeatKey("ABCDEF", KEY, now);
-    expect(recentRoomCode(now + LIMITS.maxSessionMs + 1)).toBeNull();
+    expect(recentRoomCode(now + LIMITS.seatKeyIdleMs + 1)).toBeNull();
 
     saveSeatKey("ABCDEF", KEY);
     dismissRecentRoom();

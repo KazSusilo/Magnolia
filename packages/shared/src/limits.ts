@@ -45,6 +45,12 @@ export const LIMITS = {
   emptyRoomTtlMs: 10 * 60 * 1000,
   /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
   maxSessionMs: 8 * 60 * 60 * 1000,
+  /**
+   * The browser forgets a room's seat key after this long away from the room (it's renewed with every
+   * keep-alive while you're in it). Longer than an empty room lasts (so roles can't swap), short enough that
+   * on a shared computer the next person can't take your seat hours later. Browser-side only: costs nothing.
+   */
+  seatKeyIdleMs: 30 * 60 * 1000,
   /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
   /**

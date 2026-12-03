@@ -22,6 +22,7 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 | **Component**     | Vitest + Testing Library (jsdom)             | One piece of UI and how it behaves           | `*.test.tsx` next to the component   |
 | **Integration**   | Vitest in the real Workers runtime           | The realtime server and its Durable Objects  | `apps/realtime/test/`                |
 | **End-to-end**    | Playwright (Chrome, Firefox, Safari, iPhone) | Real browsers clicking through the app       | `apps/web/e2e/`                      |
+| **Two-person**    | Playwright, one browser profile per person   | Create/join/leave/refresh with real servers  | `apps/web/e2e/rooms.spec.ts`         |
 | **Accessibility** | axe (inside Playwright)                      | Contrast, labels, keyboard use (WCAG 2.1 AA) | `apps/web/e2e/accessibility.spec.ts` |
 | **Static**        | TypeScript, ESLint, CodeQL                   | Type errors, code smells, security patterns  | runs on every check                  |
 
@@ -35,6 +36,15 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 4. **Every user journey → one e2e happy path plus its main failure paths.**
 5. **New page or pop-up → add it to `accessibility.spec.ts`.**
 6. **Don't test:** styling details (humans review those), third-party libraries, things TypeScript already guarantees.
+
+**How the e2e tests run:** Playwright starts its own website (port 3100, built into `.next-e2e`) and realtime
+server (port 8788, fresh state every run), so they never mix with `pnpm dev`. The realtime server uses
+Cloudflare's always-pass Turnstile **test** secret and `LOCAL_DEV_IP_LIMITS_PER_DEVICE`, because every test
+browser comes from 127.0.0.1 and would otherwise trip the per-network limits (the switch only works on a
+localhost server; see `apps/realtime/src/identity.ts`). The browser side uses a stand-in Turnstile script
+(`e2e/fixtures.ts`); `turnstile.spec.ts` checks the real widget once in Chrome.
+
+**Progress screenshots:** `cd apps/web && SCREENSHOTS=../../docs/progress/<PR>-<name> pnpm exec playwright test screenshots --project=chromium --project=iphone`.
 
 ## Is it tested enough? (every PR)
 
@@ -50,11 +60,26 @@ A PR is tested enough when **all** of these are true:
 Coverage minimums live in each package's `vitest.config.ts`. Raise them when coverage improves; never lower
 them to make a PR pass without saying why in the PR.
 
+## The 5-question review (every PR that touches the server, limits, or rooms)
+
+Before calling a PR done, ask these about **everything it adds**, imagining both a normal couple and someone
+trying to abuse it. Fix what you find, or write it down as an accepted risk in `docs/DESIGN.md`.
+
+1. **Can it cost us money or use up the free tier?** (requests, storage, TURN, third-party calls; what if a
+   script does it 10,000 times?)
+2. **Can it be used to find things?** (guess codes, learn who's using Magnolia, read someone's key or name)
+3. **Can it bother or lock out the partner?** (spam their screen, kick them, take their seat)
+4. **Will it still work when we grow?** (4-person rooms, accounts, more activities, the mobile app)
+5. **What happens when many things happen at once?** (two people in the same instant, a server restart,
+   everyone reconnecting together, two tabs)
+
+Then **mutation-test the risky parts**: break the code on purpose (skip a check, remove a limit) and make sure
+a test fails. A deliberate bug that no test catches means a missing test.
+
 ## Known gaps and when they get covered
 
 | Gap                                        | Covered by                               | When                      |
 | ------------------------------------------ | ---------------------------------------- | ------------------------- |
-| Two people in a room at once               | Two browser contexts in one e2e test     | Joining PR                |
 | Real camera / video                        | Browsers' fake camera in e2e             | Video PR                  |
 | Layouts changing by accident               | Screenshot comparison tests              | Once the booth UI settles |
 | Real iPhones, mobile data, strict networks | Manual release checklist on real devices | Before v1.0               |

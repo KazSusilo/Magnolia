@@ -85,6 +85,19 @@ realtime server, limits and deploy built for it make every later activity much c
 - Rooms are **activity-agnostic** on the server: nothing in the room logic is photobooth-specific. A room "type" will
   be added so later activities reuse the same creation, joining and protections.
 
+### The website side
+
+- `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
+  device ID, seat keys per room, the "Rejoin" offer), the live connection (`connection.ts`), its React hook, and
+  the Turnstile widget. The photobooth screens build on it; later activities reuse it unchanged.
+- **Joining:** the Join pop-up checks the code (so typos and "3 attempts left" stay in the pop-up) and the room
+  page then connects using the server's 2-minute join pass, so a busy network isn't asked for a human check twice.
+  Creating a room gives the creator a pass too. Opening a shared link checks first, then connects.
+- **Reconnecting:** unexpected drops retry quietly ("Reconnecting…") with growing waits, each ±30% so a server
+  restart isn't hit by everyone at once, then offer "Try again". Server-chosen endings (session over, removed by
+  Refresh, opened in another tab, seat taken) never retry; each has its own screen.
+- **Leaving** forgets the seat key; closing the tab keeps it (that's how Rejoin and reloads keep your seat).
+
 ### Seats, the host, and reconnecting
 
 Designed for the happy path (no ill intent): **people just join**, with no prompts. The guiding rule for abuse is
@@ -185,6 +198,11 @@ Things that can only be verified or configured on the real Cloudflare setup:
 5. **Trusted client IP:** `CF-Connecting-IP` is only trustworthy when the Worker is reachable solely through
    Cloudflare (the default). Verify no other route exists.
 6. Real Turnstile secret key and allowed origins set as secrets; verify a request without them is refused.
+7. **Website settings:** `NEXT_PUBLIC_REALTIME_URL` and the real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set in Vercel
+   before building (a production build has no fallbacks). Never set `LOCAL_DEV_IP_LIMITS_PER_DEVICE` on the
+   realtime server (it's ignored off localhost anyway).
+8. **Content-Security-Policy:** allow scripts/frames from `challenges.cloudflare.com` (Turnstile) and
+   `connect-src` to the realtime server's `https://` and `wss://` origin; nothing else third-party.
 
 ### Known small risks (accepted for now)
 
@@ -243,3 +261,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 28  | Hide-my-location toggle: later (with guest mode)                         | Now; always on                                    | Couples mostly trust each other; relaying everything would cut free call-hours ~5-10×                                                    |
 | 29  | Refresh room stays host-only                                             | Either person can refresh                         | Owner's call: one clear person in charge. An intruder in the host seat is the accepted leaked-code case                                  |
 | 30  | Colours: host pink / guest blue for now, changeable by everyone later    | Colour tied to role forever                       | Colour is personal, not a permission                                                                                                     |
+| 31  | Seat keys in localStorage, per room, forgotten after 8 h or on leaving   | sessionStorage; cookies                           | Must survive closing the browser (laptop died) but not outlive the room; never sent automatically like cookies                           |
+| 32  | Check in the Join pop-up, then use the join pass on the room page        | Connect straight away and report errors there     | Wrong codes stay in the pop-up with the countdown; busy networks only see one human check                                                |
+| 33  | Test browsers count as separate networks via a localhost-only switch     | Raise limits in tests; one test at a time         | Tests exercise the real limits; the switch can't affect production                                                                       |
+| 34  | A stand-in Turnstile in browser tests, plus one real-widget test         | Real widget everywhere                            | Fast and reliable in 4 browsers, while still proving the real integration                                                                |
+| 35  | Reconnect with growing, randomised waits, then "Try again"               | Fixed retry interval; retry forever               | Avoids everyone reconnecting at the same instant after a restart, and stops a dead connection from retrying all night                    |

@@ -19,10 +19,12 @@ export default defineConfig({
         // Covered by the e2e tests instead (server components / fonts don't run in jsdom).
         "src/app/layout.tsx",
         "src/app/**/[[]*[]]/page.tsx",
+        // Test helpers.
+        "src/test/**",
       ],
       reporter: ["text", "json-summary", "html"],
       // Minimums: CI fails if coverage drops below these. Raise them as coverage improves.
-      thresholds: { lines: 75, statements: 75, functions: 70, branches: 75 },
+      thresholds: { lines: 88, statements: 87, functions: 82, branches: 85 },
     },
   },
 });

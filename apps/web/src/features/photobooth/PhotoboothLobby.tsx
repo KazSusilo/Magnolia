@@ -7,6 +7,7 @@ import { useRef, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
 import { CreateBoothDialog } from "./CreateBoothDialog";
 import { JoinBoothDialog } from "./JoinBoothDialog";
+import { RejoinCard } from "./RejoinCard";
 import { StripPreview } from "./SampleStrip";
 
 type Action = "create" | "join";
@@ -54,6 +55,7 @@ export function PhotoboothLobby() {
           </header>
 
           <div className="mx-auto grid max-w-md gap-5 md:mx-0">
+            <RejoinCard />
             <ChoiceCard
               accent="pink"
               icon={<Camera className="size-6" />}

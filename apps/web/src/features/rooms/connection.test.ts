@@ -1,0 +1,392 @@
+import { CLOSE_CODES } from "@magnolia/shared";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FakeSocket, manualTimers } from "@/test/fakeSocket";
+import type { CheckResult } from "./api";
+import { PING_INTERVAL_MS, RECONNECT_DELAYS_MS, RoomConnection } from "./connection";
+import { getSeatKey, saveSeatKey } from "./storage";
+
+const CODE = "ABCDEF";
+const KEY = "k".repeat(43);
+const NEW_KEY = "n".repeat(43);
+const host = { role: "host" as const, name: "Alex" };
+const guest = { role: "guest" as const, name: "Sam" };
+
+let timers: ReturnType<typeof manualTimers>;
+let check: ReturnType<typeof vi.fn<(code: string, token?: string) => Promise<CheckResult>>>;
+let takeJoinPass: ReturnType<typeof vi.fn<(code: string) => boolean>>;
+
+function connect(code = CODE) {
+  const conn = new RoomConnection(code, {
+    check,
+    takeJoinPass,
+    createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+    getName: () => "Alex",
+    setTimer: timers.setTimer,
+    clearTimer: timers.clearTimer,
+    random: () => 0.5, // no jitter, so delays are exact
+  });
+  conn.start();
+  return conn;
+}
+
+/** Lets pending promises (the check) finish. */
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+async function inRoom(conn: RoomConnection, welcome: Record<string, unknown> = {}) {
+  await settle();
+  const ws = FakeSocket.latest();
+  ws.serverOpen();
+  ws.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2, ...welcome });
+  expect(conn.getState().phase).toBe("in-room");
+  return ws;
+}
+
+beforeEach(() => {
+  FakeSocket.reset();
+  timers = manualTimers();
+  check = vi.fn(async () => ({ ok: true }) as const);
+  takeJoinPass = vi.fn(() => false);
+});
+
+describe("joining", () => {
+  it("checks the code, connects, and says hello with your name and seat key", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    expect(conn.getState().phase).toBe("checking");
+    await settle();
+    expect(check).toHaveBeenCalledWith(CODE, undefined);
+    const ws = FakeSocket.latest();
+    expect(ws.url).toMatch(
+      /^ws:\/\/127\.0\.0\.1:8787\/rooms\/ABCDEF\/ws\?device=[A-Za-z0-9_-]{16,}$/,
+    );
+    expect(conn.getState().phase).toBe("connecting");
+
+    ws.serverOpen();
+    expect(ws.messages[0]).toEqual({ type: "hello", name: "Alex", seatKey: KEY });
+  });
+
+  it("without a seat key, hello has no key", async () => {
+    connect();
+    await settle();
+    FakeSocket.latest().serverOpen();
+    expect(FakeSocket.latest().messages[0]).toEqual({ type: "hello", name: "Alex" });
+  });
+
+  it("the seat key never goes in the URL", async () => {
+    saveSeatKey(CODE, KEY);
+    connect();
+    await settle();
+    expect(FakeSocket.latest().url).not.toContain(KEY);
+  });
+
+  it("saves a new seat key from the welcome", async () => {
+    const conn = connect();
+    await inRoom(conn, { seatKey: NEW_KEY });
+    expect(getSeatKey(CODE)).toBe(NEW_KEY);
+  });
+
+  it("right after creating/checking, it skips the second check (uses the server's join pass)", async () => {
+    takeJoinPass.mockReturnValue(true);
+    connect();
+    expect(check).not.toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("shows who's in the room and keeps it up to date", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverSend({ type: "peer-joined", peer: guest });
+    expect(conn.getState()).toMatchObject({ peers: [guest] });
+    ws.serverSend({ type: "peer-updated", peer: { role: "guest", name: "Samantha" } });
+    expect(conn.getState()).toMatchObject({ peers: [{ role: "guest", name: "Samantha" }] });
+    ws.serverSend({ type: "peer-left", role: "guest" });
+    expect(conn.getState()).toMatchObject({ peers: [] });
+  });
+
+  it("ignores junk and the keep-alive replies", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    const before = conn.getState();
+    ws.serverSend("pong");
+    ws.serverSend("{not json");
+    ws.serverSend(JSON.stringify({ type: "peer-joined", peer: { role: "boss", name: 1 } }));
+    expect(conn.getState()).toBe(before);
+  });
+});
+
+describe("when the check says no", () => {
+  it("a code that doesn't exist ends with the reason (and forgets any old key)", async () => {
+    saveSeatKey(CODE, KEY);
+    check.mockResolvedValue({ ok: false, problem: "room-not-found", attemptsLeft: 3 });
+    const conn = connect();
+    await settle();
+    expect(conn.getState()).toEqual({
+      phase: "ended",
+      reason: "failed",
+      failure: { ok: false, problem: "room-not-found", attemptsLeft: 3 },
+    });
+    expect(getSeatKey(CODE)).toBeNull();
+    expect(FakeSocket.all).toHaveLength(0);
+  });
+
+  it("a full room without your key: tells you it's full", async () => {
+    check.mockResolvedValue({ ok: false, problem: "room-full" });
+    const conn = connect();
+    await settle();
+    expect(conn.getState()).toMatchObject({ phase: "ended", failure: { problem: "room-full" } });
+  });
+
+  it("a 'full' room you have a key for: connects anyway (it's probably your own old connection)", async () => {
+    saveSeatKey(CODE, KEY);
+    check.mockResolvedValue({ ok: false, problem: "room-full" });
+    connect();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("a busy network asks for a human check, then retries with the token", async () => {
+    check.mockResolvedValueOnce({ ok: false, problem: "challenge-required" });
+    const conn = connect();
+    await settle();
+    expect(conn.getState().phase).toBe("challenge");
+    conn.solveChallenge("token-123");
+    await settle();
+    expect(check).toHaveBeenLastCalledWith(CODE, "token-123");
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("can't reach the server on the first try: says so, and Try again works", async () => {
+    check.mockResolvedValueOnce({ ok: false, problem: "unreachable" });
+    const conn = connect();
+    await settle();
+    expect(conn.getState()).toMatchObject({ phase: "ended", failure: { problem: "unreachable" } });
+    conn.start();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+});
+
+describe("drops and reconnecting", () => {
+  it("an unexpected drop reconnects quietly (keeps showing the room meanwhile)", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn, { peers: [guest] });
+    ws.serverClose(1006);
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true, peers: [guest] });
+
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    const again = FakeSocket.latest();
+    expect(again).not.toBe(ws);
+    again.serverOpen();
+    expect(again.messages[0]).toMatchObject({ type: "hello", seatKey: KEY });
+    again.serverSend({ type: "welcome", you: host, peers: [guest], maxParticipants: 2 });
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: false });
+  });
+
+  it("waits longer between each try, then gives up and offers Try again", async () => {
+    const conn = connect();
+    let ws = await inRoom(conn);
+    for (const delay of RECONNECT_DELAYS_MS) {
+      ws.serverClose(1006);
+      expect(timers.delays()).toContain(delay);
+      timers.run(delay);
+      await settle();
+      ws = FakeSocket.latest();
+    }
+    ws.serverClose(1006);
+    expect(conn.getState()).toEqual({ phase: "ended", reason: "unreachable" });
+  });
+
+  it("while reconnecting, a server that's unreachable just means: keep trying", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    check.mockResolvedValue({ ok: false, problem: "unreachable" });
+    ws.serverClose(1006);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true });
+    expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[1]);
+  });
+
+  it("if the room is gone when we come back, says so", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    check.mockResolvedValue({ ok: false, problem: "room-not-found" });
+    ws.serverClose(1006);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    expect(conn.getState()).toMatchObject({
+      phase: "ended",
+      failure: { problem: "room-not-found" },
+    });
+  });
+
+  it("spreads reconnects out by up to ±30% (so everyone doesn't retry at the same instant)", async () => {
+    const at = (random: number) => {
+      const t = manualTimers();
+      const conn = new RoomConnection(CODE, {
+        check,
+        takeJoinPass,
+        createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+        setTimer: t.setTimer,
+        clearTimer: t.clearTimer,
+        random: () => random,
+      });
+      return { conn, t };
+    };
+    for (const [random, expected] of [
+      [0, 350],
+      [1, 650],
+    ] as const) {
+      const { conn, t } = at(random);
+      conn.start();
+      await settle();
+      const ws = FakeSocket.latest();
+      ws.serverOpen();
+      ws.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2 });
+      ws.serverClose(1006);
+      expect(t.delays()).toContain(expected);
+      conn.destroy();
+    }
+  });
+
+  it("sends keep-alive pings while connected", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    timers.run(PING_INTERVAL_MS);
+    timers.run(PING_INTERVAL_MS);
+    expect(ws.sent.filter((m) => m === "ping")).toHaveLength(2);
+  });
+});
+
+describe("the server closing the connection on purpose", () => {
+  const cases: Array<[string, number, string, boolean]> = [
+    ["the session hit 8 hours", CLOSE_CODES.sessionEnded, "session-ended", true],
+    ["the host refreshed the room", CLOSE_CODES.removed, "removed", true],
+    ["you opened it in another tab", CLOSE_CODES.replaced, "replaced", false],
+    ["another device took your seat", CLOSE_CODES.roomFull, "seat-taken", true],
+  ];
+  for (const [what, code, reason, forgets] of cases) {
+    it(`${what}: ends (no reconnecting)${forgets ? " and forgets the seat key" : ", keeping the key"}`, async () => {
+      saveSeatKey(CODE, KEY);
+      const conn = connect();
+      const ws = await inRoom(conn);
+      ws.serverClose(code);
+      expect(conn.getState()).toEqual({ phase: "ended", reason });
+      expect(timers.delays()).toEqual([]);
+      expect(getSeatKey(CODE)).toBe(forgets ? null : KEY);
+    });
+  }
+
+  it("room closed (e.g. empty too long): ends as 'no booth'", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverClose(CLOSE_CODES.roomNotFound);
+    expect(conn.getState()).toMatchObject({
+      phase: "ended",
+      failure: { problem: "room-not-found" },
+    });
+  });
+
+  it("full before you ever got in: shown as 'full', not 'seat taken'", async () => {
+    const conn = connect();
+    await settle();
+    FakeSocket.latest().serverClose(CLOSE_CODES.roomFull);
+    expect(conn.getState()).toMatchObject({ phase: "ended", failure: { problem: "room-full" } });
+  });
+
+  it("'Use it here instead' after being replaced reconnects with the same key", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverClose(CLOSE_CODES.replaced);
+    conn.start();
+    await settle();
+    FakeSocket.latest().serverOpen();
+    expect(FakeSocket.latest().messages[0]).toMatchObject({ seatKey: KEY });
+  });
+});
+
+describe("actions", () => {
+  it("renaming and refreshing send the right messages", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.setName("Lex");
+    conn.refresh();
+    expect(ws.messages.slice(1)).toEqual([
+      { type: "set-name", name: "Lex" },
+      { type: "refresh-room" },
+    ]);
+  });
+
+  it("refresh → moved: saves the new code's key, forgets the old room", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverSend({ type: "room-moved", code: "GHJKLM", seatKey: NEW_KEY });
+    ws.serverClose(CLOSE_CODES.moved);
+    expect(conn.getState()).toEqual({ phase: "moved", code: "GHJKLM" });
+    expect(getSeatKey("GHJKLM")).toBe(NEW_KEY);
+    expect(getSeatKey(CODE)).toBeNull();
+  });
+
+  it("leaving tells the room, forgets the key, and doesn't reconnect", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.leave();
+    expect(ws.messages.at(-1)).toEqual({ type: "leave" });
+    expect(conn.getState()).toEqual({ phase: "ended", reason: "left" });
+    expect(getSeatKey(CODE)).toBeNull();
+    expect(timers.delays()).toEqual([]);
+  });
+
+  it("errors from the server (e.g. refreshed too often) show briefly, then clear", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverSend({
+      type: "error",
+      code: "rate-limited",
+      message: "This room can't be refreshed again.",
+    });
+    expect(conn.getState()).toMatchObject({ notice: "This room can't be refreshed again." });
+    timers.run(6000);
+    expect(conn.getState()).toMatchObject({ notice: null });
+  });
+
+  it("closing the page (destroy) keeps the seat key and stops everything", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.destroy();
+    expect(ws.readyState).toBe(3);
+    expect(getSeatKey(CODE)).toBe(KEY);
+    expect(timers.delays()).toEqual([]);
+  });
+
+  it("a check that finishes after destroy (e.g. React's double mount) doesn't open a socket", async () => {
+    const conn = connect();
+    conn.destroy();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(0);
+  });
+
+  it("starting again before the old check finishes opens only one socket", async () => {
+    const conn = connect(); // run 1: its check is still pending…
+    conn.destroy();
+    conn.start(); // …when run 2 starts (React's dev-mode double mount does exactly this)
+    await settle();
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("notifies subscribers on every change", async () => {
+    const conn = connect();
+    const seen: string[] = [];
+    const unsubscribe = conn.subscribe(() => seen.push(conn.getState().phase));
+    await inRoom(conn);
+    unsubscribe();
+    conn.leave();
+    expect(seen).toEqual(["connecting", "in-room"]);
+  });
+});

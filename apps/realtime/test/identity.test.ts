@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ipBucket } from "../src/identity";
+import { ipBucket, networkKey } from "../src/identity";
 
 describe("ipBucket: what an IP's limits are counted against", () => {
   it("uses the full address for IPv4", () => {
@@ -31,5 +31,33 @@ describe("ipBucket: what an IP's limits are counted against", () => {
     for (const odd of ["unknown", "1::2::3", "zzzz::1", "1:2:3", "::ffff:999.1.1.1"]) {
       expect(ipBucket(odd)).toBe(odd);
     }
+  });
+});
+
+describe("networkKey: the local-test switch can't loosen production", () => {
+  const req = (url: string) => new Request(url, { headers: { "CF-Connecting-IP": "203.0.113.7" } });
+  const env = (flag?: string) => ({ LOCAL_DEV_IP_LIMITS_PER_DEVICE: flag }) as unknown as Env;
+
+  it("counts by IP normally", () => {
+    expect(networkKey(req("http://127.0.0.1:8787/rooms"), env(), "dev1")).toBe("203.0.113.7");
+  });
+
+  it("with the switch on and a local server, each device counts as its own network", () => {
+    expect(networkKey(req("http://127.0.0.1:8787/rooms"), env("true"), "dev1")).toBe(
+      "203.0.113.7#dev1",
+    );
+    expect(networkKey(req("http://localhost:8787/rooms"), env("true"), "dev1")).toBe(
+      "203.0.113.7#dev1",
+    );
+  });
+
+  it("is ignored on a real domain, even if someone sets it in production", () => {
+    expect(networkKey(req("https://realtime.magnolia.example/rooms"), env("true"), "dev1")).toBe(
+      "203.0.113.7",
+    );
+  });
+
+  it('only exactly "true" turns it on', () => {
+    expect(networkKey(req("http://127.0.0.1:8787/rooms"), env("1"), "dev1")).toBe("203.0.113.7");
   });
 });

@@ -1,7 +1,33 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3000;
+// The tests run their own website and realtime server on separate ports, so they never mix with `pnpm dev`.
+const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
+const REALTIME_PORT = 8788;
+const REALTIME_URL = `http://127.0.0.1:${REALTIME_PORT}`;
+
+/** Public test-only settings for the website build (Cloudflare's always-pass Turnstile test key). */
+const webEnv = {
+  NEXT_PUBLIC_REALTIME_URL: REALTIME_URL,
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+  NEXT_TELEMETRY_DISABLED: "1",
+  MAGNOLIA_E2E: "1",
+};
+
+/**
+ * The realtime server for tests: fresh state every run, local-only (127.0.0.1), Cloudflare's always-pass
+ * Turnstile TEST secret, and LOCAL_DEV_IP_LIMITS_PER_DEVICE so every test browser (all on 127.0.0.1)
+ * counts as its own network. These are throwaway test values, not secrets.
+ */
+const realtimeCommand = [
+  "rm -rf .wrangler/e2e &&",
+  `pnpm exec wrangler dev --ip 127.0.0.1 --port ${REALTIME_PORT}`,
+  "--persist-to .wrangler/e2e --show-interactive-dev-session=false",
+  `--var ALLOWED_ORIGINS:${BASE_URL}`,
+  "--var IP_HASH_SALT:e2e-not-secret",
+  "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
+  "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
+].join(" ");
 
 /**
  * End-to-end tests run real browsers against the app. Every test runs in all four projects below:
@@ -52,11 +78,23 @@ export default defineConfig({
       use: { ...devices["iPhone 15"] },
     },
   ],
-  webServer: {
-    // CI tests the production build; locally, reuse `pnpm dev` if it's already running.
-    command: process.env.CI ? "pnpm build && pnpm start" : "pnpm dev",
-    url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-  },
+  webServer: [
+    {
+      command: realtimeCommand,
+      cwd: "../realtime",
+      url: `${REALTIME_URL}/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      // CI tests the production build (with the settings above baked in); locally, a dev server.
+      command: process.env.CI
+        ? `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`
+        : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
+      url: BASE_URL,
+      env: webEnv,
+      reuseExistingServer: false,
+      timeout: 180_000,
+    },
+  ],
 });

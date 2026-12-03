@@ -235,8 +235,7 @@ export class Room extends DurableObject<Env> {
       ws.close(CLOSE_CODES.roomNotFound, "Room closed");
       return;
     }
-    me.name = cleanDisplayName(hello.name);
-    me.lastNameAt = Date.now();
+    me.name = cleanDisplayName(hello.name); // (not a "change": renaming right after joining is fine)
 
     if (givenHash) {
       const seat = meta.seats.findIndex(

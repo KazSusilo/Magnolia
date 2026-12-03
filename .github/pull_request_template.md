@@ -18,6 +18,8 @@ See [docs/TESTING.md](../docs/TESTING.md) for when a change counts as tested eno
 - [ ] `pnpm test:e2e` passes (Chrome, Firefox, Safari, iPhone)
 - [ ] New or changed pages are in `accessibility.spec.ts`
 - [ ] Checked on desktop and phone (if it changes the UI)
+- [ ] **5-question review** done (see [TESTING.md](../docs/TESTING.md#the-5-question-review-every-pr-that-touches-the-server-limits-or-rooms)): cost · finding things · bothering the partner · growth · many at once. Findings fixed or listed as accepted risks
+- [ ] Risky code mutation-tested (deliberate bugs → a test fails)
 - [ ] Repo-wide security alerts: CodeQL \_\_ · Dependabot \_\_ · secret scanning \_\_ · `pnpm audit` clean
 
 ## Docs

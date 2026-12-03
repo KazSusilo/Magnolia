@@ -1,0 +1,321 @@
+import { CLOSE_CODES, parseServerMessage, type ClientMessage, type Peer } from "@magnolia/shared";
+import { config } from "@/lib/config";
+import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
+import { forgetRoom, getDeviceId, getSeatKey, saveSeatKey } from "./storage";
+
+/** Why you're no longer in the room (each shows its own message). */
+export type EndReason =
+  | "failed" // the check said no: see `failure`
+  | "seat-taken" // another device took your seat (your key stopped working)
+  | "session-ended"
+  | "removed" // the host refreshed the room
+  | "replaced" // you opened this room in another tab or device
+  | "left"
+  | "unreachable"; // gave up reconnecting
+
+export type RoomState =
+  | { phase: "checking" }
+  | { phase: "challenge" } // a busy network: show the human check, then call solveChallenge
+  | { phase: "connecting" }
+  | {
+      phase: "in-room";
+      you: Peer;
+      peers: Peer[];
+      /** Dropped and trying to get back (the page keeps showing the room meanwhile). */
+      reconnecting: boolean;
+      /** A short-lived message, e.g. "This room can't be refreshed again." */
+      notice: string | null;
+    }
+  | { phase: "moved"; code: string } // the host refreshed: go to the new code
+  | { phase: "ended"; reason: EndReason; failure?: Failure };
+
+export interface ConnectionDeps {
+  check: (code: string, turnstileToken?: string) => Promise<CheckResult>;
+  /** True if this tab was just let into the room (skip the first check and use the server's pass). */
+  takeJoinPass: (code: string) => boolean;
+  createSocket: (url: string) => WebSocket;
+  getName: () => string;
+  setTimer: (fn: () => void, ms: number) => unknown;
+  clearTimer: (id: unknown) => void;
+  /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
+  random: () => number;
+}
+
+const defaultDeps: ConnectionDeps = {
+  check: checkRoom,
+  takeJoinPass: (code) => takeJoinPass(code),
+  createSocket: (url) => new WebSocket(url),
+  getName: () => "",
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+  random: () => Math.random(),
+};
+
+export const PING_INTERVAL_MS = 25_000;
+/** Waits between reconnect attempts (each ±30%); after the last one we stop and offer "Try again". */
+export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000];
+
+/** Close codes that mean "don't come back": everything else is treated as a dropped connection. */
+const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
+  [CLOSE_CODES.roomFull]: "seat-taken",
+  [CLOSE_CODES.sessionEnded]: "session-ended",
+  [CLOSE_CODES.replaced]: "replaced",
+  [CLOSE_CODES.removed]: "removed",
+};
+
+/**
+ * One live connection to a room: checks the code, connects, says hello with your name and seat key,
+ * tracks who's in the room, and quietly reconnects after drops (Wi-Fi blips, sleeping laptops).
+ * Activity-agnostic: activities (photobooth, …) build on top of it.
+ */
+export class RoomConnection {
+  private state: RoomState = { phase: "checking" };
+  private readonly listeners = new Set<() => void>();
+  private deps: ConnectionDeps;
+  private socket: WebSocket | null = null;
+  private pingTimer: unknown = null;
+  private retryTimer: unknown = null;
+  private noticeTimer: unknown = null;
+  private attempt = 0;
+  private everJoined = false;
+  private destroyed = false;
+  /** Bumped by start/destroy, so async work from an older run is ignored. */
+  private run = 0;
+
+  constructor(
+    readonly code: string,
+    deps: Partial<ConnectionDeps> = {},
+  ) {
+    this.deps = { ...defaultDeps, ...deps };
+  }
+
+  /** Swaps in newer callbacks (e.g. one that reads the latest name) without reconnecting. */
+  setDeps(deps: Partial<ConnectionDeps>): void {
+    this.deps = { ...defaultDeps, ...deps };
+  }
+
+  getState = (): RoomState => this.state;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  /** Checks the code and connects. Safe to call again (e.g. "Try again"). */
+  start(turnstileToken?: string): void {
+    this.destroyed = false;
+    this.clearTimers();
+    this.stopSocket();
+    this.attempt = 0;
+    const run = ++this.run;
+    if (!this.everJoined) this.set({ phase: "checking" });
+    if (!turnstileToken && !this.everJoined && this.deps.takeJoinPass(this.code))
+      return this.connect();
+    void this.checkThenConnect(run, turnstileToken);
+  }
+
+  /** After a `challenge` state: retry with the token from the human check. */
+  solveChallenge(token: string): void {
+    this.start(token);
+  }
+
+  setName(name: string): void {
+    this.send({ type: "set-name", name });
+  }
+
+  /** Host only: remove everyone else and move to a new code. */
+  refresh(): void {
+    this.send({ type: "refresh-room" });
+  }
+
+  /** Leave on purpose: tells the room, forgets the seat key, and stops reconnecting. */
+  leave(): void {
+    this.send({ type: "leave" });
+    forgetRoom(this.code);
+    this.end("left");
+  }
+
+  /** Stops everything without leaving the seat (e.g. navigating away; the seat stays yours). */
+  destroy(): void {
+    this.destroyed = true;
+    this.run++;
+    this.clearTimers();
+    this.stopSocket();
+  }
+
+  // --- internals ---
+
+  private async checkThenConnect(run: number, turnstileToken?: string) {
+    const hasKey = getSeatKey(this.code) !== null;
+    const result = await this.deps.check(this.code, turnstileToken);
+    if (this.destroyed || run !== this.run) return;
+
+    if (!result.ok) {
+      // With a key, "full" may just be our own old connection still looking alive: let the room decide.
+      const fullButMine = result.problem === "room-full" && hasKey;
+      if (!fullButMine) {
+        if (result.problem === "unreachable" && this.everJoined) return this.scheduleReconnect();
+        if (result.problem === "challenge-required") return this.set({ phase: "challenge" });
+        if (result.problem === "room-not-found") forgetRoom(this.code);
+        return this.end("failed", result);
+      }
+    }
+    this.connect();
+  }
+
+  private connect() {
+    if (!this.everJoined) this.set({ phase: "connecting" });
+    const base = config.realtimeUrl.replace(/^http/, "ws");
+    const url = `${base}/rooms/${encodeURIComponent(this.code)}/ws?device=${encodeURIComponent(getDeviceId())}`;
+    let socket: WebSocket;
+    try {
+      socket = this.deps.createSocket(url);
+    } catch {
+      return this.scheduleReconnect();
+    }
+    this.socket = socket;
+
+    socket.addEventListener("open", () => {
+      if (this.socket !== socket) return;
+      const seatKey = getSeatKey(this.code);
+      this.send({ type: "hello", name: this.deps.getName(), ...(seatKey ? { seatKey } : {}) });
+      this.startPings();
+    });
+    socket.addEventListener("message", (event) => {
+      if (this.socket === socket) this.onMessage(event.data);
+    });
+    socket.addEventListener("close", (event) => {
+      if (this.socket === socket) this.onClose(event.code);
+    });
+  }
+
+  private onMessage(data: unknown) {
+    const msg = parseServerMessage(data);
+    if (!msg) return; // "pong" and anything unexpected
+    const s = this.state;
+    switch (msg.type) {
+      case "welcome":
+        if (msg.seatKey) saveSeatKey(this.code, msg.seatKey);
+        else if (getSeatKey(this.code)) saveSeatKey(this.code, getSeatKey(this.code)!); // refresh "recent"
+        this.everJoined = true;
+        this.attempt = 0;
+        this.set({
+          phase: "in-room",
+          you: msg.you,
+          peers: msg.peers,
+          reconnecting: false,
+          notice: null,
+        });
+        return;
+      case "peer-joined":
+      case "peer-updated":
+        if (s.phase !== "in-room") return;
+        this.set({ ...s, peers: [...s.peers.filter((p) => p.role !== msg.peer.role), msg.peer] });
+        return;
+      case "peer-left":
+        if (s.phase !== "in-room") return;
+        this.set({ ...s, peers: s.peers.filter((p) => p.role !== msg.role) });
+        return;
+      case "room-moved":
+        saveSeatKey(msg.code, msg.seatKey);
+        forgetRoom(this.code);
+        this.stopSocket();
+        this.set({ phase: "moved", code: msg.code });
+        return;
+      case "error":
+        if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
+        return;
+    }
+  }
+
+  private onClose(code: number) {
+    this.socket = null;
+    this.stopPings();
+    if (this.state.phase === "moved" || this.state.phase === "ended") return;
+    if (code === CLOSE_CODES.moved) return; // room-moved already handled
+    if (code === CLOSE_CODES.roomNotFound) {
+      forgetRoom(this.code);
+      return this.end("failed", { ok: false, problem: "room-not-found" });
+    }
+    const final = FINAL_CLOSES[code];
+    if (final) {
+      if (final !== "replaced") forgetRoom(this.code);
+      if (final === "seat-taken" && !this.everJoined) {
+        return this.end("failed", { ok: false, problem: "room-full" });
+      }
+      return this.end(final);
+    }
+    this.scheduleReconnect();
+  }
+
+  private scheduleReconnect() {
+    if (this.destroyed) return;
+    const delay = RECONNECT_DELAYS_MS[this.attempt];
+    if (delay === undefined) return this.end("unreachable");
+    this.attempt++;
+    if (this.state.phase === "in-room") this.set({ ...this.state, reconnecting: true });
+    this.retryTimer = this.deps.setTimer(
+      () => {
+        this.retryTimer = null;
+        void this.checkThenConnect(this.run);
+      },
+      Math.round(delay * (0.7 + 0.6 * this.deps.random())),
+    ); // ±30%
+  }
+
+  private send(msg: ClientMessage) {
+    const socket = this.socket;
+    if (socket && socket.readyState === 1) socket.send(JSON.stringify(msg));
+  }
+
+  private startPings() {
+    this.stopPings();
+    const tick = () => {
+      if (this.socket?.readyState === 1) this.socket.send("ping");
+      this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
+    };
+    this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
+  }
+
+  private stopPings() {
+    if (this.pingTimer !== null) this.deps.clearTimer(this.pingTimer);
+    this.pingTimer = null;
+  }
+
+  private showNotice(message: string) {
+    const s = this.state;
+    if (s.phase !== "in-room") return;
+    this.set({ ...s, notice: message });
+    if (this.noticeTimer !== null) this.deps.clearTimer(this.noticeTimer);
+    this.noticeTimer = this.deps.setTimer(() => {
+      this.noticeTimer = null;
+      const now = this.state;
+      if (now.phase === "in-room") this.set({ ...now, notice: null });
+    }, 6000);
+  }
+
+  private stopSocket() {
+    const socket = this.socket;
+    this.socket = null;
+    this.stopPings();
+    if (socket && socket.readyState <= 1) socket.close(1000, "Done");
+  }
+
+  private end(reason: EndReason, failure?: Failure) {
+    this.clearTimers();
+    this.stopSocket();
+    this.set({ phase: "ended", reason, ...(failure ? { failure } : {}) });
+  }
+
+  private clearTimers() {
+    for (const t of [this.retryTimer, this.noticeTimer]) if (t !== null) this.deps.clearTimer(t);
+    this.retryTimer = null;
+    this.noticeTimer = null;
+    this.stopPings();
+  }
+
+  private set(next: RoomState) {
+    this.state = next;
+    this.listeners.forEach((fn) => fn());
+  }
+}

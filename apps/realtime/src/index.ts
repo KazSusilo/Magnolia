@@ -8,7 +8,7 @@ import {
   normalizeRoomCode,
 } from "@magnolia/shared";
 import { apiError, checkOrigin, corsHeaders, json, readJson, toSeconds } from "./http";
-import { clientIp, limiterFor } from "./identity";
+import { clientIp, limiterFor, networkKey } from "./identity";
 import { generateSecret, sha256Hex } from "./keys";
 import { verifyTurnstile } from "./turnstile";
 
@@ -92,7 +92,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     return apiError("bad-request", origin);
   const { deviceId, turnstileToken } = parsed.data;
   const ip = clientIp(request);
-  const ipLimiter = await limiterFor(env, "ip", ip);
+  const ipLimiter = await limiterFor(env, "ip", networkKey(request, env, deviceId));
 
   // Bot check first, so scripts are refused before they touch anyone's room counters.
   const human = await verifyHuman(env, ipLimiter, turnstileToken, ip);
@@ -123,6 +123,8 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash)) {
+      // The creator just passed the human check: let their first connection in without another one.
+      await device.grantJoinPass(code, LIMITS.joinPassMs);
       return json({ code, seatKey }, 201, origin);
     }
   }
@@ -155,7 +157,7 @@ async function guardJoin(
 
   const ip = clientIp(request);
   const device = await limiterFor(env, "device", deviceId);
-  const ipLimiter = await limiterFor(env, "ip", ip);
+  const ipLimiter = await limiterFor(env, "ip", networkKey(request, env, deviceId));
 
   // A correct code is still refused while blocked, so blocking can't be bypassed.
   const blocked = await device.codeBlockedFor();
@@ -231,7 +233,7 @@ async function joinRoom(
   if (!isValidDeviceId(deviceId)) return apiError("bad-request", origin);
 
   const connections = await (
-    await limiterFor(env, "ip", clientIp(request))
+    await limiterFor(env, "ip", networkKey(request, env, deviceId))
   ).consume("connections", LIMITS.connectionsPerIpPerMinute, MINUTE_MS);
   if (!connections.allowed) {
     return apiError("too-many-connections", origin, {

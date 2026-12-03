@@ -47,9 +47,8 @@ describe("joining a room", () => {
     expect((await host.next("peer-joined")).peer.name).toBe(welcome.you.name);
   });
 
-  it("name changes reach the partner, at most one per second", async () => {
+  it("name changes reach the partner (even right after joining), at most one per second", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    await new Promise((r) => setTimeout(r, LIMITS.nameChangeIntervalMs + 50));
     guest.send({ type: "set-name", name: "Sammy" });
     expect(await host.next("peer-updated")).toMatchObject({
       peer: { role: "guest", name: "Sammy" },
@@ -187,6 +186,14 @@ describe("join passes on busy networks", () => {
     const who = person(ip);
     expect((await check(code, who, "valid-token")).status).toBe(200);
     expect((await join(code, who)).res.status).toBe(101);
+  });
+
+  it("the creator gets a pass too (they just passed the human check), so they aren't challenged twice", async () => {
+    const ip = newIp();
+    const creator = person(ip);
+    const { code, hostKey } = await newRoomWithKey(creator);
+    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    expect((await join(code, creator, { hello: { seatKey: hostKey } })).res.status).toBe(101);
   });
 
   it("without a check first, joining on a busy network asks for a human check (so the join can't be used to guess)", async () => {

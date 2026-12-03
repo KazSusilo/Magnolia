@@ -250,7 +250,7 @@ work, so I made the project document itself."
 
 ## 9. Real rooms on the server (the riskiest part so far)
 
-**When:** 2026-12-02 · **PR:** #11 · **Tag:** `progress/11-realtime-rooms` · **Visible?** No (server only;
+**When:** 2026-12-03 · **PR:** #11 · **Tag:** `progress/11-realtime-rooms` · **Visible?** No (server only;
 the website connects in the next PR)
 
 **What:** The realtime server now really creates and runs rooms: `POST /rooms` (with a Turnstile bot check),
@@ -320,3 +320,53 @@ PR #11's tables; the before/after of the burst test. No UI change, so flipping v
 
 **Numbers:** 118 server tests (186 total) · server coverage 96% · 36 deliberate bugs (mutations), all 36
 caught · 0 security alerts.
+
+---
+
+## 10. The website joins real rooms
+
+**When:** _(merge date)_ · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
+
+**What:** The website now talks to the real realtime server. **Create** runs a Turnstile human check and gets a
+real code; **Join** checks the code with the server ("No booth with that code… 3 attempts left", then "Too many
+tries. Try again in 15 minutes."); the room page connects live: your partner's name appears when they join,
+"Reconnecting…" after a blip, and a screen for every way a booth can end (refreshed by the host, opened in another
+tab, session over, seat taken, no such booth). The host gets **Refresh room** with a confirm pop-up. The lobby
+shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (host pink, guest blue).
+
+**Invisible work:**
+
+- An activity-agnostic rooms layer (API client, storage, a connection class with reconnects) that video and future
+  activities reuse.
+- E2E tests now start their **own** website and realtime server, and run **two (or three) people** at once in
+  separate browser profiles.
+- A localhost-only server switch so test browsers (all on 127.0.0.1) don't trip the per-network limits, tested so
+  it can't affect production.
+- The 5-question review and mutation testing are now in `TESTING.md` and the PR template.
+
+**Story beats:**
+
+1. **"The tests hit our own rate limits."** Every test browser comes from 127.0.0.1, so one run would trip the
+   per-network limits built for real networks. Instead of loosening the limits, a switch makes each test device
+   count as its own network, and it only works on a localhost server.
+2. **The two-person test found a real server bug on its first run:** renaming yourself right after joining was
+   silently refused, because the server counted joining as a name change. The old server test had quietly worked
+   around it by waiting a second.
+3. **A busy network would have asked for the human check twice** (once in the Join pop-up, once on the room
+   page). The pop-up's check now hands its "join pass" to the room page, and creating a room grants one too.
+4. **The 5-question review on the website:** "many at once" caught that after a server restart every open booth
+   would reconnect at exactly the same moments, so retries are now randomised (±30%). It also added a hint for
+   someone switching devices who's briefly told "full".
+5. **Mutation testing found two weak tests** (a double-start test that never really double-started, and a
+   tampered-storage test that would pass even without the check). Both rewritten; 20/20 deliberate bugs caught.
+6. **A flaky accessibility scan:** it sometimes ran while the Create button was fading in from "disabled", so the
+   text looked low-contrast. The test now waits for the fade to finish.
+
+**Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
+create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
+and click **Rejoin**; as host, **Refresh room** and watch the partner get "The host refreshed this booth"; type
+wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
+Screenshots in `docs/progress/12-web-rooms/`.
+
+**Numbers:** 274 unit/integration tests (123 server · 35 shared · 116 website) · website coverage 82% → 92% ·
+89 browser test runs in 4 browsers (267/267 on a 3× repeat) · 20 deliberate bugs, all caught · 0 security alerts.

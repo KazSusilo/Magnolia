@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Turnstile } from "./Turnstile";
 
@@ -56,6 +56,37 @@ describe("Turnstile", () => {
     await flush();
     unmount();
     expect(api.remove).toHaveBeenCalledWith("w1");
+  });
+
+  it("if Cloudflare's script is blocked (e.g. an ad blocker), says so and offers to try again", async () => {
+    delete window.turnstile;
+    for (const s of document.head.querySelectorAll("script")) s.remove();
+    const onToken = vi.fn();
+    render(<Turnstile action="create" onToken={onToken} />);
+    const script = document.head.querySelector('script[src*="challenges.cloudflare.com"]')!;
+    await act(async () => {
+      script.dispatchEvent(new Event("error"));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /couldn't load.*challenges\.cloudflare\.com/,
+    );
+    expect(onToken).toHaveBeenLastCalledWith(null);
+
+    window.turnstile = api as unknown as NonNullable<Window["turnstile"]>;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try the check again" }));
+    });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(api.render).toHaveBeenCalledOnce();
+  });
+
+  it("if the check itself errors, says so", async () => {
+    render(<Turnstile action="create" onToken={() => {}} />);
+    await flush();
+    await act(async () => {
+      (rendered[0] as unknown as { "error-callback": () => void })["error-callback"]();
+    });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
   it("loads Cloudflare's script once if it isn't there yet", async () => {

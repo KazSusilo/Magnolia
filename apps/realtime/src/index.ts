@@ -192,6 +192,9 @@ async function guardJoin(
   const status = await room.status();
   if (status !== "not-found") await ipLimiter.refund("wrong-codes");
   if (status === "full" && !allowFull) return apiError("room-full", origin);
+  // A real code that has been retired: someone with an old link, not a guess, so it isn't counted.
+  if (status === "refreshed") return apiError("room-refreshed", origin);
+  if (status === "ended") return apiError("room-ended", origin);
   if (status === "not-found") {
     const result = await device.recordWrongCode({
       limit: LIMITS.wrongCodesPerDevice,
@@ -248,7 +251,9 @@ async function joinRoom(
   if (await device.useJoinPass(code)) {
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const status = await room.status();
-    if (status === "not-found") return apiError("room-not-found", origin); // expired since the check
+    if (status === "not-found") return apiError("room-not-found", origin); // gone since the check
+    if (status === "refreshed") return apiError("room-refreshed", origin);
+    if (status === "ended") return apiError("room-ended", origin);
     return room.fetch(request); // the room decides seats (incl. "full")
   }
 

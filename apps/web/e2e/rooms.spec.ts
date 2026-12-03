@@ -60,6 +60,31 @@ test.describe("being in a booth together", () => {
     await sam.context.close();
   });
 
+  test("both leave, the host comes back first: everyone keeps their role", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+
+    await sam.page.getByRole("button", { name: "Leave booth" }).click();
+    await page.getByRole("button", { name: "Leave booth" }).click();
+    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page.getByRole("region", { name: "Rejoin your booth" })).toHaveCount(0);
+
+    // The host comes back first, by typing the code…
+    await joinBooth(page, code, "Alex");
+    await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
+    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
+    // …then the partner.
+    await joinBooth(sam.page, code, "Sam");
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+    await expect(sam.page.getByRole("button", { name: "Refresh room" })).toHaveCount(0); // still guest
+    await sam.context.close();
+  });
+
   test("reloading keeps your seat and your role", async ({ page, browser }) => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
@@ -148,11 +173,45 @@ test.describe("Refresh room", () => {
 
     // The old code no longer works.
     await joinBooth(sam.page, oldCode, "Sam");
-    await expect(sam.page.getByRole("dialog").getByText(/No booth with that code/)).toBeVisible();
+    await expect(sam.page.getByRole("dialog").getByText(/refreshed this booth/)).toBeVisible();
 
     // The new one does.
     await joinBooth(sam.page, newCode, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+    await sam.context.close();
+  });
+
+  test("a partner with the old link (who wasn't in the booth) is told it was refreshed, without using up attempts", async ({
+    page,
+    browser,
+  }) => {
+    const oldCode = await createBooth(page, "Alex");
+    await page.getByRole("button", { name: "Refresh room" }).click();
+    await page
+      .getByRole("dialog", { name: "Refresh room?" })
+      .getByRole("button", { name: "Refresh room" })
+      .click();
+    await expect(page.getByTestId("room-code")).not.toHaveText(oldCode);
+
+    const sam = await newPerson(browser);
+    // The old link, opened several times…
+    for (let i = 0; i < 6; i++) {
+      await sam.page.goto(`/photobooth/${oldCode.replace("-", "")}`);
+      await expect(
+        sam.page.getByRole("heading", { name: "This booth was refreshed" }),
+      ).toBeVisible();
+    }
+    // …and the old code typed into Join:
+    await joinBooth(sam.page, oldCode, "Sam");
+    const dialog = sam.page.getByRole("dialog");
+    await expect(dialog.getByText(/refreshed this booth/)).toBeVisible();
+
+    // None of that counted: a real typo now shows the plain message, with no countdown yet.
+    await dialog.getByLabel("Booth code").fill("ZZZZZZ");
+    await dialog.getByRole("button", { name: "Join booth" }).click();
+    await expect(
+      dialog.getByText("No booth with that code. Check it with your partner.", { exact: true }),
+    ).toBeVisible();
     await sam.context.close();
   });
 

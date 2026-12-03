@@ -73,6 +73,9 @@ trying to abuse it. Fix what you find, or write it down as an accepted risk in `
 5. **What happens when many things happen at once?** (two people in the same instant, a server restart,
    everyone reconnecting together, two tabs)
 
+For bigger PRs, also get an **independent review**: a fresh reviewer (or agent) gets the diff and the intended
+security model, not our conclusions, so it isn't anchored on what we think is fine.
+
 Then **mutation-test the risky parts**: break the code on purpose (skip a check, remove a limit) and make sure
 a test fails. A deliberate bug that no test catches means a missing test.
 

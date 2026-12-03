@@ -1,7 +1,7 @@
 import { CLOSE_CODES, parseServerMessage, type ClientMessage, type Peer } from "@magnolia/shared";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
-import { forgetRoom, getDeviceId, getSeatKey, saveSeatKey } from "./storage";
+import { dismissRecentRoom, forgetRoom, getDeviceId, getSeatKey, saveSeatKey } from "./storage";
 
 /** Why you're no longer in the room (each shows its own message). */
 export type EndReason =
@@ -52,6 +52,10 @@ const defaultDeps: ConnectionDeps = {
 };
 
 export const PING_INTERVAL_MS = 25_000;
+/** No reply to this many pings in a row → the connection is dead (e.g. a laptop woke from sleep): reconnect. */
+export const MISSED_PONGS_LIMIT = 2;
+/** A connection that hasn't let us in (welcome) by now is treated as dropped. */
+export const WELCOME_TIMEOUT_MS = 15_000;
 /** Waits between reconnect attempts (each ±30%); after the last one we stop and offer "Try again". */
 export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000];
 
@@ -76,6 +80,8 @@ export class RoomConnection {
   private pingTimer: unknown = null;
   private retryTimer: unknown = null;
   private noticeTimer: unknown = null;
+  private welcomeTimer: unknown = null;
+  private missedPongs = 0;
   private attempt = 0;
   private everJoined = false;
   private destroyed = false;
@@ -108,7 +114,8 @@ export class RoomConnection {
     this.stopSocket();
     this.attempt = 0;
     const run = ++this.run;
-    if (!this.everJoined) this.set({ phase: "checking" });
+    // "Try again" / "Use it here instead" from an ending screen must show progress again.
+    if (this.state.phase !== "in-room") this.set({ phase: "checking" });
     if (!turnstileToken && !this.everJoined && this.deps.takeJoinPass(this.code))
       return this.connect();
     void this.checkThenConnect(run, turnstileToken);
@@ -128,10 +135,14 @@ export class RoomConnection {
     this.send({ type: "refresh-room" });
   }
 
-  /** Leave on purpose: tells the room, forgets the seat key, and stops reconnecting. */
+  /**
+   * Leave on purpose: tells the room and stops reconnecting. The seat key is KEPT (until it expires), so
+   * coming back with the code puts you in your own seat again, e.g. the host stays host even if both of you
+   * left and the partner returns first. Only the "Rejoin" card is hidden, since you left on purpose.
+   */
   leave(): void {
     this.send({ type: "leave" });
-    forgetRoom(this.code);
+    dismissRecentRoom();
     this.end("left");
   }
 
@@ -156,15 +167,20 @@ export class RoomConnection {
       if (!fullButMine) {
         if (result.problem === "unreachable" && this.everJoined) return this.scheduleReconnect();
         if (result.problem === "challenge-required") return this.set({ phase: "challenge" });
-        if (result.problem === "room-not-found") forgetRoom(this.code);
+        if (["room-not-found", "room-refreshed", "room-ended"].includes(result.problem)) {
+          forgetRoom(this.code);
+        }
         return this.end("failed", result);
       }
     }
+    // Our own check just gave this device a server pass, which this connection uses: drop the tab's
+    // record of it so a later page for the same code doesn't skip its check expecting a pass that's gone.
+    this.deps.takeJoinPass(this.code);
     this.connect();
   }
 
   private connect() {
-    if (!this.everJoined) this.set({ phase: "connecting" });
+    if (this.state.phase !== "in-room") this.set({ phase: "connecting" });
     const base = config.realtimeUrl.replace(/^http/, "ws");
     const url = `${base}/rooms/${encodeURIComponent(this.code)}/ws?device=${encodeURIComponent(getDeviceId())}`;
     let socket: WebSocket;
@@ -174,6 +190,12 @@ export class RoomConnection {
       return this.scheduleReconnect();
     }
     this.socket = socket;
+    this.missedPongs = 0;
+    // A connection that never opens or never lets us in would otherwise leave "Opening the booth…" forever.
+    this.welcomeTimer = this.deps.setTimer(() => {
+      this.welcomeTimer = null;
+      if (this.socket === socket) this.drop();
+    }, WELCOME_TIMEOUT_MS);
 
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
@@ -182,7 +204,9 @@ export class RoomConnection {
       this.startPings();
     });
     socket.addEventListener("message", (event) => {
-      if (this.socket === socket) this.onMessage(event.data);
+      if (this.socket !== socket) return;
+      this.missedPongs = 0; // anything from the server proves the connection is alive
+      this.onMessage(event.data);
     });
     socket.addEventListener("close", (event) => {
       if (this.socket === socket) this.onClose(event.code);
@@ -195,6 +219,8 @@ export class RoomConnection {
     const s = this.state;
     switch (msg.type) {
       case "welcome":
+        if (this.welcomeTimer !== null) this.deps.clearTimer(this.welcomeTimer);
+        this.welcomeTimer = null;
         if (msg.seatKey) saveSeatKey(this.code, msg.seatKey);
         else if (getSeatKey(this.code)) saveSeatKey(this.code, getSeatKey(this.code)!); // refresh "recent"
         this.everJoined = true;
@@ -231,6 +257,8 @@ export class RoomConnection {
   private onClose(code: number) {
     this.socket = null;
     this.stopPings();
+    if (this.welcomeTimer !== null) this.deps.clearTimer(this.welcomeTimer);
+    this.welcomeTimer = null;
     if (this.state.phase === "moved" || this.state.phase === "ended") return;
     if (code === CLOSE_CODES.moved) return; // room-moved already handled
     if (code === CLOSE_CODES.roomNotFound) {
@@ -271,10 +299,26 @@ export class RoomConnection {
   private startPings() {
     this.stopPings();
     const tick = () => {
+      this.pingTimer = null;
+      if (this.missedPongs >= MISSED_PONGS_LIMIT) return this.drop(); // silently dead: reconnect
       if (this.socket?.readyState === 1) this.socket.send("ping");
+      this.missedPongs++;
       this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
     };
     this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
+  }
+
+  /** Treat the current connection as dropped (it went silent or never let us in) and reconnect. */
+  private drop() {
+    const socket = this.socket;
+    if (!socket) return;
+    this.socket = null;
+    try {
+      socket.close(4000, "No response");
+    } catch {
+      // already closing
+    }
+    this.onClose(1006);
   }
 
   private stopPings() {
@@ -308,9 +352,12 @@ export class RoomConnection {
   }
 
   private clearTimers() {
-    for (const t of [this.retryTimer, this.noticeTimer]) if (t !== null) this.deps.clearTimer(t);
+    for (const t of [this.retryTimer, this.noticeTimer, this.welcomeTimer]) {
+      if (t !== null) this.deps.clearTimer(t);
+    }
     this.retryTimer = null;
     this.noticeTimer = null;
+    this.welcomeTimer = null;
     this.stopPings();
   }
 

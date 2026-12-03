@@ -361,6 +361,20 @@ shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (ho
    tampered-storage test that would pass even without the check). Both rewritten; 20/20 deliberate bugs caught.
 6. **A flaky accessibility scan:** it sometimes ran while the Create button was fading in from "disabled", so the
    text looked low-contrast. The test now waits for the fade to finish.
+7. **Testing it by hand found a fairness bug:** the host refreshed, the partner opened their (real) old link, and
+   it counted as a wrong guess toward the 15-minute block. "An old link isn't a guess." Now a refreshed or ended
+   booth leaves a 24-hour note, so old links say "This booth was refreshed / has ended" and use no attempts. Bonus:
+   a retired code can't be handed to a stranger's new room while old links are still around. Mutation testing on
+   it found one missing test (the host refreshing in the moment between your check and your connection).
+8. **Hand-testing found a role swap:** both people pressed Leave, the host came back first and became the
+   _partner_. Leaving deleted the seat key, so both returned as strangers. Leaving now keeps your key (only the
+   Rejoin card hides). Every automated test had closed tabs instead of pressing Leave, which is why none caught it;
+   there's now a test for exactly this.
+9. **"How do we know it's safe?"** An **independent review** (a fresh agent given only the diff and the intended
+   security model) found no security holes, but five reliability bugs: "Try again" could silently do nothing; a
+   laptop waking from sleep could look connected for minutes (no ping watchdog); a hung connection could show
+   "Opening the booth…" forever; an ad blocker blocking the human check was a silent dead end; and pressing Refresh
+   twice could create two rooms. All fixed, each with a test, and each test proven by breaking the fix on purpose.
 
 **Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
 create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
@@ -368,5 +382,6 @@ and click **Rejoin**; as host, **Refresh room** and watch the partner get "The h
 wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
 Screenshots in `docs/progress/12-web-rooms/`.
 
-**Numbers:** 274 unit/integration tests (123 server · 35 shared · 116 website) · website coverage 82% → 92% ·
-89 browser test runs in 4 browsers (267/267 on a 3× repeat) · 20 deliberate bugs, all caught · 0 security alerts.
+**Numbers:** 301 unit/integration tests (136 server · 36 shared · 129 website) · website coverage 82% → 93% ·
+97 browser test runs in 4 browsers (all passing on repeated runs) · 38 deliberate bugs, all caught · 1 independent
+review (0 security findings, 5 reliability fixes) · 0 security alerts.

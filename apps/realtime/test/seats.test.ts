@@ -262,12 +262,22 @@ describe("Refresh room (remove everyone else and move to a new code)", () => {
     expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.removed);
 
     // The leaked code is dead…
-    expect((await check(code, person())).status).toBe(404);
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-refreshed" });
     // …and the host is the host of the new room, which an old-key holder isn't.
     const inNew = await joined(moved.code, person(), { seatKey: moved.seatKey });
     expect((await inNew.next("welcome")).you.role).toBe("host");
     const oldKeyHolder = await joined(moved.code, person(), { seatKey: oldKey });
     expect((await oldKeyHolder.next("welcome")).you.role).toBe("guest");
+  });
+
+  it("pressing Refresh twice quickly makes only one new room", async () => {
+    const { host } = await roomWithHost();
+    host.send({ type: "refresh-room" });
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ message: "Already refreshing." });
+    await host.next("room-moved");
+    await host.waitForClose();
+    expect(host.messages.filter((m) => m.type === "room-moved")).toHaveLength(0); // no second move
   });
 
   it("only the host can refresh the room", async () => {

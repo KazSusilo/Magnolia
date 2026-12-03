@@ -114,6 +114,10 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
           : "";
       return `No booth with that code. Check it with your partner.${left}`;
     }
+    case "room-refreshed":
+      return "The host refreshed this booth, so this code no longer works. Ask them for the new code.";
+    case "room-ended":
+      return "This booth has ended. Booths last up to 8 hours, and close 10 minutes after everyone leaves.";
     case "room-full":
       return "This booth is already full.";
     case "too-many-attempts":

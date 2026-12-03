@@ -152,6 +152,18 @@ describe("RoomView: before and after", () => {
     expect(screen.getByRole("link", { name: "Create a new booth" })).toBeInTheDocument();
   });
 
+  for (const [problem, heading] of [
+    ["room-refreshed", "This booth was refreshed"],
+    ["room-ended", "This booth has ended"],
+  ] as const) {
+    it(`an old link (${problem}) gets "${heading}"`, async () => {
+      check.mockResolvedValue({ ok: false, problem });
+      render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
+      await act(async () => {});
+      expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+    });
+  }
+
   it("a full booth offers Try again", async () => {
     check.mockResolvedValueOnce({ ok: false, problem: "room-full" });
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);

@@ -120,6 +120,12 @@ function RoomStatus({
   return <Ended state={state} onRetry={onRetry} />;
 }
 
+const FAILED_TITLES: Partial<Record<string, string>> = {
+  "room-not-found": "No booth here",
+  "room-refreshed": "This booth was refreshed",
+  "room-ended": "This booth has ended",
+};
+
 function Ended({
   state,
   onRetry,
@@ -146,8 +152,7 @@ function Ended({
   const content: Record<typeof state.reason, { title: string; text: string; actions: ReactNode }> =
     {
       failed: {
-        title:
-          state.failure?.problem === "room-not-found" ? "No booth here" : "Can't join this booth",
+        title: FAILED_TITLES[state.failure?.problem ?? ""] ?? "Can't join this booth",
         text: !state.failure
           ? ""
           : state.failure.problem === "room-full"

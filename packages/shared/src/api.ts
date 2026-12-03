@@ -36,6 +36,10 @@ export const API_ERRORS = [
   "challenge-required",
   "too-many-rooms",
   "room-not-found",
+  /** The code was real, but the host refreshed the room (it has a new code). Not counted as a wrong code. */
+  "room-refreshed",
+  /** The code was real, but the booth has ended. Not counted as a wrong code. */
+  "room-ended",
   "room-full",
   "too-many-attempts",
   "too-many-connections",

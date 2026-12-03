@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
+import { isValidRoomCode } from "./roomCode";
 
 /**
  * Messages over the room's WebSocket. Every message is validated with these schemas on both ends, so a
@@ -35,7 +36,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("peer-updated"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-left"), role: RoleSchema }),
   /** To the host after "Refresh room": go to this new room (its code and your new seat key). */
-  z.object({ type: z.literal("room-moved"), code: z.string(), seatKey: SeatKeySchema }),
+  z.object({
+    type: z.literal("room-moved"),
+    code: z.string().refine(isValidRoomCode),
+    seatKey: SeatKeySchema,
+  }),
   z.object({
     type: z.literal("error"),
     code: z.enum(["bad-message", "rate-limited", "not-allowed"]),

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { button } from "@/components/ui/styles";
 import { config } from "@/lib/config";
 
 /**
@@ -31,9 +32,14 @@ function loadTurnstile(): Promise<TurnstileApi> {
     const script = document.createElement("script");
     script.src = TURNSTILE_SCRIPT_URL;
     script.async = true;
-    script.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error()));
+    script.onload = () => {
+      if (window.turnstile) return resolve(window.turnstile);
+      scriptPromise = null;
+      reject(new Error("Turnstile didn't start"));
+    };
     script.onerror = () => {
       scriptPromise = null; // allow a retry later
+      script.remove();
       reject(new Error("Turnstile failed to load"));
     };
     document.head.appendChild(script);
@@ -50,7 +56,13 @@ interface Props {
   action: string;
 }
 
+/** Shown when the human check can't load or run (often an ad blocker blocking challenges.cloudflare.com). */
+export const TURNSTILE_FAILED_MESSAGE =
+  "The human check couldn't load. If you use an ad or tracker blocker, allow challenges.cloudflare.com, then try again.";
+
 export function Turnstile({ onToken, resetSignal = 0, action }: Props) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const widget = useRef<{ api: TurnstileApi; id: string } | null>(null);
   const onTokenRef = useRef(onToken);
@@ -68,19 +80,29 @@ export function Turnstile({ onToken, resetSignal = 0, action }: Props) {
           action,
           size: "flexible",
           theme: "light",
-          callback: (token: string) => onTokenRef.current(token),
+          callback: (token: string) => {
+            setFailed(false);
+            onTokenRef.current(token);
+          },
           "expired-callback": () => onTokenRef.current(null),
-          "error-callback": () => onTokenRef.current(null),
+          "error-callback": () => {
+            setFailed(true);
+            onTokenRef.current(null);
+          },
         });
         widget.current = { api, id };
       })
-      .catch(() => onTokenRef.current(null));
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        onTokenRef.current(null);
+      });
     return () => {
       cancelled = true;
       if (widget.current) widget.current.api.remove(widget.current.id);
       widget.current = null;
     };
-  }, [action]);
+  }, [action, attempt]);
 
   useEffect(() => {
     if (resetSignal > 0 && widget.current) {
@@ -89,5 +111,24 @@ export function Turnstile({ onToken, resetSignal = 0, action }: Props) {
     }
   }, [resetSignal]);
 
-  return <div ref={ref} className="min-h-[65px]" data-testid="turnstile" />;
+  return (
+    <div>
+      <div ref={ref} className={failed ? "" : "min-h-[65px]"} data-testid="turnstile" />
+      {failed && (
+        <div role="alert" className="flex flex-col items-start gap-2 text-sm text-pink-ink">
+          <p>{TURNSTILE_FAILED_MESSAGE}</p>
+          <button
+            type="button"
+            className={button.secondary}
+            onClick={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try the check again
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

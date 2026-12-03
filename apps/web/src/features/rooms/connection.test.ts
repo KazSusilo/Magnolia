@@ -2,8 +2,14 @@ import { CLOSE_CODES } from "@magnolia/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, manualTimers } from "@/test/fakeSocket";
 import type { CheckResult } from "./api";
-import { PING_INTERVAL_MS, RECONNECT_DELAYS_MS, RoomConnection } from "./connection";
-import { getSeatKey, saveSeatKey } from "./storage";
+import {
+  MISSED_PONGS_LIMIT,
+  PING_INTERVAL_MS,
+  RECONNECT_DELAYS_MS,
+  RoomConnection,
+  WELCOME_TIMEOUT_MS,
+} from "./connection";
+import { getSeatKey, recentRoomCode, saveSeatKey } from "./storage";
 
 const CODE = "ABCDEF";
 const KEY = "k".repeat(43);
@@ -85,6 +91,14 @@ describe("joining", () => {
     expect(getSeatKey(CODE)).toBe(NEW_KEY);
   });
 
+  it("after its own check, it uses up the tab's pass record (so a later page doesn't skip its check)", async () => {
+    connect();
+    await settle();
+    expect(check).toHaveBeenCalledOnce();
+    // Asked once on start ("do I have a pass?": no), then used up after its own check.
+    expect(takeJoinPass).toHaveBeenCalledTimes(2);
+  });
+
   it("right after creating/checking, it skips the second check (uses the server's join pass)", async () => {
     takeJoinPass.mockReturnValue(true);
     connect();
@@ -128,6 +142,17 @@ describe("when the check says no", () => {
     expect(getSeatKey(CODE)).toBeNull();
     expect(FakeSocket.all).toHaveLength(0);
   });
+
+  for (const problem of ["room-refreshed", "room-ended"] as const) {
+    it(`an old code (${problem}) ends with that reason and forgets the old key`, async () => {
+      saveSeatKey(CODE, KEY);
+      check.mockResolvedValue({ ok: false, problem });
+      const conn = connect();
+      await settle();
+      expect(conn.getState()).toMatchObject({ phase: "ended", failure: { problem } });
+      expect(getSeatKey(CODE)).toBeNull();
+    });
+  }
 
   it("a full room without your key: tells you it's full", async () => {
     check.mockResolvedValue({ ok: false, problem: "room-full" });
@@ -251,6 +276,49 @@ describe("drops and reconnecting", () => {
     }
   });
 
+  it("a connection that goes silent (no reply to pings, e.g. a laptop waking up) is replaced", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { peers: [guest] });
+    for (let i = 0; i < MISSED_PONGS_LIMIT; i++) timers.run(PING_INTERVAL_MS); // pings, no replies
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+    timers.run(PING_INTERVAL_MS);
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true, peers: [guest] });
+    expect(ws.readyState).toBe(3);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    expect(FakeSocket.latest()).not.toBe(ws);
+  });
+
+  it("replies to pings keep the connection", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    for (let i = 0; i < 5; i++) {
+      timers.run(PING_INTERVAL_MS);
+      ws.serverSend("pong");
+    }
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("a connection that never lets us in (no welcome) is treated as dropped, not left 'Opening…' forever", async () => {
+    connect();
+    await settle();
+    const ws = FakeSocket.latest(); // never opens
+    timers.run(WELCOME_TIMEOUT_MS);
+    expect(ws.readyState).toBe(3);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("the welcome timer stops once we're in", async () => {
+    const conn = connect();
+    await inRoom(conn);
+    timers.run(WELCOME_TIMEOUT_MS);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+  });
+
   it("sends keep-alive pings while connected", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
@@ -296,6 +364,26 @@ describe("the server closing the connection on purpose", () => {
     expect(conn.getState()).toMatchObject({ phase: "ended", failure: { problem: "room-full" } });
   });
 
+  it("'Try again' after giving up shows progress, and keeps retrying if the first try fails", async () => {
+    const conn = connect();
+    let ws = await inRoom(conn);
+    for (const delay of RECONNECT_DELAYS_MS) {
+      ws.serverClose(1006);
+      timers.run(delay);
+      await settle();
+      ws = FakeSocket.latest();
+    }
+    ws.serverClose(1006);
+    expect(conn.getState()).toEqual({ phase: "ended", reason: "unreachable" });
+
+    conn.start();
+    expect(conn.getState().phase).toBe("checking"); // not stuck on the "Lost connection" screen
+    await settle();
+    expect(conn.getState().phase).toBe("connecting");
+    FakeSocket.latest().serverClose(1006); // the retry fails too…
+    expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[0]); // …so it keeps trying
+  });
+
   it("'Use it here instead' after being replaced reconnects with the same key", async () => {
     saveSeatKey(CODE, KEY);
     const conn = connect();
@@ -331,14 +419,15 @@ describe("actions", () => {
     expect(getSeatKey(CODE)).toBeNull();
   });
 
-  it("leaving tells the room, forgets the key, and doesn't reconnect", async () => {
+  it("leaving tells the room and doesn't reconnect, but keeps your seat key (so you come back to your seat)", async () => {
     saveSeatKey(CODE, KEY);
     const conn = connect();
     const ws = await inRoom(conn);
     conn.leave();
     expect(ws.messages.at(-1)).toEqual({ type: "leave" });
     expect(conn.getState()).toEqual({ phase: "ended", reason: "left" });
-    expect(getSeatKey(CODE)).toBeNull();
+    expect(getSeatKey(CODE)).toBe(KEY);
+    expect(recentRoomCode()).toBeNull(); // no "Rejoin" card: you left on purpose
     expect(timers.delays()).toEqual([]);
   });
 

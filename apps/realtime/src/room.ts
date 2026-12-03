@@ -48,7 +48,14 @@ export interface CreateOptions {
   refreshes?: number;
 }
 
-export type RoomStatus = "open" | "full" | "not-found";
+/** "refreshed" / "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
+export type RoomStatus = "open" | "full" | "not-found" | "refreshed" | "ended";
+
+/** Kept for a day after a room is refreshed or ends, instead of the room itself. */
+interface Retired {
+  reason: "refreshed" | "ended";
+  until: number;
+}
 
 const HOST_SEAT = 0;
 
@@ -62,6 +69,9 @@ const HOST_SEAT = 0;
  * Uses the WebSocket Hibernation API, so a quiet room costs nothing while sockets stay open.
  */
 export class Room extends DurableObject<Env> {
+  /** A refresh is in progress (it waits on creating the new room, during which more messages can arrive). */
+  private refreshing = false;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Answer keep-alive pings without waking the room.
@@ -75,6 +85,9 @@ export class Room extends DurableObject<Env> {
     opts: CreateOptions = {},
   ): Promise<boolean> {
     if (await this.meta()) return false;
+    // A retired code isn't handed to anyone new while old links to it may still be around.
+    const retired = await this.retired();
+    if (retired && retired.until > Date.now()) return false;
     const now = Date.now();
     const max = Math.min(Math.max(2, maxParticipants), LIMITS.absoluteMaxParticipants);
     const seats: Seat[] = Array.from({ length: max }, () => ({ keyHash: null }));
@@ -93,7 +106,10 @@ export class Room extends DurableObject<Env> {
 
   async status(): Promise<RoomStatus> {
     const meta = await this.meta();
-    if (!meta) return "not-found";
+    if (!meta) {
+      const retired = await this.retired();
+      return retired && retired.until > Date.now() ? retired.reason : "not-found";
+    }
     return this.seated().length >= meta.maxParticipants ? "full" : "open";
   }
 
@@ -184,12 +200,17 @@ export class Room extends DurableObject<Env> {
   /** Handles every deadline: hello timeouts, the empty-room timeout, the 8-hour cap. */
   override async alarm(): Promise<void> {
     const meta = await this.meta();
-    if (!meta) return;
     const now = Date.now();
+    if (!meta) {
+      // A retired code's note has expired: forget it completely.
+      const retired = await this.retired();
+      if (retired && now >= retired.until) await this.ctx.storage.deleteAll();
+      return;
+    }
 
     if (now >= meta.createdAt + LIMITS.maxSessionMs) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.sessionEnded, "Session ended");
-      await this.destroy();
+      await this.retire("ended");
       return;
     }
     for (const ws of this.open()) {
@@ -204,7 +225,7 @@ export class Room extends DurableObject<Env> {
       now >= meta.emptySince + LIMITS.emptyRoomTtlMs
     ) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.roomNotFound, "Room closed");
-      await this.destroy();
+      await this.retire("ended");
       return;
     }
     await this.scheduleAlarm();
@@ -296,6 +317,20 @@ export class Room extends DurableObject<Env> {
 
   /** Host only: create a fresh room with a new code and key, remove everyone else, delete this room. */
   private async refresh(ws: WebSocket, me: Attachment) {
+    if (this.refreshing) {
+      // A second press while the first is still running: don't make a second room.
+      send(ws, { type: "error", code: "rate-limited", message: "Already refreshing." });
+      return;
+    }
+    this.refreshing = true;
+    try {
+      await this.doRefresh(ws, me);
+    } finally {
+      this.refreshing = false;
+    }
+  }
+
+  private async doRefresh(ws: WebSocket, me: Attachment) {
     if (me.seat !== HOST_SEAT) {
       send(ws, {
         type: "error",
@@ -339,7 +374,7 @@ export class Room extends DurableObject<Env> {
     send(ws, { type: "room-moved", code, seatKey });
     for (const other of this.open(ws)) other.close(CLOSE_CODES.removed, "Removed by the host");
     ws.close(CLOSE_CODES.moved, "Moved to a new room");
-    await this.destroy();
+    await this.retire("refreshed");
   }
 
   private setName(ws: WebSocket, me: Attachment, raw: string) {
@@ -379,9 +414,16 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
 
-  private async destroy() {
-    await this.ctx.storage.deleteAlarm();
+  /** Deletes the room, keeping only a small "refreshed"/"ended" note for a day (then that's deleted too). */
+  private async retire(reason: Retired["reason"]) {
+    const until = Date.now() + LIMITS.retiredCodeTtlMs;
     await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put<Retired>("retired", { reason, until });
+    await this.ctx.storage.setAlarm(until);
+  }
+
+  private retired(): Promise<Retired | undefined> {
+    return this.ctx.storage.get<Retired>("retired");
   }
 
   private meta(): Promise<RoomMeta | undefined> {

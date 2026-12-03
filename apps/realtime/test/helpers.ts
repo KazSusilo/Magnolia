@@ -1,0 +1,216 @@
+import { env, runInDurableObject } from "cloudflare:test";
+import { exports } from "cloudflare:workers";
+import { hashIdentity, ipBucket } from "../src/identity";
+import { generateDeviceId, parseServerMessage, type ServerMessage } from "@magnolia/shared";
+import { expect, vi } from "vitest";
+import { SITEVERIFY_URL } from "../src/turnstile";
+
+export const BASE = "http://realtime.test";
+export const ORIGIN = "http://127.0.0.1:3000"; // allowed in vitest.config.ts
+
+let ipCounter = 0;
+/** A fresh fake IP address, so tests don't share rate-limit buckets. */
+export const newIp = () =>
+  `203.0.113.${(ipCounter = (ipCounter + 1) % 250) + 1}-${crypto.randomUUID()}`;
+
+/** A person: their own device and IP. */
+export function person(ip = newIp()) {
+  return { deviceId: generateDeviceId(), ip };
+}
+export type Person = ReturnType<typeof person>;
+
+interface CallOptions {
+  ip?: string;
+  origin?: string | null;
+  method?: string;
+  body?: unknown;
+  headers?: Record<string, string>;
+}
+
+/** Calls the Worker like a browser on our website would (override origin/ip to simulate others). */
+export function call(path: string, opts: CallOptions = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...opts.headers };
+  if (opts.origin !== null) headers.Origin = opts.origin ?? ORIGIN;
+  if (opts.ip) headers["CF-Connecting-IP"] = opts.ip;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  return exports.default.fetch(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+    headers,
+    body:
+      opts.body === undefined
+        ? undefined
+        : typeof opts.body === "string"
+          ? opts.body
+          : JSON.stringify(opts.body),
+  });
+}
+
+/**
+ * Pretends a network has already used `count` of a limit this window (e.g. 2,000 rooms), so tests of
+ * high limits don't need thousands of requests.
+ */
+export async function fillIpCounter(ip: string, name: "rooms" | "wrong-codes", count: number) {
+  const hash = await hashIdentity(env.IP_HASH_SALT, "ip", ipBucket(ip));
+  const stub = env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`));
+  await runInDurableObject(stub, async (_obj, state) => {
+    await state.storage.put(name, { count, resetAt: Date.now() + 60 * 60 * 1000 });
+  });
+}
+
+/** Makes Turnstile's verification endpoint answer `success` (no real network calls in tests). */
+export function mockTurnstile(success = true) {
+  const realFetch = globalThis.fetch;
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === SITEVERIFY_URL) return Response.json({ success });
+    return realFetch(input, init);
+  });
+}
+
+export async function createRoom(who: Person, token = "valid-token"): Promise<Response> {
+  return call("/rooms", { ip: who.ip, body: { deviceId: who.deviceId, turnstileToken: token } });
+}
+
+/** Creates a room and returns its code and host key (fails the test if creation fails). */
+export async function newRoomWithKey(
+  who: Person = person(),
+): Promise<{ code: string; hostKey: string }> {
+  const res = await createRoom(who);
+  expect(res.status).toBe(201);
+  const body = (await res.json()) as { code: string; seatKey: string };
+  return { code: body.code, hostKey: body.seatKey };
+}
+
+/** Creates a room and returns just its code. */
+export async function newRoom(who: Person = person()): Promise<string> {
+  return (await newRoomWithKey(who)).code;
+}
+
+export function check(code: string, who: Person, turnstileToken?: string) {
+  return call(`/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
+}
+
+interface JoinOptions {
+  origin?: string | null;
+  /** The hello sent right after connecting (like the website does). `false` sends nothing. */
+  hello?: { name?: string; seatKey?: string } | false;
+}
+
+/** Opens the room's WebSocket, says hello, and collects everything the server sends. */
+export async function join(code: string, who: Person, opts: JoinOptions = {}) {
+  const res = await call(`/rooms/${code}/ws?device=${who.deviceId}`, {
+    ip: who.ip,
+    origin: opts.origin,
+    headers: { Upgrade: "websocket" },
+  });
+  if (res.status !== 101 || !res.webSocket) return { res, socket: null };
+
+  const ws = res.webSocket;
+  const messages: ServerMessage[] = [];
+  const raw: string[] = [];
+  const waiters: Array<() => void> = [];
+  let closed: { code: number; reason: string } | null = null;
+  const wake = () => waiters.splice(0).forEach((fn) => fn());
+
+  ws.addEventListener("message", (event) => {
+    if (typeof event.data === "string") raw.push(event.data);
+    const msg = parseServerMessage(event.data);
+    if (msg) messages.push(msg);
+    wake();
+  });
+  ws.addEventListener("close", (event) => {
+    closed = { code: event.code, reason: event.reason };
+    wake();
+  });
+  ws.accept();
+
+  const socket = {
+    ws,
+    messages,
+    get closed() {
+      return closed;
+    },
+    send: (msg: unknown) => ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)),
+    /** Resolves once the server sends exactly `text` (for non-JSON frames like "pong"). */
+    async nextRaw(text: string): Promise<void> {
+      for (;;) {
+        const i = raw.indexOf(text);
+        if (i >= 0) {
+          raw.splice(i, 1);
+          return;
+        }
+        if (closed) throw new Error(`Socket closed before "${text}"`);
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+    },
+    /** Resolves with the next message of `type` (removing it from the queue). */
+    async next<T extends ServerMessage["type"]>(
+      type: T,
+    ): Promise<Extract<ServerMessage, { type: T }>> {
+      for (;;) {
+        const i = messages.findIndex((m) => m.type === type);
+        if (i >= 0) return messages.splice(i, 1)[0] as Extract<ServerMessage, { type: T }>;
+        if (closed) throw new Error(`Socket closed (${closed.code}) before a "${type}" message`);
+        await new Promise<void>((resolve) => waiters.push(resolve));
+      }
+    },
+    /** Resolves once the server closes the socket. */
+    async waitForClose() {
+      while (!closed) await new Promise<void>((resolve) => waiters.push(resolve));
+      return closed as { code: number; reason: string };
+    },
+  };
+  if (opts.hello !== false) {
+    const hello = opts.hello ?? {};
+    socket.send({
+      type: "hello",
+      name: hello.name ?? "",
+      ...(hello.seatKey ? { seatKey: hello.seatKey } : {}),
+    });
+  }
+  return { res, socket };
+}
+
+/** Joins and fails the test unless the connection was accepted. */
+export async function joined(code: string, who: Person, hello?: JoinOptions["hello"]) {
+  const { res, socket } = await join(code, who, { hello });
+  expect(res.status).toBe(101);
+  return socket!;
+}
+
+type Socket = Awaited<ReturnType<typeof joined>>;
+interface HostRoom {
+  code: string;
+  /** The host's seat key. */
+  hostKey: string;
+  hostPerson: Person;
+  host: Socket;
+}
+interface PairRoom extends HostRoom {
+  /** The guest's seat key (given on their first join). */
+  guestKey: string;
+  guestPerson: Person;
+  guest: Socket;
+}
+
+/** Creates a room and seats its host (with the key) and optionally a guest. */
+export async function roomWithHost(opts: { guest: true; hostName?: string }): Promise<PairRoom>;
+export async function roomWithHost(opts?: { guest?: false; hostName?: string }): Promise<HostRoom>;
+export async function roomWithHost(
+  opts: { guest?: boolean; hostName?: string } = {},
+): Promise<HostRoom | PairRoom> {
+  const hostPerson = person();
+  const { code, hostKey } = await newRoomWithKey(hostPerson);
+  const host = await joined(code, hostPerson, { seatKey: hostKey, name: opts.hostName ?? "Alex" });
+  expect((await host.next("welcome")).you.role).toBe("host");
+  if (!opts.guest) return { code, hostKey, hostPerson, host };
+  const guestPerson = person();
+  const guest = await joined(code, guestPerson, { name: "Sam" });
+  const welcome = await guest.next("welcome");
+  expect(welcome.you.role).toBe("guest");
+  await host.next("peer-joined");
+  return { code, hostKey, hostPerson, host, guestKey: welcome.seatKey!, guestPerson, guest };
+}

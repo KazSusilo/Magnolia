@@ -1,50 +1,140 @@
 import { DurableObject } from "cloudflare:workers";
-import { LIMITS, parseClientMessage, type Role, type ServerMessage } from "@magnolia/shared";
+import {
+  CLOSE_CODES,
+  LIMITS,
+  cleanDisplayName,
+  generateRoomCode,
+  parseClientMessage,
+  type ClientMessage,
+  type Peer,
+  type Role,
+  type ServerMessage,
+} from "@magnolia/shared";
+import { generateSecret, sameHash, sha256Hex } from "./keys";
+import { takeToken, type Bucket } from "./windows";
 
-interface Attachment {
-  role: Role;
+/** One seat: seat 0 is the host's, the rest are guests'. */
+interface Seat {
+  /** SHA-256 of the seat's current key (null until someone first sits here). Only one key works at a time. */
+  keyHash: string | null;
 }
 
-/** App-defined WebSocket close codes (4000-4999 are reserved for applications). */
-export const CLOSE_ROOM_FULL = 4003;
+/** Stored when the room is created. A room without this doesn't exist. */
+interface RoomMeta {
+  createdAt: number;
+  maxParticipants: number;
+  /** When the room last had nobody seated (null while someone is in it). */
+  emptySince: number | null;
+  seats: Seat[];
+  /** Whether the host has sat down at least once (until then, the host seat is only for the creator's key). */
+  hostArrived: boolean;
+  /** How many times this room (and the rooms it was refreshed from) has been refreshed. */
+  refreshes: number;
+}
+
+/** A connection's state: `pending` until it says hello, then `seated` in seat number `seat`. */
+interface Attachment {
+  state: "pending" | "seated";
+  seat?: number;
+  name: string;
+  bucket: Bucket;
+  connectedAt: number;
+  lastNameAt: number;
+}
+
+export interface CreateOptions {
+  /** Keeps the original start time when a room is refreshed, so refreshing can't extend the 8-hour cap. */
+  createdAt?: number;
+  refreshes?: number;
+}
+
+export type RoomStatus = "open" | "full" | "not-found";
+
+const HOST_SEAT = 0;
 
 /**
- * One instance per room code. Uses the WebSocket Hibernation API, so a room where nobody is
- * sending messages is evicted from memory and costs nothing while the sockets stay open.
+ * One instance per room code, with `maxParticipants` seats (seat 0 is the host's). Each seat has one secret
+ * key, kept by whoever sits there, so a dropped connection gets its own seat back from any network.
+ *
+ * Joining without a key (a new device) takes an empty seat and gets a new key; that seat's old key stops
+ * working. Anyone with the code can do that, by design: a leaked code means making a new room anyway.
+ * Requests are processed one at a time, so seats can't be double-booked.
+ * Uses the WebSocket Hibernation API, so a quiet room costs nothing while sockets stay open.
  */
 export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // Answer keep-alive pings without waking the room (limit #10).
+    // Answer keep-alive pings without waking the room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  override async fetch(): Promise<Response> {
-    const maxParticipants = LIMITS.defaultMaxParticipants;
-    const existing = this.openSockets();
-    const { 0: client, 1: server } = new WebSocketPair();
+  /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
+  async create(
+    maxParticipants: number,
+    hostKeyHash: string,
+    opts: CreateOptions = {},
+  ): Promise<boolean> {
+    if (await this.meta()) return false;
+    const now = Date.now();
+    const max = Math.min(Math.max(2, maxParticipants), LIMITS.absoluteMaxParticipants);
+    const seats: Seat[] = Array.from({ length: max }, () => ({ keyHash: null }));
+    seats[HOST_SEAT] = { keyHash: hostKeyHash };
+    await this.ctx.storage.put<RoomMeta>("meta", {
+      createdAt: opts.createdAt ?? now,
+      maxParticipants: max,
+      emptySince: now,
+      seats,
+      hostArrived: false,
+      refreshes: opts.refreshes ?? 0,
+    });
+    await this.scheduleAlarm();
+    return true;
+  }
 
-    if (existing.length >= maxParticipants) {
-      server.accept();
-      send(server, { type: "error", code: "room-full", message: "This room is already full." });
-      server.close(CLOSE_ROOM_FULL, "Room is full");
-      return new Response(null, { status: 101, webSocket: client });
+  async status(): Promise<RoomStatus> {
+    const meta = await this.meta();
+    if (!meta) return "not-found";
+    return this.seated().length >= meta.maxParticipants ? "full" : "open";
+  }
+
+  /** Opens a WebSocket. The Worker has already checked origin, rate limits and the code. */
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("Expected a WebSocket upgrade", { status: 426 });
+    }
+    const meta = await this.meta();
+    if (!meta) return new Response("Room not found", { status: 404 });
+
+    // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
+    // connection still looks alive).
+    if (this.open().length >= meta.maxParticipants + 1) {
+      return new Response("Room is full", { status: 409 });
     }
 
-    const taken = new Set(existing.map((ws) => readAttachment(ws)?.role));
-    const role: Role = taken.has("host") ? "guest" : "host";
-
+    const now = Date.now();
+    const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ role } satisfies Attachment);
-
-    const participantCount = existing.length + 1;
-    send(server, { type: "welcome", role, participantCount, maxParticipants });
-    for (const ws of existing) send(ws, { type: "peer-joined", participantCount });
-
+    server.serializeAttachment({
+      state: "pending",
+      name: "",
+      bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
+      connectedAt: now,
+      lastNameAt: 0,
+    } satisfies Attachment);
+    await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const me = attachment(ws);
+    const token = takeToken(me.bucket, Date.now(), LIMITS.messagesPerSecond, LIMITS.messageBurst);
+    me.bucket = token.next;
+    ws.serializeAttachment(me);
+    if (!token.allowed) {
+      ws.close(CLOSE_CODES.tooManyMessages, "Too many messages");
+      await this.left(ws, me);
+      return;
+    }
     if (byteLength(message) > LIMITS.maxMessageBytes) {
       send(ws, { type: "error", code: "bad-message", message: "Message too large." });
       return;
@@ -54,51 +144,284 @@ export class Room extends DurableObject<Env> {
       send(ws, { type: "error", code: "bad-message", message: "Unrecognized message." });
       return;
     }
+
+    if (msg.type === "leave") {
+      ws.close(1000, "Left the room");
+      await this.left(ws, me);
+      return;
+    }
+    if (me.state === "pending") {
+      if (msg.type === "hello") return this.sit(ws, me, msg);
+      send(ws, { type: "error", code: "bad-message", message: "Say hello first." });
+      return;
+    }
+
     switch (msg.type) {
-      case "leave":
-        ws.close(1000, "Left the room");
-        this.notifyPeerLeft(ws);
-        break;
+      case "hello":
+        send(ws, { type: "error", code: "bad-message", message: "Already joined." });
+        return;
+      case "set-name":
+        return this.setName(ws, me, msg.name);
+      case "refresh-room":
+        return this.refresh(ws, me);
     }
   }
 
   override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
     // 1005/1006 are reserved and can't be sent back, so reply with a normal close.
-    const replyCode = code === 1005 || code === 1006 ? 1000 : code;
     try {
-      ws.close(replyCode, reason);
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, reason);
     } catch {
       // Already closed.
     }
-    this.notifyPeerLeft(ws);
+    await this.left(ws, attachment(ws));
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    this.notifyPeerLeft(ws);
+    await this.left(ws, attachment(ws));
   }
 
-  private openSockets(except?: WebSocket): WebSocket[] {
+  /** Handles every deadline: hello timeouts, the empty-room timeout, the 8-hour cap. */
+  override async alarm(): Promise<void> {
+    const meta = await this.meta();
+    if (!meta) return;
+    const now = Date.now();
+
+    if (now >= meta.createdAt + LIMITS.maxSessionMs) {
+      for (const ws of this.open()) ws.close(CLOSE_CODES.sessionEnded, "Session ended");
+      await this.destroy();
+      return;
+    }
+    for (const ws of this.open()) {
+      const a = attachment(ws);
+      if (a.state === "pending" && now >= a.connectedAt + LIMITS.helloTimeoutMs) {
+        ws.close(CLOSE_CODES.helloTimedOut, "No hello received");
+      }
+    }
+    if (
+      meta.emptySince !== null &&
+      this.seated().length === 0 &&
+      now >= meta.emptySince + LIMITS.emptyRoomTtlMs
+    ) {
+      for (const ws of this.open()) ws.close(CLOSE_CODES.roomNotFound, "Room closed");
+      await this.destroy();
+      return;
+    }
+    await this.scheduleAlarm();
+  }
+
+  // --- Seats ---
+
+  /**
+   * Gives a newcomer a seat:
+   * 1. A valid seat key → that seat, replacing an older connection still in it (another tab, a dropped one).
+   * 2. No (valid) key → an empty seat, with a new key (the seat's old key stops working). The host seat is
+   *    used only once its host has been and gone, and only when no guest seat is free.
+   * 3. Otherwise the room is full.
+   */
+  private async sit(
+    ws: WebSocket,
+    me: Attachment,
+    hello: Extract<ClientMessage, { type: "hello" }>,
+  ) {
+    // Hash first: from reading the seats to saving them there must be no other awaits, or two people
+    // joining at the same instant could both read the same seats and one would overwrite the other's key.
+    const givenHash = hello.seatKey ? await sha256Hex(hello.seatKey) : null;
+    const newKey = generateSecret();
+    const newKeyHash = await sha256Hex(newKey);
+
+    const meta = await this.meta();
+    if (!meta) {
+      ws.close(CLOSE_CODES.roomNotFound, "Room closed");
+      return;
+    }
+    me.name = cleanDisplayName(hello.name);
+    me.lastNameAt = Date.now();
+
+    if (givenHash) {
+      const seat = meta.seats.findIndex(
+        (s) => s.keyHash !== null && sameHash(givenHash, s.keyHash),
+      );
+      if (seat >= 0) {
+        for (const other of this.inSeat(seat, ws)) {
+          other.close(CLOSE_CODES.replaced, "Joined elsewhere");
+        }
+        return this.seatAs(ws, me, meta, seat);
+      }
+    }
+
+    const taken = new Set(this.seated(ws).map((s) => attachment(s).seat));
+    const freeGuestSeat = meta.seats.findIndex((_, i) => i !== HOST_SEAT && !taken.has(i));
+    const seat =
+      freeGuestSeat >= 0
+        ? freeGuestSeat
+        : meta.hostArrived && !taken.has(HOST_SEAT)
+          ? HOST_SEAT
+          : -1;
+    if (seat < 0) {
+      ws.close(CLOSE_CODES.roomFull, "Room is full");
+      return;
+    }
+    meta.seats[seat] = { keyHash: newKeyHash };
+    return this.seatAs(ws, me, meta, seat, newKey);
+  }
+
+  private async seatAs(
+    ws: WebSocket,
+    me: Attachment,
+    meta: RoomMeta,
+    seat: number,
+    newKey?: string,
+  ) {
+    const others = this.seated(ws);
+    me.state = "seated";
+    me.seat = seat;
+    ws.serializeAttachment(me);
+
+    await this.ctx.storage.put<RoomMeta>("meta", {
+      ...meta,
+      emptySince: null,
+      hostArrived: meta.hostArrived || seat === HOST_SEAT,
+    });
+    await this.scheduleAlarm();
+
+    send(ws, {
+      type: "welcome",
+      you: peerOf(me),
+      peers: others.map((o) => peerOf(attachment(o))),
+      maxParticipants: meta.maxParticipants,
+      ...(newKey ? { seatKey: newKey } : {}),
+    });
+    for (const o of others) send(o, { type: "peer-joined", peer: peerOf(me) });
+  }
+
+  /** Host only: create a fresh room with a new code and key, remove everyone else, delete this room. */
+  private async refresh(ws: WebSocket, me: Attachment) {
+    if (me.seat !== HOST_SEAT) {
+      send(ws, {
+        type: "error",
+        code: "not-allowed",
+        message: "Only the host can refresh the room.",
+      });
+      return;
+    }
+    const meta = await this.meta();
+    if (!meta) return;
+    if (meta.refreshes >= LIMITS.maxRoomRefreshes) {
+      send(ws, {
+        type: "error",
+        code: "rate-limited",
+        message: "This room can't be refreshed again.",
+      });
+      return;
+    }
+
+    const seatKey = generateSecret();
+    const hostKeyHash = await sha256Hex(seatKey);
+    let code: string | null = null;
+    for (let attempt = 0; attempt < 5 && !code; attempt++) {
+      const candidate = generateRoomCode();
+      const next = this.env.ROOMS.get(this.env.ROOMS.idFromName(candidate));
+      const ok = await next.create(meta.maxParticipants, hostKeyHash, {
+        createdAt: meta.createdAt,
+        refreshes: meta.refreshes + 1,
+      });
+      if (ok) code = candidate;
+    }
+    if (!code) {
+      send(ws, {
+        type: "error",
+        code: "rate-limited",
+        message: "Couldn't refresh right now. Try again.",
+      });
+      return;
+    }
+
+    send(ws, { type: "room-moved", code, seatKey });
+    for (const other of this.open(ws)) other.close(CLOSE_CODES.removed, "Removed by the host");
+    ws.close(CLOSE_CODES.moved, "Moved to a new room");
+    await this.destroy();
+  }
+
+  private setName(ws: WebSocket, me: Attachment, raw: string) {
+    const now = Date.now();
+    if (now - me.lastNameAt < LIMITS.nameChangeIntervalMs) {
+      send(ws, { type: "error", code: "rate-limited", message: "Changing names too quickly." });
+      return;
+    }
+    me.name = cleanDisplayName(raw);
+    me.lastNameAt = now;
+    ws.serializeAttachment(me);
+    for (const other of this.seated(ws)) send(other, { type: "peer-updated", peer: peerOf(me) });
+  }
+
+  /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
+  private async left(ws: WebSocket, me: Attachment) {
+    if (me.state === "seated") {
+      for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
+    }
+    const meta = await this.meta();
+    if (meta && this.seated(ws).length === 0 && meta.emptySince === null) {
+      await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: Date.now() });
+    }
+    await this.scheduleAlarm();
+  }
+
+  /** Sets the alarm to the earliest upcoming deadline. */
+  private async scheduleAlarm() {
+    const meta = await this.meta();
+    if (!meta) return;
+    const deadlines = [meta.createdAt + LIMITS.maxSessionMs];
+    if (meta.emptySince !== null) deadlines.push(meta.emptySince + LIMITS.emptyRoomTtlMs);
+    for (const ws of this.open()) {
+      const a = attachment(ws);
+      if (a.state === "pending") deadlines.push(a.connectedAt + LIMITS.helloTimeoutMs);
+    }
+    await this.ctx.storage.setAlarm(Math.min(...deadlines));
+  }
+
+  private async destroy() {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  private meta(): Promise<RoomMeta | undefined> {
+    return this.ctx.storage.get<RoomMeta>("meta");
+  }
+
+  private open(except?: WebSocket): WebSocket[] {
     return this.ctx
       .getWebSockets()
       .filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN);
   }
 
-  private notifyPeerLeft(left: WebSocket): void {
-    const remaining = this.openSockets(left);
-    for (const ws of remaining) send(ws, { type: "peer-left", participantCount: remaining.length });
+  private seated(except?: WebSocket): WebSocket[] {
+    return this.open(except).filter((ws) => attachment(ws).state === "seated");
   }
+
+  private inSeat(seat: number, except?: WebSocket): WebSocket[] {
+    return this.seated(except).filter((ws) => attachment(ws).seat === seat);
+  }
+}
+
+function attachment(ws: WebSocket): Attachment {
+  return ws.deserializeAttachment() as Attachment;
+}
+
+function roleOf(a: Attachment): Role {
+  return a.seat === HOST_SEAT ? "host" : "guest";
+}
+
+function peerOf(a: Attachment): Peer {
+  return { role: roleOf(a), name: a.name };
 }
 
 function send(ws: WebSocket, message: ServerMessage): void {
   try {
     ws.send(JSON.stringify(message));
   } catch {
-    // Socket closed mid-send; the close handler will clean up.
+    // Socket closed mid-send; the close handler cleans up.
   }
-}
-
-function readAttachment(ws: WebSocket): Attachment | null {
-  return (ws.deserializeAttachment() as Attachment | null) ?? null;
 }
 
 function byteLength(message: string | ArrayBuffer): number {

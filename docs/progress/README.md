@@ -17,6 +17,7 @@ git switch main   # back to the latest
 | PR  | What                                             | Folder                                      |
 | --- | ------------------------------------------------ | ------------------------------------------- |
 | #6  | Photobooth lobby: Create/Join pop-ups, room page | [06-photobooth-lobby](06-photobooth-lobby/) |
+| #11 | Realtime rooms on the server (no UI change)      | none (see DEVLOG entry 9)                   |
 
 The full story, including work with no screenshots (design, security, testing), is in [`../DEVLOG.md`](../DEVLOG.md).
 

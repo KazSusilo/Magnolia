@@ -1,0 +1,101 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  blockedFor,
+  consume,
+  recordWrongCode,
+  refund,
+  type GuessPolicy,
+  type GuessResult,
+  type GuessState,
+  type Window,
+} from "./windows";
+
+/**
+ * Rate-limit counters for ONE identity (a hashed device ID or a hashed IP address). One instance per
+ * identity, named "<kind>:<hash>"; raw IPs and device IDs are never stored. Counters clean themselves up.
+ */
+export class Limiter extends DurableObject<Env> {
+  /** Records one event in the named window; refuses once `limit` is reached. */
+  async consume(name: string, limit: number, windowMs: number) {
+    const now = Date.now();
+    const result = consume(await this.ctx.storage.get<Window>(name), now, limit, windowMs);
+    if (result.allowed) {
+      await this.ctx.storage.put(name, result.next);
+      await this.scheduleCleanup(result.next.resetAt);
+    }
+    return {
+      allowed: result.allowed,
+      remaining: result.remaining,
+      retryAfterMs: result.retryAfterMs,
+    };
+  }
+
+  /** True if the named window is already full, without recording anything. */
+  async isFull(name: string, limit: number): Promise<boolean> {
+    const w = await this.ctx.storage.get<Window>(name);
+    return !!w && Date.now() < w.resetAt && w.count >= limit;
+  }
+
+  /** Gives back one event recorded by `consume` (e.g. a reserved guess that was a correct code). */
+  async refund(name: string): Promise<void> {
+    const next = refund(await this.ctx.storage.get<Window>(name), Date.now());
+    if (next) await this.ctx.storage.put(name, next);
+  }
+
+  /** After a successful code check: lets this device open that room's WebSocket once, shortly after. */
+  async grantJoinPass(code: string, ttlMs: number): Promise<void> {
+    const pass: Window = { count: 1, resetAt: Date.now() + ttlMs };
+    await this.ctx.storage.put(`pass:${code}`, pass);
+    await this.scheduleCleanup(pass.resetAt);
+  }
+
+  /** Uses up a join pass. True if there was a valid one. */
+  async useJoinPass(code: string): Promise<boolean> {
+    const key = `pass:${code}`;
+    const pass = await this.ctx.storage.get<Window>(key);
+    if (!pass) return false;
+    await this.ctx.storage.delete(key);
+    return pass.resetAt > Date.now();
+  }
+
+  /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */
+  async codeBlockedFor(): Promise<number> {
+    return blockedFor(await this.ctx.storage.get<GuessState>("wrong-codes"), Date.now());
+  }
+
+  async recordWrongCode(policy: GuessPolicy): Promise<GuessResult> {
+    const now = Date.now();
+    const result = recordWrongCode(
+      await this.ctx.storage.get<GuessState>("wrong-codes"),
+      now,
+      policy,
+    );
+    await this.ctx.storage.put("wrong-codes", result.next);
+    await this.scheduleCleanup(
+      Math.max(result.next.blockedUntil ?? 0, result.next.failures?.resetAt ?? 0),
+    );
+    return result;
+  }
+
+  /** Deletes everything once every counter has expired. */
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const entries = await this.ctx.storage.list<Window | GuessState>();
+    let latest = 0;
+    for (const value of entries.values()) {
+      latest = Math.max(latest, expiry(value));
+    }
+    if (latest <= now) await this.ctx.storage.deleteAll();
+    else await this.ctx.storage.setAlarm(latest);
+  }
+
+  private async scheduleCleanup(at: number) {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current < at) await this.ctx.storage.setAlarm(at);
+  }
+}
+
+function expiry(value: Window | GuessState): number {
+  if ("resetAt" in value) return value.resetAt;
+  return Math.max(value.blockedUntil ?? 0, value.failures?.resetAt ?? 0);
+}

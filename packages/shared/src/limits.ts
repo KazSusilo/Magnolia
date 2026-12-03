@@ -1,36 +1,79 @@
 /**
- * Abuse guardrails, in one place so they're easy to review and tweak.
- * Numbers match the limits agreed in planning; see README "Guardrails".
- * Not all of these are enforced yet — each feature PR wires up the ones it needs.
+ * Abuse guardrails, in one place so they're easy to review and tweak. See SECURITY.md and docs/DESIGN.md §8.
+ *
+ * Limits are layered: what a normal person might ever see is counted per DEVICE (an anonymous random ID
+ * stored in their browser), so people sharing a network (schools, offices, mobile carriers) don't affect
+ * each other. A much more generous per-IP backstop stops one machine pretending to be many devices.
+ * Creating rooms also needs a Turnstile bot check.
  */
 export const LIMITS = {
-  /** #1 Rooms one IP address can create per day (UTC). */
-  roomsCreatedPerIpPerDay: 30,
-  /** #3 Wrong room-code attempts per IP before a temporary block. */
-  failedJoinsPerWindow: 10,
-  failedJoinWindowMs: 10 * 60 * 1000,
-  failedJoinBlockMs: 15 * 60 * 1000,
-  /** #4 People per room. Photobooth uses 2; the server supports up to 4. */
+  // --- Creating rooms ---
+  /** Rooms one device can create per 24 hours. */
+  roomsCreatedPerDevicePerDay: 30,
+  /**
+   * Backstop: rooms one IP address (or IPv6 /64) can create per 24 hours. Every create already needs a
+   * Turnstile check, so this only stops paid CAPTCHA-solving farms; it's high so big shared networks
+   * (campuses, offices, mobile carriers) never notice.
+   */
+  roomsCreatedPerIpPerDay: 2000,
+
+  // --- Wrong room codes ---
+  /** Wrong codes a device may try. The last one triggers the block. */
+  wrongCodesPerDevice: 5,
+  /** Wrong codes are counted over this window, starting from the first wrong code. */
+  wrongCodeWindowMs: 15 * 60 * 1000,
+  /** How long a device is blocked after too many wrong codes. */
+  wrongCodeBlockMs: 15 * 60 * 1000,
+  /** Show "N attempts left" once this many (or fewer) remain. */
+  showAttemptsLeftAt: 3,
+  /**
+   * Per-IP backstop for code checks, allow → challenge → block. Up to `wrongCodesPerIpBeforeChallenge`
+   * per window, nothing extra; after that each check needs a Turnstile token (real people pass, scripts
+   * can't); past `wrongCodesPerIpHardLimit` checks are refused. Lower the hard limit while we're small.
+   */
+  wrongCodesPerIpBeforeChallenge: 50,
+  wrongCodesPerIpHardLimit: 200,
+  wrongCodeIpWindowMs: 10 * 60 * 1000,
+  /** After a successful check, the device may open that room's WebSocket within this time without re-checking. */
+  joinPassMs: 2 * 60 * 1000,
+
+  // --- Rooms ---
+  /** People per room. Photobooth uses 2; the server supports up to 4. */
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
-  /** #5 WebSocket connection attempts per IP per minute. */
+  /** How long a room stays open with nobody in it (covers refreshes and reconnects). */
+  emptyRoomTtlMs: 10 * 60 * 1000,
+  /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
+  maxSessionMs: 8 * 60 * 60 * 1000,
+  /** A new connection must say hello (name, seat key) within this time. */
+  helloTimeoutMs: 10 * 1000,
+  /** "Refresh room" (remove others + new code) per original room. */
+  maxRoomRefreshes: 5,
+  /** Minimum time between name changes (stops a partner's screen being spammed). */
+  nameChangeIntervalMs: 1000,
+
+  // --- Bot checks ---
+  /** Failed Turnstile checks one IP may make per window before we stop even calling Turnstile. */
+  failedBotChecksPerIp: 20,
+  failedBotCheckWindowMs: 10 * 60 * 1000,
+
+  // --- Connections and messages ---
+  /** WebSocket connection attempts per IP per minute. */
   connectionsPerIpPerMinute: 30,
-  /** #6 Messages per connection: sustained rate and short burst. */
+  /** Messages per connection: sustained rate and short burst. */
   messagesPerSecond: 20,
   messageBurst: 50,
-  /** #7 Max size of one realtime message. */
+  /** Max size of one realtime message. */
   maxMessageBytes: 16 * 1024,
-  /** #8 How long an empty room stays open for reconnects. */
-  emptyRoomTtlMs: 10 * 60 * 1000,
-  /** #9 Max length of one session before a one-click rejoin. */
-  maxSessionMs: 8 * 60 * 60 * 1000,
-  /** #11 Stop handing out TURN relay credentials past this much monthly egress. */
+
+  // --- Later PRs ---
+  /** Stop handing out TURN relay credentials past this much monthly egress. */
   turnMonthlyCutoffGb: 900,
-  /** #12 TURN credential lifetime and refresh cap. */
+  /** TURN credential lifetime and refresh cap. */
   turnCredentialTtlSeconds: 2 * 60 * 60,
   turnCredentialRequestsPerHour: 5,
-  /** #13 Video call bitrate cap (~720p). Photos are captured separately at full resolution. */
+  /** Video call bitrate cap (~720p). Photos are captured separately at full resolution. */
   maxVideoBitrateBps: 2_000_000,
-  /** #16 Max size of one photo sent between partners. */
+  /** Max size of one photo sent between partners. */
   maxPhotoBytes: 5 * 1024 * 1024,
 } as const;

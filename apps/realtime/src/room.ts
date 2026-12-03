@@ -10,7 +10,7 @@ import {
   type Role,
   type ServerMessage,
 } from "@magnolia/shared";
-import { limiterFor } from "./identity";
+import { limiterFor, limiterName, networkKey } from "./identity";
 import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
 
@@ -40,8 +40,10 @@ interface RoomMeta {
 interface Attachment {
   state: "pending" | "seated" | "closed";
   seat?: number;
-  /** The device ID from the URL (for its rejoin pass). */
+  /** The device ID from the URL (for its rejoin pass and room limits). */
   device?: string;
+  /** The (hashed) network limiter this connection came from, so Refresh room counts toward its daily rooms. */
+  network?: string;
   /** Last time we heard anything but a keep-alive (keep-alives are tracked by the runtime). */
   lastSeenAt?: number;
   name: string;
@@ -66,6 +68,7 @@ interface Retired {
 }
 
 const HOST_SEAT = 0;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * One instance per room code, with `maxParticipants` seats (seat 0 is the host's). Each seat has one secret
@@ -142,9 +145,13 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
+    const device = new URL(request.url).searchParams.get("device") ?? undefined;
     server.serializeAttachment({
       state: "pending",
-      device: new URL(request.url).searchParams.get("device") ?? undefined,
+      device,
+      network: device
+        ? await limiterName(this.env, "ip", networkKey(request, this.env, device))
+        : undefined,
       name: "",
       bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
       connectedAt: now,
@@ -388,6 +395,21 @@ export class Room extends DurableObject<Env> {
       return;
     }
 
+    // A refresh makes a new room, so it counts toward the same daily limits as creating one.
+    const counters = await this.roomCounters(me);
+    for (const [i, c] of counters.entries()) {
+      const limit = i === 0 ? LIMITS.roomsCreatedPerDevicePerDay : LIMITS.roomsCreatedPerIpPerDay;
+      if (!(await c.consume("rooms", limit, DAY_MS)).allowed) {
+        for (const done of counters.slice(0, i)) await done.refund("rooms");
+        send(ws, {
+          type: "error",
+          code: "rate-limited",
+          message: "You've made a lot of booths today. Please try again later.",
+        });
+        return;
+      }
+    }
+
     const seatKey = generateSecret();
     const hostKeyHash = await sha256Hex(seatKey);
     let code: string | null = null;
@@ -403,6 +425,7 @@ export class Room extends DurableObject<Env> {
       if (ok) code = candidate;
     }
     if (!code) {
+      for (const c of counters) await c.refund("rooms");
       send(ws, {
         type: "error",
         code: "rate-limited",
@@ -467,6 +490,14 @@ export class Room extends DurableObject<Env> {
     const a = attachment(ws);
     const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
     return now - Math.max(ping, a.lastSeenAt ?? 0, a.connectedAt) >= LIMITS.staleSeatMs;
+  }
+
+  /** The host's device and network room counters (device first). */
+  private async roomCounters(me: Attachment) {
+    const counters = [];
+    if (me.device) counters.push(await limiterFor(this.env, "device", me.device));
+    if (me.network) counters.push(this.env.LIMITER.get(this.env.LIMITER.idFromName(me.network)));
+    return counters;
   }
 
   /** This room's code (its Durable Object name). */

@@ -115,9 +115,11 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Human check failures:** if Turnstile can't load (often an ad blocker), the page says so and offers to retry.
 - **Leaving** keeps your seat key and only hides the Rejoin card, so coming back with the code puts you in your
   own seat, even if both of you left and the other person returns first.
+- **The Rejoin card** shows for 5 minutes after you were last in the booth (as long as an empty booth lasts), so it
+  doesn't point at booths that have closed. Browser-side only: no server cost.
 - **Seat keys expire after 30 minutes away** (renewed with every keep-alive while you're in the room), so on a
   shared computer the next person can't take your seat later. 30 minutes is longer than an empty room lasts
-  (10), so roles still can't swap. Browser-side only: no server cost.
+  (5), so roles still can't swap. Browser-side only: no server cost.
 - **Old links:** when a booth is refreshed or ends, the room keeps only a note ("refreshed"/"ended") for 24 hours.
   Opening an old link says "This booth was refreshed" / "This booth has ended" and **doesn't count as a wrong
   code** (only codes that never existed do). The code isn't given to a new room until the note expires.
@@ -149,7 +151,8 @@ Designed for the happy path (no ill intent): **people just join**, with no promp
   prompt to the common case (laptop died) to defend a rare one.
 - **Refresh room** (host only): removes everyone else, kills the old code immediately, and moves the host to a new
   room with a new code and key. Keeps the original start time (no extending the 8-hour cap); max 5 per room.
-  Spamming it only throws the presser into rooms nobody knows the code to.
+  Spamming it only throws the presser into rooms nobody knows the code to. Each
+  refresh counts as one of the day's rooms (per device and per network), like creating one.
 - **Hello first:** a connection gets a seat only after its `hello` (name + optional key); silent connections are
   closed after 10 s.
 
@@ -300,3 +303,5 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 42  | Rejoin pass: seated devices reconnect without a check for the booth's lifetime | Check on every reconnect                          | Busy-network limits, challenges and server hiccups could end a date; reconnects also cost less                                           |
 | 43  | Free seats silent for 90 s (checked on join/check, no extra alarms)            | A timer per room; trust the runtime               | Dead connections kept the booth "full"; a periodic timer would cost a request every minute per room                                      |
 | 44  | Cap rejoins at 20 per 10 min per device per booth; reloads use the rejoin pass | Unlimited rejoins; always check on reload         | A seated script could otherwise reconnect for free all day; reloads shouldn't hit busy-network challenges (final review)                 |
+| 45  | Empty booths close after 5 min (was 10); Rejoin card shows for 5 min           | 10 min; check the booth from the lobby            | Long enough for both dropping at once or an accidental close; a lobby check would cost requests for little gain (owner's call)           |
+| 46  | Refresh room counts toward the daily room limits                               | Free refreshes (max 5 per booth)                  | Otherwise one create + 5 refreshes made 6 rooms for the price of 1                                                                       |

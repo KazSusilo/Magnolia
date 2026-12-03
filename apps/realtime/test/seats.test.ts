@@ -358,6 +358,50 @@ describe("Refresh room (remove everyone else and move to a new code)", () => {
     expect((await oldKeyHolder.next("welcome")).you.role).toBe("guest");
   });
 
+  /** How many rooms this device has made today (its "rooms" counter). */
+  async function roomsUsed(deviceId: string): Promise<number> {
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", deviceId);
+    return runInDurableObject(
+      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      async (_o, s) => (await s.storage.get<{ count: number }>("rooms"))?.count ?? 0,
+    );
+  }
+
+  it("a refresh counts as one of the device's rooms for the day", async () => {
+    const { host, hostPerson } = await roomWithHost();
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // creating it
+    host.send({ type: "refresh-room" });
+    await host.next("room-moved");
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(2);
+  });
+
+  it(`once the device has made ${LIMITS.roomsCreatedPerDevicePerDay} rooms today, Refresh is refused (and the room stays as it is)`, async () => {
+    const { code, host, hostPerson, guest } = await roomWithHost({ guest: true });
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", hostPerson.deviceId);
+    await runInDurableObject(env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)), (_o, s) =>
+      s.storage.put("rooms", {
+        count: LIMITS.roomsCreatedPerDevicePerDay,
+        resetAt: Date.now() + 60 * 60 * 1000,
+      }),
+    );
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(host.closed).toBeNull();
+    expect(guest.closed).toBeNull();
+    expect((await check(code, person())).status).not.toBe(410); // still the same, live booth
+  });
+
+  it("a refresh counts toward the network's daily rooms too", async () => {
+    const hostPerson = person();
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const host = await joined(code, hostPerson, { seatKey: hostKey });
+    await host.next("welcome");
+    await fillIpCounter(hostPerson.ip, "rooms", LIMITS.roomsCreatedPerIpPerDay);
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // the device's count was given back
+  });
+
   it("pressing Refresh twice quickly makes only one new room", async () => {
     const { host } = await roomWithHost();
     host.send({ type: "refresh-room" });

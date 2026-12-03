@@ -60,10 +60,14 @@ function expandIpv6(ip: string): number[] | null {
   return numbers.some(Number.isNaN) ? null : numbers;
 }
 
-export async function limiterFor(env: Env, kind: IdentityKind, value: string) {
+/** The Limiter's name for an identity: "<kind>:<salted hash>" (never the raw IP or device ID). */
+export async function limiterName(env: Env, kind: IdentityKind, value: string): Promise<string> {
   const key = kind === "ip" ? ipBucket(value) : value;
-  const hash = await hashIdentity(env.IP_HASH_SALT, kind, key);
-  return env.LIMITER.get(env.LIMITER.idFromName(`${kind}:${hash}`));
+  return `${kind}:${await hashIdentity(env.IP_HASH_SALT, kind, key)}`;
+}
+
+export async function limiterFor(env: Env, kind: IdentityKind, value: string) {
+  return env.LIMITER.get(env.LIMITER.idFromName(await limiterName(env, kind, value)));
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);

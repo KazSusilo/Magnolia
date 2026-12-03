@@ -57,7 +57,7 @@ export const LIMITS = {
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
   /** How long a room stays open with nobody in it (covers refreshes and reconnects). */
-  emptyRoomTtlMs: 10 * 60 * 1000,
+  emptyRoomTtlMs: 5 * 60 * 1000,
   /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
   maxSessionMs: 8 * 60 * 60 * 1000,
   /**
@@ -66,6 +66,11 @@ export const LIMITS = {
    * on a shared computer the next person can't take your seat hours later. Browser-side only: costs nothing.
    */
   seatKeyIdleMs: 30 * 60 * 1000,
+  /**
+   * The lobby's "Rejoin your booth" card shows this long after you were last in the booth: no longer than an
+   * empty booth lasts, so it (almost) never points at a booth that has closed. Browser-side only: no cost.
+   */
+  rejoinCardMs: 5 * 60 * 1000,
   /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
   /**

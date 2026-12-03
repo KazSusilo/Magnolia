@@ -121,6 +121,25 @@ describe("the Rejoin offer", () => {
     expect(getSeatKey("ABCDEF")).toBe(KEY);
   });
 
+  it("shows for 5 minutes after you were last in the booth (an empty booth closes after 5)", () => {
+    const now = Date.now();
+    saveSeatKey("ABCDEF", KEY, now);
+    expect(recentRoomCode(now + LIMITS.rejoinCardMs - 1000)).toBe("ABCDEF");
+    expect(recentRoomCode(now + LIMITS.rejoinCardMs + 1000)).toBeNull();
+    expect(getSeatKey("ABCDEF", now + LIMITS.rejoinCardMs + 1000)).toBe(KEY); // the key itself lasts longer
+  });
+
+  it("while you're in the booth, keep-alives keep the Rejoin offer fresh", () => {
+    const start = Date.now();
+    saveSeatKey("ABCDEF", KEY, start);
+    for (let t = start; t <= start + 60 * 60 * 1000; t += 25_000) touchSeatKey("ABCDEF", t); // an hour of pings
+    expect(recentRoomCode(start + 60 * 60 * 1000 + 60_000)).toBe("ABCDEF");
+  });
+
+  it("the Rejoin card never outlasts an empty booth", () => {
+    expect(LIMITS.rejoinCardMs).toBeLessThanOrEqual(LIMITS.emptyRoomTtlMs);
+  });
+
   it("ignores a tampered entry (only real room codes are offered)", () => {
     saveSeatKey("../../x", KEY); // even with a "key" stored for it
     expect(recentRoomCode()).toBeNull();

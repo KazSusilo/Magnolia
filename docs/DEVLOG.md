@@ -397,6 +397,12 @@ shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (ho
     pinged, and a "left, then joined" flicker when someone came back after a silent drop. **Lesson on mutation
     testing:** a test that was already failing made two deliberate bugs look "caught", so the mutation script now
     refuses to run unless every test passes first.
+13. **Walking through the happy path with the owner** turned up three tweaks: the Rejoin card could point at a booth
+    that had already closed (it now shows for 5 minutes, matching how long an empty booth lasts, with no extra
+    server requests); the empty-booth window went from 10 to 5 minutes ("if both left on purpose they'd make a new
+    one"); and Refresh room now counts toward the daily room limit (one create plus 5 refreshes used to make 6 rooms
+    for the price of 1). Also asked: "is pinging every 25 s too much?" No: it's the norm, answered by Cloudflare
+    without waking the room, about 115 requests per 8-hour date.
 
 **Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
 create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
@@ -404,6 +410,6 @@ and click **Rejoin**; as host, **Refresh room** and watch the partner get "The h
 wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
 Screenshots in `docs/progress/12-web-rooms/`.
 
-**Numbers:** 331 unit/integration tests (150 server · 36 shared · 145 website) · website coverage 82% → 94% ·
-101 browser test runs in 4 browsers · 64 deliberate bugs, all caught · 3 independent reviews (0 security holes;
+**Numbers:** 337 unit/integration tests (153 server · 36 shared · 148 website) · website coverage 82% → 94% ·
+101 browser test runs in 4 browsers · 69 deliberate bugs, all caught · 3 independent reviews (0 security holes;
 reliability and cost fixes) · 0 security alerts.

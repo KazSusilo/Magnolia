@@ -120,11 +120,25 @@ function readRecent(): { code: string; savedAt: number } | null {
   }
 }
 
-/** The most recent room you can rejoin (you still hold its seat key), or null. */
+/**
+ * The most recent room to offer "Rejoin" for: you still hold its seat key, and you were in it within the last
+ * 5 minutes (an empty booth closes after 5, so older ones have probably closed).
+ */
 export function recentRoomCode(now = Date.now()): string | null {
   const recent = readRecent();
   if (!recent || !getSeatKey(recent.code, now)) return null;
+  const lastIn = seatSavedAt(recent.code);
+  if (lastIn === null || now - lastIn > LIMITS.rejoinCardMs) return null;
   return recent.code;
+}
+
+function seatSavedAt(code: string): number | null {
+  try {
+    const saved = JSON.parse(read(SEAT_PREFIX + code) ?? "null") as Partial<Saved> | null;
+    return typeof saved?.savedAt === "number" ? saved.savedAt : null;
+  } catch {
+    return null;
+  }
 }
 
 const listeners = new Set<() => void>();

@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { parseClientMessage, parseServerMessage } from "./messages";
 
+describe("room-moved", () => {
+  it("only accepts a real room code (defence in depth: the website navigates to it)", () => {
+    const seatKey = "k".repeat(43);
+    expect(
+      parseServerMessage(JSON.stringify({ type: "room-moved", code: "ABCDEF", seatKey })),
+    ).not.toBeNull();
+    for (const code of ["../evil", "https://x.example", "abc", ""]) {
+      expect(parseServerMessage(JSON.stringify({ type: "room-moved", code, seatKey }))).toBeNull();
+    }
+  });
+});
+
 describe("parseClientMessage", () => {
   it.each([
     ['{"type":"leave"}', { type: "leave" }],

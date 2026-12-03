@@ -1,10 +1,16 @@
 "use client";
 
-import { formatRoomCode } from "@magnolia/shared";
-import { ArrowLeft, Check, Copy, Pencil, Share2 } from "lucide-react";
+import { formatRoomCode, type Peer, type Role } from "@magnolia/shared";
+import { ArrowLeft, Check, Copy, Pencil, RefreshCw, Share2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Dialog } from "@/components/ui/Dialog";
 import { button, input } from "@/components/ui/styles";
+import { problemMessage } from "@/features/rooms/api";
+import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
+import { Turnstile } from "@/features/rooms/Turnstile";
+import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
 
 const noop = () => () => {};
@@ -18,26 +24,252 @@ function useIsBrowser() {
   );
 }
 
+interface Props {
+  code: string;
+  /** For tests: replace how the connection checks the code / opens sockets. */
+  connectionDeps?: Partial<ConnectionDeps>;
+}
+
 /**
- * The booth room. For now it only shows the code/link and a waiting state; connecting to your partner
- * (realtime server + video) comes in the next PRs.
+ * The booth room: connects to the realtime server, shows the code to share, who's here, and (for the
+ * host) Refresh room. Live video comes in the next update.
  */
-export function RoomView({ code }: { code: string }) {
+export function RoomView({ code, connectionDeps }: Props) {
+  const router = useRouter();
+  const name = useDisplayName();
+  const { state, connection } = useRoomConnection(code, {
+    ...connectionDeps,
+    getName: () => name,
+  });
+
+  // The host refreshed the room: go to the new code (the seat key is already saved).
+  const movedTo = state.phase === "moved" ? state.code : null;
+  useEffect(() => {
+    if (movedTo) router.replace(`/photobooth/${movedTo}`);
+  }, [movedTo, router]);
+
+  const leave = () => {
+    connection.leave();
+    router.push("/photobooth");
+  };
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 py-10 sm:py-14">
+      {state.phase === "in-room" ? (
+        <button type="button" onClick={leave} className={`${button.ghost} -ml-2 self-start`}>
+          <ArrowLeft className="size-4" /> Leave booth
+        </button>
+      ) : (
+        <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
+          <ArrowLeft className="size-4" /> Photobooth
+        </Link>
+      )}
+
+      {state.phase === "in-room" ? (
+        <InRoom
+          code={code}
+          state={state}
+          name={name}
+          onRename={(next) => connection.setName(saveDisplayName(next))}
+          onRefresh={() => connection.refresh()}
+        />
+      ) : (
+        <RoomStatus
+          state={state}
+          onRetry={() => connection.start()}
+          onSolve={(t) => connection.solveChallenge(t)}
+        />
+      )}
+    </div>
+  );
+}
+
+// --- Before / after being in the room ---
+
+function RoomStatus({
+  state,
+  onRetry,
+  onSolve,
+}: {
+  state: Exclude<RoomState, { phase: "in-room" }>;
+  onRetry: () => void;
+  onSolve: (token: string) => void;
+}) {
+  if (state.phase === "checking" || state.phase === "connecting" || state.phase === "moved") {
+    return (
+      <Centered>
+        <p role="status" className="font-hand text-3xl">
+          {state.phase === "moved" ? "Moving to your new booth…" : "Opening the booth…"}
+        </p>
+      </Centered>
+    );
+  }
+  if (state.phase === "challenge") {
+    return (
+      <Centered>
+        <h1 className="font-hand text-5xl font-bold">One quick check</h1>
+        <p className="text-ink-soft">
+          Lots of people on your network are using Magnolia. Please confirm you&apos;re a person.
+        </p>
+        <div className="w-full max-w-xs">
+          <Turnstile action="join" onToken={(t) => t && onSolve(t)} />
+        </div>
+      </Centered>
+    );
+  }
+  return <Ended state={state} onRetry={onRetry} />;
+}
+
+const FAILED_TITLES: Partial<Record<string, string>> = {
+  "room-not-found": "No booth here",
+  "room-refreshed": "This booth was refreshed",
+  "room-ended": "This booth has ended",
+};
+
+function Ended({
+  state,
+  onRetry,
+}: {
+  state: Extract<RoomState, { phase: "ended" }>;
+  onRetry: () => void;
+}) {
+  const joinAnother = (
+    <Link href="/photobooth?action=join" className={button.secondary}>
+      Enter a code
+    </Link>
+  );
+  const createNew = (
+    <Link href="/photobooth?action=create" className={button.primary}>
+      Create a new booth
+    </Link>
+  );
+  const tryAgain = (
+    <button type="button" onClick={onRetry} className={button.primary}>
+      Try again
+    </button>
+  );
+
+  const content: Record<typeof state.reason, { title: string; text: string; actions: ReactNode }> =
+    {
+      failed: {
+        title: FAILED_TITLES[state.failure?.problem ?? ""] ?? "Can't join this booth",
+        text: !state.failure
+          ? ""
+          : state.failure.problem === "room-full"
+            ? // A new device is told "full" for up to a minute while the old one's connection times out.
+              `${problemMessage(state.failure)} Just switched devices? Wait a minute, then try again.`
+            : problemMessage(state.failure),
+        actions:
+          state.failure?.problem === "unreachable" || state.failure?.problem === "room-full" ? (
+            <>
+              {tryAgain}
+              {joinAnother}
+            </>
+          ) : (
+            <>
+              {createNew}
+              {joinAnother}
+            </>
+          ),
+      },
+      "seat-taken": {
+        title: "Your seat was taken",
+        text: "Someone joined this booth from another device while you were away.",
+        actions: (
+          <>
+            {createNew}
+            {joinAnother}
+          </>
+        ),
+      },
+      "session-ended": {
+        title: "This booth has ended",
+        text: "Start a new one to keep going.",
+        actions: createNew,
+      },
+      removed: {
+        title: "The host refreshed this booth",
+        text: "You've been removed. If that was a mistake, ask them for the new code.",
+        actions: joinAnother,
+      },
+      replaced: {
+        title: "Open somewhere else",
+        text: "You opened this booth in another tab or on another device.",
+        actions: (
+          <button type="button" onClick={onRetry} className={button.primary}>
+            Use it here instead
+          </button>
+        ),
+      },
+      left: { title: "You left the booth", text: "", actions: createNew },
+      unreachable: {
+        title: "Lost connection",
+        text: "We couldn't reconnect to the booth. Check your internet and try again.",
+        actions: tryAgain,
+      },
+    };
+  const c = content[state.reason];
+  return (
+    <Centered>
+      <h1 className="font-hand text-5xl font-bold sm:text-6xl">{c.title}</h1>
+      {c.text && (
+        <p role="alert" className="text-ink-soft">
+          {c.text}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-center gap-3">{c.actions}</div>
+    </Centered>
+  );
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return (
+    <main className="mx-auto flex flex-1 flex-col items-center justify-center gap-4 text-center">
+      {children}
+    </main>
+  );
+}
+
+// --- In the room ---
+
+const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
+
+function InRoom({
+  code,
+  state,
+  name,
+  onRename,
+  onRefresh,
+}: {
+  code: string;
+  state: Extract<RoomState, { phase: "in-room" }>;
+  name: string;
+  onRename: (name: string) => void;
+  onRefresh: () => void;
+}) {
   const isBrowser = useIsBrowser();
   const shareUrl = isBrowser
     ? `${window.location.origin}/photobooth/${code}`
     : `/photobooth/${code}`;
   const canShare = isBrowser && typeof navigator.share === "function";
-  const name = useDisplayName();
+  const [confirmRefresh, setConfirmRefresh] = useState(false);
+  const partner: Peer | undefined = state.peers[0];
+  const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
+  const isHost = state.you.role === "host";
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 py-10 sm:py-14">
-      <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
-        <ArrowLeft className="size-4" /> Leave booth
-      </Link>
+    <main className="flex flex-col">
+      {state.reconnecting && (
+        <p
+          role="status"
+          className="mt-4 self-center rounded-md border-[1.5px] border-ink bg-blue-tint px-3 py-1.5 text-sm font-semibold"
+        >
+          Reconnecting…
+        </p>
+      )}
 
       <section className="mt-6 text-center">
-        <p className="text-sm font-semibold text-ink-soft">Your booth code</p>
+        <h1 className="text-sm font-semibold text-ink-soft">Your booth code</h1>
         <p
           className="mt-2 inline-block rounded-md border-[1.5px] border-ink bg-paper px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] shadow-[4px_4px_0_0_var(--color-ink)] sm:text-5xl"
           data-testid="room-code"
@@ -66,21 +298,74 @@ export function RoomView({ code }: { code: string }) {
       </section>
 
       <section aria-label="Booth" className="mt-10 grid grid-cols-2 gap-4">
-        <VideoPlaceholder accent="pink" label={name ? `You (${name})` : "You"} />
-        <VideoPlaceholder accent="blue" label="Partner" waiting />
+        <PersonTile accent={ACCENT[state.you.role]} label={name ? `You (${name})` : "You"} />
+        <PersonTile
+          accent={ACCENT[partnerRole]}
+          label={partner ? partner.name || "Partner" : "Partner"}
+          waiting={!partner}
+          testId="partner-tile"
+        />
       </section>
 
-      <p role="status" className="mt-6 text-center font-hand text-2xl">
-        Waiting for your partner to join…
+      <p role="status" className="mt-6 text-center font-hand text-2xl" data-testid="room-status">
+        {partner
+          ? `${partner.name || "Your partner"} is here!`
+          : "Waiting for your partner to join…"}
       </p>
       <p className="mt-1 text-center text-xs text-ink-soft">
-        Live video and connecting arrive in the next update.
+        Live video arrives in the next update.
       </p>
 
-      <div className="mt-8 flex justify-center">
-        <NameEditor name={name} />
+      {state.notice && (
+        <p role="alert" className="mt-4 text-center text-sm font-medium text-pink-ink">
+          {state.notice}
+        </p>
+      )}
+
+      <div className="mt-8 flex flex-col items-center gap-4">
+        <NameEditor name={name} onSave={onRename} />
+        {isHost && (
+          <button type="button" className={button.ghost} onClick={() => setConfirmRefresh(true)}>
+            <RefreshCw className="size-3.5" /> Refresh room
+          </button>
+        )}
       </div>
-    </div>
+
+      <Dialog
+        open={confirmRefresh}
+        onClose={() => setConfirmRefresh(false)}
+        title="Refresh room?"
+        description="Use this if your code was shared with someone it shouldn't have been."
+      >
+        <ul className="list-disc space-y-1 pl-5 text-sm">
+          <li>
+            Everyone else is removed{partner ? `, including ${partner.name || "your partner"}` : ""}
+            .
+          </li>
+          <li>The old code stops working straight away.</li>
+          <li>You get a new code to send your partner.</li>
+        </ul>
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            className={button.secondary}
+            onClick={() => setConfirmRefresh(false)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={button.primary}
+            onClick={() => {
+              setConfirmRefresh(false);
+              onRefresh();
+            }}
+          >
+            Refresh room
+          </button>
+        </div>
+      </Dialog>
+    </main>
   );
 }
 
@@ -106,19 +391,22 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-function VideoPlaceholder({
+function PersonTile({
   accent,
   label,
   waiting,
+  testId,
 }: {
   accent: "pink" | "blue";
   label: string;
   waiting?: boolean;
+  testId?: string;
 }) {
   const ring = accent === "pink" ? "border-pink" : "border-blue";
   const tag = accent === "pink" ? "bg-pink-tint text-pink-ink" : "bg-blue-tint text-blue-ink";
   return (
     <div
+      data-testid={testId}
       className={`relative grid aspect-[4/3] place-items-center rounded-md border-2 bg-paper/80 ${ring} ${waiting ? "border-dashed" : ""}`}
     >
       <span className="font-hand text-xl text-ink-soft">
@@ -133,7 +421,7 @@ function VideoPlaceholder({
   );
 }
 
-function NameEditor({ name }: { name: string }) {
+function NameEditor({ name, onSave }: { name: string; onSave: (name: string) => void }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
 
@@ -161,7 +449,7 @@ function NameEditor({ name }: { name: string }) {
       className="flex w-full max-w-sm items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        saveDisplayName(draft);
+        onSave(draft);
         setEditing(false);
       }}
     >

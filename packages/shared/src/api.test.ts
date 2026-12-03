@@ -30,8 +30,8 @@ describe("API request formats", () => {
 describe("limits are internally consistent", () => {
   it("the IP backstops are more generous than the per-device limits", () => {
     expect(LIMITS.roomsCreatedPerIpPerDay).toBeGreaterThan(LIMITS.roomsCreatedPerDevicePerDay);
-    expect(LIMITS.wrongCodesPerIpBeforeChallenge).toBeGreaterThan(LIMITS.wrongCodesPerDevice);
-    expect(LIMITS.wrongCodesPerIpHardLimit).toBeGreaterThan(LIMITS.wrongCodesPerIpBeforeChallenge);
+    expect(LIMITS.codeChecksPerIpBeforeChallenge).toBeGreaterThan(LIMITS.wrongCodesPerDevice);
+    expect(LIMITS.codeChecksPerIpHardLimit).toBeGreaterThan(LIMITS.codeChecksPerIpBeforeChallenge);
   });
 
   it("the attempts-left countdown starts after the first wrong code", () => {

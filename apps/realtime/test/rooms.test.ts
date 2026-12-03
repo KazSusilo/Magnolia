@@ -167,8 +167,8 @@ describe("checking codes", () => {
   });
 
   describe("busy networks: allow → challenge → block", () => {
-    const SOFT = LIMITS.wrongCodesPerIpBeforeChallenge;
-    const HARD = LIMITS.wrongCodesPerIpHardLimit;
+    const SOFT = LIMITS.codeChecksPerIpBeforeChallenge;
+    const HARD = LIMITS.codeChecksPerIpHardLimit;
 
     it("the first 50 wrong codes from a network need nothing extra", async () => {
       const ip = newIp();
@@ -181,7 +181,7 @@ describe("checking codes", () => {
 
     it("after that, a check without a human check gets 'challenge required' (not a block)", async () => {
       const ip = newIp();
-      await fillIpCounter(ip, "wrong-codes", SOFT);
+      await fillIpCounter(ip, "code-checks", SOFT);
       const res = await check("ZZZZZZ", person(ip));
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ error: "challenge-required" });
@@ -190,7 +190,7 @@ describe("checking codes", () => {
     it("…and passes with a valid human check, for wrong and right codes alike", async () => {
       const ip = newIp();
       const code = await newRoom();
-      await fillIpCounter(ip, "wrong-codes", SOFT);
+      await fillIpCounter(ip, "code-checks", SOFT);
       expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
       expect((await check(code, person(ip), "valid-token")).status).toBe(200);
     });
@@ -199,7 +199,7 @@ describe("checking codes", () => {
       vi.restoreAllMocks();
       mockTurnstile(false);
       const ip = newIp();
-      await fillIpCounter(ip, "wrong-codes", HARD - 1); // one attempt left before the hard limit
+      await fillIpCounter(ip, "code-checks", HARD - 1); // one attempt left before the hard limit
       for (let i = 0; i < 10; i++) {
         expect(await (await check("ZZZZZZ", person(ip), "bad-token")).json()).toMatchObject({
           error: "challenge-required",
@@ -215,7 +215,7 @@ describe("checking codes", () => {
       vi.restoreAllMocks();
       const turnstile = mockTurnstile(false);
       const ip = newIp();
-      await fillIpCounter(ip, "wrong-codes", SOFT);
+      await fillIpCounter(ip, "code-checks", SOFT);
       for (let i = 0; i < LIMITS.failedBotChecksPerIp; i++) {
         await check("ZZZZZZ", person(ip), "bad-token");
       }
@@ -227,7 +227,7 @@ describe("checking codes", () => {
 
     it("past 200 attempts the network is blocked, even with valid human checks", async () => {
       const ip = newIp();
-      await fillIpCounter(ip, "wrong-codes", HARD);
+      await fillIpCounter(ip, "code-checks", HARD);
       const res = await check("ZZZZZZ", person(ip), "valid-token");
       expect(res.status).toBe(429);
       expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
@@ -244,13 +244,34 @@ describe("checking codes", () => {
       expect(results.filter((r) => r.status === 403)).toHaveLength(120 - SOFT);
     });
 
-    it("correct codes don't use up a network's budget", async () => {
+    it("correct codes count too: a script can't hammer one known code for free", async () => {
       const ip = newIp();
       const code = await newRoom();
-      for (let i = 0; i < SOFT + 10; i++) {
+      for (let i = 0; i < SOFT; i++) {
         expect((await check(code, person(ip))).status).toBe(200);
       }
-      expect((await check("ZZZZZZ", person(ip))).status).toBe(404);
+      const res = await check(code, person(ip));
+      expect(await res.json()).toMatchObject({ error: "challenge-required" });
+      expect((await check(code, person(ip), "valid-token")).status).toBe(200); // real people pass
+    });
+
+    it("…and past 200 even a known code is blocked for that network", async () => {
+      const ip = newIp();
+      const code = await newRoom();
+      await fillIpCounter(ip, "code-checks", HARD);
+      expect(await (await check(code, person(ip), "valid-token")).json()).toMatchObject({
+        error: "too-many-attempts",
+      });
+    });
+
+    it("…but one person's own wrong codes are still counted separately (5 each)", async () => {
+      const ip = newIp();
+      const code = await newRoom();
+      for (let i = 0; i < 10; i++) await check(code, person(ip)); // others on the network
+      const me = person(ip);
+      expect(await (await check("ZZZZZZ", me)).json()).toMatchObject({
+        attemptsLeft: LIMITS.wrongCodesPerDevice - 1,
+      });
     });
 
     it("IPv6: rotating addresses inside one /64 shares one budget; another /64 is unaffected", async () => {

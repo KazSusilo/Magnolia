@@ -1,4 +1,4 @@
-import { formatRoomCode, isValidRoomCode, normalizeRoomCode } from "@magnolia/shared";
+import { isValidRoomCode, normalizeRoomCode } from "@magnolia/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -17,14 +17,9 @@ function parse(raw: string): string {
   }
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const code = parse((await params).code);
-  return {
-    title: isValidRoomCode(code)
-      ? `Booth ${formatRoomCode(code)} · Magnolia`
-      : "Photobooth · Magnolia",
-  };
-}
+// A generic title on purpose: the code isn't shown in tab titles, bookmarks' names or window lists.
+// (It's still in the URL, which is how sharing the link works.)
+export const metadata: Metadata = { title: "Photobooth · Magnolia" };
 
 export default async function RoomPage({ params }: Props) {
   const raw = (await params).code;

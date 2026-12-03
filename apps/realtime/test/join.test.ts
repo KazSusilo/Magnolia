@@ -47,9 +47,8 @@ describe("joining a room", () => {
     expect((await host.next("peer-joined")).peer.name).toBe(welcome.you.name);
   });
 
-  it("name changes reach the partner, at most one per second", async () => {
+  it("name changes reach the partner (even right after joining), at most one per second", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    await new Promise((r) => setTimeout(r, LIMITS.nameChangeIntervalMs + 50));
     guest.send({ type: "set-name", name: "Sammy" });
     expect(await host.next("peer-updated")).toMatchObject({
       peer: { role: "guest", name: "Sammy" },
@@ -183,16 +182,24 @@ describe("join passes on busy networks", () => {
   it("after a successful check, the join itself isn't counted or challenged", async () => {
     const ip = newIp();
     const code = await newRoom();
-    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
     const who = person(ip);
     expect((await check(code, who, "valid-token")).status).toBe(200);
     expect((await join(code, who)).res.status).toBe(101);
   });
 
+  it("the creator gets a pass too (they just passed the human check), so they aren't challenged twice", async () => {
+    const ip = newIp();
+    const creator = person(ip);
+    const { code, hostKey } = await newRoomWithKey(creator);
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
+    expect((await join(code, creator, { hello: { seatKey: hostKey } })).res.status).toBe(101);
+  });
+
   it("without a check first, joining on a busy network asks for a human check (so the join can't be used to guess)", async () => {
     const ip = newIp();
     const code = await newRoom();
-    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
     const { res } = await join(code, person(ip));
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: "challenge-required" });
@@ -202,20 +209,115 @@ describe("join passes on busy networks", () => {
     const ip = newIp();
     const code = await newRoom();
     const other = await newRoom();
-    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
     const who = person(ip);
     await check(code, who, "valid-token");
 
     expect((await join(other, who)).res.status).toBe(403); // different room
     expect((await join(code, person(ip))).res.status).toBe(403); // different device
-    expect((await join(code, who)).res.status).toBe(101); // the pass
+    const { res, socket } = await join(code, who, { hello: false }); // the pass (not seated: never says hello)
+    expect(res.status).toBe(101);
+    socket!.ws.close();
     expect((await join(code, who)).res.status).toBe(403); // used up
+  });
+
+  it("once you've had a seat, you can reconnect to that room without a check (a rejoin pass)", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const who = person(ip);
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    first.ws.close(1001, "wifi blip");
+    // The network is now busy (or blocked by someone else's guessing): reconnecting still works.
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpHardLimit);
+    for (let i = 0; i < 3; i++) {
+      const again = await joined(code, who);
+      await again.next("welcome");
+      again.ws.close(1001, "another blip");
+    }
+  });
+
+  it("a rejoin pass is only for that device and that room", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const other = await newRoom();
+    const who = person(ip);
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
+    expect((await join(other, who)).res.status).toBe(403); // a different room: needs a check
+    expect((await join(code, person(ip))).res.status).toBe(403); // a different device: needs a check
+  });
+
+  it(`rejoins are capped (${LIMITS.rejoinsPerDevicePerRoom} per 10 min per device per booth), so a seated script can't reconnect for free forever`, async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const who = person(ip);
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    first.ws.close(1001, "blip");
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge); // busy network
+    for (let i = 0; i < LIMITS.rejoinsPerDevicePerRoom; i++) {
+      const again = await joined(code, who);
+      await again.next("welcome");
+      again.ws.close(1001, "blip");
+    }
+    // Past the cap: back to a normal check, which this busy network challenges.
+    expect((await join(code, who)).res.status).toBe(403);
+  });
+
+  it("a reload (code check) by someone who's had a seat isn't counted or challenged", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const who = person(ip);
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpHardLimit); // the network is blocked
+    expect((await check(code, who)).status).toBe(200);
+    expect((await check(code, person(ip))).status).toBe(429); // someone else on it is still blocked
+  });
+
+  it("an expired rejoin pass doesn't work", async () => {
+    const ip = newIp();
+    const code = await newRoom();
+    const who = person(ip);
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", who.deviceId);
+    await runInDurableObject(env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)), (_o, s) =>
+      s.storage.put(`rejoin:${code}`, { count: 1, resetAt: Date.now() - 1 }),
+    );
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
+    expect((await join(code, who)).res.status).toBe(403); // back to needing a check
+  });
+
+  it("a rejoin pass doesn't outlive the room's 8 hours", async () => {
+    const who = person();
+    const code = await newRoom();
+    await check(code, who);
+    const first = await joined(code, who);
+    await first.next("welcome");
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", who.deviceId);
+    const until = await runInDurableObject(
+      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      async (_o, s) => (await s.storage.get<{ resetAt: number }>(`rejoin:${code}`))!.resetAt,
+    );
+    const createdAt = await runInDurableObject(
+      env.ROOMS.get(env.ROOMS.idFromName(code)),
+      async (_o, s) => (await s.storage.get<{ createdAt: number }>("meta"))!.createdAt,
+    );
+    expect(until).toBe(createdAt + LIMITS.maxSessionMs);
   });
 
   it("a pass stops working after 2 minutes", async () => {
     const ip = newIp();
     const code = await newRoom();
-    await fillIpCounter(ip, "wrong-codes", LIMITS.wrongCodesPerIpBeforeChallenge);
+    await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge);
     const who = person(ip);
     await check(code, who, "valid-token");
 

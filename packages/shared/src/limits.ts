@@ -27,26 +27,57 @@ export const LIMITS = {
   /** Show "N attempts left" once this many (or fewer) remain. */
   showAttemptsLeftAt: 3,
   /**
-   * Per-IP backstop for code checks, allow → challenge → block. Up to `wrongCodesPerIpBeforeChallenge`
-   * per window, nothing extra; after that each check needs a Turnstile token (real people pass, scripts
-   * can't); past `wrongCodesPerIpHardLimit` checks are refused. Lower the hard limit while we're small.
+   * Per-network backstop for ALL code checks (right, wrong, or old codes), allow → challenge → block. Up to
+   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a Turnstile
+   * token (real people pass, scripts can't); past `codeChecksPerIpHardLimit` checks are refused. Counting
+   * every check (not just wrong ones) stops a script hammering one known code to burn the free tier. People
+   * who've had a seat reconnect and reload with a rejoin pass (within `rejoinsPerDevicePerRoom`), so these
+   * limits don't touch them; on a busy shared network, a first join may need the quick human check.
    */
-  wrongCodesPerIpBeforeChallenge: 50,
-  wrongCodesPerIpHardLimit: 200,
-  wrongCodeIpWindowMs: 10 * 60 * 1000,
+  codeChecksPerIpBeforeChallenge: 50,
+  codeChecksPerIpHardLimit: 200,
+  codeCheckIpWindowMs: 10 * 60 * 1000,
+  /**
+   * Reconnects (and reloads) per device per booth using its rejoin pass, per window. A couple on bad Wi-Fi
+   * might use a handful; past this, they fall back to a normal (counted) check, so a script that was seated
+   * once can't reconnect thousands of times for free.
+   */
+  rejoinsPerDevicePerRoom: 20,
+  rejoinWindowMs: 10 * 60 * 1000,
   /** After a successful check, the device may open that room's WebSocket within this time without re-checking. */
   joinPassMs: 2 * 60 * 1000,
+  /**
+   * A seated connection that hasn't been heard from (not even a keep-alive) for this long is treated as gone,
+   * freeing its seat. Clients ping every 25 s; background tabs may slow that to once a minute.
+   */
+  staleSeatMs: 90 * 1000,
 
   // --- Rooms ---
   /** People per room. Photobooth uses 2; the server supports up to 4. */
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
   /** How long a room stays open with nobody in it (covers refreshes and reconnects). */
-  emptyRoomTtlMs: 10 * 60 * 1000,
+  emptyRoomTtlMs: 5 * 60 * 1000,
   /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
   maxSessionMs: 8 * 60 * 60 * 1000,
+  /**
+   * The browser forgets a room's seat key after this long away from the room (it's renewed with every
+   * keep-alive while you're in it). Longer than an empty room lasts (so roles can't swap), short enough that
+   * on a shared computer the next person can't take your seat hours later. Browser-side only: costs nothing.
+   */
+  seatKeyIdleMs: 30 * 60 * 1000,
+  /**
+   * The lobby's "Rejoin your booth" card shows this long after you were last in the booth: no longer than an
+   * empty booth lasts, so it (almost) never points at a booth that has closed. Browser-side only: no cost.
+   */
+  rejoinCardMs: 5 * 60 * 1000,
   /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
+  /**
+   * After a room is refreshed or ends, its old code is remembered this long as "refreshed"/"ended", so an
+   * old link gets a clear message instead of counting as a wrong guess (and the code isn't reused meanwhile).
+   */
+  retiredCodeTtlMs: 24 * 60 * 60 * 1000,
   /** "Refresh room" (remove others + new code) per original room. */
   maxRoomRefreshes: 5,
   /** Minimum time between name changes (stops a partner's screen being spammed). */

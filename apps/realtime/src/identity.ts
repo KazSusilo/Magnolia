@@ -60,8 +60,31 @@ function expandIpv6(ip: string): number[] | null {
   return numbers.some(Number.isNaN) ? null : numbers;
 }
 
-export async function limiterFor(env: Env, kind: IdentityKind, value: string) {
+/** The Limiter's name for an identity: "<kind>:<salted hash>" (never the raw IP or device ID). */
+export async function limiterName(env: Env, kind: IdentityKind, value: string): Promise<string> {
   const key = kind === "ip" ? ipBucket(value) : value;
-  const hash = await hashIdentity(env.IP_HASH_SALT, kind, key);
-  return env.LIMITER.get(env.LIMITER.idFromName(`${kind}:${hash}`));
+  return `${kind}:${await hashIdentity(env.IP_HASH_SALT, kind, key)}`;
+}
+
+export async function limiterFor(env: Env, kind: IdentityKind, value: string) {
+  return env.LIMITER.get(env.LIMITER.idFromName(await limiterName(env, kind, value)));
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * What a caller's per-network limits are counted against: normally their IP.
+ *
+ * Local automated tests only: every test browser connects from 127.0.0.1, so one run would trip the
+ * per-network limits meant for real networks. `LOCAL_DEV_IP_LIMITS_PER_DEVICE="true"` makes each device
+ * count as its own network. It's off unless set, and ignored unless the server itself is being reached at
+ * a loopback address (production is never served from 127.0.0.1/localhost), so it can't loosen production.
+ */
+export function networkKey(request: Request, env: Env, deviceId: string): string {
+  const ip = clientIp(request);
+  const host = new URL(request.url).hostname;
+  if (env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true" && LOOPBACK_HOSTS.has(host)) {
+    return `${ip}#${deviceId}`;
+  }
+  return ip;
 }

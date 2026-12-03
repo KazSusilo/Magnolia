@@ -2,6 +2,7 @@ pnpm-lock.yaml
 CHANGELOG.md
 .release-please-manifest.json
 **/.next/
+**/.next-e2e/
 **/.wrangler/
 **/coverage/
 **/playwright-report/

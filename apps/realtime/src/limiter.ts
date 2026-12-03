@@ -58,6 +58,32 @@ export class Limiter extends DurableObject<Env> {
     return pass.resetAt > Date.now();
   }
 
+  /**
+   * Once a device has been seated in a room: it may reconnect to that room (without a code check) until the
+   * room's 8 hours are up. Reconnects after Wi-Fi blips then never hit network-wide limits or challenges.
+   */
+  async grantRejoinPass(code: string, until: number): Promise<void> {
+    const key = `rejoin:${code}`;
+    const existing = await this.ctx.storage.get<Window>(key);
+    if (existing && existing.resetAt >= until) return; // already has it: no extra writes per reconnect
+    await this.ctx.storage.put(key, { count: 1, resetAt: until } satisfies Window);
+    await this.scheduleCleanup(until);
+  }
+
+  /**
+   * Uses this device's rejoin pass for the room, if it has one: "ok", or "too-many" once it has reconnected
+   * `limit` times in the window (then it goes through a normal, counted check), or "none".
+   */
+  async useRejoinPass(
+    code: string,
+    limit: number,
+    windowMs: number,
+  ): Promise<"ok" | "too-many" | "none"> {
+    const pass = await this.ctx.storage.get<Window>(`rejoin:${code}`);
+    if (!pass || pass.resetAt <= Date.now()) return "none";
+    return (await this.consume(`rejoins:${code}`, limit, windowMs)).allowed ? "ok" : "too-many";
+  }
+
   /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */
   async codeBlockedFor(): Promise<number> {
     return blockedFor(await this.ctx.storage.get<GuessState>("wrong-codes"), Date.now());

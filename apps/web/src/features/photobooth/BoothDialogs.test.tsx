@@ -1,6 +1,7 @@
-import { isValidRoomCode } from "@magnolia/shared";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CheckResult, CreateResult } from "@/features/rooms/api";
+import { getSeatKey } from "@/features/rooms/storage";
 import { CreateBoothDialog } from "./CreateBoothDialog";
 import { DISPLAY_NAME_KEY } from "./displayName";
 import { JoinBoothDialog } from "./JoinBoothDialog";
@@ -8,19 +9,73 @@ import { JoinBoothDialog } from "./JoinBoothDialog";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-beforeEach(() => push.mockReset());
+const createRoom = vi.fn<(token: string) => Promise<CreateResult>>();
+const checkRoom = vi.fn<(code: string, token?: string) => Promise<CheckResult>>();
+vi.mock("@/features/rooms/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/rooms/api")>()),
+  createRoom: (token: string) => createRoom(token),
+  checkRoom: (code: string, token?: string) => checkRoom(code, token),
+}));
+
+// A stand-in for the human check: a button that "passes" it, and a counter for fresh-token requests.
+let resets = 0;
+vi.mock("@/features/rooms/Turnstile", () => ({
+  Turnstile: (props: { onToken: (t: string | null) => void; resetSignal?: number }) => {
+    resets = props.resetSignal ?? 0;
+    return (
+      <button type="button" onClick={() => props.onToken(`token-${resets}`)}>
+        pass human check
+      </button>
+    );
+  },
+}));
+
+beforeEach(() => {
+  push.mockReset();
+  createRoom.mockReset();
+  checkRoom.mockReset();
+  resets = 0;
+});
+
+const passHumanCheck = () =>
+  fireEvent.click(screen.getByRole("button", { name: "pass human check" }));
 
 describe("CreateBoothDialog", () => {
-  it("creates a booth with a valid code and remembers the name", () => {
+  const create = () => screen.getByRole("button", { name: /create booth|creating/i });
+
+  it("waits for the human check before you can create", () => {
+    render(<CreateBoothDialog open onClose={() => {}} />);
+    expect(create()).toBeDisabled();
+    expect(screen.getByText(/checking you're a person/i)).toBeInTheDocument();
+    passHumanCheck();
+    expect(create()).toBeEnabled();
+  });
+
+  it("creates the room on the server, keeps the seat key, remembers the name, opens the room", async () => {
+    createRoom.mockResolvedValue({ ok: true, code: "ABCDEF", seatKey: "k".repeat(43) });
     render(<CreateBoothDialog open onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: " Alex " } });
-    fireEvent.click(screen.getByRole("button", { name: "Create booth" }));
+    passHumanCheck();
+    await act(async () => fireEvent.click(create()));
 
-    expect(push).toHaveBeenCalledOnce();
-    const url = push.mock.calls[0]![0] as string;
-    expect(url).toMatch(/^\/photobooth\/[A-Z0-9]{6}$/);
-    expect(isValidRoomCode(url.split("/").pop()!)).toBe(true);
+    expect(createRoom).toHaveBeenCalledWith("token-0");
+    expect(getSeatKey("ABCDEF")).toBe("k".repeat(43));
     expect(localStorage.getItem(DISPLAY_NAME_KEY)).toBe("Alex");
+    expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
+  });
+
+  it("explains a refusal and gets a fresh human check for the next try", async () => {
+    createRoom.mockResolvedValue({ ok: false, problem: "too-many-rooms", retryAfterSeconds: 7200 });
+    render(<CreateBoothDialog open onClose={() => {}} />);
+    passHumanCheck();
+    await act(async () => fireEvent.click(create()));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "You've made a lot of booths today. Try again in 2 hours.",
+    );
+    expect(resets).toBe(1);
+    expect(create()).toBeDisabled(); // the used token was thrown away
+    expect(push).not.toHaveBeenCalled();
   });
 
   it("pre-fills the remembered name", () => {
@@ -37,7 +92,8 @@ describe("CreateBoothDialog", () => {
 
 describe("JoinBoothDialog", () => {
   const codeInput = () => screen.getByLabelText("Booth code");
-  const join = () => fireEvent.click(screen.getByRole("button", { name: "Join booth" }));
+  const join = () =>
+    act(async () => fireEvent.click(screen.getByRole("button", { name: /join booth|checking/i })));
 
   it("formats the code as you type", () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
@@ -45,28 +101,55 @@ describe("JoinBoothDialog", () => {
     expect(codeInput()).toHaveValue("ABC-D");
   });
 
-  it("joins with a typo-friendly code", () => {
+  it("checks a typo-friendly code with the server, then opens the room", async () => {
+    checkRoom.mockResolvedValue({ ok: true });
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: " abc-def " } });
-    join();
+    await join();
+    expect(checkRoom).toHaveBeenCalledWith("ABCDEF", undefined);
     expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
   });
 
-  it("explains short codes only after trying to join", () => {
+  it("a wrong code stays in the pop-up with the attempts left", async () => {
+    checkRoom.mockResolvedValue({ ok: false, problem: "room-not-found", attemptsLeft: 2 });
+    render(<JoinBoothDialog open onClose={() => {}} />);
+    fireEvent.change(codeInput(), { target: { value: "ZZZZZZ" } });
+    await join();
+    expect(codeInput()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText(/No booth with that code.*2 attempts left/)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+
+    fireEvent.change(codeInput(), { target: { value: "ZZZZZY" } }); // typing clears the message
+    expect(screen.queryByText(/attempts left/)).not.toBeInTheDocument();
+  });
+
+  it("a busy network shows the human check, then retries with its token", async () => {
+    checkRoom.mockResolvedValueOnce({ ok: false, problem: "challenge-required" });
+    checkRoom.mockResolvedValueOnce({ ok: true });
+    render(<JoinBoothDialog open onClose={() => {}} />);
+    fireEvent.change(codeInput(), { target: { value: "ABCDEF" } });
+    await join();
+    expect(screen.getByText(/confirm you're a person/)).toBeInTheDocument();
+    await act(async () => passHumanCheck());
+    expect(checkRoom).toHaveBeenLastCalledWith("ABCDEF", "token-0");
+    expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
+  });
+
+  it("explains short codes only after trying to join (without asking the server)", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "abc" } });
     expect(codeInput()).not.toHaveAttribute("aria-invalid");
-    join();
-    expect(push).not.toHaveBeenCalled();
+    await join();
+    expect(checkRoom).not.toHaveBeenCalled();
     expect(codeInput()).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(/6 characters, like ABC-DEF/)).toBeInTheDocument();
   });
 
-  it("points out characters codes never use straight away", () => {
+  it("points out characters codes never use straight away", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "ab0" } });
     expect(screen.getByText(/never use 0, O, 1 or I/)).toBeInTheDocument();
-    join();
-    expect(push).not.toHaveBeenCalled();
+    await join();
+    expect(checkRoom).not.toHaveBeenCalled();
   });
 });

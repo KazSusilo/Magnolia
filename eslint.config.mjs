@@ -9,6 +9,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/.wrangler/**",
       "**/.next/**",
+      "**/.next-e2e/**",
       "**/coverage/**",
       "apps/web/**",
     ],

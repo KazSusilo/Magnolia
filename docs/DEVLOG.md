@@ -250,7 +250,7 @@ work, so I made the project document itself."
 
 ## 9. Real rooms on the server (the riskiest part so far)
 
-**When:** 2026-12-02 · **PR:** #11 · **Tag:** `progress/11-realtime-rooms` · **Visible?** No (server only;
+**When:** 2026-12-03 · **PR:** #11 · **Tag:** `progress/11-realtime-rooms` · **Visible?** No (server only;
 the website connects in the next PR)
 
 **What:** The realtime server now really creates and runs rooms: `POST /rooms` (with a Turnstile bot check),
@@ -320,3 +320,96 @@ PR #11's tables; the before/after of the burst test. No UI change, so flipping v
 
 **Numbers:** 118 server tests (186 total) · server coverage 96% · 36 deliberate bugs (mutations), all 36
 caught · 0 security alerts.
+
+---
+
+## 10. The website joins real rooms
+
+**When:** _(merge date)_ · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
+
+**What:** The website now talks to the real realtime server. **Create** runs a Turnstile human check and gets a
+real code; **Join** checks the code with the server ("No booth with that code… 3 attempts left", then "Too many
+tries. Try again in 15 minutes."); the room page connects live: your partner's name appears when they join,
+"Reconnecting…" after a blip, and a screen for every way a booth can end (refreshed by the host, opened in another
+tab, session over, seat taken, no such booth). The host gets **Refresh room** with a confirm pop-up. The lobby
+shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (host pink, guest blue).
+
+**Invisible work:**
+
+- An activity-agnostic rooms layer (API client, storage, a connection class with reconnects) that video and future
+  activities reuse.
+- E2E tests now start their **own** website and realtime server, and run **two (or three) people** at once in
+  separate browser profiles.
+- A localhost-only server switch so test browsers (all on 127.0.0.1) don't trip the per-network limits, tested so
+  it can't affect production.
+- The 5-question review and mutation testing are now in `TESTING.md` and the PR template.
+
+**Story beats:**
+
+1. **"The tests hit our own rate limits."** Every test browser comes from 127.0.0.1, so one run would trip the
+   per-network limits built for real networks. Instead of loosening the limits, a switch makes each test device
+   count as its own network, and it only works on a localhost server.
+2. **The two-person test found a real server bug on its first run:** renaming yourself right after joining was
+   silently refused, because the server counted joining as a name change. The old server test had quietly worked
+   around it by waiting a second.
+3. **A busy network would have asked for the human check twice** (once in the Join pop-up, once on the room
+   page). The pop-up's check now hands its "join pass" to the room page, and creating a room grants one too.
+4. **The 5-question review on the website:** "many at once" caught that after a server restart every open booth
+   would reconnect at exactly the same moments, so retries are now randomised (±30%). It also added a hint for
+   someone switching devices who's briefly told "full".
+5. **Mutation testing found two weak tests** (a double-start test that never really double-started, and a
+   tampered-storage test that would pass even without the check). Both rewritten; 20/20 deliberate bugs caught.
+6. **A flaky accessibility scan:** it sometimes ran while the Create button was fading in from "disabled", so the
+   text looked low-contrast. The test now waits for the fade to finish.
+7. **Testing it by hand found a fairness bug:** the host refreshed, the partner opened their (real) old link, and
+   it counted as a wrong guess toward the 15-minute block. "An old link isn't a guess." Now a refreshed or ended
+   booth leaves a 24-hour note, so old links say "This booth was refreshed / has ended" and use no attempts. Bonus:
+   a retired code can't be handed to a stranger's new room while old links are still around. Mutation testing on
+   it found one missing test (the host refreshing in the moment between your check and your connection).
+8. **Hand-testing found a role swap:** both people pressed Leave, the host came back first and became the
+   _partner_. Leaving deleted the seat key, so both returned as strangers. Leaving now keeps your key (only the
+   Rejoin card hides). Every automated test had closed tabs instead of pressing Leave, which is why none caught it;
+   there's now a test for exactly this.
+9. **"How do we know it's safe?"** An **independent review** (a fresh agent given only the diff and the intended
+   security model) found no security holes, but five reliability bugs: "Try again" could silently do nothing; a
+   laptop waking from sleep could look connected for minutes (no ping watchdog); a hung connection could show
+   "Opening the booth…" forever; an ad blocker blocking the human check was a silent dead end; and pressing Refresh
+   twice could create two rooms. All fixed, each with a test, and each test proven by breaking the fix on purpose.
+10. **"What are we missing?"** Two answers. First, no real-browser test of losing Wi-Fi, so we added one
+    (Playwright can take a browser offline). It failed in all four browsers: the page took ~1 minute to notice,
+    and used up its retries while offline. Now it listens for the browser's own offline/online signals:
+    "Reconnecting…" at once, retries paused, back in the room ~2 s after the internet returns. Second, keeping
+    your seat key after Leave meant a shared computer's next user could take your seat for hours. The owner's
+    idea: keys expire after **30 minutes away** but renew while you're in the room. Free (browser-side only), and
+    30 minutes outlasts an empty room (10), so roles still can't swap.
+11. **A second, fresh independent review** (the first one's findings were already fixed) still found six things.
+    The two that mattered: checks of a _real_ code were free, so one script with one code could burn the whole free
+    tier; and a reconnect after a Wi-Fi blip went through the same check, so a server hiccup or a stranger guessing
+    codes on the same mobile network could end your date. Fixes: every check now counts per network (50 free, then
+    the human check, then blocked at 200), and anyone who's had a seat gets a **rejoin pass** for that booth, so
+    reconnects skip the check entirely. Also fixed: the partner being told "they left" when you reconnected; dead
+    connections keeping the booth "full"; blocked browser storage making the creator the guest; old codes left in
+    storage and in page titles. Mutation testing showed two tests that couldn't reproduce their bug (the test
+    runtime never delivers a dead connection's late "closed" event), so the tests now deliver it by hand.
+12. **A third review, of the fixes themselves,** found that the new rejoin pass had reopened the very cost hole
+    we'd just closed (a script seated once could reconnect all day for free), so rejoins are now capped at 20 per
+    10 minutes per device per booth. It also found that a test called "pinging keeps your seat" never actually
+    pinged, and a "left, then joined" flicker when someone came back after a silent drop. **Lesson on mutation
+    testing:** a test that was already failing made two deliberate bugs look "caught", so the mutation script now
+    refuses to run unless every test passes first.
+13. **Walking through the happy path with the owner** turned up three tweaks: the Rejoin card could point at a booth
+    that had already closed (it now shows for 5 minutes, matching how long an empty booth lasts, with no extra
+    server requests); the empty-booth window went from 10 to 5 minutes ("if both left on purpose they'd make a new
+    one"); and Refresh room now counts toward the daily room limit (one create plus 5 refreshes used to make 6 rooms
+    for the price of 1). Also asked: "is pinging every 25 s too much?" No: it's the norm, answered by Cloudflare
+    without waking the room, about 115 requests per 8-hour date.
+
+**Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
+create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
+and click **Rejoin**; as host, **Refresh room** and watch the partner get "The host refreshed this booth"; type
+wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
+Screenshots in `docs/progress/12-web-rooms/`.
+
+**Numbers:** 337 unit/integration tests (153 server · 36 shared · 148 website) · website coverage 82% → 94% ·
+101 browser test runs in 4 browsers · 69 deliberate bugs, all caught · 3 independent reviews (0 security holes;
+reliability and cost fixes) · 0 security alerts.

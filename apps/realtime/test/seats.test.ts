@@ -191,6 +191,94 @@ describe("dropping and coming back (the happy path)", () => {
   });
 });
 
+describe("reconnecting doesn't confuse your partner", () => {
+  it("when a newer connection replaces your old one, your partner isn't told you left", async () => {
+    const { code, hostKey, host, guest } = await roomWithHost({ guest: true });
+    // Remember the host's current (soon to be old) connection on the server side.
+    let old: WebSocket | undefined;
+    await runInDurableObject(roomStub(code), async (_room, state) => {
+      old = state
+        .getWebSockets()
+        .find((ws) => (ws.deserializeAttachment() as { seat?: number }).seat === 0);
+    });
+    expect(old).toBeDefined();
+
+    const back = await joined(code, person(), { seatKey: hostKey });
+    await back.next("welcome");
+    await host.waitForClose();
+    expect(await guest.next("peer-joined")).toMatchObject({ peer: { role: "host" } });
+
+    // In real life the old connection's "closed" event can arrive much later (it was silently dead).
+    // Deliver it now, by hand, the way the runtime would.
+    await runInDurableObject(roomStub(code), async (room) => {
+      await room.webSocketClose(old!, 1006, "");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(guest.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  /** Makes the given seat's connection look silent for longer than staleSeatMs. */
+  async function goSilent(code: string, seat: number) {
+    await runInDurableObject(roomStub(code), async (_obj, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { seat?: number; connectedAt: number };
+        if (a.seat === seat) {
+          ws.serializeAttachment({
+            ...a,
+            connectedAt: a.connectedAt - LIMITS.staleSeatMs - 1000,
+            lastSeenAt: Date.now() - LIMITS.staleSeatMs - 1000,
+          });
+        }
+      }
+    });
+  }
+
+  it("a silent connection (no keep-alives for 90 s) no longer makes the booth 'full'", async () => {
+    const { code, host } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    expect((await check(code, person())).status).toBe(200);
+    // Checking alone doesn't tell the partner anything.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  it("…and gives up its seat when someone new joins", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    const newcomer = await joined(code, person(), { name: "New" });
+    expect((await newcomer.next("welcome")).you.role).toBe("guest");
+    expect(await host.next("peer-left")).toMatchObject({ role: "guest" });
+    expect(await host.next("peer-joined")).toMatchObject({ peer: { name: "New" } });
+    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.noResponse);
+  });
+
+  it("the owner coming back to their silent seat replaces it quietly (no 'left, then joined' flicker)", async () => {
+    const { code, guestKey, host } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    const back = await joined(code, person(), { seatKey: guestKey });
+    expect((await back.next("welcome")).you.role).toBe("guest");
+    await host.next("peer-joined");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  it("keep-alive pings alone keep a quiet seat (a date where nobody types anything)", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1); // connected long ago, no messages since…
+    guest.send("ping"); // …but it's still pinging
+    await guest.nextRaw("pong");
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+  });
+
+  it("talking (any message) keeps a seat too", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    guest.send({ type: "set-name", name: "Sam" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+  });
+});
+
 describe("people joining at the same instant", () => {
   it("two newcomers racing for one free seat: exactly one gets it", async () => {
     const { code } = await roomWithHost();
@@ -262,12 +350,66 @@ describe("Refresh room (remove everyone else and move to a new code)", () => {
     expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.removed);
 
     // The leaked code is dead…
-    expect((await check(code, person())).status).toBe(404);
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-refreshed" });
     // …and the host is the host of the new room, which an old-key holder isn't.
     const inNew = await joined(moved.code, person(), { seatKey: moved.seatKey });
     expect((await inNew.next("welcome")).you.role).toBe("host");
     const oldKeyHolder = await joined(moved.code, person(), { seatKey: oldKey });
     expect((await oldKeyHolder.next("welcome")).you.role).toBe("guest");
+  });
+
+  /** How many rooms this device has made today (its "rooms" counter). */
+  async function roomsUsed(deviceId: string): Promise<number> {
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", deviceId);
+    return runInDurableObject(
+      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      async (_o, s) => (await s.storage.get<{ count: number }>("rooms"))?.count ?? 0,
+    );
+  }
+
+  it("a refresh counts as one of the device's rooms for the day", async () => {
+    const { host, hostPerson } = await roomWithHost();
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // creating it
+    host.send({ type: "refresh-room" });
+    await host.next("room-moved");
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(2);
+  });
+
+  it(`once the device has made ${LIMITS.roomsCreatedPerDevicePerDay} rooms today, Refresh is refused (and the room stays as it is)`, async () => {
+    const { code, host, hostPerson, guest } = await roomWithHost({ guest: true });
+    const hash = await hashIdentity(env.IP_HASH_SALT, "device", hostPerson.deviceId);
+    await runInDurableObject(env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)), (_o, s) =>
+      s.storage.put("rooms", {
+        count: LIMITS.roomsCreatedPerDevicePerDay,
+        resetAt: Date.now() + 60 * 60 * 1000,
+      }),
+    );
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(host.closed).toBeNull();
+    expect(guest.closed).toBeNull();
+    expect((await check(code, person())).status).not.toBe(410); // still the same, live booth
+  });
+
+  it("a refresh counts toward the network's daily rooms too", async () => {
+    const hostPerson = person();
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const host = await joined(code, hostPerson, { seatKey: hostKey });
+    await host.next("welcome");
+    await fillIpCounter(hostPerson.ip, "rooms", LIMITS.roomsCreatedPerIpPerDay);
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // the device's count was given back
+  });
+
+  it("pressing Refresh twice quickly makes only one new room", async () => {
+    const { host } = await roomWithHost();
+    host.send({ type: "refresh-room" });
+    host.send({ type: "refresh-room" });
+    expect(await host.next("error")).toMatchObject({ message: "Already refreshing." });
+    await host.next("room-moved");
+    await host.waitForClose();
+    expect(host.messages.filter((m) => m.type === "room-moved")).toHaveLength(0); // no second move
   });
 
   it("only the host can refresh the room", async () => {

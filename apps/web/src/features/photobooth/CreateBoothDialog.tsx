@@ -1,10 +1,12 @@
 "use client";
 
-import { generateRoomCode } from "@magnolia/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
+import { createRoom, problemMessage } from "@/features/rooms/api";
+import { saveSeatKey } from "@/features/rooms/storage";
+import { Turnstile } from "@/features/rooms/Turnstile";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { NameField } from "./NameField";
 
@@ -30,21 +32,52 @@ function CreateForm() {
   const router = useRouter();
   const remembered = useDisplayName();
   const [name, setName] = useState<string | null>(null); // null = untouched, show the remembered name
+  const [token, setToken] = useState<string | null>(null);
+  const [resetSignal, setResetSignal] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   return (
     <form
       className="space-y-5"
-      onSubmit={(event) => {
+      onSubmit={async (event) => {
         event.preventDefault();
+        if (!token || busy) return;
+        setBusy(true);
+        setError(null);
         saveDisplayName(name ?? remembered);
-        // TODO(rooms PR): ask the realtime server to create the room instead of picking a code here.
-        router.push(`/photobooth/${generateRoomCode()}`);
+        const result = await createRoom(token);
+        if (result.ok) {
+          saveSeatKey(result.code, result.seatKey);
+          router.push(`/photobooth/${result.code}`);
+          return;
+        }
+        setBusy(false);
+        setError(problemMessage(result));
+        setToken(null);
+        setResetSignal((n) => n + 1); // the token was used up: get a fresh one for the next try
       }}
     >
       <NameField value={name ?? remembered} onChange={setName} autoFocus />
-      <button type="submit" className={`${button.primary} w-full`}>
-        Create booth
+      <Turnstile action="create" onToken={setToken} resetSignal={resetSignal} />
+      {error && (
+        <p role="alert" className="text-sm font-medium text-pink-ink">
+          {error}
+        </p>
+      )}
+      <button
+        type="submit"
+        className={`${button.primary} w-full`}
+        disabled={!token || busy}
+        aria-describedby={!token ? "create-wait" : undefined}
+      >
+        {busy ? "Creating…" : "Create booth"}
       </button>
+      {!token && !busy && (
+        <p id="create-wait" className="-mt-3 text-center text-xs text-ink-soft">
+          Checking you&apos;re a person…
+        </p>
+      )}
     </form>
   );
 }

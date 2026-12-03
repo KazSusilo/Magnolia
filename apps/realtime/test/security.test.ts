@@ -200,11 +200,11 @@ describe("room lifetimes", () => {
     return stub;
   }
 
-  it("an empty room disappears after 10 minutes, freeing its code", async () => {
+  it("an empty room closes after 10 minutes (old links are told it ended)", async () => {
     const code = await newRoom();
     const stub = await rewindRoom(code, LIMITS.emptyRoomTtlMs + 1000);
     await runDurableObjectAlarm(stub);
-    expect((await check(code, person())).status).toBe(404);
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-ended" });
   });
 
   it("an empty room is still there before 10 minutes (refresh / reconnect window)", async () => {
@@ -231,7 +231,7 @@ describe("room lifetimes", () => {
     const stub = await rewindRoom(code, LIMITS.maxSessionMs + 1000);
     await runDurableObjectAlarm(stub);
     expect((await a.waitForClose()).code).toBe(CLOSE_CODES.sessionEnded);
-    expect((await check(code, person())).status).toBe(404);
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-ended" });
   });
 
   it("after both people leave, the room disappears 10 minutes later", async () => {
@@ -254,7 +254,7 @@ describe("room lifetimes", () => {
     expect((await check(code, person())).status).toBe(200); // still there right after (reconnect window)
     await rewindRoom(code, LIMITS.emptyRoomTtlMs + 1000);
     await runDurableObjectAlarm(stub);
-    expect((await check(code, person())).status).toBe(404);
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-ended" });
   });
 
   it("the 15-minute wrong-code block really lifts: after it, the same device can join again", async () => {

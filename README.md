@@ -58,12 +58,18 @@ packages/
    pnpm --filter @magnolia/web exec playwright install chromium firefox webkit
    ```
 5. Create the realtime server's local settings (one-time):
+
    ```bash
    cp apps/realtime/.dev.vars.example apps/realtime/.dev.vars
    ```
+
    This file is git-ignored. It holds the allowed website origins, a local hash salt, and Cloudflare's
    official **always-pass Turnstile test key**. Without it the server refuses every request (it fails closed
    rather than running unprotected).
+
+   The website needs no setup locally: it defaults to the local realtime server and Cloudflare's always-pass
+   Turnstile **site** key. To override, copy `apps/web/.env.example` to `apps/web/.env.local`. A production
+   build has no defaults: both values must be set when building, or booths show "not set up".
 
 ## Running the app locally
 
@@ -107,8 +113,11 @@ Handy extras:
 
 1. Run `pnpm dev`.
 2. Open http://127.0.0.1:3000 in a **normal** window and an **incognito** window (or two different browsers). Each acts as one person.
-3. Create a room in one window and join it from the other with the code.
-4. Allow camera access in both when asked.
+3. Create a booth in one window and join it from the other with the code (or open the link).
+4. Try leaving, reloading, closing a tab and using **Rejoin**, and (as the host) **Refresh room**.
+
+`pnpm test:e2e` starts its own copies of both servers on other ports (3100 and 8788), so it works whether or
+not `pnpm dev` is running.
 
 **Testing on a phone:** your phone can't reach `127.0.0.1` on your computer, and browsers only allow camera access over HTTPS. When you need this, ask for a temporary tunnel link. It makes your dev server reachable from the internet while it's running, so only start it when you're testing and stop it afterwards.
 

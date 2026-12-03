@@ -382,6 +382,21 @@ shows **"You were in booth ABC-DEF · Rejoin"**. Colours now follow the seat (ho
     your seat key after Leave meant a shared computer's next user could take your seat for hours. The owner's
     idea: keys expire after **30 minutes away** but renew while you're in the room. Free (browser-side only), and
     30 minutes outlasts an empty room (10), so roles still can't swap.
+11. **A second, fresh independent review** (the first one's findings were already fixed) still found six things.
+    The two that mattered: checks of a _real_ code were free, so one script with one code could burn the whole free
+    tier; and a reconnect after a Wi-Fi blip went through the same check, so a server hiccup or a stranger guessing
+    codes on the same mobile network could end your date. Fixes: every check now counts per network (50 free, then
+    the human check, then blocked at 200), and anyone who's had a seat gets a **rejoin pass** for that booth, so
+    reconnects skip the check entirely. Also fixed: the partner being told "they left" when you reconnected; dead
+    connections keeping the booth "full"; blocked browser storage making the creator the guest; old codes left in
+    storage and in page titles. Mutation testing showed two tests that couldn't reproduce their bug (the test
+    runtime never delivers a dead connection's late "closed" event), so the tests now deliver it by hand.
+12. **A third review, of the fixes themselves,** found that the new rejoin pass had reopened the very cost hole
+    we'd just closed (a script seated once could reconnect all day for free), so rejoins are now capped at 20 per
+    10 minutes per device per booth. It also found that a test called "pinging keeps your seat" never actually
+    pinged, and a "left, then joined" flicker when someone came back after a silent drop. **Lesson on mutation
+    testing:** a test that was already failing made two deliberate bugs look "caught", so the mutation script now
+    refuses to run unless every test passes first.
 
 **Show on camera:** flip `progress/11-realtime-rooms` → `progress/12-web-rooms`. Two windows (normal + incognito):
 create in one, join from the other, watch "Sam is here!" appear on both; close a tab and watch "waiting…"; reopen
@@ -389,6 +404,6 @@ and click **Rejoin**; as host, **Refresh room** and watch the partner get "The h
 wrong codes to show the countdown. Run `pnpm test:e2e` to show three browsers' worth of people joining each other.
 Screenshots in `docs/progress/12-web-rooms/`.
 
-**Numbers:** 309 unit/integration tests (136 server · 36 shared · 137 website) · website coverage 82% → 94% ·
-101 browser test runs in 4 browsers (all passing on repeated runs) · 45 deliberate bugs, all caught · 1 independent
-review (0 security findings, 5 reliability fixes) · 0 security alerts.
+**Numbers:** 331 unit/integration tests (150 server · 36 shared · 145 website) · website coverage 82% → 94% ·
+101 browser test runs in 4 browsers · 64 deliberate bugs, all caught · 3 independent reviews (0 security holes;
+reliability and cost fixes) · 0 security alerts.

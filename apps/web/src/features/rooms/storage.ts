@@ -17,11 +17,17 @@ interface Saved {
   savedAt: number;
 }
 
+/**
+ * Used only when the browser blocks storage (some privacy settings, in-app browsers): seat keys still work
+ * for this visit, so the creator is still the host; they just aren't remembered after closing the tab.
+ */
+const memory = new Map<string, string>();
+
 function read(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
-    return null; // storage blocked (some private modes)
+    return memory.get(key) ?? null; // storage blocked
   }
 }
 
@@ -30,7 +36,8 @@ function write(key: string, value: string | null) {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
   } catch {
-    // Storage unavailable: things still work for this visit, they just aren't remembered.
+    if (value === null) memory.delete(key);
+    else memory.set(key, value);
   }
 }
 
@@ -68,6 +75,17 @@ export function saveSeatKey(code: string, key: string, now = Date.now()) {
   write(SEAT_PREFIX + code, JSON.stringify({ key, savedAt: now } satisfies Saved));
   write(RECENT_KEY, JSON.stringify({ code, savedAt: now }));
   notify();
+}
+
+/** Deletes every expired seat key (so a shared computer doesn't keep a list of old booth codes). */
+export function sweepExpiredSeatKeys(now = Date.now()) {
+  let keys: string[];
+  try {
+    keys = Object.keys(localStorage);
+  } catch {
+    keys = [...memory.keys()];
+  }
+  for (const k of keys) if (k.startsWith(SEAT_PREFIX)) getSeatKey(k.slice(SEAT_PREFIX.length), now);
 }
 
 /** "Still here": renews this room's seat key so it doesn't expire while you're in the room. */
@@ -114,6 +132,7 @@ function notify() {
   listeners.forEach((fn) => fn());
 }
 function subscribe(onChange: () => void) {
+  sweepExpiredSeatKeys(); // tidy up whenever the lobby (or anything showing Rejoin) opens
   listeners.add(onChange);
   const onStorage = (event: StorageEvent) => {
     if (event.key === RECENT_KEY || event.key?.startsWith(SEAT_PREFIX)) onChange();

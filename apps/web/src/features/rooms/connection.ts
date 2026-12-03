@@ -7,6 +7,7 @@ import {
   getDeviceId,
   getSeatKey,
   saveSeatKey,
+  sweepExpiredSeatKeys,
   touchSeatKey,
 } from "./storage";
 
@@ -80,6 +81,15 @@ export const WELCOME_TIMEOUT_MS = 15_000;
 /** Waits between reconnect attempts (each ±30%); after the last one we stop and offer "Try again". */
 export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000];
 
+/** Check answers that really end things (anything else, once you've been in the room, is retried). */
+const DEFINITE_ENDINGS = new Set<string>([
+  "room-not-found",
+  "room-refreshed",
+  "room-ended",
+  "room-full",
+  "challenge-required", // shown as the human check, then you're back in
+]);
+
 /** Close codes that mean "don't come back": everything else is treated as a dropped connection. */
 const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
   [CLOSE_CODES.roomFull]: "seat-taken",
@@ -111,6 +121,12 @@ export class RoomConnection {
   private unwatchNetwork: (() => void) | null = null;
   /** Offline: reconnecting is paused (no attempts used up) until the device is back online. */
   private waitingForOnline = false;
+  /** Whether the current connection got as far as a welcome. */
+  private welcomed = false;
+  /** The last reconnect skipped the check (using the rejoin pass). */
+  private lastAttemptDirect = false;
+  /** A direct reconnect failed: check the code next time, to learn why (e.g. the booth ended). */
+  private reconnectViaCheck = false;
 
   constructor(
     readonly code: string,
@@ -137,6 +153,7 @@ export class RoomConnection {
     this.clearTimers();
     this.stopSocket();
     this.attempt = 0;
+    sweepExpiredSeatKeys();
     this.waitingForOnline = false;
     this.unwatchNetwork ??= this.deps.watchNetwork(
       () => this.onOffline(),
@@ -196,7 +213,10 @@ export class RoomConnection {
       // With a key, "full" may just be our own old connection still looking alive: let the room decide.
       const fullButMine = result.problem === "room-full" && hasKey;
       if (!fullButMine) {
-        if (result.problem === "unreachable" && this.everJoined) return this.scheduleReconnect();
+        // Once you've been in the room, only a definite answer ends it; anything else (the server hiccuping,
+        // a busy network's limits) is retried instead of ending your date.
+        if (this.everJoined && !DEFINITE_ENDINGS.has(result.problem))
+          return this.scheduleReconnect();
         if (result.problem === "challenge-required") return this.set({ phase: "challenge" });
         if (["room-not-found", "room-refreshed", "room-ended"].includes(result.problem)) {
           forgetRoom(this.code);
@@ -210,8 +230,19 @@ export class RoomConnection {
     this.connect();
   }
 
+  /** One reconnect attempt: straight in with the rejoin pass, or (if that just failed) check first. */
+  private reconnectNow() {
+    if (this.everJoined && !this.reconnectViaCheck) {
+      this.lastAttemptDirect = true;
+      return this.connect();
+    }
+    this.lastAttemptDirect = false;
+    void this.checkThenConnect(this.run);
+  }
+
   private connect() {
     if (this.state.phase !== "in-room") this.set({ phase: "connecting" });
+    this.welcomed = false;
     const base = config.realtimeUrl.replace(/^http/, "ws");
     const url = `${base}/rooms/${encodeURIComponent(this.code)}/ws?device=${encodeURIComponent(getDeviceId())}`;
     let socket: WebSocket;
@@ -250,6 +281,8 @@ export class RoomConnection {
     const s = this.state;
     switch (msg.type) {
       case "welcome":
+        this.welcomed = true;
+        this.reconnectViaCheck = false;
         if (this.welcomeTimer !== null) this.deps.clearTimer(this.welcomeTimer);
         this.welcomeTimer = null;
         if (msg.seatKey) saveSeatKey(this.code, msg.seatKey);
@@ -286,6 +319,9 @@ export class RoomConnection {
   }
 
   private onClose(code: number) {
+    // A direct reconnect that never got in: the next try checks the code, to learn the real reason.
+    if (this.lastAttemptDirect && !this.welcomed) this.reconnectViaCheck = true;
+    this.lastAttemptDirect = false;
     this.socket = null;
     this.stopPings();
     if (this.welcomeTimer !== null) this.deps.clearTimer(this.welcomeTimer);
@@ -318,7 +354,7 @@ export class RoomConnection {
     this.waitingForOnline = false;
     if (this.retryTimer !== null) this.deps.clearTimer(this.retryTimer);
     this.retryTimer = null;
-    void this.checkThenConnect(this.run);
+    this.reconnectNow();
   }
 
   private scheduleReconnect() {
@@ -334,7 +370,7 @@ export class RoomConnection {
     this.retryTimer = this.deps.setTimer(
       () => {
         this.retryTimer = null;
-        void this.checkThenConnect(this.run);
+        this.reconnectNow();
       },
       Math.round(delay * (0.7 + 0.6 * this.deps.random())),
     ); // ±30%

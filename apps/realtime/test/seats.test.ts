@@ -191,6 +191,94 @@ describe("dropping and coming back (the happy path)", () => {
   });
 });
 
+describe("reconnecting doesn't confuse your partner", () => {
+  it("when a newer connection replaces your old one, your partner isn't told you left", async () => {
+    const { code, hostKey, host, guest } = await roomWithHost({ guest: true });
+    // Remember the host's current (soon to be old) connection on the server side.
+    let old: WebSocket | undefined;
+    await runInDurableObject(roomStub(code), async (_room, state) => {
+      old = state
+        .getWebSockets()
+        .find((ws) => (ws.deserializeAttachment() as { seat?: number }).seat === 0);
+    });
+    expect(old).toBeDefined();
+
+    const back = await joined(code, person(), { seatKey: hostKey });
+    await back.next("welcome");
+    await host.waitForClose();
+    expect(await guest.next("peer-joined")).toMatchObject({ peer: { role: "host" } });
+
+    // In real life the old connection's "closed" event can arrive much later (it was silently dead).
+    // Deliver it now, by hand, the way the runtime would.
+    await runInDurableObject(roomStub(code), async (room) => {
+      await room.webSocketClose(old!, 1006, "");
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(guest.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  /** Makes the given seat's connection look silent for longer than staleSeatMs. */
+  async function goSilent(code: string, seat: number) {
+    await runInDurableObject(roomStub(code), async (_obj, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { seat?: number; connectedAt: number };
+        if (a.seat === seat) {
+          ws.serializeAttachment({
+            ...a,
+            connectedAt: a.connectedAt - LIMITS.staleSeatMs - 1000,
+            lastSeenAt: Date.now() - LIMITS.staleSeatMs - 1000,
+          });
+        }
+      }
+    });
+  }
+
+  it("a silent connection (no keep-alives for 90 s) no longer makes the booth 'full'", async () => {
+    const { code, host } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    expect((await check(code, person())).status).toBe(200);
+    // Checking alone doesn't tell the partner anything.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  it("…and gives up its seat when someone new joins", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    const newcomer = await joined(code, person(), { name: "New" });
+    expect((await newcomer.next("welcome")).you.role).toBe("guest");
+    expect(await host.next("peer-left")).toMatchObject({ role: "guest" });
+    expect(await host.next("peer-joined")).toMatchObject({ peer: { name: "New" } });
+    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.noResponse);
+  });
+
+  it("the owner coming back to their silent seat replaces it quietly (no 'left, then joined' flicker)", async () => {
+    const { code, guestKey, host } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    const back = await joined(code, person(), { seatKey: guestKey });
+    expect((await back.next("welcome")).you.role).toBe("guest");
+    await host.next("peer-joined");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(host.messages.some((m) => m.type === "peer-left")).toBe(false);
+  });
+
+  it("keep-alive pings alone keep a quiet seat (a date where nobody types anything)", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1); // connected long ago, no messages since…
+    guest.send("ping"); // …but it's still pinging
+    await guest.nextRaw("pong");
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+  });
+
+  it("talking (any message) keeps a seat too", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    await goSilent(code, 1);
+    guest.send({ type: "set-name", name: "Sam" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+  });
+});
+
 describe("people joining at the same instant", () => {
   it("two newcomers racing for one free seat: exactly one gets it", async () => {
     const { code } = await roomWithHost();

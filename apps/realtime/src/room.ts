@@ -10,6 +10,7 @@ import {
   type Role,
   type ServerMessage,
 } from "@magnolia/shared";
+import { limiterFor } from "./identity";
 import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
 
@@ -32,10 +33,17 @@ interface RoomMeta {
   refreshes: number;
 }
 
-/** A connection's state: `pending` until it says hello, then `seated` in seat number `seat`. */
+/**
+ * A connection's state: `pending` until it says hello, then `seated` in seat number `seat`. `closed` once we
+ * closed it ourselves (replaced by a newer connection, or silent too long), so its late close event is ignored.
+ */
 interface Attachment {
-  state: "pending" | "seated";
+  state: "pending" | "seated" | "closed";
   seat?: number;
+  /** The device ID from the URL (for its rejoin pass). */
+  device?: string;
+  /** Last time we heard anything but a keep-alive (keep-alives are tracked by the runtime). */
+  lastSeenAt?: number;
   name: string;
   bucket: Bucket;
   connectedAt: number;
@@ -83,6 +91,7 @@ export class Room extends DurableObject<Env> {
     maxParticipants: number,
     hostKeyHash: string,
     opts: CreateOptions = {},
+    code?: string,
   ): Promise<boolean> {
     if (await this.meta()) return false;
     // A retired code isn't handed to anyone new while old links to it may still be around.
@@ -100,6 +109,7 @@ export class Room extends DurableObject<Env> {
       hostArrived: false,
       refreshes: opts.refreshes ?? 0,
     });
+    if (code) await this.ctx.storage.put("code", code);
     await this.scheduleAlarm();
     return true;
   }
@@ -110,7 +120,9 @@ export class Room extends DurableObject<Env> {
       const retired = await this.retired();
       return retired && retired.until > Date.now() ? retired.reason : "not-found";
     }
-    return this.seated().length >= meta.maxParticipants ? "full" : "open";
+    // Silent connections don't count (but aren't removed here: that happens quietly when someone joins).
+    const live = this.seated().filter((ws) => !this.isStale(ws, Date.now()));
+    return live.length >= meta.maxParticipants ? "full" : "open";
   }
 
   /** Opens a WebSocket. The Worker has already checked origin, rate limits and the code. */
@@ -132,6 +144,7 @@ export class Room extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({
       state: "pending",
+      device: new URL(request.url).searchParams.get("device") ?? undefined,
       name: "",
       bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
       connectedAt: now,
@@ -143,8 +156,10 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const me = attachment(ws);
+    if (me.state === "closed") return;
     const token = takeToken(me.bucket, Date.now(), LIMITS.messagesPerSecond, LIMITS.messageBurst);
     me.bucket = token.next;
+    me.lastSeenAt = Date.now();
     ws.serializeAttachment(me);
     if (!token.allowed) {
       ws.close(CLOSE_CODES.tooManyMessages, "Too many messages");
@@ -250,6 +265,13 @@ export class Room extends DurableObject<Env> {
     const givenHash = hello.seatKey ? await sha256Hex(hello.seatKey) : null;
     const newKey = generateSecret();
     const newKeyHash = await sha256Hex(newKey);
+    // Free silent seats, except the one this person holds the key to (they're about to replace it quietly,
+    // so their partner sees no "left, then joined" flicker).
+    const before = givenHash ? await this.meta() : undefined;
+    const mySeat = before?.seats.findIndex(
+      (s) => s.keyHash !== null && sameHash(givenHash!, s.keyHash),
+    );
+    await this.freeStaleSeats(ws, mySeat ?? -1);
 
     const meta = await this.meta();
     if (!meta) {
@@ -263,7 +285,10 @@ export class Room extends DurableObject<Env> {
         (s) => s.keyHash !== null && sameHash(givenHash, s.keyHash),
       );
       if (seat >= 0) {
+        // Replace an older connection in this seat (another tab, or one that dropped silently). It's marked
+        // closed first, so its late close event doesn't tell the partner "they left".
         for (const other of this.inSeat(seat, ws)) {
+          other.serializeAttachment({ ...attachment(other), state: "closed" });
           other.close(CLOSE_CODES.replaced, "Joined elsewhere");
         }
         return this.seatAs(ws, me, meta, seat);
@@ -313,6 +338,19 @@ export class Room extends DurableObject<Env> {
       ...(newKey ? { seatKey: newKey } : {}),
     });
     for (const o of others) send(o, { type: "peer-joined", peer: peerOf(me) });
+
+    // This device may reconnect to this room without a code check until the room's time is up.
+    if (me.device) {
+      try {
+        const code = await this.code();
+        if (code) {
+          const device = await limiterFor(this.env, "device", me.device);
+          await device.grantRejoinPass(code, meta.createdAt + LIMITS.maxSessionMs);
+        }
+      } catch {
+        // Not critical: without it, a reconnect just goes through a normal check.
+      }
+    }
   }
 
   /** Host only: create a fresh room with a new code and key, remove everyone else, delete this room. */
@@ -356,10 +394,12 @@ export class Room extends DurableObject<Env> {
     for (let attempt = 0; attempt < 5 && !code; attempt++) {
       const candidate = generateRoomCode();
       const next = this.env.ROOMS.get(this.env.ROOMS.idFromName(candidate));
-      const ok = await next.create(meta.maxParticipants, hostKeyHash, {
-        createdAt: meta.createdAt,
-        refreshes: meta.refreshes + 1,
-      });
+      const ok = await next.create(
+        meta.maxParticipants,
+        hostKeyHash,
+        { createdAt: meta.createdAt, refreshes: meta.refreshes + 1 },
+        candidate,
+      );
       if (ok) code = candidate;
     }
     if (!code) {
@@ -391,7 +431,8 @@ export class Room extends DurableObject<Env> {
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
   private async left(ws: WebSocket, me: Attachment) {
-    if (me.state === "seated") {
+    // Not if a newer connection already took this seat (that person is still here).
+    if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
       for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
     }
     const meta = await this.meta();
@@ -399,6 +440,38 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: Date.now() });
     }
     await this.scheduleAlarm();
+  }
+
+  /**
+   * Frees seats whose connection has gone silent (no message or keep-alive for `staleSeatMs`), e.g. a phone
+   * that lost signal without the connection closing. Checked whenever someone joins or checks the code, so a
+   * dead connection can't keep a seat (or keep the booth "full") for minutes. Costs nothing extra.
+   */
+  private async freeStaleSeats(except: WebSocket, keepSeat: number) {
+    const now = Date.now();
+    for (const ws of this.seated(except)) {
+      const a = attachment(ws);
+      if (a.seat === keepSeat || !this.isStale(ws, now)) continue;
+      ws.serializeAttachment({ ...a, state: "closed" });
+      try {
+        ws.close(CLOSE_CODES.noResponse, "No response");
+      } catch {
+        // already gone
+      }
+      await this.left(ws, a);
+    }
+  }
+
+  /** Nothing heard from this connection (no message, no keep-alive) for `staleSeatMs`. */
+  private isStale(ws: WebSocket, now: number): boolean {
+    const a = attachment(ws);
+    const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
+    return now - Math.max(ping, a.lastSeenAt ?? 0, a.connectedAt) >= LIMITS.staleSeatMs;
+  }
+
+  /** This room's code (its Durable Object name). */
+  private async code(): Promise<string | null> {
+    return (await this.ctx.storage.get<string>("code")) ?? null;
   }
 
   /** Sets the alarm to the earliest upcoming deadline. */

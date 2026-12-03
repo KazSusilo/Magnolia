@@ -232,24 +232,70 @@ describe("drops and reconnecting", () => {
     expect(conn.getState()).toEqual({ phase: "ended", reason: "unreachable" });
   });
 
+  /** A drop, then a direct reconnect (rejoin pass) that fails before getting in: the next try checks. */
+  async function directReconnectFails(ws: FakeSocket) {
+    ws.serverClose(1006);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    FakeSocket.latest().serverClose(1006); // never got in
+    timers.run(RECONNECT_DELAYS_MS[1]!);
+    await settle();
+  }
+
+  it("reconnecting skips the code check (uses the rejoin pass), so busy-network limits can't interrupt you", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    check.mockClear();
+    ws.serverClose(1006);
+    timers.run(RECONNECT_DELAYS_MS[0]!);
+    await settle();
+    expect(check).not.toHaveBeenCalled();
+    const again = FakeSocket.latest();
+    expect(again).not.toBe(ws);
+    again.serverOpen();
+    expect(again.messages[0]).toMatchObject({ type: "hello", seatKey: KEY });
+  });
+
+  it("if a direct reconnect can't get in, the next try checks the code to find out why", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    check.mockClear();
+    await directReconnectFails(ws);
+    expect(check).toHaveBeenCalledOnce();
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true });
+  });
+
+  for (const problem of [
+    "unknown",
+    "too-many-attempts",
+    "too-many-connections",
+    "bad-request",
+  ] as const) {
+    it(`once in the room, a temporary "${problem}" answer is retried instead of ending your date`, async () => {
+      const conn = connect();
+      const ws = await inRoom(conn);
+      check.mockResolvedValue({ ok: false, problem });
+      await directReconnectFails(ws);
+      expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true });
+      expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[2]);
+    });
+  }
+
   it("while reconnecting, a server that's unreachable just means: keep trying", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
     check.mockResolvedValue({ ok: false, problem: "unreachable" });
-    ws.serverClose(1006);
-    timers.run(RECONNECT_DELAYS_MS[0]!);
-    await settle();
+    await directReconnectFails(ws);
     expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true });
-    expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[1]);
+    expect(timers.delays()).toContain(RECONNECT_DELAYS_MS[2]);
   });
 
   it("if the room is gone when we come back, says so", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
     check.mockResolvedValue({ ok: false, problem: "room-not-found" });
-    ws.serverClose(1006);
-    timers.run(RECONNECT_DELAYS_MS[0]!);
-    await settle();
+    await directReconnectFails(ws);
     expect(conn.getState()).toMatchObject({
       phase: "ended",
       failure: { problem: "room-not-found" },

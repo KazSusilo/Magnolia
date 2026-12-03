@@ -1,6 +1,6 @@
 import { LIMITS } from "@magnolia/shared";
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   dismissRecentRoom,
   forgetRoom,
@@ -8,6 +8,7 @@ import {
   getSeatKey,
   recentRoomCode,
   saveSeatKey,
+  sweepExpiredSeatKeys,
   touchSeatKey,
   useRecentRoom,
 } from "./storage";
@@ -73,6 +74,32 @@ describe("seat keys", () => {
     forgetRoom("ABCDEF");
     expect(getSeatKey("ABCDEF")).toBeNull();
     expect(recentRoomCode()).toBeNull();
+  });
+});
+
+describe("tidying up and blocked storage", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("expired keys for other booths are deleted (no list of old codes left on a shared computer)", () => {
+    const old = Date.now() - LIMITS.seatKeyIdleMs - 1000;
+    saveSeatKey("ABCDEF", KEY, old);
+    saveSeatKey("GHJKLM", KEY, old);
+    saveSeatKey("NPQRST", KEY); // still fresh
+    sweepExpiredSeatKeys();
+    const left = Object.keys(localStorage).filter((k) => k.startsWith("magnolia:seat:"));
+    expect(left).toEqual(["magnolia:seat:NPQRST"]);
+  });
+
+  it("if the browser blocks storage, seat keys still work for this visit (so the creator stays host)", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    saveSeatKey("UVWXYZ", KEY);
+    expect(getSeatKey("UVWXYZ")).toBe(KEY);
+    expect(recentRoomCode()).toBe("UVWXYZ");
   });
 });
 

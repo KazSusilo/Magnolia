@@ -77,6 +77,8 @@ export const CLOSE_CODES = {
   moved: 4014,
   /** No `hello` arrived in time. */
   helloTimedOut: 4015,
+  /** Nothing heard from this connection for too long; its seat was freed (reconnect to get it back). */
+  noResponse: 4016,
   tooManyMessages: 4029,
 } as const;
 

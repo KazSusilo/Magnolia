@@ -62,14 +62,15 @@ describe("old links to a refreshed or ended booth", () => {
     });
   });
 
-  it("old links don't use up the network's allowance either", async () => {
+  it("old links do count toward the network's check budget (like every check), so they can't be hammered for free", async () => {
     const ip = newIp();
     const old = await refreshedCode();
-    for (let i = 0; i < LIMITS.wrongCodesPerIpBeforeChallenge + 5; i++) {
-      await check(old, person(ip));
+    for (let i = 0; i < LIMITS.codeChecksPerIpBeforeChallenge; i++) {
+      expect((await check(old, person(ip))).status).toBe(410);
     }
-    const live = await newRoom();
-    expect((await check(live, person(ip))).status).toBe(200); // no human check needed
+    expect(await (await check(old, person(ip))).json()).toMatchObject({
+      error: "challenge-required",
+    });
   });
 
   it("codes that never existed still count as wrong guesses", async () => {

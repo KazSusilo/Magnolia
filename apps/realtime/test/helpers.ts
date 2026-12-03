@@ -49,7 +49,7 @@ export function call(path: string, opts: CallOptions = {}): Promise<Response> {
  * Pretends a network has already used `count` of a limit this window (e.g. 2,000 rooms), so tests of
  * high limits don't need thousands of requests.
  */
-export async function fillIpCounter(ip: string, name: "rooms" | "wrong-codes", count: number) {
+export async function fillIpCounter(ip: string, name: "rooms" | "code-checks", count: number) {
   const hash = await hashIdentity(env.IP_HASH_SALT, "ip", ipBucket(ip));
   const stub = env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`));
   await runInDurableObject(stub, async (_obj, state) => {

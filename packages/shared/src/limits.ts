@@ -27,15 +27,30 @@ export const LIMITS = {
   /** Show "N attempts left" once this many (or fewer) remain. */
   showAttemptsLeftAt: 3,
   /**
-   * Per-IP backstop for code checks, allow → challenge → block. Up to `wrongCodesPerIpBeforeChallenge`
-   * per window, nothing extra; after that each check needs a Turnstile token (real people pass, scripts
-   * can't); past `wrongCodesPerIpHardLimit` checks are refused. Lower the hard limit while we're small.
+   * Per-network backstop for ALL code checks (right, wrong, or old codes), allow → challenge → block. Up to
+   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a Turnstile
+   * token (real people pass, scripts can't); past `codeChecksPerIpHardLimit` checks are refused. Counting
+   * every check (not just wrong ones) stops a script hammering one known code to burn the free tier. People
+   * who've had a seat reconnect and reload with a rejoin pass (within `rejoinsPerDevicePerRoom`), so these
+   * limits don't touch them; on a busy shared network, a first join may need the quick human check.
    */
-  wrongCodesPerIpBeforeChallenge: 50,
-  wrongCodesPerIpHardLimit: 200,
-  wrongCodeIpWindowMs: 10 * 60 * 1000,
+  codeChecksPerIpBeforeChallenge: 50,
+  codeChecksPerIpHardLimit: 200,
+  codeCheckIpWindowMs: 10 * 60 * 1000,
+  /**
+   * Reconnects (and reloads) per device per booth using its rejoin pass, per window. A couple on bad Wi-Fi
+   * might use a handful; past this, they fall back to a normal (counted) check, so a script that was seated
+   * once can't reconnect thousands of times for free.
+   */
+  rejoinsPerDevicePerRoom: 20,
+  rejoinWindowMs: 10 * 60 * 1000,
   /** After a successful check, the device may open that room's WebSocket within this time without re-checking. */
   joinPassMs: 2 * 60 * 1000,
+  /**
+   * A seated connection that hasn't been heard from (not even a keep-alive) for this long is treated as gone,
+   * freeing its seat. Clients ping every 25 s; background tabs may slow that to once a minute.
+   */
+  staleSeatMs: 90 * 1000,
 
   // --- Rooms ---
   /** People per room. Photobooth uses 2; the server supports up to 4. */

@@ -89,6 +89,8 @@ export interface CreateOptions {
   /** Keeps the original start time when a room is refreshed, so refreshing can't extend the 8-hour cap. */
   createdAt?: number;
   refreshes?: number;
+  /** Refresh room keeps the layout and sides (the couple carries on in the new booth). */
+  booth?: BoothState;
 }
 
 /** "refreshed" / "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
@@ -145,6 +147,7 @@ export class Room extends DurableObject<Env> {
       seats,
       hostArrived: false,
       refreshes: opts.refreshes ?? 0,
+      ...(opts.booth ? { booth: opts.booth } : {}),
     });
     if (code) await this.ctx.storage.put("code", code);
     await this.scheduleAlarm();
@@ -252,15 +255,22 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** The booth's layout and sides: from whoever's here, else as saved when the last person left, else new. */
+  /**
+   * The booth's layout and sides: the latest copy any connection holds (including one that's just being replaced,
+   * e.g. your own old connection after a network change), else as saved when the last person left, else new.
+   */
   private async currentBooth(
     except?: WebSocket,
   ): Promise<{ booth: BoothState; changedAt: number }> {
-    for (const other of this.seated(except)) {
+    let latest: { booth: BoothState; changedAt: number } | null = null;
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === except) continue;
       const a = attachment(other);
-      if (a.booth) return { booth: a.booth, changedAt: a.boothChangedAt ?? 0 };
+      if (a.booth && (!latest || (a.boothChangedAt ?? 0) > latest.changedAt)) {
+        latest = { booth: a.booth, changedAt: a.boothChangedAt ?? 0 };
+      }
     }
-    return { booth: (await this.meta())?.booth ?? DEFAULT_BOOTH, changedAt: 0 };
+    return latest ?? { booth: (await this.meta())?.booth ?? DEFAULT_BOOTH, changedAt: 0 };
   }
 
   /**
@@ -273,6 +283,8 @@ export class Room extends DurableObject<Env> {
     const current = await this.currentBooth();
     if (now - current.changedAt < LIMITS.boothChangeGapMs) return;
     const booth = change(current.booth);
+    // Choosing what's already chosen changes nothing (and mustn't start the gap that would block your partner).
+    if (booth.layout === current.booth.layout && booth.left === current.booth.left) return;
     me.booth = booth;
     me.boothChangedAt = now;
     ws.serializeAttachment(me);
@@ -544,7 +556,11 @@ export class Room extends DurableObject<Env> {
       const ok = await next.create(
         meta.maxParticipants,
         hostKeyHash,
-        { createdAt: meta.createdAt, refreshes: meta.refreshes + 1 },
+        {
+          createdAt: meta.createdAt,
+          refreshes: meta.refreshes + 1,
+          booth: (await this.currentBooth()).booth,
+        },
         candidate,
       );
       if (ok) code = candidate;

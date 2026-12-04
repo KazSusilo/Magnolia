@@ -292,6 +292,23 @@ describe("RoomView: the Layout step (tests written before the feature)", () => {
     expect(screen.getByRole("button", { name: "Swap sides" })).toBeEnabled();
   });
 
+  it("the layouts work like a standard radio group with the keyboard: one Tab stop, arrows move between them", async () => {
+    const ws = await renderInRoom();
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]); // only the chosen one
+    radios[0]!.focus();
+    fireEvent.keyDown(radios[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(radios[1]);
+    fireEvent.keyDown(radios[1]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(radios[0]);
+    fireEvent.keyDown(radios[0]!, { key: "ArrowLeft" }); // wraps around
+    expect(document.activeElement).toBe(radios[4]);
+    // Moving doesn't choose (each choice is a change for both of you); Enter or Space does.
+    expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([]);
+    fireEvent.click(radios[4]!);
+    expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "single" });
+  });
+
   it("joining a booth where the layout was already changed shows that layout and order", async () => {
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
     await act(async () => {});

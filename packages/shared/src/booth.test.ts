@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BOOTH, LAYOUTS } from "./booth";
+import { DEFAULT_BOOTH, LAYOUTS, layoutName } from "./booth";
 import { parseClientMessage, parseServerMessage } from "./messages";
 
 describe("the strip layouts (as agreed: written out here, not read from the code)", () => {
@@ -11,6 +11,13 @@ describe("the strip layouts (as agreed: written out here, not read from the code
       ["strip-2", "2-cut", 2],
       ["single", "Single photo", 1],
     ]);
+  });
+
+  it("each layout's name, for messages like 'Sam chose the Grid'", () => {
+    expect(layoutName("strip-4")).toBe("Classic strip");
+    expect(layoutName("grid-2x2")).toBe("Grid");
+    expect(layoutName("strip-2")).toBe("2-cut");
+    expect(layoutName("single")).toBe("Single photo");
   });
 
   it("a new booth starts with the classic strip, the host on the left", () => {
@@ -57,7 +64,6 @@ describe("booth messages", () => {
       booth: { layout: "single", left: "guest" },
     };
     expect(server(welcome)).toMatchObject({ booth: { layout: "single", left: "guest" } });
-    const { booth: _, ...withoutBooth } = welcome;
-    expect(server(withoutBooth)).toBeNull();
+    expect(server({ ...welcome, booth: undefined })).toBeNull(); // (no booth state: refused)
   });
 });

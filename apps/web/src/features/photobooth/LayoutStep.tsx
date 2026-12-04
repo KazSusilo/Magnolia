@@ -2,6 +2,7 @@
 
 import { LAYOUTS, layoutName, type BoothState, type LayoutId, type Role } from "@magnolia/shared";
 import { ArrowLeftRight } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
 import { button } from "@/components/ui/styles";
 
 const STEPS = ["Layout", "Shoot", "Pick", "Frame", "Done"] as const;
@@ -55,13 +56,23 @@ export function LayoutPicker({
   booth: BoothState;
   onChoose: (layout: LayoutId) => void;
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const radios = group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
+  };
   return (
     <div
+      ref={group}
       role="radiogroup"
       aria-label="Strip layout"
       className="flex flex-wrap justify-center gap-3"
     >
-      {LAYOUTS.map((l) => {
+      {LAYOUTS.map((l, index) => {
         const checked = booth.layout === l.id;
         return (
           <button
@@ -69,6 +80,8 @@ export function LayoutPicker({
             type="button"
             role="radio"
             aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
             className={`flex w-28 flex-col items-center gap-2 rounded-md border-2 bg-paper p-3 text-sm ${
               checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"

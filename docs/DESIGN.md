@@ -128,11 +128,29 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Like a real photobooth: host on the left, guest on the right, everyone mirrored, on both screens.** Both
   screens show exactly the same picture, so the photo strip is exactly what each of you saw (the rule: what you
   see is what the photo will be). Posing feels like a mirror, and a heart made of two halves meets in the
-  middle. The cost: writing (a shirt, a sign) reads backwards, as in the Mac's Photo Booth. Coming in the layout
-  PR: **Swap sides**, so couples can switch places like in a real booth (synced to both screens, kept across
-  reloads, no storage writes, with a short cooldown).
+  middle. The cost: writing (a shirt, a sign) reads backwards, as in the Mac's Photo Booth. **Swap sides** lets a
+  couple switch places like in a real booth (see "The Layout step").
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
+
+### The Layout step
+
+- **A steps bar** shows the journey: Layout → Shoot → Pick → Frame → Done (later steps greyed until they exist).
+- **Five strip layouts**, each photo being both of you side by side: Classic strip (4 photos), Grid (2×2), Short
+  strip (3), 2-cut (2 stacked), Single photo. Classic is the default.
+- **Group decisions with the room as referee:** either person can choose a layout or press **Swap sides**; the
+  click asks the room, and the room's answer is what both screens show (nothing is shown ahead of it), so the two
+  screens can't disagree. A line says who changed what ("Sam chose the Grid", "You swapped sides"). Swap sides
+  waits for your partner on screen (nobody to swap with; the room itself allows it, which is harmless), and will
+  be locked during a countdown (Shoot PR). The layouts work like a standard radio group with the keyboard (one
+  Tab stop, arrows move between them, Enter or Space chooses). Choosing what's already chosen changes nothing.
+- **Kept, for free:** every seated connection holds the same copy of the layout and sides (no storage write per
+  change; survives the room being unloaded from memory and a reload), and the last person out saves it inside
+  the existing "booth is empty" write, so stepping out for a minute keeps it. Your own connection being replaced
+  (a network change, a second tab) keeps it too, and **Refresh room** carries it over to the new booth.
+- **No fighting, no flickering:** changes closer together than half a second (room-wide) are ignored: the first
+  of two simultaneous clicks wins, and a partner can't flicker your screen. Every change also counts against the
+  usual per-person message and wake-up budgets. Cost: 1/20 of a request each, no storage writes.
 
 ### The website side
 
@@ -367,3 +385,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 55  | The host's setup always has a sound and a video slot                                         | Add slots when a camera appears                                           | Adding a slot needs a new setup, which only the host may start (decision 48); a fixed pair lets either of you add a camera any time      |
 | 56  | No camera: say why and offer Try again                                                       | Fall back to sound only                                                   | Without video there's no photobooth                                                                                                      |
 | 57  | Host left, guest right, everyone mirrored, on both screens                                   | Zoom style (you on the left, only your preview mirrored); nobody mirrored | The photo strip must be exactly what each person saw, so both screens must match; Zoom style makes the two screens mirror images         |
+| 58  | Five layouts: Classic strip, Grid, Short strip, 2-cut, Single                                | Just the classic strip                                                    | Decided with the user; each photo is both of you side by side, like the live view                                                        |
+| 59  | The room's answer is what both screens show                                                  | Show your click straight away                                             | Two people clicking at once could otherwise see different layouts; the room orders changes                                               |
+| 60  | Layout and sides kept with the connections; saved in the existing "empty" write              | A storage write per change                                                | Storage writes are a free-tier limit; nothing new to write per change                                                                    |
+| 61  | Changes within half a second (room-wide) are ignored                                         | No limit; a per-person limit                                              | Stops flickering and click fights; a person never needs two changes in half a second                                                     |
+| 62  | A steps bar from the first step                                                              | Add it with the Shoot step                                                | Shows the whole journey from the start (decided with the user)                                                                           |

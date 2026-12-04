@@ -654,6 +654,15 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     });
   });
 
+  it("knows whether the layout or the sides changed (for 'Sam chose…' vs 'Sam swapped sides')", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "host" }, by: "guest" });
+    expect(conn.getState()).toMatchObject({ boothChange: "layout" });
+    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "guest" }, by: "guest" });
+    expect(conn.getState()).toMatchObject({ boothChange: "sides" });
+  });
+
   it("setLayout and swapSides send their messages", async () => {
     const conn = connect();
     const ws = await inRoom(conn);

@@ -137,6 +137,49 @@ describe("the booth's layout and sides", () => {
     guest.send({ type: "swap-sides" });
     await host.next("booth");
     expect(writes).toEqual([]);
+    // (The spy does catch writes: someone leaving writes, as it always has.)
+    guest.ws.close(1000, "bye");
+    await guest.waitForClose();
+    await settle();
+    expect(writes).toContain("put");
+  });
+
+  it("alone in the booth, your own connection being replaced (a network change, a second tab) keeps the layout", async () => {
+    const hostPerson = person();
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const first = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
+    await first.next("welcome");
+    first.send({ type: "set-layout", layout: "grid-2x2" });
+    await first.next("booth");
+    // The old connection is still open when the new one says hello.
+    const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
+    expect((await second.next("welcome")).booth.layout).toBe("grid-2x2");
+  });
+
+  it("choosing the layout that's already chosen changes nothing: no update, and your partner isn't blocked", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    host.send({ type: "set-layout", layout: "strip-4" }); // already the classic strip
+    guest.send({ type: "set-layout", layout: "single" }); // right after: a real change
+    expect(await guest.next("booth")).toEqual({
+      type: "booth",
+      booth: { layout: "single", left: "host" },
+      by: "guest",
+    });
+    await settle();
+    expect(host.messages.filter((m) => m.type === "booth")).toHaveLength(1); // only the real one
+  });
+
+  it("Refresh room keeps the layout and sides for the new booth", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    guest.send({ type: "set-layout", layout: "strip-3" });
+    await host.next("booth");
+    await settle(AFTER_GAP);
+    guest.send({ type: "swap-sides" });
+    await host.next("booth");
+    host.send({ type: "refresh-room" });
+    const moved = await host.next("room-moved");
+    const again = await joined(moved.code, person(), { seatKey: moved.seatKey, name: "Alex" });
+    expect((await again.next("welcome")).booth).toEqual({ layout: "strip-3", left: "guest" });
   });
 
   it("a made-up layout is refused and changes nothing", async () => {
@@ -178,9 +221,22 @@ describe("the booth's layout and sides", () => {
     expect(seenByGuest).toEqual(seenByHost);
   });
 
-  it("booth changes count towards the person's message budget like everything else", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
-    for (let i = 0; i < 80; i++) host.send({ type: "swap-sides" }); // a burst past the 50-message allowance
+  it("booth changes count towards the person's hourly budget: change 1,000 is fine, 1,001 disconnects them", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const accepted = await runInDurableObject(roomStub(code), async (room, state) => {
+      const ws = state.getWebSockets().find((w) => {
+        const a = w.deserializeAttachment() as { state: string; seat?: number };
+        return a.state === "seated" && a.seat === 0;
+      })!;
+      for (let i = 0; i < 1001; i++) {
+        now += 600; // past the half-second gap, so each one is a real change
+        await room.webSocketMessage(ws, JSON.stringify({ type: "swap-sides" }));
+      }
+      return true;
+    });
+    expect(accepted).toBe(true);
     expect((await host.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
     expect(guest.closed).toBeNull();
   });

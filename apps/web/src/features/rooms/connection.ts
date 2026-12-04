@@ -1,7 +1,9 @@
 import {
   CLOSE_CODES,
   parseServerMessage,
+  type BoothState,
   type ClientMessage,
+  type LayoutId,
   type Peer,
   type Role,
   type Signal,
@@ -41,6 +43,11 @@ export type RoomState =
       reconnecting: boolean;
       /** A short-lived message, e.g. "This room can't be refreshed again." */
       notice: string | null;
+      /** The booth's layout and sides: the room's answer, the same on both screens. */
+      booth: BoothState;
+      /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
+      boothChangedBy: Role | null;
+      boothChange: "layout" | "sides" | null;
     }
   | { phase: "moved"; code: string } // the host refreshed: go to the new code
   | { phase: "ended"; reason: EndReason; failure?: Failure };
@@ -212,6 +219,16 @@ export class RoomConnection {
     this.send({ type: "set-name", name });
   }
 
+  /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
+  setLayout(layout: LayoutId): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-layout", layout });
+  }
+
+  /** Swap who's on the left, on both screens. */
+  swapSides(): void {
+    if (this.state.phase === "in-room") this.send({ type: "swap-sides" });
+  }
+
   /** Host only: remove everyone else and move to a new code. */
   refresh(): void {
     this.send({ type: "refresh-room" });
@@ -331,6 +348,9 @@ export class RoomConnection {
           peers: msg.peers,
           reconnecting: false,
           notice: null,
+          booth: msg.booth,
+          boothChangedBy: null,
+          boothChange: null,
         });
         this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
         return;
@@ -341,6 +361,15 @@ export class RoomConnection {
         if (msg.type === "peer-joined") {
           this.emit({ type: "peer-joined", peer: msg.peer, takeover: msg.takeover === true });
         }
+        return;
+      case "booth":
+        if (s.phase !== "in-room") return;
+        this.set({
+          ...s,
+          booth: msg.booth,
+          boothChangedBy: msg.by,
+          boothChange: msg.booth.layout !== s.booth.layout ? "layout" : "sides",
+        });
         return;
       case "peer-left":
         if (s.phase !== "in-room") return;

@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE_CODES,
+  DEFAULT_BOOTH,
   LIMITS,
+  type BoothState,
   cleanDisplayName,
   generateRoomCode,
   parseClientMessage,
@@ -32,6 +34,8 @@ interface RoomMeta {
   hostArrived: boolean;
   /** How many times this room (and the rooms it was refreshed from) has been refreshed. */
   refreshes: number;
+  /** The booth's layout and sides, saved when the last person leaves (while anyone's here, see Attachment). */
+  booth?: BoothState;
 }
 
 /**
@@ -53,6 +57,12 @@ interface Attachment {
   lastNameAt: number;
   /** This seat's hourly budget (seated only). Kept here so it survives the room being unloaded from memory. */
   budget?: Budget;
+  /**
+   * The booth's layout and sides, and when they last changed. Every seated connection holds the same copy (no
+   * storage write per change, and it survives the room being unloaded between messages).
+   */
+  booth?: BoothState;
+  boothChangedAt?: number;
 }
 
 /** Messages and wake-ups a seat has used this hour. */
@@ -232,7 +242,45 @@ export class Room extends DurableObject<Env> {
         return this.refresh(ws, me);
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
+      case "set-layout":
+        return this.changeBooth(ws, me, (b) => ({ ...b, layout: msg.layout }));
+      case "swap-sides":
+        return this.changeBooth(ws, me, (b) => ({
+          ...b,
+          left: b.left === "host" ? "guest" : "host",
+        }));
     }
+  }
+
+  /** The booth's layout and sides: from whoever's here, else as saved when the last person left, else new. */
+  private async currentBooth(
+    except?: WebSocket,
+  ): Promise<{ booth: BoothState; changedAt: number }> {
+    for (const other of this.seated(except)) {
+      const a = attachment(other);
+      if (a.booth) return { booth: a.booth, changedAt: a.boothChangedAt ?? 0 };
+    }
+    return { booth: (await this.meta())?.booth ?? DEFAULT_BOOTH, changedAt: 0 };
+  }
+
+  /**
+   * A layout or sides change from someone seated (a group decision: either person). The room's answer is what
+   * both screens show. Changes closer together than boothChangeGapMs are ignored (no flickering the partner's
+   * screen; two people clicking at the same instant: the first wins). No storage write.
+   */
+  private async changeBooth(ws: WebSocket, me: Attachment, change: (b: BoothState) => BoothState) {
+    const now = Date.now();
+    const current = await this.currentBooth();
+    if (now - current.changedAt < LIMITS.boothChangeGapMs) return;
+    const booth = change(current.booth);
+    me.booth = booth;
+    me.boothChangedAt = now;
+    ws.serializeAttachment(me);
+    for (const other of this.seated(ws)) {
+      other.serializeAttachment({ ...attachment(other), booth, boothChangedAt: now });
+    }
+    const update: ServerMessage = { type: "booth", booth, by: roleOf(me) };
+    for (const socket of [ws, ...this.seated(ws)]) send(socket, update);
   }
 
   /**
@@ -399,6 +447,9 @@ export class Room extends DurableObject<Env> {
       .filter((o) => o !== ws && attachment(o).seat === seat)
       .map((o) => attachment(o).budget);
     me.budget = strictest([saved?.[seat], ...previous], Date.now());
+    const current = await this.currentBooth(ws);
+    me.booth = current.booth;
+    me.boothChangedAt = current.changedAt;
     ws.serializeAttachment(me);
 
     await this.ctx.storage.put<RoomMeta>("meta", {
@@ -414,6 +465,7 @@ export class Room extends DurableObject<Env> {
       peers: others.map((o) => peerOf(attachment(o))),
       maxParticipants: meta.maxParticipants,
       ...(newKey ? { seatKey: newKey } : {}),
+      booth: me.booth!,
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -539,7 +591,12 @@ export class Room extends DurableObject<Env> {
     }
     const meta = await this.meta();
     if (meta && this.seated(ws).length === 0 && meta.emptySince === null) {
-      await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: Date.now() });
+      // The last one out: keep the booth's layout and sides for when they come back (same write as before).
+      await this.ctx.storage.put<RoomMeta>("meta", {
+        ...meta,
+        emptySince: Date.now(),
+        ...(me.booth ? { booth: me.booth } : {}),
+      });
     }
     await this.scheduleAlarm();
   }

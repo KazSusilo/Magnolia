@@ -1,4 +1,4 @@
-import { CLOSE_CODES, LIMITS } from "@magnolia/shared";
+import { CLOSE_CODES, DEFAULT_BOOTH, LIMITS } from "@magnolia/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, manualTimers } from "@/test/fakeSocket";
 import type { CheckResult } from "./api";
@@ -49,7 +49,14 @@ async function inRoom(conn: RoomConnection, welcome: Record<string, unknown> = {
   await settle();
   const ws = FakeSocket.latest();
   ws.serverOpen();
-  ws.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2, ...welcome });
+  ws.serverSend({
+    type: "welcome",
+    you: host,
+    peers: [],
+    maxParticipants: 2,
+    booth: DEFAULT_BOOTH,
+    ...welcome,
+  });
   expect(conn.getState().phase).toBe("in-room");
   return ws;
 }
@@ -214,7 +221,13 @@ describe("drops and reconnecting", () => {
     expect(again).not.toBe(ws);
     again.serverOpen();
     expect(again.messages[0]).toMatchObject({ type: "hello", seatKey: KEY });
-    again.serverSend({ type: "welcome", you: host, peers: [guest], maxParticipants: 2 });
+    again.serverSend({
+      type: "welcome",
+      you: host,
+      peers: [guest],
+      maxParticipants: 2,
+      booth: DEFAULT_BOOTH,
+    });
     expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: false });
   });
 
@@ -324,7 +337,13 @@ describe("drops and reconnecting", () => {
       await settle();
       const ws = FakeSocket.latest();
       ws.serverOpen();
-      ws.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2 });
+      ws.serverSend({
+        type: "welcome",
+        you: host,
+        peers: [],
+        maxParticipants: 2,
+        booth: DEFAULT_BOOTH,
+      });
       ws.serverClose(1006);
       expect(t.delays()).toContain(expected);
       conn.destroy();
@@ -405,7 +424,13 @@ describe("drops and reconnecting", () => {
     expect(FakeSocket.all).toHaveLength(2);
     const again = FakeSocket.latest();
     again.serverOpen();
-    again.serverSend({ type: "welcome", you: host, peers: [], maxParticipants: 2 });
+    again.serverSend({
+      type: "welcome",
+      you: host,
+      peers: [],
+      maxParticipants: 2,
+      booth: DEFAULT_BOOTH,
+    });
     expect(conn.getState()).toMatchObject({ reconnecting: false });
   });
 
@@ -611,5 +636,42 @@ describe("actions", () => {
     unsubscribe();
     conn.leave();
     expect(seen).toEqual(["connecting", "in-room"]);
+  });
+});
+
+describe("the booth's shared choices (tests written before the feature)", () => {
+  it("the welcome's booth state is part of the room state, and updates replace it", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { booth: { layout: "single", left: "guest" } });
+    expect(conn.getState()).toMatchObject({
+      phase: "in-room",
+      booth: { layout: "single", left: "guest" },
+    });
+    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "host" }, by: "guest" });
+    expect(conn.getState()).toMatchObject({
+      booth: { layout: "grid-2x2", left: "host" },
+      boothChangedBy: "guest",
+    });
+  });
+
+  it("setLayout and swapSides send their messages", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.setLayout("strip-3");
+    conn.swapSides();
+    expect(ws.messages.slice(-2)).toEqual([
+      { type: "set-layout", layout: "strip-3" },
+      { type: "swap-sides" },
+    ]);
+  });
+
+  it("…but not before you're in the room", async () => {
+    const conn = connect();
+    await settle();
+    const ws = FakeSocket.latest();
+    ws.serverOpen(); // connected, but no welcome yet
+    conn.setLayout("strip-3");
+    conn.swapSides();
+    expect(ws.messages.filter((m) => m.type !== "hello")).toEqual([]);
   });
 });

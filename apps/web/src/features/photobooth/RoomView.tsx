@@ -1,6 +1,6 @@
 "use client";
 
-import { formatRoomCode, type Peer, type Role } from "@magnolia/shared";
+import { formatRoomCode, type LayoutId, type Peer, type Role } from "@magnolia/shared";
 import { ArrowLeft, Check, Copy, Pencil, RefreshCw, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,6 +16,7 @@ import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
+import { LayoutPicker, StepsBar, SwapSidesButton, boothChangeText } from "./LayoutStep";
 
 const noop = () => () => {};
 
@@ -79,6 +80,8 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
           name={name}
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onRefresh={() => connection.refresh()}
+          onChooseLayout={(layout) => connection.setLayout(layout)}
+          onSwapSides={() => connection.swapSides()}
           call={call}
           callController={controller}
         />
@@ -261,6 +264,8 @@ function InRoom({
   name,
   onRename,
   onRefresh,
+  onChooseLayout,
+  onSwapSides,
   call,
   callController,
 }: {
@@ -269,6 +274,8 @@ function InRoom({
   name: string;
   onRename: (name: string) => void;
   onRefresh: () => void;
+  onChooseLayout: (layout: LayoutId) => void;
+  onSwapSides: () => void;
   call: CallState;
   callController: CallController | null;
 }) {
@@ -348,9 +355,13 @@ function InRoom({
         <p className="mt-3 text-sm break-all text-ink-soft">{shareUrl}</p>
       </section>
 
-      <section aria-label="Booth" className="mt-10 grid grid-cols-2 gap-4">
-        {/* Like a real photobooth: the host is always on the left and the guest on the right, on both screens. */}
-        {isHost ? (
+      <div className="mt-10">
+        <StepsBar current="Layout" />
+      </div>
+
+      <section aria-label="Booth" className="mt-6 grid grid-cols-2 gap-4">
+        {/* Like a real photobooth: the same order on both screens (the room's), host on the left to start. */}
+        {state.booth.left === state.you.role ? (
           <>
             {selfTile}
             {partnerTile}
@@ -363,6 +374,24 @@ function InRoom({
         )}
       </section>
       <CallControls call={call} controller={callController} />
+
+      <div className="mt-4 flex justify-center">
+        <SwapSidesButton disabled={!partner} onSwap={onSwapSides} />
+      </div>
+
+      <section aria-label="Layout" className="mt-8 flex flex-col items-center gap-3">
+        <h2 className="font-hand text-2xl">Choose your strip</h2>
+        <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
+        <p role="status" aria-label="Booth changes" className="min-h-5 text-sm text-ink-soft">
+          {boothChangeText(
+            state.booth,
+            state.boothChangedBy,
+            state.boothChange,
+            state.you.role,
+            partner?.name ?? "",
+          )}
+        </p>
+      </section>
 
       <p role="status" className="mt-6 text-center font-hand text-2xl" data-testid="room-status">
         {partner

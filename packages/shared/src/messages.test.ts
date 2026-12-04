@@ -41,6 +41,7 @@ describe("parseServerMessage", () => {
       you: { role: "guest", name: "Sam" },
       peers: [{ role: "host", name: "Alex" }],
       maxParticipants: 2,
+      booth: { layout: "strip-4", left: "host" },
     });
     expect(parseServerMessage(raw)).toMatchObject({ type: "welcome", you: { role: "guest" } });
   });

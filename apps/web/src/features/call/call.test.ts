@@ -424,3 +424,71 @@ describe("the review's privacy and cost fixes", () => {
     expect(room.sent.length).toBeLessThanOrEqual(1 + LIMITS.maxPartnerSessionsPerMinute);
   });
 });
+
+describe("audit fixes (tests written before the fix)", () => {
+  /** A camera prompt the test answers later. */
+  function slowCamera(room = fakeRoom()) {
+    let answer!: (r: OpenResult) => void;
+    const c = new CallController(room, {
+      openCamera: () => new Promise((r) => (answer = r)),
+      newSession: () => `mine${String(++sessions).padStart(12, "0")}`,
+      createLink: (opts) => {
+        links.push({ opts, streams: [], handled: [], closed: false });
+        return {
+          session: opts.session,
+          setLocalStream: () => {},
+          handle: async () => {},
+          close: () => {},
+        };
+      },
+    });
+    return { c, room, answer: (r: OpenResult) => answer(r) };
+  }
+
+  it("the booth ends while the camera prompt is open: the camera is turned off as soon as it opens, nothing sent", async () => {
+    const { c, room, answer } = slowCamera();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    room.signal(theyJoin(), "guest");
+    const opening = c.turnOnCamera();
+    room.setState({ phase: "ended", reason: "removed" });
+    const stream = new FakeStream();
+    answer({ ok: true, stream: asStream(stream), hasMic: true });
+    await opening;
+    expect(stream.tracks.every((t) => t.readyState === "ended")).toBe(true);
+    expect(c.getState()).toMatchObject({ local: null, starting: false });
+    expect(room.sent).toHaveLength(0);
+    expect(links).toHaveLength(0);
+  });
+
+  it("a different person takes the seat while the camera prompt is open: you don't join the call with them", async () => {
+    const { c, room, answer } = slowCamera();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    const opening = c.turnOnCamera();
+    room.emit({ type: "peer-joined", peer: { role: "guest", name: "Stranger" }, takeover: true });
+    room.signal(theyJoin("stranger00000001"), "guest");
+    const stream = new FakeStream();
+    answer({ ok: true, stream: asStream(stream), hasMic: true });
+    await opening;
+    expect(stream.tracks.every((t) => t.readyState === "ended")).toBe(true);
+    expect(c.getState()).toMatchObject({ local: null, notice: "new-person" });
+    expect(room.sent).toHaveLength(0);
+    expect(links).toHaveLength(0);
+  });
+
+  it("after the 5-a-minute cap, the call still connects to the partner's latest session once the minute is up", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, room } = controller();
+      room.emit({ type: "welcome", you: host, peers: [guest] });
+      await c.turnOnCamera();
+      for (let i = 0; i < 6; i++)
+        room.signal(theyJoin(`theirs${String(i).padStart(10, "0")}`), "guest");
+      expect(links).toHaveLength(5);
+      vi.advanceTimersByTime(61_000);
+      expect(links).toHaveLength(6);
+      expect(links[5]!.opts.remoteSession).toBe("theirs0000000005");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

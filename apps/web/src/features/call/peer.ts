@@ -51,6 +51,8 @@ export class PeerLink {
   private closed = false;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
+  /** The partner's tracks so far (one audio, one video). */
+  private remoteTracks: MediaStreamTrack[] = [];
   /** Network-path candidates that arrived before their description (applied once it's in). Capped. */
   private readonly pendingCandidates: Array<RTCIceCandidateInit | null> = [];
 
@@ -88,9 +90,11 @@ export class PeerLink {
           : null,
       });
     };
-    this.pc.ontrack = (event) => {
-      const stream = event.streams[0] ?? new MediaStream([event.track]);
-      this.opts.onRemoteStream(stream);
+    this.pc.ontrack = ({ track }) => {
+      // One stream for all of the partner's tracks. Browsers send each track on its own (the guest's with no
+      // stream at all), so using the event's stream kept only the last one: video but no sound.
+      this.remoteTracks = [...this.remoteTracks.filter((t) => t.kind !== track.kind), track];
+      this.opts.onRemoteStream(new MediaStream(this.remoteTracks));
     };
     this.pc.onconnectionstatechange = () => this.onConnectionState();
   }

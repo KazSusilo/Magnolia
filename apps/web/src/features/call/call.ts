@@ -75,6 +75,11 @@ export class CallController {
   private readonly unsubscribe: Array<() => void> = [];
   /** When the partner last started new sessions (each makes us rebuild the call): capped per minute. */
   private readonly partnerSessionTimes: number[] = [];
+  /** The partner's newest session while we're over that cap: connected to as soon as the minute is up. */
+  private deferredPartner: { signal: Signal; from: Role } | null = null;
+  private deferTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped whenever we leave the call, so a camera prompt that was already open can't join us back in. */
+  private attempt = 0;
   private destroyed = false;
 
   constructor(
@@ -109,8 +114,10 @@ export class CallController {
   async turnOnCamera(): Promise<void> {
     if (this.state.local || this.state.starting || this.destroyed) return;
     this.set({ starting: true, problem: null, notice: null });
+    const attempt = ++this.attempt;
     const result = await this.deps.openCamera();
-    if (this.destroyed) {
+    // Left the call while the prompt was open (booth ended, someone else took the seat, page closed): camera off.
+    if (this.destroyed || attempt !== this.attempt) {
       if (result.ok) stopStream(result.stream);
       return;
     }
@@ -157,6 +164,7 @@ export class CallController {
   destroy() {
     this.destroyed = true;
     this.unsubscribe.forEach((fn) => fn());
+    this.clearDeferred();
     this.closeLink();
     stopStream(this.state.local);
     this.state = { ...INITIAL };
@@ -174,7 +182,7 @@ export class CallController {
         this.mySession = this.deps.newSession();
         this.announce();
       }
-    } else if (e.type === "peer-joined" && e.takeover && this.mySession) {
+    } else if (e.type === "peer-joined" && e.takeover && (this.mySession || this.state.starting)) {
       // A DIFFERENT person took our partner's seat (a new device, or a stranger with the code): stop sharing our
       // camera and leave the call until we choose to join again.
       this.leaveCall();
@@ -202,7 +210,20 @@ export class CallController {
         while (this.partnerSessionTimes.length && now - this.partnerSessionTimes[0]! > 60_000) {
           this.partnerSessionTimes.shift();
         }
-        if (this.partnerSessionTimes.length >= LIMITS.maxPartnerSessionsPerMinute) return;
+        if (this.partnerSessionTimes.length >= LIMITS.maxPartnerSessionsPerMinute) {
+          // Over the cap: remember only their newest session and connect to it once the minute is up.
+          this.deferredPartner = { signal, from };
+          this.deferTimer ??= setTimeout(
+            () => {
+              this.deferTimer = null;
+              const next = this.deferredPartner;
+              this.deferredPartner = null;
+              if (next && !this.destroyed) this.onSignal(next.signal, next.from);
+            },
+            60_001 - (now - this.partnerSessionTimes[0]!),
+          );
+          return;
+        }
         this.partnerSessionTimes.push(now);
         this.partnerSession = signal.session;
         this.closeLink();
@@ -243,6 +264,7 @@ export class CallController {
 
   /** Leaves the call: camera off, nothing more sent, until "Turn on camera" again. */
   private leaveCall() {
+    this.attempt++;
     this.forgetPartner();
     stopStream(this.state.local);
     this.mySession = null;
@@ -250,9 +272,16 @@ export class CallController {
   }
 
   private forgetPartner() {
+    this.clearDeferred();
     this.partnerSession = null;
     this.closeLink();
     this.set({ partnerMedia: null });
+  }
+
+  private clearDeferred() {
+    if (this.deferTimer) clearTimeout(this.deferTimer);
+    this.deferTimer = null;
+    this.deferredPartner = null;
   }
 
   private closeLink() {

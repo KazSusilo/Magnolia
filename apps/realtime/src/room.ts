@@ -51,6 +51,28 @@ interface Attachment {
   bucket: Bucket;
   connectedAt: number;
   lastNameAt: number;
+  /** This seat's hourly budget (seated only). Kept here so it survives the room being unloaded from memory. */
+  budget?: Budget;
+}
+
+/** Messages and wake-ups a seat has used this hour. */
+interface Budget {
+  count: number;
+  wakes: number;
+  lastAt: number;
+  resetAt: number;
+}
+
+/** The strictest of several budgets for the same seat (never lets a reconnect or takeover lower the count). */
+function strictest(budgets: Array<Budget | undefined>, now: number): Budget | undefined {
+  const live = budgets.filter((b): b is Budget => !!b && now < b.resetAt);
+  if (live.length === 0) return undefined;
+  return {
+    count: Math.max(...live.map((b) => b.count)),
+    wakes: Math.max(...live.map((b) => b.wakes)),
+    lastAt: Math.max(...live.map((b) => b.lastAt)),
+    resetAt: Math.min(...live.map((b) => b.resetAt)),
+  };
 }
 
 export interface CreateOptions {
@@ -84,14 +106,6 @@ const HOUR_MS = 60 * 60 * 1000;
 export class Room extends DurableObject<Env> {
   /** A refresh is in progress (it waits on creating the new room, during which more messages can arrive). */
   private refreshing = false;
-  /**
-   * Messages per seat this hour (in memory: no storage writes per message). Keyed by seat number, so leaving and
-   * taking the seat again doesn't reset it. Only forgotten if the room goes idle long enough to be unloaded.
-   */
-  private readonly seatBudgets = new Map<
-    number,
-    { count: number; wakes: number; lastAt: number; resetAt: number }
-  >();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -177,8 +191,9 @@ export class Room extends DurableObject<Env> {
     const token = takeToken(me.bucket, Date.now(), LIMITS.messagesPerSecond, LIMITS.messageBurst);
     me.bucket = token.next;
     me.lastSeenAt = Date.now();
+    const allowed = token.allowed && this.takeSeatBudget(me);
     ws.serializeAttachment(me);
-    if (!token.allowed || !this.takeSeatBudget(me)) {
+    if (!allowed) {
       ws.close(CLOSE_CODES.tooManyMessages, "Too many messages");
       await this.left(ws, me);
       return;
@@ -220,16 +235,19 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Counts one message against this seat's hourly budget. False once it's used up. */
+  /**
+   * Counts one message against this seat's hourly budget. False once it's used up. The budget lives in the
+   * connection's attachment (no storage write per message, and it survives the room being unloaded between
+   * messages, which a quiet room is after ~10 s: exactly the gap a slow-drip attack uses).
+   */
   private takeSeatBudget(me: Attachment): boolean {
     // Connections still saying hello get exactly one message (the hello), so they need no budget.
     if (me.state !== "seated") return true;
     const now = Date.now();
-    let b = this.seatBudgets.get(me.seat!);
-    if (!b || now >= b.resetAt) {
-      b = { count: 0, wakes: 0, lastAt: 0, resetAt: now + HOUR_MS };
-      this.seatBudgets.set(me.seat!, b);
+    if (!me.budget || now >= me.budget.resetAt) {
+      me.budget = { count: 0, wakes: 0, lastAt: 0, resetAt: now + HOUR_MS };
     }
+    const b = me.budget;
     b.count++;
     if (now - b.lastAt > LIMITS.wakeGapMs) b.wakes++;
     b.lastAt = now;
@@ -373,6 +391,14 @@ export class Room extends DurableObject<Env> {
     const others = this.seated(ws);
     me.state = "seated";
     me.seat = seat;
+    // Taking a seat back (reconnect, reload, takeover) continues its hourly budget: from the seat's previous
+    // connection if it's still around, or from what was saved when it left.
+    const saved = await this.ctx.storage.get<Record<number, Budget>>("budgets");
+    const previous = this.ctx
+      .getWebSockets()
+      .filter((o) => o !== ws && attachment(o).seat === seat)
+      .map((o) => attachment(o).budget);
+    me.budget = strictest([saved?.[seat], ...previous], Date.now());
     ws.serializeAttachment(me);
 
     await this.ctx.storage.put<RoomMeta>("meta", {
@@ -501,6 +527,12 @@ export class Room extends DurableObject<Env> {
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
   private async left(ws: WebSocket, me: Attachment) {
+    // Keep the seat's budget for whoever takes the seat next (one storage write per departure).
+    if (me.state === "seated" && me.budget) {
+      const saved = (await this.ctx.storage.get<Record<number, Budget>>("budgets")) ?? {};
+      const kept = strictest([saved[me.seat!], me.budget], Date.now());
+      if (kept) await this.ctx.storage.put("budgets", { ...saved, [me.seat!]: kept });
+    }
     // Not if a newer connection already took this seat (that person is still here).
     if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
       for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });

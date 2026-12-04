@@ -219,11 +219,27 @@ describe("PeerLink", () => {
     expect(FakePc.last.candidates.length).toBe(50);
   });
 
-  it("shows the partner's video when it arrives", () => {
-    link();
-    const stream = {};
-    FakePc.last.ontrack!({ streams: [stream], track: {} });
-    expect(remote).toEqual([stream]);
+  it("the partner's sound AND video end up in one stream, even when the browser sends them without one", () => {
+    // Real browsers give the answerer's tracks no stream (streams: []), one event per track.
+    class StubStream {
+      constructor(readonly tracks: unknown[] = []) {}
+      getTracks = () => this.tracks;
+    }
+    vi.stubGlobal("MediaStream", StubStream);
+    try {
+      link();
+      const audio = { kind: "audio" };
+      const video = { kind: "video" };
+      FakePc.last.ontrack!({ streams: [], track: audio });
+      FakePc.last.ontrack!({ streams: [], track: video });
+      expect((remote.at(-1) as unknown as StubStream).getTracks()).toEqual([audio, video]);
+      // A replaced track (same kind) takes the old one's place instead of piling up.
+      const video2 = { kind: "video" };
+      FakePc.last.ontrack!({ streams: [], track: video2 });
+      expect((remote.at(-1) as unknown as StubStream).getTracks()).toEqual([audio, video2]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it(`a failed connection retries ${LIMITS.maxIceRestarts} times in total, then gives up (offers Try again)`, () => {

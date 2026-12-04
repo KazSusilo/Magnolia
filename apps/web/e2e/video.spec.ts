@@ -47,6 +47,32 @@ test.describe("video call", () => {
     await sam.context.close();
   });
 
+  test("both cameras on: each gets the other's sound as well as video", async ({
+    page,
+    browser,
+  }) => {
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
+    for (const p of [page, sam.page]) {
+      await expectPlaying(p, "partner-video");
+      await p.waitForFunction(
+        () => {
+          const v = document.querySelector<HTMLVideoElement>('[data-testid="partner-video"]');
+          const s = v?.srcObject as MediaStream | null | undefined;
+          return (
+            !!s &&
+            s.getAudioTracks().filter((t) => t.readyState === "live").length === 1 &&
+            s.getVideoTracks().filter((t) => t.readyState === "live").length === 1
+          );
+        },
+        undefined,
+        { timeout: 10_000 },
+      );
+    }
+    await sam.context.close();
+  });
+
   test("only one camera on: nobody connects; each is told what to do", async ({
     page,
     browser,

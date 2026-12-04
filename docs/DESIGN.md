@@ -104,7 +104,8 @@ realtime server, limits and deploy built for it make every later activity much c
   each other in a loop. Early network-path messages are held (up to 50) until they can be used.
 - **Cost** (the free tier counts requests, server time and storage writes separately): setup is ~20–60 messages
   per connection and never touches storage. Each seat may send 1,000 messages and wake the room 120 times an hour
-  (in memory, kept across reconnects); over either, that connection is closed and the website shows "Too much
+  (kept with each connection, so it survives the room being unloaded from memory, and saved when a seat is left,
+  so reconnecting doesn't reset it: one storage write per departure); over either, that connection is closed and the website shows "Too much
   activity" instead of reconnecting (which would loop). That caps one booth at ~100 requests and ~40 minutes of
   server time an hour. Before hello, anything but hello closes the connection. Video restarts: 3 per connection,
   then "Try again". Video quality capped at 1.5 Mbit/s (also caps relay data later).
@@ -335,7 +336,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 46  | Refresh room counts toward the daily room limits                                             | Free refreshes (max 5 per booth)                  | Otherwise one create + 5 refreshes made 6 rooms for the price of 1                                                                       |
 | 47  | Consent first: nothing is sent and no video connection exists until you press Turn on camera | Connect as soon as the partner arrives            | Otherwise a partner (or a stranger with a leaked code) turning their camera on makes your browser share its addresses without your click |
 | 48  | Host always offers, guest only answers                                                       | "Perfect negotiation" (either side may offer)     | Both joining at once made Chrome fail ~1 in 3 times in repeated tests; one fixed offerer can't collide                                   |
-| 49  | Per-seat message budget (1,000/hour, in memory)                                              | Per-room budget; per-connection budget            | Per-room would let an intruder's flood cut off the real partner; per-connection resets on every reconnect                                |
+| 49  | Per-seat message budget (1,000/hour, kept with the connection)                               | Per-room budget; per-connection budget            | Per-room would let an intruder's flood cut off the real partner; per-connection resets on every reconnect                                |
 | 50  | Over the message budget: closed, and the website doesn't auto-reconnect                      | Reconnect like any drop                           | Reconnecting went straight back over budget: an endless loop of requests and storage writes (independent review)                         |
 | 51  | A wake-up budget per seat (120 an hour), on top of messages                                  | Messages only                                     | Server time is the tightest free limit; one message every ~10 s keeps a room awake all hour (independent review)                         |
 | 52  | A seat takeover ends your call until you click again                                         | Keep sharing with whoever sits there              | Otherwise an earlier click would send your camera to a stranger with a leaked code (independent review)                                  |

@@ -459,11 +459,28 @@ STUN servers help the browsers find each other. (The relay for strict networks i
    storage call.
 8. **Mutation testing:** 37 deliberate bugs in the server, message formats and call code (consent, budgets,
    wake-ups, takeovers, sessions, restart caps, quality cap, camera left on…), all caught, after one new test.
+9. **An audit of the tests against the spec found 4 more bugs, all of which mutation testing had missed.** The
+   question was "do the tests check what we promised, or what the code happens to do?" Two reviewers compared
+   every test with the docs, and a third wrote 46 new server tests from the docs alone, without seeing the code
+   (all passed: no new server bugs, and they're kept as `spec.test.ts`). The bugs:
+   - **No sound from the guest.** Browsers deliver each of the partner's tracks separately, and we kept only the
+     last one: video, no audio. The fake video connection in the unit tests always bundled them, and the browser
+     tests only checked for moving pictures.
+   - **The 120-wake-ups limit didn't work in production.** It lived in the room's memory, and Cloudflare unloads
+     a quiet room after ~10 s: exactly the gap the slow-drip attack uses. The old tests wrote straight into that
+     memory, so they could never notice. It now lives with each connection.
+   - **The camera could turn on after the booth ended**, or after a stranger took the seat, if it happened while
+     the camera prompt was open.
+   - **Video could get stuck on "Connecting"** after the partner hit the 5-a-minute restart cap.
+
+   Each fix started with a test that failed first (tests first from now on). The audit also found ~60 tests that
+   read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
+   pin the real numbers for the server.
 
 **Show on camera:** flip `progress/12-web-rooms` → `progress/13-video-call`. Two windows: one turns the camera on
 ("Turn on your camera to see Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 462 unit/integration tests (182 server · 50 shared · 230 website) · 138 browser test runs in 4
+**Numbers:** 513 unit/integration tests (230 server · 50 shared · 233 website) · 140 browser test runs in 4
 browsers (video tests 78/78 on a 3× repeat) · 37 deliberate bugs, all caught · 1 independent review (8 fixes) ·
-0 security alerts.
+1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

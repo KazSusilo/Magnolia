@@ -96,6 +96,33 @@ export const LIMITS = {
   messageBurst: 50,
   /** Max size of one realtime message. */
   maxMessageBytes: 16 * 1024,
+  /**
+   * Messages per SEAT per hour, kept in memory (no storage writes), and kept across reconnects to that seat.
+   * Cloudflare counts every 20 incoming messages as 1 request, so this caps a booth at 2 × 1,000 / 20 = ~100
+   * requests an hour. A normal date uses a few hundred messages in total (video setup is ~20–60 per
+   * connection). Over the limit, that seat's connection is closed (and the website doesn't auto-reconnect).
+   */
+  seatMessagesPerHour: 1000,
+  /**
+   * "Wake-ups" per SEAT per hour: messages arriving more than `wakeGapMs` after that seat's previous one. A room
+   * sleeps (costs no server time) between bursts, but even one message every ~10 s keeps it awake, and server
+   * time (13,000 GB-s a day) is the tightest free limit: one room awake all hour uses ~460 GB-s. 120 wake-ups an
+   * hour keep a room awake at most ~20 min an hour per seat. Normal use is a handful of bursts.
+   */
+  seatWakesPerHour: 120,
+  wakeGapMs: 10 * 1000,
+
+  // --- Video (setup messages between the two browsers; the video itself never touches our servers) ---
+  /** Max size of a video "session description" (offer/answer). Real ones are 2–8 KB. */
+  maxSdpBytes: 12 * 1024,
+  /** Max length of one network-path candidate line. Real ones are under 300 characters. */
+  maxCandidateLength: 1024,
+  /** Video quality cap (bits per second). Plenty for a 720p call; also caps relay usage once the relay exists. */
+  videoMaxBitrate: 1_500_000,
+  /** Automatic video reconnects (ICE restarts) per video connection, in total; then "Try again". */
+  maxIceRestarts: 3,
+  /** New video sessions accepted from a partner per minute (each makes your browser rebuild the call). */
+  maxPartnerSessionsPerMinute: 5,
 
   // --- Later PRs ---
   /** Stop handing out TURN relay credentials past this much monthly egress. */

@@ -59,15 +59,36 @@ describe("joining a room", () => {
     expect(host.messages.some((m) => m.type === "peer-updated")).toBe(false);
   });
 
-  it("must say hello before anything else", async () => {
+  it("must say hello before anything else (anything else first closes the connection)", async () => {
     const code = await newRoom();
     const { socket } = await join(code, person(), { hello: false });
     socket!.send({ type: "set-name", name: "sneaky" });
-    expect(await socket!.next("error")).toMatchObject({ code: "bad-message" });
-    socket!.send({ type: "hello", name: "ok" });
-    expect(await socket!.next("welcome")).toMatchObject({ you: { name: "ok" } });
-    socket!.send({ type: "hello", name: "twice" });
-    expect(await socket!.next("error")).toMatchObject({ code: "bad-message" });
+    expect((await socket!.waitForClose()).code).toBe(CLOSE_CODES.badMessage);
+
+    const ok = await joined(code, person(), { name: "ok" });
+    expect(await ok.next("welcome")).toMatchObject({ you: { name: "ok" } });
+    ok.send({ type: "hello", name: "twice" });
+    expect(await ok.next("error")).toMatchObject({ code: "bad-message" });
+  });
+
+  it("junk before hello closes the connection too (bad JSON, oversized)", async () => {
+    const code = await newRoom();
+    for (const junk of ["{not json", "x".repeat(LIMITS.maxMessageBytes + 1)]) {
+      const { socket } = await join(code, person(), { hello: false });
+      socket!.send(junk);
+      expect((await socket!.waitForClose()).code).toBe(CLOSE_CODES.badMessage);
+    }
+  });
+
+  it("strangers spamming before hello can't stop real people joining (no shared budget to use up)", async () => {
+    const code = await newRoom();
+    for (let i = 0; i < 5; i++) {
+      const { socket } = await join(code, person(), { hello: false });
+      for (let j = 0; j < 40; j++) socket!.send({ type: "set-name", name: "spam" });
+      await socket!.waitForClose();
+    }
+    const real = await joined(code, person(), { name: "Sam" });
+    expect(await real.next("welcome")).toMatchObject({ you: { role: "guest" } });
   });
 
   it("only rooms that were created can be joined (no making rooms by guessing a URL)", async () => {

@@ -22,6 +22,10 @@ See [docs/TESTING.md](../docs/TESTING.md) for when a change counts as tested eno
 - [ ] Risky code mutation-tested (deliberate bugs → a test fails)
 - [ ] Repo-wide security alerts: CodeQL \_\_ · Dependabot \_\_ · secret scanning \_\_ · `pnpm audit` clean
 
+## Ready to merge?
+
+See [TESTING.md › Ready to merge?](../docs/TESTING.md#ready-to-merge): promises tested · tried it yourself · checks green · mutation-tested · reviews done · gaps written down · 0 alerts · docs updated.
+
 ## Docs
 
 - [ ] [`docs/DEVLOG.md`](../docs/DEVLOG.md) entry added (what, why, visible?, how to show it on camera, story beat)

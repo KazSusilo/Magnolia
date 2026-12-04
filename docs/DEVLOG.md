@@ -325,7 +325,7 @@ caught · 0 security alerts.
 
 ## 10. The website joins real rooms
 
-**When:** _(merge date)_ · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
+**When:** 2026-12-03 · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
 
 **What:** The website now talks to the real realtime server. **Create** runs a Turnstile human check and gets a
 real code; **Join** checks the code with the server ("No booth with that code… 3 attempts left", then "Too many
@@ -413,3 +413,57 @@ Screenshots in `docs/progress/12-web-rooms/`.
 **Numbers:** 337 unit/integration tests (153 server · 36 shared · 148 website) · website coverage 82% → 94% ·
 101 browser test runs in 4 browsers · 69 deliberate bugs, all caught · 3 independent reviews (0 security holes;
 reliability and cost fixes) · 0 security alerts.
+
+---
+
+## 11. Live video call
+
+**When:** _(merge date)_ · **PR:** #13 · **Tag:** `progress/13-video-call` · **Visible?** Yes
+
+**What:** Real video and sound between the two of you. Press **Turn on camera** (the mic starts muted), and once
+your partner has too, you see and hear each other. Mute/unmute, camera on/off (your partner sees "camera is off"
+and a muted icon), clear messages for a blocked, missing or busy camera, "Couldn't connect video · Try again", and
+"Tap to hear" if a browser blocks sound. Leaving or closing the page turns the camera light off. Video recovers on
+its own after reloads, Wi-Fi drops and the partner leaving and coming back.
+
+**How it works:** the video goes **directly** between the two browsers (WebRTC); the room only passes the small
+setup messages between the two seated people, so the video never touches our servers and costs us nothing. Free
+STUN servers help the browsers find each other. (The relay for strict networks is the next PR.)
+
+**Story beats:**
+
+1. **"Will it cost us?"** We checked Cloudflare's actual rules first: every 20 incoming messages count as 1 request,
+   and there's a separate 100,000-writes-a-day storage limit. So setup messages never touch storage, and every seat
+   gets 1,000 messages an hour (kept across reconnects). A booth can cost at most ~100 requests an hour.
+2. **Per seat, not per room:** a shared room budget would let an intruder's flood get the real partner
+   disconnected. Per seat, only the flooder is cut off.
+3. **The 5-question review found a privacy gap in the first version:** if your partner (or a stranger with a
+   leaked code) turned their camera on, your browser would set up the connection and share your network address
+   without you clicking anything. Now it's **consent first**: nothing is sent until _you_ press Turn on camera,
+   with a browser test that counts the messages (zero).
+4. **A one-line bug hid behind its own safety net:** the call "failed gracefully" every time because the new link
+   reported its status before it existed; the graceful-failure code then showed "Couldn't connect". Found by
+   recording the actual messages between two browsers.
+5. **Repeated tests found a Chrome-only race:** when both people pressed the button within half a second, Chrome
+   failed about 1 in 3 times (both browsers "offered" at once). The standard fix wasn't enough, so we removed the
+   race entirely: the host always starts and the guest only answers. 96 out of 96 repeated runs passed after.
+6. **The independent review found 8 more**, mostly about cost: going over the message budget caused an endless
+   reconnect loop (each one costing requests and storage writes); "3 video retries a minute" never actually stopped
+   (real failures take 15–30 s); one shared "still joining" budget let a stranger block everyone's rejoins; one
+   message every 10 s could keep a room awake all day (server time is the tightest free limit); an earlier click
+   would send your camera to whoever took your partner's seat; the camera stayed on after the booth ended; and
+   Google's STUN server saw every user's IP. All fixed, each with a test.
+7. **The review also caught weak tests:** the privacy test only counted WebSocket messages, but network addresses
+   are gathered by the browser's video connection, not sent over our socket. It now counts the video connections
+   themselves (zero before your click). The "no storage writes" test compared contents; it now watches every
+   storage call.
+8. **Mutation testing:** 37 deliberate bugs in the server, message formats and call code (consent, budgets,
+   wake-ups, takeovers, sessions, restart caps, quality cap, camera left on…), all caught, after one new test.
+
+**Show on camera:** flip `progress/12-web-rooms` → `progress/13-video-call`. Two windows: one turns the camera on
+("Turn on your camera to see Alex" on the other), then the other: video both ways. Mute, camera off, leave and
+come back, reload. Screenshots in `docs/progress/13-video-call/`.
+
+**Numbers:** 462 unit/integration tests (182 server · 50 shared · 230 website) · 138 browser test runs in 4
+browsers (video tests 78/78 on a 3× repeat) · 37 deliberate bugs, all caught · 1 independent review (8 fixes) ·
+0 security alerts.

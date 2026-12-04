@@ -1,4 +1,11 @@
-import { CLOSE_CODES, parseServerMessage, type ClientMessage, type Peer } from "@magnolia/shared";
+import {
+  CLOSE_CODES,
+  parseServerMessage,
+  type ClientMessage,
+  type Peer,
+  type Role,
+  type Signal,
+} from "@magnolia/shared";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
 import {
@@ -19,7 +26,8 @@ export type EndReason =
   | "removed" // the host refreshed the room
   | "replaced" // you opened this room in another tab or device
   | "left"
-  | "unreachable"; // gave up reconnecting
+  | "unreachable" // gave up reconnecting
+  | "too-busy"; // this seat sent too much, so the server closed it: don't auto-reconnect (that would loop)
 
 export type RoomState =
   | { phase: "checking" }
@@ -36,6 +44,11 @@ export type RoomState =
     }
   | { phase: "moved"; code: string } // the host refreshed: go to the new code
   | { phase: "ended"; reason: EndReason; failure?: Failure };
+
+export type RoomEvent =
+  | { type: "welcome"; you: Peer; peers: Peer[] }
+  | { type: "peer-joined"; peer: Peer; takeover: boolean }
+  | { type: "peer-left"; role: Role };
 
 export interface ConnectionDeps {
   check: (code: string, turnstileToken?: string) => Promise<CheckResult>;
@@ -96,6 +109,7 @@ const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
   [CLOSE_CODES.sessionEnded]: "session-ended",
   [CLOSE_CODES.replaced]: "replaced",
   [CLOSE_CODES.removed]: "removed",
+  [CLOSE_CODES.tooManyMessages]: "too-busy",
 };
 
 /**
@@ -106,6 +120,8 @@ const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
 export class RoomConnection {
   private state: RoomState = { phase: "checking" };
   private readonly listeners = new Set<() => void>();
+  private readonly signalListeners = new Set<(signal: Signal, from: Role) => void>();
+  private readonly eventListeners = new Set<(event: RoomEvent) => void>();
   private deps: ConnectionDeps;
   private socket: WebSocket | null = null;
   private pingTimer: unknown = null;
@@ -170,6 +186,26 @@ export class RoomConnection {
   /** After a `challenge` state: retry with the token from the human check. */
   solveChallenge(token: string): void {
     this.start(token);
+  }
+
+  /** Sends a video setup message to your partner (dropped if you're not connected right now). */
+  sendSignal(signal: Signal): void {
+    this.send({ type: "signal", signal });
+  }
+
+  /**
+   * Seat events, in the order the room sent them: you were let in ("welcome", also after every reconnect),
+   * someone took a seat (also when your partner reconnects), someone left. Returns an unsubscribe function.
+   */
+  onRoomEvent(fn: (event: RoomEvent) => void): () => void {
+    this.eventListeners.add(fn);
+    return () => this.eventListeners.delete(fn);
+  }
+
+  /** Video setup messages from your partner. Returns an unsubscribe function. */
+  onSignal(fn: (signal: Signal, from: Role) => void): () => void {
+    this.signalListeners.add(fn);
+    return () => this.signalListeners.delete(fn);
   }
 
   setName(name: string): void {
@@ -296,21 +332,29 @@ export class RoomConnection {
           reconnecting: false,
           notice: null,
         });
+        this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
         return;
       case "peer-joined":
       case "peer-updated":
         if (s.phase !== "in-room") return;
         this.set({ ...s, peers: [...s.peers.filter((p) => p.role !== msg.peer.role), msg.peer] });
+        if (msg.type === "peer-joined") {
+          this.emit({ type: "peer-joined", peer: msg.peer, takeover: msg.takeover === true });
+        }
         return;
       case "peer-left":
         if (s.phase !== "in-room") return;
         this.set({ ...s, peers: s.peers.filter((p) => p.role !== msg.role) });
+        this.emit({ type: "peer-left", role: msg.role });
         return;
       case "room-moved":
         saveSeatKey(msg.code, msg.seatKey);
         forgetRoom(this.code);
         this.stopSocket();
         this.set({ phase: "moved", code: msg.code });
+        return;
+      case "signal":
+        if (s.phase === "in-room") this.signalListeners.forEach((fn) => fn(msg.signal, msg.from));
         return;
       case "error":
         if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
@@ -334,7 +378,7 @@ export class RoomConnection {
     }
     const final = FINAL_CLOSES[code];
     if (final) {
-      if (final !== "replaced") forgetRoom(this.code);
+      if (final !== "replaced" && final !== "too-busy") forgetRoom(this.code);
       if (final === "seat-taken" && !this.everJoined) {
         return this.end("failed", { ok: false, problem: "room-full" });
       }
@@ -445,6 +489,10 @@ export class RoomConnection {
     this.noticeTimer = null;
     this.welcomeTimer = null;
     this.stopPings();
+  }
+
+  private emit(event: RoomEvent) {
+    this.eventListeners.forEach((fn) => fn(event));
   }
 
   private set(next: RoomState) {

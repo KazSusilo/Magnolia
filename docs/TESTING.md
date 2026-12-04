@@ -79,13 +79,30 @@ security model, not our conclusions, so it isn't anchored on what we think is fi
 Then **mutation-test the risky parts**: break the code on purpose (skip a check, remove a limit) and make sure
 a test fails. A deliberate bug that no test catches means a missing test.
 
+## Ready to merge?
+
+A PR is ready to squash-merge when all of these are true:
+
+1. **It does what it promised:** every item in "What" has a test next to it (the acceptance-criteria table).
+2. **You tried it yourself:** the main happy path plus two or three "what if"s, on desktop and phone if it's UI.
+3. **All checks are green** on the PR's Checks tab.
+4. **The tests catch deliberate bugs** (mutation testing), run only after every test passes.
+5. **The 5-question review** was done, and for risky PRs an **independent review**.
+6. **Known gaps are fixed or written down** (DESIGN.md: known risks, deploy checklist, later).
+7. **0 repo-wide security alerts.**
+8. **Docs updated:** devlog entry, screenshots, design decisions.
+9. **You'd be OK if it went live as is**, or what's missing is planned for a named later PR.
+
+You'll never be sure every edge case is covered; that isn't the bar. Merging to `main` is low-risk before deploy
+(nothing is live, and any PR can be reverted).
+
 ## Known gaps and when they get covered
 
-| Gap                                        | Covered by                               | When                      |
-| ------------------------------------------ | ---------------------------------------- | ------------------------- |
-| Real camera / video                        | Browsers' fake camera in e2e             | Video PR                  |
-| Layouts changing by accident               | Screenshot comparison tests              | Once the booth UI settles |
-| Real iPhones, mobile data, strict networks | Manual release checklist on real devices | Before v1.0               |
-| Many users at once                         | Load test against the realtime server    | Before v1.0               |
-| Attacks on the live site                   | OWASP ZAP scan + manual attack pass      | Deploy PR                 |
-| Bugs nobody thought of                     | Error monitoring in production           | At launch                 |
+| Gap                                        | Covered by                                            | When                      |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------- |
+| Video on Safari / iPhone                   | Hand-testing (Playwright's Safari has no test camera) | Deploy PR (real devices)  |
+| Layouts changing by accident               | Screenshot comparison tests                           | Once the booth UI settles |
+| Real iPhones, mobile data, strict networks | Manual release checklist on real devices              | Before v1.0               |
+| Many users at once                         | Load test against the realtime server                 | Before v1.0               |
+| Attacks on the live site                   | OWASP ZAP scan + manual attack pass                   | Deploy PR                 |
+| Bugs nobody thought of                     | Error monitoring in production                        | At launch                 |

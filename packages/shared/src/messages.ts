@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { isValidRoomCode } from "./roomCode";
+import { LIMITS } from "./limits";
 
 /**
  * Messages over the room's WebSocket. Every message is validated with these schemas on both ends, so a
@@ -23,6 +24,50 @@ export type Peer = z.infer<typeof PeerSchema>;
  */
 export const SeatKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
+/**
+ * Video setup messages, passed by the room from one browser to the other (the video itself goes directly
+ * between the two browsers, never through our servers). Strictly shaped and size-capped: the room re-sends only
+ * the parsed fields, so nothing unexpected reaches the partner.
+ */
+/** Which video session a setup message belongs to (a new one each time a browser starts over). */
+const CallSessionSchema = z.string().regex(/^[A-Za-z0-9]{8,32}$/);
+
+export const SignalSchema = z.discriminatedUnion("kind", [
+  /** "Here's my video setup" (offer) / "here's mine back" (answer). */
+  z.object({
+    kind: z.literal("description"),
+    session: CallSessionSchema,
+    description: z.object({
+      type: z.enum(["offer", "answer"]),
+      sdp: z.string().min(1).max(LIMITS.maxSdpBytes),
+    }),
+  }),
+  /** "You might reach me this way." `null` = no more paths. */
+  z.object({
+    kind: z.literal("candidate"),
+    session: CallSessionSchema,
+    candidate: z
+      .object({
+        candidate: z.string().max(LIMITS.maxCandidateLength),
+        sdpMid: z.string().max(64).nullable().optional(),
+        sdpMLineIndex: z.number().int().min(0).max(15).nullable().optional(),
+        usernameFragment: z.string().max(256).nullable().optional(),
+      })
+      .nullable(),
+  }),
+  /**
+   * Whether my camera / mic are on (so your screen can show "camera off" or a muted icon). Also the first
+   * message of every new video session: it tells the partner which session to listen to.
+   */
+  z.object({
+    kind: z.literal("media"),
+    session: CallSessionSchema,
+    camera: z.boolean(),
+    mic: z.boolean(),
+  }),
+]);
+export type Signal = z.infer<typeof SignalSchema>;
+
 export const ServerMessageSchema = z.discriminatedUnion("type", [
   /** Sent once you have a seat. `seatKey` is included when you were given a new one: keep it for this room. */
   z.object({
@@ -32,9 +77,15 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     maxParticipants: z.number().int().min(1),
     seatKey: SeatKeySchema.optional(),
   }),
-  z.object({ type: z.literal("peer-joined"), peer: PeerSchema }),
+  /**
+   * Someone took a seat. `takeover`: they joined without that seat's key while it had belonged to someone
+   * (a new device, or a stranger with the code): the website asks you to turn your camera on again.
+   */
+  z.object({ type: z.literal("peer-joined"), peer: PeerSchema, takeover: z.boolean().optional() }),
   z.object({ type: z.literal("peer-updated"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-left"), role: RoleSchema }),
+  /** A video setup message from your partner. */
+  z.object({ type: z.literal("signal"), from: RoleSchema, signal: SignalSchema }),
   /** To the host after "Refresh room": go to this new room (its code and your new seat key). */
   z.object({
     type: z.literal("room-moved"),
@@ -57,6 +108,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("set-name"), name: NameSchema }),
   /** Host only: remove everyone else and move to a new code. */
   z.object({ type: z.literal("refresh-room") }),
+  /** A video setup message for your partner (only sent on if you're seated and they are too). */
+  z.object({ type: z.literal("signal"), signal: SignalSchema }),
   z.object({ type: z.literal("leave") }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -77,6 +130,8 @@ export const CLOSE_CODES = {
   moved: 4014,
   /** No `hello` arrived in time. */
   helloTimedOut: 4015,
+  /** Something other than `hello` was sent before saying hello. */
+  badMessage: 4400,
   /** Nothing heard from this connection for too long; its seat was freed (reconnect to get it back). */
   noResponse: 4016,
   tooManyMessages: 4029,

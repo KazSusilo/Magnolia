@@ -1,0 +1,281 @@
+import { LIMITS, type Role, type Signal } from "@magnolia/shared";
+import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
+import { openCamera, stopStream, type MediaProblem, type OpenResult } from "./media";
+import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
+
+export interface CallState {
+  /** Your own camera (null until you turn it on). */
+  local: MediaStream | null;
+  /** Asking the browser for the camera right now. */
+  starting: boolean;
+  /** Why the camera couldn't start (shown with a "Try again"). */
+  problem: MediaProblem | null;
+  camera: boolean;
+  mic: boolean;
+  /** Whether you have a microphone at all. */
+  hasMic: boolean;
+  /** Your partner's video and sound. */
+  remote: MediaStream | null;
+  /** Your partner has joined the call (turned their camera on), and their camera / mic switches. */
+  partnerMedia: { camera: boolean; mic: boolean } | null;
+  /** "idle" while there's no call to connect (you or your partner haven't joined it). */
+  link: LinkState | "idle";
+  /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
+  notice: "new-person" | null;
+}
+
+const INITIAL: CallState = {
+  local: null,
+  starting: false,
+  problem: null,
+  camera: false,
+  mic: false,
+  hasMic: false,
+  remote: null,
+  partnerMedia: null,
+  link: "idle",
+  notice: null,
+};
+
+export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close">;
+
+export interface CallDeps {
+  openCamera: () => Promise<OpenResult>;
+  createLink: (opts: PeerLinkOptions) => LinkHandle;
+  newSession: () => string;
+}
+
+const defaultDeps: CallDeps = {
+  openCamera: () => openCamera(),
+  createLink: (opts) => new PeerLink(opts),
+  newSession: newSessionId,
+};
+
+/**
+ * The video call inside a room.
+ *
+ * Consent first: your browser does nothing call-related until YOU press "Turn on camera". Only then does it
+ * tell your partner "I'm in the call" (an announcement with a fresh session id), and a video connection is only
+ * set up once BOTH of you have joined. So nobody (not even a stranger with a leaked code) can make your
+ * browser share its network addresses, or receive your camera, without your click. The mic starts muted.
+ *
+ * Sessions change only on our own events (joining the call, (re)joining the room, the partner (re)joining), and
+ * a link is rebuilt only when either session changes, so two browsers can never restart each other in a loop.
+ */
+export class CallController {
+  private state: CallState = INITIAL;
+  private readonly listeners = new Set<() => void>();
+  private readonly deps: CallDeps;
+  private link: LinkHandle | null = null;
+  private myRole: Role | null = null;
+  /** Our current session, once we've joined the call. */
+  private mySession: string | null = null;
+  /** The partner's current session, once they've joined the call. */
+  private partnerSession: string | null = null;
+  private readonly unsubscribe: Array<() => void> = [];
+  /** When the partner last started new sessions (each makes us rebuild the call): capped per minute. */
+  private readonly partnerSessionTimes: number[] = [];
+  private destroyed = false;
+
+  constructor(
+    private readonly room: Pick<
+      RoomConnection,
+      "onRoomEvent" | "onSignal" | "sendSignal" | "getState" | "subscribe"
+    >,
+    deps: Partial<CallDeps> = {},
+  ) {
+    this.deps = { ...defaultDeps, ...deps };
+    this.unsubscribe.push(
+      room.onRoomEvent((e) => this.onRoomEvent(e)),
+      room.onSignal((s, from) => this.onSignal(s, from)),
+      // The booth ended (session over, refreshed by the host, opened elsewhere…): the call ends, camera off.
+      room.subscribe(() => {
+        const phase = room.getState().phase;
+        if (phase === "ended" || phase === "moved") this.leaveCall();
+      }),
+    );
+    const s = room.getState();
+    if (s.phase === "in-room") this.myRole = s.you.role;
+  }
+
+  getState = (): CallState => this.state;
+
+  subscribe = (fn: () => void): (() => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  /** Joins the call: asks for the camera (and mic, muted). Must be called from a click (browsers require it). */
+  async turnOnCamera(): Promise<void> {
+    if (this.state.local || this.state.starting || this.destroyed) return;
+    this.set({ starting: true, problem: null, notice: null });
+    const result = await this.deps.openCamera();
+    if (this.destroyed) {
+      if (result.ok) stopStream(result.stream);
+      return;
+    }
+    if (!result.ok) return this.set({ starting: false, problem: result.problem });
+    this.set({
+      starting: false,
+      local: result.stream,
+      camera: true,
+      mic: false,
+      hasMic: result.hasMic,
+    });
+    this.mySession = this.deps.newSession();
+    this.announce();
+    this.connectIfBothIn();
+  }
+
+  setMic(on: boolean) {
+    const local = this.state.local;
+    if (!local || !this.state.hasMic) return;
+    for (const t of local.getAudioTracks()) t.enabled = on;
+    this.set({ mic: on });
+    this.announce();
+  }
+
+  setCamera(on: boolean) {
+    const local = this.state.local;
+    if (!local) return;
+    for (const t of local.getVideoTracks()) t.enabled = on;
+    this.set({ camera: on });
+    this.announce();
+  }
+
+  /** After the video gave up connecting: a fresh connection (same sessions). */
+  retry() {
+    if (!this.mySession) return;
+    // A new session, announced: the partner rebuilds their side too (the host then starts a fresh setup).
+    this.closeLink();
+    this.mySession = this.deps.newSession();
+    this.announce();
+    this.connectIfBothIn();
+  }
+
+  /** Leaving the page: turns the camera light off and closes the call. */
+  destroy() {
+    this.destroyed = true;
+    this.unsubscribe.forEach((fn) => fn());
+    this.closeLink();
+    stopStream(this.state.local);
+    this.state = { ...INITIAL };
+    this.listeners.clear();
+  }
+
+  // --- internals ---
+
+  private onRoomEvent(e: RoomEvent) {
+    if (e.type === "welcome") {
+      // We (re)joined the room: everything from before is stale.
+      this.myRole = e.you.role;
+      this.forgetPartner();
+      if (this.mySession) {
+        this.mySession = this.deps.newSession();
+        this.announce();
+      }
+    } else if (e.type === "peer-joined" && e.takeover && this.mySession) {
+      // A DIFFERENT person took our partner's seat (a new device, or a stranger with the code): stop sharing our
+      // camera and leave the call until we choose to join again.
+      this.leaveCall();
+      this.set({ notice: "new-person" });
+    } else if (e.type === "peer-joined") {
+      // Our partner arrived, or came back on a new connection: they need to hear that we're in the call.
+      this.forgetPartner();
+      if (this.mySession) {
+        this.mySession = this.deps.newSession();
+        this.announce();
+      }
+    } else if (e.type === "peer-left") {
+      this.forgetPartner();
+    }
+  }
+
+  private onSignal(signal: Signal, from: Role) {
+    if (from === this.myRole || this.myRole === null) return;
+    if (signal.kind === "media") {
+      // The partner joined the call (or switched their camera / mic).
+      this.set({ partnerMedia: { camera: signal.camera, mic: signal.mic } });
+      if (signal.session !== this.partnerSession) {
+        // Each new partner session makes us rebuild the call and send setup messages: cap how often.
+        const now = Date.now();
+        while (this.partnerSessionTimes.length && now - this.partnerSessionTimes[0]! > 60_000) {
+          this.partnerSessionTimes.shift();
+        }
+        if (this.partnerSessionTimes.length >= LIMITS.maxPartnerSessionsPerMinute) return;
+        this.partnerSessionTimes.push(now);
+        this.partnerSession = signal.session;
+        this.closeLink();
+        if (this.mySession) this.announce(); // so their new session knows ours
+        this.connectIfBothIn();
+      }
+      return;
+    }
+    if (this.link) void this.link.handle(signal);
+  }
+
+  /** A video connection only once BOTH of us have joined the call. */
+  private connectIfBothIn() {
+    if (this.link || !this.mySession || !this.partnerSession || !this.state.local) return;
+    let link: LinkHandle | null = null;
+    const isCurrent = () => link !== null && this.link === link;
+    try {
+      link = this.deps.createLink({
+        polite: this.myRole === "guest",
+        session: this.mySession,
+        remoteSession: this.partnerSession,
+        send: (signal) => this.room.sendSignal(signal),
+        onRemoteStream: (remote) => {
+          if (isCurrent()) this.set({ remote });
+        },
+        onState: (state) => {
+          if (isCurrent()) this.set({ link: state });
+        },
+      });
+    } catch {
+      // No video support in this browser (or it refused): say so instead of breaking the room.
+      return this.set({ link: "failed" });
+    }
+    this.link = link;
+    this.set({ link: "connecting" });
+    link.setLocalStream(this.state.local);
+  }
+
+  /** Leaves the call: camera off, nothing more sent, until "Turn on camera" again. */
+  private leaveCall() {
+    this.forgetPartner();
+    stopStream(this.state.local);
+    this.mySession = null;
+    this.set({ local: null, camera: false, mic: false, starting: false });
+  }
+
+  private forgetPartner() {
+    this.partnerSession = null;
+    this.closeLink();
+    this.set({ partnerMedia: null });
+  }
+
+  private closeLink() {
+    const link = this.link;
+    this.link = null;
+    link?.close();
+    this.set({ remote: null, link: "idle" });
+  }
+
+  /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */
+  private announce() {
+    if (!this.mySession) return;
+    this.room.sendSignal({
+      kind: "media",
+      session: this.mySession,
+      camera: this.state.camera,
+      mic: this.state.mic,
+    });
+  }
+
+  private set(patch: Partial<CallState>) {
+    if (this.destroyed) return;
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((fn) => fn());
+  }
+}

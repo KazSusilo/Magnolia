@@ -11,6 +11,9 @@ import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
+import type { CallController, CallDeps, CallState } from "@/features/call/call";
+import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
+import { useCall } from "@/features/call/useCall";
 import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
 
 const noop = () => () => {};
@@ -28,19 +31,22 @@ interface Props {
   code: string;
   /** For tests: replace how the connection checks the code / opens sockets. */
   connectionDeps?: Partial<ConnectionDeps>;
+  /** For tests: replace the camera / video link. */
+  callDeps?: Partial<CallDeps>;
 }
 
 /**
- * The booth room: connects to the realtime server, shows the code to share, who's here, and (for the
- * host) Refresh room. Live video comes in the next update.
+ * The booth room: connects to the realtime server, shows the code to share, who's here, the live video call,
+ * and (for the host) Refresh room.
  */
-export function RoomView({ code, connectionDeps }: Props) {
+export function RoomView({ code, connectionDeps, callDeps }: Props) {
   const router = useRouter();
   const name = useDisplayName();
   const { state, connection } = useRoomConnection(code, {
     ...connectionDeps,
     getName: () => name,
   });
+  const { call, controller } = useCall(connection, callDeps);
 
   // The host refreshed the room: go to the new code (the seat key is already saved).
   const movedTo = state.phase === "moved" ? state.code : null;
@@ -72,6 +78,8 @@ export function RoomView({ code, connectionDeps }: Props) {
           name={name}
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onRefresh={() => connection.refresh()}
+          call={call}
+          callController={controller}
         />
       ) : (
         <RoomStatus
@@ -202,6 +210,11 @@ function Ended({
         ),
       },
       left: { title: "You left the booth", text: "", actions: createNew },
+      "too-busy": {
+        title: "Too much activity",
+        text: "This booth received more messages than it allows. Wait a little, then try again.",
+        actions: tryAgain,
+      },
       unreachable: {
         title: "Lost connection",
         text: "We couldn't reconnect to the booth. Check your internet and try again.",
@@ -240,12 +253,16 @@ function InRoom({
   name,
   onRename,
   onRefresh,
+  call,
+  callController,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
   name: string;
   onRename: (name: string) => void;
   onRefresh: () => void;
+  call: CallState;
+  callController: CallController | null;
 }) {
   const isBrowser = useIsBrowser();
   const shareUrl = isBrowser
@@ -298,22 +315,26 @@ function InRoom({
       </section>
 
       <section aria-label="Booth" className="mt-10 grid grid-cols-2 gap-4">
-        <PersonTile accent={ACCENT[state.you.role]} label={name ? `You (${name})` : "You"} />
-        <PersonTile
+        <SelfTile
+          call={call}
+          controller={callController}
+          accent={ACCENT[state.you.role]}
+          label={name ? `You (${name})` : "You"}
+        />
+        <PartnerTile
+          call={call}
+          controller={callController}
           accent={ACCENT[partnerRole]}
-          label={partner ? partner.name || "Partner" : "Partner"}
-          waiting={!partner}
-          testId="partner-tile"
+          partnerName={partner ? partner.name : null}
+          present={!!partner}
         />
       </section>
+      <CallControls call={call} controller={callController} />
 
       <p role="status" className="mt-6 text-center font-hand text-2xl" data-testid="room-status">
         {partner
           ? `${partner.name || "Your partner"} is here!`
           : "Waiting for your partner to join…"}
-      </p>
-      <p className="mt-1 text-center text-xs text-ink-soft">
-        Live video arrives in the next update.
       </p>
 
       {state.notice && (
@@ -388,36 +409,6 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       <span aria-live="polite">{copied ? "Copied!" : label}</span>
     </button>
-  );
-}
-
-function PersonTile({
-  accent,
-  label,
-  waiting,
-  testId,
-}: {
-  accent: "pink" | "blue";
-  label: string;
-  waiting?: boolean;
-  testId?: string;
-}) {
-  const ring = accent === "pink" ? "border-pink" : "border-blue";
-  const tag = accent === "pink" ? "bg-pink-tint text-pink-ink" : "bg-blue-tint text-blue-ink";
-  return (
-    <div
-      data-testid={testId}
-      className={`relative grid aspect-[4/3] place-items-center rounded-md border-2 bg-paper/80 ${ring} ${waiting ? "border-dashed" : ""}`}
-    >
-      <span className="font-hand text-xl text-ink-soft">
-        {waiting ? "waiting…" : "camera comes next"}
-      </span>
-      <span
-        className={`absolute bottom-2 left-2 max-w-[calc(100%-1rem)] truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${tag}`}
-      >
-        {label}
-      </span>
-    </div>
   );
 }
 

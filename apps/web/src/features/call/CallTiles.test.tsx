@@ -13,6 +13,7 @@ const base: CallState = {
   hasMic: false,
   hasCamera: false,
   cameraProblem: null,
+  audio: null,
   problemWith: "camera",
   remote: null,
   partnerMedia: null,
@@ -309,6 +310,70 @@ describe("your partner's tile", () => {
       />,
     );
     expect(screen.getByText("Your partner's camera is off")).toBeInTheDocument();
+  });
+});
+
+describe("the speaking glow (like Discord's ring)", () => {
+  it("your tile glows while your mic picks you up", () => {
+    const { rerender } = render(
+      <SelfTile
+        call={{ ...base, local: asStream(new FakeStream()), camera: true }}
+        controller={ctl()}
+        accent="pink"
+        label="You"
+        speaking
+      />,
+    );
+    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-speaking", "true");
+    rerender(
+      <SelfTile
+        call={{ ...base, local: asStream(new FakeStream()), camera: true }}
+        controller={ctl()}
+        accent="pink"
+        label="You"
+        speaking={false}
+      />,
+    );
+    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-speaking", "false");
+  });
+
+  it("your partner's tile glows while sound from them arrives, even with their camera off", () => {
+    render(
+      <PartnerTile
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          remote: asStream(new FakeStream()),
+          partnerMedia: { camera: false, mic: true },
+          link: "connected",
+        }}
+        controller={ctl()}
+        accent="blue"
+        partnerName="Sam"
+        present
+        speaking
+      />,
+    );
+    expect(screen.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "true");
+  });
+
+  it("your tile never glows before you've joined the call", () => {
+    render(<SelfTile call={base} controller={ctl()} accent="pink" label="You" speaking />);
+    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-speaking", "false");
+  });
+
+  it("an empty seat never glows", () => {
+    render(
+      <PartnerTile
+        call={base}
+        controller={ctl()}
+        accent="blue"
+        partnerName={null}
+        present={false}
+        speaking
+      />,
+    );
+    expect(screen.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "false");
   });
 });
 

@@ -621,3 +621,73 @@ describe("sound only, and adding the camera later (tests written before the feat
     expect(room.sent).toHaveLength(0);
   });
 });
+
+describe("the sound meter behind the speaking glow (tests written before the feature)", () => {
+  function audioDeps() {
+    const made: Array<{ closed: boolean; resumed: boolean }> = [];
+    const createAudioContext = () => {
+      const ctx = {
+        closed: false,
+        resumed: false,
+        resume: async () => {
+          ctx.resumed = true;
+        },
+        close: async () => {
+          ctx.closed = true;
+        },
+      };
+      made.push(ctx);
+      return ctx as unknown as AudioContext;
+    };
+    return { made, createAudioContext };
+  }
+
+  it("nothing measures sound before you join: it starts with your click, and is started (browsers need the click)", async () => {
+    const a = audioDeps();
+    const { c, room } = controller(fakeRoom(), { createAudioContext: a.createAudioContext });
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    room.signal(theyJoin(), "guest");
+    expect(a.made).toHaveLength(0);
+    expect(c.getState().audio).toBeNull();
+    await c.joinCall();
+    expect(a.made).toHaveLength(1);
+    expect(a.made[0]!.resumed).toBe(true);
+    expect(c.getState().audio).toBe(a.made[0]);
+  });
+
+  it("leaving the call (booth ended) or the page shuts it down", async () => {
+    const a = audioDeps();
+    const { c, room } = controller(fakeRoom(), { createAudioContext: a.createAudioContext });
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.joinCall();
+    room.setState({ phase: "ended", reason: "removed" });
+    expect(a.made[0]!.closed).toBe(true);
+    expect(c.getState().audio).toBeNull();
+
+    const b = audioDeps();
+    const second = controller(fakeRoom(), { createAudioContext: b.createAudioContext });
+    second.room.emit({ type: "welcome", you: host, peers: [guest] });
+    await second.c.joinCall();
+    second.c.destroy();
+    expect(b.made[0]!.closed).toBe(true);
+  });
+
+  it("a join that fails shuts it down too", async () => {
+    const a = audioDeps();
+    const { c, room } = controller(fakeRoom(), {
+      createAudioContext: a.createAudioContext,
+      openMedia: () => Promise.resolve({ ok: false, problem: "denied" }),
+    });
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.joinCall();
+    expect(a.made[0]!.closed).toBe(true);
+    expect(c.getState().audio).toBeNull();
+  });
+
+  it("a browser without sound processing: the call still works, just without the glow", async () => {
+    const { c, room } = controller(fakeRoom(), { createAudioContext: () => null });
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.joinCall();
+    expect(c.getState()).toMatchObject({ audio: null, camera: true });
+  });
+});

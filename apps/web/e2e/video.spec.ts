@@ -33,29 +33,22 @@ async function unmute(page: Page) {
   await page.getByRole("button", { name: "Unmute" }).click();
 }
 
-/** Waits until real sound from the partner is arriving (measured, not just "a track exists"). */
+/**
+ * Waits until real sound from the partner is arriving: their tile glows while sound comes through (measured from
+ * the audio itself, like Discord's speaking ring). The "stops when they mute" test keeps this honest.
+ */
 async function expectHearing(page: Page) {
-  await page.waitForFunction(
-    () => {
-      const w = window as unknown as { __level?: () => number };
-      const v = document.querySelector<HTMLVideoElement>('[data-testid="partner-video"]');
-      const s = v?.srcObject as MediaStream | null | undefined;
-      if (!s || s.getAudioTracks().length === 0) return false;
-      if (!w.__level) {
-        const ctx = new AudioContext();
-        const analyser = ctx.createAnalyser();
-        ctx.createMediaStreamSource(s).connect(analyser);
-        const data = new Float32Array(analyser.fftSize);
-        w.__level = () => {
-          analyser.getFloatTimeDomainData(data);
-          return Math.max(...data.map(Math.abs));
-        };
-      }
-      return w.__level() > 0.01;
-    },
-    undefined,
-    { timeout: 20_000, polling: 200 },
-  );
+  await expect(page.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "true", {
+    timeout: 20_000,
+  });
+}
+
+/** Checks `testId`'s tile never glows during `ms` (sampled every 100 ms). */
+async function staysQuiet(page: Page, testId: string, ms = 2000) {
+  for (let t = 0; t < ms; t += 100) {
+    expect(await page.getByTestId(testId).getAttribute("data-speaking")).toBe("false");
+    await page.waitForTimeout(100);
+  }
 }
 
 /** Records what the page asks the browser for (camera, mic), without changing anything. */
@@ -214,6 +207,40 @@ test.describe("video call", () => {
     await unmute(page);
     await joinCall(sam.page);
     await expectHearing(sam.page);
+    await sam.context.close();
+  });
+
+  test("your own tile glows when your mic picks you up, only when unmuted (so you know your mic works)", async ({
+    page,
+    browser,
+  }) => {
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await joinCall(page);
+    await page.waitForTimeout(500);
+    await staysQuiet(page, "self-tile"); // muted to start
+    await unmute(page);
+    await expect(page.getByTestId("self-tile")).toHaveAttribute("data-speaking", "true", {
+      timeout: 10_000,
+    });
+    await sam.context.close();
+  });
+
+  test("your partner's tile glows while sound from them arrives, and stops when they mute", async ({
+    page,
+    browser,
+  }) => {
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await joinCall(page);
+    await joinCall(sam.page);
+    await expectPlaying(sam.page, "partner-video");
+    await staysQuiet(sam.page, "partner-tile"); // Alex is muted: nothing to hear
+    await unmute(page);
+    await expectHearing(sam.page);
+    await page.getByRole("button", { name: "Mute" }).click();
+    await expect(sam.page.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "false", {
+      timeout: 5_000,
+    });
+    await staysQuiet(sam.page, "partner-tile");
     await sam.context.close();
   });
 

@@ -481,7 +481,13 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     real sound arriving (an audio meter on the partner's stream), not just that a track exists. A detail that
     mattered: only the host may start a setup, so the host's offer now always has a sound slot and a video slot,
     and a camera added later just fills its slot. 19 deliberate bugs in the new code, all caught (one only after
-    a test was sharpened). The audit also found ~60 tests that
+    a test was sharpened).
+11. **"I can't hear anything" → a speaking glow.** Trying it, you couldn't tell whether sound was getting through,
+    so each tile now glows green while sound is actually arriving (or, on your own tile, while your mic picks you
+    up). The browser tests now check sound the same way you see it, including that the glow stops when the other
+    person mutes, so a glow that's always on can't pass. On GitHub, Firefox heard nothing at all: its Linux
+    machines have no sound device, so Firefox never starts its sound processing. CI now starts a silent virtual
+    one. 13 deliberate bugs in the glow, all caught (after one more test). The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 
@@ -489,6 +495,6 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 533 unit/integration tests (230 server · 50 shared · 253 website) · 152 browser test runs in 4
-browsers (video tests 144/144 on a 3× repeat) · 56 deliberate bugs, all caught · 1 independent review (8 fixes) ·
+**Numbers:** 547 unit/integration tests (230 server · 50 shared · 267 website) · 156 browser test runs in 4
+browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

@@ -28,6 +28,15 @@ test("video call screens", async ({ page, browser, browserName }) => {
   await page.waitForTimeout(1500);
   await shot(page, "call-both-on");
 
+  await page.getByRole("button", { name: "Unmute" }).click();
+  await sam.page.getByRole("button", { name: "Unmute" }).click();
+  await expect(page.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "true", {
+    timeout: 20_000,
+  });
+  await shot(page, "call-partner-speaking");
+  await page.getByRole("button", { name: "Mute" }).click();
+  await sam.page.getByRole("button", { name: "Mute" }).click();
+
   await sam.page.getByTestId("camera-toggle").click();
   await expect(page.getByTestId("partner-tile")).toContainText("camera is off");
   await shot(page, "call-partner-camera-off");

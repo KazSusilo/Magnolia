@@ -14,6 +14,7 @@ import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
 import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
+import { useSpeaking } from "@/features/call/speaking";
 import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
 
 const noop = () => () => {};
@@ -273,6 +274,8 @@ function InRoom({
   const partner: Peer | undefined = state.peers[0];
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const isHost = state.you.role === "host";
+  const youSpeaking = useSpeaking(call.local, call.audio);
+  const partnerSpeaking = useSpeaking(call.remote, call.audio);
 
   return (
     <main className="flex flex-col">
@@ -320,6 +323,7 @@ function InRoom({
           controller={callController}
           accent={ACCENT[state.you.role]}
           label={name ? `You (${name})` : "You"}
+          speaking={youSpeaking}
         />
         <PartnerTile
           call={call}
@@ -327,6 +331,7 @@ function InRoom({
           accent={ACCENT[partnerRole]}
           partnerName={partner ? partner.name : null}
           present={!!partner}
+          speaking={!!partner && partnerSpeaking}
         />
       </section>
       <CallControls call={call} controller={callController} />

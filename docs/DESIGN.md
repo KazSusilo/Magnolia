@@ -116,6 +116,12 @@ realtime server, limits and deploy built for it make every later activity much c
   asks for the camera then. The host's setup always has a sound slot and a video slot, and the guest answers
   "send and receive" on both, so a camera added later just fills its slot: no new setup (which only the host could
   start). Sound only also uses ~20× less data, which matters once the relay costs money.
+- **The speaking glow** (like Discord's ring): a tile glows green while sound is actually coming through, your
+  own (so you know your mic works and you're unmuted) and your partner's (so you know their sound reaches you),
+  even with cameras off. Measured on your device from the audio itself (nothing is sent), ten times a second,
+  with a short hold so it doesn't flicker between words. The sound meter starts with your Join click (browsers
+  only allow it then) and is shut down when you leave. Your own picture is mirrored, like a mirror; your partner
+  sees you the right way round (as in FaceTime and Zoom).
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
 

@@ -21,6 +21,7 @@ function Tile({
   label,
   muted,
   dashed,
+  speaking = false,
   testId,
   children,
 }: {
@@ -29,13 +30,16 @@ function Tile({
   /** Show a "muted" icon next to the name. */
   muted?: boolean;
   dashed?: boolean;
+  /** Glows while sound is coming through (like Discord's speaking ring). */
+  speaking?: boolean;
   testId?: string;
   children: ReactNode;
 }) {
   return (
     <div
       data-testid={testId}
-      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 bg-paper/80 ${RING[accent]} ${dashed ? "border-dashed" : ""}`}
+      data-speaking={String(speaking)}
+      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 bg-paper/80 transition-shadow duration-150 ${RING[accent]} ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--color-speaking),0_0_18px_4px_var(--color-speaking)]" : ""}`}
     >
       {children}
       <span
@@ -116,14 +120,23 @@ export function SelfTile({
   controller,
   accent,
   label,
+  speaking = false,
 }: {
   call: CallState;
   controller: CallController | null;
   accent: Accent;
   label: string;
+  /** Your mic is picking you up right now. */
+  speaking?: boolean;
 }) {
   return (
-    <Tile accent={accent} label={label} muted={!!call.local && !call.mic} testId="self-tile">
+    <Tile
+      accent={accent}
+      label={label}
+      muted={!!call.local && !call.mic}
+      speaking={speaking && !!call.local}
+      testId="self-tile"
+    >
       {call.local ? (
         <>
           <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
@@ -195,12 +208,15 @@ export function PartnerTile({
   accent,
   partnerName,
   present,
+  speaking = false,
 }: {
   call: CallState;
   controller: CallController | null;
   accent: Accent;
   partnerName: string | null;
   present: boolean;
+  /** Sound from your partner is arriving right now. */
+  speaking?: boolean;
 }) {
   const label = present ? partnerName || "Partner" : "Partner";
   if (!present) {
@@ -217,6 +233,7 @@ export function PartnerTile({
       accent={accent}
       label={label}
       muted={call.partnerMedia ? !call.partnerMedia.mic : false}
+      speaking={speaking}
       testId="partner-tile"
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}

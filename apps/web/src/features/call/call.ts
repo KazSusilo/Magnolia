@@ -19,6 +19,8 @@ export interface CallState {
   hasCamera: boolean;
   /** You're in the call, but your camera couldn't start (joined with sound only, or turning it on later): why. */
   cameraProblem: MediaProblem | null;
+  /** Measures sound for the speaking glow (made by your Join click; null before, or without browser support). */
+  audio: AudioContext | null;
   /** Your partner's video and sound. */
   remote: MediaStream | null;
   /** Your partner has joined the call, and their camera / mic switches. */
@@ -39,6 +41,7 @@ export const INITIAL: CallState = {
   hasMic: false,
   hasCamera: false,
   cameraProblem: null,
+  audio: null,
   remote: null,
   partnerMedia: null,
   link: "idle",
@@ -51,12 +54,26 @@ export interface CallDeps {
   openMedia: (want: MediaWant) => Promise<OpenResult>;
   createLink: (opts: PeerLinkOptions) => LinkHandle;
   newSession: () => string;
+  createAudioContext: () => AudioContext | null;
+}
+
+function browserAudioContext(): AudioContext | null {
+  try {
+    return typeof AudioContext === "undefined" ? null : new AudioContext();
+  } catch {
+    return null; // e.g. too many open: the call works without the glow
+  }
+}
+
+function closeAudio(audio: AudioContext | null) {
+  void audio?.close().catch(() => {});
 }
 
 const defaultDeps: CallDeps = {
   openMedia: (want) => openMedia(want),
   createLink: (opts) => new PeerLink(opts),
   newSession: newSessionId,
+  createAudioContext: browserAudioContext,
 };
 
 /**
@@ -126,13 +143,18 @@ export class CallController {
     if (this.state.local || this.state.starting || this.destroyed) return;
     this.set({ starting: true, problem: null, notice: null, cameraProblem: null });
     const attempt = ++this.attempt;
+    // Made (and started) during your click: browsers only let sound processing start from one.
+    const audio = this.deps.createAudioContext();
+    void audio?.resume().catch(() => {});
     const result = await this.deps.openMedia({ camera, mic: true });
     // Left the call while the prompt was open (booth ended, someone else took the seat, page closed): camera off.
     if (this.destroyed || attempt !== this.attempt) {
       if (result.ok) stopStream(result.stream);
+      closeAudio(audio);
       return;
     }
     if (!result.ok) {
+      closeAudio(audio);
       return this.set({
         starting: false,
         problem: result.problem,
@@ -146,6 +168,7 @@ export class CallController {
       camera: hasCamera,
       hasCamera,
       cameraProblem: result.cameraProblem ?? null,
+      audio,
       mic: false,
       hasMic: result.hasMic,
     });
@@ -209,6 +232,7 @@ export class CallController {
     this.clearDeferred();
     this.closeLink();
     stopStream(this.state.local);
+    closeAudio(this.state.audio);
     this.state = { ...INITIAL };
     this.listeners.clear();
   }
@@ -309,8 +333,10 @@ export class CallController {
     this.attempt++;
     this.forgetPartner();
     stopStream(this.state.local);
+    closeAudio(this.state.audio);
     this.mySession = null;
     this.set({
+      audio: null,
       local: null,
       camera: false,
       hasCamera: false,

@@ -1,21 +1,26 @@
 import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
 
 /**
- * Progress screenshots of the Layout step (Chrome only: it has a test camera). Not a test: skipped unless asked.
+ * Progress screenshots of the booth screen and the Layout step (Chrome only: it has a test camera). Not a test:
+ * skipped unless asked.
  *   SCREENSHOTS=../../docs/progress/14-booth-layout pnpm exec playwright test screenshots-layout --project=chromium
  */
 const dir = process.env.SCREENSHOTS;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");
 
-test("layout step screens", async ({ page, browser, browserName }) => {
+test("booth screen and layout step", async ({ page, browser, browserName }) => {
   test.skip(browserName !== "chromium", "Needs a fake camera: Chrome only");
+  await page.setViewportSize({ width: 1280, height: 800 });
   const shot = (p: typeof page, name: string) =>
     p.screenshot({ path: `${dir}/desktop-${name}.png`, fullPage: true });
   const code = await createBooth(page, "Alex");
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  await page.waitForTimeout(1200);
+  await shot(page, "alone-inviting");
+
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-  await page.getByRole("button", { name: "Turn on camera" }).click();
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
     timeout: 20_000,
@@ -34,5 +39,15 @@ test("layout step screens", async ({ page, browser, browserName }) => {
   await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText("Sam swapped sides");
   await page.waitForTimeout(800);
   await shot(page, "layout-swapped");
+
+  await page.getByRole("button", { name: "Ready" }).click();
+  await expect(page.getByText("Waiting for Sam…")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500); // (let the button finish its animation)
+  await shot(page, "layout-waiting-for-partner");
+
+  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await expect(page.getByText("The shoot is coming next")).toBeVisible();
+  await shot(page, "shoot-next");
   await sam.context.close();
 });

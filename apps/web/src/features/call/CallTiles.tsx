@@ -274,13 +274,16 @@ export function PartnerTile({
 export function CallControls({
   call,
   controller,
+  inline,
 }: {
   call: CallState;
   controller: CallController | null;
+  /** Sit in a row with other buttons (no row of its own). */
+  inline?: boolean;
 }) {
   if (!call.local || !controller) return null;
   return (
-    <div className="mt-4 flex justify-center gap-3">
+    <div className={inline ? "contents" : "mt-4 flex justify-center gap-3"}>
       {/* No mic (none, or blocked): nothing to mute, so no button. */}
       {call.hasMic && (
         <button

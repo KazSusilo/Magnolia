@@ -640,47 +640,67 @@ describe("actions", () => {
 });
 
 describe("the booth's shared choices (tests written before the feature)", () => {
+  const booth = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BOOTH, ...over });
+
   it("the welcome's booth state is part of the room state, and updates replace it", async () => {
     const conn = connect();
-    const ws = await inRoom(conn, { booth: { layout: "single", left: "guest" } });
+    const ws = await inRoom(conn, { booth: booth({ layout: "polaroid", left: "guest" }) });
     expect(conn.getState()).toMatchObject({
       phase: "in-room",
-      booth: { layout: "single", left: "guest" },
+      booth: { layout: "polaroid", left: "guest" },
     });
-    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "host" }, by: "guest" });
+    ws.serverSend({ type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
     expect(conn.getState()).toMatchObject({
-      booth: { layout: "grid-2x2", left: "host" },
+      booth: { layout: "grid", left: "host" },
       boothChangedBy: "guest",
     });
   });
 
-  it("knows whether the layout or the sides changed (for 'Sam chose…' vs 'Sam swapped sides')", async () => {
+  it("knows what changed: the layout, the sides, someone's Ready, or the step", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
-    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "host" }, by: "guest" });
+    ws.serverSend({ type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
     expect(conn.getState()).toMatchObject({ boothChange: "layout" });
-    ws.serverSend({ type: "booth", booth: { layout: "grid-2x2", left: "guest" }, by: "guest" });
+    ws.serverSend({ type: "booth", booth: booth({ layout: "grid", left: "guest" }), by: "guest" });
     expect(conn.getState()).toMatchObject({ boothChange: "sides" });
+    ws.serverSend({
+      type: "booth",
+      booth: booth({ layout: "grid", left: "guest", ready: { host: false, guest: true } }),
+      by: "guest",
+    });
+    expect(conn.getState()).toMatchObject({ boothChange: "ready" });
+    ws.serverSend({
+      type: "booth",
+      booth: booth({ layout: "grid", left: "guest", step: "shoot" }),
+      by: "guest",
+    });
+    expect(conn.getState()).toMatchObject({ boothChange: "step" });
   });
 
-  it("setLayout and swapSides send their messages", async () => {
+  it("setLayout, swapSides, setReady and stepBack send their messages", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
-    conn.setLayout("strip-3");
+    conn.setLayout("3-cut");
     conn.swapSides();
-    expect(ws.messages.slice(-2)).toEqual([
-      { type: "set-layout", layout: "strip-3" },
+    conn.setReady(true);
+    conn.stepBack();
+    expect(ws.messages.slice(-4)).toEqual([
+      { type: "set-layout", layout: "3-cut" },
       { type: "swap-sides" },
+      { type: "set-ready", ready: true },
+      { type: "step-back" },
     ]);
   });
 
-  it("…but not before you're in the room", async () => {
+  it("...but not before you're in the room", async () => {
     const conn = connect();
     await settle();
     const ws = FakeSocket.latest();
     ws.serverOpen(); // connected, but no welcome yet
-    conn.setLayout("strip-3");
+    conn.setLayout("3-cut");
     conn.swapSides();
+    conn.setReady(true);
+    conn.stepBack();
     expect(ws.messages.filter((m) => m.type !== "hello")).toEqual([]);
   });
 });

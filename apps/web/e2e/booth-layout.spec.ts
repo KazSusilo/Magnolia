@@ -21,7 +21,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     for (const p of [page, sam.page]) {
-      await chosen(p, /Classic strip/);
+      await chosen(p, /4-cut/);
       expect(await order(p)).toEqual(["host", "guest"]);
     }
     await sam.context.close();
@@ -63,6 +63,28 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await page.getByRole("button", { name: "Swap sides" }).click();
     await expect.poll(() => order(page)).toEqual(["host", "guest"]);
     await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
+    await sam.context.close();
+  });
+});
+
+test.describe("Ready: moving on together", () => {
+  const step = (p: Page) =>
+    p.getByRole("list", { name: "Photobooth steps" }).locator('[aria-current="step"]');
+
+  test("both press Ready: both screens move to the Shoot step; Back returns you both to Layout", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await page.getByRole("button", { name: "Ready" }).click();
+    await expect(sam.page.getByText("Alex is ready")).toBeVisible();
+    await expect(page.getByText("Waiting for Sam…")).toBeVisible();
+    await sam.page.getByRole("button", { name: "Ready" }).click();
+    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
+    await sam.page.getByRole("button", { name: "Back" }).click();
+    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
     await sam.context.close();
   });
 });

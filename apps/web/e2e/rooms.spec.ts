@@ -11,7 +11,7 @@ test.describe("being in a booth together", () => {
 
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
-    await expect(sam.page.getByTestId("room-code")).toHaveText(code);
+    await expect(sam.page.getByTestId("booth-chip")).toContainText(code); // (the small chip: you're both here)
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 

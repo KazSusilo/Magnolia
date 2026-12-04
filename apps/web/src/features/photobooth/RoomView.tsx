@@ -16,7 +16,14 @@ import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
-import { LayoutPicker, StepsBar, SwapSidesButton, boothChangeText } from "./LayoutStep";
+import {
+  LayoutPicker,
+  ReadyBox,
+  STEP_LABEL,
+  StepsBar,
+  SwapSidesButton,
+  boothChangeText,
+} from "./LayoutStep";
 
 const noop = () => () => {};
 
@@ -62,7 +69,7 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 py-10 sm:py-14">
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-10 sm:py-14">
       {state.phase === "in-room" ? (
         <button type="button" onClick={leave} className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Leave booth
@@ -82,6 +89,8 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
           onRefresh={() => connection.refresh()}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
+          onReady={(ready) => connection.setReady(ready)}
+          onStepBack={() => connection.stepBack()}
           call={call}
           callController={controller}
         />
@@ -266,6 +275,8 @@ function InRoom({
   onRefresh,
   onChooseLayout,
   onSwapSides,
+  onReady,
+  onStepBack,
   call,
   callController,
 }: {
@@ -276,6 +287,8 @@ function InRoom({
   onRefresh: () => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
+  onReady: (ready: boolean) => void;
+  onStepBack: () => void;
   call: CallState;
   callController: CallController | null;
 }) {
@@ -315,51 +328,9 @@ function InRoom({
     />
   );
 
-  return (
-    <main className="flex flex-col">
-      {state.reconnecting && (
-        <p
-          role="status"
-          className="mt-4 self-center rounded-md border-[1.5px] border-ink bg-blue-tint px-3 py-1.5 text-sm font-semibold"
-        >
-          Reconnecting…
-        </p>
-      )}
-
-      <section className="mt-6 text-center">
-        <h1 className="text-sm font-semibold text-ink-soft">Your booth code</h1>
-        <p
-          className="mt-2 inline-block rounded-md border-[1.5px] border-ink bg-paper px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] shadow-[4px_4px_0_0_var(--color-ink)] sm:text-5xl"
-          data-testid="room-code"
-        >
-          {formatRoomCode(code)}
-        </p>
-
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <CopyButton text={formatRoomCode(code)} label="Copy code" />
-          <CopyButton text={shareUrl} label="Copy link" />
-          {canShare && (
-            <button
-              type="button"
-              className={button.secondary}
-              onClick={() => {
-                navigator
-                  .share({ title: "Join my Magnolia photobooth", url: shareUrl })
-                  .catch(() => {}); // user closed the share sheet
-              }}
-            >
-              <Share2 className="size-4" /> Share
-            </button>
-          )}
-        </div>
-        <p className="mt-3 text-sm break-all text-ink-soft">{shareUrl}</p>
-      </section>
-
-      <div className="mt-10">
-        <StepsBar current="Layout" />
-      </div>
-
-      <section aria-label="Booth" className="mt-6 grid grid-cols-2 gap-4">
+  const booth = (
+    <section aria-label="Booth">
+      <div className="grid grid-cols-2 gap-4">
         {/* Like a real photobooth: the same order on both screens (the room's), host on the left to start. */}
         {state.booth.left === state.you.role ? (
           <>
@@ -372,26 +343,116 @@ function InRoom({
             {selfTile}
           </>
         )}
-      </section>
-      <CallControls call={call} controller={callController} />
-
-      <div className="mt-4 flex justify-center">
-        <SwapSidesButton disabled={!partner} onSwap={onSwapSides} />
       </div>
+      <div className="mt-4 flex flex-wrap justify-center gap-3">
+        <CallControls call={call} controller={callController} inline />
+        {partner && <SwapSidesButton onSwap={onSwapSides} />}
+      </div>
+    </section>
+  );
 
-      <section aria-label="Layout" className="mt-8 flex flex-col items-center gap-3">
-        <h2 className="font-hand text-2xl">Choose your strip</h2>
-        <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
-        <p role="status" aria-label="Booth changes" className="min-h-5 text-sm text-ink-soft">
-          {boothChangeText(
-            state.booth,
-            state.boothChangedBy,
-            state.boothChange,
-            state.you.role,
-            partner?.name ?? "",
-          )}
+  return (
+    <main className="flex flex-col">
+      {state.reconnecting && (
+        <p
+          role="status"
+          className="mt-4 self-center rounded-md border-[1.5px] border-ink bg-blue-tint px-3 py-1.5 text-sm font-semibold"
+        >
+          Reconnecting…
         </p>
-      </section>
+      )}
+
+      {partner ? (
+        // Both here: a small code chip; the videos on the left, the steps on the right (stacked on a phone).
+        <>
+          <div
+            data-testid="booth-chip"
+            className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm"
+          >
+            <span className="font-semibold text-ink-soft">Booth</span>
+            <span className="font-mono font-bold tracking-widest">{formatRoomCode(code)}</span>
+            <CopyButton text={formatRoomCode(code)} label="Copy code" small />
+            <CopyButton text={shareUrl} label="Copy link" small />
+          </div>
+          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            {booth}
+            <section
+              aria-label="Steps"
+              className="flex flex-col gap-4 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-5"
+            >
+              <StepsBar current={STEP_LABEL[state.booth.step]} />
+              {state.booth.step === "layout" ? (
+                <>
+                  <h2 className="text-center font-hand text-2xl">Choose your layout</h2>
+                  <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
+                  <p
+                    role="status"
+                    aria-label="Booth changes"
+                    className="min-h-5 text-center text-sm text-ink-soft"
+                  >
+                    {boothChangeText(
+                      state.booth,
+                      state.boothChangedBy,
+                      state.boothChange,
+                      state.you.role,
+                      partner.name,
+                    )}
+                  </p>
+                  <ReadyBox
+                    you={state.you.role}
+                    ready={state.booth.ready}
+                    partnerName={partner.name}
+                    onReady={onReady}
+                  />
+                </>
+              ) : (
+                <div className="flex flex-col items-center gap-4 text-center">
+                  <p className="font-hand text-2xl">The shoot is coming next</p>
+                  <p className="text-sm text-ink-soft">
+                    This step arrives in the next update. Go back to change your layout.
+                  </p>
+                  <button type="button" className={button.secondary} onClick={onStepBack}>
+                    <ArrowLeft className="size-4" /> Back
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      ) : (
+        // Alone: invite your partner (the big code), your camera in the middle.
+        <div className="mx-auto w-full max-w-3xl">
+          <section className="mt-6 text-center">
+            <h1 className="text-sm font-semibold text-ink-soft">Your booth code</h1>
+            <p
+              className="mt-2 inline-block rounded-md border-[1.5px] border-ink bg-paper px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] shadow-[4px_4px_0_0_var(--color-ink)] sm:text-5xl"
+              data-testid="room-code"
+            >
+              {formatRoomCode(code)}
+            </p>
+
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <CopyButton text={formatRoomCode(code)} label="Copy code" />
+              <CopyButton text={shareUrl} label="Copy link" />
+              {canShare && (
+                <button
+                  type="button"
+                  className={button.secondary}
+                  onClick={() => {
+                    navigator
+                      .share({ title: "Join my Magnolia photobooth", url: shareUrl })
+                      .catch(() => {}); // user closed the share sheet
+                  }}
+                >
+                  <Share2 className="size-4" /> Share
+                </button>
+              )}
+            </div>
+            <p className="mt-3 text-sm break-all text-ink-soft">{shareUrl}</p>
+          </section>
+          <div className="mt-10">{booth}</div>
+        </div>
+      )}
 
       <p role="status" className="mt-6 text-center font-hand text-2xl" data-testid="room-status">
         {partner
@@ -452,12 +513,12 @@ function InRoom({
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className={button.secondary}
+      className={small ? `${button.ghost} px-2 py-1 text-xs` : button.secondary}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);

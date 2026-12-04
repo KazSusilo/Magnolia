@@ -122,6 +122,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("set-layout"), layout: LayoutIdSchema }),
   /** Swap who's on the left, on both screens. */
   z.object({ type: z.literal("swap-sides") }),
+  /** Ready (or not) to move on from this step; when both are, you both move on. */
+  z.object({ type: z.literal("set-ready"), ready: z.boolean() }),
+  /** Back to the previous step (either person). */
+  z.object({ type: z.literal("step-back") }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 

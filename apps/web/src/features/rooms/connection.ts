@@ -48,7 +48,7 @@ export type RoomState =
       booth: BoothState;
       /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
       boothChangedBy: Role | null;
-      boothChange: "layout" | "sides" | null;
+      boothChange: "layout" | "sides" | "ready" | "step" | null;
     }
   | { phase: "moved"; code: string } // the host refreshed: go to the new code
   | { phase: "ended"; reason: EndReason; failure?: Failure };
@@ -247,6 +247,16 @@ export class RoomConnection {
     if (this.state.phase === "in-room") this.send({ type: "swap-sides" });
   }
 
+  /** Ready (or not) to move on from this step. */
+  setReady(ready: boolean): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-ready", ready });
+  }
+
+  /** Back to the previous step (either of you). */
+  stepBack(): void {
+    if (this.state.phase === "in-room") this.send({ type: "step-back" });
+  }
+
   /** Host only: remove everyone else and move to a new code. */
   refresh(): void {
     this.send({ type: "refresh-room" });
@@ -386,7 +396,14 @@ export class RoomConnection {
           ...s,
           booth: msg.booth,
           boothChangedBy: msg.by,
-          boothChange: msg.booth.layout !== s.booth.layout ? "layout" : "sides",
+          boothChange:
+            msg.booth.step !== s.booth.step
+              ? "step"
+              : msg.booth.layout !== s.booth.layout
+                ? "layout"
+                : msg.booth.left !== s.booth.left
+                  ? "sides"
+                  : "ready",
         });
         return;
       case "peer-left":

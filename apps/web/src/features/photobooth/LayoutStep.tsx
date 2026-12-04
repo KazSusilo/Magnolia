@@ -1,11 +1,27 @@
 "use client";
 
-import { LAYOUTS, layoutName, type BoothState, type LayoutId, type Role } from "@magnolia/shared";
+import {
+  LAYOUTS,
+  layoutName,
+  type BoothState,
+  type LayoutId,
+  type Role,
+  type Step,
+} from "@magnolia/shared";
 import { ArrowLeftRight } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { button } from "@/components/ui/styles";
 
 const STEPS = ["Layout", "Shoot", "Pick", "Frame", "Done"] as const;
+
+/** Each step's name in the steps bar. */
+export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
+  layout: "Layout",
+  shoot: "Shoot",
+  pick: "Pick",
+  frame: "Frame",
+  done: "Done",
+};
 
 /** Where you are in the photobooth. Only Layout exists so far; the rest arrive with their PRs. */
 export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
@@ -32,23 +48,31 @@ export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
   );
 }
 
-/** A tiny drawing of a layout: one box per photo (each photo is both of you, side by side). */
+/**
+ * A tiny drawing of a layout, to scale: strips (2×6 in) are tall and narrow, cards (4×6 in) are twice as wide, so
+ * their photos are bigger. Each box is one photo of both of you; a Polaroid has its thick bottom border.
+ */
 function LayoutSketch({ id }: { id: LayoutId }) {
-  const shots = LAYOUTS.find((l) => l.id === id)!.shots;
-  const grid = id === "grid-2x2";
+  const layout = LAYOUTS.find((l) => l.id === id)!;
+  const card = layout.format === "card";
   return (
     <span
       aria-hidden
-      className={`grid gap-0.5 rounded-sm border border-ink/40 bg-paper p-1 ${grid ? "w-12 grid-cols-2" : "w-7"}`}
+      className={`grid h-16 gap-0.5 rounded-sm border border-ink/40 bg-paper p-1 ${card ? "w-11" : "w-[1.375rem]"} ${
+        id === "grid" ? "grid-cols-2 grid-rows-2" : ""
+      } ${id === "polaroid" ? "pb-3" : ""}`}
+      style={
+        id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
+      }
     >
-      {Array.from({ length: shots }, (_, i) => (
-        <span key={i} className="block aspect-[8/3] rounded-[1px] bg-ink/25" />
+      {Array.from({ length: layout.shots }, (_, i) => (
+        <span key={i} className="block rounded-[1px] bg-ink/25" />
       ))}
     </span>
   );
 }
 
-/** The strip layout, chosen together: whatever the room says is what's shown as chosen. */
+/** The layout, chosen together: whatever the room says is what's shown as chosen. */
 export function LayoutPicker({
   booth,
   onChoose,
@@ -69,8 +93,8 @@ export function LayoutPicker({
     <div
       ref={group}
       role="radiogroup"
-      aria-label="Strip layout"
-      className="flex flex-wrap justify-center gap-3"
+      aria-label="Layout"
+      className="flex flex-wrap justify-center gap-2"
     >
       {LAYOUTS.map((l, index) => {
         const checked = booth.layout === l.id;
@@ -83,7 +107,7 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex w-28 flex-col items-center gap-2 rounded-md border-2 bg-paper p-3 text-sm ${
+            className={`flex w-[5.5rem] flex-col items-center gap-1.5 rounded-md border-2 bg-paper p-2 text-sm ${
               checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
             }`}
           >
@@ -92,7 +116,8 @@ export function LayoutPicker({
             </span>
             {l.name}
             <span className="text-xs font-normal text-ink-soft">
-              {l.shots} {l.shots === 1 ? "photo" : "photos"}
+              {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
+              {l.format === "strip" ? "Strip" : "Card"}
             </span>
           </button>
         );
@@ -101,15 +126,10 @@ export function LayoutPicker({
   );
 }
 
-export function SwapSidesButton({ disabled, onSwap }: { disabled: boolean; onSwap: () => void }) {
+/** Shown once you're both here (there's nobody to swap with before). */
+export function SwapSidesButton({ onSwap }: { onSwap: () => void }) {
   return (
-    <button
-      type="button"
-      className={button.secondary}
-      disabled={disabled}
-      title={disabled ? "Waiting for your partner" : undefined}
-      onClick={onSwap}
-    >
+    <button type="button" className={button.secondary} onClick={onSwap}>
       <ArrowLeftRight className="size-4" /> Swap sides
     </button>
   );
@@ -119,13 +139,46 @@ export function SwapSidesButton({ disabled, onSwap }: { disabled: boolean; onSwa
 export function boothChangeText(
   booth: BoothState,
   by: Role | null,
-  what: "layout" | "sides" | null,
+  what: "layout" | "sides" | "ready" | "step" | null,
   you: Role,
   partnerName: string,
 ): string {
-  if (!by || !what) return "";
+  if (!by || (what !== "layout" && what !== "sides")) return ""; // (Ready shows in the Ready box)
   const who = by === you ? "You" : partnerName || "Your partner";
   return what === "layout"
     ? `${who} chose the ${layoutName(booth.layout)}`
     : `${who} swapped sides`;
+}
+
+/** Ready: you both press it to move on together. */
+export function ReadyBox({
+  you,
+  ready,
+  partnerName,
+  onReady,
+}: {
+  you: Role;
+  ready: BoothState["ready"];
+  partnerName: string;
+  onReady: (ready: boolean) => void;
+}) {
+  const partner = you === "host" ? "guest" : "host";
+  const who = partnerName || "Your partner";
+  const mine = ready[you];
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        className={mine ? button.secondary : button.primary}
+        aria-pressed={mine}
+        onClick={() => onReady(!mine)}
+      >
+        {mine ? "Not ready" : "Ready"}
+      </button>
+      <p className="min-h-5 text-sm text-ink-soft">
+        {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
+        {!mine && ready[partner] ? `${who} is ready` : ""}
+      </p>
+    </div>
+  );
 }

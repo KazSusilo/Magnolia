@@ -548,10 +548,12 @@ browsers (video tests 144/144 on a 3× repeat) · 79 deliberate bugs, all caught
 
 **When:** _(merge date)_ · **PR:** #14 · **Tag:** `progress/14-booth-layout` · **Visible?** Yes
 
-**What:** The photobooth's first step. A steps bar (Layout → Shoot → Pick → Frame → Done; only Layout works so
-far), five strip layouts to choose from together (Classic strip of 4, Grid 2×2, Short strip of 3, 2-cut, Single
-photo), and **Swap sides**, so a couple can switch places like in a real booth. Either person can change either;
-both screens always show the same thing, and a line says who changed what ("Sam chose the Grid").
+**What:** The photobooth's first step, and the booth screen around it. Alone, you see your camera and the big
+code to invite your partner; once you're both in, the code shrinks to a chip, the videos move left and a steps
+panel appears on the right (Layout → Shoot → Pick → Frame → Done). Five layouts in two print sizes: strips
+(**4-cut**, **3-cut**) and cards (**2-cut**, **Grid**, **Polaroid**). **Swap sides** to switch places like in a
+real booth. Either person changes either; both screens always show the same thing, with a line saying who changed
+what. You both press **Ready** to move on together (Shoot is a placeholder until its PR), and either can go Back.
 
 **How it works:** the room is the referee. A click asks the room; the room's answer is what both screens show (no
 guessing ahead), so they can't disagree. The choice is kept with each person's connection (no storage write per
@@ -594,6 +596,15 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
    shown to catch anything (it now must see the write when someone leaves), and the budget test passed before
    reaching any booth code (it now drives 1,001 real changes through the hourly budget).
 
-**Numbers:** 600 unit/integration tests (246 server · 68 shared · 286 website) · 165 browser test runs in 4
-browsers (new layout tests 57/57 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 24 deliberate bugs, all
-caught · 1 independent review (3 bugs + 2 weak tests, all fixed) · 1 threat review · 0 security alerts.
+8. **Trying it changed the screen.** You didn't like scrolling to the bottom for the main action, or the huge code
+   once both of you were in. Now: alone, the code and your camera; together, videos left and the steps right,
+   with a small code chip. The layouts got real names and sizes (strips print as a pair on 4×6, like a real
+   photobooth; cards are a full 4×6 with bigger photos), and moving on became a **both press Ready** step. Tests
+   first again; the screenshot of "Not ready" first came out grey, which was just the button caught mid-animation.
+9. **Mutation testing found an equivalent mutant:** removing "both must be here to move on" survives, because
+   someone leaving already clears both Readys, so a missing partner can never still be ready. Kept as a second
+   safety net.
+
+**Numbers:** 615 unit/integration tests (256 server · 70 shared · 289 website) · 165+ browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 41 deliberate bugs, 40
+caught + 1 equivalent · 2 independent reviews · 1 threat review · 0 security alerts.

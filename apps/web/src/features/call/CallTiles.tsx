@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera, CameraOff, Mic, MicOff, Phone, Volume2 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
@@ -9,7 +9,9 @@ import { MEDIA_PROBLEM_MESSAGES, MIC_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
 
-const RING: Record<Accent, string> = { pink: "border-pink", blue: "border-blue" };
+/** Until a person's colour is known: neutral ink (never someone else's colour). */
+const NO_COLOR = "var(--color-ink)";
+
 const TAG: Record<Accent, string> = {
   pink: "bg-pink-tint text-pink-ink",
   blue: "bg-blue-tint text-blue-ink",
@@ -18,6 +20,7 @@ const TAG: Record<Accent, string> = {
 /** A tile in the booth: a video (if any) with a name tag, and an optional message on top. */
 function Tile({
   accent,
+  color,
   label,
   muted,
   dashed,
@@ -26,6 +29,8 @@ function Tile({
   children,
 }: {
   accent: Accent;
+  /** The person's colour (any CSS colour): the tile's border and speaking glow. */
+  color: string;
   label: string;
   /** Show a "muted" icon next to the name. */
   muted?: boolean;
@@ -39,7 +44,8 @@ function Tile({
     <div
       data-testid={testId}
       data-speaking={String(speaking)}
-      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 bg-paper/80 transition-shadow duration-150 ${RING[accent]} ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--color-speaking),0_0_18px_4px_var(--color-speaking)]" : ""}`}
+      style={{ "--person-color": color } as CSSProperties}
+      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
       <span
@@ -119,12 +125,15 @@ export function SelfTile({
   call,
   controller,
   accent,
+  color = NO_COLOR,
   label,
   speaking = false,
 }: {
   call: CallState;
   controller: CallController | null;
   accent: Accent;
+  /** Your colour (see Tile). */
+  color?: string;
   label: string;
   /** Your mic is picking you up right now. */
   speaking?: boolean;
@@ -132,6 +141,7 @@ export function SelfTile({
   return (
     <Tile
       accent={accent}
+      color={color}
       label={label}
       muted={!!call.local && !call.mic}
       speaking={speaking && !!call.local}
@@ -206,6 +216,7 @@ export function PartnerTile({
   call,
   controller,
   accent,
+  color = NO_COLOR,
   partnerName,
   present,
   speaking = false,
@@ -213,6 +224,8 @@ export function PartnerTile({
   call: CallState;
   controller: CallController | null;
   accent: Accent;
+  /** Your partner's colour (see Tile). */
+  color?: string;
   partnerName: string | null;
   present: boolean;
   /** Sound from your partner is arriving right now. */
@@ -221,7 +234,7 @@ export function PartnerTile({
   const label = present ? partnerName || "Partner" : "Partner";
   if (!present) {
     return (
-      <Tile accent={accent} label={label} dashed testId="partner-tile">
+      <Tile accent={accent} color={color} label={label} dashed testId="partner-tile">
         <span className="font-hand text-xl text-ink-soft">waiting…</span>
       </Tile>
     );
@@ -231,6 +244,7 @@ export function PartnerTile({
   return (
     <Tile
       accent={accent}
+      color={color}
       label={label}
       muted={call.partnerMedia ? !call.partnerMedia.mic : false}
       speaking={speaking}

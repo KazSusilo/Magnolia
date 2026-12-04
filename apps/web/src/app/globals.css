@@ -17,8 +17,6 @@
   --color-blue-ink: #2a5fc0;
   --color-blue-tint: #e3edfc;
 
-  --color-speaking: #3ccf7a; /* the speaking glow */
-
   /* Graph paper: a faint square every 24px, a slightly darker line every 5 squares. */
   --grid-minor: 24px;
   --grid-major: 120px;

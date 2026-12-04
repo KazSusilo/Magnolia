@@ -357,6 +357,45 @@ describe("the speaking glow (like Discord's ring)", () => {
     expect(screen.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "true");
   });
 
+  it("the glow (and the tile's border) is the person's own colour: any colour, so a picked one works later", () => {
+    render(
+      <SelfTile
+        call={{ ...base, local: asStream(new FakeStream()), camera: true }}
+        controller={ctl()}
+        accent="pink"
+        color="#123456"
+        label="You"
+        speaking
+      />,
+    );
+    const tile = screen.getByTestId("self-tile");
+    expect(tile.style.getPropertyValue("--person-color")).toBe("#123456");
+    expect(tile.className).toContain("var(--person-color)");
+    expect(tile.className).toContain("border-[var(--person-color)]");
+    expect(tile.className).not.toMatch(/speaking\)|border-pink/);
+  });
+
+  it("…and your partner's tile uses their colour", () => {
+    render(
+      <PartnerTile
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          partnerMedia: { camera: false, mic: true },
+        }}
+        controller={ctl()}
+        accent="blue"
+        color="rgb(1, 2, 3)"
+        partnerName="Sam"
+        present
+        speaking
+      />,
+    );
+    expect(screen.getByTestId("partner-tile").style.getPropertyValue("--person-color")).toBe(
+      "rgb(1, 2, 3)",
+    );
+  });
+
   it("your tile never glows before you've joined the call", () => {
     render(<SelfTile call={base} controller={ctl()} accent="pink" label="You" speaking />);
     expect(screen.getByTestId("self-tile")).toHaveAttribute("data-speaking", "false");

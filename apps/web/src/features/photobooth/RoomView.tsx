@@ -247,6 +247,13 @@ function Centered({ children }: { children: ReactNode }) {
 // --- In the room ---
 
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
+/**
+ * Each person's colour: their tile's border and speaking glow. For now the host is pink and the guest blue;
+ * when people can pick their own colour, this becomes the colour they picked.
+ */
+export function personColor(role: Role): string {
+  return role === "host" ? "var(--color-pink)" : "var(--color-blue)";
+}
 
 function InRoom({
   code,
@@ -322,6 +329,7 @@ function InRoom({
           call={call}
           controller={callController}
           accent={ACCENT[state.you.role]}
+          color={personColor(state.you.role)}
           label={name ? `You (${name})` : "You"}
           speaking={youSpeaking}
         />
@@ -329,6 +337,7 @@ function InRoom({
           call={call}
           controller={callController}
           accent={ACCENT[partnerRole]}
+          color={personColor(partnerRole)}
           partnerName={partner ? partner.name : null}
           present={!!partner}
           speaking={!!partner && partnerSpeaking}

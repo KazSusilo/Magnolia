@@ -30,7 +30,25 @@ export class SpeakingDetector {
   }
 }
 
-const CHECK_EVERY_MS = 100;
+/**
+ * The loudest short stretch (10 ms) of a slice. A quick sound in a mostly quiet slice still counts at its real
+ * loudness instead of being watered down by the silence around it.
+ */
+export function loudestLevel(samples: Float32Array, chunk = 480): number {
+  let loudest = 0;
+  for (let i = 0; i < samples.length; i += chunk) {
+    loudest = Math.max(loudest, levelOf(samples.subarray(i, i + chunk)));
+  }
+  return loudest;
+}
+
+export const CHECK_EVERY_MS = 100;
+/**
+ * How much sound each check looks at: ~170 ms, longer than the gap between checks, so nothing falls in between
+ * (looking at only the latest ~10 ms could keep missing short, regular sounds: found by Chrome's test mic, which
+ * beeps for 20 ms every 500 ms, in step with the checks).
+ */
+export const ANALYSER_SIZE = 8192;
 
 /** Whether `stream` has sound right now. Needs the call's audio context (made by your Join click). */
 export function useSpeaking(stream: MediaStream | null, audio: AudioContext | null): boolean {
@@ -45,13 +63,13 @@ export function useSpeaking(stream: MediaStream | null, audio: AudioContext | nu
       return; // can't measure this stream: no glow, the call itself is unaffected
     }
     const analyser = audio.createAnalyser();
-    analyser.fftSize = 512;
+    analyser.fftSize = ANALYSER_SIZE;
     source.connect(analyser); // measured only: not connected to the speakers (the <video> plays the sound)
     const data = new Float32Array(analyser.fftSize);
     const detector = new SpeakingDetector();
     const timer = setInterval(() => {
       analyser.getFloatTimeDomainData(data);
-      setSpeaking(detector.update(levelOf(data), performance.now()));
+      setSpeaking(detector.update(loudestLevel(data), performance.now()));
     }, CHECK_EVERY_MS);
     return () => {
       clearInterval(timer);

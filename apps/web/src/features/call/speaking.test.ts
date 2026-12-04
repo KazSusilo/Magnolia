@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SpeakingDetector, levelOf } from "./speaking";
+import { ANALYSER_SIZE, CHECK_EVERY_MS, SpeakingDetector, levelOf, loudestLevel } from "./speaking";
 
 describe("levelOf: how loud a slice of sound is", () => {
   it("silence is 0", () => {
@@ -11,6 +11,29 @@ describe("levelOf: how loud a slice of sound is", () => {
     expect(levelOf(Float32Array.from({ length: 256 }, (_, i) => (i % 2 ? 0.5 : -0.5)))).toBeCloseTo(
       0.5,
     );
+  });
+});
+
+describe("loudestLevel: short sounds aren't missed or watered down", () => {
+  const RATE = 48_000;
+  const silenceWith = (ms: number, amplitude: number, at = 0.5) => {
+    const samples = new Float32Array(ANALYSER_SIZE);
+    const start = Math.floor(samples.length * at);
+    for (let i = 0; i < (ms / 1000) * RATE; i++)
+      samples[start + i] = i % 2 ? amplitude : -amplitude;
+    return samples;
+  };
+
+  it("a short sound (a quick 'hi', a 20 ms beep) anywhere in the slice counts at full loudness", () => {
+    expect(loudestLevel(silenceWith(20, 0.3, 0.1))).toBeCloseTo(0.3, 1);
+    expect(loudestLevel(silenceWith(20, 0.3, 0.9))).toBeCloseTo(0.3, 1);
+  });
+
+  it("each check sees all the sound since the last one: the slice is longer than the gap between checks", () => {
+    // At the most common rates (44.1 and 48 kHz), so no sound can fall between two checks.
+    for (const rate of [44_100, 48_000]) {
+      expect((ANALYSER_SIZE / rate) * 1000).toBeGreaterThan(CHECK_EVERY_MS);
+    }
   });
 });
 

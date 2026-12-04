@@ -225,6 +225,32 @@ test.describe("video call", () => {
     await sam.context.close();
   });
 
+  test("each person glows in their own colour: the host's pink, the guest's blue, on both screens", async ({
+    page,
+    browser,
+  }) => {
+    const pink = "rgb(232, 87, 156)";
+    const blue = "rgb(74, 134, 232)";
+    const shadow = (p: Page, id: string) =>
+      p.getByTestId(id).evaluate((el) => getComputedStyle(el).boxShadow);
+    /** Waits until the tile is glowing, in exactly this colour. */
+    const glowsIn = (p: Page, id: string, color: string) =>
+      expect.poll(() => shadow(p, id), { timeout: 15_000, intervals: [100] }).toContain(color);
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await joinCall(page);
+    await joinCall(sam.page);
+    await unmute(page);
+    await unmute(sam.page);
+    await glowsIn(page, "self-tile", pink); // Alex (host) sees their own glow in pink...
+    await glowsIn(sam.page, "partner-tile", pink); // ...and so does Sam
+    await glowsIn(sam.page, "self-tile", blue);
+    await glowsIn(page, "partner-tile", blue);
+    // Never the other person's colour.
+    expect(await shadow(page, "self-tile")).not.toContain(blue);
+    expect(await shadow(sam.page, "self-tile")).not.toContain(pink);
+    await sam.context.close();
+  });
+
   test("your partner's tile glows while sound from them arrives, and stops when they mute", async ({
     page,
     browser,

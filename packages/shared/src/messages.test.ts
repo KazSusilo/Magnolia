@@ -63,6 +63,7 @@ describe("video setup messages (signal)", () => {
     },
     { kind: "candidate", session, candidate: null },
     { kind: "media", session, camera: true, mic: false },
+    { kind: "media", session, camera: true, mic: false, hasMic: false }, // no mic at all
   ];
   it.each(ok)("accepts %j", (signal) => {
     expect(parseClientMessage(JSON.stringify({ type: "signal", signal }))).not.toBeNull();
@@ -80,6 +81,7 @@ describe("video setup messages (signal)", () => {
     { kind: "candidate", session, candidate: { candidate: "c".repeat(1025) } },
     { kind: "candidate", session, candidate: { candidate: "c", sdpMLineIndex: -1 } },
     { kind: "media", session, camera: 1, mic: false },
+    { kind: "media", session, camera: true, mic: false, hasMic: "no" },
     { kind: "unknown", session },
   ];
   it.each(bad)("refuses %j", (signal) => {

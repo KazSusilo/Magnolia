@@ -19,7 +19,7 @@ export interface CallState {
   /** Your partner's video and sound. */
   remote: MediaStream | null;
   /** Your partner has joined the call, and their camera / mic switches. */
-  partnerMedia: { camera: boolean; mic: boolean } | null;
+  partnerMedia: { camera: boolean; mic: boolean; hasMic?: boolean } | null;
   /** "idle" while there's no call to connect (you or your partner haven't joined it). */
   link: LinkState | "idle";
   /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
@@ -229,7 +229,9 @@ export class CallController {
     if (from === this.myRole || this.myRole === null) return;
     if (signal.kind === "media") {
       // The partner joined the call (or switched their camera / mic).
-      this.set({ partnerMedia: { camera: signal.camera, mic: signal.mic } });
+      this.set({
+        partnerMedia: { camera: signal.camera, mic: signal.mic, hasMic: signal.hasMic ?? true },
+      });
       if (signal.session !== this.partnerSession) {
         // Each new partner session makes us rebuild the call and send setup messages: cap how often.
         const now = Date.now();
@@ -332,6 +334,7 @@ export class CallController {
       session: this.mySession,
       camera: this.state.camera,
       mic: this.state.mic,
+      hasMic: this.state.hasMic,
     });
   }
 

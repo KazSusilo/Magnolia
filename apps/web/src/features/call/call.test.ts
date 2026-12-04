@@ -101,7 +101,7 @@ describe("consent: nothing happens until you press 'Turn on camera'", () => {
     room.signal(theyJoin(), "guest");
     expect(links).toHaveLength(0); // no connection, so none of your network addresses are shared
     expect(room.sent).toEqual([]); // not even an announcement
-    expect(c.getState().partnerMedia).toEqual({ camera: true, mic: false }); // you can see they're in
+    expect(c.getState().partnerMedia).toEqual({ camera: true, mic: false, hasMic: true }); // you can see they're in
   });
 
   it("the camera never opens by itself", () => {
@@ -118,7 +118,7 @@ describe("consent: nothing happens until you press 'Turn on camera'", () => {
     room.emit({ type: "welcome", you: host, peers: [guest] });
     await c.turnOnCamera();
     expect(room.sent).toEqual([
-      { kind: "media", session: "mine000000000001", camera: true, mic: false },
+      { kind: "media", session: "mine000000000001", camera: true, mic: false, hasMic: true },
     ]);
     expect(links).toHaveLength(0); // partner hasn't joined yet
     room.signal(theyJoin(), "guest");
@@ -154,7 +154,7 @@ describe("staying in sync without loops", () => {
     expect(links[0]!.closed).toBe(true);
     expect(links[1]!.opts.remoteSession).toBe("theirs0000000002");
     expect(room.sent.slice(before)).toEqual([
-      { kind: "media", session: "mine000000000001", camera: true, mic: false }, // same session: no loop
+      { kind: "media", session: "mine000000000001", camera: true, mic: false, hasMic: true }, // same session: no loop
     ]);
   });
 
@@ -167,7 +167,7 @@ describe("staying in sync without loops", () => {
     room.signal(theyJoin("theirs0000000001", false, true), "guest");
     expect(links).toHaveLength(1);
     expect(room.sent.length).toBe(sentBefore);
-    expect(c.getState().partnerMedia).toEqual({ camera: false, mic: true });
+    expect(c.getState().partnerMedia).toEqual({ camera: false, mic: true, hasMic: true });
   });
 
   it("two browsers answering each other's announcements settle immediately (no endless restarts)", async () => {
@@ -313,6 +313,7 @@ describe("your camera and mic", () => {
       session: "mine000000000001",
       mic: true,
       camera: true,
+      hasMic: true,
     });
     c.setCamera(false);
     expect(stream.getVideoTracks()[0]!.enabled).toBe(false);
@@ -358,6 +359,30 @@ describe("your camera and mic", () => {
     resolve({ ok: true, stream: asStream(stream), hasMic: true });
     await opening;
     expect(stream.tracks.every((t) => t.readyState === "ended")).toBe(true);
+  });
+});
+
+describe("without a microphone (sound isn't required)", () => {
+  it("your announcements say you have no mic, so your partner shows no mic icon for you", async () => {
+    cameraResult = { ok: true, stream: asStream(new FakeStream(["video"])), hasMic: false };
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    expect(room.sent.at(-1)).toMatchObject({
+      kind: "media",
+      camera: true,
+      mic: false,
+      hasMic: false,
+    });
+    c.setMic(true); // nothing to unmute
+    expect(c.getState().mic).toBe(false);
+  });
+
+  it("with a mic, announcements say so (muted to start)", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    expect(room.sent.at(-1)).toMatchObject({ kind: "media", mic: false, hasMic: true });
   });
 });
 

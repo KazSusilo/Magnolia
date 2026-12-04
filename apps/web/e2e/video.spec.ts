@@ -126,6 +126,29 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
+  test("camera allowed but mic blocked: you're in with video, no mic controls; your partner sees you, with no mic icon", async ({
+    page,
+    browser,
+  }) => {
+    await page.addInitScript(() => {
+      const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        if (c?.audio) throw new DOMException("pretend: mic blocked", "NotAllowedError");
+        return original(c);
+      };
+    });
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await turnOnCamera(page);
+    await expect(page.getByTestId("self-tile").getByRole("alert")).toHaveCount(0);
+    await expect(page.getByTestId("mic-toggle")).toHaveCount(0);
+    await expect(page.getByTestId("self-tile").getByLabel("muted")).toHaveCount(0);
+    await turnOnCamera(sam.page);
+    await expectPlaying(sam.page, "partner-video");
+    await expect(sam.page.getByTestId("partner-tile").getByLabel("muted")).toHaveCount(0);
+    await expect(sam.page.getByTestId("self-tile").getByLabel("muted")).toHaveCount(1); // Sam has a mic, muted
+    await sam.context.close();
+  });
+
   test("your own tile glows when your mic picks you up, only when unmuted (so you know your mic works)", async ({
     page,
     browser,

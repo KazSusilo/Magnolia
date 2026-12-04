@@ -143,7 +143,7 @@ export function SelfTile({
       accent={accent}
       color={color}
       label={label}
-      muted={!!call.local && !call.mic}
+      muted={!!call.local && call.hasMic && !call.mic}
       speaking={speaking && !!call.local}
       testId="self-tile"
     >
@@ -178,7 +178,6 @@ export function SelfTile({
             <Camera className="size-4" />
             {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
           </button>
-          {!call.problem && <span className="text-xs text-ink-soft">Your mic starts muted.</span>}
         </Message>
       )}
     </Tile>
@@ -219,7 +218,7 @@ export function PartnerTile({
       accent={accent}
       color={color}
       label={label}
-      muted={call.partnerMedia ? !call.partnerMedia.mic : false}
+      muted={!!call.partnerMedia && call.partnerMedia.hasMic !== false && !call.partnerMedia.mic}
       speaking={speaking}
       testId="partner-tile"
     >
@@ -265,18 +264,19 @@ export function CallControls({
   if (!call.local || !controller) return null;
   return (
     <div className="mt-4 flex justify-center gap-3">
-      <button
-        type="button"
-        className={button.secondary}
-        aria-pressed={call.mic}
-        disabled={!call.hasMic}
-        title={call.hasMic ? undefined : "No microphone found"}
-        onClick={() => controller.setMic(!call.mic)}
-        data-testid="mic-toggle"
-      >
-        {call.mic ? <Mic className="size-4" /> : <MicOff className="size-4" />}
-        {call.mic ? "Mute" : "Unmute"}
-      </button>
+      {/* No mic (none, or blocked): nothing to mute, so no button. */}
+      {call.hasMic && (
+        <button
+          type="button"
+          className={button.secondary}
+          aria-pressed={call.mic}
+          onClick={() => controller.setMic(!call.mic)}
+          data-testid="mic-toggle"
+        >
+          {call.mic ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+          {call.mic ? "Mute" : "Unmute"}
+        </button>
+      )}
       <button
         type="button"
         className={button.secondary}

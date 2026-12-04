@@ -34,10 +34,20 @@ describe("openCamera", () => {
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
   });
 
-  it("blocked: says so (and doesn't retry without the mic, which would be blocked too)", async () => {
+  it("mic blocked but camera allowed: the camera turns on without sound (sound isn't required)", async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockImplementationOnce(fail("NotAllowedError")) // camera + mic: the mic is blocked
+      .mockImplementationOnce(() => Promise.resolve(asStream(new FakeStream(["video"]))));
+    expect(await openCamera(getUserMedia, true)).toMatchObject({ ok: true, hasMic: false });
+    expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
+  });
+
+  it("camera blocked: says so, after trying the camera alone once (never the mic alone)", async () => {
     const getUserMedia = vi.fn(fail("NotAllowedError"));
     expect(await openCamera(getUserMedia, true)).toEqual({ ok: false, problem: "denied" });
-    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
   });
 
   it("not on https: refuses before asking", async () => {
@@ -79,9 +89,12 @@ describe("problemFor: each browser error gets the right message", () => {
     expect(problemFor("nope")).toBe("unknown");
   });
 
-  it("every problem has a message (the blocked one, word for word)", () => {
+  it("every problem has a message (the camera ones, word for word: about the camera, not the mic)", () => {
     expect(MEDIA_PROBLEM_MESSAGES.denied).toBe(
-      "Camera access is blocked. Allow the camera (and mic) for this site in your browser's address bar, then try again.",
+      "Camera access is blocked. Allow the camera for this site in your browser's address bar, then try again.",
+    );
+    expect(MEDIA_PROBLEM_MESSAGES["no-camera"]).toBe(
+      "We couldn't find a camera. Plug one in, or open this booth on your phone.",
     );
     for (const m of Object.values(MEDIA_PROBLEM_MESSAGES)) expect(m.length).toBeGreaterThan(10);
   });

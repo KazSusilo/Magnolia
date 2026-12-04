@@ -506,7 +506,14 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     sound filled in over 20 s (the choppiness heard on one Mac is its two windows' echo cancellation fighting one
     mic and speaker). The browser already uses Opus, the same audio codec as WhatsApp and Discord. The tests came
     first again (the old sound-only ones removed, new ones pinning "no camera, no call"); 4 deliberate bugs that
-    would bring sound-only back, all caught. The audit also found ~60 tests that
+    would bring sound-only back, all caught.
+14. **Sound really is optional now.** Allowing the camera but blocking the mic used to fail with "Camera access is
+    blocked (and mic)". Now the camera turns on without sound, and someone without a mic gets no mic button and
+    no muted icon, on either screen: the "camera/mic" message gained a "has a mic" flag, checked on the server
+    like everything else. Writing the test showed the old message format silently dropped unknown fields, so
+    the flag would never have arrived without the format change. The "Your mic starts muted" line is gone: the
+    button is about the camera. 6 deliberate bugs, all caught. Testing from a phone needs https, so it waits for
+    an early preview deploy (not a tunnel from a work laptop). The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 
@@ -514,6 +521,6 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 539 unit/integration tests (230 server · 50 shared · 259 website) · 150 browser test runs in 4
+**Numbers:** 546 unit/integration tests (230 server · 52 shared · 264 website) · 152 browser test runs in 4
 browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

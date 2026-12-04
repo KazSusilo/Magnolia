@@ -64,6 +64,8 @@ export const SignalSchema = z.discriminatedUnion("kind", [
     session: CallSessionSchema,
     camera: z.boolean(),
     mic: z.boolean(),
+    /** False if they have no microphone (none, or blocked): show no mic icon for them. Missing = they have one. */
+    hasMic: z.boolean().optional(),
   }),
 ]);
 export type Signal = z.infer<typeof SignalSchema>;

@@ -32,13 +32,13 @@ beforeEach(() => {
 });
 
 describe("your tile", () => {
-  it("before the camera is on: one 'Turn on camera' button (no sound-only option), and a note that the mic starts muted", () => {
+  it("before the camera is on: one 'Turn on camera' button, and nothing about the mic", () => {
     const c = ctl();
     render(<SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />);
     expect(screen.getAllByRole("button")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Turn on camera" }));
     expect(c.turnOnCamera).toHaveBeenCalled();
-    expect(screen.getByText("Your mic starts muted.")).toBeInTheDocument();
+    expect(screen.queryByText(/mic/i)).not.toBeInTheDocument(); // it's about the camera: no mic talk
   });
   it("while starting: the button waits", () => {
     render(
@@ -92,7 +92,13 @@ describe("your tile", () => {
   it("camera off: says so; your muted mic shows on your tag", () => {
     render(
       <SelfTile
-        call={{ ...base, local: asStream(new FakeStream()), camera: false, mic: false }}
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          camera: false,
+          mic: false,
+          hasMic: true,
+        }}
         controller={ctl()}
         accent="pink"
         label="You"
@@ -376,6 +382,57 @@ describe("the speaking glow (like Discord's ring)", () => {
   });
 });
 
+describe("without a microphone", () => {
+  it("your tile: no muted icon, and no mic button (there's nothing to unmute)", () => {
+    const call = {
+      ...base,
+      local: asStream(new FakeStream(["video"])),
+      camera: true,
+      hasMic: false,
+    };
+    render(
+      <>
+        <SelfTile call={call} controller={ctl()} accent="pink" label="You" />
+        <CallControls call={call} controller={ctl()} />
+      </>,
+    );
+    expect(screen.queryByLabelText("muted")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mic-toggle")).not.toBeInTheDocument();
+    expect(screen.getByTestId("camera-toggle")).toBeInTheDocument();
+  });
+
+  it("your partner's tile: no muted icon when they have no mic; a muted icon when they do and it's off", () => {
+    const { rerender } = render(
+      <PartnerTile
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          partnerMedia: { camera: true, mic: false, hasMic: false },
+        }}
+        controller={ctl()}
+        accent="blue"
+        partnerName="Sam"
+        present
+      />,
+    );
+    expect(screen.queryByLabelText("muted")).not.toBeInTheDocument();
+    rerender(
+      <PartnerTile
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          partnerMedia: { camera: true, mic: false, hasMic: true },
+        }}
+        controller={ctl()}
+        accent="blue"
+        partnerName="Sam"
+        present
+      />,
+    );
+    expect(screen.getByLabelText("muted")).toBeInTheDocument();
+  });
+});
+
 describe("controls", () => {
   it("hidden until your camera is on", () => {
     const { container } = render(<CallControls call={base} controller={ctl()} />);
@@ -406,13 +463,14 @@ describe("controls", () => {
     expect(c.setCamera).toHaveBeenCalledWith(false);
   });
 
-  it("no microphone: the mic button is disabled", () => {
+  it("no microphone: no mic button at all, just the camera one", () => {
     render(
       <CallControls
         call={{ ...base, local: asStream(new FakeStream(["video"])), camera: true, hasMic: false }}
         controller={ctl()}
       />,
     );
-    expect(screen.getByRole("button", { name: "Unmute" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /mute/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn camera off" })).toBeInTheDocument();
   });
 });

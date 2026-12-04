@@ -60,9 +60,10 @@ export async function openCamera(
   try {
     return opened(await getUserMedia(MEDIA_CONSTRAINTS));
   } catch (error) {
-    // No microphone (or none we can use)? Video alone is still fine. No camera: say why (the booth is about
-    // video). Blocked: don't ask again behind your back.
-    if (problemFor(error) === "no-camera" || problemFor(error) === "in-use") {
+    // No microphone, or the mic blocked? Video alone is fine (sound isn't required): ask for the camera alone,
+    // once. No camera, or the camera blocked: say why (the booth is about video). Never the mic alone.
+    const first = problemFor(error);
+    if (first === "no-camera" || first === "in-use" || first === "denied") {
       try {
         return opened(await getUserMedia({ video: MEDIA_CONSTRAINTS.video, audio: false }));
       } catch (videoError) {
@@ -80,8 +81,8 @@ export function stopStream(stream: MediaStream | null) {
 
 export const MEDIA_PROBLEM_MESSAGES: Record<MediaProblem, string> = {
   denied:
-    "Camera access is blocked. Allow the camera (and mic) for this site in your browser's address bar, then try again.",
-  "no-camera": "We couldn't find a camera. Plug one in or check it's turned on, then try again.",
+    "Camera access is blocked. Allow the camera for this site in your browser's address bar, then try again.",
+  "no-camera": "We couldn't find a camera. Plug one in, or open this booth on your phone.",
   "in-use":
     "Your camera is busy. Close other apps using it (like Zoom or FaceTime), then try again.",
   insecure: "Cameras only work on secure (https) pages.",

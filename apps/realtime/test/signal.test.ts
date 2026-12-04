@@ -48,6 +48,7 @@ describe("video setup messages: the normal path", () => {
       candidate,
       { kind: "candidate", session: "sessionAAA1", candidate: null },
       { kind: "media", session: "sessionAAA1", camera: false, mic: true },
+      { kind: "media", session: "sessionAAA1", camera: true, mic: false, hasMic: false },
     ]) {
       host.send({ type: "signal", signal });
       expect((await guest.next("signal")).signal).toEqual(signal);

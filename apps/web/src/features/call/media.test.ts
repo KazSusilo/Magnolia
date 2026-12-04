@@ -3,11 +3,55 @@ import { FakeStream, asStream } from "@/test/fakeMedia";
 import { MEDIA_PROBLEM_MESSAGES, openCamera, problemFor, stopStream } from "./media";
 
 const fail = (name: string) => () => Promise.reject(new DOMException("x", name));
+/** You already allowed the mic for this site (in the browser's settings). */
+const micAllowed = () => Promise.resolve(true);
+const micNotAllowed = () => Promise.resolve(false);
 
-describe("openCamera", () => {
+describe("openCamera: the camera only, unless you've already allowed the mic", () => {
+  it("asks for the camera only: never the mic (no mic prompt)", async () => {
+    const stream = new FakeStream(["video"]);
+    const getUserMedia = vi.fn(() => Promise.resolve(asStream(stream)));
+    expect(await openCamera(getUserMedia, true, micNotAllowed)).toMatchObject({
+      ok: true,
+      hasMic: false,
+    });
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
+  });
+
+  it("if you've allowed the mic for this site in your browser's settings, it's used too, muted", async () => {
+    const stream = new FakeStream();
+    const getUserMedia = vi.fn(() => Promise.resolve(asStream(stream)));
+    expect(await openCamera(getUserMedia, true, micAllowed)).toMatchObject({
+      ok: true,
+      hasMic: true,
+    });
+    expect(getUserMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ audio: expect.objectContaining({ echoCancellation: true }) }),
+    );
+    expect(stream.getAudioTracks()[0]!.enabled).toBe(false);
+  });
+
+  it("the browser can't tell us (or the check fails): camera only", async () => {
+    const getUserMedia = vi.fn(() => Promise.resolve(asStream(new FakeStream(["video"]))));
+    await openCamera(getUserMedia, true, () => Promise.reject(new TypeError("not supported")));
+    expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
+  });
+
+  it("camera blocked (mic never asked for): says so, without trying again", async () => {
+    const getUserMedia = vi.fn(fail("NotAllowedError"));
+    expect(await openCamera(getUserMedia, true, micNotAllowed)).toEqual({
+      ok: false,
+      problem: "denied",
+    });
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  });
+});
+
+describe("openCamera, when the mic is already allowed", () => {
   it("opens camera and mic, with the mic muted to start", async () => {
     const stream = new FakeStream();
-    const result = await openCamera(() => Promise.resolve(asStream(stream)), true);
+    const result = await openCamera(() => Promise.resolve(asStream(stream)), true, micAllowed);
     expect(result).toMatchObject({ ok: true, hasMic: true });
     expect(stream.getAudioTracks()[0]!.enabled).toBe(false);
     expect(stream.getVideoTracks()[0]!.enabled).toBe(true);
@@ -15,7 +59,7 @@ describe("openCamera", () => {
 
   it("asks for 720p from the front camera and a cleaned-up mic", async () => {
     const getUserMedia = vi.fn(() => Promise.resolve(asStream(new FakeStream())));
-    await openCamera(getUserMedia, true);
+    await openCamera(getUserMedia, true, micAllowed);
     expect(getUserMedia).toHaveBeenCalledWith(
       expect.objectContaining({
         video: expect.objectContaining({ facingMode: "user" }),
@@ -29,7 +73,7 @@ describe("openCamera", () => {
       .fn()
       .mockImplementationOnce(fail("NotFoundError"))
       .mockImplementationOnce(() => Promise.resolve(asStream(new FakeStream(["video"]))));
-    const result = await openCamera(getUserMedia, true);
+    const result = await openCamera(getUserMedia, true, micAllowed);
     expect(result).toMatchObject({ ok: true, hasMic: false });
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
   });
@@ -39,25 +83,34 @@ describe("openCamera", () => {
       .fn()
       .mockImplementationOnce(fail("NotAllowedError")) // camera + mic: the mic is blocked
       .mockImplementationOnce(() => Promise.resolve(asStream(new FakeStream(["video"]))));
-    expect(await openCamera(getUserMedia, true)).toMatchObject({ ok: true, hasMic: false });
+    expect(await openCamera(getUserMedia, true, micAllowed)).toMatchObject({
+      ok: true,
+      hasMic: false,
+    });
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
   });
 
   it("camera blocked: says so, after trying the camera alone once (never the mic alone)", async () => {
     const getUserMedia = vi.fn(fail("NotAllowedError"));
-    expect(await openCamera(getUserMedia, true)).toEqual({ ok: false, problem: "denied" });
+    expect(await openCamera(getUserMedia, true, micAllowed)).toEqual({
+      ok: false,
+      problem: "denied",
+    });
     expect(getUserMedia).toHaveBeenCalledTimes(2);
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ audio: false }));
   });
 
   it("not on https: refuses before asking", async () => {
     const getUserMedia = vi.fn();
-    expect(await openCamera(getUserMedia, false)).toEqual({ ok: false, problem: "insecure" });
+    expect(await openCamera(getUserMedia, false, micAllowed)).toEqual({
+      ok: false,
+      problem: "insecure",
+    });
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
   it("a browser without camera support", async () => {
-    expect(await openCamera(null, true)).toEqual({ ok: false, problem: "unsupported" });
+    expect(await openCamera(null, true, micAllowed)).toEqual({ ok: false, problem: "unsupported" });
   });
 
   it("no camera (or it's busy), even with a working mic: not opened, and says why (the booth is about video)", async () => {
@@ -66,7 +119,10 @@ describe("openCamera", () => {
       .mockImplementationOnce(fail("NotFoundError")) // camera + mic
       .mockImplementationOnce(fail("NotFoundError")) // camera alone (in case it's the mic that's missing)
       .mockImplementation(() => Promise.resolve(asStream(new FakeStream(["audio"]))));
-    expect(await openCamera(getUserMedia, true)).toEqual({ ok: false, problem: "no-camera" });
+    expect(await openCamera(getUserMedia, true, micAllowed)).toEqual({
+      ok: false,
+      problem: "no-camera",
+    });
     expect(getUserMedia).toHaveBeenCalledTimes(2); // never asks for the mic alone
   });
 });

@@ -42,6 +42,9 @@ const firefox = {
     firefoxUserPrefs: {
       "media.navigator.streams.fake": true,
       "media.navigator.permission.disabled": true,
+      // The mic counts as already allowed (as if you had allowed it in the settings), so the sound tests have sound.
+      "permissions.default.microphone": 1,
+      "permissions.default.camera": 1,
     },
   },
 };

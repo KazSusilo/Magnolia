@@ -126,6 +126,33 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
+  test("Turn on camera asks for the camera only, never the mic (unless the mic is already allowed for the site)", async ({
+    browser,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "Chrome lets a test allow the camera alone");
+    const context = await browser.newContext({ permissions: ["camera"] }); // the mic not allowed
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      const w = window as unknown as { __asked: MediaStreamConstraints[] };
+      w.__asked = [];
+      const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = (c) => {
+        w.__asked.push(c ?? {});
+        return original(c);
+      };
+    });
+    await createBooth(page, "Alex");
+    await turnOnCamera(page);
+    const asked = await page.evaluate(
+      () => (window as unknown as { __asked: MediaStreamConstraints[] }).__asked,
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.audio).toBe(false);
+    await expect(page.getByTestId("mic-toggle")).toHaveCount(0);
+    await context.close();
+  });
+
   test("camera allowed but mic blocked: you're in with video, no mic controls; your partner sees you, with no mic icon", async ({
     page,
     browser,

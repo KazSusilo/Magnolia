@@ -87,13 +87,13 @@ realtime server, limits and deploy built for it make every later activity much c
 
 ### The video call
 
-- **One button: Turn on camera.** The booth is about video, so there's no "join a call" and no sound-only option
-  (couples often talk on WhatsApp or FaceTime anyway; Digibooth works the same way). It asks for the camera and
-  mic together; if you have a mic, you come in **muted** and can unmute. **Sound isn't required:** no mic, or the
-  mic blocked, and the camera still turns on (we ask for the camera alone, once, never the mic alone), with no mic
-  button and no muted icon for you on either screen (your announcement says you have no mic). No camera, or the
-  camera blocked: you're told why ("…or open this booth on your phone"), with Try again; without video there's
-  no photobooth. Someone without a camera can't watch either, for now.
+- **One button: Turn on camera, and only the camera is asked for.** The booth is about video, so there's no
+  "join a call" and no mic prompt (couples often talk on WhatsApp or FaceTime anyway; Digibooth works the same
+  way). The sound code is kept: if you've **already allowed the mic for this site** in your browser's settings,
+  it's used too, starting **muted**, with a mute button and the speaking glow. Otherwise: no mic button and no
+  muted icon for you on either screen (your announcement says you have no mic). No camera, or the camera
+  blocked: you're told why ("…or open this booth on your phone"), with Try again; without video there's no
+  photobooth, so someone without a camera can't watch either, for now.
 - **Consent first.** Nothing call-related happens until you press **Turn on camera**: no camera, no video
   connection, and no messages, so your network addresses (roughly your location) are never shared without your
   click, not even with a stranger holding a leaked code. You see your partner once you've turned yours on too

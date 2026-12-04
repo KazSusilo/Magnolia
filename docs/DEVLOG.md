@@ -513,7 +513,13 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     like everything else. Writing the test showed the old message format silently dropped unknown fields, so
     the flag would never have arrived without the format change. The "Your mic starts muted" line is gone: the
     button is about the camera. 6 deliberate bugs, all caught. Testing from a phone needs https, so it waits for
-    an early preview deploy (not a tunnel from a work laptop). The audit also found ~60 tests that
+    an early preview deploy (not a tunnel from a work laptop).
+15. **Camera first, for real: the mic is never asked for.** Turn on camera asks for the camera only. If you've
+    allowed the mic for the site yourself (in the browser's settings), it's used, muted to start, so the sound
+    code stays alive and tested while the booth's focus stays on video. The tests needed Firefox to count the mic
+    as allowed (a test setting), or every sound test would have gone silent. The new browser test was written
+    after the code this time, so it was checked by breaking the code on purpose ("always ask for the mic"): it
+    failed, as it should. The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 
@@ -521,6 +527,6 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 546 unit/integration tests (230 server · 52 shared · 264 website) · 152 browser test runs in 4
+**Numbers:** 550 unit/integration tests (230 server · 52 shared · 268 website) · 153 browser test runs in 4
 browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

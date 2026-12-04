@@ -47,9 +47,27 @@ export function problemFor(error: unknown): MediaProblem {
   }
 }
 
+/**
+ * Whether you've already allowed the mic for this site (in the browser's settings). We never ask for it: the
+ * booth is about the camera. Can't tell (older browsers, Firefox)? Then no.
+ */
+export async function micAlreadyAllowed(): Promise<boolean> {
+  try {
+    const status = await navigator.permissions?.query({ name: "microphone" as PermissionName });
+    return status?.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turns the camera on. Only the camera is asked for; the mic is used too (muted to start) only if you've
+ * already allowed it for this site yourself.
+ */
 export async function openCamera(
   getUserMedia: GetUserMedia | null = browserGetUserMedia(),
   isSecure: boolean = typeof window === "undefined" || window.isSecureContext,
+  micAllowed: () => Promise<boolean> = micAlreadyAllowed,
 ): Promise<OpenResult> {
   if (!isSecure) return { ok: false, problem: "insecure" };
   if (!getUserMedia) return { ok: false, problem: "unsupported" };
@@ -57,6 +75,14 @@ export async function openCamera(
     for (const track of stream.getAudioTracks()) track.enabled = false; // mic off by default
     return { ok: true, stream, hasMic: stream.getAudioTracks().length > 0 };
   };
+  const withMic = await micAllowed().catch(() => false);
+  if (!withMic) {
+    try {
+      return opened(await getUserMedia({ video: MEDIA_CONSTRAINTS.video, audio: false }));
+    } catch (error) {
+      return { ok: false, problem: problemFor(error) };
+    }
+  }
   try {
     return opened(await getUserMedia(MEDIA_CONSTRAINTS));
   } catch (error) {

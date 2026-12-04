@@ -58,7 +58,11 @@ function Tile({
   );
 }
 
-/** A <video> showing a live stream. Your own is muted (no echo) and NOT mirrored: you see what your partner sees. */
+/**
+ * A <video> showing a live stream. Your own is muted (no echo) and mirrored, like a mirror; your partner sees you
+ * the right way round (as Zoom and FaceTime do). With you on the left of every screen, that is the one setting
+ * where a heart made of two halves is whole on BOTH screens (see the e2e test).
+ */
 function Video({
   stream,
   self,
@@ -96,7 +100,7 @@ function Video({
         autoPlay
         playsInline
         muted={self}
-        className={`absolute inset-0 size-full object-cover ${hidden ? "invisible" : ""}`}
+        className={`absolute inset-0 size-full object-cover ${self ? "-scale-x-100" : ""} ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
         <button

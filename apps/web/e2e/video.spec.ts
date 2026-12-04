@@ -236,30 +236,51 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("you see yourself exactly as your partner sees you: no flipping on either screen", async ({
+  test("making a heart together: each holds their half on their own right side, and it's whole on BOTH screens", async ({
     page,
     browser,
   }) => {
+    // Your preview is mirrored (like a mirror); your partner sees you the right way round, as Zoom and FaceTime
+    // do. Each screen shows you on the left and your partner on the right, so the halves have to meet in the
+    // middle on two different screens at once. A half held on your right side is on the LEFT of what your
+    // camera sees (the true view); where it shows up depends on whether that tile is flipped.
     const { sam } = await twoPeopleInABooth(page, browser);
     await turnOnCamera(page);
     await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
     await expectPlaying(sam.page, "partner-video");
-    const flips = (p: Page) =>
-      p.evaluate(() =>
-        ["self-video", "partner-video"].map((id) => {
-          const el = document.querySelector(`[data-testid="${id}"]`)!;
-          // Any flip shows up as a transform, a scale or a rotation on the video or a parent.
-          const styles: string[] = [];
-          for (let n: Element | null = el; n; n = n.parentElement) {
+    const screenOf = (p: Page) =>
+      p.evaluate(() => {
+        const flipped = (id: string) => {
+          // Any flip on the video or around it (transform or scale) counts.
+          let sign = 1;
+          for (
+            let n: Element | null = document.querySelector(`[data-testid="${id}"]`);
+            n;
+            n = n.parentElement
+          ) {
             const s = getComputedStyle(n);
-            styles.push(`${s.transform}|${s.scale}|${s.rotate}`);
+            if (s.transform !== "none") sign *= Math.sign(new DOMMatrix(s.transform).a);
+            if (s.scale !== "none") sign *= Math.sign(parseFloat(s.scale.split(" ")[0]!));
           }
-          return styles.every((s) => s === "none|none|none");
-        }),
-      );
-    expect(await flips(page)).toEqual([true, true]);
-    expect(await flips(sam.page)).toEqual([true, true]);
+          return sign < 0;
+        };
+        const box = (id: string) =>
+          document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+        return {
+          selfOnTheLeft: box("self-tile").right <= box("partner-tile").left,
+          // Where a half held on someone's right side appears within their tile:
+          yourHalf: flipped("self-video") ? "right edge" : "left edge",
+          theirHalf: flipped("partner-video") ? "right edge" : "left edge",
+        };
+      });
+    for (const p of [page, sam.page]) {
+      expect(await screenOf(p)).toEqual({
+        selfOnTheLeft: true,
+        yourHalf: "right edge", // your tile's right edge: the middle of the screen
+        theirHalf: "left edge", // their tile's left edge: the middle too, so the heart is whole
+      });
+    }
     await sam.context.close();
   });
 

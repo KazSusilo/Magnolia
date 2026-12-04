@@ -125,8 +125,12 @@ realtime server, limits and deploy built for it make every later activity much c
   each check looking at all the sound since the last one (so a quick "hi" isn't missed),
   with a short hold so it doesn't flicker between words. The sound meter starts with your Join click (browsers
   only allow it then) and is shut down when you leave.
-- **No mirroring:** you see yourself exactly as your partner sees you (and as photos will), not flipped like a
-  mirror. Simpler to trust, and what you see is what gets shared.
+- **Your preview is mirrored; your partner sees you the right way round** (as Zoom, Meet and FaceTime do). Every
+  screen shows you on the left and your partner on the right, and this is the one setting where a pose made of
+  two halves (a heart, a high five across the middle) is whole on **both** screens at once: each of you holds
+  your half towards the other's tile. Nobody mirrored, or everyone mirrored, makes it whole on one screen and
+  broken on the other (checked by a browser test). The two screens are mirror images of each other, so each
+  person's saved photo should match their own screen (decided with the shoot, PR E).
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
 
@@ -362,4 +366,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 54  | One button, Turn on camera (no sound-only option)                                            | Join call + Join with sound only                  | The booth is about video; couples already have a call app. Built sound-only, tried it, removed it (simpler, one clear action)            |
 | 55  | The host's setup always has a sound and a video slot                                         | Add slots when a camera appears                   | Adding a slot needs a new setup, which only the host may start (decision 48); a fixed pair lets either of you add a camera any time      |
 | 56  | No camera: say why and offer Try again                                                       | Fall back to sound only                           | Without video there's no photobooth                                                                                                      |
-| 57  | Your own video isn't mirrored                                                                | Mirrored self view (FaceTime, Zoom)               | What you see is what your partner sees, and what a photo will show; a flipped preview confused testing                                   |
+| 57  | Your preview mirrored, your partner's view not (the usual way)                               | Nobody mirrored; everyone mirrored                | Tried "nobody" and previewed "everyone": only this keeps a two-halves pose (a heart) whole on both screens                               |

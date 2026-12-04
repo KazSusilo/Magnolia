@@ -519,7 +519,13 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     code stays alive and tested while the booth's focus stays on video. The tests needed Firefox to count the mic
     as allowed (a test setting), or every sound test would have gone silent. The new browser test was written
     after the code this time, so it was checked by breaking the code on purpose ("always ask for the mic"): it
-    failed, as it should. The audit also found ~60 tests that
+    failed, as it should.
+16. **Mirroring, settled by a heart.** We'd removed mirroring so both people see the same picture, then previewed
+    "everyone mirrored". The question that decided it: if each of you holds half a heart, which setting makes it
+    whole? Because each screen shows you on the left, the halves must meet in the middle on two different screens
+    at once, and only the usual way works (your preview mirrored, your partner sees you the right way round):
+    each of you holds your half towards the other's tile. The browser test is that heart, using the real
+    on-screen flips and tile positions; both other settings fail it. The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 

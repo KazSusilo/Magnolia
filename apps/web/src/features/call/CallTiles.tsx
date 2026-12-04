@@ -3,6 +3,7 @@
 import { Camera, CameraOff, Mic, MicOff, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
+import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
@@ -25,6 +26,7 @@ function Tile({
   muted,
   dashed,
   speaking = false,
+  role,
   testId,
   children,
 }: {
@@ -37,12 +39,15 @@ function Tile({
   dashed?: boolean;
   /** Glows while sound is coming through (like Discord's speaking ring). */
   speaking?: boolean;
+  /** Whose seat this is: the host is always on the left, the guest on the right (on both screens). */
+  role?: Role;
   testId?: string;
   children: ReactNode;
 }) {
   return (
     <div
       data-testid={testId}
+      data-role={role}
       data-speaking={String(speaking)}
       style={{ "--person-color": color } as CSSProperties}
       className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
@@ -59,9 +64,9 @@ function Tile({
 }
 
 /**
- * A <video> showing a live stream. Your own is muted (no echo) and mirrored, like a mirror; your partner sees you
- * the right way round (as Zoom and FaceTime do). With you on the left of every screen, that is the one setting
- * where a heart made of two halves is whole on BOTH screens (see the e2e test).
+ * A <video> showing a live stream, mirrored like a mirror. Every video is (yours and your partner's), and the
+ * host is always on the left, so both screens show exactly the same picture: what the photo strip will be.
+ * Your own is muted (no echo).
  */
 function Video({
   stream,
@@ -100,7 +105,7 @@ function Video({
         autoPlay
         playsInline
         muted={self}
-        className={`absolute inset-0 size-full object-cover ${self ? "-scale-x-100" : ""} ${hidden ? "invisible" : ""}`}
+        className={`absolute inset-0 size-full object-cover -scale-x-100 ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
         <button
@@ -132,6 +137,7 @@ export function SelfTile({
   color = NO_COLOR,
   label,
   speaking = false,
+  role,
 }: {
   call: CallState;
   controller: CallController | null;
@@ -141,6 +147,8 @@ export function SelfTile({
   label: string;
   /** Your mic is picking you up right now. */
   speaking?: boolean;
+  /** Your seat (see Tile). */
+  role?: Role;
 }) {
   return (
     <Tile
@@ -149,6 +157,7 @@ export function SelfTile({
       label={label}
       muted={!!call.local && call.hasMic && !call.mic}
       speaking={speaking && !!call.local}
+      role={role}
       testId="self-tile"
     >
       {call.local ? (
@@ -196,6 +205,7 @@ export function PartnerTile({
   partnerName,
   present,
   speaking = false,
+  role,
 }: {
   call: CallState;
   controller: CallController | null;
@@ -206,11 +216,13 @@ export function PartnerTile({
   present: boolean;
   /** Sound from your partner is arriving right now. */
   speaking?: boolean;
+  /** Their seat (see Tile). */
+  role?: Role;
 }) {
   const label = present ? partnerName || "Partner" : "Partner";
   if (!present) {
     return (
-      <Tile accent={accent} color={color} label={label} dashed testId="partner-tile">
+      <Tile accent={accent} color={color} label={label} dashed role={role} testId="partner-tile">
         <span className="font-hand text-xl text-ink-soft">waiting…</span>
       </Tile>
     );
@@ -224,6 +236,7 @@ export function PartnerTile({
       label={label}
       muted={!!call.partnerMedia && call.partnerMedia.hasMic !== false && !call.partnerMedia.mic}
       speaking={speaking}
+      role={role}
       testId="partner-tile"
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}

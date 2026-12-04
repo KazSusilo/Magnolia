@@ -284,6 +284,30 @@ function InRoom({
   const youSpeaking = useSpeaking(call.local, call.audio);
   const partnerSpeaking = useSpeaking(call.remote, call.audio);
 
+  const selfTile = (
+    <SelfTile
+      call={call}
+      controller={callController}
+      accent={ACCENT[state.you.role]}
+      color={personColor(state.you.role)}
+      label={name ? `You (${name})` : "You"}
+      speaking={youSpeaking}
+      role={state.you.role}
+    />
+  );
+  const partnerTile = (
+    <PartnerTile
+      call={call}
+      controller={callController}
+      accent={ACCENT[partnerRole]}
+      color={personColor(partnerRole)}
+      partnerName={partner ? partner.name : null}
+      present={!!partner}
+      speaking={!!partner && partnerSpeaking}
+      role={partnerRole}
+    />
+  );
+
   return (
     <main className="flex flex-col">
       {state.reconnecting && (
@@ -325,23 +349,18 @@ function InRoom({
       </section>
 
       <section aria-label="Booth" className="mt-10 grid grid-cols-2 gap-4">
-        <SelfTile
-          call={call}
-          controller={callController}
-          accent={ACCENT[state.you.role]}
-          color={personColor(state.you.role)}
-          label={name ? `You (${name})` : "You"}
-          speaking={youSpeaking}
-        />
-        <PartnerTile
-          call={call}
-          controller={callController}
-          accent={ACCENT[partnerRole]}
-          color={personColor(partnerRole)}
-          partnerName={partner ? partner.name : null}
-          present={!!partner}
-          speaking={!!partner && partnerSpeaking}
-        />
+        {/* Like a real photobooth: the host is always on the left and the guest on the right, on both screens. */}
+        {isHost ? (
+          <>
+            {selfTile}
+            {partnerTile}
+          </>
+        ) : (
+          <>
+            {partnerTile}
+            {selfTile}
+          </>
+        )}
       </section>
       <CallControls call={call} controller={callController} />
 

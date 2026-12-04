@@ -525,7 +525,13 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     whole? Because each screen shows you on the left, the halves must meet in the middle on two different screens
     at once, and only the usual way works (your preview mirrored, your partner sees you the right way round):
     each of you holds your half towards the other's tile. The browser test is that heart, using the real
-    on-screen flips and tile positions; both other settings fail it. The audit also found ~60 tests that
+    on-screen flips and tile positions; both other settings fail it.
+17. **…and then settled again, by the photo strip.** The heart works with the Zoom setup, but its two screens are
+    mirror images of each other, so the photo would match only one of you. The rule that decided it: what you
+    see is exactly what the photo will be, for both people. So it's like a real photobooth: host on the left,
+    guest on the right, everyone mirrored, on both screens. Each tile now says whose seat it is, and the browser
+    test checks that both screens show the very same picture; the Zoom setup and "you always on the left" both
+    fail it. Swapping sides (like stepping round each other in a booth) comes in the layout PR. The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 

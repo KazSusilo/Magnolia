@@ -186,7 +186,7 @@ describe("your partner's tile", () => {
     expect(screen.queryByLabelText("muted")).not.toBeInTheDocument();
   });
 
-  it("connected: their video, with sound (not muted, not mirrored)", () => {
+  it("connected: their video, with sound (not muted), mirrored like yours (both screens show the same picture)", () => {
     const remote = asStream(new FakeStream());
     render(
       <PartnerTile
@@ -199,7 +199,7 @@ describe("your partner's tile", () => {
     );
     const video = screen.getByTestId("partner-video") as HTMLVideoElement;
     expect(video.muted).toBe(false);
-    expect(video.className).not.toContain("-scale-x-100");
+    expect(video.className).toContain("-scale-x-100");
     expect(video.className).not.toContain("invisible");
   });
 
@@ -276,6 +276,26 @@ describe("your partner's tile", () => {
       />,
     );
     expect(screen.getByText("Your partner's camera is off")).toBeInTheDocument();
+  });
+});
+
+describe("whose tile is whose", () => {
+  it("each tile says whose seat it is (host or guest), for the left/right order", () => {
+    render(
+      <>
+        <SelfTile call={base} controller={ctl()} accent="blue" label="You" role="guest" />
+        <PartnerTile
+          call={base}
+          controller={ctl()}
+          accent="pink"
+          partnerName="Alex"
+          present
+          role="host"
+        />
+      </>,
+    );
+    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-role", "guest");
+    expect(screen.getByTestId("partner-tile")).toHaveAttribute("data-role", "host");
   });
 });
 

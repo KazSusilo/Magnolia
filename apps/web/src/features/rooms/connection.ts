@@ -249,7 +249,9 @@ export class RoomConnection {
 
   /** Ready (or not) to move on from this step. */
   setReady(ready: boolean): void {
-    if (this.state.phase === "in-room") this.send({ type: "set-ready", ready });
+    // With the layout you're looking at: a Ready mustn't land on one your partner just switched to.
+    const s = this.state;
+    if (s.phase === "in-room") this.send({ type: "set-ready", ready, layout: s.booth.layout });
   }
 
   /** Back to the previous step (either of you). */

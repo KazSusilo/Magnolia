@@ -243,15 +243,19 @@ describe("the booth's layout and sides", () => {
 });
 
 describe("Ready: you both move on together (tests written before the feature)", () => {
-  const readyOf = async (socket: { next: (t: "booth") => Promise<{ booth: { ready: unknown; step: string } }> }) =>
-    (await socket.next("booth")).booth;
+  const readyOf = async (socket: {
+    next: (t: "booth") => Promise<{ booth: { ready: unknown; step: string } }>;
+  }) => (await socket.next("booth")).booth;
 
   it("once both have pressed Ready, you both move on to the Shoot step, and Ready clears", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
-    expect(await readyOf(guest)).toMatchObject({ step: "layout", ready: { host: true, guest: false } });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    expect(await readyOf(guest)).toMatchObject({
+      step: "layout",
+      ready: { host: true, guest: false },
+    });
     expect(await readyOf(host)).toMatchObject({ ready: { host: true, guest: false } });
-    guest.send({ type: "set-ready", ready: true });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     expect(await readyOf(host)).toEqual(
       expect.objectContaining({ step: "shoot", ready: { host: false, guest: false } }),
     );
@@ -260,38 +264,46 @@ describe("Ready: you both move on together (tests written before the feature)", 
 
   it("pressing it again takes it back", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(guest);
-    host.send({ type: "set-ready", ready: false });
+    host.send({ type: "set-ready", ready: false, layout: "4-cut" });
     expect(await readyOf(guest)).toMatchObject({ ready: { host: false, guest: false } });
   });
 
   it("both pressing Ready at the same instant: both count (Ready has no half-second gap)", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
-    guest.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
-    const last = host.messages.filter((m) => m.type === "booth").at(-1) as { booth: { step: string } };
+    const last = host.messages.filter((m) => m.type === "booth").at(-1) as {
+      booth: { step: string };
+    };
     expect(last.booth.step).toBe("shoot");
   });
 
   it("changing the layout clears both Readys, so you agree on the final choice", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(guest);
     await readyOf(host); // (the host's own copy)
     guest.send({ type: "set-layout", layout: "grid" });
-    expect(await readyOf(host)).toMatchObject({ layout: "grid", ready: { host: false, guest: false } });
+    expect(await readyOf(host)).toMatchObject({
+      layout: "grid",
+      ready: { host: false, guest: false },
+    });
   });
 
   it("swapping sides doesn't clear Ready (the strip is the same)", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(guest);
     await readyOf(host); // (the host's own copy)
     await settle(AFTER_GAP);
     guest.send({ type: "swap-sides" });
-    expect(await readyOf(host)).toMatchObject({ left: "guest", ready: { host: true, guest: false } });
+    expect(await readyOf(host)).toMatchObject({
+      left: "guest",
+      ready: { host: true, guest: false },
+    });
   });
 
   it("alone, Ready can't move the booth on (you wait for your partner)", async () => {
@@ -299,15 +311,18 @@ describe("Ready: you both move on together (tests written before the feature)", 
     const { code, hostKey } = await newRoomWithKey(hostPerson);
     const host = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
     await host.next("welcome");
-    host.send({ type: "set-ready", ready: true });
-    expect(await readyOf(host)).toMatchObject({ step: "layout", ready: { host: true, guest: false } });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    expect(await readyOf(host)).toMatchObject({
+      step: "layout",
+      ready: { host: true, guest: false },
+    });
   });
 
   it("when someone leaves, Ready clears for both (you agree again when they're back)", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    guest.send({ type: "set-ready", ready: true });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(host);
-    host.send({ type: "set-ready", ready: false }); // (nothing to change: no update)
+    host.send({ type: "set-ready", ready: false, layout: "4-cut" }); // (nothing to change: no update)
     guest.ws.close(1000, "bye");
     await guest.waitForClose();
     expect(await readyOf(host)).toMatchObject({ ready: { host: false, guest: false } });
@@ -315,12 +330,15 @@ describe("Ready: you both move on together (tests written before the feature)", 
 
   it("Back: either of you can go back from the Shoot step to Layout", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-ready", ready: true });
-    guest.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
     host.messages.splice(0);
     guest.send({ type: "step-back" });
-    expect(await readyOf(host)).toMatchObject({ step: "layout", ready: { host: false, guest: false } });
+    expect(await readyOf(host)).toMatchObject({
+      step: "layout",
+      ready: { host: false, guest: false },
+    });
   });
 
   it("Ready only works on the Layout step (the Shoot step has no Ready yet), and Back does nothing on Layout", async () => {
@@ -328,11 +346,15 @@ describe("Ready: you both move on together (tests written before the feature)", 
     host.send({ type: "step-back" }); // already on Layout
     await settle();
     expect(guest.messages.filter((m) => m.type === "booth")).toEqual([]);
-    host.send({ type: "set-ready", ready: true });
-    guest.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
+    const onShoot = guest.messages.filter((m) => m.type === "booth").at(-1) as {
+      booth: { step: string };
+    };
+    expect(onShoot.booth.step).toBe("shoot"); // (really on Shoot first)
     guest.messages.splice(0);
-    host.send({ type: "set-ready", ready: true }); // on Shoot now
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" }); // on Shoot now
     await settle();
     expect(guest.messages.filter((m) => m.type === "booth")).toEqual([]);
   });
@@ -350,18 +372,89 @@ describe("Ready: you both move on together (tests written before the feature)", 
         }) as never);
       }
     });
-    host.send({ type: "set-ready", ready: true });
-    guest.send({ type: "set-ready", ready: true });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
     guest.send({ type: "step-back" });
-    await settle(300);
-    host.send({ type: "set-ready", ready: true });
+    await settle(AFTER_GAP);
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
     expect(writes).toEqual([]);
     const third = await join(code, guestPerson, { hello: { seatKey: guestKey, name: "Sam" } });
-    expect((await third.socket!.next("welcome")).booth).toMatchObject({
+    expect((await third.socket!.next("welcome")).booth).toMatchObject({ step: "shoot" });
+  });
+});
+
+describe("review fixes for Ready (tests written before the fixes)", () => {
+  it("Refresh room keeps the layout and sides, but starts the new booth on Layout with nobody ready", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    guest.send({ type: "set-layout", layout: "3-cut" });
+    await host.next("booth");
+    await settle(AFTER_GAP);
+    host.send({ type: "set-ready", ready: true, layout: "3-cut" });
+    guest.send({ type: "set-ready", ready: true, layout: "3-cut" }); // both ready: on Shoot
+    await settle(300);
+    host.send({ type: "refresh-room" });
+    const moved = await host.next("room-moved");
+    const again = await joined(moved.code, person(), { seatKey: moved.seatKey, name: "Alex" });
+    expect((await again.next("welcome")).booth).toEqual({
+      layout: "3-cut",
+      left: "host",
       step: "layout",
-      ready: { host: true },
+      ready: { host: false, guest: false },
     });
+  });
+
+  it("a Ready for a layout your partner just switched away from doesn't count", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    guest.send({ type: "set-layout", layout: "grid" });
+    host.send({ type: "set-ready", ready: true, layout: "4-cut" }); // Alex still saw the 4-cut
+    await settle(300);
+    const last = guest.messages.filter((m) => m.type === "booth").at(-1) as {
+      booth: { layout: string; ready: { host: boolean } };
+    };
+    expect(last.booth).toMatchObject({ layout: "grid", ready: { host: false } });
+  });
+
+  it("a partner whose connection went silent (gone for 90 s) doesn't count as here: your Ready can't move on without them", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    await host.next("booth");
+    let now = Date.now() + 120_000; // two minutes later; the guest has said nothing since
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    await runInDurableObject(roomStub(code), async (room, state) => {
+      const hostWs = state.getWebSockets().find((w) => {
+        const a = w.deserializeAttachment() as { state: string; seat?: number };
+        return a.state === "seated" && a.seat === 0;
+      })!;
+      now += 1;
+      await room.webSocketMessage(
+        hostWs,
+        JSON.stringify({ type: "set-ready", ready: true, layout: "4-cut" }),
+      );
+    });
+    const last = host.messages.filter((m) => m.type === "booth").at(-1) as {
+      booth: { step: string };
+    };
+    expect(last.booth.step).toBe("layout");
+    expect(guest.closed).toBeNull(); // (just quiet, not gone)
+  });
+
+  it("after your own connection is replaced, the newest booth state wins (not the old connection's copy)", async () => {
+    const hostPerson = person();
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const first = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
+    await first.next("welcome");
+    first.send({ type: "set-layout", layout: "grid" });
+    await first.next("booth");
+    // A second connection (a new network, a second tab) replaces the first, then changes the layout again.
+    const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
+    await second.next("welcome");
+    await settle(AFTER_GAP);
+    second.send({ type: "set-layout", layout: "polaroid" });
+    await second.next("booth");
+    const third = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
+    expect((await third.next("welcome")).booth.layout).toBe("polaroid");
   });
 });

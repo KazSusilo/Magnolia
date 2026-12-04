@@ -37,6 +37,7 @@ interface RoomMeta {
   refreshes: number;
   /** The booth's layout and sides, saved when the last person leaves (while anyone's here, see Attachment). */
   booth?: BoothState;
+  boothVersion?: number;
 }
 
 /**
@@ -273,9 +274,12 @@ export class Room extends DurableObject<Env> {
           me,
           (b) => {
             if (b.step !== "layout") return b; // (the Shoot step has no Ready yet)
+            // A Ready for a layout your partner just switched away from doesn't count.
+            if (msg.layout !== b.layout) return b;
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };
-            // Both of you here and ready: move on together.
-            const bothHere = this.seated().length >= 2;
+            // Both of you here (a connection gone silent doesn't count) and ready: move on together.
+            const now = Date.now();
+            const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             return ready.host && ready.guest && bothHere
               ? { ...b, step: "shoot", ready: NOBODY_READY }
               : { ...b, ready };
@@ -292,7 +296,11 @@ export class Room extends DurableObject<Env> {
   private async currentBooth(
     except?: WebSocket,
   ): Promise<{ booth: BoothState; version: number; changedAt: number }> {
-    let latest: { booth: BoothState; version: number; changedAt: number } | null = null;
+    // The saved copy (with its version) counts too, so an old connection's copy can't win over it.
+    const meta = await this.meta();
+    let latest: { booth: BoothState; version: number; changedAt: number } | null = meta?.booth
+      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: 0 }
+      : null;
     for (const other of this.ctx.getWebSockets()) {
       if (other === except) continue;
       const a = attachment(other);
@@ -300,9 +308,7 @@ export class Room extends DurableObject<Env> {
         latest = { booth: a.booth, version: a.boothVersion ?? 0, changedAt: a.boothChangedAt ?? 0 };
       }
     }
-    return (
-      latest ?? { booth: (await this.meta())?.booth ?? DEFAULT_BOOTH, version: 0, changedAt: 0 }
-    );
+    return latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: 0 };
   }
 
   /**
@@ -618,7 +624,9 @@ export class Room extends DurableObject<Env> {
         {
           createdAt: meta.createdAt,
           refreshes: meta.refreshes + 1,
-          booth: (await this.currentBooth()).booth,
+          // The layout and sides carry over; the new booth starts on Layout with nobody ready (the next
+          // partner hasn't agreed to anything yet).
+          booth: { ...(await this.currentBooth()).booth, step: "layout", ready: NOBODY_READY },
         },
         candidate,
       );
@@ -676,7 +684,7 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put<RoomMeta>("meta", {
         ...meta,
         emptySince: Date.now(),
-        ...(me.booth ? { booth: me.booth } : {}),
+        ...(me.booth ? { booth: me.booth, boothVersion: me.boothVersion ?? 0 } : {}),
       });
     }
     await this.scheduleAlarm();

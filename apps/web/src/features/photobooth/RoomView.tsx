@@ -4,7 +4,7 @@ import { formatRoomCode, type LayoutId, type Peer, type Role } from "@magnolia/s
 import { ArrowLeft, Check, Copy, Pencil, RefreshCw, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button, input } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
@@ -302,6 +302,14 @@ function InRoom({
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const isHost = state.you.role === "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
+  // A new step: keyboard focus goes to its heading (the button you pressed is gone).
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(state.booth.step);
+  useEffect(() => {
+    if (shownStep.current === state.booth.step) return;
+    shownStep.current = state.booth.step;
+    stepHeading.current?.focus();
+  }, [state.booth.step]);
   const partnerSpeaking = useSpeaking(call.remote, call.audio);
 
   const selfTile = (
@@ -365,6 +373,7 @@ function InRoom({
       {partner ? (
         // Both here: a small code chip; the videos on the left, the steps on the right (stacked on a phone).
         <>
+          <h1 className="sr-only">Your photobooth</h1>
           <div
             data-testid="booth-chip"
             className="mt-4 flex flex-wrap items-center justify-center gap-2 text-sm"
@@ -383,7 +392,13 @@ function InRoom({
               <StepsBar current={STEP_LABEL[state.booth.step]} />
               {state.booth.step === "layout" ? (
                 <>
-                  <h2 className="text-center font-hand text-2xl">Choose your layout</h2>
+                  <h2
+                    ref={stepHeading}
+                    tabIndex={-1}
+                    className="text-center font-hand text-2xl outline-none"
+                  >
+                    Choose your layout
+                  </h2>
                   <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
                   <p
                     role="status"
@@ -407,7 +422,9 @@ function InRoom({
                 </>
               ) : (
                 <div className="flex flex-col items-center gap-4 text-center">
-                  <p className="font-hand text-2xl">The shoot is coming next</p>
+                  <h2 ref={stepHeading} tabIndex={-1} className="font-hand text-2xl outline-none">
+                    The shoot is coming next
+                  </h2>
                   <p className="text-sm text-ink-soft">
                     This step arrives in the next update. Go back to change your layout.
                   </p>

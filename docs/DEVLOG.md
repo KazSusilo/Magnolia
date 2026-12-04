@@ -601,10 +601,19 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
    with a small code chip. The layouts got real names and sizes (strips print as a pair on 4×6, like a real
    photobooth; cards are a full 4×6 with bigger photos), and moving on became a **both press Ready** step. Tests
    first again; the screenshot of "Not ready" first came out grey, which was just the button caught mid-animation.
-9. **Mutation testing found an equivalent mutant:** removing "both must be here to move on" survives, because
-   someone leaving already clears both Readys, so a missing partner can never still be ready. Kept as a second
-   safety net.
+9. **A second independent review (of Ready) found 4 more bugs and 6 weak tests**, all fixed test-first:
+   - a **Ready could land on a layout you never saw** (your partner switched it a split-second before your Ready
+     arrived): Ready now says which layout you saw, and doesn't count if it has changed;
+   - **Refresh room carried Ready and the step over**, so a new partner could skip choosing; now it doesn't
+     (and you then decided to **remove Refresh room** altogether: leaving and creating a new booth does the
+     same job; that's the next PR);
+   - a partner whose connection had **silently died still counted as "here"** for moving on;
+   - **screen readers** weren't told "Sam is ready" or about step changes, and keyboard focus was lost when the
+     step changed.
 
-**Numbers:** 615 unit/integration tests (256 server · 70 shared · 289 website) · 165+ browser test runs in 4
-browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 41 deliberate bugs, 40
-caught + 1 equivalent · 2 independent reviews · 1 threat review · 0 security alerts.
+   The weak tests passed for the wrong reason (for example, "alone, Ready can't move on" never had a partner
+   press Ready, so it couldn't fail). With them fixed, the mutant that looked equivalent is now caught too.
+
+**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 169 browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 48 deliberate bugs, all
+caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

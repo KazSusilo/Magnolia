@@ -38,7 +38,12 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
 describe("booth messages", () => {
   const client = (m: unknown) => parseClientMessage(JSON.stringify(m));
   const server = (m: unknown) => parseServerMessage(JSON.stringify(m));
-  const booth = { layout: "grid", left: "guest", step: "layout", ready: { host: true, guest: false } };
+  const booth = {
+    layout: "grid",
+    left: "guest",
+    step: "layout",
+    ready: { host: true, guest: false },
+  };
 
   it.each(["4-cut", "3-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {
     expect(client({ type: "set-layout", layout })).toEqual({ type: "set-layout", layout });
@@ -54,9 +59,12 @@ describe("booth messages", () => {
   it("Swap sides, Ready / not ready, and Back are messages with nothing else in them", () => {
     expect(client({ type: "swap-sides" })).toEqual({ type: "swap-sides" });
     expect(client({ type: "swap-sides", left: "guest" })).toEqual({ type: "swap-sides" }); // extras dropped
-    expect(client({ type: "set-ready", ready: true })).toEqual({ type: "set-ready", ready: true });
-    expect(client({ type: "set-ready", ready: false })).toEqual({ type: "set-ready", ready: false });
-    expect(client({ type: "set-ready", ready: "yes" })).toBeNull();
+    // Ready says which layout you saw, so it can't land on one your partner switched to a split-second earlier.
+    const ready = { type: "set-ready", ready: true, layout: "grid" };
+    expect(client(ready)).toEqual(ready);
+    expect(client({ ...ready, ready: false })).toEqual({ ...ready, ready: false });
+    expect(client({ ...ready, ready: "yes" })).toBeNull();
+    expect(client({ type: "set-ready", ready: true })).toBeNull(); // (no layout: refused)
     expect(client({ type: "step-back" })).toEqual({ type: "step-back" });
   });
 

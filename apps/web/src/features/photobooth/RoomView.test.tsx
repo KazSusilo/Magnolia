@@ -300,16 +300,17 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   it("Ready: you press it, the room confirms, and you wait for your partner", async () => {
     const ws = await renderInRoom(host, [guest]);
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true });
+    // It says which layout you saw (so it can't land on one your partner just switched to).
+    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "4-cut" });
     server(ws, {
       type: "booth",
       booth: booth({ ready: { host: true, guest: false } }),
       by: "host",
     });
-    expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…"); // announced
     // Pressed again: not ready any more.
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false });
+    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false, layout: "4-cut" });
   });
 
   it("your partner is ready first: it says so", async () => {
@@ -319,7 +320,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
       booth: booth({ ready: { host: false, guest: true } }),
       by: "guest",
     });
-    expect(screen.getByText("Sam is ready")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready"); // announced
   });
 
   it("both ready: the Shoot step (coming next), with Back to the layout", async () => {
@@ -334,6 +335,29 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
   });
 
+  it("moving to a new step: it's announced, and the keyboard focus goes to the new step's heading", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    screen.getByRole("button", { name: "Ready" }).focus();
+    server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: /shoot is coming next/i }),
+    );
+    server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Choose your layout" }),
+    );
+    expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
+      "Sam went back",
+    );
+  });
+
+  it("the page always has a main heading, alone or together", async () => {
+    const ws = await renderInRoom();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    server(ws, { type: "peer-joined", peer: guest });
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+
   it("the layouts work like a standard radio group with the keyboard: one Tab stop, arrows move between them", async () => {
     const ws = await renderInRoom(host, [guest]);
     const radios = screen.getAllByRole("radio");
@@ -346,7 +370,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([]);
   });
 
-  it("joining a booth where things were already changed shows that layout, order and step", async () => {
+  it("joining a booth where things were already changed shows that order and step", async () => {
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
     await act(async () => {});
     const ws = FakeSocket.latest();
@@ -357,10 +381,10 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
         you: guest,
         peers: [host],
         maxParticipants: 2,
-        booth: booth({ layout: "3-cut", left: "guest" }),
+        booth: booth({ layout: "3-cut", left: "guest", step: "shoot" }),
       });
     });
-    expect(screen.getByRole("radio", { name: /3-cut/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
     expect(order()).toEqual(["guest", "host"]);
   });
 });

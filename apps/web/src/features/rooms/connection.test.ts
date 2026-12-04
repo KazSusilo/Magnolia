@@ -675,6 +675,13 @@ describe("the booth's shared choices (tests written before the feature)", () => 
       by: "guest",
     });
     expect(conn.getState()).toMatchObject({ boothChange: "step" });
+    // Two things at once (a new layout clears Ready): it's the layout that changed.
+    ws.serverSend({
+      type: "booth",
+      booth: booth({ layout: "polaroid", left: "guest", step: "shoot" }),
+      by: "host",
+    });
+    expect(conn.getState()).toMatchObject({ boothChange: "layout" });
   });
 
   it("setLayout, swapSides, setReady and stepBack send their messages", async () => {
@@ -687,9 +694,16 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     expect(ws.messages.slice(-4)).toEqual([
       { type: "set-layout", layout: "3-cut" },
       { type: "swap-sides" },
-      { type: "set-ready", ready: true },
+      { type: "set-ready", ready: true, layout: "4-cut" }, // (the layout you're looking at)
       { type: "step-back" },
     ]);
+  });
+
+  it("Ready names the layout you're looking at, whichever it is", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { booth: booth({ layout: "polaroid" }) });
+    conn.setReady(true);
+    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "polaroid" });
   });
 
   it("...but not before you're in the room", async () => {

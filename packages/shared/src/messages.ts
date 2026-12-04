@@ -122,8 +122,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("set-layout"), layout: LayoutIdSchema }),
   /** Swap who's on the left, on both screens. */
   z.object({ type: z.literal("swap-sides") }),
-  /** Ready (or not) to move on from this step; when both are, you both move on. */
-  z.object({ type: z.literal("set-ready"), ready: z.boolean() }),
+  /**
+   * Ready (or not) to move on from this step; when both are, you both move on. Says which layout you saw, so a
+   * Ready can't land on one your partner switched to a split-second earlier.
+   */
+  z.object({ type: z.literal("set-ready"), ready: z.boolean(), layout: LayoutIdSchema }),
   /** Back to the previous step (either person). */
   z.object({ type: z.literal("step-back") }),
 ]);

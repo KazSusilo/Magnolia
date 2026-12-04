@@ -154,11 +154,12 @@ realtime server, limits and deploy built for it make every later activity much c
   already chosen changes nothing.
 - **Ready, together:** you each press **Ready** ("Waiting for Sam…" / "Sam is ready"); when both of you have,
   you both move to the next step. Changing the layout clears both Readys (you agree on the final choice);
-  swapping sides doesn't. Someone leaving clears them too. Either of you can go **Back**. Ready has no
-  half-second gap, so two Readys at the same instant both count.
+  swapping sides doesn't. Someone leaving clears them too, and a partner whose connection has gone silent doesn't
+  count as here. Either of you can go **Back**. Ready has no half-second gap, so two Readys at the same instant
+  both count, and each Ready names the layout you saw, so it can't land on one your partner just switched to.
 - **Kept, for free:** every seated connection holds the same copy (newest wins, by a version number), with no
   storage write per change; the last person out saves it inside the existing "booth is empty" write; your own
-  connection being replaced keeps it; **Refresh room** carries the layout and sides over.
+  connection being replaced keeps it.
 - **No fighting, no flickering:** layout, sides and step changes closer together than half a second (room-wide)
   are ignored, and every message counts against the usual per-person budgets. Cost: 1/20 of a request each, no
   storage writes.

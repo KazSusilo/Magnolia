@@ -143,8 +143,9 @@ export function boothChangeText(
   you: Role,
   partnerName: string,
 ): string {
-  if (!by || (what !== "layout" && what !== "sides")) return ""; // (Ready shows in the Ready box)
+  if (!by || !what || what === "ready") return ""; // (Ready shows, and is announced, in the Ready box)
   const who = by === you ? "You" : partnerName || "Your partner";
+  if (what === "step") return booth.step === "layout" ? `${who} went back` : "You're both ready!";
   return what === "layout"
     ? `${who} chose the ${layoutName(booth.layout)}`
     : `${who} swapped sides`;
@@ -170,12 +171,11 @@ export function ReadyBox({
       <button
         type="button"
         className={mine ? button.secondary : button.primary}
-        aria-pressed={mine}
         onClick={() => onReady(!mine)}
       >
         {mine ? "Not ready" : "Ready"}
       </button>
-      <p className="min-h-5 text-sm text-ink-soft">
+      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
         {!mine && ready[partner] ? `${who} is ready` : ""}
       </p>

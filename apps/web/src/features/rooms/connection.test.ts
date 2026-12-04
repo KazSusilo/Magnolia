@@ -684,3 +684,85 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     expect(ws.messages.filter((m) => m.type !== "hello")).toEqual([]);
   });
 });
+
+describe("pacing: an honest browser never trips the room's flood limit (tests written before the fix)", () => {
+  /** The room's own limit, replayed: bursts of 50, refilled at 20 a second (written out, not read from code). */
+  function serverBalance(sentAt: number[]) {
+    let tokens = 50;
+    let last = sentAt[0] ?? 0;
+    let lowest = tokens;
+    for (const t of sentAt) {
+      tokens = Math.min(50, tokens + ((t - last) * 20) / 1000);
+      last = t;
+      tokens -= 1;
+      lowest = Math.min(lowest, tokens);
+    }
+    return lowest;
+  }
+
+  async function setup() {
+    let now = 1_000_000;
+    const conn = new RoomConnection(CODE, {
+      check,
+      takeJoinPass,
+      createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+      getName: () => "Alex",
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      random: () => 0.5,
+      isOnline: () => true,
+      watchNetwork: () => () => {},
+      now: () => now,
+    });
+    conn.start();
+    const ws = await inRoom(conn);
+    const sentAt: number[] = [];
+    const original = ws.send.bind(ws);
+    ws.send = (data: string) => {
+      if (data !== "ping") sentAt.push(now);
+      original(data);
+    };
+    /** Lets time pass, running whatever the connection scheduled. */
+    const advance = (ms: number) => {
+      const end = now + ms;
+      for (;;) {
+        const due = timers.delays().filter((d) => d > 0);
+        const step = due.length ? Math.min(...due) : Infinity;
+        if (now + step > end) break;
+        now += step;
+        timers.run(step);
+      }
+      now = end;
+    };
+    return { conn, ws, sentAt, advance };
+  }
+  const candidate = (i: number) => ({
+    kind: "candidate" as const,
+    session: "session0001",
+    candidate: { candidate: `candidate:${i}`, sdpMid: "0", sdpMLineIndex: 0 },
+  });
+
+  it("a normal handful goes out straight away", async () => {
+    const { conn, sentAt } = await setup();
+    for (let i = 0; i < 20; i++) conn.sendSignal(candidate(i));
+    expect(sentAt).toHaveLength(20);
+  });
+
+  it("a big burst (two video setups back to back, more on a machine with many networks) is spread out: the room's limit is never crossed", async () => {
+    const { conn, sentAt, advance } = await setup();
+    for (let i = 0; i < 200; i++) conn.sendSignal(candidate(i));
+    advance(20_000);
+    expect(sentAt).toHaveLength(200); // everything arrives...
+    expect(serverBalance(sentAt)).toBeGreaterThanOrEqual(0); // ...without ever going over
+  });
+
+  it("...in the order they were sent", async () => {
+    const { conn, ws, advance } = await setup();
+    for (let i = 0; i < 120; i++) conn.sendSignal(candidate(i));
+    advance(20_000);
+    const sent = ws.messages
+      .filter((m) => m.type === "signal")
+      .map((m) => (m.signal as { candidate: { candidate: string } }).candidate.candidate);
+    expect(sent).toEqual(Array.from({ length: 120 }, (_, i) => `candidate:${i}`));
+  });
+});

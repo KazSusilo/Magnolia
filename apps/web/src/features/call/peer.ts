@@ -64,7 +64,12 @@ export class PeerLink {
     this.remoteSession = opts.remoteSession;
     this.isOfferer = !opts.polite;
     const create = opts.createPeerConnection ?? ((c) => new RTCPeerConnection(c));
-    this.pc = create({ iceServers: opts.iceServers ?? DEFAULT_ICE_SERVERS });
+    // One network path for sound and video together ("max-bundle"): otherwise Firefox gathers (and we relay) a
+    // full set of network addresses for EACH slot, twice the setup messages.
+    this.pc = create({
+      iceServers: opts.iceServers ?? DEFAULT_ICE_SERVERS,
+      bundlePolicy: "max-bundle",
+    });
     opts.onState("connecting");
 
     this.pc.onnegotiationneeded = async () => {

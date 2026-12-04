@@ -130,6 +130,11 @@ realtime server, limits and deploy built for it make every later activity much c
   see is what the photo will be). Posing feels like a mirror, and a heart made of two halves meets in the
   middle. The cost: writing (a shirt, a sign) reads backwards, as in the Mac's Photo Booth. **Swap sides** lets a
   couple switch places like in a real booth (see "The Layout step").
+- **The website paces itself** to 80% of the room's flood limit (bursts of 40, then 16 a second, per
+  connection); extra messages wait their turn, in order. An honest browser must never trip the limit, however many
+  network addresses a machine has (Firefox sends twice Chrome's; found when the host was kicked with "Too much
+  activity" after a partner came back). Sound and video share one network path ("max-bundle"), halving the setup
+  messages.
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
 
@@ -390,3 +395,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 60  | Layout and sides kept with the connections; saved in the existing "empty" write              | A storage write per change                                                | Storage writes are a free-tier limit; nothing new to write per change                                                                    |
 | 61  | Changes within half a second (room-wide) are ignored                                         | No limit; a per-person limit                                              | Stops flickering and click fights; a person never needs two changes in half a second                                                     |
 | 62  | A steps bar from the first step                                                              | Add it with the Shoot step                                                | Shows the whole journey from the start (decided with the user)                                                                           |
+| 63  | The website paces its messages to 80% of the room's flood limit                              | Raise the limit; trust the client                                         | An honest user was being kicked by our own abuse limit; pacing keeps the limit tight for attackers and invisible for people              |

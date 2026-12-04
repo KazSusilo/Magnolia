@@ -572,9 +572,15 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
 4. **A browser test "failed" because the protection worked:** after Sam reloaded (in 0.2 s), Alex's Swap arrived
    318 ms after Sam's, inside the half-second gap, so the room ignored it. Faster than any person reacts; the test
    now waits that out, and a server test pins "after a reload, either of you can keep changing things".
-5. **An older Firefox bug surfaced:** "partner leaves and comes back: video comes back" fails about half the time
-   in Firefox on `main` too (checked by running the same test there), so it isn't this PR. Investigated
-   separately.
+5. **An older Firefox bug surfaced, and it was our own flood limit kicking an honest user.** "Partner leaves and
+   comes back: video comes back" failed about half the time in Firefox, on `main` too (checked by running the
+   same test there), so it came from #13. A separate investigation found why: Firefox sends about twice Chrome's
+   network-address messages (a full set for the sound slot _and_ the video slot), and two video setups close
+   together went over the room's burst limit, so the room closed the host's connection with "Too much
+   activity". Two fixes, tests first: sound and video now share one network path (half the messages), and the
+   website **paces its own messages** to 80% of the room's limit (extra ones wait their turn, in order), so an
+   honest browser can never trip it, however many networks a machine has. The test replays the room's own limit
+   against the website's send times. 12/12 in Firefox after.
 6. **Cost:** a change is 1/20 of a request, no storage writes, at most one wake-up; a date adds about half a
    request. No new money risk.
 7. **The independent review found 3 bugs and 2 weak tests** (each fixed with a test that failed first):
@@ -588,4 +594,6 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
    shown to catch anything (it now must see the write when someone leaves), and the budget test passed before
    reaching any booth code (it now drives 1,001 real changes through the hourly budget).
 
-**Numbers:** _(filled in at the end)_
+**Numbers:** 600 unit/integration tests (246 server · 68 shared · 286 website) · 165 browser test runs in 4
+browsers (new layout tests 57/57 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 24 deliberate bugs, all
+caught · 1 independent review (3 bugs + 2 weak tests, all fixed) · 1 threat review · 0 security alerts.

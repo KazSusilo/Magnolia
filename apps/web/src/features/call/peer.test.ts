@@ -127,6 +127,14 @@ beforeEach(() => {
 });
 
 describe("PeerLink", () => {
+  it("sound and video share one network path, so a setup sends one set of addresses, not one per slot", () => {
+    // (Firefox's doubled set, twice in a row when a partner came back, went over the room's flood limit.)
+    for (const polite of [false, true]) {
+      link(polite);
+      expect(FakePc.last.config.bundlePolicy).toBe("max-bundle");
+    }
+  });
+
   it("uses the free address-finding (STUN) servers, and no relay yet", () => {
     link();
     expect(FakePc.last.config.iceServers).toEqual(DEFAULT_ICE_SERVERS);

@@ -37,29 +37,37 @@ class FakePc {
     sender: {
       replaceTrack: ReturnType<typeof vi.fn>;
       getParameters: () => unknown;
-      setParameters: () => Promise<void>;
+      setParameters: (p: { encodings: Array<{ maxBitrate?: number }> }) => Promise<void>;
     };
   }> = [];
   getTransceivers() {
     return this.transceivers;
+  }
+  private slot(kind: string, direction: string) {
+    const t = {
+      receiver: { track: { kind } },
+      direction,
+      currentDirection: null,
+      sender: {
+        replaceTrack: vi.fn(async () => {}),
+        getParameters: () => (kind === "video" ? this.params : { encodings: [{}] }),
+        setParameters: async (p: { encodings: Array<{ maxBitrate?: number }> }) => {
+          if (kind === "video") this.params = p;
+        },
+      },
+    };
+    this.transceivers.push(t);
+    return t;
+  }
+  addTransceiver(kind: string, init: { direction: string }) {
+    return this.slot(kind, init.direction);
   }
   async setRemoteDescription(d: { type: string }) {
     this.remote.push(d);
     this.remoteDescription = d;
     if (d.type === "offer" && this.transceivers.length === 0) {
       // The host's offer creates one audio and one video slot on the guest's side.
-      for (const kind of ["audio", "video"]) {
-        this.transceivers.push({
-          receiver: { track: { kind } },
-          direction: "recvonly",
-          currentDirection: null,
-          sender: {
-            replaceTrack: vi.fn(async () => {}),
-            getParameters: () => ({ encodings: [{}] }),
-            setParameters: async () => {},
-          },
-        });
-      }
+      for (const kind of ["audio", "video"]) this.slot(kind, "recvonly");
     }
     this.signalingState = d.type === "offer" ? "have-remote-offer" : "stable";
   }
@@ -127,8 +135,12 @@ describe("PeerLink", () => {
     expect(urls).not.toContain("turn:");
   });
 
-  it("adding your camera starts a setup: the offer is sent, tagged with this link's session", async () => {
-    link().setLocalStream(asStream(new FakeStream()));
+  it("the host starts the setup right away, with a sound slot and a video slot, tagged with this link's session", async () => {
+    link();
+    expect(FakePc.last.transceivers.map((t) => [t.receiver.track.kind, t.direction])).toEqual([
+      ["audio", "sendrecv"],
+      ["video", "sendrecv"],
+    ]);
     FakePc.last.onnegotiationneeded!();
     await flush();
     expect(sent).toEqual([
@@ -162,7 +174,7 @@ describe("PeerLink", () => {
     FakePc.last.onnegotiationneeded!();
     await flush();
     expect(sent).toEqual([]);
-    expect(FakePc.last.added).toEqual([]); // the guest doesn't add tracks itself…
+    expect(FakePc.last.transceivers).toEqual([]); // the guest makes no slots itself…
   });
 
   it("…it puts its camera and mic on the slots the host's offer made, and answers", async () => {
@@ -177,6 +189,54 @@ describe("PeerLink", () => {
       );
     }
     expect(sent.at(-1)).toMatchObject({ kind: "description", description: { type: "answer" } });
+  });
+
+  it("sound only: the host sends its mic on the sound slot, and leaves the video slot empty", () => {
+    const stream = new FakeStream(["audio"]);
+    link().setLocalStream(asStream(stream));
+    const [audio, video] = FakePc.last.transceivers;
+    expect(audio!.sender.replaceTrack).toHaveBeenCalledWith(stream.tracks[0]);
+    expect(video!.sender.replaceTrack).not.toHaveBeenCalled();
+  });
+
+  it("the guest answers 'send and receive' on both slots even with sound only, so video can be added later", async () => {
+    const l = link(true);
+    l.setLocalStream(asStream(new FakeStream(["audio"])));
+    await l.handle(theirOffer);
+    expect(FakePc.last.transceivers.map((t) => t.direction)).toEqual(["sendrecv", "sendrecv"]);
+  });
+
+  for (const polite of [false, true]) {
+    it(`turning the camera on later (${polite ? "guest" : "host"}): the video goes into the existing slot, with no new setup`, async () => {
+      const l = link(polite);
+      l.setLocalStream(asStream(new FakeStream(["audio"])));
+      if (polite) await l.handle(theirOffer);
+      else {
+        FakePc.last.onnegotiationneeded!();
+        await flush();
+      }
+      const before = sent.filter((x) => x.kind === "description").length;
+      const withCamera = new FakeStream(["audio", "video"]);
+      l.setLocalStream(asStream(withCamera));
+      await flush();
+      const video = FakePc.last.transceivers.find((t) => t.receiver.track.kind === "video")!;
+      expect(video.sender.replaceTrack).toHaveBeenLastCalledWith(withCamera.getVideoTracks()[0]);
+      expect(sent.filter((x) => x.kind === "description").length).toBe(before);
+      expect(FakePc.last.params.encodings[0]?.maxBitrate).toBe(1_500_000); // quality cap applies to it too
+    });
+  }
+
+  it("a different camera (or mic) track replaces the old one on its slot; the same track isn't re-sent", () => {
+    const l = link();
+    const first = new FakeStream(["audio", "video"]);
+    l.setLocalStream(asStream(first));
+    const video = FakePc.last.transceivers.find((t) => t.receiver.track.kind === "video")!;
+    l.setLocalStream(asStream(first));
+    expect(video.sender.replaceTrack).toHaveBeenCalledTimes(1);
+    const second = new FakeStream(["audio", "video"]);
+    l.setLocalStream(asStream(second));
+    expect(video.sender.replaceTrack).toHaveBeenCalledTimes(2);
+    expect(video.sender.replaceTrack.mock.calls.at(-1)![0]).toBe(second.getVideoTracks()[0]);
   });
 
   it("the host ignores offers and the guest ignores answers (wrong-way messages do nothing)", async () => {

@@ -11,6 +11,9 @@ const base: CallState = {
   camera: false,
   mic: false,
   hasMic: false,
+  hasCamera: false,
+  cameraProblem: null,
+  problemWith: "camera",
   remote: null,
   partnerMedia: null,
   link: "idle",
@@ -18,7 +21,7 @@ const base: CallState = {
 };
 const ctl = () =>
   ({
-    turnOnCamera: vi.fn(async () => {}),
+    joinCall: vi.fn(async () => {}),
     setMic: vi.fn(),
     setCamera: vi.fn(),
     retry: vi.fn(),
@@ -31,12 +34,49 @@ beforeEach(() => {
 });
 
 describe("your tile", () => {
-  it("before the camera is on: a 'Turn on camera' button, and a note that the mic starts muted", () => {
+  it("before joining: 'Join call' and 'Join with sound only', and a note that the mic starts muted", () => {
     const c = ctl();
     render(<SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />);
-    fireEvent.click(screen.getByRole("button", { name: "Turn on camera" }));
-    expect(c.turnOnCamera).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Join call" }));
+    expect(c.joinCall).toHaveBeenLastCalledWith();
+    fireEvent.click(screen.getByRole("button", { name: "Join with sound only" }));
+    expect(c.joinCall).toHaveBeenLastCalledWith({ camera: false });
     expect(screen.getByText("Your mic starts muted.")).toBeInTheDocument();
+  });
+
+  it("in the call with sound only because the camera failed: says why", () => {
+    render(
+      <SelfTile
+        call={{
+          ...base,
+          local: asStream(new FakeStream(["audio"])),
+          hasMic: true,
+          cameraProblem: "no-camera",
+        }}
+        controller={ctl()}
+        accent="pink"
+        label="You"
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "We couldn't find a camera. Plug one in or check it's turned on, then try again.",
+    );
+    expect(screen.getByTestId("self-tile")).toHaveTextContent(
+      "You're in the call with sound only.",
+    );
+  });
+
+  it("a failed sound-only join: the mic's message (not the camera's), with Try again and sound only", () => {
+    render(
+      <SelfTile
+        call={{ ...base, problem: "denied", problemWith: "mic" }}
+        controller={ctl()}
+        accent="pink"
+        label="You"
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Microphone access is blocked");
+    expect(screen.getByRole("button", { name: "Join with sound only" })).toBeInTheDocument();
   });
 
   it("while starting: the button waits", () => {
@@ -56,7 +96,7 @@ describe("your tile", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(/Someone new took your partner's seat/);
-    expect(screen.getByRole("button", { name: "Turn on camera" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Join call" })).toBeInTheDocument();
   });
 
   it("a camera problem: the reason, and Try again", () => {
@@ -116,10 +156,14 @@ describe("your partner's tile", () => {
     expect(screen.getByTestId("partner-tile")).toHaveTextContent("waiting…");
   });
 
-  it("here but their camera's off", () => {
+  it("you're both in the call, but their camera's off", () => {
     render(
       <PartnerTile
-        call={{ ...base, partnerMedia: { camera: false, mic: false } }}
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          partnerMedia: { camera: false, mic: false },
+        }}
         controller={ctl()}
         accent="blue"
         partnerName="Sam"
@@ -130,7 +174,20 @@ describe("your partner's tile", () => {
     expect(screen.getByLabelText("muted")).toBeInTheDocument();
   });
 
-  it("they're in the call but you aren't yet: 'Turn on your camera to see Sam' (nothing connects first)", () => {
+  it("they're in the call with sound only, but you aren't yet: 'Join the call to see and hear Sam'", () => {
+    render(
+      <PartnerTile
+        call={{ ...base, partnerMedia: { camera: false, mic: true } }}
+        controller={ctl()}
+        accent="blue"
+        partnerName="Sam"
+        present
+      />,
+    );
+    expect(screen.getByText("Join the call to see and hear Sam")).toBeInTheDocument();
+  });
+
+  it("they're in the call but you aren't yet: 'Join the call to see and hear Sam' (nothing connects first)", () => {
     render(
       <PartnerTile
         call={{ ...base, partnerMedia: { camera: true, mic: true } }}
@@ -140,7 +197,7 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByText("Turn on your camera to see Sam")).toBeInTheDocument();
+    expect(screen.getByText("Join the call to see and hear Sam")).toBeInTheDocument();
   });
 
   it("their camera's on, still connecting", () => {
@@ -184,6 +241,7 @@ describe("your partner's tile", () => {
       <PartnerTile
         call={{
           ...base,
+          local: asStream(new FakeStream()),
           remote: asStream(new FakeStream()),
           partnerMedia: { camera: false, mic: true },
           link: "connected",
@@ -239,7 +297,11 @@ describe("your partner's tile", () => {
   it("an unnamed partner is 'Your partner'", () => {
     render(
       <PartnerTile
-        call={{ ...base, partnerMedia: { camera: false, mic: false } }}
+        call={{
+          ...base,
+          local: asStream(new FakeStream()),
+          partnerMedia: { camera: false, mic: false },
+        }}
         controller={ctl()}
         accent="blue"
         partnerName=""
@@ -251,6 +313,18 @@ describe("your partner's tile", () => {
 });
 
 describe("controls", () => {
+  it("joined with sound only: 'Turn camera on' asks for the camera", () => {
+    const c = ctl();
+    render(
+      <CallControls
+        call={{ ...base, local: asStream(new FakeStream(["audio"])), hasMic: true }}
+        controller={c}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Turn camera on" }));
+    expect(c.setCamera).toHaveBeenCalledWith(true);
+  });
+
   it("hidden until your camera is on", () => {
     const { container } = render(<CallControls call={base} controller={ctl()} />);
     expect(container).toBeEmptyDOMElement();

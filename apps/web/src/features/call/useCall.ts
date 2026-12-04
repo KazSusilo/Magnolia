@@ -2,20 +2,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RoomConnection } from "@/features/rooms/connection";
-import { CallController, type CallDeps, type CallState } from "./call";
+import { CallController, INITIAL, type CallDeps, type CallState } from "./call";
 
-const IDLE: CallState = {
-  local: null,
-  starting: false,
-  problem: null,
-  camera: false,
-  mic: false,
-  hasMic: false,
-  remote: null,
-  partnerMedia: null,
-  link: "idle",
-  notice: null,
-};
+const IDLE: CallState = INITIAL;
 const noopSubscribe = () => () => {};
 
 /** The video call for a room, for as long as the component is on screen (the camera stops when it goes). */

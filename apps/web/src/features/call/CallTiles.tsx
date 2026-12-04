@@ -1,11 +1,11 @@
 "use client";
 
-import { Camera, CameraOff, Mic, MicOff, Volume2 } from "lucide-react";
+import { Camera, CameraOff, Mic, MicOff, Phone, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
-import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import { MEDIA_PROBLEM_MESSAGES, MIC_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
 
@@ -129,7 +129,17 @@ export function SelfTile({
           <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
           {!call.camera && (
             <Message>
+              {call.cameraProblem && (
+                <p role="alert" className="text-xs font-medium text-pink-ink">
+                  {MEDIA_PROBLEM_MESSAGES[call.cameraProblem]}
+                </p>
+              )}
               <span className="font-hand text-xl text-ink-soft">camera off</span>
+              {!call.hasCamera && (
+                <span className="text-xs text-ink-soft">
+                  You&apos;re in the call with sound only.
+                </span>
+              )}
             </Message>
           )}
         </>
@@ -137,23 +147,40 @@ export function SelfTile({
         <Message>
           {call.notice === "new-person" && (
             <p role="alert" className="text-xs font-medium text-pink-ink">
-              Someone new took your partner&apos;s seat, so your camera turned off. Turn it on again
-              if it&apos;s them.
+              Someone new took your partner&apos;s seat, so you left the call. Join again if
+              it&apos;s them.
             </p>
           )}
           {call.problem && (
             <p role="alert" className="text-xs font-medium text-pink-ink">
-              {MEDIA_PROBLEM_MESSAGES[call.problem]}
+              {
+                (call.problemWith === "mic" ? MIC_PROBLEM_MESSAGES : MEDIA_PROBLEM_MESSAGES)[
+                  call.problem
+                ]
+              }
             </p>
           )}
           <button
             type="button"
             className={button.primary}
             disabled={call.starting || !controller}
-            onClick={() => void controller?.turnOnCamera()}
+            onClick={() => void controller?.joinCall()}
           >
             <Camera className="size-4" />
-            {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
+            {call.starting
+              ? "Starting…"
+              : call.problem && call.problemWith === "camera"
+                ? "Try again"
+                : "Join call"}
+          </button>
+          <button
+            type="button"
+            className={button.secondary}
+            disabled={call.starting || !controller}
+            onClick={() => void controller?.joinCall({ camera: false })}
+          >
+            <Phone className="size-4" />
+            Join with sound only
           </button>
           {!call.problem && <span className="text-xs text-ink-soft">Your mic starts muted.</span>}
         </Message>
@@ -202,16 +229,16 @@ export function PartnerTile({
             Try again
           </button>
         </Message>
+      ) : !call.local && call.partnerMedia ? (
+        // They're in the call; you'll see and hear them once you join it too (nothing connects before your click).
+        <Message>
+          <span className="font-hand text-xl text-ink-soft">
+            Join the call to see and hear {partnerName || "your partner"}
+          </span>
+        </Message>
       ) : !theirCameraOn ? (
         <Message>
           <span className="font-hand text-xl text-ink-soft">{who}&apos;s camera is off</span>
-        </Message>
-      ) : !call.local ? (
-        // They're in the call; you'll see them once you join it too (nothing connects before your click).
-        <Message>
-          <span className="font-hand text-xl text-ink-soft">
-            Turn on your camera to see {partnerName || "your partner"}
-          </span>
         </Message>
       ) : !call.remote || call.link === "connecting" ? (
         <Message>
@@ -250,7 +277,8 @@ export function CallControls({
         type="button"
         className={button.secondary}
         aria-pressed={call.camera}
-        onClick={() => controller.setCamera(!call.camera)}
+        disabled={call.starting}
+        onClick={() => void controller.setCamera(!call.camera)}
         data-testid="camera-toggle"
       >
         {call.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}

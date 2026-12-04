@@ -71,9 +71,9 @@ test.describe("accessibility", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await expectAccessible(page); // "Turn on camera" state
-    await page.getByRole("button", { name: "Turn on camera" }).click();
-    await sam.page.getByRole("button", { name: "Turn on camera" }).click();
+    await expectAccessible(page); // "Join call" state
+    await page.getByRole("button", { name: "Join call" }).click();
+    await sam.page.getByRole("button", { name: "Join call" }).click();
     await expect(page.getByTestId("mic-toggle")).toBeVisible();
     await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
       timeout: 20_000,

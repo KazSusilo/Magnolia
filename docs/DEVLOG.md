@@ -473,14 +473,22 @@ STUN servers help the browsers find each other. (The relay for strict networks i
      the camera prompt was open.
    - **Video could get stuck on "Connecting"** after the partner hit the 5-a-minute restart cap.
 
-   Each fix started with a test that failed first (tests first from now on). The audit also found ~60 tests that
-   read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
-   pin the real numbers for the server.
+   Each fix started with a test that failed first (tests first from now on).
+
+10. **Sound without video, built tests-first.** You can **Join with sound only** (the camera is never asked for),
+    a missing or busy camera falls back to sound, and **Turn camera on** adds video later without reconnecting. The
+    tests came first, written from the promises and failing (18 browser tests, then 49 unit tests). They measure
+    real sound arriving (an audio meter on the partner's stream), not just that a track exists. A detail that
+    mattered: only the host may start a setup, so the host's offer now always has a sound slot and a video slot,
+    and a camera added later just fills its slot. 19 deliberate bugs in the new code, all caught (one only after
+    a test was sharpened). The audit also found ~60 tests that
+    read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
+    pin the real numbers for the server.
 
 **Show on camera:** flip `progress/12-web-rooms` → `progress/13-video-call`. Two windows: one turns the camera on
-("Turn on your camera to see Alex" on the other), then the other: video both ways. Mute, camera off, leave and
+("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 513 unit/integration tests (230 server · 50 shared · 233 website) · 140 browser test runs in 4
-browsers (video tests 78/78 on a 3× repeat) · 37 deliberate bugs, all caught · 1 independent review (8 fixes) ·
+**Numbers:** 533 unit/integration tests (230 server · 50 shared · 253 website) · 152 browser test runs in 4
+browsers (video tests 144/144 on a 3× repeat) · 56 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

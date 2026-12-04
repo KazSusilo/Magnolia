@@ -51,6 +51,8 @@ export class PeerLink {
   private closed = false;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
+  /** Which of our tracks is on each slot. */
+  private readonly attached = new Map<string, MediaStreamTrack>();
   /** The partner's tracks so far (one audio, one video). */
   private remoteTracks: MediaStreamTrack[] = [];
   /** Network-path candidates that arrived before their description (applied once it's in). Capped. */
@@ -97,19 +99,19 @@ export class PeerLink {
       this.opts.onRemoteStream(new MediaStream(this.remoteTracks));
     };
     this.pc.onconnectionstatechange = () => this.onConnectionState();
+    // The host's offer always has a sound slot and a video slot (even when joining with sound only), so either
+    // of you can add a camera later by filling a slot: no new setup, which only the host could start.
+    if (this.isOfferer) {
+      this.pc.addTransceiver("audio", { direction: "sendrecv" });
+      this.pc.addTransceiver("video", { direction: "sendrecv" });
+    }
   }
 
-  /** Your camera and mic. The host adds them now (which starts the setup); the guest adds them to its answer. */
+  /** Your camera and mic (again whenever they change, e.g. the camera added later): put on their slots. */
   setLocalStream(stream: MediaStream | null) {
     if (this.closed) return;
     this.local = stream;
-    if (this.isOfferer) {
-      for (const track of stream?.getTracks() ?? []) {
-        this.attach(track, () => this.pc.addTrack(track, stream!));
-      }
-    } else {
-      this.attachToTransceivers();
-    }
+    this.attachToTransceivers();
   }
 
   /** A setup message from the partner (already checked by the room and our schemas). */
@@ -125,6 +127,10 @@ export class PeerLink {
         await this.pc.setRemoteDescription(description);
         await this.flushCandidates();
         if (description.type === "offer") {
+          // Send both ways on both slots, even with no camera yet, so it can be added later without a new setup.
+          for (const t of this.pc.getTransceivers()) {
+            if (t.currentDirection !== "stopped") t.direction = "sendrecv";
+          }
           this.attachToTransceivers();
           await this.pc.setLocalDescription();
           this.sendDescription();
@@ -159,31 +165,20 @@ export class PeerLink {
 
   // --- internals ---
 
-  /** Guest: put our tracks on the slots the host's offer created (one audio, one video), sending both ways. */
+  /** Puts our tracks on the call's slots (one audio, one video): the host's own, or those its offer made. */
   private attachToTransceivers() {
-    if (!this.local || this.isOfferer) return;
+    if (!this.local) return;
     for (const track of this.local.getTracks()) {
       const t = this.pc
         .getTransceivers()
         .find((x) => x.receiver.track?.kind === track.kind && x.currentDirection !== "stopped");
-      if (!t) continue; // no offer yet: done when it arrives
-      this.attach(track, () => {
-        t.direction = "sendrecv";
-        void t.sender.replaceTrack(track);
-        return t.sender;
-      });
+      if (!t) continue; // the guest before the offer: done when it arrives
+      if (this.attached.get(track.kind) === track) continue;
+      this.attached.set(track.kind, track);
+      void t.sender.replaceTrack(track);
+      this.senders.set(track.kind, t.sender);
+      if (track.kind === "video") void capBitrate(t.sender);
     }
-  }
-
-  private attach(track: MediaStreamTrack, add: () => RTCRtpSender) {
-    const existing = this.senders.get(track.kind);
-    if (existing) {
-      void existing.replaceTrack(track);
-      return;
-    }
-    const sender = add();
-    this.senders.set(track.kind, sender);
-    if (track.kind === "video") void capBitrate(sender);
   }
 
   private async flushCandidates() {

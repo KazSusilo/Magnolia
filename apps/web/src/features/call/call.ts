@@ -1,22 +1,27 @@
 import { LIMITS, type Role, type Signal } from "@magnolia/shared";
 import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
-import { openCamera, stopStream, type MediaProblem, type OpenResult } from "./media";
+import { openMedia, stopStream, type MediaProblem, type MediaWant, type OpenResult } from "./media";
 import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
 
 export interface CallState {
-  /** Your own camera (null until you turn it on). */
+  /** Your own camera and/or mic (null until you join the call). */
   local: MediaStream | null;
-  /** Asking the browser for the camera right now. */
+  /** Asking the browser for the camera / mic right now. */
   starting: boolean;
-  /** Why the camera couldn't start (shown with a "Try again"). */
+  /** Why you couldn't join (shown with a "Try again"), and whether it was the camera or the mic you asked for. */
   problem: MediaProblem | null;
+  problemWith: "camera" | "mic";
   camera: boolean;
   mic: boolean;
   /** Whether you have a microphone at all. */
   hasMic: boolean;
+  /** Whether your camera is part of the call (false when you joined with sound only). */
+  hasCamera: boolean;
+  /** You're in the call, but your camera couldn't start (joined with sound only, or turning it on later): why. */
+  cameraProblem: MediaProblem | null;
   /** Your partner's video and sound. */
   remote: MediaStream | null;
-  /** Your partner has joined the call (turned their camera on), and their camera / mic switches. */
+  /** Your partner has joined the call, and their camera / mic switches. */
   partnerMedia: { camera: boolean; mic: boolean } | null;
   /** "idle" while there's no call to connect (you or your partner haven't joined it). */
   link: LinkState | "idle";
@@ -24,13 +29,16 @@ export interface CallState {
   notice: "new-person" | null;
 }
 
-const INITIAL: CallState = {
+export const INITIAL: CallState = {
   local: null,
   starting: false,
   problem: null,
+  problemWith: "camera",
   camera: false,
   mic: false,
   hasMic: false,
+  hasCamera: false,
+  cameraProblem: null,
   remote: null,
   partnerMedia: null,
   link: "idle",
@@ -40,13 +48,13 @@ const INITIAL: CallState = {
 export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close">;
 
 export interface CallDeps {
-  openCamera: () => Promise<OpenResult>;
+  openMedia: (want: MediaWant) => Promise<OpenResult>;
   createLink: (opts: PeerLinkOptions) => LinkHandle;
   newSession: () => string;
 }
 
 const defaultDeps: CallDeps = {
-  openCamera: () => openCamera(),
+  openMedia: (want) => openMedia(want),
   createLink: (opts) => new PeerLink(opts),
   newSession: newSessionId,
 };
@@ -54,7 +62,7 @@ const defaultDeps: CallDeps = {
 /**
  * The video call inside a room.
  *
- * Consent first: your browser does nothing call-related until YOU press "Turn on camera". Only then does it
+ * Consent first: your browser does nothing call-related until YOU press "Join call" (or "Join with sound only"). Only then does it
  * tell your partner "I'm in the call" (an announcement with a fresh session id), and a video connection is only
  * set up once BOTH of you have joined. So nobody (not even a stranger with a leaked code) can make your
  * browser share its network addresses, or receive your camera, without your click. The mic starts muted.
@@ -110,22 +118,34 @@ export class CallController {
     return () => this.listeners.delete(fn);
   };
 
-  /** Joins the call: asks for the camera (and mic, muted). Must be called from a click (browsers require it). */
-  async turnOnCamera(): Promise<void> {
+  /**
+   * Joins the call: asks for the camera and mic (the mic muted), or with `camera: false` the mic only (the
+   * camera is never asked for). Must be called from a click (browsers require it).
+   */
+  async joinCall({ camera = true }: { camera?: boolean } = {}): Promise<void> {
     if (this.state.local || this.state.starting || this.destroyed) return;
-    this.set({ starting: true, problem: null, notice: null });
+    this.set({ starting: true, problem: null, notice: null, cameraProblem: null });
     const attempt = ++this.attempt;
-    const result = await this.deps.openCamera();
+    const result = await this.deps.openMedia({ camera, mic: true });
     // Left the call while the prompt was open (booth ended, someone else took the seat, page closed): camera off.
     if (this.destroyed || attempt !== this.attempt) {
       if (result.ok) stopStream(result.stream);
       return;
     }
-    if (!result.ok) return this.set({ starting: false, problem: result.problem });
+    if (!result.ok) {
+      return this.set({
+        starting: false,
+        problem: result.problem,
+        problemWith: camera ? "camera" : "mic",
+      });
+    }
+    const hasCamera = result.stream.getVideoTracks().length > 0;
     this.set({
       starting: false,
       local: result.stream,
-      camera: true,
+      camera: hasCamera,
+      hasCamera,
+      cameraProblem: result.cameraProblem ?? null,
       mic: false,
       hasMic: result.hasMic,
     });
@@ -142,11 +162,33 @@ export class CallController {
     this.announce();
   }
 
-  setCamera(on: boolean) {
+  /** Camera on/off. Turning it on when you joined with sound only asks for the camera (this is the click). */
+  async setCamera(on: boolean): Promise<void> {
     const local = this.state.local;
     if (!local) return;
+    if (on && !this.state.hasCamera) return this.addCamera(local);
     for (const t of local.getVideoTracks()) t.enabled = on;
     this.set({ camera: on });
+    this.announce();
+  }
+
+  private async addCamera(local: MediaStream) {
+    if (this.state.starting) return;
+    this.set({ starting: true, cameraProblem: null });
+    const attempt = this.attempt;
+    const result = await this.deps.openMedia({ camera: true, mic: false });
+    if (this.destroyed || attempt !== this.attempt || this.state.local !== local) {
+      if (result.ok) stopStream(result.stream);
+      return;
+    }
+    if (!result.ok) return this.set({ starting: false, cameraProblem: result.problem });
+    // The same mic (keeping its mute), plus the camera: filled into the call's video slot, no reconnecting.
+    const withCamera = new MediaStream([
+      ...local.getAudioTracks(),
+      ...result.stream.getVideoTracks(),
+    ]);
+    this.set({ starting: false, local: withCamera, camera: true, hasCamera: true });
+    this.link?.setLocalStream(withCamera);
     this.announce();
   }
 
@@ -262,13 +304,20 @@ export class CallController {
     link.setLocalStream(this.state.local);
   }
 
-  /** Leaves the call: camera off, nothing more sent, until "Turn on camera" again. */
+  /** Leaves the call: camera off, nothing more sent, until "Join call" again. */
   private leaveCall() {
     this.attempt++;
     this.forgetPartner();
     stopStream(this.state.local);
     this.mySession = null;
-    this.set({ local: null, camera: false, mic: false, starting: false });
+    this.set({
+      local: null,
+      camera: false,
+      hasCamera: false,
+      cameraProblem: null,
+      mic: false,
+      starting: false,
+    });
   }
 
   private forgetPartner() {

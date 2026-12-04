@@ -19,14 +19,9 @@ async function expectPlaying(page: Page, testId: string) {
   );
 }
 
-async function joinCall(page: Page) {
-  await page.getByRole("button", { name: "Join call" }).click();
+async function turnOnCamera(page: Page) {
+  await page.getByRole("button", { name: "Turn on camera" }).click();
   await expectPlaying(page, "self-video");
-}
-
-async function joinWithSoundOnly(page: Page) {
-  await page.getByRole("button", { name: "Join with sound only" }).click();
-  await expect(page.getByTestId("mic-toggle")).toBeVisible();
 }
 
 async function unmute(page: Page) {
@@ -51,19 +46,6 @@ async function staysQuiet(page: Page, testId: string, ms = 2000) {
   }
 }
 
-/** Records what the page asks the browser for (camera, mic), without changing anything. */
-async function recordMediaRequests(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __asked: MediaStreamConstraints[] };
-    w.__asked = [];
-    const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-    navigator.mediaDevices.getUserMedia = (c) => {
-      w.__asked.push(c ?? {});
-      return original(c);
-    };
-  });
-}
-
 async function twoPeopleInABooth(page: Page, browser: import("@playwright/test").Browser) {
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
@@ -80,8 +62,8 @@ test.describe("video call", { tag: "@media" }, () => {
 
   test("both turn their cameras on: each sees the other", async ({ page, browser }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
     await expectPlaying(sam.page, "partner-video");
     await sam.context.close();
@@ -92,8 +74,8 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await unmute(page);
     await unmute(sam.page);
     for (const p of [page, sam.page]) {
@@ -116,55 +98,6 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("sound only: join with just your mic (no camera asked for); your partner hears you, and you still see them", async ({
-    page,
-    browser,
-  }) => {
-    await recordMediaRequests(page);
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await joinWithSoundOnly(page);
-    await unmute(page);
-    await joinCall(sam.page);
-    await expect(sam.page.getByTestId("partner-tile")).toContainText("Alex's camera is off");
-    await expectHearing(sam.page);
-    await expectPlaying(page, "partner-video");
-    const asked = await page.evaluate(
-      () => (window as unknown as { __asked: MediaStreamConstraints[] }).__asked,
-    );
-    expect(asked.length).toBeGreaterThan(0);
-    expect(asked.every((c) => !c.video)).toBe(true);
-    await sam.context.close();
-  });
-
-  test("both with sound only: you hear each other", async ({ page, browser }) => {
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await joinWithSoundOnly(page);
-    await joinWithSoundOnly(sam.page);
-    await unmute(page);
-    await unmute(sam.page);
-    await expectHearing(page);
-    await expectHearing(sam.page);
-    await sam.context.close();
-  });
-
-  for (const who of ["host", "guest"] as const) {
-    test(`joined with sound only, then turned the camera on (${who}): the partner starts seeing you`, async ({
-      page,
-      browser,
-    }) => {
-      const { sam } = await twoPeopleInABooth(page, browser);
-      const [late, other] = who === "host" ? [page, sam.page] : [sam.page, page];
-      await joinWithSoundOnly(late);
-      await joinCall(other);
-      await expect(other.getByTestId("partner-tile")).toContainText("camera is off");
-      await late.getByRole("button", { name: "Turn camera on" }).click();
-      await expectPlaying(late, "self-video");
-      await expectPlaying(other, "partner-video");
-      await expect(other.getByTestId("partner-tile")).not.toContainText("camera is off");
-      await sam.context.close();
-    });
-  }
-
   /** A browser whose camera fails with `errorName` while the mic works normally. */
   async function cameraFails(page: Page, errorName: string) {
     await page.addInitScript((name) => {
@@ -176,37 +109,20 @@ test.describe("video call", { tag: "@media" }, () => {
     }, errorName);
   }
 
-  test("no camera found, but the mic works: you join with sound only automatically, and are told why", async ({
+  test("no camera (or it's busy) but a working mic: you're told why and stay out until it works (the booth is about video)", async ({
     page,
     browser,
   }) => {
     await cameraFails(page, "NotFoundError");
     const { sam } = await twoPeopleInABooth(page, browser);
-    await page.getByRole("button", { name: "Join call" }).click();
+    await turnOnCamera(sam.page);
+    await page.getByRole("button", { name: "Turn on camera" }).click();
     await expect(page.getByTestId("self-tile").getByRole("alert")).toContainText(
       "couldn't find a camera",
     );
-    await expect(page.getByTestId("self-tile")).toContainText("sound only");
-    await unmute(page);
-    await joinCall(sam.page);
-    await expectHearing(sam.page);
-    await sam.context.close();
-  });
-
-  test("camera blocked: you're told, and can choose Join with sound only (no surprise second prompt)", async ({
-    page,
-    browser,
-  }) => {
-    await cameraFails(page, "NotAllowedError");
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await page.getByRole("button", { name: "Join call" }).click();
-    await expect(page.getByTestId("self-tile").getByRole("alert")).toContainText(
-      "Camera access is blocked",
-    );
-    await joinWithSoundOnly(page);
-    await unmute(page);
-    await joinCall(sam.page);
-    await expectHearing(sam.page);
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByTestId("mic-toggle")).toHaveCount(0); // not in the call
+    await expect(sam.page.getByTestId("partner-tile")).not.toHaveAttribute("data-speaking", "true");
     await sam.context.close();
   });
 
@@ -215,7 +131,7 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
+    await turnOnCamera(page);
     await page.waitForTimeout(500);
     await staysQuiet(page, "self-tile"); // muted to start
     await unmute(page);
@@ -237,8 +153,8 @@ test.describe("video call", { tag: "@media" }, () => {
     const glowsIn = (p: Page, id: string, color: string) =>
       expect.poll(() => shadow(p, id), { timeout: 15_000, intervals: [100] }).toContain(color);
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await unmute(page);
     await unmute(sam.page);
     await glowsIn(page, "self-tile", pink); // Alex (host) sees their own glow in pink...
@@ -256,8 +172,8 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     await staysQuiet(sam.page, "partner-tile"); // Alex is muted: nothing to hear
     await unmute(page);
@@ -275,8 +191,8 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
     await expectPlaying(sam.page, "partner-video");
     const flips = (p: Page) =>
@@ -302,12 +218,12 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
+    await turnOnCamera(page);
     await expect(sam.page.getByTestId("partner-tile")).toContainText(
-      "Join the call to see and hear Alex",
+      "Turn on your camera to see Alex",
     );
     await expect(page.getByTestId("partner-tile")).toContainText("Sam's camera is off");
-    await joinCall(sam.page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     await expectPlaying(page, "partner-video");
     await sam.context.close();
@@ -337,10 +253,8 @@ test.describe("video call", { tag: "@media" }, () => {
     sam.page.on("websocket", (ws) => ws.on("framesent", (f) => samSent.push(String(f.payload))));
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await joinCall(page); // Alex (or a stranger with a leaked code) joins the call…
-    await expect(sam.page.getByTestId("partner-tile")).toContainText(
-      "Join the call to see and hear",
-    );
+    await turnOnCamera(page); // Alex (or a stranger with a leaked code) joins the call…
+    await expect(sam.page.getByTestId("partner-tile")).toContainText("Turn on your camera to see");
     await sam.page.waitForTimeout(2000);
     // …and Sam's browser has sent no video messages at all: no addresses, no "I'm here".
     expect(samSent.filter((m) => m.includes('"signal"'))).toEqual([]);
@@ -350,7 +264,7 @@ test.describe("video call", { tag: "@media" }, () => {
       ),
     ).toBe(0);
     // Once Sam does join, a connection is made (so the counter really works).
-    await joinCall(sam.page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     expect(
       await sam.page.evaluate(
@@ -365,8 +279,8 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     const alexOnSamsScreen = sam.page.getByTestId("partner-tile");
     await expect(alexOnSamsScreen.getByLabel("muted")).toBeVisible();
@@ -385,8 +299,8 @@ test.describe("video call", { tag: "@media" }, () => {
 
   test("the partner leaves and comes back: video comes back too", async ({ page, browser }) => {
     const { code, sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
 
     await sam.page.getByRole("button", { name: "Leave booth" }).click();
@@ -394,7 +308,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await expect(page.getByTestId("partner-tile")).toContainText("waiting…");
 
     await joinBooth(sam.page, code, "Sam");
-    await joinCall(sam.page);
+    await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
     await expectPlaying(sam.page, "partner-video");
     await sam.context.close();
@@ -402,13 +316,13 @@ test.describe("video call", { tag: "@media" }, () => {
 
   test("reloading the page: the call starts again", async ({ page, browser }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
 
     await page.reload();
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await joinCall(page);
+    await turnOnCamera(page);
     await expectPlaying(page, "partner-video");
     await expectPlaying(sam.page, "partner-video");
     await sam.context.close();
@@ -431,8 +345,8 @@ test.describe("video call", { tag: "@media" }, () => {
       };
     });
     await joinBooth(sam.page, code, "Sam");
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
 
     await page.getByRole("button", { name: "Refresh room" }).click();
@@ -453,8 +367,8 @@ test.describe("video call", { tag: "@media" }, () => {
 
   test("losing the internet: the video comes back with it", async ({ page, context, browser }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
-    await joinCall(page);
-    await joinCall(sam.page);
+    await turnOnCamera(page);
+    await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
 
     await context.setOffline(true);
@@ -502,7 +416,7 @@ test.describe("camera problems (every browser)", () => {
     test(`${error}: explains what to do, and Try again works once it's fixed`, async ({ page }) => {
       await pretendCamera(page, error);
       await createBooth(page, "Alex");
-      await page.getByRole("button", { name: "Join call" }).click();
+      await page.getByRole("button", { name: "Turn on camera" }).click();
       await expect(page.getByTestId("self-tile").getByRole("alert")).toHaveText(message);
       // Fix the camera, press Try again: it starts.
       await page.evaluate(() => {
@@ -516,7 +430,7 @@ test.describe("camera problems (every browser)", () => {
   test("leaving the booth turns the camera off (the camera light goes out)", async ({ page }) => {
     await pretendCamera(page, null);
     await createBooth(page, "Alex");
-    await page.getByRole("button", { name: "Join call" }).click();
+    await page.getByRole("button", { name: "Turn on camera" }).click();
     await expectPlaying(page, "self-video");
     await page.getByRole("button", { name: "Leave booth" }).click();
     await expect(page).toHaveURL(/\/photobooth$/);

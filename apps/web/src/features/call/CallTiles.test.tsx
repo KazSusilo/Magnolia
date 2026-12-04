@@ -11,10 +11,7 @@ const base: CallState = {
   camera: false,
   mic: false,
   hasMic: false,
-  hasCamera: false,
-  cameraProblem: null,
   audio: null,
-  problemWith: "camera",
   remote: null,
   partnerMedia: null,
   link: "idle",
@@ -22,7 +19,7 @@ const base: CallState = {
 };
 const ctl = () =>
   ({
-    joinCall: vi.fn(async () => {}),
+    turnOnCamera: vi.fn(async () => {}),
     setMic: vi.fn(),
     setCamera: vi.fn(),
     retry: vi.fn(),
@@ -35,51 +32,14 @@ beforeEach(() => {
 });
 
 describe("your tile", () => {
-  it("before joining: 'Join call' and 'Join with sound only', and a note that the mic starts muted", () => {
+  it("before the camera is on: one 'Turn on camera' button (no sound-only option), and a note that the mic starts muted", () => {
     const c = ctl();
     render(<SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />);
-    fireEvent.click(screen.getByRole("button", { name: "Join call" }));
-    expect(c.joinCall).toHaveBeenLastCalledWith();
-    fireEvent.click(screen.getByRole("button", { name: "Join with sound only" }));
-    expect(c.joinCall).toHaveBeenLastCalledWith({ camera: false });
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Turn on camera" }));
+    expect(c.turnOnCamera).toHaveBeenCalled();
     expect(screen.getByText("Your mic starts muted.")).toBeInTheDocument();
   });
-
-  it("in the call with sound only because the camera failed: says why", () => {
-    render(
-      <SelfTile
-        call={{
-          ...base,
-          local: asStream(new FakeStream(["audio"])),
-          hasMic: true,
-          cameraProblem: "no-camera",
-        }}
-        controller={ctl()}
-        accent="pink"
-        label="You"
-      />,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "We couldn't find a camera. Plug one in or check it's turned on, then try again.",
-    );
-    expect(screen.getByTestId("self-tile")).toHaveTextContent(
-      "You're in the call with sound only.",
-    );
-  });
-
-  it("a failed sound-only join: the mic's message (not the camera's), with Try again and sound only", () => {
-    render(
-      <SelfTile
-        call={{ ...base, problem: "denied", problemWith: "mic" }}
-        controller={ctl()}
-        accent="pink"
-        label="You"
-      />,
-    );
-    expect(screen.getByRole("alert")).toHaveTextContent("Microphone access is blocked");
-    expect(screen.getByRole("button", { name: "Join with sound only" })).toBeInTheDocument();
-  });
-
   it("while starting: the button waits", () => {
     render(
       <SelfTile call={{ ...base, starting: true }} controller={ctl()} accent="pink" label="You" />,
@@ -97,7 +57,7 @@ describe("your tile", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(/Someone new took your partner's seat/);
-    expect(screen.getByRole("button", { name: "Join call" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn on camera" })).toBeInTheDocument();
   });
 
   it("a camera problem: the reason, and Try again", () => {
@@ -175,7 +135,7 @@ describe("your partner's tile", () => {
     expect(screen.getByLabelText("muted")).toBeInTheDocument();
   });
 
-  it("they're in the call with sound only, but you aren't yet: 'Join the call to see and hear Sam'", () => {
+  it("they've turned their camera on (even if they then switched it off) but you haven't: 'Turn on your camera to see Sam'", () => {
     render(
       <PartnerTile
         call={{ ...base, partnerMedia: { camera: false, mic: true } }}
@@ -185,10 +145,10 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByText("Join the call to see and hear Sam")).toBeInTheDocument();
+    expect(screen.getByText("Turn on your camera to see Sam")).toBeInTheDocument();
   });
 
-  it("they're in the call but you aren't yet: 'Join the call to see and hear Sam' (nothing connects first)", () => {
+  it("they're in the call but you aren't yet: 'Turn on your camera to see Sam' (nothing connects first)", () => {
     render(
       <PartnerTile
         call={{ ...base, partnerMedia: { camera: true, mic: true } }}
@@ -198,7 +158,7 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByText("Join the call to see and hear Sam")).toBeInTheDocument();
+    expect(screen.getByText("Turn on your camera to see Sam")).toBeInTheDocument();
   });
 
   it("their camera's on, still connecting", () => {
@@ -417,18 +377,6 @@ describe("the speaking glow (like Discord's ring)", () => {
 });
 
 describe("controls", () => {
-  it("joined with sound only: 'Turn camera on' asks for the camera", () => {
-    const c = ctl();
-    render(
-      <CallControls
-        call={{ ...base, local: asStream(new FakeStream(["audio"])), hasMic: true }}
-        controller={c}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Turn camera on" }));
-    expect(c.setCamera).toHaveBeenCalledWith(true);
-  });
-
   it("hidden until your camera is on", () => {
     const { container } = render(<CallControls call={base} controller={ctl()} />);
     expect(container).toBeEmptyDOMElement();

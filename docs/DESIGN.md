@@ -87,11 +87,14 @@ realtime server, limits and deploy built for it make every later activity much c
 
 ### The video call
 
-- **Consent first.** Nothing call-related happens until you press **Join call** (camera and mic) or **Join with
-  sound only** (the camera is never asked for): no camera, no video connection, and no messages, so your network
-  addresses (roughly your location) are never shared without your click, not even with a stranger holding a
-  leaked code. You see and hear your partner once you've joined the call too ("Join the call to see and hear
-  Sam"). The mic starts muted. If a **different person** takes your partner's seat
+- **One button: Turn on camera.** The booth is about video, so there's no "join a call" and no sound-only option
+  (couples often talk on WhatsApp or FaceTime anyway; Digibooth works the same way). It asks for the camera and
+  mic together; you come in with the camera on and the mic **muted**, and can unmute. No camera (or it's busy):
+  you're told why, with Try again.
+- **Consent first.** Nothing call-related happens until you press **Turn on camera**: no camera, no video
+  connection, and no messages, so your network addresses (roughly your location) are never shared without your
+  click, not even with a stranger holding a leaked code. You see your partner once you've turned yours on too
+  ("Turn on your camera to see Sam"). If a **different person** takes your partner's seat
   (a new device, or a stranger with the code), you leave the call automatically and must click again. When the
   booth ends (refreshed, session over, opened elsewhere) or you leave, the camera turns off.
 - **Direct between the two browsers** (WebRTC), found with Cloudflare's free STUN server only (each one you use
@@ -110,12 +113,8 @@ realtime server, limits and deploy built for it make every later activity much c
   activity" instead of reconnecting (which would loop). That caps one booth at ~100 requests and ~40 minutes of
   server time an hour. Before hello, anything but hello closes the connection. Video restarts: 3 per connection,
   then "Try again". Video quality capped at 1.5 Mbit/s (also caps relay data later).
-- **Sound only, and adding the camera later.** If your camera is missing or busy but the mic works, Join call
-  puts you in with sound only and says why. If the camera is **blocked**, we don't quietly ask again for the mic
-  (that would be a surprise second prompt): you're told, and can choose Join with sound only. Turn camera on later
-  asks for the camera then. The host's setup always has a sound slot and a video slot, and the guest answers
-  "send and receive" on both, so a camera added later just fills its slot: no new setup (which only the host could
-  start). Sound only also uses ~20× less data, which matters once the relay costs money.
+- **The host's setup always has a sound slot and a video slot**, and the guest answers "send and receive" on both,
+  so either track can be swapped in later without a new setup (which only the host could start).
 - **The speaking glow** (like Discord's ring): a tile glows in that **person's own colour** (for now the host
   pink, the guest blue; whatever they pick once people can choose a colour) while sound is actually coming through, your
   own (so you know your mic works and you're unmuted) and your partner's (so you know their sound reaches you),
@@ -357,7 +356,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 51  | A wake-up budget per seat (120 an hour), on top of messages                                  | Messages only                                     | Server time is the tightest free limit; one message every ~10 s keeps a room awake all hour (independent review)                         |
 | 52  | A seat takeover ends your call until you click again                                         | Keep sharing with whoever sits there              | Otherwise an earlier click would send your camera to a stranger with a leaked code (independent review)                                  |
 | 53  | Cloudflare's STUN only                                                                       | Cloudflare + Google                               | Every STUN server sees users' IPs; we already rely on Cloudflare (independent review)                                                    |
-| 54  | Join with sound only; a missing or busy camera falls back to sound                           | Camera required                                   | You shouldn't need a camera to talk; sound is also far cheaper over the relay                                                            |
+| 54  | One button, Turn on camera (no sound-only option)                                            | Join call + Join with sound only                  | The booth is about video; couples already have a call app. Built sound-only, tried it, removed it (simpler, one clear action)            |
 | 55  | The host's setup always has a sound and a video slot                                         | Add slots when a camera appears                   | Adding a slot needs a new setup, which only the host may start (decision 48); a fixed pair lets either of you add a camera any time      |
-| 56  | Camera blocked: no automatic retry with the mic                                              | Retry with the mic straight away                  | A second permission prompt right after you said no would be a surprise; the sound-only button lets you choose                            |
+| 56  | No camera: say why and offer Try again                                                       | Fall back to sound only                           | Without video there's no photobooth                                                                                                      |
 | 57  | Your own video isn't mirrored                                                                | Mirrored self view (FaceTime, Zoom)               | What you see is what your partner sees, and what a photo will show; a flipped preview confused testing                                   |

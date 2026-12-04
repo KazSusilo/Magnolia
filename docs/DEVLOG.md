@@ -498,7 +498,15 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     run: 3 full runs in a row, 160/160, with the laptop at load 29. And your own video is no longer mirrored: you
     see exactly what your partner sees (tested on both screens, including every parent element's transform).
     Two more attack tests: a partner's messages can never open your camera or mic, and with sound only the
-    video slot sends nothing (both already held; now they're guarded). The audit also found ~60 tests that
+    video slot sends nothing (both already held; now they're guarded).
+13. **A product call: it's a photobooth, not a call app.** After trying it, the sound-only option felt wrong for the
+    booth: the point is the video, and couples usually talk on WhatsApp or FaceTime anyway (that's how Digibooth
+    gets used). So it's one button again, **Turn on camera**, mic muted, unmute if you like; no camera means "here's
+    why, Try again". Measured first, to be sure audio wasn't the problem: 0 lost sound packets and under 0.1% of
+    sound filled in over 20 s (the choppiness heard on one Mac is its two windows' echo cancellation fighting one
+    mic and speaker). The browser already uses Opus, the same audio codec as WhatsApp and Discord. The tests came
+    first again (the old sound-only ones removed, new ones pinning "no camera, no call"); 4 deliberate bugs that
+    would bring sound-only back, all caught. The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 
@@ -506,6 +514,6 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 553 unit/integration tests (230 server · 50 shared · 273 website) · 160 browser test runs in 4
+**Numbers:** 539 unit/integration tests (230 server · 50 shared · 259 website) · 150 browser test runs in 4
 browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

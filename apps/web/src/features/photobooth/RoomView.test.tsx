@@ -191,6 +191,7 @@ describe("RoomView: before and after", () => {
     [CLOSE_CODES.sessionEnded, "This booth has ended"],
     [CLOSE_CODES.replaced, "Open somewhere else"],
     [CLOSE_CODES.roomFull, "Your seat was taken"],
+    [CLOSE_CODES.tooManyMessages, "Too much activity"],
   ];
   for (const [code, heading] of endings) {
     it(`closed by the server (${code}) → "${heading}"`, async () => {

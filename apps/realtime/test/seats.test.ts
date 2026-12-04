@@ -279,6 +279,31 @@ describe("reconnecting doesn't confuse your partner", () => {
   });
 });
 
+describe("telling the partner whether it's a new person", () => {
+  it("someone taking over a seat that belonged to someone else is flagged as a takeover", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    guest.ws.close(1001, "gone");
+    await host.next("peer-left");
+    await joined(code, person(), { name: "Stranger" }); // no key: takes the guest seat over
+    expect(await host.next("peer-joined")).toMatchObject({ takeover: true });
+  });
+
+  it("the same person coming back with their key is not a takeover", async () => {
+    const { code, guestKey, host, guest } = await roomWithHost({ guest: true });
+    guest.ws.close(1001, "blip");
+    await host.next("peer-left");
+    await joined(code, person(), { seatKey: guestKey });
+    const joinedMsg = await host.next("peer-joined");
+    expect(joinedMsg.takeover).toBeUndefined();
+  });
+
+  it("the first person ever to sit in a seat is not a takeover", async () => {
+    const { code, host } = await roomWithHost();
+    await joined(code, person(), { name: "Sam" });
+    expect((await host.next("peer-joined")).takeover).toBeUndefined();
+  });
+});
+
 describe("people joining at the same instant", () => {
   it("two newcomers racing for one free seat: exactly one gets it", async () => {
     const { code } = await roomWithHost();

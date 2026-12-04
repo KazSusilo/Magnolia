@@ -458,6 +458,29 @@ describe("the server closing the connection on purpose", () => {
     });
   }
 
+  it("over the message budget: ends as 'too busy' and does NOT reconnect (that would loop), key kept", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverClose(CLOSE_CODES.tooManyMessages);
+    expect(conn.getState()).toEqual({ phase: "ended", reason: "too-busy" });
+    expect(timers.delays()).toEqual([]);
+    expect(getSeatKey(CODE)).toBe(KEY);
+  });
+
+  it("peer-joined carries whether it's a takeover", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    const events: unknown[] = [];
+    conn.onRoomEvent((e) => events.push(e));
+    ws.serverSend({ type: "peer-joined", peer: guest, takeover: true });
+    ws.serverSend({ type: "peer-joined", peer: guest });
+    expect(events).toEqual([
+      { type: "peer-joined", peer: guest, takeover: true },
+      { type: "peer-joined", peer: guest, takeover: false },
+    ]);
+  });
+
   it("room closed (e.g. empty too long): ends as 'no booth'", async () => {
     const conn = connect();
     const ws = await inRoom(conn);

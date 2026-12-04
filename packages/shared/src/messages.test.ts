@@ -50,3 +50,49 @@ describe("parseServerMessage", () => {
     expect(parseServerMessage(raw)).toBeNull();
   });
 });
+
+describe("video setup messages (signal)", () => {
+  const session = "abcDEF123456ghij";
+  const ok = [
+    { kind: "description", session, description: { type: "offer", sdp: "v=0" } },
+    { kind: "description", session, description: { type: "answer", sdp: "v=0" } },
+    {
+      kind: "candidate",
+      session,
+      candidate: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0 },
+    },
+    { kind: "candidate", session, candidate: null },
+    { kind: "media", session, camera: true, mic: false },
+    { kind: "media", session, camera: true, mic: false, hasMic: false }, // no mic at all
+  ];
+  it.each(ok)("accepts %j", (signal) => {
+    expect(parseClientMessage(JSON.stringify({ type: "signal", signal }))).not.toBeNull();
+  });
+
+  const bad = [
+    { kind: "description", description: { type: "offer", sdp: "v=0" } }, // no session
+    { kind: "description", session: "short", description: { type: "offer", sdp: "v=0" } },
+    { kind: "description", session, description: { type: "pranswer", sdp: "v=0" } },
+    {
+      kind: "description",
+      session,
+      description: { type: "offer", sdp: "x".repeat(12 * 1024 + 1) },
+    },
+    { kind: "candidate", session, candidate: { candidate: "c".repeat(1025) } },
+    { kind: "candidate", session, candidate: { candidate: "c", sdpMLineIndex: -1 } },
+    { kind: "media", session, camera: 1, mic: false },
+    { kind: "media", session, camera: true, mic: false, hasMic: "no" },
+    { kind: "unknown", session },
+  ];
+  it.each(bad)("refuses %j", (signal) => {
+    expect(parseClientMessage(JSON.stringify({ type: "signal", signal }))).toBeNull();
+  });
+
+  it("the server's copy says who it's from", () => {
+    const signal = { kind: "media", session, camera: true, mic: true };
+    expect(
+      parseServerMessage(JSON.stringify({ type: "signal", from: "host", signal })),
+    ).toMatchObject({ from: "host" });
+    expect(parseServerMessage(JSON.stringify({ type: "signal", from: "boss", signal }))).toBeNull();
+  });
+});

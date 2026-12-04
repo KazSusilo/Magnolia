@@ -24,7 +24,15 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 | **End-to-end**    | Playwright (Chrome, Firefox, Safari, iPhone) | Real browsers clicking through the app       | `apps/web/e2e/`                      |
 | **Two-person**    | Playwright, one browser profile per person   | Create/join/leave/refresh with real servers  | `apps/web/e2e/rooms.spec.ts`         |
 | **Accessibility** | axe (inside Playwright)                      | Contrast, labels, keyboard use (WCAG 2.1 AA) | `apps/web/e2e/accessibility.spec.ts` |
-| **Static**        | TypeScript, ESLint, CodeQL                   | Type errors, code smells, security patterns  | runs on every check                  |
+| **Media**         | Playwright, fake camera and mic, two people  | Real video and real sound arriving           | tests tagged `@media`                |
+
+**One command runs everything** (`pnpm test:e2e`), with no rerunning things by hand. Tests tagged `@media` (two
+people, fake camera and mic, measuring real sound) get their own lane: one at a time per browser (Chrome,
+Firefox), next to everything else running in parallel, with one automatic retry that the report shows as
+"flaky" (never hidden). Why: sound processing starves on a busy computer. Four at once next to the other browsers
+on an overloaded laptop missed sound sometimes; alone, one at a time, they always passed (27/27, and 3 full runs
+of 160/160 at load averages up to 29).
+| **Static** | TypeScript, ESLint, CodeQL | Type errors, code smells, security patterns | runs on every check |
 
 ## When to write a test
 
@@ -79,13 +87,30 @@ security model, not our conclusions, so it isn't anchored on what we think is fi
 Then **mutation-test the risky parts**: break the code on purpose (skip a check, remove a limit) and make sure
 a test fails. A deliberate bug that no test catches means a missing test.
 
+## Ready to merge?
+
+A PR is ready to squash-merge when all of these are true:
+
+1. **It does what it promised:** every item in "What" has a test next to it (the acceptance-criteria table).
+2. **You tried it yourself:** the main happy path plus two or three "what if"s, on desktop and phone if it's UI.
+3. **All checks are green** on the PR's Checks tab.
+4. **The tests catch deliberate bugs** (mutation testing), run only after every test passes.
+5. **The 5-question review** was done, and for risky PRs an **independent review**.
+6. **Known gaps are fixed or written down** (DESIGN.md: known risks, deploy checklist, later).
+7. **0 repo-wide security alerts.**
+8. **Docs updated:** devlog entry, screenshots, design decisions.
+9. **You'd be OK if it went live as is**, or what's missing is planned for a named later PR.
+
+You'll never be sure every edge case is covered; that isn't the bar. Merging to `main` is low-risk before deploy
+(nothing is live, and any PR can be reverted).
+
 ## Known gaps and when they get covered
 
-| Gap                                        | Covered by                               | When                      |
-| ------------------------------------------ | ---------------------------------------- | ------------------------- |
-| Real camera / video                        | Browsers' fake camera in e2e             | Video PR                  |
-| Layouts changing by accident               | Screenshot comparison tests              | Once the booth UI settles |
-| Real iPhones, mobile data, strict networks | Manual release checklist on real devices | Before v1.0               |
-| Many users at once                         | Load test against the realtime server    | Before v1.0               |
-| Attacks on the live site                   | OWASP ZAP scan + manual attack pass      | Deploy PR                 |
-| Bugs nobody thought of                     | Error monitoring in production           | At launch                 |
+| Gap                                        | Covered by                                            | When                      |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------- |
+| Video on Safari / iPhone                   | Hand-testing (Playwright's Safari has no test camera) | Deploy PR (real devices)  |
+| Layouts changing by accident               | Screenshot comparison tests                           | Once the booth UI settles |
+| Real iPhones, mobile data, strict networks | Manual release checklist on real devices              | Before v1.0               |
+| Many users at once                         | Load test against the realtime server                 | Before v1.0               |
+| Attacks on the live site                   | OWASP ZAP scan + manual attack pass                   | Deploy PR                 |
+| Bugs nobody thought of                     | Error monitoring in production                        | At launch                 |

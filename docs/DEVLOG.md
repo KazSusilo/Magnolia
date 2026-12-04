@@ -325,7 +325,7 @@ caught · 0 security alerts.
 
 ## 10. The website joins real rooms
 
-**When:** _(merge date)_ · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
+**When:** 2026-12-03 · **PR:** #12 · **Tag:** `progress/12-web-rooms` · **Visible?** Yes
 
 **What:** The website now talks to the real realtime server. **Create** runs a Turnstile human check and gets a
 real code; **Join** checks the code with the server ("No booth with that code… 3 attempts left", then "Too many
@@ -413,3 +413,132 @@ Screenshots in `docs/progress/12-web-rooms/`.
 **Numbers:** 337 unit/integration tests (153 server · 36 shared · 148 website) · website coverage 82% → 94% ·
 101 browser test runs in 4 browsers · 69 deliberate bugs, all caught · 3 independent reviews (0 security holes;
 reliability and cost fixes) · 0 security alerts.
+
+---
+
+## 11. Live video call
+
+**When:** _(merge date)_ · **PR:** #13 · **Tag:** `progress/13-video-call` · **Visible?** Yes
+
+**What:** Real video and sound between the two of you. Press **Turn on camera** (the mic starts muted), and once
+your partner has too, you see and hear each other. Mute/unmute, camera on/off (your partner sees "camera is off"
+and a muted icon), clear messages for a blocked, missing or busy camera, "Couldn't connect video · Try again", and
+"Tap to hear" if a browser blocks sound. Leaving or closing the page turns the camera light off. Video recovers on
+its own after reloads, Wi-Fi drops and the partner leaving and coming back.
+
+**How it works:** the video goes **directly** between the two browsers (WebRTC); the room only passes the small
+setup messages between the two seated people, so the video never touches our servers and costs us nothing. Free
+STUN servers help the browsers find each other. (The relay for strict networks is the next PR.)
+
+**Story beats:**
+
+1. **"Will it cost us?"** We checked Cloudflare's actual rules first: every 20 incoming messages count as 1 request,
+   and there's a separate 100,000-writes-a-day storage limit. So setup messages never touch storage, and every seat
+   gets 1,000 messages an hour (kept across reconnects). A booth can cost at most ~100 requests an hour.
+2. **Per seat, not per room:** a shared room budget would let an intruder's flood get the real partner
+   disconnected. Per seat, only the flooder is cut off.
+3. **The 5-question review found a privacy gap in the first version:** if your partner (or a stranger with a
+   leaked code) turned their camera on, your browser would set up the connection and share your network address
+   without you clicking anything. Now it's **consent first**: nothing is sent until _you_ press Turn on camera,
+   with a browser test that counts the messages (zero).
+4. **A one-line bug hid behind its own safety net:** the call "failed gracefully" every time because the new link
+   reported its status before it existed; the graceful-failure code then showed "Couldn't connect". Found by
+   recording the actual messages between two browsers.
+5. **Repeated tests found a Chrome-only race:** when both people pressed the button within half a second, Chrome
+   failed about 1 in 3 times (both browsers "offered" at once). The standard fix wasn't enough, so we removed the
+   race entirely: the host always starts and the guest only answers. 96 out of 96 repeated runs passed after.
+6. **The independent review found 8 more**, mostly about cost: going over the message budget caused an endless
+   reconnect loop (each one costing requests and storage writes); "3 video retries a minute" never actually stopped
+   (real failures take 15–30 s); one shared "still joining" budget let a stranger block everyone's rejoins; one
+   message every 10 s could keep a room awake all day (server time is the tightest free limit); an earlier click
+   would send your camera to whoever took your partner's seat; the camera stayed on after the booth ended; and
+   Google's STUN server saw every user's IP. All fixed, each with a test.
+7. **The review also caught weak tests:** the privacy test only counted WebSocket messages, but network addresses
+   are gathered by the browser's video connection, not sent over our socket. It now counts the video connections
+   themselves (zero before your click). The "no storage writes" test compared contents; it now watches every
+   storage call.
+8. **Mutation testing:** 37 deliberate bugs in the server, message formats and call code (consent, budgets,
+   wake-ups, takeovers, sessions, restart caps, quality cap, camera left on…), all caught, after one new test.
+9. **An audit of the tests against the spec found 4 more bugs, all of which mutation testing had missed.** The
+   question was "do the tests check what we promised, or what the code happens to do?" Two reviewers compared
+   every test with the docs, and a third wrote 46 new server tests from the docs alone, without seeing the code
+   (all passed: no new server bugs, and they're kept as `spec.test.ts`). The bugs:
+   - **No sound from the guest.** Browsers deliver each of the partner's tracks separately, and we kept only the
+     last one: video, no audio. The fake video connection in the unit tests always bundled them, and the browser
+     tests only checked for moving pictures.
+   - **The 120-wake-ups limit didn't work in production.** It lived in the room's memory, and Cloudflare unloads
+     a quiet room after ~10 s: exactly the gap the slow-drip attack uses. The old tests wrote straight into that
+     memory, so they could never notice. It now lives with each connection.
+   - **The camera could turn on after the booth ended**, or after a stranger took the seat, if it happened while
+     the camera prompt was open.
+   - **Video could get stuck on "Connecting"** after the partner hit the 5-a-minute restart cap.
+
+   Each fix started with a test that failed first (tests first from now on).
+
+10. **Sound without video, built tests-first.** You can **Join with sound only** (the camera is never asked for),
+    a missing or busy camera falls back to sound, and **Turn camera on** adds video later without reconnecting. The
+    tests came first, written from the promises and failing (18 browser tests, then 49 unit tests). They measure
+    real sound arriving (an audio meter on the partner's stream), not just that a track exists. A detail that
+    mattered: only the host may start a setup, so the host's offer now always has a sound slot and a video slot,
+    and a camera added later just fills its slot. 19 deliberate bugs in the new code, all caught (one only after
+    a test was sharpened).
+11. **"I can't hear anything" → a speaking glow.** Trying it, you couldn't tell whether sound was getting through,
+    so each tile now glows in that person's own colour (pink, blue, or later whatever they pick) while sound is
+    actually arriving (or, on your own tile, while your mic picks you
+    up). The browser tests now check sound the same way you see it, including that the glow stops when the other
+    person mutes, so a glow that's always on can't pass. On GitHub, Firefox heard nothing at all: its Linux
+    machines have no sound device, so Firefox never starts its sound processing. CI now starts a silent virtual
+    one. That made Firefox pass, and showed up a real flaw: the glow looked at only the latest 10 ms of sound every
+    100 ms, and Chrome's test mic beeps for 20 ms every 500 ms, in step, so a run could miss every beep (a quick
+    "hi" could be missed too). Each check now looks at all the sound since the last one. Retesting Firefox alone
+    (27/27) also showed the earlier local failures were the overloaded machine, not the audio. 13 deliberate bugs
+    in the glow, all caught (after one more test).
+12. **One command, no reruns; no mirroring.** The camera-and-sound tests now run in their own lane (one at a time
+    per browser, next to everything else, one automatic retry shown as "flaky"), so `pnpm test:e2e` is all you
+    run: 3 full runs in a row, 160/160, with the laptop at load 29. And your own video is no longer mirrored: you
+    see exactly what your partner sees (tested on both screens, including every parent element's transform).
+    Two more attack tests: a partner's messages can never open your camera or mic, and with sound only the
+    video slot sends nothing (both already held; now they're guarded).
+13. **A product call: it's a photobooth, not a call app.** After trying it, the sound-only option felt wrong for the
+    booth: the point is the video, and couples usually talk on WhatsApp or FaceTime anyway (that's how Digibooth
+    gets used). So it's one button again, **Turn on camera**, mic muted, unmute if you like; no camera means "here's
+    why, Try again". Measured first, to be sure audio wasn't the problem: 0 lost sound packets and under 0.1% of
+    sound filled in over 20 s (the choppiness heard on one Mac is its two windows' echo cancellation fighting one
+    mic and speaker). The browser already uses Opus, the same audio codec as WhatsApp and Discord. The tests came
+    first again (the old sound-only ones removed, new ones pinning "no camera, no call"); 4 deliberate bugs that
+    would bring sound-only back, all caught.
+14. **Sound really is optional now.** Allowing the camera but blocking the mic used to fail with "Camera access is
+    blocked (and mic)". Now the camera turns on without sound, and someone without a mic gets no mic button and
+    no muted icon, on either screen: the "camera/mic" message gained a "has a mic" flag, checked on the server
+    like everything else. Writing the test showed the old message format silently dropped unknown fields, so
+    the flag would never have arrived without the format change. The "Your mic starts muted" line is gone: the
+    button is about the camera. 6 deliberate bugs, all caught. Testing from a phone needs https, so it waits for
+    an early preview deploy (not a tunnel from a work laptop).
+15. **Camera first, for real: the mic is never asked for.** Turn on camera asks for the camera only. If you've
+    allowed the mic for the site yourself (in the browser's settings), it's used, muted to start, so the sound
+    code stays alive and tested while the booth's focus stays on video. The tests needed Firefox to count the mic
+    as allowed (a test setting), or every sound test would have gone silent. The new browser test was written
+    after the code this time, so it was checked by breaking the code on purpose ("always ask for the mic"): it
+    failed, as it should.
+16. **Mirroring, settled by a heart.** We'd removed mirroring so both people see the same picture, then previewed
+    "everyone mirrored". The question that decided it: if each of you holds half a heart, which setting makes it
+    whole? Because each screen shows you on the left, the halves must meet in the middle on two different screens
+    at once, and only the usual way works (your preview mirrored, your partner sees you the right way round):
+    each of you holds your half towards the other's tile. The browser test is that heart, using the real
+    on-screen flips and tile positions; both other settings fail it.
+17. **…and then settled again, by the photo strip.** The heart works with the Zoom setup, but its two screens are
+    mirror images of each other, so the photo would match only one of you. The rule that decided it: what you
+    see is exactly what the photo will be, for both people. So it's like a real photobooth: host on the left,
+    guest on the right, everyone mirrored, on both screens. Each tile now says whose seat it is, and the browser
+    test checks that both screens show the very same picture; the Zoom setup and "you always on the left" both
+    fail it. Swapping sides (like stepping round each other in a booth) comes in the layout PR. The audit also found ~60 tests that
+    read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
+    pin the real numbers for the server.
+
+**Show on camera:** flip `progress/12-web-rooms` → `progress/13-video-call`. Two windows: one turns the camera on
+("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
+come back, reload. Screenshots in `docs/progress/13-video-call/`.
+
+**Numbers:** 550 unit/integration tests (230 server · 52 shared · 268 website) · 153 browser test runs in 4
+browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
+1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

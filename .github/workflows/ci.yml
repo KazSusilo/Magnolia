@@ -58,6 +58,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox webkit
+      # GitHub's Linux machines have no sound device (every real computer does). Without one, Firefox never runs
+      # its sound processing, so the tests that check sound arriving can't hear anything. A silent virtual one.
+      - name: Start a virtual sound device
+        run: |
+          sudo apt-get install -y --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()

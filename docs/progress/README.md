@@ -19,6 +19,7 @@ git switch main   # back to the latest
 | #6  | Photobooth lobby: Create/Join pop-ups, room page | [06-photobooth-lobby](06-photobooth-lobby/) |
 | #11 | Realtime rooms on the server (no UI change)      | none (see DEVLOG entry 9)                   |
 | #12 | The website joins real rooms                     | [12-web-rooms](12-web-rooms/)               |
+| #13 | Live video call                                  | [13-video-call](13-video-call/)             |
 
 The full story, including work with no screenshots (design, security, testing), is in [`../DEVLOG.md`](../DEVLOG.md).
 

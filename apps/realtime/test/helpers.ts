@@ -189,7 +189,7 @@ interface HostRoom {
   hostPerson: Person;
   host: Socket;
 }
-interface PairRoom extends HostRoom {
+export interface PairRoom extends HostRoom {
   /** The guest's seat key (given on their first join). */
   guestKey: string;
   guestPerson: Person;

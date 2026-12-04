@@ -113,7 +113,7 @@ describe("your tile", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("camera on: your own video, silent (no echo) and mirrored", () => {
+  it("camera on: your own video, silent (no echo), NOT mirrored: you see exactly what your partner sees", () => {
     const local = asStream(new FakeStream());
     render(
       <SelfTile
@@ -125,7 +125,7 @@ describe("your tile", () => {
     );
     const video = screen.getByTestId("self-video") as HTMLVideoElement;
     expect(video.muted).toBe(true);
-    expect(video.className).toContain("-scale-x-100");
+    expect(video.className).not.toMatch(/scale-x/);
     expect(video.srcObject).toBe(local);
   });
 

@@ -24,7 +24,15 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 | **End-to-end**    | Playwright (Chrome, Firefox, Safari, iPhone) | Real browsers clicking through the app       | `apps/web/e2e/`                      |
 | **Two-person**    | Playwright, one browser profile per person   | Create/join/leave/refresh with real servers  | `apps/web/e2e/rooms.spec.ts`         |
 | **Accessibility** | axe (inside Playwright)                      | Contrast, labels, keyboard use (WCAG 2.1 AA) | `apps/web/e2e/accessibility.spec.ts` |
-| **Static**        | TypeScript, ESLint, CodeQL                   | Type errors, code smells, security patterns  | runs on every check                  |
+| **Media**         | Playwright, fake camera and mic, two people  | Real video and real sound arriving           | tests tagged `@media`                |
+
+**One command runs everything** (`pnpm test:e2e`), with no rerunning things by hand. Tests tagged `@media` (two
+people, fake camera and mic, measuring real sound) get their own lane: one at a time per browser (Chrome,
+Firefox), next to everything else running in parallel, with one automatic retry that the report shows as
+"flaky" (never hidden). Why: sound processing starves on a busy computer. Four at once next to the other browsers
+on an overloaded laptop missed sound sometimes; alone, one at a time, they always passed (27/27, and 3 full runs
+of 160/160 at load averages up to 29).
+| **Static** | TypeScript, ESLint, CodeQL | Type errors, code smells, security patterns | runs on every check |
 
 ## When to write a test
 

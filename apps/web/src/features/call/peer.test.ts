@@ -206,6 +206,14 @@ describe("PeerLink", () => {
     expect(FakePc.last.transceivers.map((t) => t.direction)).toEqual(["sendrecv", "sendrecv"]);
   });
 
+  it("…but with sound only the guest's video slot stays empty: nothing is sent on it", async () => {
+    const l = link(true);
+    l.setLocalStream(asStream(new FakeStream(["audio"])));
+    await l.handle(theirOffer);
+    const video = FakePc.last.transceivers.find((t) => t.receiver.track.kind === "video")!;
+    expect(video.sender.replaceTrack).not.toHaveBeenCalled();
+  });
+
   for (const polite of [false, true]) {
     it(`turning the camera on later (${polite ? "guest" : "host"}): the video goes into the existing slot, with no new setup`, async () => {
       const l = link(polite);

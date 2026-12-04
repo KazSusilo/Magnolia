@@ -29,12 +29,37 @@ const realtimeCommand = [
   "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
 ].join(" ");
 
+const chrome = {
+  ...devices["Desktop Chrome"],
+  permissions: ["camera", "microphone"],
+  launchOptions: {
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  },
+};
+const firefox = {
+  ...devices["Desktop Firefox"],
+  launchOptions: {
+    firefoxUserPrefs: {
+      "media.navigator.streams.fake": true,
+      "media.navigator.permission.disabled": true,
+    },
+  },
+};
+
 /**
- * End-to-end tests run real browsers against the app. Every test runs in all four projects below:
- * Chrome, Firefox, Safari (WebKit) and an iPhone-sized Safari. Each browser gets a fake camera/mic
- * where it supports one, so video tests can run without real hardware.
+ * Tests tagged @media use the fake camera and mic with two people (two browsers each) and measure real sound.
+ * Sound processing is sensitive to a busy computer: run four at once next to the other browsers and some miss
+ * their sound (found on an overloaded laptop; alone, one at a time, they always passed). So they get their own
+ * lane: one at a time per browser, with one automatic retry (shown as "flaky" in the report, never hidden).
+ */
+const MEDIA = /@media/;
+
+/**
+ * End-to-end tests run real browsers against the app: Chrome, Firefox, Safari (WebKit) and an iPhone-sized
+ * Safari. Each browser gets a fake camera/mic where it supports one, so video tests can run without real
+ * hardware. One command runs everything: `pnpm test:e2e`.
  *
- * Run one browser locally with e.g. `pnpm test:e2e --project=webkit`.
+ * Run one browser locally with e.g. `pnpm test:e2e --project=webkit` (its media lane: `--project=chromium-media`).
  */
 export default defineConfig({
   testDir: "./e2e",
@@ -47,35 +72,24 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
+    { name: "chromium", grepInvert: MEDIA, use: chrome },
+    { name: "firefox", grepInvert: MEDIA, use: firefox },
+    { name: "webkit", grepInvert: MEDIA, use: { ...devices["Desktop Safari"] } },
+    { name: "iphone", grepInvert: MEDIA, use: { ...devices["iPhone 15"] } },
+    // The media lanes (see MEDIA above). Safari has no fake camera, so it has none yet.
     {
-      name: "chromium",
-      use: {
-        ...devices["Desktop Chrome"],
-        permissions: ["camera", "microphone"],
-        launchOptions: {
-          args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
-        },
-      },
+      name: "chromium-media",
+      grep: MEDIA,
+      use: chrome,
+      workers: 1,
+      retries: process.env.CI ? 2 : 1,
     },
     {
-      name: "firefox",
-      use: {
-        ...devices["Desktop Firefox"],
-        launchOptions: {
-          firefoxUserPrefs: {
-            "media.navigator.streams.fake": true,
-            "media.navigator.permission.disabled": true,
-          },
-        },
-      },
-    },
-    {
-      name: "webkit",
-      use: { ...devices["Desktop Safari"] },
-    },
-    {
-      name: "iphone",
-      use: { ...devices["iPhone 15"] },
+      name: "firefox-media",
+      grep: MEDIA,
+      use: firefox,
+      workers: 1,
+      retries: process.env.CI ? 2 : 1,
     },
   ],
   webServer: [

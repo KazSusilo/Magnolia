@@ -72,7 +72,7 @@ async function twoPeopleInABooth(page: Page, browser: import("@playwright/test")
   return { code, sam };
 }
 
-test.describe("video call", () => {
+test.describe("video call", { tag: "@media" }, () => {
   test.beforeEach(({ browserName }) => {
     test.skip(!realCamera(browserName), "Needs a fake camera (Chrome/Firefox only in Playwright)");
     test.setTimeout(60_000);
@@ -267,6 +267,33 @@ test.describe("video call", () => {
       timeout: 5_000,
     });
     await staysQuiet(sam.page, "partner-tile");
+    await sam.context.close();
+  });
+
+  test("you see yourself exactly as your partner sees you: no flipping on either screen", async ({
+    page,
+    browser,
+  }) => {
+    const { sam } = await twoPeopleInABooth(page, browser);
+    await joinCall(page);
+    await joinCall(sam.page);
+    await expectPlaying(page, "partner-video");
+    await expectPlaying(sam.page, "partner-video");
+    const flips = (p: Page) =>
+      p.evaluate(() =>
+        ["self-video", "partner-video"].map((id) => {
+          const el = document.querySelector(`[data-testid="${id}"]`)!;
+          // Any flip shows up as a transform, a scale or a rotation on the video or a parent.
+          const styles: string[] = [];
+          for (let n: Element | null = el; n; n = n.parentElement) {
+            const s = getComputedStyle(n);
+            styles.push(`${s.transform}|${s.scale}|${s.rotate}`);
+          }
+          return styles.every((s) => s === "none|none|none");
+        }),
+      );
+    expect(await flips(page)).toEqual([true, true]);
+    expect(await flips(sam.page)).toEqual([true, true]);
     await sam.context.close();
   });
 

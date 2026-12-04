@@ -58,7 +58,7 @@ function Tile({
   );
 }
 
-/** A <video> showing a live stream. Your own video is muted (no echo) and mirrored, like a mirror. */
+/** A <video> showing a live stream. Your own is muted (no echo) and NOT mirrored: you see what your partner sees. */
 function Video({
   stream,
   self,
@@ -96,7 +96,7 @@ function Video({
         autoPlay
         playsInline
         muted={self}
-        className={`absolute inset-0 size-full object-cover ${self ? "-scale-x-100" : ""} ${hidden ? "invisible" : ""}`}
+        className={`absolute inset-0 size-full object-cover ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
         <button

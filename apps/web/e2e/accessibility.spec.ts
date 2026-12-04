@@ -63,27 +63,28 @@ test.describe("accessibility", () => {
     await sam.context.close();
   });
 
-  test("room page in a video call: camera button, live video, mute and camera controls", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await expectAccessible(page); // "Join call" state
-    await page.getByRole("button", { name: "Join call" }).click();
-    await sam.page.getByRole("button", { name: "Join call" }).click();
-    await expect(page.getByTestId("mic-toggle")).toBeVisible();
-    await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
-      timeout: 20_000,
-    });
-    await expectAccessible(page);
-    await page.getByTestId("camera-toggle").click();
-    await expect(sam.page.getByTestId("partner-tile")).toContainText("camera is off");
-    await expectAccessible(sam.page);
-    await sam.context.close();
-  });
+  test(
+    "room page in a video call: camera button, live video, mute and camera controls",
+    { tag: "@media" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, "Sam");
+      await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+      await expectAccessible(page); // "Join call" state
+      await page.getByRole("button", { name: "Join call" }).click();
+      await sam.page.getByRole("button", { name: "Join call" }).click();
+      await expect(page.getByTestId("mic-toggle")).toBeVisible();
+      await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
+        timeout: 20_000,
+      });
+      await expectAccessible(page);
+      await page.getByTestId("camera-toggle").click();
+      await expect(sam.page.getByTestId("partner-tile")).toContainText("camera is off");
+      await expectAccessible(sam.page);
+      await sam.context.close();
+    },
+  );
 
   test("room page when the booth doesn't exist", async ({ page }) => {
     await page.goto("/photobooth/ABCDEF");

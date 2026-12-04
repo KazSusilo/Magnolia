@@ -361,6 +361,36 @@ describe("your camera and mic", () => {
   });
 });
 
+describe("attacks from the partner's side", () => {
+  it("nothing your partner sends can open your camera or mic: only your own click does", async () => {
+    const open = vi.fn(() => Promise.resolve(cameraResult));
+    const { c, room } = controller(fakeRoom(), { openMedia: open });
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    // Before you join: every kind of message they could send.
+    room.signal(theyJoin("theirs0000000001", true, true), "guest");
+    room.signal(theyJoin("theirs0000000002", false, false), "guest");
+    room.signal(
+      {
+        kind: "description",
+        session: "theirs0000000002",
+        description: { type: "offer", sdp: "v=0" },
+      },
+      "guest",
+    );
+    room.signal({ kind: "candidate", session: "theirs0000000002", candidate: null }, "guest");
+    expect(open).not.toHaveBeenCalled();
+    expect(c.getState().local).toBeNull();
+    // After joining with sound only: their messages never add your camera.
+    cameraResult = { ok: true, stream: asStream(new FakeStream(["audio"])), hasMic: true };
+    await c.joinCall({ camera: false });
+    expect(open).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++)
+      room.signal(theyJoin(`later${String(i).padStart(11, "0")}`, true, true), "guest");
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(c.getState()).toMatchObject({ hasCamera: false, mic: false }); // and your mic stays muted
+  });
+});
+
 describe("the review's privacy and cost fixes", () => {
   it("a DIFFERENT person taking your partner's seat: you leave the call (camera off, nothing more sent)", async () => {
     const stream = new FakeStream();

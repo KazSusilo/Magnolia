@@ -122,8 +122,9 @@ realtime server, limits and deploy built for it make every later activity much c
   even with cameras off. Measured on your device from the audio itself (nothing is sent), ten times a second,
   each check looking at all the sound since the last one (so a quick "hi" isn't missed),
   with a short hold so it doesn't flicker between words. The sound meter starts with your Join click (browsers
-  only allow it then) and is shut down when you leave. Your own picture is mirrored, like a mirror; your partner
-  sees you the right way round (as in FaceTime and Zoom).
+  only allow it then) and is shut down when you leave.
+- **No mirroring:** you see yourself exactly as your partner sees you (and as photos will), not flipped like a
+  mirror. Simpler to trust, and what you see is what gets shared.
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
 
@@ -359,3 +360,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 54  | Join with sound only; a missing or busy camera falls back to sound                           | Camera required                                   | You shouldn't need a camera to talk; sound is also far cheaper over the relay                                                            |
 | 55  | The host's setup always has a sound and a video slot                                         | Add slots when a camera appears                   | Adding a slot needs a new setup, which only the host may start (decision 48); a fixed pair lets either of you add a camera any time      |
 | 56  | Camera blocked: no automatic retry with the mic                                              | Retry with the mic straight away                  | A second permission prompt right after you said no would be a surprise; the sound-only button lets you choose                            |
+| 57  | Your own video isn't mirrored                                                                | Mirrored self view (FaceTime, Zoom)               | What you see is what your partner sees, and what a photo will show; a flipped preview confused testing                                   |

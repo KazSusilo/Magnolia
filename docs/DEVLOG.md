@@ -492,7 +492,13 @@ STUN servers help the browsers find each other. (The relay for strict networks i
     100 ms, and Chrome's test mic beeps for 20 ms every 500 ms, in step, so a run could miss every beep (a quick
     "hi" could be missed too). Each check now looks at all the sound since the last one. Retesting Firefox alone
     (27/27) also showed the earlier local failures were the overloaded machine, not the audio. 13 deliberate bugs
-    in the glow, all caught (after one more test). The audit also found ~60 tests that
+    in the glow, all caught (after one more test).
+12. **One command, no reruns; no mirroring.** The camera-and-sound tests now run in their own lane (one at a time
+    per browser, next to everything else, one automatic retry shown as "flaky"), so `pnpm test:e2e` is all you
+    run: 3 full runs in a row, 160/160, with the laptop at load 29. And your own video is no longer mirrored: you
+    see exactly what your partner sees (tested on both screens, including every parent element's transform).
+    Two more attack tests: a partner's messages can never open your camera or mic, and with sound only the
+    video slot sends nothing (both already held; now they're guarded). The audit also found ~60 tests that
     read their expected numbers from the code's own constants (a wrong limit would still pass); the new spec tests
     pin the real numbers for the server.
 
@@ -500,6 +506,6 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 551 unit/integration tests (230 server · 50 shared · 271 website) · 156 browser test runs in 4
+**Numbers:** 553 unit/integration tests (230 server · 50 shared · 273 website) · 160 browser test runs in 4
 browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.

@@ -2,9 +2,11 @@
 
 <!-- What does this PR do, and why? -->
 
+**Spec:** `docs/specs/<PR#>-<name>.md` (agreed before the tests; promises P1, P2…)
+
 ## Acceptance criteria → tests
 
-<!-- Every behavior this PR promises, and the test that proves it. A row without a test needs a reason. -->
+<!-- Every promise in the spec, and the test that proves it. A row without a test needs a reason. -->
 
 | Behavior | Test |
 | -------- | ---- |
@@ -28,6 +30,7 @@ See [TESTING.md › Ready to merge?](../docs/TESTING.md#ready-to-merge): promise
 
 ## Docs
 
+- [ ] Spec in [`docs/specs/`](../docs/specs/) matches what shipped (status, Changes log, test plan)
 - [ ] [`docs/DEVLOG.md`](../docs/DEVLOG.md) entry added (what, why, visible?, how to show it on camera, story beat)
 - [ ] Screenshots in `docs/progress/<PR#>-<name>/` (if it changes the UI)
 - [ ] [`docs/DESIGN.md`](../docs/DESIGN.md) updated if an architecture or product decision changed

@@ -328,6 +328,9 @@ Accounts and couple pairing (one account is enough; guests via code) · saved ga
 · shared backgrounds and face filters (on-device person segmentation) · more frame art · Draw Together, Questions,
 Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately).
 
+**Before launch, low priority:** remove **Refresh room** (decided after #14: leaving and creating a new booth does
+the same job) · see your partner's cursor (after Shoot, sent directly between the browsers so it costs nothing).
+
 **"Hide my location" (later, with guest mode).** A personal toggle that forces your side of the call through the
 TURN relay so your partner's browser never sees your IP (rough city / provider). UI: a toggle in the Create/Join
 pop-ups (off by default, remembered on the device, worded as "Hide my location from my partner") plus a 🛡 control

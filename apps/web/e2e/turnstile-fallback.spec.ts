@@ -6,7 +6,7 @@ test("P1: the tests' human check is the local stand-in; nothing is fetched from 
 }) => {
   const toCloudflare: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("challenges.cloudflare.com")) toCloudflare.push(r.url());
+    if (new URL(r.url()).hostname === "challenges.cloudflare.com") toCloudflare.push(r.url());
   });
   await page.goto("/photobooth?action=create");
   const dialog = page.getByRole("dialog", { name: "Create a booth" });

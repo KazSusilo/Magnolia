@@ -216,6 +216,9 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  // (Read once both tiles have their colour: Sam's tile can appear a moment before its colour does.)
+  await expect.poll(() => color(page, "guest")).not.toBe("");
+  await expect.poll(() => color(page, "host")).not.toBe("");
   const alexColor = await color(page, "host");
   const samColor = await color(page, "guest");
   expect(alexColor).not.toBe(samColor);

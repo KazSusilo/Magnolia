@@ -18,11 +18,10 @@ test("booth screens", async ({ page, browser }, info) => {
   const phone = info.project.name === "iphone";
   const other = () =>
     phone
-      ? browser.newContext({ ...info.project.use }).then(async (context) => {
-          const { installFakeTurnstile } = await import("./fixtures");
-          await installFakeTurnstile(context);
-          return { context, page: await context.newPage() };
-        })
+      ? browser.newContext({ ...info.project.use }).then(async (context) => ({
+          context,
+          page: await context.newPage(),
+        }))
       : newPerson(browser);
 
   await page.goto("/photobooth?action=create");

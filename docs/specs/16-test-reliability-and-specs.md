@@ -1,6 +1,6 @@
 # #16: Reliable browser tests, and specs for the earlier PRs
 
-**Status:** Draft · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs`
+**Status:** Agreed · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs`
 
 ## Goal
 
@@ -22,13 +22,14 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
     the test-only address is never in a production build unless someone deliberately sets it. A test checks the
     default.
   - The one test that uses the **real** Cloudflare widget (`turnstile.spec.ts`) keeps doing so.
-- **P2. A bot check that never loads no longer leaves you stuck.** Today, if the script doesn't arrive, the page
-  says "Checking you're a person…" forever and the button stays greyed out (real visitors on a bad network
-  could hit this too). Now, after **15 seconds** without it (or straight away if it fails to load), the page says
-  **"Couldn't load the human check. Check your connection, then try again."** with a **Try again** button that
-  loads it again.
-  - Boundaries: at 14.9 s still waiting; at 15 s the message; Try again starts a fresh 15 s; a script that loads
-    late (after the message) is used and the message goes away.
+- **P2. A bot check that never loads no longer leaves you stuck.** Today a script that fails says so ("The human
+  check couldn't load…" with **Try the check again**), but one that never arrives (what Safari hit) leaves "Checking
+  you're a person…" forever and the button greyed out; real visitors on a bad network could hit this too. Now,
+  after **15 seconds** without it, the same message shows, now also mentioning your connection: **"The human check
+  couldn't load. Check your connection, and if you use an ad or tracker blocker, allow challenges.cloudflare.com.
+  Then try again."**
+  - Boundaries: at 14.9 s still waiting; at 15 s the message; Try again starts a fresh load and a fresh 15 s; a
+    script that arrives late (after the message) is used and the message goes away.
   - Applies everywhere the check appears (Create, and the busy-network check on Join and the room page).
 - **P3. Proof:** the full suite (`pnpm test:e2e`) passes **3 times in a row** locally, at least once while the
   laptop is deliberately busy (a CPU load running alongside), with nothing failing or retried; and on CI.
@@ -42,10 +43,12 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 - **P5. Short entries** (what it did, why, where it's tested) for the setup PRs: **#2** security checks,
   **#4** release tags, **#5** release 0.1.0, **#7** alert fixes, **#9** test setup, **#10** design doc and dev log.
   (#3 was closed without merging; #8 is the open automatic release PR.)
-- **P6. Untested promises are listed, not hidden:** any promise from #1–#13 that no test proves goes in a "No
-  test yet" list in its spec and in `docs/TESTING.md`'s known gaps (with a recommendation). Where a spec
-  disagrees with today's code (something later PRs changed, like Refresh room), the spec says what changed and
-  in which PR.
+- **P6. Untested promises get tests, in this PR:** any promise from #1–#13 that no test proves gets one here
+  (written from the promise, black-box where possible). If the new test fails, that's a real bug: it's fixed
+  here too, with the failing run shown first. Each spec's test plan then points at the new test. Anything that
+  genuinely can't be tested automatically yet (real phones, real networks) is listed in `docs/TESTING.md`'s
+  known gaps with how it will be checked. Where a spec disagrees with today's code (something later PRs changed,
+  like Refresh room), the spec says what changed and in which PR.
 - **P7.** The specs index (`docs/specs/README.md`) lists #1–#16.
 
 **Housekeeping**
@@ -55,9 +58,8 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 
 ## Not in scope
 
-- Writing the missing tests found in P6 (listed with a recommendation; security-relevant ones become the next PR's
-  first job). Rewriting old commits (the "Claude" contributor on GitHub comes from past commits; only the user can
-  decide to rewrite `main`).
+- New features. Rewriting old commits (the "Claude" contributor on GitHub comes from past commits; only the user
+  can decide to rewrite `main`).
 - The Shoot step. The waiting screen redesign.
 
 ## Decisions
@@ -65,8 +67,8 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 | Question                                                                                | Answer (and who decided)                                                                                                                                                           |
 | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | #16 and #17 in one PR?                                                                  | Yes (the user): neither changes the app.                                                                                                                                           |
-| Stuck bot check: how long before saying so (P2)?                                        | **Recommended: 15 seconds.** Cloudflare's script is small; on a slow phone connection it can take a few seconds, so less than ~10 s would cry wolf. _Waiting._                     |
-| Missing tests found while writing the old specs (P6): add them in this PR or list them? | **Recommended: list them** here (with a recommendation each), and write any security-relevant ones first thing in the next PR, so this PR stays docs plus the test fix. _Waiting._ |
+| Stuck bot check: how long before saying so (P2)?                                        | **15 seconds.** Cloudflare's script is small; on a slow phone connection it can take a few seconds, so less than ~10 s would cry wolf. The user agreed.                     |
+| Missing tests found while writing the old specs (P6): add them in this PR or list them? | **Add them in this PR** (the user: this PR is for going back and fixing things: test gaps, specs, promises without tests). |
 
 ## Cost and abuse (the 5 questions)
 
@@ -90,3 +92,5 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 ## Changes
 
 - 2026-12-05: first draft, for the user to read before tests are written.
+- 2026-12-05: agreed by the user: 15 seconds; promises without tests get their tests in this PR.
+- 2026-12-05: while building: P2 reuses the existing "couldn't load" message and Try button (now with a 15 s limit and a word about your connection) instead of a new one.

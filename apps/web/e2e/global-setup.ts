@@ -1,5 +1,4 @@
 import { chromium, type FullConfig } from "@playwright/test";
-import { installFakeTurnstile } from "./fixtures";
 
 /**
  * Warm-up, before any test: create one throwaway booth through the real lobby, so the realtime server has loaded
@@ -14,7 +13,6 @@ export default async function globalSetup(config: FullConfig) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ baseURL });
-    await installFakeTurnstile(context);
     const page = await context.newPage();
     await page.goto("/photobooth?action=create");
     const dialog = page.getByRole("dialog", { name: "Create a booth" });

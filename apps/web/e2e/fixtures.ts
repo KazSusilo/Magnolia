@@ -7,34 +7,14 @@ import {
 } from "@playwright/test";
 
 /**
- * A stand-in for Cloudflare's Turnstile script, so tests don't depend on loading it from the internet.
- * It hands out a token straight away (like Cloudflare's always-pass test key) and a fresh one on reset.
- * The realtime server still verifies every token with Cloudflare's always-pass TEST secret.
- * One test (`turnstile.spec.ts`) uses the real widget.
+ * The human check: every test uses the local stand-in that the test website loads from 127.0.0.1:3199
+ * (e2e/fake-turnstile-server.mjs), so nothing here needs to intercept Cloudflare's address any more (#16).
+ * One test (`turnstile.spec.ts`) uses the real widget: it asks the (test) page for Cloudflare's own script.
  */
-const FAKE_TURNSTILE = `
-  (() => {
-    const widgets = {};
-    let next = 0;
-    const issue = (id) => setTimeout(() => widgets[id] && widgets[id].callback("e2e-" + Date.now() + "-" + id), 30);
-    window.turnstile = {
-      render(el, options) {
-        const id = "w" + next++;
-        widgets[id] = options;
-        el.textContent = "Human check (test stand-in)";
-        issue(id);
-        return id;
-      },
-      reset(id) { issue(id); },
-      remove(id) { delete widgets[id]; },
-    };
-  })();
-`;
-
-export async function installFakeTurnstile(context: BrowserContext) {
-  await context.route("https://challenges.cloudflare.com/turnstile/**", (route) =>
-    route.fulfill({ contentType: "text/javascript", body: FAKE_TURNSTILE }),
-  );
+async function routeToRealTurnstile(context: BrowserContext) {
+  await context.addInitScript(() => {
+    window.__MAGNOLIA_REAL_TURNSTILE__ = true;
+  });
 }
 
 /** A second (or third) person: their own browser profile, so their own device ID and seat keys. */
@@ -42,14 +22,13 @@ export async function newPerson(
   browser: Browser,
 ): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext();
-  await installFakeTurnstile(context);
   return { context, page: await context.newPage() };
 }
 
 export const test = base.extend<{ realTurnstile: boolean }>({
   realTurnstile: [false, { option: true }],
   context: async ({ context, realTurnstile }, provide) => {
-    if (!realTurnstile) await installFakeTurnstile(context);
+    if (realTurnstile) await routeToRealTurnstile(context);
     await provide(context);
   },
 });

@@ -1,4 +1,11 @@
+import type { Page } from "@playwright/test";
 import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+
+/** Your own name tag (a button that edits your name), on the tile for your seat: so it also says which seat you're in. */
+const ownTag = (p: Page, role: "host" | "guest") =>
+  p
+    .locator(`section[aria-label="Booth"] [data-role="${role}"]`)
+    .getByRole("button", { name: /edit your name$/ });
 
 /**
  * Two (or three) real people in a real booth: separate browser profiles talking to the real realtime
@@ -15,9 +22,12 @@ test.describe("being in a booth together", () => {
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
-    // Only the host gets Refresh room.
-    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible();
-    await expect(sam.page.getByRole("button", { name: "Refresh room" })).toHaveCount(0);
+    // Each of you is in your own seat (your tag is the one you can edit); nobody has Refresh room (P6).
+    await expect(ownTag(page, "host")).toBeVisible();
+    await expect(ownTag(sam.page, "guest")).toBeVisible();
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("button", { name: /refresh/i })).toHaveCount(0);
+    }
     await sam.context.close();
   });
 
@@ -77,11 +87,11 @@ test.describe("being in a booth together", () => {
     // The host comes back first, by typing the code…
     await joinBooth(page, code, "Alex");
     await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
-    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
+    await expect(ownTag(page, "host")).toBeVisible(); // still host
     // …then the partner.
     await joinBooth(sam.page, code, "Sam");
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await expect(sam.page.getByRole("button", { name: "Refresh room" })).toHaveCount(0); // still guest
+    await expect(ownTag(sam.page, "guest")).toBeVisible(); // still guest
     await sam.context.close();
   });
 
@@ -106,7 +116,7 @@ test.describe("being in a booth together", () => {
     await context.setOffline(false);
     await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 30_000 });
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
+    await expect(ownTag(page, "host")).toBeVisible(); // still host
     await sam.context.close();
   });
 
@@ -118,11 +128,11 @@ test.describe("being in a booth together", () => {
 
     await page.reload();
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
+    await expect(ownTag(page, "host")).toBeVisible(); // still host
 
     await sam.page.reload();
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await expect(sam.page.getByRole("button", { name: "Refresh room" })).toHaveCount(0);
+    await expect(ownTag(sam.page, "guest")).toBeVisible();
     await sam.context.close();
   });
 
@@ -132,9 +142,9 @@ test.describe("being in a booth together", () => {
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
-    await sam.page.getByRole("button", { name: "Edit name" }).click();
-    await sam.page.getByLabel("Your name").fill("Samantha");
-    await sam.page.getByRole("button", { name: "Save" }).click();
+    await ownTag(sam.page, "guest").click();
+    await sam.page.getByRole("textbox", { name: "Your name" }).fill("Samantha");
+    await sam.page.keyboard.press("Enter");
     await expect(page.getByTestId("room-status")).toHaveText("Samantha is here!");
     await sam.context.close();
   });
@@ -171,84 +181,78 @@ test.describe("being in a booth together", () => {
   });
 });
 
-test.describe("Refresh room", () => {
-  test("removes the partner, kills the old code, and moves the host to a new code", async ({
+test.describe("P1–P3: your name, on your name tag", () => {
+  test("rename yourself from your tag: your partner sees it at once; Esc cancels; clicking away saves", async ({
     page,
     browser,
   }) => {
-    const oldCode = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, oldCode, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-
-    await page.getByRole("button", { name: "Refresh room" }).click();
-    const confirm = page.getByRole("dialog", { name: "Refresh room?" });
-    await expect(confirm.getByText(/including Sam/)).toBeVisible();
-    await confirm.getByRole("button", { name: "Refresh room" }).click();
-
-    await expect(page.getByTestId("room-code")).not.toHaveText(oldCode);
-    await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
-    const newCode = (await page.getByTestId("room-code").textContent())!.trim();
-    await expect(page).toHaveURL(new RegExp(`/photobooth/${newCode.replace("-", "")}$`));
-    await expect(page.getByRole("button", { name: "Refresh room" })).toBeVisible(); // still host
-
-    await expect(
-      sam.page.getByRole("heading", { name: "The host refreshed this booth" }),
-    ).toBeVisible();
-
-    // The old code no longer works.
-    await joinBooth(sam.page, oldCode, "Sam");
-    await expect(sam.page.getByRole("dialog").getByText(/refreshed this booth/)).toBeVisible();
-
-    // The new one does.
-    await joinBooth(sam.page, newCode, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await sam.context.close();
-  });
-
-  test("a partner with the old link (who wasn't in the booth) is told it was refreshed, without using up attempts", async ({
-    page,
-    browser,
-  }) => {
-    const oldCode = await createBooth(page, "Alex");
-    await page.getByRole("button", { name: "Refresh room" }).click();
-    await page
-      .getByRole("dialog", { name: "Refresh room?" })
-      .getByRole("button", { name: "Refresh room" })
-      .click();
-    await expect(page.getByTestId("room-code")).not.toHaveText(oldCode);
-
-    const sam = await newPerson(browser);
-    // The old link, opened several times…
-    for (let i = 0; i < 6; i++) {
-      await sam.page.goto(`/photobooth/${oldCode.replace("-", "")}`);
-      await expect(
-        sam.page.getByRole("heading", { name: "This booth was refreshed" }),
-      ).toBeVisible();
-    }
-    // …and the old code typed into Join:
-    await joinBooth(sam.page, oldCode, "Sam");
-    const dialog = sam.page.getByRole("dialog");
-    await expect(dialog.getByText(/refreshed this booth/)).toBeVisible();
-
-    // None of that counted: a real typo now shows the plain message, with no countdown yet.
-    await dialog.getByLabel("Booth code").fill("ZZZZZZ");
-    await dialog.getByRole("button", { name: "Join booth" }).click();
-    await expect(
-      dialog.getByText("No booth with that code. Check it with your partner.", { exact: true }),
-    ).toBeVisible();
-    await sam.context.close();
-  });
-
-  test("cancel leaves everything as it was", async ({ page }) => {
     const code = await createBooth(page, "Alex");
-    await page.getByRole("button", { name: "Refresh room" }).click();
-    await page
-      .getByRole("dialog", { name: "Refresh room?" })
-      .getByRole("button", { name: "Cancel" })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByTestId("room-code")).toHaveText(code);
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    const samSeesAlex = sam.page.getByTestId("partner-tile");
+    await expect(samSeesAlex).toContainText("Alex");
+
+    // Click, type, Enter.
+    await ownTag(page, "host").click();
+    const box = page.getByRole("textbox", { name: "Your name" });
+    await expect(box).toHaveValue("Alex");
+    await page.keyboard.type("Lex"); // the name was selected, so this replaces it
+    await page.keyboard.press("Enter");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toBeFocused();
+    await expect(samSeesAlex).toContainText("Lex");
+
+    // Keyboard only: Enter on the tag edits; Esc cancels.
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Nope");
+    await page.keyboard.press("Escape");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toBeFocused();
+
+    // Clicking away saves (more than a second after the last change, so it goes straight away).
+    await page.waitForTimeout(1100);
+    await ownTag(page, "host").click();
+    await page.keyboard.type("Alexa");
+    await page.getByRole("heading", { name: "Choose your layout" }).click();
+    await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
+    await expect(samSeesAlex).toContainText("Alexa");
+    await sam.context.close();
+  });
+
+  test("works while you wait alone, and the lobby remembers your new name next time", async ({
+    page,
+  }) => {
+    await createBooth(page, "Alex");
+    await ownTag(page, "host").click();
+    await page.keyboard.type("Lex");
+    await page.keyboard.press("Enter");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await page.getByRole("button", { name: "Leave booth" }).click();
+    await expect(page).toHaveURL(/\/photobooth$/);
+    await page.goto("/photobooth?action=create");
+    await expect(
+      page.getByRole("dialog", { name: "Create a booth" }).getByLabel(/your name/i),
+    ).toHaveValue("Lex");
+  });
+});
+
+test.describe("P8: a code that leaked: leave and make a new booth", () => {
+  test("the new booth has a new code; the stranger is left behind in the old one", async ({
+    page,
+    browser,
+  }) => {
+    const oldCode = await createBooth(page, "Alex");
+    const stranger = await newPerson(browser);
+    await joinBooth(stranger.page, oldCode, "Stranger");
+    await expect(page.getByTestId("room-status")).toHaveText("Stranger is here!");
+
+    await page.getByRole("button", { name: "Leave booth" }).click();
+    await expect(page).toHaveURL(/\/photobooth$/);
+    const newCode = await createBooth(page, "Alex");
+    expect(newCode).not.toBe(oldCode);
+    await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
+    await expect(stranger.page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
+    await stranger.context.close();
   });
 });
 

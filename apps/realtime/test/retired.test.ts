@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { check, join, mockTurnstile, newIp, newRoom, person, roomWithHost } from "./helpers";
+import { check, join, mockTurnstile, newIp, newRoom, person } from "./helpers";
 
 beforeEach(() => {
   mockTurnstile(true);
@@ -11,14 +11,6 @@ afterEach(() => {
 });
 
 const stubFor = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
-
-/** A room whose host pressed Refresh room: returns the old (now retired) code. */
-async function refreshedCode() {
-  const { code, host } = await roomWithHost();
-  host.send({ type: "refresh-room" });
-  await host.next("room-moved");
-  return code;
-}
 
 /** A room that ended because it sat empty too long: returns its code. */
 async function endedCode() {
@@ -35,12 +27,13 @@ async function endedCode() {
   return code;
 }
 
-describe("old links to a refreshed or ended booth", () => {
-  it("a refreshed booth's old code says so (410), instead of 'no booth'", async () => {
-    const code = await refreshedCode();
-    const res = await check(code, person());
-    expect(res.status).toBe(410);
-    expect(await res.json()).toMatchObject({ error: "room-refreshed" });
+describe("old links to an ended booth (P7: the only kind of retired code left)", () => {
+  it("P7: an old code is only ever 'ended' or 'not found' (no 'refreshed' answer exists)", async () => {
+    const ended = await endedCode();
+    expect(await (await check(ended, person())).json()).toMatchObject({ error: "room-ended" });
+    expect(await (await check("ZZZZZW", person())).json()).toMatchObject({
+      error: "room-not-found",
+    });
   });
 
   it("an ended booth's code says it ended", async () => {
@@ -50,7 +43,7 @@ describe("old links to a refreshed or ended booth", () => {
 
   it("old links never count as wrong codes (no countdown, no block)", async () => {
     const partner = person();
-    const old = await refreshedCode();
+    const old = await endedCode();
     for (let i = 0; i < LIMITS.wrongCodesPerDevice + 3; i++) {
       expect((await check(old, partner)).status).toBe(410);
     }
@@ -64,7 +57,7 @@ describe("old links to a refreshed or ended booth", () => {
 
   it("old links do count toward the network's check budget (like every check), so they can't be hammered for free", async () => {
     const ip = newIp();
-    const old = await refreshedCode();
+    const old = await endedCode();
     for (let i = 0; i < LIMITS.codeChecksPerIpBeforeChallenge; i++) {
       expect((await check(old, person(ip))).status).toBe(410);
     }
@@ -83,30 +76,19 @@ describe("old links to a refreshed or ended booth", () => {
   });
 
   it("joining an old code over the WebSocket is refused with the same answer", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     const { res } = await join(code, person());
     expect(res.status).toBe(410);
-    expect(await res.json()).toMatchObject({ error: "room-refreshed" });
-  });
-
-  it("checked OK, then the host refreshed a moment before you connected: you're told it was refreshed", async () => {
-    const { code, host } = await roomWithHost();
-    const partner = person();
-    expect((await check(code, partner)).status).toBe(200); // gets a join pass
-    host.send({ type: "refresh-room" });
-    await host.next("room-moved");
-    const { res } = await join(code, partner); // uses the pass
-    expect(res.status).toBe(410);
-    expect(await res.json()).toMatchObject({ error: "room-refreshed" });
+    expect(await res.json()).toMatchObject({ error: "room-ended" });
   });
 
   it("a retired code isn't handed to a new room while old links may still be around", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     expect(await stubFor(code).create(2, "someone-new")).toBe(false);
   });
 
   it("the note keeps nothing about the room (no keys, names or times beyond its own expiry)", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     const stored = await runInDurableObject(stubFor(code), async (_obj, state) => [
       ...(await state.storage.list()).keys(),
     ]);
@@ -114,10 +96,10 @@ describe("old links to a refreshed or ended booth", () => {
   });
 
   it("after a day the note is deleted: the code is free again and counts as unknown", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     const stub = stubFor(code);
     await runInDurableObject(stub, async (_obj, state) => {
-      await state.storage.put("retired", { reason: "refreshed", until: Date.now() - 1 });
+      await state.storage.put("retired", { reason: "ended", until: Date.now() - 1 });
     });
     await runDurableObjectAlarm(stub);
     const stored = await runInDurableObject(
@@ -130,15 +112,15 @@ describe("old links to a refreshed or ended booth", () => {
   });
 
   it("an expired note is ignored even before its cleanup alarm runs", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     await runInDurableObject(stubFor(code), async (_obj, state) => {
-      await state.storage.put("retired", { reason: "refreshed", until: Date.now() - 1 });
+      await state.storage.put("retired", { reason: "ended", until: Date.now() - 1 });
     });
     expect(await (await check(code, person())).json()).toMatchObject({ error: "room-not-found" });
   });
 
   it("the cleanup alarm is set for when the note expires", async () => {
-    const code = await refreshedCode();
+    const code = await endedCode();
     const [alarm, until] = await runInDurableObject(stubFor(code), async (_obj, state) => [
       await state.storage.getAlarm(),
       (await state.storage.get<{ until: number }>("retired"))!.until,

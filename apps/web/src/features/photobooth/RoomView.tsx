@@ -1,12 +1,11 @@
 "use client";
 
 import { formatRoomCode, type LayoutId, type Peer, type Role } from "@magnolia/shared";
-import { ArrowLeft, Check, Copy, Pencil, RefreshCw, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Dialog } from "@/components/ui/Dialog";
-import { button, input } from "@/components/ui/styles";
+import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
@@ -15,7 +14,7 @@ import type { CallController, CallDeps, CallState } from "@/features/call/call";
 import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
-import { MAX_NAME_LENGTH, saveDisplayName, useDisplayName } from "./displayName";
+import { saveDisplayName, useDisplayName } from "./displayName";
 import {
   LayoutPicker,
   ReadyBox,
@@ -46,7 +45,7 @@ interface Props {
 
 /**
  * The booth room: connects to the realtime server, shows the code to share, who's here, the live video call,
- * and (for the host) Refresh room.
+ * and the photobooth steps. You change your name from your own name tag.
  */
 export function RoomView({ code, connectionDeps, callDeps }: Props) {
   const router = useRouter();
@@ -57,19 +56,13 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
   });
   const { call, controller } = useCall(connection, callDeps);
 
-  // The host refreshed the room: go to the new code (the seat key is already saved).
-  const movedTo = state.phase === "moved" ? state.code : null;
-  useEffect(() => {
-    if (movedTo) router.replace(`/photobooth/${movedTo}`);
-  }, [movedTo, router]);
-
   const leave = () => {
     connection.leave();
     router.push("/photobooth");
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-10 sm:py-14">
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-10 sm:py-14">
       {state.phase === "in-room" ? null : (
         <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Photobooth
@@ -80,9 +73,7 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
         <InRoom
           code={code}
           state={state}
-          name={name}
           onRename={(next) => connection.setName(saveDisplayName(next))}
-          onRefresh={() => connection.refresh()}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
           onReady={(ready) => connection.setReady(ready)}
@@ -113,11 +104,11 @@ function RoomStatus({
   onRetry: () => void;
   onSolve: (token: string) => void;
 }) {
-  if (state.phase === "checking" || state.phase === "connecting" || state.phase === "moved") {
+  if (state.phase === "checking" || state.phase === "connecting") {
     return (
       <Centered>
         <p role="status" className="font-hand text-3xl">
-          {state.phase === "moved" ? "Moving to your new booth…" : "Opening the booth…"}
+          Opening the booth…
         </p>
       </Centered>
     );
@@ -140,7 +131,6 @@ function RoomStatus({
 
 const FAILED_TITLES: Partial<Record<string, string>> = {
   "room-not-found": "No booth here",
-  "room-refreshed": "This booth was refreshed",
   "room-ended": "This booth has ended",
 };
 
@@ -205,11 +195,6 @@ function Ended({
         text: "Start a new one to keep going.",
         actions: createNew,
       },
-      removed: {
-        title: "The host refreshed this booth",
-        text: "You've been removed. If that was a mistake, ask them for the new code.",
-        actions: joinAnother,
-      },
       replaced: {
         title: "Open somewhere else",
         text: "You opened this booth in another tab or on another device.",
@@ -267,9 +252,7 @@ export function personColor(role: Role): string {
 function InRoom({
   code,
   state,
-  name,
   onRename,
-  onRefresh,
   onChooseLayout,
   onSwapSides,
   onReady,
@@ -280,9 +263,7 @@ function InRoom({
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
-  name: string;
   onRename: (name: string) => void;
-  onRefresh: () => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
   onReady: (ready: boolean) => void;
@@ -296,10 +277,8 @@ function InRoom({
     ? `${window.location.origin}/photobooth/${code}`
     : `/photobooth/${code}`;
   const canShare = isBrowser && typeof navigator.share === "function";
-  const [confirmRefresh, setConfirmRefresh] = useState(false);
   const partner: Peer | undefined = state.peers[0];
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
-  const isHost = state.you.role === "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
   const stepHeading = useRef<HTMLHeadingElement>(null);
@@ -317,9 +296,10 @@ function InRoom({
       controller={callController}
       accent={ACCENT[state.you.role]}
       color={personColor(state.you.role)}
-      label={name ? `You (${name})` : "You"}
+      label={state.you.name ? `You (${state.you.name})` : "You"}
       speaking={youSpeaking}
       role={state.you.role}
+      rename={{ name: state.you.name, onSave: onRename }}
     />
   );
   const partnerTile = (
@@ -393,7 +373,7 @@ function InRoom({
             <div className="mt-6 flex justify-center">
               <StepsBar current={STEP_LABEL[state.booth.step]} />
             </div>
-            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
               {booth}
               <section
                 aria-label="Steps"
@@ -503,50 +483,6 @@ function InRoom({
             {state.notice}
           </p>
         )}
-
-        <div className="mt-8 flex flex-col items-center gap-4">
-          <NameEditor name={name} onSave={onRename} />
-          {isHost && (
-            <button type="button" className={button.ghost} onClick={() => setConfirmRefresh(true)}>
-              <RefreshCw className="size-3.5" /> Refresh room
-            </button>
-          )}
-        </div>
-
-        <Dialog
-          open={confirmRefresh}
-          onClose={() => setConfirmRefresh(false)}
-          title="Refresh room?"
-          description="Use this if your code was shared with someone it shouldn't have been."
-        >
-          <ul className="list-disc space-y-1 pl-5 text-sm">
-            <li>
-              Everyone else is removed
-              {partner ? `, including ${partner.name || "your partner"}` : ""}.
-            </li>
-            <li>The old code stops working straight away.</li>
-            <li>You get a new code to send your partner.</li>
-          </ul>
-          <div className="mt-6 flex justify-end gap-3">
-            <button
-              type="button"
-              className={button.secondary}
-              onClick={() => setConfirmRefresh(false)}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className={button.primary}
-              onClick={() => {
-                setConfirmRefresh(false);
-                onRefresh();
-              }}
-            >
-              Refresh room
-            </button>
-          </div>
-        </Dialog>
       </main>
     </>
   );
@@ -571,60 +507,5 @@ function CopyButton({ text, label, small }: { text: string; label: string; small
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       <span aria-live="polite">{copied ? "Copied!" : label}</span>
     </button>
-  );
-}
-
-function NameEditor({ name, onSave }: { name: string; onSave: (name: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-
-  if (!editing) {
-    return (
-      <p className="flex items-center gap-2 text-sm">
-        <span className="text-ink-soft">Your partner sees you as</span>
-        <span className="font-semibold">{name || "Partner"}</span>
-        <button
-          type="button"
-          className={button.ghost}
-          onClick={() => {
-            setDraft(name);
-            setEditing(true);
-          }}
-        >
-          <Pencil className="size-3.5" /> {name ? "Edit name" : "Add name"}
-        </button>
-      </p>
-    );
-  }
-
-  return (
-    <form
-      className="flex w-full max-w-sm items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(draft);
-        setEditing(false);
-      }}
-    >
-      <label htmlFor="room-name" className="sr-only">
-        Your name
-      </label>
-      <input
-        id="room-name"
-        className={input}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        maxLength={MAX_NAME_LENGTH}
-        placeholder="e.g. Alex"
-        autoFocus
-        autoComplete="nickname"
-      />
-      <button type="submit" className={button.primary}>
-        Save
-      </button>
-      <button type="button" className={button.ghost} onClick={() => setEditing(false)}>
-        Cancel
-      </button>
-    </form>
   );
 }

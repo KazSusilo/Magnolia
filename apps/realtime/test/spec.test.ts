@@ -155,16 +155,6 @@ describe("creating rooms", () => {
     expect(spy.mock.calls.length).toBe(calls);
   });
 
-  it("refresh room counts toward the device's daily rooms", async () => {
-    mockTurnstile();
-    const { host, hostPerson } = await roomWithHost();
-    host.send({ type: "refresh-room" });
-    await host.next("room-moved");
-    // 1 create + 1 refresh used; 28 more creates fit, the next is refused.
-    for (let i = 0; i < 28; i++) expect((await createRoom(hostPerson)).status).toBe(201);
-    expect((await createRoom(hostPerson)).status).toBe(429);
-  });
-
   it("refuses other origins and missing origins on every endpoint", async () => {
     mockTurnstile();
     const p = person();
@@ -468,63 +458,7 @@ describe("seats", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------
-describe("refresh room and retired codes (410)", () => {
-  it("host refresh: guest removed (4013), host moved (4014), old code answers 410 room-refreshed without counting", async () => {
-    mockTurnstile();
-    const r = await roomWithHost({ guest: true });
-    r.host.send({ type: "refresh-room" });
-    const moved = await r.host.next("room-moved");
-    expect(moved.code).not.toBe(r.code);
-    expect((await r.host.waitForClose()).code).toBe(CLOSE_CODES.moved);
-    expect((await r.guest.waitForClose()).code).toBe(CLOSE_CODES.removed);
-    const g = person();
-    for (let i = 0; i < 6; i++) {
-      const res = await check(r.code, g);
-      expect(res.status).toBe(410);
-      expect((await body(res)).error).toBe("room-refreshed");
-    }
-    expect((await body(await check("ZZZZZZ", g))).attemptsLeft).toBe(4);
-    // New code + new key; the old key doesn't work on it.
-    const back = await outcome(moved.code, r.hostPerson, { seatKey: moved.seatKey });
-    expect(back.kind === "seated" && back.role).toBe("host");
-    back.socket!.ws.close(1000);
-    await tick();
-    const old = await outcome(moved.code, person(), { seatKey: r.hostKey });
-    expect(old.kind === "seated" && old.role).not.toBe("host");
-  });
-
-  it("only the host can refresh", async () => {
-    mockTurnstile();
-    const r = await roomWithHost({ guest: true });
-    r.guest.send({ type: "refresh-room" });
-    expect((await r.guest.next("error")).code).toBe("not-allowed");
-    expect((await check(r.code, person())).status).not.toBe(410);
-  });
-
-  it("max 5 refreshes per original room", async () => {
-    mockTurnstile();
-    const first = await roomWithHost();
-    const { hostPerson } = first;
-    let { code, hostKey } = first;
-    for (let i = 0; i < LIMITS.maxRoomRefreshes; i++) {
-      // (The first iteration replaces roomWithHost's connection, which is fine.)
-      const h = await joined(code, hostPerson, { seatKey: hostKey });
-      await h.next("welcome");
-      h.send({ type: "refresh-room" });
-      const moved = await h.next("room-moved");
-      code = moved.code;
-      hostKey = moved.seatKey;
-      await h.waitForClose();
-    }
-    const host = await joined(code, hostPerson, { seatKey: hostKey });
-    await host.next("welcome");
-    host.send({ type: "refresh-room" });
-    await host.next("error"); // spec gives no error code for the 6th refresh
-    await tick();
-    expect(host.closed).toBeNull();
-    expect(host.messages.some((m) => m.type === "room-moved")).toBe(false);
-  });
-
+describe("retired codes (410)", () => {
   it("8-hour session: still open at 7h59m, everyone closed (4008) at 8h; then 410 room-ended; note gone after 24h", async () => {
     mockTurnstile();
     const c = clock();
@@ -547,20 +481,6 @@ describe("refresh room and retired codes (410)", () => {
     const gone = await check(r.code, g);
     expect(gone.status).toBe(404);
     expect((await body(gone)).attemptsLeft).toBe(4); // made-up codes count again
-  });
-
-  it("refresh keeps the original 8-hour clock", async () => {
-    mockTurnstile();
-    const c = clock();
-    const r = await roomWithHost();
-    c.advance(7 * HOUR);
-    r.host.send({ type: "refresh-room" });
-    const moved = await r.host.next("room-moved");
-    const h = await joined(moved.code, r.hostPerson, { seatKey: moved.seatKey });
-    await h.next("welcome");
-    c.advance(HOUR + 1000);
-    await fireAlarm(moved.code);
-    expect((await h.waitForClose()).code).toBe(CLOSE_CODES.sessionEnded);
   });
 });
 

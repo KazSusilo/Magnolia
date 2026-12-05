@@ -5,7 +5,7 @@ import {
   type Peer,
   type ServerMessage,
 } from "@magnolia/shared";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
@@ -94,41 +94,110 @@ describe("RoomView: in the room", () => {
     expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
   });
 
-  it("changing your name saves it and tells the room", async () => {
+  describe("P1–P5: your name, on your name tag", () => {
+    const yourTag = () => screen.getByRole("button", { name: /edit your name$/ });
+    const box = () => screen.getByRole("textbox", { name: "Your name" });
+    const sentNames = (ws: FakeSocket) =>
+      ws.messages.filter((m) => m.type === "set-name").map((m) => (m as { name: string }).name);
+
+    it("P1: your own tag is a button (alone and together); your partner's isn't; the old line is gone", async () => {
+      const ws = await renderInRoom();
+      // (Looked up each time: the screen is rebuilt when your partner arrives.)
+      const tile = () => document.querySelector('section[aria-label="Booth"] [data-role="host"]')!;
+      expect(tile()).toContainElement(yourTag());
+      expect(yourTag()).toHaveAccessibleName("You (Alex), edit your name"); // starts with what you see
+      expect(yourTag()).toHaveTextContent("You (Alex)");
+      server(ws, { type: "peer-joined", peer: guest });
+      expect(tile()).toContainElement(yourTag());
+      const partnerTile = screen.getByTestId("partner-tile");
+      expect(partnerTile.querySelector("button")).toBeNull();
+      expect(screen.queryByText(/sees you as/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^(edit|add) name$/i })).not.toBeInTheDocument();
+    });
+
+    it("P1: with no name, your tag says just 'You'", async () => {
+      await renderInRoom({ role: "host", name: "" });
+      expect(yourTag()).toHaveTextContent(/^You$/);
+      expect(yourTag()).toHaveAccessibleName("You, edit your name");
+    });
+
+    it("P2, P3: click → a text box with your name selected; Enter saves, tells the room, remembers it, focus back on your tag", async () => {
+      const ws = await renderInRoom(host, [guest]);
+      fireEvent.click(yourTag());
+      const input = box() as HTMLInputElement;
+      expect(input).toHaveValue("Alex");
+      expect(input).toHaveFocus();
+      expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]); // typing replaces it
+      fireEvent.change(input, { target: { value: " Lex " } });
+      fireEvent.keyDown(input, { key: "Enter" });
+      expect(sentNames(ws)).toEqual(["Lex"]);
+      expect(localStorage.getItem(DISPLAY_NAME_KEY)).toBe("Lex");
+      expect(yourTag()).toHaveTextContent("You (Lex)");
+      expect(yourTag()).toHaveFocus();
+      expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
+    });
+
+    it("P2: Esc cancels: nothing sent, your name unchanged, focus back on your tag", async () => {
+      const ws = await renderInRoom(host, [guest]);
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "Nope" } });
+      fireEvent.keyDown(box(), { key: "Escape" });
+      expect(sentNames(ws)).toEqual([]);
+      expect(yourTag()).toHaveTextContent("You (Alex)");
+      expect(yourTag()).toHaveFocus();
+    });
+
+    it("P2: clicking away saves (decided with the user)", async () => {
+      const ws = await renderInRoom(host, [guest]);
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "Lex" } });
+      fireEvent.blur(box());
+      expect(sentNames(ws)).toEqual(["Lex"]);
+      expect(yourTag()).toHaveTextContent("You (Lex)");
+    });
+
+    it("P2: at most 24 characters (the box stops at 24; anything longer that gets in is cut to 24)", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      expect(box()).toHaveAttribute("maxLength", "24");
+      fireEvent.change(box(), { target: { value: "x".repeat(30) } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(sentNames(ws)).toEqual(["x".repeat(24)]);
+    });
+
+    it("P2: exactly 24 characters is kept whole", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "y".repeat(24) } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(sentNames(ws)).toEqual(["y".repeat(24)]);
+    });
+
+    it("P2: an empty name (or only spaces) is allowed: your tag says 'You'", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "   " } });
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(sentNames(ws)).toEqual([""]);
+      expect(yourTag()).toHaveTextContent(/^You$/);
+    });
+
+    it("P4: saving the same name sends nothing", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(sentNames(ws)).toEqual([]);
+    });
+  });
+
+  it("P6: there's no Refresh room, for the host or the guest, alone or together", async () => {
     const ws = await renderInRoom();
-    fireEvent.click(screen.getByRole("button", { name: /add name/i }));
-    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: " Lex " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    expect(localStorage.getItem(DISPLAY_NAME_KEY)).toBe("Lex");
-    expect(screen.getByText("You (Lex)")).toBeInTheDocument();
-    expect(ws.messages.at(-1)).toEqual({ type: "set-name", name: "Lex" });
-  });
-
-  it("the host can Refresh room after confirming; the guest doesn't see the button", async () => {
-    const ws = await renderInRoom(host, [guest]);
-    fireEvent.click(screen.getByRole("button", { name: "Refresh room" }));
-    expect(screen.getByText(/including Sam/)).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole("button", { name: "Refresh room" }).at(-1)!);
-    expect(ws.messages.at(-1)).toEqual({ type: "refresh-room" });
-  });
-
-  it("cancelling the Refresh pop-up sends nothing", async () => {
-    const ws = await renderInRoom();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh room" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(ws.messages.some((m) => m.type === "refresh-room")).toBe(false);
-  });
-
-  it("guests don't get Refresh room", async () => {
+    expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
+    server(ws, { type: "peer-joined", peer: guest });
+    expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
+    cleanup();
     await renderInRoom(guest, [host]);
-    expect(screen.queryByRole("button", { name: "Refresh room" })).not.toBeInTheDocument();
-  });
-
-  it("after a refresh, moves to the new code", async () => {
-    const ws = await renderInRoom();
-    server(ws, { type: "room-moved", code: "GHJKLM", seatKey: "n".repeat(43) });
-    expect(replace).toHaveBeenCalledWith("/photobooth/GHJKLM");
+    expect(screen.queryByRole("button", { name: /refresh/i })).not.toBeInTheDocument();
   });
 
   it("shows Reconnecting… after a drop, without leaving the room", async () => {
@@ -164,10 +233,7 @@ describe("RoomView: before and after", () => {
     expect(screen.getByRole("link", { name: "Create a new booth" })).toBeInTheDocument();
   });
 
-  for (const [problem, heading] of [
-    ["room-refreshed", "This booth was refreshed"],
-    ["room-ended", "This booth has ended"],
-  ] as const) {
+  for (const [problem, heading] of [["room-ended", "This booth has ended"]] as const) {
     it(`an old link (${problem}) gets "${heading}"`, async () => {
       check.mockResolvedValue({ ok: false, problem });
       render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
@@ -199,7 +265,6 @@ describe("RoomView: before and after", () => {
   });
 
   const endings: Array<[number, string]> = [
-    [CLOSE_CODES.removed, "The host refreshed this booth"],
     [CLOSE_CODES.sessionEnded, "This booth has ended"],
     [CLOSE_CODES.replaced, "Open somewhere else"],
     [CLOSE_CODES.roomFull, "Your seat was taken"],

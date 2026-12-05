@@ -44,7 +44,7 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
   });
 
-  test("room page: waiting, partner here, and the Refresh room pop-up", async ({
+  test("room page: waiting, partner here, and editing your name (P5)", async ({
     page,
     browser,
   }) => {
@@ -57,8 +57,8 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
     await expectAccessible(sam.page);
 
-    await page.getByRole("button", { name: "Refresh room" }).click();
-    await page.getByRole("dialog", { name: "Refresh room?" }).waitFor();
+    await page.getByRole("button", { name: /edit your name$/ }).click();
+    await page.getByRole("textbox", { name: "Your name" }).waitFor();
     await expectAccessible(page);
     await sam.context.close();
   });

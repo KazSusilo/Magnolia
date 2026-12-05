@@ -6,7 +6,6 @@ import {
   STEPS,
   type BoothState,
   cleanDisplayName,
-  generateRoomCode,
   parseClientMessage,
   type ClientMessage,
   type Peer,
@@ -14,7 +13,7 @@ import {
   type ServerMessage,
   type Signal,
 } from "@magnolia/shared";
-import { limiterFor, limiterName, networkKey } from "./identity";
+import { limiterFor } from "./identity";
 import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
 
@@ -33,8 +32,6 @@ interface RoomMeta {
   seats: Seat[];
   /** Whether the host has sat down at least once (until then, the host seat is only for the creator's key). */
   hostArrived: boolean;
-  /** How many times this room (and the rooms it was refreshed from) has been refreshed. */
-  refreshes: number;
   /** The booth's layout and sides, saved when the last person leaves (while anyone's here, see Attachment). */
   booth?: BoothState;
   boothVersion?: number;
@@ -49,8 +46,6 @@ interface Attachment {
   seat?: number;
   /** The device ID from the URL (for its rejoin pass and room limits). */
   device?: string;
-  /** The (hashed) network limiter this connection came from, so Refresh room counts toward its daily rooms. */
-  network?: string;
   /** Last time we heard anything but a keep-alive (keep-alives are tracked by the runtime). */
   lastSeenAt?: number;
   name: string;
@@ -90,26 +85,17 @@ function strictest(budgets: Array<Budget | undefined>, now: number): Budget | un
   };
 }
 
-export interface CreateOptions {
-  /** Keeps the original start time when a room is refreshed, so refreshing can't extend the 8-hour cap. */
-  createdAt?: number;
-  refreshes?: number;
-  /** Refresh room keeps the layout and sides (the couple carries on in the new booth). */
-  booth?: BoothState;
-}
+/** "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
+export type RoomStatus = "open" | "full" | "not-found" | "ended";
 
-/** "refreshed" / "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
-export type RoomStatus = "open" | "full" | "not-found" | "refreshed" | "ended";
-
-/** Kept for a day after a room is refreshed or ends, instead of the room itself. */
+/** Kept for a day after a room ends, instead of the room itself. */
 interface Retired {
-  reason: "refreshed" | "ended";
+  reason: "ended";
   until: number;
 }
 
 const HOST_SEAT = 0;
 const NOBODY_READY: BoothState["ready"] = { host: false, guest: false };
-const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /**
@@ -122,9 +108,6 @@ const HOUR_MS = 60 * 60 * 1000;
  * Uses the WebSocket Hibernation API, so a quiet room costs nothing while sockets stay open.
  */
 export class Room extends DurableObject<Env> {
-  /** A refresh is in progress (it waits on creating the new room, during which more messages can arrive). */
-  private refreshing = false;
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Answer keep-alive pings without waking the room.
@@ -132,12 +115,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
-  async create(
-    maxParticipants: number,
-    hostKeyHash: string,
-    opts: CreateOptions = {},
-    code?: string,
-  ): Promise<boolean> {
+  async create(maxParticipants: number, hostKeyHash: string, code?: string): Promise<boolean> {
     if (await this.meta()) return false;
     // A retired code isn't handed to anyone new while old links to it may still be around.
     const retired = await this.retired();
@@ -147,13 +125,11 @@ export class Room extends DurableObject<Env> {
     const seats: Seat[] = Array.from({ length: max }, () => ({ keyHash: null }));
     seats[HOST_SEAT] = { keyHash: hostKeyHash };
     await this.ctx.storage.put<RoomMeta>("meta", {
-      createdAt: opts.createdAt ?? now,
+      createdAt: now,
       maxParticipants: max,
       emptySince: now,
       seats,
       hostArrived: false,
-      refreshes: opts.refreshes ?? 0,
-      ...(opts.booth ? { booth: opts.booth } : {}),
     });
     if (code) await this.ctx.storage.put("code", code);
     await this.scheduleAlarm();
@@ -192,9 +168,6 @@ export class Room extends DurableObject<Env> {
     server.serializeAttachment({
       state: "pending",
       device,
-      network: device
-        ? await limiterName(this.env, "ip", networkKey(request, this.env, device))
-        : undefined,
       name: "",
       bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
       connectedAt: now,
@@ -247,8 +220,6 @@ export class Room extends DurableObject<Env> {
         return;
       case "set-name":
         return this.setName(ws, me, msg.name);
-      case "refresh-room":
-        return this.refresh(ws, me);
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
       case "set-layout":
@@ -562,92 +533,6 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Host only: create a fresh room with a new code and key, remove everyone else, delete this room. */
-  private async refresh(ws: WebSocket, me: Attachment) {
-    if (this.refreshing) {
-      // A second press while the first is still running: don't make a second room.
-      send(ws, { type: "error", code: "rate-limited", message: "Already refreshing." });
-      return;
-    }
-    this.refreshing = true;
-    try {
-      await this.doRefresh(ws, me);
-    } finally {
-      this.refreshing = false;
-    }
-  }
-
-  private async doRefresh(ws: WebSocket, me: Attachment) {
-    if (me.seat !== HOST_SEAT) {
-      send(ws, {
-        type: "error",
-        code: "not-allowed",
-        message: "Only the host can refresh the room.",
-      });
-      return;
-    }
-    const meta = await this.meta();
-    if (!meta) return;
-    if (meta.refreshes >= LIMITS.maxRoomRefreshes) {
-      send(ws, {
-        type: "error",
-        code: "rate-limited",
-        message: "This room can't be refreshed again.",
-      });
-      return;
-    }
-
-    // A refresh makes a new room, so it counts toward the same daily limits as creating one.
-    const counters = await this.roomCounters(me);
-    for (const [i, c] of counters.entries()) {
-      const limit = i === 0 ? LIMITS.roomsCreatedPerDevicePerDay : LIMITS.roomsCreatedPerIpPerDay;
-      if (!(await c.consume("rooms", limit, DAY_MS)).allowed) {
-        for (const done of counters.slice(0, i)) await done.refund("rooms");
-        send(ws, {
-          type: "error",
-          code: "rate-limited",
-          message: "You've made a lot of booths today. Please try again later.",
-        });
-        return;
-      }
-    }
-
-    const seatKey = generateSecret();
-    const hostKeyHash = await sha256Hex(seatKey);
-    let code: string | null = null;
-    for (let attempt = 0; attempt < 5 && !code; attempt++) {
-      const candidate = generateRoomCode();
-      const next = this.env.ROOMS.get(this.env.ROOMS.idFromName(candidate));
-      const ok = await next.create(
-        meta.maxParticipants,
-        hostKeyHash,
-        {
-          createdAt: meta.createdAt,
-          refreshes: meta.refreshes + 1,
-          // The layout and sides carry over; the new booth starts on Layout with nobody ready (the next
-          // partner hasn't agreed to anything yet).
-          booth: { ...(await this.currentBooth()).booth, step: "layout", ready: NOBODY_READY },
-        },
-        candidate,
-      );
-      if (ok) code = candidate;
-    }
-    if (!code) {
-      for (const c of counters) await c.refund("rooms");
-      send(ws, {
-        type: "error",
-        code: "rate-limited",
-        message: "Couldn't refresh right now. Try again.",
-      });
-      return;
-    }
-
-    send(ws, { type: "room-moved", code, seatKey });
-    for (const other of this.open(ws)) other.close(CLOSE_CODES.removed, "Removed by the host");
-    ws.close(CLOSE_CODES.moved, "Moved to a new room");
-    await this.retire("refreshed");
-  }
-
   private setName(ws: WebSocket, me: Attachment, raw: string) {
     const now = Date.now();
     if (now - me.lastNameAt < LIMITS.nameChangeIntervalMs) {
@@ -717,14 +602,6 @@ export class Room extends DurableObject<Env> {
     return now - Math.max(ping, a.lastSeenAt ?? 0, a.connectedAt) >= LIMITS.staleSeatMs;
   }
 
-  /** The host's device and network room counters (device first). */
-  private async roomCounters(me: Attachment) {
-    const counters = [];
-    if (me.device) counters.push(await limiterFor(this.env, "device", me.device));
-    if (me.network) counters.push(this.env.LIMITER.get(this.env.LIMITER.idFromName(me.network)));
-    return counters;
-  }
-
   /** This room's code (its Durable Object name). */
   private async code(): Promise<string | null> {
     return (await this.ctx.storage.get<string>("code")) ?? null;
@@ -743,7 +620,7 @@ export class Room extends DurableObject<Env> {
     await this.ctx.storage.setAlarm(Math.min(...deadlines));
   }
 
-  /** Deletes the room, keeping only a small "refreshed"/"ended" note for a day (then that's deleted too). */
+  /** Deletes the room, keeping only a small "ended" note for a day (then that's deleted too). */
   private async retire(reason: Retired["reason"]) {
     const until = Date.now() + LIMITS.retiredCodeTtlMs;
     await this.ctx.storage.deleteAll();

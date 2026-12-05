@@ -1,15 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { parseClientMessage, parseServerMessage } from "./messages";
+import { API_ERRORS } from "./api";
+import { CLOSE_CODES, parseClientMessage, parseServerMessage } from "./messages";
 
-describe("room-moved", () => {
-  it("only accepts a real room code (defence in depth: the website navigates to it)", () => {
+describe("P6, P7: the protocol has no Refresh room", () => {
+  it("a refresh-room request isn't a message any more", () => {
+    expect(parseClientMessage(JSON.stringify({ type: "refresh-room" }))).toBeNull();
+  });
+
+  it("nor is the room-moved reply, and there are no 'removed'/'moved' close codes", () => {
     const seatKey = "k".repeat(43);
     expect(
       parseServerMessage(JSON.stringify({ type: "room-moved", code: "ABCDEF", seatKey })),
-    ).not.toBeNull();
-    for (const code of ["../evil", "https://x.example", "abc", ""]) {
-      expect(parseServerMessage(JSON.stringify({ type: "room-moved", code, seatKey }))).toBeNull();
-    }
+    ).toBeNull();
+    expect(Object.values(CLOSE_CODES)).not.toContain(4013);
+    expect(Object.values(CLOSE_CODES)).not.toContain(4014);
+    expect(Object.keys(CLOSE_CODES)).not.toContain("removed");
+    expect(Object.keys(CLOSE_CODES)).not.toContain("moved");
+  });
+
+  it("an old code is only 'ended' or 'not found': there's no 'refreshed' answer", () => {
+    expect(API_ERRORS).toContain("room-ended");
+    expect(API_ERRORS).toContain("room-not-found");
+    expect(API_ERRORS).not.toContain("room-refreshed");
   });
 });
 

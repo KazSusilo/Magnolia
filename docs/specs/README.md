@@ -13,7 +13,7 @@ spec is the agreement for one PR.
 | PR  | Spec                                                                            | Status             |
 | --- | ------------------------------------------------------------------------------- | ------------------ |
 | #14 | [The booth screen and the Layout step](14-booth-layout.md)                      | Implemented in #14 |
-| #15 | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md) | Draft              |
+| #15 | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md) | Agreed             |
 
 Specs for the PRs merged before specs existed (#1–#13) are being written after the fact, from their PR
 descriptions, the DESIGN doc and the tests, so the whole project is traceable.

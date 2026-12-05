@@ -58,9 +58,9 @@ function LayoutSketch({ id }: { id: LayoutId }) {
   return (
     <span
       aria-hidden
-      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 ${card ? "w-[1.375rem]" : "w-[0.6875rem]"} ${
+      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:h-12 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${card ? "w-[1.375rem] min-[1440px]:w-8" : "w-[0.6875rem] min-[1440px]:w-4"} ${
         id === "grid" ? "grid-cols-2 grid-rows-2" : ""
-      } ${id === "polaroid" ? "pb-1.5" : ""}`}
+      } ${id === "polaroid" ? "pb-1.5 min-[1440px]:pb-3" : ""}`}
       style={
         id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
       }
@@ -102,12 +102,12 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm ${
+            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm min-[1440px]:px-3 min-[1440px]:py-1.5 min-[1440px]:text-base ${
               checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
             }`}
           >
             {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-6 justify-center">
+            <span className="flex w-6 justify-center min-[1440px]:w-10">
               <LayoutSketch id={l.id} />
             </span>
             <span className="flex flex-col">

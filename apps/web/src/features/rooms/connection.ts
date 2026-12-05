@@ -26,7 +26,6 @@ export type EndReason =
   | "failed" // the check said no: see `failure`
   | "seat-taken" // another device took your seat (your key stopped working)
   | "session-ended"
-  | "removed" // the host refreshed the room
   | "replaced" // you opened this room in another tab or device
   | "left"
   | "unreachable" // gave up reconnecting
@@ -42,7 +41,7 @@ export type RoomState =
       peers: Peer[];
       /** Dropped and trying to get back (the page keeps showing the room meanwhile). */
       reconnecting: boolean;
-      /** A short-lived message, e.g. "This room can't be refreshed again." */
+      /** A short-lived message from the room, e.g. "Changing names too quickly." */
       notice: string | null;
       /** The booth's layout and sides: the room's answer, the same on both screens. */
       booth: BoothState;
@@ -50,7 +49,6 @@ export type RoomState =
       boothChangedBy: Role | null;
       boothChange: "layout" | "sides" | "ready" | "step" | null;
     }
-  | { phase: "moved"; code: string } // the host refreshed: go to the new code
   | { phase: "ended"; reason: EndReason; failure?: Failure };
 
 export type RoomEvent =
@@ -108,7 +106,6 @@ export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 10_000, 10_000,
 /** Check answers that really end things (anything else, once you've been in the room, is retried). */
 const DEFINITE_ENDINGS = new Set<string>([
   "room-not-found",
-  "room-refreshed",
   "room-ended",
   "room-full",
   "challenge-required", // shown as the human check, then you're back in
@@ -119,7 +116,6 @@ const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
   [CLOSE_CODES.roomFull]: "seat-taken",
   [CLOSE_CODES.sessionEnded]: "session-ended",
   [CLOSE_CODES.replaced]: "replaced",
-  [CLOSE_CODES.removed]: "removed",
   [CLOSE_CODES.tooManyMessages]: "too-busy",
 };
 
@@ -153,6 +149,11 @@ export class RoomConnection {
   private retryTimer: unknown = null;
   private noticeTimer: unknown = null;
   private welcomeTimer: unknown = null;
+  /** Renaming (see setName): the name the room has for you, when it last got one, and the latest unsent one. */
+  private roomName: string | null = null;
+  private nameSentAt = -Infinity;
+  private pendingName: string | null = null;
+  private nameTimer: unknown = null;
   private missedPongs = 0;
   private attempt = 0;
   private everJoined = false;
@@ -233,8 +234,31 @@ export class RoomConnection {
     return () => this.signalListeners.delete(fn);
   }
 
+  /**
+   * Rename yourself: your own name changes straight away. The room takes one name change a second, so a
+   * second save within that second waits it out, and then only your latest name is sent (an unchanged name
+   * sends nothing). Your partner always ends up seeing the last name you saved.
+   */
   setName(name: string): void {
+    const s = this.state;
+    if (s.phase === "in-room" && s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
+    this.pendingName = name;
+    if (this.nameTimer !== null) return; // already waiting: the latest name goes when it fires
+    const wait = this.nameSentAt + LIMITS.nameChangeIntervalMs - this.deps.now();
+    if (wait <= 0) return this.sendPendingName();
+    this.nameTimer = this.deps.setTimer(() => {
+      this.nameTimer = null;
+      this.sendPendingName();
+    }, wait);
+  }
+
+  private sendPendingName() {
+    const name = this.pendingName;
+    this.pendingName = null;
+    if (name === null || name === this.roomName) return;
     this.send({ type: "set-name", name });
+    this.roomName = name;
+    this.nameSentAt = this.deps.now();
   }
 
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
@@ -257,11 +281,6 @@ export class RoomConnection {
   /** Back to the previous step (either of you). */
   stepBack(): void {
     if (this.state.phase === "in-room") this.send({ type: "step-back" });
-  }
-
-  /** Host only: remove everyone else and move to a new code. */
-  refresh(): void {
-    this.send({ type: "refresh-room" });
   }
 
   /**
@@ -301,7 +320,7 @@ export class RoomConnection {
         if (this.everJoined && !DEFINITE_ENDINGS.has(result.problem))
           return this.scheduleReconnect();
         if (result.problem === "challenge-required") return this.set({ phase: "challenge" });
-        if (["room-not-found", "room-refreshed", "room-ended"].includes(result.problem)) {
+        if (["room-not-found", "room-ended"].includes(result.problem)) {
           forgetRoom(this.code);
         }
         return this.end("failed", result);
@@ -372,6 +391,7 @@ export class RoomConnection {
         else if (getSeatKey(this.code)) saveSeatKey(this.code, getSeatKey(this.code)!); // refresh "recent"
         this.everJoined = true;
         this.attempt = 0;
+        this.roomName = msg.you.name; // the name the room has for you
         this.set({
           phase: "in-room",
           you: msg.you,
@@ -413,12 +433,6 @@ export class RoomConnection {
         this.set({ ...s, peers: s.peers.filter((p) => p.role !== msg.role) });
         this.emit({ type: "peer-left", role: msg.role });
         return;
-      case "room-moved":
-        saveSeatKey(msg.code, msg.seatKey);
-        forgetRoom(this.code);
-        this.stopSocket();
-        this.set({ phase: "moved", code: msg.code });
-        return;
       case "signal":
         if (s.phase === "in-room") this.signalListeners.forEach((fn) => fn(msg.signal, msg.from));
         return;
@@ -436,8 +450,7 @@ export class RoomConnection {
     this.stopPings();
     if (this.welcomeTimer !== null) this.deps.clearTimer(this.welcomeTimer);
     this.welcomeTimer = null;
-    if (this.state.phase === "moved" || this.state.phase === "ended") return;
-    if (code === CLOSE_CODES.moved) return; // room-moved already handled
+    if (this.state.phase === "ended") return;
     if (code === CLOSE_CODES.roomNotFound) {
       forgetRoom(this.code);
       return this.end("failed", { ok: false, problem: "room-not-found" });
@@ -584,12 +597,13 @@ export class RoomConnection {
   }
 
   private clearTimers() {
-    for (const t of [this.retryTimer, this.noticeTimer, this.welcomeTimer]) {
+    for (const t of [this.retryTimer, this.noticeTimer, this.welcomeTimer, this.nameTimer]) {
       if (t !== null) this.deps.clearTimer(t);
     }
     this.retryTimer = null;
     this.noticeTimer = null;
     this.welcomeTimer = null;
+    this.nameTimer = null;
     this.stopPings();
   }
 

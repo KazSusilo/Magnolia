@@ -1,0 +1,251 @@
+import type { Page } from "@playwright/test";
+import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+
+/** The tiles' order on screen, left to right ("host" / "guest"). */
+const order = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')]
+      .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+      .map((t) => t.dataset.role),
+  );
+
+const chosen = (page: Page, name: RegExp) =>
+  expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+
+test.describe("choosing the layout and swapping sides, together", () => {
+  test("a new booth: the classic strip, the host on the left, on both screens", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    for (const p of [page, sam.page]) {
+      await chosen(p, /4-cut/);
+      expect(await order(p)).toEqual(["host", "guest"]);
+    }
+    await sam.context.close();
+  });
+
+  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await sam.page.getByRole("radio", { name: /Grid/ }).click();
+    await chosen(page, /Grid/);
+    await chosen(sam.page, /Grid/);
+    await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText(
+      "Sam chose the Grid",
+    );
+    await page.reload();
+    await chosen(page, /Grid/);
+    await sam.context.close();
+  });
+
+  test("Swap sides flips both screens at once (like stepping round each other), and back", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    // Swap sides is on the Shoot step: get there together first.
+    await page.getByRole("button", { name: "Ready" }).click();
+    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
+    await sam.page.getByRole("button", { name: "Swap sides" }).click();
+    await expect.poll(() => order(page)).toEqual(["guest", "host"]);
+    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
+    await sam.page.reload(); // kept across a reload
+    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
+    // Changes closer together than half a second are ignored by design (no flickering, no click fights);
+    // a test reloads faster than any person could react, so it waits that out.
+    await page.waitForTimeout(600);
+    await page.getByRole("button", { name: "Swap sides" }).click();
+    await expect.poll(() => order(page)).toEqual(["host", "guest"]);
+    await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
+    await sam.context.close();
+  });
+});
+
+test.describe("Ready: moving on together", () => {
+  const step = (p: Page) =>
+    p.getByRole("list", { name: "Photobooth steps" }).locator('[aria-current="step"]');
+
+  test("both press Ready: both screens move to the Shoot step; Back returns you both to Layout", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await page.getByRole("button", { name: "Ready" }).click();
+    await expect(sam.page.getByText("Alex is ready")).toBeVisible();
+    await expect(page.getByText("Waiting for Sam…")).toBeVisible();
+    await sam.page.getByRole("button", { name: "Ready" }).click();
+    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
+    await sam.page.getByRole("button", { name: "Back" }).click();
+    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
+    await sam.context.close();
+  });
+});
+
+test("P9: the Ready button stays still when pressed; its message goes on a line under it", async ({
+  page,
+  browser,
+}) => {
+  const code = await createBooth(page, "Alex");
+  const sam = await newPerson(browser);
+  await joinBooth(sam.page, code, "Sam");
+  const before = (await page.getByRole("button", { name: "Ready" }).boundingBox())!;
+  await page.getByRole("button", { name: "Ready" }).click();
+  const status = page.getByRole("status", { name: "Ready" });
+  await expect(status).toHaveText("Waiting for Sam…");
+  // Buttons lift 2px while hovered (easing in over 0.15 s): that's hover feedback, not moving. Measure at rest.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished),
+    ),
+  );
+  const after = (await page.getByRole("button", { name: "Not ready" }).boundingBox())!;
+  for (const k of ["x", "y", "width", "height"] as const) {
+    expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size
+  }
+  const line = (await status.boundingBox())!;
+  expect(line.y).toBeGreaterThanOrEqual(after.y + after.height); // under the button
+  await sam.context.close();
+});
+
+test.describe("P2: the steps panel next to the videos", () => {
+  const box = async (page: Page, name: string) =>
+    (await page.getByRole("region", { name, exact: true }).boundingBox())!;
+  /** What you see of the videos: from the top of the tiles to the bottom of their Mute/Camera buttons (the section's
+   * own box can be stretched by the grid, so it isn't what lines up). */
+  const seen = (page: Page) =>
+    page.evaluate(() => {
+      const kids = [...document.querySelectorAll('section[aria-label="Booth"] > *')].map((k) =>
+        k.getBoundingClientRect(),
+      );
+      const top = Math.min(...kids.map((k) => k.top));
+      const bottom = Math.max(...kids.map((k) => k.bottom));
+      const left = Math.min(...kids.map((k) => k.left));
+      const right = Math.max(...kids.map((k) => k.right));
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    });
+
+  test("laptop/PC (1280px+): side by side, lined up with the videos top and bottom; narrower or a phone: under the videos", async ({
+    page,
+    browser,
+    isMobile,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByRole("region", { name: "Steps" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready); // measure the real fonts, not the stand-ins
+
+    const stacked = async () => {
+      const videos = await seen(page);
+      const panel = await box(page, "Steps");
+      expect(panel.y).toBeGreaterThanOrEqual(videos.y + videos.height);
+    };
+    if (isMobile) {
+      await stacked();
+    } else {
+      // Narrower than a laptop screen (a half-screen window, a tablet): stacked like a phone.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await stacked();
+      // Common laptop and desktop window sizes; also while waiting for your partner (an extra line of text).
+      for (const [width, height] of [
+        [1280, 720],
+        [1366, 768],
+        [1440, 900],
+        [1920, 1080],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const waiting of [false, true]) {
+          if (waiting) await page.getByRole("button", { name: "Ready" }).click();
+          await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
+            waiting ? "Waiting for Sam…" : "",
+          );
+          const videos = await seen(page);
+          const panel = await box(page, "Steps");
+          const at = `${width}×${height}${waiting ? ", waiting" : ""}`;
+          expect(panel.x, at).toBeGreaterThanOrEqual(videos.x + videos.width); // to the right
+          expect(Math.abs(panel.y - videos.y), at).toBeLessThanOrEqual(2); // same top
+          expect(
+            Math.abs(panel.y + panel.height - (videos.y + videos.height)),
+            at,
+          ).toBeLessThanOrEqual(2); // same bottom
+          // ...and everything in it fits: nothing scrolls or spills out, and no layout's text wraps.
+          const fit = await page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>('section[aria-label="Steps"]')!;
+            const rows = [...panel.querySelectorAll<HTMLElement>('[role="radio"]')].map((r) =>
+              Math.round(r.getBoundingClientRect().height),
+            );
+            return {
+              spills: panel.scrollHeight - panel.clientHeight,
+              rowHeights: new Set(rows).size,
+            };
+          });
+          expect(fit.spills, at).toBeLessThanOrEqual(0);
+          expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
+          if (waiting) await page.getByRole("button", { name: "Not ready" }).click();
+        }
+      }
+    }
+    await sam.context.close();
+  });
+});
+
+test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person", async ({
+  page,
+  browser,
+}) => {
+  const color = (p: Page, role: string) =>
+    p
+      .locator(`section[aria-label="Booth"] [data-role="${role}"]`)
+      .evaluate((t) => getComputedStyle(t).getPropertyValue("--person-color").trim());
+  const code = await createBooth(page, "Alex");
+  const sam = await newPerson(browser);
+  await joinBooth(sam.page, code, "Sam");
+  const alexColor = await color(page, "host");
+  const samColor = await color(page, "guest");
+  expect(alexColor).not.toBe(samColor);
+  // Get to Shoot together and swap: Sam on the left.
+  await page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Swap sides" }).click();
+  await expect.poll(() => order(page)).toEqual(["guest", "host"]);
+
+  // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
+  await sam.page.getByRole("button", { name: "Leave booth" }).click();
+  await expect(sam.page).toHaveURL(/\/photobooth$/);
+  await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
+  expect(await order(page)).toEqual(["guest", "host"]);
+  expect(await color(page, "host")).toBe(alexColor);
+
+  // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
+  await joinBooth(sam.page, code, "Sam");
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("heading", { name: "The shoot is coming next" })).toBeVisible();
+    await expect.poll(() => order(p)).toEqual(["guest", "host"]);
+    expect(await color(p, "host")).toBe(alexColor);
+    expect(await color(p, "guest")).toBe(samColor);
+  }
+  // Changes closer together than half a second are ignored by design; a test is faster than any person.
+  await page.waitForTimeout(600);
+  await sam.page.getByRole("button", { name: "Back" }).click();
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("button", { name: "Ready" })).toBeVisible(); // not "Not ready"
+    await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
+  }
+  await sam.context.close();
+});

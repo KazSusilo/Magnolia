@@ -1,7 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   CLOSE_CODES,
+  DEFAULT_BOOTH,
   LIMITS,
+  STEPS,
+  type BoothState,
   cleanDisplayName,
   generateRoomCode,
   parseClientMessage,
@@ -32,6 +35,9 @@ interface RoomMeta {
   hostArrived: boolean;
   /** How many times this room (and the rooms it was refreshed from) has been refreshed. */
   refreshes: number;
+  /** The booth's layout and sides, saved when the last person leaves (while anyone's here, see Attachment). */
+  booth?: BoothState;
+  boothVersion?: number;
 }
 
 /**
@@ -53,6 +59,15 @@ interface Attachment {
   lastNameAt: number;
   /** This seat's hourly budget (seated only). Kept here so it survives the room being unloaded from memory. */
   budget?: Budget;
+  /**
+   * The booth's layout and sides, and when they last changed. Every seated connection holds the same copy (no
+   * storage write per change, and it survives the room being unloaded between messages).
+   */
+  booth?: BoothState;
+  /** Which copy is newest (every change bumps it). */
+  boothVersion?: number;
+  /** When the layout, sides or step last changed (for the half-second gap; Ready doesn't count). */
+  boothChangedAt?: number;
 }
 
 /** Messages and wake-ups a seat has used this hour. */
@@ -79,6 +94,8 @@ export interface CreateOptions {
   /** Keeps the original start time when a room is refreshed, so refreshing can't extend the 8-hour cap. */
   createdAt?: number;
   refreshes?: number;
+  /** Refresh room keeps the layout and sides (the couple carries on in the new booth). */
+  booth?: BoothState;
 }
 
 /** "refreshed" / "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
@@ -91,6 +108,7 @@ interface Retired {
 }
 
 const HOST_SEAT = 0;
+const NOBODY_READY: BoothState["ready"] = { host: false, guest: false };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -135,6 +153,7 @@ export class Room extends DurableObject<Env> {
       seats,
       hostArrived: false,
       refreshes: opts.refreshes ?? 0,
+      ...(opts.booth ? { booth: opts.booth } : {}),
     });
     if (code) await this.ctx.storage.put("code", code);
     await this.scheduleAlarm();
@@ -232,7 +251,112 @@ export class Room extends DurableObject<Env> {
         return this.refresh(ws, me);
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
+      case "set-layout":
+        // Only while choosing; a new layout clears both Readys (you agree on the final choice).
+        return this.changeBooth(ws, me, (b) =>
+          b.step === "layout" ? { ...b, layout: msg.layout, ready: NOBODY_READY } : b,
+        );
+      case "swap-sides":
+        return this.changeBooth(ws, me, (b) => ({
+          ...b,
+          left: b.left === "host" ? "guest" : "host",
+        }));
+      case "step-back": {
+        return this.changeBooth(ws, me, (b) => {
+          const i = STEPS.indexOf(b.step);
+          return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
+        });
+      }
+      case "set-ready":
+        // No half-second gap: two Readys at the same instant must both count.
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => {
+            if (b.step !== "layout") return b; // (the Shoot step has no Ready yet)
+            // A Ready for a layout your partner just switched away from doesn't count.
+            if (msg.layout !== b.layout) return b;
+            const ready = { ...b.ready, [roleOf(me)]: msg.ready };
+            // Both of you here (a connection gone silent doesn't count) and ready: move on together.
+            const now = Date.now();
+            const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+            return ready.host && ready.guest && bothHere
+              ? { ...b, step: "shoot", ready: NOBODY_READY }
+              : { ...b, ready };
+          },
+          { gap: false },
+        );
     }
+  }
+
+  /**
+   * The booth's state: the newest copy any connection holds (including one that's just being replaced, e.g. your
+   * own old connection after a network change), else as saved when the last person left, else new.
+   */
+  private async currentBooth(
+    except?: WebSocket,
+  ): Promise<{ booth: BoothState; version: number; changedAt: number }> {
+    // The saved copy (with its version) counts too, so an old connection's copy can't win over it.
+    const meta = await this.meta();
+    let latest: { booth: BoothState; version: number; changedAt: number } | null = meta?.booth
+      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: 0 }
+      : null;
+    for (const other of this.ctx.getWebSockets()) {
+      if (other === except) continue;
+      const a = attachment(other);
+      if (a.booth && (!latest || (a.boothVersion ?? 0) > latest.version)) {
+        latest = { booth: a.booth, version: a.boothVersion ?? 0, changedAt: a.boothChangedAt ?? 0 };
+      }
+    }
+    return latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: 0 };
+  }
+
+  /**
+   * A booth change from someone seated (a group decision: either person). The room's answer is what both screens
+   * show. Layout, sides and step changes closer together than boothChangeGapMs are ignored (no flickering the
+   * partner's screen; two clicks at the same instant: the first wins); Ready has no gap. A change that changes
+   * nothing is ignored (and doesn't start the gap). No storage write.
+   */
+  private async changeBooth(
+    ws: WebSocket,
+    me: Attachment,
+    change: (b: BoothState) => BoothState,
+    { gap = true }: { gap?: boolean } = {},
+  ) {
+    const now = Date.now();
+    const current = await this.currentBooth();
+    if (gap && now - current.changedAt < LIMITS.boothChangeGapMs) return;
+    const booth = change(current.booth);
+    if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;
+    this.shareBooth(booth, current.version + 1, gap ? now : current.changedAt, roleOf(me), ws, me);
+  }
+
+  /** Gives every seated connection the same copy of the booth, and tells them. */
+  private shareBooth(
+    booth: BoothState,
+    version: number,
+    changedAt: number,
+    by: Role,
+    ws?: WebSocket,
+    me?: Attachment,
+  ) {
+    if (ws && me) {
+      me.booth = booth;
+      me.boothVersion = version;
+      me.boothChangedAt = changedAt;
+      ws.serializeAttachment(me);
+    }
+    const others = this.seated(ws);
+    for (const other of others) {
+      other.serializeAttachment({
+        ...attachment(other),
+        booth,
+        boothVersion: version,
+        boothChangedAt: changedAt,
+      });
+    }
+    const update: ServerMessage = { type: "booth", booth, by };
+    for (const socket of ws ? [ws, ...others] : others) send(socket, update);
   }
 
   /**
@@ -399,6 +523,10 @@ export class Room extends DurableObject<Env> {
       .filter((o) => o !== ws && attachment(o).seat === seat)
       .map((o) => attachment(o).budget);
     me.budget = strictest([saved?.[seat], ...previous], Date.now());
+    const current = await this.currentBooth(ws);
+    me.booth = current.booth;
+    me.boothVersion = current.version;
+    me.boothChangedAt = current.changedAt;
     ws.serializeAttachment(me);
 
     await this.ctx.storage.put<RoomMeta>("meta", {
@@ -414,6 +542,7 @@ export class Room extends DurableObject<Env> {
       peers: others.map((o) => peerOf(attachment(o))),
       maxParticipants: meta.maxParticipants,
       ...(newKey ? { seatKey: newKey } : {}),
+      booth: me.booth!,
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -492,7 +621,13 @@ export class Room extends DurableObject<Env> {
       const ok = await next.create(
         meta.maxParticipants,
         hostKeyHash,
-        { createdAt: meta.createdAt, refreshes: meta.refreshes + 1 },
+        {
+          createdAt: meta.createdAt,
+          refreshes: meta.refreshes + 1,
+          // The layout and sides carry over; the new booth starts on Layout with nobody ready (the next
+          // partner hasn't agreed to anything yet).
+          booth: { ...(await this.currentBooth()).booth, step: "layout", ready: NOBODY_READY },
+        },
         candidate,
       );
       if (ok) code = candidate;
@@ -536,10 +671,21 @@ export class Room extends DurableObject<Env> {
     // Not if a newer connection already took this seat (that person is still here).
     if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
       for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
+      const current = await this.currentBooth(ws);
+      if (current.booth.ready.host || current.booth.ready.guest) {
+        const booth = { ...current.booth, ready: NOBODY_READY };
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      }
     }
     const meta = await this.meta();
     if (meta && this.seated(ws).length === 0 && meta.emptySince === null) {
-      await this.ctx.storage.put<RoomMeta>("meta", { ...meta, emptySince: Date.now() });
+      // The last one out: keep the booth's layout and sides for when they come back (same write as before).
+      await this.ctx.storage.put<RoomMeta>("meta", {
+        ...meta,
+        emptySince: Date.now(),
+        ...(me.booth ? { booth: me.booth, boothVersion: me.boothVersion ?? 0 } : {}),
+      });
     }
     await this.scheduleAlarm();
   }

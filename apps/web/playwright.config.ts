@@ -66,6 +66,8 @@ const MEDIA = /@media/;
  */
 export default defineConfig({
   testDir: "./e2e",
+  // Creates one throwaway booth first, so the first test isn't timed against servers still starting up.
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,

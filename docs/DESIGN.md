@@ -128,11 +128,46 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Like a real photobooth: host on the left, guest on the right, everyone mirrored, on both screens.** Both
   screens show exactly the same picture, so the photo strip is exactly what each of you saw (the rule: what you
   see is what the photo will be). Posing feels like a mirror, and a heart made of two halves meets in the
-  middle. The cost: writing (a shirt, a sign) reads backwards, as in the Mac's Photo Booth. Coming in the layout
-  PR: **Swap sides**, so couples can switch places like in a real booth (synced to both screens, kept across
-  reloads, no storage writes, with a short cooldown).
+  middle. The cost: writing (a shirt, a sign) reads backwards, as in the Mac's Photo Booth. **Swap sides** lets a
+  couple switch places like in a real booth (see "The Layout step").
+- **The website paces itself** to 80% of the room's flood limit (bursts of 40, then 16 a second, per
+  connection); extra messages wait their turn, in order. An honest browser must never trip the limit, however many
+  network addresses a machine has (Firefox sends twice Chrome's; found when the host was kicked with "Too much
+  activity" after a partner came back). Sound and video share one network path ("max-bundle"), halving the setup
+  messages.
 - **Recovery:** reconnects with the room (PR #12) rebuild the call automatically; camera problems (blocked,
   missing, busy, not https) each get a message and Try again.
+
+### The booth screen and the Layout step
+
+- **Alone:** your camera in the middle and the big code and link, to invite your partner. Nothing else yet.
+- **Both here:** a top row with Leave booth on the left and a small code chip on the right; under it the steps bar
+  (Layout → Shoot → Pick → Frame → Done), centred above both columns; then the videos (with Mute and Camera) on the
+  left and a **steps panel** with the current step's choices on the right. On a laptop/PC (1280px wide or more)
+  the panel lines up with the videos, top and bottom, so the layouts are compact (two columns, strips then cards);
+  on a phone, tablet or narrower window it stacks under the videos. One page, no reloads.
+- **Five layouts**, each photo being both of you side by side, in two print sizes like a real photobooth: a
+  **strip** is 2×6 in (printed as two identical strips side by side on a 4×6 sheet): **4-cut** (the default) and
+  **3-cut** (bigger photos); a **card** is a full 4×6 in, with bigger photos still: **2-cut**, **Grid** (2×2) and
+  **Polaroid** (one large photo, thick bottom border).
+- **Group decisions with the room as referee:** either person can choose a layout or press Swap sides; the click
+  asks the room, and the room's answer is what both screens show, so they can't disagree. A line says who changed
+  what ("Sam chose the Grid") to screen readers only (it's obvious on screen). **Swap sides** is on the Shoot
+  step, in the panel. The layouts work like a standard radio group with the keyboard. Choosing what's
+  already chosen changes nothing.
+- **Who's here:** your partner's empty tile says **"Waiting…"** on its name tag, then their name when they
+  join ("Sam is here!" is read to screen readers only).
+- **Ready, together:** you each press **Ready** ("Waiting for Sam…" / "Sam is ready", on a line under the button, which never moves); when both of you have,
+  you both move to the next step. Changing the layout clears both Readys (you agree on the final choice);
+  swapping sides doesn't. Someone leaving clears them too, and a partner whose connection has gone silent doesn't
+  count as here. Either of you can go **Back**. Ready has no half-second gap, so two Readys at the same instant
+  both count, and each Ready names the layout you saw, so it can't land on one your partner just switched to.
+- **Kept, for free:** every seated connection holds the same copy (newest wins, by a version number), with no
+  storage write per change; the last person out saves it inside the existing "booth is empty" write; your own
+  connection being replaced keeps it.
+- **No fighting, no flickering:** layout, sides and step changes closer together than half a second (room-wide)
+  are ignored, and every message counts against the usual per-person budgets. Cost: 1/20 of a request each, no
+  storage writes.
 
 ### The website side
 
@@ -298,6 +333,9 @@ Accounts and couple pairing (one account is enough; guests via code) · saved ga
 · shared backgrounds and face filters (on-device person segmentation) · more frame art · Draw Together, Questions,
 Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately).
 
+**Before launch, low priority:** remove **Refresh room** (decided after #14: leaving and creating a new booth does
+the same job) · see your partner's cursor (after Shoot, sent directly between the browsers so it costs nothing).
+
 **"Hide my location" (later, with guest mode).** A personal toggle that forces your side of the call through the
 TURN relay so your partner's browser never sees your IP (rough city / provider). UI: a toggle in the Create/Join
 pop-ups (off by default, remembered on the device, worded as "Hide my location from my partner") plus a 🛡 control
@@ -367,3 +405,13 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 55  | The host's setup always has a sound and a video slot                                         | Add slots when a camera appears                                           | Adding a slot needs a new setup, which only the host may start (decision 48); a fixed pair lets either of you add a camera any time      |
 | 56  | No camera: say why and offer Try again                                                       | Fall back to sound only                                                   | Without video there's no photobooth                                                                                                      |
 | 57  | Host left, guest right, everyone mirrored, on both screens                                   | Zoom style (you on the left, only your preview mirrored); nobody mirrored | The photo strip must be exactly what each person saw, so both screens must match; Zoom style makes the two screens mirror images         |
+| 58  | Five layouts in two print sizes: strips (4-cut, 3-cut) and cards (2-cut, Grid, Polaroid)     | One size for all                                                          | Like a real photobooth: strips print as a pair on 4×6; cards are a full 4×6 with bigger photos (decided with the user)                   |
+| 59  | The room's answer is what both screens show                                                  | Show your click straight away                                             | Two people clicking at once could otherwise see different layouts; the room orders changes                                               |
+| 60  | Layout and sides kept with the connections; saved in the existing "empty" write              | A storage write per change                                                | Storage writes are a free-tier limit; nothing new to write per change                                                                    |
+| 61  | Changes within half a second (room-wide) are ignored                                         | No limit; a per-person limit                                              | Stops flickering and click fights; a person never needs two changes in half a second                                                     |
+| 62  | A steps bar from the first step                                                              | Add it with the Shoot step                                                | Shows the whole journey from the start (decided with the user)                                                                           |
+| 63  | The website paces its messages to 80% of the room's flood limit                              | Raise the limit; trust the client                                         | An honest user was being kicked by our own abuse limit; pacing keeps the limit tight for attackers and invisible for people              |
+| 64  | Videos left, steps right once both are here; big code only while alone                       | One long scrolling page                                                   | The main action was at the bottom of a scroll; the code only matters while inviting (decided with the user)                              |
+| 65  | Both press Ready to move on                                                                  | Either presses Next; only the host                                        | Nobody gets rushed into the shoot (decided with the user)                                                                                |
+| 66  | Ready has no half-second gap; a new layout clears Ready                                      | Gap for everything; keep Ready                                            | Two Readys at once must both count; you should agree on the final layout                                                                 |
+| 67  | The panel lines up with the videos (side by side from 1280px; compact two-column layouts)    | Panel under the videos on every screen; side by side from 1024px          | Laptop first (the user); below 1280px the videos shrink and the panel can't line up, so it stacks there                                  |

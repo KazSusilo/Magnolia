@@ -418,12 +418,13 @@ reliability and cost fixes) · 0 security alerts.
 
 ## 11. Live video call
 
-**When:** _(merge date)_ · **PR:** #13 · **Tag:** `progress/13-video-call` · **Visible?** Yes
+**When:** 2026-12-04 · **PR:** #13 · **Tag:** `progress/13-video-call` · **Visible?** Yes
 
-**What:** Real video and sound between the two of you. Press **Turn on camera** (the mic starts muted), and once
-your partner has too, you see and hear each other. Mute/unmute, camera on/off (your partner sees "camera is off"
-and a muted icon), clear messages for a blocked, missing or busy camera, "Couldn't connect video · Try again", and
-"Tap to hear" if a browser blocks sound. Leaving or closing the page turns the camera light off. Video recovers on
+**What (as merged):** Live video between the two of you. Press **Turn on camera** (only the camera is asked for;
+sound too, muted to start, if you've allowed the mic for the site yourself), and once your partner has too, you
+see each other: host on the left, guest on the right, everyone mirrored, the same picture on both screens. Camera
+on/off, a speaking glow in each person's colour, clear messages for a blocked, missing or busy camera, "Couldn't
+connect video · Try again", and "Tap to hear" if a browser blocks sound. Leaving or closing the page turns the camera light off. Video recovers on
 its own after reloads, Wi-Fi drops and the partner leaving and coming back.
 
 **How it works:** the video goes **directly** between the two browsers (WebRTC); the room only passes the small
@@ -539,6 +540,116 @@ STUN servers help the browsers find each other. (The relay for strict networks i
 ("Join the call to see and hear Alex" on the other), then the other: video both ways. Mute, camera off, leave and
 come back, reload. Screenshots in `docs/progress/13-video-call/`.
 
-**Numbers:** 550 unit/integration tests (230 server · 52 shared · 268 website) · 153 browser test runs in 4
-browsers (video tests 144/144 on a 3× repeat) · 69 deliberate bugs, all caught · 1 independent review (8 fixes) ·
+**Numbers:** 551 unit/integration tests (230 server · 52 shared · 269 website) · 153 browser test runs in 4
+browsers (video tests 144/144 on a 3× repeat) · 79 deliberate bugs, all caught · 1 independent review (8 fixes) ·
 1 spec audit (4 fixes, 46 blind tests) · 0 security alerts.
+
+## 12. Choosing the layout, and swapping sides
+
+**When:** _(merge date)_ · **PR:** #14 · **Tag:** `progress/14-booth-layout` · **Visible?** Yes
+
+**What:** The photobooth's first step, and the booth screen around it. Alone, you see your camera and the big
+code to invite your partner; once you're both in, the code shrinks to a chip, the videos move left and a steps
+panel appears on the right (Layout → Shoot → Pick → Frame → Done). Five layouts in two print sizes: strips
+(**4-cut**, **3-cut**) and cards (**2-cut**, **Grid**, **Polaroid**). **Swap sides** to switch places like in a
+real booth. Either person changes either; both screens always show the same thing, with a line saying who changed
+what. You both press **Ready** to move on together (Shoot is a placeholder until its PR), and either can go Back.
+
+**How it works:** the room is the referee. A click asks the room; the room's answer is what both screens show (no
+guessing ahead), so they can't disagree. The choice is kept with each person's connection (no storage write per
+change), and saved inside the existing "booth is empty" write when the last person leaves, so a reload, the room
+being unloaded from memory, or both stepping out for a minute all keep it. Changes closer together than half a
+second are ignored, so nobody can flicker their partner's screen and two clicks at the same instant can't fight.
+
+**Story beats:**
+
+1. **Decided with you first:** five layouts (you added the 2-cut: two photos stacked), either person can change
+   them, Swap sides any time except mid-countdown, and the steps bar from now on.
+2. **Tests first, all seen failing:** 12 server tests (3 already passed: they guard existing protections, like
+   junk before hello closing the connection), 11 website tests, 3 browser tests in 4 browsers, and the layouts
+   pinned as literal values.
+3. **The "room unloaded" test was weak at first:** it built a fresh room but never sent anything through it.
+   Rewritten so each change goes to a brand-new Room object: it has to remember the layout from the connections,
+   not from memory.
+4. **A browser test "failed" because the protection worked:** after Sam reloaded (in 0.2 s), Alex's Swap arrived
+   318 ms after Sam's, inside the half-second gap, so the room ignored it. Faster than any person reacts; the test
+   now waits that out, and a server test pins "after a reload, either of you can keep changing things".
+5. **An older Firefox bug surfaced, and it was our own flood limit kicking an honest user.** "Partner leaves and
+   comes back: video comes back" failed about half the time in Firefox, on `main` too (checked by running the
+   same test there), so it came from #13. A separate investigation found why: Firefox sends about twice Chrome's
+   network-address messages (a full set for the sound slot _and_ the video slot), and two video setups close
+   together went over the room's burst limit, so the room closed the host's connection with "Too much
+   activity". Two fixes, tests first: sound and video now share one network path (half the messages), and the
+   website **paces its own messages** to 80% of the room's limit (extra ones wait their turn, in order), so an
+   honest browser can never trip it, however many networks a machine has. The test replays the room's own limit
+   against the website's send times. 12/12 in Firefox after.
+6. **Cost:** a change is 1/20 of a request, no storage writes, at most one wake-up; a date adds about half a
+   request. No new money risk.
+7. **The independent review found 3 bugs and 2 weak tests** (each fixed with a test that failed first):
+   - alone in the booth, your own connection being replaced (a network change, a second tab) forgot the layout;
+   - clicking the layout that's already chosen counted as a change: it said "Alex swapped sides" and blocked
+     the partner's next change for half a second;
+   - the layout cards weren't a proper radio group for the keyboard (now one Tab stop, arrows move between
+     them).
+
+   Also decided: **Refresh room keeps the layout and sides**. The weak tests: the "no storage writes" spy was never
+   shown to catch anything (it now must see the write when someone leaves), and the budget test passed before
+   reaching any booth code (it now drives 1,001 real changes through the hourly budget).
+
+8. **Trying it changed the screen.** You didn't like scrolling to the bottom for the main action, or the huge code
+   once both of you were in. Now: alone, the code and your camera; together, videos left and the steps right,
+   with a small code chip. The layouts got real names and sizes (strips print as a pair on 4×6, like a real
+   photobooth; cards are a full 4×6 with bigger photos), and moving on became a **both press Ready** step. Tests
+   first again; the screenshot of "Not ready" first came out grey, which was just the button caught mid-animation.
+9. **A second independent review (of Ready) found 4 more bugs and 6 weak tests**, all fixed test-first:
+   - a **Ready could land on a layout you never saw** (your partner switched it a split-second before your Ready
+     arrived): Ready now says which layout you saw, and doesn't count if it has changed;
+   - **Refresh room carried Ready and the step over**, so a new partner could skip choosing; now it doesn't
+     (and you then decided to **remove Refresh room** altogether: leaving and creating a new booth does the
+     same job; that's the next PR);
+   - a partner whose connection had **silently died still counted as "here"** for moving on;
+   - **screen readers** weren't told "Sam is ready" or about step changes, and keyboard focus was lost when the
+     step changed.
+
+   The weak tests passed for the wrong reason (for example, "alone, Ready can't move on" never had a partner
+   press Ready, so it couldn't fail). With them fixed, the mutant that looked equivalent is now caught too.
+
+10. **Trying it again, smaller touches (spec first this time):** no visible "Sam chose…" lines (obvious on
+    screen; screen readers still hear them), **Swap sides only on the Shoot step** in the right panel, Leave booth
+    and the code chip in one top row with the steps bar centred under it. Editing your name from your name tag
+    waits for a later polish PR. The spec for this PR (`docs/specs/14-booth-layout.md`) was written down here too,
+    the first one: from now on every PR starts with one.
+11. **The panel didn't line up with the videos:** the layout cards were taller than the videos next to them. We
+    measured instead of guessing: at laptop width the videos (and their buttons) are ~300px tall, the page being
+    capped at 1152px wide so they don't grow on bigger screens. Five slim rows still didn't fit, so the layouts went
+    into two columns (strips first, then cards), with Ready level with the video buttons. Side by side only from
+    1280px wide; narrower windows stack like a phone (below that the videos shrink and it can't line up). The
+    first version of the new test passed before any change: the grid stretches both boxes to the same height, so it
+    now measures what you actually see. Then CI failed it (18px off in Chrome on Linux, where "4 photos · Strip"
+    wrapped onto a second line): the fit had been exact on a Mac. So the panel now _can't_ grow the row (its height
+    follows the videos), that text never wraps, the panel got a little wider, and the test also checks that
+    everything inside fits (nothing scrolls, no row wraps) after the real fonts load.
+12. **Smaller touches, a fourth try:** the "Sam is here!" line went (screen readers still hear it): your partner's
+    empty tile now says **"Waiting…"** on its name tag, then their name when they join. The **Ready button stays
+    still** when pressed: one fixed size for "Ready" and "Not ready" (their styles were 4px apart in height), with
+    "Waiting for Sam…" on a line under it whose space is always kept. Bigger layout cards were tried as a preview:
+    they don't fit at 1280px (Ready gets cut off), but would on 1440px+ screens if the page grew wider there. A full
+    run once failed 48 Safari tests at "Create booth" while the Mac was busy (5 minutes instead of 1.6); the same
+    tests passed alone, and the full run passed again. On CI the new "Ready stays still" test needed one retry in
+    Firefox: buttons lift 2px while hovered (over 0.15 s), and the mouse was still on it. The test now measures at
+    rest (mouse moved away, transitions finished): 40/40 across the 4 browsers, and its 4 deliberate bugs are still
+    caught.
+13. **Your partner leaves mid-shoot:** trying it, you stayed swapped and pink, and Sam came back straight into
+    Shoot. Is that right? Yes (decided together): a dropout mid-shoot shouldn't lose your photos, Back is one click
+    away, and colours follow the person, not the side. It was only implied by the spec, so now it's written down
+    (P14) with a browser test of exactly that (40/40; 4 deliberate bugs caught: resetting the booth, the step or
+    the sides on leave, and colours following the side). For Shoot: a dropout mid-countdown should stop it.
+14. **The very first tests sometimes needed a retry on CI** (2 of the last 12 runs): "Create booth" never moved
+    on, always ~20 s into the run. The servers count as up when `/health` answers, which loads neither the rooms
+    nor the rate limiters, and storage starts fresh each run, so the first create could outlast the test's wait.
+    Now a warm-up creates one throwaway booth before any test, and CI keeps the report on every run (it only kept
+    it on failure, so a retried test left nothing to look at).
+
+**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 181 browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 68 deliberate bugs, all
+caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

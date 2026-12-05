@@ -120,7 +120,7 @@ describe("your partner's tile", () => {
         present={false}
       />,
     );
-    expect(screen.getByTestId("partner-tile")).toHaveTextContent("waiting…");
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/); // the name tag, until they join
   });
 
   it("you're both in the call, but their camera's off", () => {

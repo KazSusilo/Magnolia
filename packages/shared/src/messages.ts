@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { isValidRoomCode } from "./roomCode";
 import { LIMITS } from "./limits";
+import { BoothStateSchema, LayoutIdSchema } from "./booth";
 
 /**
  * Messages over the room's WebSocket. Every message is validated with these schemas on both ends, so a
@@ -78,6 +79,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     peers: z.array(PeerSchema),
     maxParticipants: z.number().int().min(1),
     seatKey: SeatKeySchema.optional(),
+    /** The booth's current layout and sides. */
+    booth: BoothStateSchema,
   }),
   /**
    * Someone took a seat. `takeover`: they joined without that seat's key while it had belonged to someone
@@ -86,6 +89,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("peer-joined"), peer: PeerSchema, takeover: z.boolean().optional() }),
   z.object({ type: z.literal("peer-updated"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-left"), role: RoleSchema }),
+  /** The booth's layout or sides changed (the whole state, and who changed it). */
+  z.object({ type: z.literal("booth"), booth: BoothStateSchema, by: RoleSchema }),
   /** A video setup message from your partner. */
   z.object({ type: z.literal("signal"), from: RoleSchema, signal: SignalSchema }),
   /** To the host after "Refresh room": go to this new room (its code and your new seat key). */
@@ -113,6 +118,17 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   /** A video setup message for your partner (only sent on if you're seated and they are too). */
   z.object({ type: z.literal("signal"), signal: SignalSchema }),
   z.object({ type: z.literal("leave") }),
+  /** Choose the strip layout (either person; both see it). */
+  z.object({ type: z.literal("set-layout"), layout: LayoutIdSchema }),
+  /** Swap who's on the left, on both screens. */
+  z.object({ type: z.literal("swap-sides") }),
+  /**
+   * Ready (or not) to move on from this step; when both are, you both move on. Says which layout you saw, so a
+   * Ready can't land on one your partner switched to a split-second earlier.
+   */
+  z.object({ type: z.literal("set-ready"), ready: z.boolean(), layout: LayoutIdSchema }),
+  /** Back to the previous step (either person). */
+  z.object({ type: z.literal("step-back") }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 

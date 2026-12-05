@@ -368,7 +368,7 @@ test.describe("video call", { tag: "@media" }, () => {
 
     await sam.page.getByRole("button", { name: "Leave booth" }).click();
     await expect(sam.page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByTestId("partner-tile")).toContainText("waiting…");
+    await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
 
     await joinBooth(sam.page, code, "Sam");
     await turnOnCamera(sam.page);

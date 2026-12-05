@@ -42,7 +42,7 @@ function Tile({
   /** Whose seat this is: the host is always on the left, the guest on the right (on both screens). */
   role?: Role;
   testId?: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div
@@ -219,12 +219,11 @@ export function PartnerTile({
   /** Their seat (see Tile). */
   role?: Role;
 }) {
-  const label = present ? partnerName || "Partner" : "Partner";
+  // The name tag says "Waiting…" until they join, then their name.
+  const label = present ? partnerName || "Partner" : "Waiting…";
   if (!present) {
     return (
-      <Tile accent={accent} color={color} label={label} dashed role={role} testId="partner-tile">
-        <span className="font-hand text-xl text-ink-soft">waiting…</span>
-      </Tile>
+      <Tile accent={accent} color={color} label={label} dashed role={role} testId="partner-tile" />
     );
   }
   const theirCameraOn = call.partnerMedia?.camera ?? false;
@@ -274,13 +273,16 @@ export function PartnerTile({
 export function CallControls({
   call,
   controller,
+  inline,
 }: {
   call: CallState;
   controller: CallController | null;
+  /** Sit in a row with other buttons (no row of its own). */
+  inline?: boolean;
 }) {
   if (!call.local || !controller) return null;
   return (
-    <div className="mt-4 flex justify-center gap-3">
+    <div className={inline ? "contents" : "mt-4 flex justify-center gap-3"}>
       {/* No mic (none, or blocked): nothing to mute, so no button. */}
       {call.hasMic && (
         <button

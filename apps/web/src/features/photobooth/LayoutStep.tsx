@@ -1,0 +1,183 @@
+"use client";
+
+import {
+  LAYOUTS,
+  layoutName,
+  type BoothState,
+  type LayoutId,
+  type Role,
+  type Step,
+} from "@magnolia/shared";
+import { ArrowLeftRight } from "lucide-react";
+import { useRef, type KeyboardEvent } from "react";
+import { button } from "@/components/ui/styles";
+
+const STEPS = ["Layout", "Shoot", "Pick", "Frame", "Done"] as const;
+
+/** Each step's name in the steps bar. */
+export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
+  layout: "Layout",
+  shoot: "Shoot",
+  pick: "Pick",
+  frame: "Frame",
+  done: "Done",
+};
+
+/** Where you are in the photobooth. Only Layout exists so far; the rest arrive with their PRs. */
+export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
+  return (
+    <ol aria-label="Photobooth steps" className="flex flex-wrap justify-center gap-2 text-sm">
+      {STEPS.map((step, i) => {
+        const now = step === current;
+        return (
+          <li
+            key={step}
+            aria-current={now ? "step" : undefined}
+            className={`rounded-full border px-3 py-1 ${
+              now ? "border-ink bg-ink font-semibold text-paper" : "border-ink/20 text-ink-soft"
+            }`}
+          >
+            <span aria-hidden className="mr-1 opacity-60">
+              {i + 1}
+            </span>
+            <span>{step}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/**
+ * A tiny drawing of a layout, to scale: strips (2×6 in) are tall and narrow, cards (4×6 in) are twice as wide, so
+ * their photos are bigger. Each box is one photo of both of you; a Polaroid has its thick bottom border.
+ */
+function LayoutSketch({ id }: { id: LayoutId }) {
+  const layout = LAYOUTS.find((l) => l.id === id)!;
+  const card = layout.format === "card";
+  return (
+    <span
+      aria-hidden
+      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 ${card ? "w-[1.375rem]" : "w-[0.6875rem]"} ${
+        id === "grid" ? "grid-cols-2 grid-rows-2" : ""
+      } ${id === "polaroid" ? "pb-1.5" : ""}`}
+      style={
+        id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
+      }
+    >
+      {Array.from({ length: layout.shots }, (_, i) => (
+        <span key={i} className="block rounded-[1px] bg-ink/25" />
+      ))}
+    </span>
+  );
+}
+
+/** The layout, chosen together: whatever the room says is what's shown as chosen. */
+export function LayoutPicker({
+  booth,
+  onChoose,
+}: {
+  booth: BoothState;
+  onChoose: (layout: LayoutId) => void;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const radios = group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
+  };
+  return (
+    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-1.5">
+      {LAYOUTS.map((l, index) => {
+        const checked = booth.layout === l.id;
+        return (
+          <button
+            key={l.id}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            onClick={() => onChoose(l.id)}
+            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm ${
+              checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
+            }`}
+          >
+            {/* A slim row, so the whole panel lines up with the videos next to it. */}
+            <span className="flex w-6 justify-center">
+              <LayoutSketch id={l.id} />
+            </span>
+            <span className="flex flex-col">
+              {l.name}
+              <span className="whitespace-nowrap text-xs font-normal text-ink-soft">
+                {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
+                {l.format === "strip" ? "Strip" : "Card"}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Shown once you're both here (there's nobody to swap with before). */
+export function SwapSidesButton({ onSwap }: { onSwap: () => void }) {
+  return (
+    <button type="button" className={button.secondary} onClick={onSwap}>
+      <ArrowLeftRight className="size-4" /> Swap sides
+    </button>
+  );
+}
+
+/** "Sam chose the Grid" / "You swapped sides": so a group decision never changes silently. */
+export function boothChangeText(
+  booth: BoothState,
+  by: Role | null,
+  what: "layout" | "sides" | "ready" | "step" | null,
+  you: Role,
+  partnerName: string,
+): string {
+  if (!by || !what || what === "ready") return ""; // (Ready shows, and is announced, in the Ready box)
+  const who = by === you ? "You" : partnerName || "Your partner";
+  if (what === "step") return booth.step === "layout" ? `${who} went back` : "You're both ready!";
+  return what === "layout"
+    ? `${who} chose the ${layoutName(booth.layout)}`
+    : `${who} swapped sides`;
+}
+
+/** Ready: you both press it to move on together. */
+export function ReadyBox({
+  you,
+  ready,
+  partnerName,
+  onReady,
+}: {
+  you: Role;
+  ready: BoothState["ready"];
+  partnerName: string;
+  onReady: (ready: boolean) => void;
+}) {
+  const partner = you === "host" ? "guest" : "host";
+  const who = partnerName || "Your partner";
+  const mine = ready[you];
+  return (
+    <div className="flex flex-col items-center gap-1">
+      {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
+      <button
+        type="button"
+        className={`${mine ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        onClick={() => onReady(!mine)}
+      >
+        {mine ? "Not ready" : "Ready"}
+      </button>
+      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
+        {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
+        {!mine && ready[partner] ? `${who} is ready` : ""}
+      </p>
+    </div>
+  );
+}

@@ -1,4 +1,10 @@
-import { CLOSE_CODES, type Peer, type ServerMessage } from "@magnolia/shared";
+import {
+  CLOSE_CODES,
+  DEFAULT_BOOTH,
+  type BoothState,
+  type Peer,
+  type ServerMessage,
+} from "@magnolia/shared";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
@@ -42,7 +48,7 @@ async function renderInRoom(you: Peer = host, peers: Peer[] = []) {
   const ws = FakeSocket.latest();
   act(() => {
     ws.serverOpen();
-    ws.serverSend({ type: "welcome", you, peers, maxParticipants: 2 });
+    ws.serverSend({ type: "welcome", you, peers, maxParticipants: 2, booth: DEFAULT_BOOTH });
   });
   return ws;
 }
@@ -55,15 +61,21 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
     expect(screen.getByText(`${window.location.origin}/photobooth/ABCDEF`)).toBeInTheDocument();
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting for your partner/i);
+    // P1: told to screen readers only; on screen, your partner's empty tile says it on its name tag.
+    expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
   });
 
   it("shows your partner when they arrive and when they leave", async () => {
     const ws = await renderInRoom();
     server(ws, { type: "peer-joined", peer: guest });
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!");
+    expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
     expect(screen.getByTestId("partner-tile")).toHaveTextContent("Sam");
+    expect(screen.getByTestId("partner-tile")).not.toHaveTextContent("Waiting");
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting/i);
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
   });
 
   it("a partner without a name is just 'your partner'", async () => {
@@ -208,5 +220,182 @@ describe("RoomView: before and after", () => {
       fireEvent.click(screen.getByRole("button", { name: "Use it here instead" })),
     );
     expect(FakeSocket.all).toHaveLength(2);
+  });
+});
+
+describe("RoomView: the booth screen and the Layout step (tests written before the feature)", () => {
+  const booth = (over: Partial<BoothState> = {}): BoothState => ({ ...DEFAULT_BOOTH, ...over });
+  const order = () =>
+    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map(
+      (t) => t.dataset.role,
+    );
+
+  it("alone: the big code to invite your partner, your camera in the middle, no steps yet", async () => {
+    await renderInRoom();
+    expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
+    expect(screen.queryByTestId("booth-chip")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // nobody to swap with
+  });
+
+  it("P2: once you're both here: Leave and the code chip in one top row, the steps bar under it above both columns, videos left, steps right", async () => {
+    const ws = await renderInRoom();
+    server(ws, { type: "peer-joined", peer: guest });
+    const top = screen.getByRole("banner");
+    expect(top).toContainElement(screen.getByRole("button", { name: "Leave booth" }));
+    expect(top).toContainElement(screen.getByTestId("booth-chip"));
+    expect(screen.getByTestId("booth-chip")).toHaveTextContent("ABC-DEF");
+    expect(screen.queryByTestId("room-code")).not.toBeInTheDocument(); // the big one is gone
+    const stepsBar = screen.getByRole("list", { name: "Photobooth steps" });
+    expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Frame.*Done/);
+    // Above both columns: in neither the videos nor the panel.
+    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(stepsBar);
+    expect(screen.getByRole("region", { name: "Booth" })).not.toContainElement(stepsBar);
+    expect(screen.getByText("Layout").closest("li")).toHaveAttribute("aria-current", "step");
+  });
+
+  it("five layouts to choose from, in order, the 4-cut chosen to start; strips and cards say their size", async () => {
+    await renderInRoom(host, [guest]);
+    const options = [
+      ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
+    ];
+    expect(options.map((o) => o.textContent)).toEqual([
+      expect.stringMatching(/4-cut.*4 photos.*Strip/),
+      expect.stringMatching(/3-cut.*3 photos.*Strip/),
+      expect.stringMatching(/2-cut.*2 photos.*Card/),
+      expect.stringMatching(/Grid.*4 photos.*Card/),
+      expect.stringMatching(/Polaroid.*1 photo.*Card/),
+    ]);
+    expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("choosing one asks the room; the room's answer is what shows", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    fireEvent.click(screen.getByRole("radio", { name: /Grid/ }));
+    expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
+    expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
+    server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "host" });
+    expect(screen.getByRole("radio", { name: /Grid/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    server(ws, { type: "booth", booth: booth({ layout: "polaroid" }), by: "guest" });
+    expect(screen.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute("aria-checked", "true");
+    const said = screen.getByRole("status", { name: "Booth changes" });
+    expect(said).toHaveTextContent("Sam chose the Polaroid");
+    expect(said).toHaveClass("sr-only"); // read aloud, not written on screen
+  });
+
+  it("P8: Swap sides appears only on the Shoot step, in the panel on the right; it asks the room and the tiles follow", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // not on Layout
+    server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
+    expect(order()).toEqual(["host", "guest"]);
+    const swap = screen.getByRole("button", { name: "Swap sides" });
+    expect(screen.getByRole("region", { name: "Steps" })).toContainElement(swap);
+    fireEvent.click(swap);
+    expect(ws.messages.at(-1)).toEqual({ type: "swap-sides" });
+    server(ws, { type: "booth", booth: booth({ step: "shoot", left: "guest" }), by: "host" });
+    expect(order()).toEqual(["guest", "host"]);
+    expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
+      "You swapped sides",
+    );
+  });
+
+  it("a guest sees the same order as the host (the room's), not 'me first'", async () => {
+    await renderInRoom(guest, [host]);
+    expect(order()).toEqual(["host", "guest"]);
+  });
+
+  it("Ready: you press it, the room confirms, and you wait for your partner", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    // It says which layout you saw (so it can't land on one your partner just switched to).
+    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "4-cut" });
+    server(ws, {
+      type: "booth",
+      booth: booth({ ready: { host: true, guest: false } }),
+      by: "host",
+    });
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…"); // announced
+    // Pressed again: not ready any more.
+    fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false, layout: "4-cut" });
+  });
+
+  it("your partner is ready first: it says so", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    server(ws, {
+      type: "booth",
+      booth: booth({ ready: { host: false, guest: true } }),
+      by: "guest",
+    });
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready"); // announced
+  });
+
+  it("both ready: the Shoot step (coming next), with Back to the layout", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
+    expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(screen.queryByRole("radiogroup", { name: "Layout" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
+      /shoot is coming next/i,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
+  });
+
+  it("moving to a new step: it's announced, and the keyboard focus goes to the new step's heading", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    screen.getByRole("button", { name: "Ready" }).focus();
+    server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: /shoot is coming next/i }),
+    );
+    server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Choose your layout" }),
+    );
+    expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
+      "Sam went back",
+    );
+  });
+
+  it("the page always has a main heading, alone or together", async () => {
+    const ws = await renderInRoom();
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    server(ws, { type: "peer-joined", peer: guest });
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+
+  it("the layouts work like a standard radio group with the keyboard: one Tab stop, arrows move between them", async () => {
+    const ws = await renderInRoom(host, [guest]);
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    radios[0]!.focus();
+    fireEvent.keyDown(radios[0]!, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(radios[1]);
+    fireEvent.keyDown(radios[0]!, { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(radios[4]); // wraps around
+    expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([]);
+  });
+
+  it("joining a booth where things were already changed shows that order and step", async () => {
+    render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({
+        type: "welcome",
+        you: guest,
+        peers: [host],
+        maxParticipants: 2,
+        booth: booth({ layout: "3-cut", left: "guest", step: "shoot" }),
+      });
+    });
+    expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
+    expect(order()).toEqual(["guest", "host"]);
   });
 });

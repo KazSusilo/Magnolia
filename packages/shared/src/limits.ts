@@ -110,6 +110,11 @@ export const LIMITS = {
    * hour keep a room awake at most ~20 min an hour per seat. Normal use is a handful of bursts.
    */
   seatWakesPerHour: 120,
+  /**
+   * Booth changes (layout, Swap sides) closer together than this are ignored: nobody can flicker their partner's
+   * screen, and two people clicking at the same instant can't fight (the first one wins).
+   */
+  boothChangeGapMs: 500,
   wakeGapMs: 10 * 1000,
 
   // --- Video (setup messages between the two browsers; the video itself never touches our servers) ---

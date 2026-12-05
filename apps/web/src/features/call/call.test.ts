@@ -1,4 +1,4 @@
-import { LIMITS, type Peer, type Role, type Signal } from "@magnolia/shared";
+import { DEFAULT_BOOTH, LIMITS, type Peer, type Role, type Signal } from "@magnolia/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomEvent, RoomState } from "@/features/rooms/connection";
 import { FakeStream, asStream } from "@/test/fakeMedia";
@@ -34,6 +34,9 @@ function fakeRoom(state: RoomState = { phase: "connecting" }) {
           peers: e.peers,
           reconnecting: false,
           notice: null,
+          booth: DEFAULT_BOOTH,
+          boothChangedBy: null,
+          boothChange: null,
         };
       events.forEach((fn) => fn(e));
     },

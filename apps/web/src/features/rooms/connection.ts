@@ -1,7 +1,10 @@
 import {
   CLOSE_CODES,
+  LIMITS,
   parseServerMessage,
+  type BoothState,
   type ClientMessage,
+  type LayoutId,
   type Peer,
   type Role,
   type Signal,
@@ -41,6 +44,11 @@ export type RoomState =
       reconnecting: boolean;
       /** A short-lived message, e.g. "This room can't be refreshed again." */
       notice: string | null;
+      /** The booth's layout and sides: the room's answer, the same on both screens. */
+      booth: BoothState;
+      /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
+      boothChangedBy: Role | null;
+      boothChange: "layout" | "sides" | "ready" | "step" | null;
     }
   | { phase: "moved"; code: string } // the host refreshed: go to the new code
   | { phase: "ended"; reason: EndReason; failure?: Failure };
@@ -60,6 +68,8 @@ export interface ConnectionDeps {
   clearTimer: (id: unknown) => void;
   /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
   random: () => number;
+  /** The time now (ms), for pacing messages. */
+  now: () => number;
   /** Whether the device thinks it has internet (navigator.onLine). */
   isOnline: () => boolean;
   /** Calls back when the device goes offline / comes back online. Returns an unsubscribe function. */
@@ -74,6 +84,7 @@ const defaultDeps: ConnectionDeps = {
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
+  now: () => Date.now(),
   isOnline: () => typeof navigator === "undefined" || navigator.onLine !== false,
   watchNetwork: (onOffline, onOnline) => {
     if (typeof window === "undefined") return () => {};
@@ -117,6 +128,10 @@ const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
  * tracks who's in the room, and quietly reconnects after drops (Wi-Fi blips, sleeping laptops).
  * Activity-agnostic: activities (photobooth, …) build on top of it.
  */
+/** We keep to 80% of the room's flood limit (see RoomConnection's pacing). */
+const PACE_BURST = Math.floor(LIMITS.messageBurst * 0.8);
+const PACE_PER_SECOND = LIMITS.messagesPerSecond * 0.8;
+
 export class RoomConnection {
   private state: RoomState = { phase: "checking" };
   private readonly listeners = new Set<() => void>();
@@ -124,6 +139,16 @@ export class RoomConnection {
   private readonly eventListeners = new Set<(event: RoomEvent) => void>();
   private deps: ConnectionDeps;
   private socket: WebSocket | null = null;
+  /**
+   * Pacing: an honest browser must never trip the room's flood limit (bursts of 50, refilled at 20 a second, per
+   * connection), however many network addresses a machine has. We keep to 80% of it: messages beyond that wait
+   * their turn, in order. Waiting messages belong to one connection and are dropped if it closes.
+   */
+  private pacedFor: WebSocket | null = null;
+  private tokens = 0;
+  private tokensAt = 0;
+  private queue: string[] = [];
+  private paceTimer: unknown = null;
   private pingTimer: unknown = null;
   private retryTimer: unknown = null;
   private noticeTimer: unknown = null;
@@ -210,6 +235,28 @@ export class RoomConnection {
 
   setName(name: string): void {
     this.send({ type: "set-name", name });
+  }
+
+  /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
+  setLayout(layout: LayoutId): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-layout", layout });
+  }
+
+  /** Swap who's on the left, on both screens. */
+  swapSides(): void {
+    if (this.state.phase === "in-room") this.send({ type: "swap-sides" });
+  }
+
+  /** Ready (or not) to move on from this step. */
+  setReady(ready: boolean): void {
+    // With the layout you're looking at: a Ready mustn't land on one your partner just switched to.
+    const s = this.state;
+    if (s.phase === "in-room") this.send({ type: "set-ready", ready, layout: s.booth.layout });
+  }
+
+  /** Back to the previous step (either of you). */
+  stepBack(): void {
+    if (this.state.phase === "in-room") this.send({ type: "step-back" });
   }
 
   /** Host only: remove everyone else and move to a new code. */
@@ -331,6 +378,9 @@ export class RoomConnection {
           peers: msg.peers,
           reconnecting: false,
           notice: null,
+          booth: msg.booth,
+          boothChangedBy: null,
+          boothChange: null,
         });
         this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
         return;
@@ -341,6 +391,22 @@ export class RoomConnection {
         if (msg.type === "peer-joined") {
           this.emit({ type: "peer-joined", peer: msg.peer, takeover: msg.takeover === true });
         }
+        return;
+      case "booth":
+        if (s.phase !== "in-room") return;
+        this.set({
+          ...s,
+          booth: msg.booth,
+          boothChangedBy: msg.by,
+          boothChange:
+            msg.booth.step !== s.booth.step
+              ? "step"
+              : msg.booth.layout !== s.booth.layout
+                ? "layout"
+                : msg.booth.left !== s.booth.left
+                  ? "sides"
+                  : "ready",
+        });
         return;
       case "peer-left":
         if (s.phase !== "in-room") return;
@@ -422,7 +488,43 @@ export class RoomConnection {
 
   private send(msg: ClientMessage) {
     const socket = this.socket;
-    if (socket && socket.readyState === 1) socket.send(JSON.stringify(msg));
+    if (!socket || socket.readyState !== 1) return;
+    if (this.pacedFor !== socket) {
+      // A new connection: the room gives it a fresh allowance; anything waiting for the old one is dropped.
+      this.pacedFor = socket;
+      this.tokens = PACE_BURST;
+      this.tokensAt = this.deps.now();
+      this.queue = [];
+      if (this.paceTimer !== null) this.deps.clearTimer(this.paceTimer);
+      this.paceTimer = null;
+    }
+    this.queue.push(JSON.stringify(msg));
+    this.flush();
+  }
+
+  private flush() {
+    const socket = this.socket;
+    if (!socket || socket !== this.pacedFor || socket.readyState !== 1) {
+      this.queue = [];
+      return;
+    }
+    const now = this.deps.now();
+    this.tokens = Math.min(
+      PACE_BURST,
+      this.tokens + ((now - this.tokensAt) * PACE_PER_SECOND) / 1000,
+    );
+    this.tokensAt = now;
+    while (this.queue.length && this.tokens >= 1) {
+      socket.send(this.queue.shift()!);
+      this.tokens -= 1;
+    }
+    if (this.queue.length && this.paceTimer === null) {
+      const wait = Math.ceil(((1 - this.tokens) * 1000) / PACE_PER_SECOND);
+      this.paceTimer = this.deps.setTimer(() => {
+        this.paceTimer = null;
+        this.flush();
+      }, wait);
+    }
   }
 
   private startPings() {

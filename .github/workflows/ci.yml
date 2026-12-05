@@ -67,8 +67,10 @@ jobs:
           pactl load-module module-null-sink sink_name=virtual
           pactl set-default-sink virtual
       - run: pnpm test:e2e
+      # Always keep the report (with traces of any retried test), not only when the run fails: a test that passed
+      # on its retry is still a problem to diagnose.
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report
           path: apps/web/playwright-report

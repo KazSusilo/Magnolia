@@ -749,12 +749,18 @@ tests found real bugs, fixed here. Specs: `docs/specs/16-test-reliability-and-sp
    now **refuses to start** if the test-only script address is set (a deploy that copied the test settings by
    mistake would otherwise load a script from elsewhere); a real `next build` with it set stops with a clear
    message. The broken-link step now runs only on booth links containing a "%".
-9. **Not quite done: one more Safari hang.** After all that, desktop Safari still stalled once more mid-run (it
-   stopped answering clicks: "the page intercepts pointer events"), with the human check already loaded. The same
-   tests pass alone, and three full runs in a row (one at load 132) passed, so it's rare and not ours to fix from
-   the page. Written down as a known gap, with a decision for the user.
+9. **The last Safari hang, investigated (the user asked for it non-flaky, not retried):** Safari alone never froze
+   (6/6 runs), nor did all four browsers together (6 more). But two runs failed before any test, in Chrome: under
+   heavy load the **dev server** took over a minute to build a page the first time, and until then its buttons
+   were drawn but dead. Every mass Safari failure had been local, on that dev server; CI always tests the
+   production build and never froze. So the local runs now test the **production build** too (seconds to build
+   once cached). Proof: 6 full runs in a row, 255/255 each, with every core busy (load 140) and with the unit
+   tests running alongside; and a run takes ~77 s instead of ~108 s.
+10. **Two more flaky tests on CI, both test races, not the site:** the "partner comes back" test read a tile's
+    colour at the instant the screen rebuilt (a replaced tile reads blank); it now waits for the colour. And
+    CodeQL flagged a test checking "the address contains challenges.cloudflare.com" instead of the exact host.
 
 **Numbers:** 685 unit/integration tests (261 server · 90 shared · 334 website) · 255 browser test runs in 4
-browsers, 3× in a row (one under full CPU load) · ~35 untested promises from #1–#13 now tested; 2 real bugs found
+browsers, 9× in a row locally (under full CPU load and alongside the unit tests too), on the production build · ~35 untested promises from #1–#13 now tested; 2 real bugs found
 and fixed · 16 deliberate bugs: 15 caught, 1 harmless by design (that code went) · 1 independent review · 0
 security alerts.

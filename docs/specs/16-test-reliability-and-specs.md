@@ -101,3 +101,7 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 - 2026-12-05: after the independent review: a production build refuses the test-only script address (unless it's
   the test build); a late error from a given-up script can't disturb the retry; the broken-link step only runs on
   booth links that contain a "%" (no extra work on every other booth page load).
+- 2026-12-05: investigating the last Safari hang (the user: non-flaky, not retried): it came from the dev server
+  (pages built on first visit, slow under load; its overlay and live reload), never seen on CI's production
+  build. The browser tests now use the production build locally too (P1). P3 met: 6 full runs in a row, 255/255,
+  including every core busy (load 140) and the unit tests alongside.

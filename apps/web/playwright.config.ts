@@ -118,10 +118,11 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // CI tests the production build (with the settings above baked in); locally, a dev server.
-      command: process.env.CI
-        ? `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`
-        : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
+      // The production build, locally as on CI (#16). The dev server builds each page the first time it's opened
+      // (over a minute on a busy laptop, with buttons drawn but not yet working), and adds its error overlay and
+      // live reload: every mass Safari failure happened on it, never on CI's production build. The build into
+      // .next-e2e takes seconds once cached.
+      command: `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`,
       url: BASE_URL,
       env: webEnv,
       reuseExistingServer: false,

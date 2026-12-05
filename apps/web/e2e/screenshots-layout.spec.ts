@@ -29,16 +29,8 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await shot(page, "layout-default");
 
   await sam.page.getByRole("radio", { name: /Grid/ }).click();
-  await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText(
-    "Sam chose the Grid",
-  );
+  await expect(page.getByRole("radio", { name: /Grid/ })).toHaveAttribute("aria-checked", "true");
   await shot(page, "layout-partner-chose-grid");
-
-  await page.waitForTimeout(600);
-  await sam.page.getByRole("button", { name: "Swap sides" }).click();
-  await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText("Sam swapped sides");
-  await page.waitForTimeout(800);
-  await shot(page, "layout-swapped");
 
   await page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByText("Waiting for Sam…")).toBeVisible();
@@ -49,5 +41,14 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await sam.page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByText("The shoot is coming next")).toBeVisible();
   await shot(page, "shoot-next");
+
+  await sam.page.getByRole("button", { name: "Swap sides" }).click();
+  await expect
+    .poll(() =>
+      page.locator('section[aria-label="Booth"] [data-role]').first().getAttribute("data-role"),
+    )
+    .toBe("guest");
+  await page.waitForTimeout(800);
+  await shot(page, "shoot-swapped");
   await sam.context.close();
 });

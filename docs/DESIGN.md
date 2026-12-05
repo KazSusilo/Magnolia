@@ -141,16 +141,18 @@ realtime server, limits and deploy built for it make every later activity much c
 ### The booth screen and the Layout step
 
 - **Alone:** your camera in the middle and the big code and link, to invite your partner. Nothing else yet.
-- **Both here:** the code shrinks to a small chip at the top; the videos (with Mute, Camera and **Swap sides**) go on
-  the left and a **steps panel** on the right (stacked on a phone). One page, no reloads: the panel shows one step
-  at a time, under a steps bar (Layout → Shoot → Pick → Frame → Done).
+- **Both here:** a top row with Leave booth on the left and a small code chip on the right; under it the steps bar
+  (Layout → Shoot → Pick → Frame → Done), centred above both columns; then the videos (with Mute and Camera) on the
+  left and a **steps panel** with the current step's choices on the right (stacked on a phone). One page, no
+  reloads.
 - **Five layouts**, each photo being both of you side by side, in two print sizes like a real photobooth: a
   **strip** is 2×6 in (printed as two identical strips side by side on a 4×6 sheet): **4-cut** (the default) and
   **3-cut** (bigger photos); a **card** is a full 4×6 in, with bigger photos still: **2-cut**, **Grid** (2×2) and
   **Polaroid** (one large photo, thick bottom border).
 - **Group decisions with the room as referee:** either person can choose a layout or press Swap sides; the click
   asks the room, and the room's answer is what both screens show, so they can't disagree. A line says who changed
-  what ("Sam chose the Grid"). The layouts work like a standard radio group with the keyboard. Choosing what's
+  what ("Sam chose the Grid") to screen readers only (it's obvious on screen). **Swap sides** is on the Shoot
+  step, in the panel. The layouts work like a standard radio group with the keyboard. Choosing what's
   already chosen changes nothing.
 - **Ready, together:** you each press **Ready** ("Waiting for Sam…" / "Sam is ready"); when both of you have,
   you both move to the next step. Changing the layout clears both Readys (you agree on the final choice);

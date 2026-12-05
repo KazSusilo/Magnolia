@@ -232,16 +232,19 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // nobody to swap with
   });
 
-  it("once you're both here: a small code chip at the top, videos on the left, the steps on the right", async () => {
+  it("P2: once you're both here: Leave and the code chip in one top row, the steps bar under it above both columns, videos left, steps right", async () => {
     const ws = await renderInRoom();
     server(ws, { type: "peer-joined", peer: guest });
+    const top = screen.getByRole("banner");
+    expect(top).toContainElement(screen.getByRole("button", { name: "Leave booth" }));
+    expect(top).toContainElement(screen.getByTestId("booth-chip"));
     expect(screen.getByTestId("booth-chip")).toHaveTextContent("ABC-DEF");
     expect(screen.queryByTestId("room-code")).not.toBeInTheDocument(); // the big one is gone
-    const steps = screen.getByRole("region", { name: "Steps" });
-    expect(steps).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Photobooth steps" })).toHaveTextContent(
-      /Layout.*Shoot.*Pick.*Frame.*Done/,
-    );
+    const stepsBar = screen.getByRole("list", { name: "Photobooth steps" });
+    expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Frame.*Done/);
+    // Above both columns: in neither the videos nor the panel.
+    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(stepsBar);
+    expect(screen.getByRole("region", { name: "Booth" })).not.toContainElement(stepsBar);
     expect(screen.getByText("Layout").closest("li")).toHaveAttribute("aria-current", "step");
   });
 
@@ -269,23 +272,25 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByRole("radio", { name: /Grid/ })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("when your partner changes it, you see the change and who made it", async () => {
+  it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
     const ws = await renderInRoom(host, [guest]);
     server(ws, { type: "booth", booth: booth({ layout: "polaroid" }), by: "guest" });
     expect(screen.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
-      "Sam chose the Polaroid",
-    );
+    const said = screen.getByRole("status", { name: "Booth changes" });
+    expect(said).toHaveTextContent("Sam chose the Polaroid");
+    expect(said).toHaveClass("sr-only"); // read aloud, not written on screen
   });
 
-  it("Swap sides sits with the videos, asks the room, and the tiles follow its answer", async () => {
+  it("P8: Swap sides appears only on the Shoot step, in the panel on the right; it asks the room and the tiles follow", async () => {
     const ws = await renderInRoom(host, [guest]);
+    expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // not on Layout
+    server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(order()).toEqual(["host", "guest"]);
     const swap = screen.getByRole("button", { name: "Swap sides" });
-    expect(swap.closest('section[aria-label="Booth"]')).not.toBeNull();
+    expect(screen.getByRole("region", { name: "Steps" })).toContainElement(swap);
     fireEvent.click(swap);
     expect(ws.messages.at(-1)).toEqual({ type: "swap-sides" });
-    server(ws, { type: "booth", booth: booth({ left: "guest" }), by: "host" });
+    server(ws, { type: "booth", booth: booth({ step: "shoot", left: "guest" }), by: "host" });
     expect(order()).toEqual(["guest", "host"]);
     expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
       "You swapped sides",

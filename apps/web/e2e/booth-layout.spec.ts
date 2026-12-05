@@ -52,6 +52,10 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    // Swap sides is on the Shoot step: get there together first.
+    await page.getByRole("button", { name: "Ready" }).click();
+    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
     await sam.page.getByRole("button", { name: "Swap sides" }).click();
     await expect.poll(() => order(page)).toEqual(["guest", "host"]);
     await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);

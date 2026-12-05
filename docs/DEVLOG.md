@@ -614,6 +614,12 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
    The weak tests passed for the wrong reason (for example, "alone, Ready can't move on" never had a partner
    press Ready, so it couldn't fail). With them fixed, the mutant that looked equivalent is now caught too.
 
+10. **Trying it again, smaller touches (spec first this time):** no visible "Sam chose…" lines (obvious on
+    screen; screen readers still hear them), **Swap sides only on the Shoot step** in the right panel, Leave booth
+    and the code chip in one top row with the steps bar centred under it. Editing your name from your name tag
+    waits for a later polish PR. The spec for this PR (`docs/specs/14-booth-layout.md`) was written down here too,
+    the first one: from now on every PR starts with one.
+
 **Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 169 browser test runs in 4
-browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 48 deliberate bugs, all
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 52 deliberate bugs, all
 caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

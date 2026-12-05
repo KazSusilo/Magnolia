@@ -14,10 +14,11 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 - **P1. Alone:** your camera in the middle, with the big code and link to invite your partner. No steps panel,
   no Swap sides (nobody to swap with).
-- **P2. Both here:** the code shrinks to a small chip at the top ("Booth ABC-DEF · Copy code · Copy link"); the
-  videos (with Mute, Camera, Swap sides) go on the left and a **steps panel** on the right, stacked on a phone.
-  One page, no reloads; the panel shows one step at a time under a steps bar: Layout → Shoot → Pick → Frame →
-  Done (the current step marked).
+- **P2. Both here:** a top row across both columns: **Leave booth** on the left, a small code chip on the right
+  ("Booth ABC-DEF · Copy code · Copy link"). Under it, the **steps bar** (Layout → Shoot → Pick → Frame → Done,
+  the current step marked), centred above both columns. Then two columns: the videos (with Mute and Camera) on
+  the left, the **steps panel** with the current step's choices on the right (stacked on a phone). One page, no
+  reloads.
 - **P3.** Both screens show the people in the **same order** (the room's, not "me first"): host on the left to
   start, everyone mirrored (from #13).
 
@@ -36,16 +37,19 @@ from what we agreed in conversation; specs come first from the next PR on.)
   A new booth starts on the **4-cut**. Each option shows its name, photo count and size ("4 photos · Strip").
 
 - **P5. Group decision:** either person can choose a layout; the click asks the room and the room's answer is
-  what both screens show (nothing shown ahead of it). A line says who changed what: "Sam chose the Grid", "You
-  chose the 2-cut". Choosing what's already chosen changes nothing.
+  what both screens show (nothing shown ahead of it). Who changed what ("Sam chose the Grid", "You chose the
+  2-cut") is **announced to screen readers only**: the change is obvious on screen, so it isn't written there.
+  Choosing what's already chosen changes nothing.
 - **P6. Keyboard:** the layouts work like a standard radio group (one Tab stop; arrows move between them, and
   wrap; Enter or Space chooses).
 - **P7.** The layout can only change on the Layout step.
 
 **Swap sides**
 
-- **P8.** Either person presses **Swap sides**: who's on the left flips on **both** screens; again flips it back.
-  "Sam swapped sides" / "You swapped sides". Any time except mid-countdown (the countdown lock comes with Shoot).
+- **P8.** **Swap sides** appears on the **Shoot** step, in the steps panel on the right (with the other choices),
+  not before. Either person presses it: who's on the left flips on **both** screens; again flips it back
+  (announced to screen readers: "Sam swapped sides"). Locked mid-countdown (with the Shoot PR). (The room itself
+  accepts a swap at any step, which is harmless: only where the button shows changes.)
 
 **Ready**
 
@@ -87,6 +91,7 @@ from what we agreed in conversation; specs come first from the next PR on.)
   late, low-priority PR). Until then it keeps the layout and sides, and starts on Layout with nobody ready.
 - The Shoot step itself (the countdown, the photos), Pick, Frame, Done.
 - Seeing your partner's cursor (its own PR, after Shoot).
+- Editing your name by clicking your own name tag (a later polish PR; today it's the "Edit name" link below).
 
 ## Decisions
 
@@ -145,4 +150,7 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-04: after the second review: a Ready names its layout; Refresh starts fresh on Layout with nobody
   ready; a silent partner doesn't count as here; screen-reader announcements and focus; the saved state keeps its
   version. Refresh room to be removed later.
+- 2026-12-04: after trying it again: no visible "who changed what" lines (screen readers only); **Swap sides
+  only on the Shoot step**, in the right panel; Leave booth and the code chip in one top row; the steps bar
+  centred above both columns. Editing your name from your name tag goes in a later polish PR.
 - 2026-12-04: written down as this spec, before merging.

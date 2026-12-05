@@ -44,16 +44,6 @@ test("booth screens", async ({ page, browser }, info) => {
   await shot(page, "room-host-with-partner");
   await shot(sam.page, "room-guest-with-partner");
 
-  await page.getByRole("button", { name: "Refresh room" }).click();
-  await shot(page, "refresh-confirm");
-  await page.getByRole("dialog").getByRole("button", { name: "Refresh room" }).click();
-  await expect(
-    sam.page.getByRole("heading", { name: "The host refreshed this booth" }),
-  ).toBeVisible();
-  await shot(sam.page, "removed");
-  await expect(page.getByTestId("room-code")).not.toHaveText(code);
-  await shot(page, "room-after-refresh");
-
   await sam.page.goto("/photobooth?action=join");
   const dialog = sam.page.getByRole("dialog");
   for (const wrong of ["ZZZZZZ", "ZZZZZY"]) {

@@ -391,43 +391,6 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("when the host refreshes the room, the removed partner's camera turns off", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await sam.page.addInitScript(() => {
-      const w = window as unknown as { __streams: MediaStream[] };
-      w.__streams = [];
-      const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async (c) => {
-        const s = await real(c);
-        w.__streams.push(s);
-        return s;
-      };
-    });
-    await joinBooth(sam.page, code, "Sam");
-    await turnOnCamera(page);
-    await turnOnCamera(sam.page);
-    await expectPlaying(sam.page, "partner-video");
-
-    await page.getByRole("button", { name: "Refresh room" }).click();
-    await page
-      .getByRole("dialog", { name: "Refresh room?" })
-      .getByRole("button", { name: "Refresh room" })
-      .click();
-    await expect(
-      sam.page.getByRole("heading", { name: "The host refreshed this booth" }),
-    ).toBeVisible();
-    await sam.page.waitForFunction(() =>
-      (window as unknown as { __streams: MediaStream[] }).__streams.every((s) =>
-        s.getTracks().every((t) => t.readyState === "ended"),
-      ),
-    );
-    await sam.context.close();
-  });
-
   test("losing the internet: the video comes back with it", async ({ page, context, browser }) => {
     const { sam } = await twoPeopleInABooth(page, browser);
     await turnOnCamera(page);

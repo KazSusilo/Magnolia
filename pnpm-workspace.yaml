@@ -19,5 +19,8 @@ peerDependencyRules:
 # Security: force patched versions of vulnerable packages pulled in by other tools.
 # ws < 8.23.0 has a memory-exhaustion DoS (GHSA via Dependabot alert #1). It's only used by Miniflare
 # (local dev/test simulator), never in production. Remove once wrangler/miniflare ship ws >= 8.23.0.
+# minimatch 11.0.6–11.0.9 has a cache-key bypass (low; Dependabot, Dec 2026). Development tools only (linting,
+# builds), never shipped to the site. Remove once those tools ship minimatch >= 11.0.10.
 overrides:
   ws: ^8.23.0
+  minimatch@11: ^11.0.10

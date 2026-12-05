@@ -1,9 +1,9 @@
 "use client";
 
-import { Camera, CameraOff, Mic, MicOff, Volume2 } from "lucide-react";
+import { Camera, CameraOff, Mic, MicOff, Pencil, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
-import type { Role } from "@magnolia/shared";
+import { MAX_NAME_LENGTH, type Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
@@ -28,6 +28,7 @@ function Tile({
   speaking = false,
   role,
   testId,
+  rename,
   children,
 }: {
   accent: Accent;
@@ -42,8 +43,11 @@ function Tile({
   /** Whose seat this is: the host is always on the left, the guest on the right (on both screens). */
   role?: Role;
   testId?: string;
+  /** Your own tile: the tag is a button that edits your name (P1, #15). */
+  rename?: { name: string; onSave: (name: string) => void };
   children?: ReactNode;
 }) {
+  const tagClass = `absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`;
   return (
     <div
       data-testid={testId}
@@ -53,13 +57,119 @@ function Tile({
       className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
-      <span
-        className={`absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`}
-      >
-        {muted && <MicOff aria-label="muted" className="size-3" />}
-        {label}
-      </span>
+      {rename ? (
+        <NameTag className={tagClass} label={label} muted={muted} {...rename} />
+      ) : (
+        <span className={tagClass}>
+          {muted && <MicOff aria-label="muted" className="size-3" />}
+          {label}
+        </span>
+      )}
     </div>
+  );
+}
+
+/**
+ * Your own name tag, which is also how you change your name: click (or Enter/Space) to edit in place, with your
+ * name selected. Enter or clicking away saves; Esc cancels. Enter and Esc put focus back on the tag; clicking
+ * away leaves it where you clicked.
+ */
+function NameTag({
+  className,
+  label,
+  muted,
+  name,
+  onSave,
+}: {
+  className: string;
+  label: string;
+  muted?: boolean;
+  name: string;
+  onSave: (name: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const tag = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const finished = useRef(false);
+  const refocus = useRef(false);
+  // If the screen changes under you while you type (your partner arrives, sides swap), this tag is rebuilt: what
+  // you typed is saved, as if you'd clicked away.
+  const unsaved = useRef<{ draft: string; onSave: (name: string) => void } | null>(null);
+  useEffect(() => {
+    unsaved.current = editing && !finished.current ? { draft, onSave } : null;
+  });
+  useEffect(
+    () => () => {
+      const left = unsaved.current;
+      if (left) left.onSave(left.draft);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (editing) {
+      box.current?.focus();
+      box.current?.select();
+    } else if (refocus.current) {
+      refocus.current = false;
+      tag.current?.focus();
+    }
+  }, [editing]);
+  // Saves (or not) exactly once, however editing ends (Enter, Esc, or the box losing focus).
+  const finish = (save: boolean, focusTag: boolean) => {
+    if (finished.current) return;
+    finished.current = true;
+    if (save) onSave(draft);
+    refocus.current = focusTag;
+    setEditing(false);
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={box}
+        aria-label="Your name"
+        className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
+        value={draft}
+        autoComplete="nickname"
+        placeholder="Your name"
+        // At most 24 characters, an emoji counting as one (the box's own maxLength would count emoji as two).
+        onChange={(event) =>
+          setDraft(Array.from(event.target.value).slice(0, MAX_NAME_LENGTH).join(""))
+        }
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            finish(true, true);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            finish(false, true);
+          }
+        }}
+        onBlur={() => finish(true, false)}
+      />
+    );
+  }
+  return (
+    <button
+      ref={tag}
+      type="button"
+      aria-label={`${label}${muted ? ", muted" : ""}, edit your name`}
+      className={`${className} group cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue`}
+      onClick={() => {
+        setDraft(name);
+        finished.current = false;
+        setEditing(true);
+      }}
+    >
+      {muted && <MicOff aria-hidden className="size-3" />}
+      {label}
+      {/* Takes no room at rest (the tag fits the name); slides open on hover or keyboard focus. */}
+      <Pencil
+        aria-hidden
+        className="-ml-1 h-3 w-0 shrink-0 opacity-0 transition-all duration-150 group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100"
+      />
+    </button>
   );
 }
 
@@ -138,6 +248,7 @@ export function SelfTile({
   label,
   speaking = false,
   role,
+  rename,
 }: {
   call: CallState;
   controller: CallController | null;
@@ -149,6 +260,8 @@ export function SelfTile({
   speaking?: boolean;
   /** Your seat (see Tile). */
   role?: Role;
+  /** Edit your name from your tag. */
+  rename?: { name: string; onSave: (name: string) => void };
 }) {
   return (
     <Tile
@@ -159,6 +272,7 @@ export function SelfTile({
       speaking={speaking && !!call.local}
       role={role}
       testId="self-tile"
+      rename={rename}
     >
       {call.local ? (
         <>

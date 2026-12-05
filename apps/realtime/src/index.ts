@@ -122,7 +122,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
-    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, {}, code)) {
+    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code)) {
       // The creator just passed the human check: let their first connection in without another one.
       await device.grantJoinPass(code, LIMITS.joinPassMs);
       return json({ code, seatKey }, 201, origin);
@@ -193,7 +193,6 @@ async function guardJoin(
   const status = await room.status();
   if (status === "full" && !allowFull) return apiError("room-full", origin);
   // A real code that has been retired: someone with an old link, not a guess, so it isn't counted.
-  if (status === "refreshed") return apiError("room-refreshed", origin);
   if (status === "ended") return apiError("room-ended", origin);
   if (status === "not-found") {
     const result = await device.recordWrongCode({
@@ -224,7 +223,6 @@ async function checkRoom(
       "ok"
     ) {
       const status = await env.ROOMS.get(env.ROOMS.idFromName(code)).status();
-      if (status === "refreshed") return apiError("room-refreshed", origin);
       if (status === "ended") return apiError("room-ended", origin);
       if (status === "not-found") return apiError("room-not-found", origin);
       return json({ status: "open" }, 200, origin); // even if "full": their seat key decides
@@ -270,7 +268,6 @@ async function joinRoom(
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const status = await room.status();
     if (status === "not-found") return apiError("room-not-found", origin); // gone since the check
-    if (status === "refreshed") return apiError("room-refreshed", origin);
     if (status === "ended") return apiError("room-ended", origin);
     return room.fetch(request); // the room decides seats (incl. "full")
   }

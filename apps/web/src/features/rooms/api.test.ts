@@ -95,10 +95,9 @@ describe("problemMessage: plain-English reasons", () => {
     expect(msg(1)).toMatch(/1 attempt left\.$/);
   });
 
-  it("old links to a refreshed or ended booth explain what happened (no attempts mentioned)", () => {
-    expect(problemMessage({ problem: "room-refreshed" })).toMatch(/refreshed this booth.*new code/);
+  it("old links to an ended booth explain what happened (no attempts mentioned)", () => {
     expect(problemMessage({ problem: "room-ended" })).toMatch(/^This booth has ended/);
-    expect(problemMessage({ problem: "room-refreshed" })).not.toMatch(/attempt/);
+    expect(problemMessage({ problem: "room-ended" })).not.toMatch(/attempt/);
   });
 
   it("says how long to wait when the server says", () => {

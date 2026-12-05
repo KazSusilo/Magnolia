@@ -48,7 +48,6 @@ const STATUS: Record<ApiErrorCode, number> = {
   "bot-check-failed": 403,
   "challenge-required": 403,
   "room-not-found": 404,
-  "room-refreshed": 410,
   "room-ended": 410,
   "room-full": 409,
   "too-many-rooms": 429,
@@ -64,7 +63,6 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   "challenge-required":
     "Lots of people on your network are using Magnolia. Please confirm you're a person.",
   "room-not-found": "No booth with that code.",
-  "room-refreshed": "The host refreshed this booth. Ask them for the new code.",
   "room-ended": "This booth has ended.",
   "room-full": "This booth is already full.",
   "too-many-rooms": "You've made a lot of booths today. Please try again later.",

@@ -397,7 +397,7 @@ function InRoom({
               {booth}
               <section
                 aria-label="Steps"
-                className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-4 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
+                className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
               >
                 {state.booth.step === "layout" ? (
                   <>
@@ -491,7 +491,8 @@ function InRoom({
           </div>
         )}
 
-        <p role="status" className="mt-6 text-center font-hand text-2xl" data-testid="room-status">
+        {/* Joined / left: obvious on screen (the partner's name tag), so only read aloud (screen readers). */}
+        <p role="status" className="sr-only" data-testid="room-status">
           {partner
             ? `${partner.name || "Your partner"} is here!`
             : "Waiting for your partner to join…"}

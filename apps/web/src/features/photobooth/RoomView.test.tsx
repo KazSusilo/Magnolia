@@ -61,15 +61,21 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
     expect(screen.getByText(`${window.location.origin}/photobooth/ABCDEF`)).toBeInTheDocument();
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting for your partner/i);
+    // P1: told to screen readers only; on screen, your partner's empty tile says it on its name tag.
+    expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
   });
 
   it("shows your partner when they arrive and when they leave", async () => {
     const ws = await renderInRoom();
     server(ws, { type: "peer-joined", peer: guest });
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!");
+    expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
     expect(screen.getByTestId("partner-tile")).toHaveTextContent("Sam");
+    expect(screen.getByTestId("partner-tile")).not.toHaveTextContent("Waiting");
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting/i);
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
   });
 
   it("a partner without a name is just 'your partner'", async () => {

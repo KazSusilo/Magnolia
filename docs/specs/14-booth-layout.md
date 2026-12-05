@@ -13,7 +13,9 @@ from what we agreed in conversation; specs come first from the next PR on.)
 **The screen**
 
 - **P1. Alone:** your camera in the middle, with the big code and link to invite your partner. No steps panel,
-  no Swap sides (nobody to swap with).
+  no Swap sides (nobody to swap with). Your partner's empty tile has the name tag **"Waiting…"**; when they join,
+  the tag becomes their name ("Partner" if they gave none). No "Sam is here!" / "Waiting for your partner to
+  join…" line on screen: it's told to screen readers only (the tag shows it).
 - **P2. Both here:** a top row across both columns: **Leave booth** on the left, a small code chip on the right
   ("Booth ABC-DEF · Copy code · Copy link"). Under it, the **steps bar** (Layout → Shoot → Pick → Frame → Done,
   the current step marked), centred above both columns. Then two columns: the videos (with Mute and Camera) on
@@ -58,7 +60,8 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 - **P9.** You each press **Ready**; when **both** of you have, you both move to the next step together, and Ready
   clears. Pressing again ("Not ready") takes it back. Text: "Waiting for Sam…" (you're ready, they aren't),
-  "Sam is ready" (the other way round); both announced to screen readers.
+  "Sam is ready" (the other way round), on its own line **under** the button; both announced to screen readers.
+  The button **doesn't move or change size** when pressed (the line's space is always kept).
 - **P10.** A new layout clears both Readys (you agree on the final choice); swapping sides doesn't. Someone
   leaving clears both. Alone, or with a partner whose connection has gone silent (90 s), Ready can't move on.
 - **P11.** A Ready names the layout you saw; if your partner switched it a split-second earlier, your Ready
@@ -160,3 +163,6 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-04: after trying it a third time: the layout panel was taller than the videos and looked misaligned.
   On a laptop/PC it now lines up with the videos top and bottom (the layouts as a slim list); on a phone it stacks
   under them.
+- 2026-12-05: after trying it a fourth time: the partner's name tag says "Waiting…" until they join, then their
+  name (the "Sam is here!" line goes to screen readers only); the Ready button stays still, with its message on a
+  line under it.

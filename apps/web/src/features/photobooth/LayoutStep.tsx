@@ -102,7 +102,7 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-1 text-left text-sm ${
+            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm ${
               checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
             }`}
           >
@@ -165,15 +165,16 @@ export function ReadyBox({
   const who = partnerName || "Your partner";
   const mine = ready[you];
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+    <div className="flex flex-col items-center gap-1">
+      {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
       <button
         type="button"
-        className={mine ? button.secondary : button.primary}
+        className={`${mine ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
         onClick={() => onReady(!mine)}
       >
         {mine ? "Not ready" : "Ready"}
       </button>
-      <p role="status" aria-label="Ready" className="text-sm text-ink-soft">
+      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
         {!mine && ready[partner] ? `${who} is ready` : ""}
       </p>

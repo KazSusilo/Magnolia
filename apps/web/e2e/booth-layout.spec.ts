@@ -209,18 +209,24 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   page,
   browser,
 }) => {
+  // A tile's colour. The screen rebuilds when your partner arrives or the step changes, and a tile caught at that
+  // instant (already replaced) reads as "": so every check waits for the colour rather than reading it once.
   const color = (p: Page, role: string) =>
     p
       .locator(`section[aria-label="Booth"] [data-role="${role}"]`)
       .evaluate((t) => getComputedStyle(t).getPropertyValue("--person-color").trim());
+  const settledColor = async (p: Page, role: string) => {
+    let value = "";
+    await expect.poll(async () => (value = await color(p, role))).not.toBe("");
+    return value;
+  };
+  const expectColor = (p: Page, role: string, expected: string) =>
+    expect.poll(() => color(p, role)).toBe(expected);
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  // (Read once both tiles have their colour: Sam's tile can appear a moment before its colour does.)
-  await expect.poll(() => color(page, "guest")).not.toBe("");
-  await expect.poll(() => color(page, "host")).not.toBe("");
-  const alexColor = await color(page, "host");
-  const samColor = await color(page, "guest");
+  const alexColor = await settledColor(page, "host");
+  const samColor = await settledColor(page, "guest");
   expect(alexColor).not.toBe(samColor);
   // Get to Shoot together and swap: Sam on the left.
   await page.getByRole("button", { name: "Ready" }).click();
@@ -233,15 +239,15 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await expect(sam.page).toHaveURL(/\/photobooth$/);
   await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
   expect(await order(page)).toEqual(["guest", "host"]);
-  expect(await color(page, "host")).toBe(alexColor);
+  await expectColor(page, "host", alexColor);
 
   // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
   await joinBooth(sam.page, code, "Sam");
   for (const p of [page, sam.page]) {
     await expect(p.getByRole("heading", { name: "The shoot is coming next" })).toBeVisible();
     await expect.poll(() => order(p)).toEqual(["guest", "host"]);
-    expect(await color(p, "host")).toBe(alexColor);
-    expect(await color(p, "guest")).toBe(samColor);
+    await expectColor(p, "host", alexColor);
+    await expectColor(p, "guest", samColor);
   }
   // Changes closer together than half a second are ignored by design; a test is faster than any person.
   await page.waitForTimeout(600);

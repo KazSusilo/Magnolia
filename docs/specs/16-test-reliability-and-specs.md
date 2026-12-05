@@ -1,0 +1,92 @@
+# #16: Reliable browser tests, and specs for the earlier PRs
+
+**Status:** Draft · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs`
+
+## Goal
+
+Two housekeeping jobs before the Shoot step, neither changing what the couple sees day to day:
+
+1. The browser tests should pass whenever the code is right, even on a busy laptop. Twice now, desktop Safari
+   never got the tests' stand-in bot check, so "Create booth" stayed greyed out and 33–48 Safari tests failed.
+2. Every merged PR should trace back to a written promise, like #14 and #15 do, so specs are written after the
+   fact for #1–#13.
+
+## Promises
+
+**Part A: the browser tests don't depend on a fragile trick**
+
+- **P1. The stand-in bot check is served locally by the test setup**, not by intercepting Cloudflare's address
+  inside the browser (the step Safari sometimes never finishes). The website is told where to load it from at
+  build time, for the test run only.
+  - Negative: a normal build (and the real site) loads only Cloudflare's own script, from Cloudflare's address;
+    the test-only address is never in a production build unless someone deliberately sets it. A test checks the
+    default.
+  - The one test that uses the **real** Cloudflare widget (`turnstile.spec.ts`) keeps doing so.
+- **P2. A bot check that never loads no longer leaves you stuck.** Today, if the script doesn't arrive, the page
+  says "Checking you're a person…" forever and the button stays greyed out (real visitors on a bad network
+  could hit this too). Now, after **15 seconds** without it (or straight away if it fails to load), the page says
+  **"Couldn't load the human check. Check your connection, then try again."** with a **Try again** button that
+  loads it again.
+  - Boundaries: at 14.9 s still waiting; at 15 s the message; Try again starts a fresh 15 s; a script that loads
+    late (after the message) is used and the message goes away.
+  - Applies everywhere the check appears (Create, and the busy-network check on Join and the room page).
+- **P3. Proof:** the full suite (`pnpm test:e2e`) passes **3 times in a row** locally, at least once while the
+  laptop is deliberately busy (a CPU load running alongside), with nothing failing or retried; and on CI.
+
+**Part B: specs for #1–#13** (docs only)
+
+- **P4. Full specs** (the same template as #14 and #15) for the PRs that built features: **#1** home page,
+  **#6** photobooth lobby, **#11** realtime rooms and abuse limits, **#12** the website joining rooms, **#13**
+  video call. Each is written from that PR's description, `DESIGN.md`, `SECURITY.md` and the tests, and says
+  plainly that it was written after the fact. Every promise points at the test(s) that prove it.
+- **P5. Short entries** (what it did, why, where it's tested) for the setup PRs: **#2** security checks,
+  **#4** release tags, **#5** release 0.1.0, **#7** alert fixes, **#9** test setup, **#10** design doc and dev log.
+  (#3 was closed without merging; #8 is the open automatic release PR.)
+- **P6. Untested promises are listed, not hidden:** any promise from #1–#13 that no test proves goes in a "No
+  test yet" list in its spec and in `docs/TESTING.md`'s known gaps (with a recommendation). Where a spec
+  disagrees with today's code (something later PRs changed, like Refresh room), the spec says what changed and
+  in which PR.
+- **P7.** The specs index (`docs/specs/README.md`) lists #1–#16.
+
+**Housekeeping**
+
+- **P8.** The DEVLOG gets #15's merge date. No "Co-Authored-By: Claude" lines in this PR's commits or description
+  (the user's preference from now on).
+
+## Not in scope
+
+- Writing the missing tests found in P6 (listed with a recommendation; security-relevant ones become the next PR's
+  first job). Rewriting old commits (the "Claude" contributor on GitHub comes from past commits; only the user can
+  decide to rewrite `main`).
+- The Shoot step. The waiting screen redesign.
+
+## Decisions
+
+| Question                                                                                | Answer (and who decided)                                                                                                                                                           |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #16 and #17 in one PR?                                                                  | Yes (the user): neither changes the app.                                                                                                                                           |
+| Stuck bot check: how long before saying so (P2)?                                        | **Recommended: 15 seconds.** Cloudflare's script is small; on a slow phone connection it can take a few seconds, so less than ~10 s would cry wolf. _Waiting._                     |
+| Missing tests found while writing the old specs (P6): add them in this PR or list them? | **Recommended: list them** here (with a recommendation each), and write any security-relevant ones first thing in the next PR, so this PR stays docs plus the test fix. _Waiting._ |
+
+## Cost and abuse (the 5 questions)
+
+- **Cost:** none. Test setup and docs; P2 only adds a timer and a message in the browser. Try again loads one
+  small script from Cloudflare (free).
+- **Finding things:** none. The test-only script address is set only for the test run (P1's negative case).
+- **Bothering the partner:** none.
+- **Growth:** none.
+- **Many at once:** pressing Try again repeatedly loads the script once at a time (no pile-up).
+
+## Test plan
+
+| Promise | Tests                                                                                                                                         |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | e2e: the whole suite runs on the local stand-in (no browser-side interception left); a unit test: the default script address is Cloudflare's  |
+| P2      | `Turnstile` unit tests (14.9 s / 15 s, failure, Try again, late load); e2e: a script that never arrives shows the message, Try again recovers |
+| P3      | `pnpm test:e2e` 3× in a row (one under load); CI                                                                                              |
+| P4–P7   | Review against each PR's description and tests; the index                                                                                     |
+| P8      | DEVLOG; commit messages                                                                                                                       |
+
+## Changes
+
+- 2026-12-05: first draft, for the user to read before tests are written.

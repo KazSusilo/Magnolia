@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
-import { FakeSocket } from "@/test/fakeSocket";
+import { FakeSocket, manualTimers } from "@/test/fakeSocket";
 import { DISPLAY_NAME_KEY } from "./displayName";
 import { RoomView } from "./RoomView";
 
@@ -489,5 +489,141 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     });
     expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
     expect(order()).toEqual(["guest", "host"]);
+  });
+});
+
+describe("#12 P5 / #06 P5 (security): names are shown as text, never as HTML", () => {
+  // The spec's `<img src=x onerror=alert(1)>` is 28 characters: past the 24-character limit, so the room would never
+  // send it. The same attack cut to fit (21 characters):
+  const evil = "<img src=x onerror=1>";
+
+  it("#12 P5 / #06 P5: a partner named <img src=x onerror=1> shows that literal text on their tag, and no img appears", async () => {
+    await renderInRoom(host, [{ role: "guest", name: evil }]);
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(evil);
+    expect(screen.getByTestId("room-status")).toHaveTextContent(`${evil} is here!`);
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("#12 P5 / #06 P5: typing <img src=x onerror=alert(1)> as your own name: it's cut to 24 characters and shown as text, no img", async () => {
+    await renderInRoom();
+    fireEvent.click(screen.getByRole("button", { name: /edit your name$/ }));
+    const box = screen.getByRole("textbox", { name: "Your name" });
+    fireEvent.change(box, { target: { value: "<img src=x onerror=alert(1)>" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+      "You (<img src=x onerror=alert)",
+    );
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("#12 P5 / #06 P5: your own name <img src=x onerror=1> shows as text on your tag, alone and together, and no img appears", async () => {
+    const ws = await renderInRoom({ role: "host", name: evil });
+    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+      `You (${evil})`,
+    );
+    expect(document.querySelector("img")).toBeNull();
+    server(ws, { type: "peer-joined", peer: { role: "guest", name: evil } }); // the together layout too
+    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+      `You (${evil})`,
+    );
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(evil);
+    expect(document.querySelector("img")).toBeNull();
+  });
+});
+
+describe("#12 P15: the Lost connection screen", () => {
+  it("#12 P15: after every reconnect attempt fails, 'Lost connection' shows, and Try again reconnects", async () => {
+    const timers = manualTimers();
+    render(
+      <RoomView
+        code="ABCDEF"
+        connectionDeps={{
+          ...deps(),
+          setTimer: timers.setTimer,
+          clearTimer: timers.clearTimer,
+          random: () => 0.5,
+          isOnline: () => true,
+          watchNetwork: () => () => {},
+        }}
+      />,
+    );
+    await act(async () => {});
+    let ws = FakeSocket.latest();
+    const letIn = () =>
+      act(() => {
+        ws.serverOpen();
+        ws.serverSend({
+          type: "welcome",
+          you: host,
+          peers: [guest],
+          maxParticipants: 2,
+          booth: DEFAULT_BOOTH,
+        });
+      });
+    letIn();
+    // The 8 documented retries (0.5, 1, 2, 4, 8, 10, 10, 10 s), each failing.
+    for (const ms of [500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]) {
+      act(() => ws.serverClose(1006));
+      expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
+      await act(async () => timers.run(ms));
+      ws = FakeSocket.latest();
+    }
+    act(() => ws.serverClose(1006)); // the last one fails too
+    expect(screen.getByRole("heading", { name: "Lost connection" })).toBeInTheDocument();
+    const before = FakeSocket.all.length;
+
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(FakeSocket.all.length).toBe(before + 1); // a new connection
+    expect(screen.queryByRole("heading", { name: "Lost connection" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Opening the booth…"); // shows progress
+    ws = FakeSocket.latest();
+    letIn();
+    expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!"); // back in the booth
+  });
+});
+
+describe("#06 P9: Copy code and Share while you wait alone", () => {
+  const link = () => `${window.location.origin}/photobooth/ABCDEF`;
+
+  it("#06 P9: Copy code copies ABC-DEF (with the dash); the button says Copied! for 2 s, then goes back", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    await renderInRoom();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+      });
+      expect(writeText).toHaveBeenCalledWith("ABC-DEF");
+      expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1999));
+      expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.queryByRole("button", { name: "Copied!" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("#06 P9: on a device with a share sheet, Share appears and shares the booth link only", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+    try {
+      await renderInRoom();
+      fireEvent.click(screen.getByRole("button", { name: "Share" }));
+      expect(share).toHaveBeenCalledOnce();
+      const shared = share.mock.calls[0]![0] as Record<string, unknown>;
+      expect(shared.url).toBe(link());
+      expect(Object.keys(shared).filter((k) => k !== "title")).toEqual(["url"]); // nothing else
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
+  });
+
+  it("#06 P9: without a share sheet (most laptops), there's no Share button", async () => {
+    expect("share" in navigator).toBe(false);
+    await renderInRoom();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
   });
 });

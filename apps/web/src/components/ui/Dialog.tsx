@@ -14,6 +14,9 @@ interface DialogProps {
 /**
  * Pop-up built on the browser's native <dialog>: focus is trapped inside, Esc closes it, and the page
  * behind can't be clicked. Centred card on desktop; slides up from the bottom (sheet) on phones.
+ *
+ * To start with focus on a field, give it `data-autofocus` (not React's `autoFocus`: that focuses the field
+ * before the pop-up opens, and opening it then moves focus to the first button, the Close ×).
  */
 export function Dialog({ open, onClose, title, description, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -23,7 +26,10 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
 

@@ -64,11 +64,11 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 
 ## Decisions
 
-| Question                                                                                | Answer (and who decided)                                                                                                                                                           |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #16 and #17 in one PR?                                                                  | Yes (the user): neither changes the app.                                                                                                                                           |
-| Stuck bot check: how long before saying so (P2)?                                        | **15 seconds.** Cloudflare's script is small; on a slow phone connection it can take a few seconds, so less than ~10 s would cry wolf. The user agreed.                     |
-| Missing tests found while writing the old specs (P6): add them in this PR or list them? | **Add them in this PR** (the user: this PR is for going back and fixing things: test gaps, specs, promises without tests). |
+| Question                                                                                | Answer (and who decided)                                                                                                                                |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #16 and #17 in one PR?                                                                  | Yes (the user): neither changes the app.                                                                                                                |
+| Stuck bot check: how long before saying so (P2)?                                        | **15 seconds.** Cloudflare's script is small; on a slow phone connection it can take a few seconds, so less than ~10 s would cry wolf. The user agreed. |
+| Missing tests found while writing the old specs (P6): add them in this PR or list them? | **Add them in this PR** (the user: this PR is for going back and fixing things: test gaps, specs, promises without tests).                              |
 
 ## Cost and abuse (the 5 questions)
 

@@ -95,7 +95,7 @@ test.describe("being in a booth together", () => {
     await sam.context.close();
   });
 
-  test("losing the internet: Reconnecting…, then back in the same seat when it returns", async ({
+  test("#12 P12: losing the internet: Reconnecting…, then back in the same seat within 5 s of it returning", async ({
     page,
     context,
     browser,
@@ -113,9 +113,15 @@ test.describe("being in a booth together", () => {
       timeout: 20_000,
     });
 
+    // #12 P12: back online it reconnects straight away (~2 s in the browser), in the same seat: within 5 s, for both.
     await context.setOffline(false);
-    await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 30_000 });
-    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+    const backOnline = Date.now();
+    await expect(page.getByText("Reconnecting…")).toHaveCount(0, { timeout: 5_000 });
+    const left = Math.max(0, 5_000 - (Date.now() - backOnline));
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!", {
+      timeout: left,
+    });
+    expect(Date.now() - backOnline).toBeLessThanOrEqual(5_000);
     await expect(ownTag(page, "host")).toBeVisible(); // still host
     await sam.context.close();
   });
@@ -335,4 +341,50 @@ test("P1: at rest your tag fits your name (no empty space); on hover it widens t
   const hovered = await gaps();
   expect(hovered.width).toBeGreaterThan(rest.width + 8); // it widens…
   expect(hovered.after).toBeGreaterThan(hovered.before + 8); // …to make room for the pencil after the name
+});
+
+test.describe("privacy and names on screen", () => {
+  test('#12 P6: in a booth the tab title is exactly "Photobooth · Magnolia" and never shows the code', async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const bare = code.replace("-", "");
+    await expect(page).toHaveTitle("Photobooth · Magnolia");
+
+    // Still generic once the partner is in (nothing rewrites it later), on both screens.
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+    for (const p of [page, sam.page]) {
+      await expect(p).toHaveTitle("Photobooth · Magnolia");
+      const title = await p.title();
+      expect(title).not.toContain(code);
+      expect(title).not.toContain(bare);
+    }
+    await sam.context.close();
+  });
+
+  test("#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs", async ({
+    page,
+    browser,
+  }) => {
+    // Names are at most 24 characters (#06 P4), so this is an attack that fits: an <img> whose onerror sets a global.
+    const evil = "<img src=x onerror=_x=1>";
+    expect(evil).toHaveLength(24);
+
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, evil);
+
+    await expect(page.getByTestId("room-status")).toHaveText(`${evil} is here!`);
+    await expect(page.getByTestId("partner-tile")).toContainText(evil);
+    await expect(ownTag(sam.page, "guest")).toHaveText(`You (${evil})`);
+
+    for (const p of [page, sam.page]) {
+      await expect(p.locator('img[src="x"]')).toHaveCount(0);
+      expect(await p.evaluate(() => (window as unknown as { _x?: unknown })._x)).toBeUndefined();
+    }
+    await sam.context.close();
+  });
 });

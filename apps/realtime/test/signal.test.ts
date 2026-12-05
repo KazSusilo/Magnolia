@@ -286,6 +286,39 @@ describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-b
     expect(guest.closed).toBeNull();
   });
 
+  it("#11 P24: the hourly budget belongs to the seat, not the key: a new device with no key in the emptied seat is still over it", async () => {
+    const { code, host, guest } = await roomWithHost({ guest: true });
+    expect(await send(code, GUEST, 1000, { gapMs: 100 })).toBe(1000);
+    guest.send({ type: "leave" });
+    await guest.waitForClose();
+    await host.next("peer-left");
+    // A different device, no seat key: it takes the empty guest seat with a brand-new key.
+    const stranger = await joined(code, person(), { name: "New" });
+    const welcome = await stranger.next("welcome");
+    expect(welcome.you.role).toBe("guest");
+    expect(welcome.seatKey).toBeDefined();
+    stranger.send({ type: "signal", signal: candidate }); // message 1,001 for this seat
+    expect((await stranger.waitForClose()).code).toBe(4029);
+    expect(host.closed).toBeNull();
+  });
+
+  it("#11 P24: a wake-up is a gap over 10 s: 121 messages 9 s apart stay connected", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    expect(await send(code, GUEST, 121, { gapMs: 9_000 })).toBe(121);
+    await settle();
+    expect(guest.closed).toBeNull();
+  });
+
+  it("#11 P24: …but 10.5 s apart, message 120 is fine and the 121st closes the seat", async () => {
+    const { code, guest } = await roomWithHost({ guest: true });
+    const start = Date.now();
+    expect(await send(code, GUEST, 120, { gapMs: 10_500, startAt: start })).toBe(120);
+    await settle();
+    expect(guest.closed).toBeNull();
+    await send(code, GUEST, 1, { gapMs: 10_500, startAt: start + 120 * 10_500 });
+    expect((await guest.waitForClose()).code).toBe(4029);
+  });
+
   it("well under budget, a normal call's setup traffic goes through untouched", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
     host.send({ type: "signal", signal: offer });

@@ -92,6 +92,36 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
   });
 
+  test('#12 P21: the "Open somewhere else" screen (the booth opened in a second tab)', async ({
+    page,
+    context,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const second = await context.newPage();
+    await second.goto(`/photobooth/${code.replace("-", "")}`);
+    await expect(second.getByTestId("room-status")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Open somewhere else" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Use it here instead" })).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  test('#12 P21: the "Can\'t join this booth" screen (a full booth, opened by link)', async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+
+    const third = await newPerson(browser);
+    await third.page.goto(`/photobooth/${code.replace("-", "")}`);
+    await expect(third.page.getByRole("heading", { name: "Can't join this booth" })).toBeVisible();
+    await expectAccessible(third.page);
+    await sam.context.close();
+    await third.context.close();
+  });
+
   test("invalid room page", async ({ page }) => {
     await page.goto("/photobooth/nope");
     await expectAccessible(page);

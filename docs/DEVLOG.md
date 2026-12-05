@@ -656,7 +656,7 @@ caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 s
 
 ## 13. Booth polish: your name on your tag; Refresh room removed
 
-**When:** _(merge date)_ · **PR:** #15 · **Tag:** `progress/15-booth-polish` · **Visible?** Yes
+**When:** 2026-12-05 · **PR:** #15 · **Tag:** `progress/15-booth-polish` · **Visible?** Yes
 
 **What:** You change your name right where it's shown: click your own name tag ("You (Alex)"), type, Enter (or
 click away) to save, Esc to cancel. Your partner sees it straight away. The "Your partner sees you as… · Edit name"

@@ -7,7 +7,7 @@ import {
 import { CLOSE_CODES, LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashIdentity } from "../src/identity";
-import { verifyTurnstile } from "../src/turnstile";
+import { SITEVERIFY_URL, verifyTurnstile } from "../src/turnstile";
 import {
   ORIGIN,
   call,
@@ -18,6 +18,7 @@ import {
   mockTurnstile,
   newIp,
   newRoom,
+  newRoomWithKey,
   roomWithHost,
   person,
 } from "./helpers";
@@ -294,4 +295,116 @@ describe("room lifetimes", () => {
     );
     expect(left).toBe(0);
   });
+});
+
+describe("#11 extra fail-closed, privacy and Turnstile checks", () => {
+  it("#11 P29: with the salt or the Turnstile secret missing, /rooms/:code/check and /rooms/:code/ws answer 503 too", async () => {
+    const { default: worker } = await import("../src/index");
+    const code = await newRoom();
+    const who = person();
+    for (const missing of ["IP_HASH_SALT", "TURNSTILE_SECRET_KEY"] as const) {
+      const misconfigured = { ...env, [missing]: "" };
+      const checkRes = await worker.fetch(
+        new Request(`http://realtime.test/rooms/${code}/check`, {
+          method: "POST",
+          headers: {
+            Origin: ORIGIN,
+            "CF-Connecting-IP": who.ip,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ deviceId: who.deviceId }),
+        }),
+        misconfigured,
+      );
+      expect(checkRes.status).toBe(503);
+      const wsRes = await worker.fetch(
+        new Request(`http://realtime.test/rooms/${code}/ws?device=${who.deviceId}`, {
+          headers: { Origin: ORIGIN, "CF-Connecting-IP": who.ip, Upgrade: "websocket" },
+        }),
+        misconfigured,
+      );
+      expect(wsRes.status).toBe(503);
+    }
+  });
+
+  it("#11 P30: no names, raw device IDs or IPs in a booth's storage (keys or values), after both leave", async () => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const hostPerson = {
+      deviceId: `HostDevQuux${suffix}Zz`,
+      ip: `192.0.2.${10 + Math.floor(Math.random() * 200)}`,
+    };
+    const guestPerson = {
+      deviceId: `GuestDevQuux${suffix}Yy`,
+      ip: `198.18.0.${10 + Math.floor(Math.random() * 200)}`,
+    };
+    const hostName = "Zebediah";
+    const guestName = "Philomena";
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const host = await joined(code, hostPerson, { seatKey: hostKey, name: hostName });
+    await host.next("welcome");
+    const guest = await joined(code, guestPerson, { name: guestName });
+    await guest.next("welcome");
+    await host.next("peer-joined");
+    // Do something that's kept with the booth (the layout and sides are saved when the last one leaves).
+    host.send({ type: "swap-sides" });
+    await guest.next("booth");
+    guest.send({ type: "leave" });
+    await guest.waitForClose();
+    host.send({ type: "leave" });
+    await host.waitForClose();
+    await new Promise((r) => setTimeout(r, 50));
+
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const stored = await runInDurableObject(stub, async (_obj, state) =>
+      JSON.stringify([...(await state.storage.list()).entries()]),
+    );
+    expect(stored).toContain('"booth"'); // the booth really was saved, so there was something to search
+    for (const secret of [
+      hostName,
+      guestName,
+      hostPerson.deviceId,
+      guestPerson.deviceId,
+      hostPerson.ip,
+      guestPerson.ip,
+    ]) {
+      expect(stored).not.toContain(secret);
+    }
+  });
+
+  it(
+    "#11 P2: a Turnstile reply that never comes counts as a failed check (gives up after 5 s)",
+    { timeout: 15_000 },
+    async () => {
+      vi.restoreAllMocks();
+      let aborted = false;
+      const realFetch = globalThis.fetch;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url !== SITEVERIFY_URL) return realFetch(input, init);
+        // Never answers; only gives up if the caller aborts.
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("timed out", "TimeoutError"));
+          });
+        });
+      });
+      const who = person();
+      const started = Date.now();
+      const res = await createRoom(who);
+      const took = Date.now() - started;
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: "bot-check-failed" });
+      expect(aborted).toBe(true);
+      expect(took).toBeGreaterThanOrEqual(4_500);
+      expect(took).toBeLessThan(7_000);
+      // …and it counts toward the network's failed-check cap.
+      const hash = await hashIdentity(env.IP_HASH_SALT, "ip", who.ip);
+      const fails = await runInDurableObject(
+        env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`)),
+        async (_obj, state) => (await state.storage.get<{ count: number }>("bot-fails"))?.count,
+      );
+      expect(fails).toBe(1);
+    },
+  );
 });

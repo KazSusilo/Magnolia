@@ -1,10 +1,12 @@
 import { DEFAULT_BOOTH, LIMITS, type Peer, type Role, type Signal } from "@magnolia/shared";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomEvent, RoomState } from "@/features/rooms/connection";
 import { FakeStream, asStream } from "@/test/fakeMedia";
 import { CallController, type CallDeps } from "./call";
 import type { OpenResult } from "./media";
 import type { PeerLinkOptions } from "./peer";
+import { useSpeaking } from "./speaking";
 
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
@@ -463,11 +465,14 @@ describe("the review's privacy and cost fixes", () => {
     expect(room.sent.at(-1)).toMatchObject({ kind: "media", camera: true });
   });
 
-  it("the booth ending (session over, opened elsewhere, seat taken) turns the camera off", async () => {
+  it("#13 P9: the booth ending (session over, opened elsewhere, seat taken, Too much activity, Lost connection, No booth here) turns the camera off", async () => {
     for (const ended of [
       { phase: "ended", reason: "session-ended" },
       { phase: "ended", reason: "replaced" },
       { phase: "ended", reason: "seat-taken" },
+      { phase: "ended", reason: "too-busy" }, // "Too much activity"
+      { phase: "ended", reason: "unreachable" }, // "Lost connection"
+      { phase: "ended", reason: "failed", failure: { ok: false, problem: "room-not-found" } }, // "No booth here"
     ] as RoomState[]) {
       const stream = new FakeStream();
       cameraResult = { ok: true, stream: asStream(stream), hasMic: true };
@@ -626,5 +631,54 @@ describe("the sound meter behind the speaking glow (tests written before the fea
     room.emit({ type: "welcome", you: host, peers: [guest] });
     await c.turnOnCamera();
     expect(c.getState()).toMatchObject({ audio: null, camera: true });
+  });
+});
+
+describe("#13 P5 (privacy): the speaking glow is measured on your device; nothing is sent", () => {
+  /** A pretend audio context whose sound meter always hears loud talking. */
+  function talkingAudio() {
+    const analysers: number[] = [];
+    const ctx = {
+      resume: async () => {},
+      close: async () => {},
+      createMediaStreamSource: () => ({ connect: () => {}, disconnect: () => {} }),
+      createAnalyser: () => {
+        analysers.push(1);
+        return {
+          fftSize: 2048,
+          getFloatTimeDomainData: (data: Float32Array) => {
+            for (let i = 0; i < data.length; i++) data[i] = i % 2 ? 0.3 : -0.3; // loud speech
+          },
+        };
+      },
+    };
+    return { ctx: ctx as unknown as AudioContext, analysers };
+  }
+
+  it("#13 P5: with the sound meter reporting speech (yours and your partner's) for a few seconds, nothing new is sent to the room", async () => {
+    vi.useFakeTimers();
+    try {
+      const audio = talkingAudio();
+      const { c, room } = controller(fakeRoom(), { createAudioContext: () => audio.ctx });
+      room.emit({ type: "welcome", you: host, peers: [guest] });
+      await c.turnOnCamera();
+      c.setMic(true); // your unmuted mic picks you up
+      room.signal(theyJoin("theirs0000000001", true, true), "guest");
+      links[0]!.opts.onRemoteStream(asStream(new FakeStream()));
+      const sentBefore = room.sent.length;
+
+      const you = renderHook(() => useSpeaking(c.getState().local, c.getState().audio));
+      const partner = renderHook(() => useSpeaking(c.getState().remote, c.getState().audio));
+      for (let i = 0; i < 30; i++) act(() => vi.advanceTimersByTime(100)); // 30 checks, 3 s of talking
+
+      expect(audio.analysers).toHaveLength(2); // both meters really ran...
+      expect(you.result.current).toBe(true); // ...and both tiles glow
+      expect(partner.result.current).toBe(true);
+      expect(room.sent.length).toBe(sentBefore); // nothing more said to the room
+      you.unmount();
+      partner.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

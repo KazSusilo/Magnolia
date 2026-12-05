@@ -95,6 +95,27 @@ describe("JoinBoothDialog", () => {
   const join = () =>
     act(async () => fireEvent.click(screen.getByRole("button", { name: /join booth|checking/i })));
 
+  it("#06 P7: the Create pop-up's focus starts on the name field (not the Close button)", () => {
+    render(<CreateBoothDialog open onClose={() => {}} />);
+    expect(screen.getByRole("textbox", { name: /your name/i })).toHaveFocus();
+  });
+
+  it("#06 P7: with no remembered name, focus starts on the code box (the name, on top, is optional)", () => {
+    render(<JoinBoothDialog open onClose={() => {}} />);
+    const name = screen.getByRole("textbox", { name: /your name/i });
+    expect(codeInput()).toHaveFocus();
+    expect(
+      name.compareDocumentPosition(codeInput()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("#06 P7: with a remembered name, focus goes straight to the code box", () => {
+    localStorage.setItem("magnolia:displayName", "Sam");
+    render(<JoinBoothDialog open onClose={() => {}} />);
+    expect(screen.getByRole("textbox", { name: /your name/i })).toHaveValue("Sam");
+    expect(codeInput()).toHaveFocus();
+  });
+
   it("formats the code as you type", () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "abcd" } });

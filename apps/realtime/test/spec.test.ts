@@ -676,6 +676,65 @@ describe("signal relay", () => {
     expect(await relayed(r, huge)).toBe(false);
     expect(r.guest.closed).toBeNull();
   });
+
+  /** A valid media signal padded (with an ignored extra ASCII field) to exactly `bytes` bytes. */
+  function paddedTo(bytes: number) {
+    const build = (n: number) => JSON.stringify({ ...media("sessionPAD"), pad: "p".repeat(n) });
+    return build(bytes - build(0).length);
+  }
+
+  it("#11 P23: a valid message of exactly 16,384 bytes is relayed; 16,385 bytes is refused", async () => {
+    mockTurnstile();
+    const r = (await roomWithHost({ guest: true })) as never as Parameters<typeof relayed>[0];
+    const exact = paddedTo(16384);
+    expect(new TextEncoder().encode(exact).byteLength).toBe(16384);
+    expect(await relayed(r, exact)).toBe(true);
+    const over = paddedTo(16385);
+    expect(new TextEncoder().encode(over).byteLength).toBe(16385);
+    expect(await relayed(r, over)).toBe(false);
+    expect(r.host.closed).toBeNull();
+  });
+
+  it("#11 P23: the 16 KB limit is counted in bytes: an emoji message under 16,384 characters but over 16,384 bytes is refused", async () => {
+    mockTurnstile();
+    const r = (await roomWithHost({ guest: true })) as never as Parameters<typeof relayed>[0];
+    const emoji = JSON.stringify({ ...media("sessionEMO"), pad: "\u{1F600}".repeat(4200) });
+    expect(emoji.length).toBeLessThan(16384);
+    expect(new TextEncoder().encode(emoji).byteLength).toBeGreaterThan(16384);
+    expect(await relayed(r, emoji)).toBe(false);
+    expect(r.host.closed).toBeNull();
+  });
+});
+
+describe("#11 extra boundaries (literal numbers from the spec)", () => {
+  it("#11 P3: the failed-bot-check cap lifts after 10 minutes (Turnstile is called again)", async () => {
+    const spy = mockTurnstile(false);
+    const c = clock();
+    const ip = newIp();
+    for (let i = 0; i < 20; i++) {
+      expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
+    }
+    expect(spy.mock.calls.length).toBe(20);
+    c.advance(10 * MIN - 1000); // 9 min 59 s: still capped, Turnstile not called
+    expect((await createRoom(person(ip))).status).toBe(429);
+    expect(spy.mock.calls.length).toBe(20);
+    c.advance(2000); // just past 10 min: Turnstile is asked again
+    expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
+    expect(spy.mock.calls.length).toBe(21);
+  });
+
+  it("#11 P22: a burst of 50: hello plus 49 messages at one instant stays connected; one more gets 4029", async () => {
+    mockTurnstile();
+    clock(); // time stands still, so the burst allowance doesn't refill
+    const r = await roomWithHost({ guest: true }); // the host's hello was message 1
+    for (let i = 0; i < 49; i++) r.host.send("{}");
+    for (let i = 0; i < 49; i++) await r.host.next("error"); // each one was handled…
+    await tick();
+    expect(r.host.closed).toBeNull(); // …and the host is still connected after 50
+    r.host.send("{}"); // the 51st
+    expect((await r.host.waitForClose()).code).toBe(4029);
+    expect(r.guest.closed).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------

@@ -11,11 +11,20 @@ const isProduction = process.env.NODE_ENV === "production";
 /** Cloudflare's official Turnstile test site key (always passes). Never used in production builds. */
 export const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
 
+/** Cloudflare's Turnstile script. The real site always loads it from here. */
+export const TURNSTILE_SCRIPT_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+
 export const config = {
   realtimeUrl:
     process.env.NEXT_PUBLIC_REALTIME_URL || (isProduction ? "" : "http://127.0.0.1:8787"),
   turnstileSiteKey:
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || (isProduction ? "" : TURNSTILE_TEST_SITE_KEY),
+  /**
+   * Where the Turnstile script is loaded from. Only the browser tests change it (to a local stand-in, see
+   * apps/web/e2e/fake-turnstile-server.mjs); a normal or production build never sets it.
+   */
+  turnstileScriptUrl: process.env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL || TURNSTILE_SCRIPT_URL,
 };
 
 export const isConfigured = () => Boolean(config.realtimeUrl && config.turnstileSiteKey);

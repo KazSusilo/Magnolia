@@ -10,13 +10,21 @@ spec is the agreement for one PR.
 
 ## Index
 
-| PR  | Spec                                                                            | Status                         |
-| --- | ------------------------------------------------------------------------------- | ------------------------------ |
-| #14 | [The booth screen and the Layout step](14-booth-layout.md)                      | Implemented in #14             |
-| #15 | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md) | Implemented in #15 (in review) |
+| PR                      | Spec                                                                                      | Status                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------- |
+| #1                      | [The home page](01-home-page.md)                                                          | Implemented in #1 (written after the fact)  |
+| #2, #4, #5, #7, #9, #10 | [Setup PRs: security checks, releases, alert fixes, test setup, design doc](setup-prs.md) | Implemented (written after the fact)        |
+| #6                      | [The photobooth lobby](06-photobooth-lobby.md)                                            | Implemented in #6 (written after the fact)  |
+| #11                     | [Realtime rooms and abuse limits](11-realtime-rooms.md)                                   | Implemented in #11 (written after the fact) |
+| #12                     | [The website joins real rooms](12-web-rooms.md)                                           | Implemented in #12 (written after the fact) |
+| #13                     | [Live video call](13-video-call.md)                                                       | Implemented in #13 (written after the fact) |
+| #14                     | [The booth screen and the Layout step](14-booth-layout.md)                                | Implemented in #14                          |
+| #15                     | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md)           | Implemented in #15                          |
+| #16                     | [Reliable browser tests, and specs for the earlier PRs](16-test-reliability-and-specs.md) | In progress                                 |
 
-Specs for the PRs merged before specs existed (#1–#13) are being written after the fact, from their PR
-descriptions, the DESIGN doc and the tests, so the whole project is traceable.
+#3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
+come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so
+in "Changed since", and the promises no test proved got tests in #16.
 
 ## Template
 

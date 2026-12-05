@@ -1,6 +1,6 @@
 # #15: Booth polish (your name on your tag; Refresh room removed)
 
-**Status:** Implemented in #15 (in review) · **PR:** #15 · **Tag:** `progress/15-booth-polish`
+**Status:** Implemented in #15 (merged 2026-12-05) · **PR:** #15 · **Tag:** `progress/15-booth-polish`
 
 ## Goal
 

@@ -1,5 +1,7 @@
+import { env, runInDurableObject } from "cloudflare:test";
 import { LIMITS, isValidRoomCode } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hashIdentity } from "../src/identity";
 import {
   call,
   check,
@@ -291,5 +293,81 @@ describe("checking codes", () => {
   it("rejects a check without a valid device ID", async () => {
     const res = await call("/rooms/ABCDEF/check", { ip: newIp(), body: { deviceId: "x" } });
     expect(res.status).toBe(400);
+  });
+});
+
+/** A device's or network's `rooms` count (0 if nothing stored or the window has passed). */
+async function roomsCount(kind: "device" | "ip", value: string): Promise<number> {
+  const hash = await hashIdentity(env.IP_HASH_SALT, kind, value);
+  const stub = env.LIMITER.get(env.LIMITER.idFromName(`${kind}:${hash}`));
+  return runInDurableObject(stub, async (_obj, state) => {
+    const w = await state.storage.get<{ count: number; resetAt: number }>("rooms");
+    return w && Date.now() < w.resetAt ? w.count : 0;
+  });
+}
+
+describe("#11 room-creation counters and body size", () => {
+  it("#11 P2: a failed bot check doesn't use up the room counters (5 failures: device and network still 0)", async () => {
+    vi.restoreAllMocks();
+    mockTurnstile(false);
+    const who = person();
+    for (let i = 0; i < 5; i++) {
+      const res = await createRoom(who);
+      expect(res.status).toBe(403);
+    }
+    expect(await roomsCount("device", who.deviceId)).toBe(0);
+    expect(await roomsCount("ip", who.ip)).toBe(0);
+    // Sanity: a successful create does count, so the reader above isn't always 0.
+    vi.restoreAllMocks();
+    mockTurnstile(true);
+    expect((await createRoom(who)).status).toBe(201);
+    expect(await roomsCount("device", who.deviceId)).toBe(1);
+    expect(await roomsCount("ip", who.ip)).toBe(1);
+  });
+
+  it("#11 P6: the 8 KB body cap: a valid create of exactly 8,192 bytes works; padded to 9 KB it gets 400", async () => {
+    const who = person();
+    const padded = (bytes: number) => {
+      const build = (n: number) =>
+        JSON.stringify({
+          deviceId: who.deviceId,
+          turnstileToken: "valid-token",
+          pad: "p".repeat(n),
+        });
+      return build(bytes - build(0).length);
+    };
+    const exact = padded(8192);
+    expect(exact.length).toBe(8192);
+    expect((await call("/rooms", { ip: who.ip, body: exact })).status).toBe(201);
+    const big = padded(8192 + 9 * 1024);
+    const res = await call("/rooms", { ip: who.ip, body: big });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "bad-request" });
+  });
+
+  it("#11 P1: when all 5 code draws are taken: 503 try-again, and both rooms counters are given back", async () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    const real = crypto.getRandomValues.bind(crypto) as (array: ArrayBufferView) => ArrayBufferView;
+    let draws = 0;
+    // Every room-code draw (6 bytes) returns the same bytes, so every draw is the same code.
+    const fake = (array: ArrayBufferView): ArrayBufferView => {
+      if (array instanceof Uint8Array && array.length === 6) {
+        draws++;
+        array.set(bytes);
+        return array;
+      }
+      return real(array);
+    };
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(fake as typeof crypto.getRandomValues);
+    expect(await newRoom()).toHaveLength(6); // the one code, now taken
+    expect(draws).toBe(1);
+
+    const who = person();
+    const res = await createRoom(who);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: "try-again" });
+    expect(draws).toBe(1 + 5); // tried exactly 5 codes
+    expect(await roomsCount("device", who.deviceId)).toBe(0);
+    expect(await roomsCount("ip", who.ip)).toBe(0);
   });
 });

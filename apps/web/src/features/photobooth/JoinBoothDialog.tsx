@@ -81,7 +81,7 @@ function JoinForm() {
       }}
     >
       {/* Focus the name if we don't know it yet, otherwise go straight to the code. */}
-      <NameField value={name ?? remembered} onChange={setName} autoFocus={!remembered} />
+      <NameField value={name ?? remembered} onChange={setName} />
       <div>
         <label htmlFor={codeId} className={label}>
           Booth code
@@ -96,7 +96,8 @@ function JoinForm() {
             setServerMessage(null);
           }}
           placeholder="ABC-DEF"
-          autoFocus={!!remembered}
+          // The code is the one thing you must type, so focus starts here (the name above is optional).
+          data-autofocus=""
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="characters"

@@ -19,6 +19,18 @@ describe("API request formats", () => {
     expect(res.success).toBe(false);
   });
 
+  it("#11 P2: a 4,096-character bot-check token is accepted, 4,097 is refused (create and check)", () => {
+    const deviceId = "d".repeat(32);
+    const create = (n: number) =>
+      CreateRoomRequestSchema.safeParse({ deviceId, turnstileToken: "t".repeat(n) }).success;
+    const checkReq = (n: number) =>
+      CheckRoomRequestSchema.safeParse({ deviceId, turnstileToken: "t".repeat(n) }).success;
+    expect(create(4096)).toBe(true);
+    expect(create(4097)).toBe(false);
+    expect(checkReq(4096)).toBe(true);
+    expect(checkReq(4097)).toBe(false);
+  });
+
   it("error responses only use known error codes", () => {
     expect(
       ApiErrorSchema.safeParse({ error: "room-not-found", message: "m", attemptsLeft: 2 }).success,

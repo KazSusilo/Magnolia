@@ -38,4 +38,66 @@ test.describe("home page", () => {
     expect(second!.y).toBeCloseTo(first!.y, 0); // same row
     expect(third!.y).toBeGreaterThan(first!.y); // wraps to a new row
   });
+
+  test("#01 P5: lays out in 4 columns on a wide screen (1280px): all four cards share one row", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    const cards = page.getByRole("main").getByRole("listitem");
+    await expect(cards).toHaveCount(4);
+    const boxes = await Promise.all([0, 1, 2, 3].map((i) => cards.nth(i).boundingBox()));
+    for (const box of boxes) expect(box).toBeTruthy();
+    for (const box of boxes.slice(1)) expect(box!.y).toBeCloseTo(boxes[0]!.y, 0); // one row
+    for (let i = 1; i < 4; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x); // side by side, in order
+  });
+
+  test("#01 P7: opening the home page sends no requests to any other host (e.g. Google Fonts)", async ({
+    page,
+    baseURL,
+  }) => {
+    const ours = new URL(baseURL!).host;
+    const seen: string[] = [];
+    page.on("request", (request) => seen.push(request.url()));
+    page.on("websocket", (socket) => seen.push(socket.url()));
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "Magnolia" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    // The fonts did load (from our own site), so the check below isn't passing because nothing was fetched.
+    await page.evaluate(() => document.fonts.ready);
+
+    const network = seen.filter((url) => /^(https?|wss?):/.test(url));
+    expect(network.length).toBeGreaterThan(0);
+    const elsewhere = network.filter((url) => new URL(url).host !== ours);
+    expect(elsewhere, "requests to other hosts").toEqual([]);
+  });
+
+  test("#01 P7: the photobooth lobby and its pop-up talk only to the site and the local test servers", async ({
+    page,
+    baseURL,
+  }) => {
+    const ours = new URL(baseURL!).host;
+    const seen: string[] = [];
+    page.on("request", (request) => seen.push(request.url()));
+    page.on("websocket", (socket) => seen.push(socket.url()));
+
+    await page.goto("/photobooth");
+    await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
+    await page.getByRole("button", { name: /^create/i }).click();
+    // Wait for the (stand-in) human check, so its requests are recorded too.
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: "Create booth" }),
+    ).toBeEnabled();
+    await page.waitForLoadState("networkidle");
+
+    const elsewhere = seen
+      .filter((url) => /^(https?|wss?):/.test(url))
+      .filter((url) => {
+        const { host, hostname } = new URL(url);
+        // 127.0.0.1 (any port) is the test-only human-check stand-in and realtime server.
+        return host !== ours && hostname !== "127.0.0.1";
+      });
+    expect(elsewhere, "requests to other hosts").toEqual([]);
+  });
 });

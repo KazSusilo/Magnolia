@@ -46,6 +46,20 @@ describe("parseClientMessage", () => {
   });
 });
 
+describe("#11 P13: names in a hello are bounded at 200 characters", () => {
+  it("#11 P13: a 200-character name is accepted in a hello (and set-name); 201 is refused", () => {
+    const name200 = "x".repeat(200);
+    const name201 = "x".repeat(201);
+    expect(parseClientMessage(JSON.stringify({ type: "hello", name: name200 }))).toEqual({
+      type: "hello",
+      name: name200,
+    });
+    expect(parseClientMessage(JSON.stringify({ type: "hello", name: name201 }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: "set-name", name: name200 }))).not.toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: "set-name", name: name201 }))).toBeNull();
+  });
+});
+
 describe("parseServerMessage", () => {
   it("accepts a welcome message", () => {
     const raw = JSON.stringify({

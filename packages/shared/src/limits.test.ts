@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { LIMITS } from "./limits";
+
+/**
+ * Every documented limit, as a literal number (from SECURITY.md, docs/DESIGN.md §8 and the #11-#13 specs).
+ * Changing a limit must be a deliberate, visible change here too; adding or removing one fails this test.
+ */
+describe("limits", () => {
+  it("the limits are the documented numbers", () => {
+    expect({ ...LIMITS }).toStrictEqual({
+      // Creating rooms
+      roomsCreatedPerDevicePerDay: 30,
+      roomsCreatedPerIpPerDay: 2000,
+      // Wrong room codes
+      wrongCodesPerDevice: 5,
+      wrongCodeWindowMs: 900_000, // 15 min
+      wrongCodeBlockMs: 900_000, // 15 min
+      showAttemptsLeftAt: 3,
+      codeChecksPerIpBeforeChallenge: 50,
+      codeChecksPerIpHardLimit: 200,
+      codeCheckIpWindowMs: 600_000, // 10 min
+      rejoinsPerDevicePerRoom: 20,
+      rejoinWindowMs: 600_000, // 10 min
+      joinPassMs: 120_000, // 2 min
+      staleSeatMs: 90_000, // 90 s
+      // Rooms
+      defaultMaxParticipants: 2,
+      absoluteMaxParticipants: 4,
+      emptyRoomTtlMs: 300_000, // 5 min
+      maxSessionMs: 28_800_000, // 8 h
+      seatKeyIdleMs: 1_800_000, // 30 min
+      rejoinCardMs: 300_000, // 5 min
+      helloTimeoutMs: 10_000, // 10 s
+      retiredCodeTtlMs: 86_400_000, // 24 h
+      nameChangeIntervalMs: 1000,
+      // Bot checks
+      failedBotChecksPerIp: 20,
+      failedBotCheckWindowMs: 600_000, // 10 min
+      // Connections and messages
+      connectionsPerIpPerMinute: 30,
+      messagesPerSecond: 20,
+      messageBurst: 50,
+      maxMessageBytes: 16_384,
+      seatMessagesPerHour: 1000,
+      seatWakesPerHour: 120,
+      boothChangeGapMs: 500,
+      wakeGapMs: 10_000, // 10 s
+      // Video
+      maxSdpBytes: 12_288,
+      maxCandidateLength: 1024,
+      videoMaxBitrate: 1_500_000,
+      maxIceRestarts: 3,
+      maxPartnerSessionsPerMinute: 5,
+      // Later PRs
+      turnMonthlyCutoffGb: 900,
+      turnCredentialTtlSeconds: 7200, // 2 h
+      turnCredentialRequestsPerHour: 5,
+      maxVideoBitrateBps: 2_000_000,
+      maxPhotoBytes: 5_242_880, // 5 MB
+    });
+  });
+});

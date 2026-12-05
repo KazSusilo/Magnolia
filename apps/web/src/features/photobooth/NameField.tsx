@@ -26,7 +26,8 @@ export function NameField({ value, onChange, autoFocus }: NameFieldProps) {
         maxLength={MAX_NAME_LENGTH}
         placeholder="e.g. Alex"
         autoComplete="nickname"
-        autoFocus={autoFocus}
+        // (Focused by the pop-up once it's open: see Dialog.)
+        data-autofocus={autoFocus ? "" : undefined}
         aria-describedby={hintId}
       />
       <p id={hintId} className={hint}>

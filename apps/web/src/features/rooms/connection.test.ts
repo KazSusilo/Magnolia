@@ -958,3 +958,112 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(names()).toEqual(["Lex", "Alexa"]);
   });
 });
+
+describe("#12 P6: expired seat keys for other booths are swept when a room opens", () => {
+  const MIN = 60_000;
+  const store = (code: string, savedAt: number) =>
+    localStorage.setItem(`magnolia:seat:${code}`, JSON.stringify({ key: KEY, savedAt }));
+
+  it("#12 P6: a key for another booth unused for over 30 minutes is gone from storage after connect(); a 29-minute-old one stays", async () => {
+    store("XYZ234", Date.now() - 31 * MIN);
+    store("QRS567", Date.now() - 29 * MIN);
+    connect();
+    expect(localStorage.getItem("magnolia:seat:XYZ234")).toBeNull();
+    expect(localStorage.getItem("magnolia:seat:QRS567")).not.toBeNull();
+    await settle();
+  });
+});
+
+describe("#12 P10, P11: the documented numbers (literal values, not the code's constants)", () => {
+  it("#12 P10, P11: the exported timings are 25 s pings, 2 missed replies, a 15 s welcome wait, and the retry schedule", () => {
+    expect(PING_INTERVAL_MS).toBe(25_000);
+    expect(MISSED_PONGS_LIMIT).toBe(2);
+    expect(WELCOME_TIMEOUT_MS).toBe(15_000);
+    expect(RECONNECT_DELAYS_MS).toEqual([500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]);
+  });
+
+  it("#12 P11: no welcome within 15 s counts as a drop (the connection's timer is 15,000 ms)", async () => {
+    connect();
+    await settle();
+    const ws = FakeSocket.latest();
+    expect(timers.delays()).toEqual([15_000]);
+    timers.run(15_000);
+    expect(ws.readyState).toBe(3);
+  });
+
+  it("#12 P11: a keep-alive goes every 25 s; after 2 pings without a reply the connection is dropped", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    expect(timers.delays()).toEqual([25_000]);
+    timers.run(25_000);
+    timers.run(25_000);
+    expect(ws.sent.filter((m) => m === "ping")).toHaveLength(2); // two missed replies...
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+    timers.run(25_000);
+    expect(conn.getState()).toMatchObject({ phase: "in-room", reconnecting: true }); // ...is a drop
+    expect(ws.readyState).toBe(3);
+  });
+
+  it("#12 P11: one missed reply is not a drop (a reply in between resets the count)", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    for (let i = 0; i < 6; i++) {
+      timers.run(25_000);
+      timers.run(25_000);
+      ws.serverSend("pong"); // replies to every second ping only
+    }
+    expect(conn.getState()).toMatchObject({ reconnecting: false });
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  /** Drops the connection after every attempt, recording each retry wait, until it gives up. */
+  async function retrySchedule(random: number) {
+    const t = manualTimers();
+    const conn = new RoomConnection(CODE, {
+      check,
+      takeJoinPass,
+      createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+      setTimer: t.setTimer,
+      clearTimer: t.clearTimer,
+      random: () => random,
+      isOnline: () => true,
+      watchNetwork: () => () => {},
+    });
+    conn.start();
+    await settle();
+    let ws = FakeSocket.latest();
+    ws.serverOpen();
+    ws.serverSend({
+      type: "welcome",
+      you: host,
+      peers: [],
+      maxParticipants: 2,
+      booth: DEFAULT_BOOTH,
+    });
+    const waits: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      ws.serverClose(1006);
+      if (conn.getState().phase === "ended") break;
+      const retry = t.delays();
+      expect(retry).toHaveLength(1);
+      waits.push(retry[0]!);
+      t.run(retry[0]!);
+      await settle();
+      ws = FakeSocket.latest();
+    }
+    return { waits, state: conn.getState() };
+  }
+
+  it("#12 P10: retries after 0.5, 1, 2, 4, 8, 10, 10 and 10 s, then gives up (Lost connection)", async () => {
+    const { waits, state } = await retrySchedule(0.5); // no jitter
+    expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000]);
+    expect(state).toEqual({ phase: "ended", reason: "unreachable" });
+  });
+
+  it("#12 P10: each wait is spread by ±30%: 70% of the schedule at the earliest, 130% at the latest", async () => {
+    const schedule = [500, 1000, 2000, 4000, 8000, 10_000, 10_000, 10_000];
+    expect((await retrySchedule(0)).waits).toEqual(schedule.map((ms) => Math.round(ms * 0.7)));
+    FakeSocket.reset();
+    expect((await retrySchedule(1)).waits).toEqual(schedule.map((ms) => Math.round(ms * 1.3)));
+  });
+});

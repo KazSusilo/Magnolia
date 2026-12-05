@@ -5,11 +5,16 @@ const PORT = 3100;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const REALTIME_PORT = 8788;
 const REALTIME_URL = `http://127.0.0.1:${REALTIME_PORT}`;
+/** The local stand-in for Cloudflare's Turnstile script (e2e/fake-turnstile-server.mjs). */
+const FAKE_TURNSTILE_PORT = 3199;
+const FAKE_TURNSTILE_URL = `http://127.0.0.1:${FAKE_TURNSTILE_PORT}`;
 
 /** Public test-only settings for the website build (Cloudflare's always-pass Turnstile test key). */
 const webEnv = {
   NEXT_PUBLIC_REALTIME_URL: REALTIME_URL,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+  // The human check comes from the local stand-in, not challenges.cloudflare.com (see the server file for why).
+  NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: `${FAKE_TURNSTILE_URL}/turnstile.js`,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
 };
@@ -99,6 +104,13 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: `node e2e/fake-turnstile-server.mjs`,
+      env: { FAKE_TURNSTILE_PORT: String(FAKE_TURNSTILE_PORT) },
+      url: `${FAKE_TURNSTILE_URL}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
       command: realtimeCommand,
       cwd: "../realtime",
       url: `${REALTIME_URL}/health`,
@@ -106,10 +118,11 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // CI tests the production build (with the settings above baked in); locally, a dev server.
-      command: process.env.CI
-        ? `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`
-        : `pnpm exec next dev --hostname 127.0.0.1 --port ${PORT}`,
+      // The production build, locally as on CI (#16). The dev server builds each page the first time it's opened
+      // (over a minute on a busy laptop, with buttons drawn but not yet working), and adds its error overlay and
+      // live reload: every mass Safari failure happened on it, never on CI's production build. The build into
+      // .next-e2e takes seconds once cached.
+      command: `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`,
       url: BASE_URL,
       env: webEnv,
       reuseExistingServer: false,

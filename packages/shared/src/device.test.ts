@@ -17,4 +17,14 @@ describe("device IDs", () => {
   ])("rejects %s", (_label, id) => {
     expect(isValidDeviceId(id)).toBe(false);
   });
+
+  it("#11 P6/P13: device IDs of exactly 16 and 64 characters are accepted", () => {
+    expect(isValidDeviceId("a".repeat(16))).toBe(true);
+    expect(isValidDeviceId("A_-9".repeat(16))).toBe(true); // 64 characters
+  });
+
+  it("#11 P6/P13: device IDs of 15 and 65 characters are refused", () => {
+    expect(isValidDeviceId("a".repeat(15))).toBe(false);
+    expect(isValidDeviceId("a".repeat(65))).toBe(false);
+  });
 });

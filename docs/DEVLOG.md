@@ -629,7 +629,14 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
     wrapped onto a second line): the fit had been exact on a Mac. So the panel now _can't_ grow the row (its height
     follows the videos), that text never wraps, the panel got a little wider, and the test also checks that
     everything inside fits (nothing scrolls, no row wraps) after the real fonts load.
+12. **Smaller touches, a fourth try:** the "Sam is here!" line went (screen readers still hear it): your partner's
+    empty tile now says **"Waiting…"** on its name tag, then their name when they join. The **Ready button stays
+    still** when pressed: one fixed size for "Ready" and "Not ready" (their styles were 4px apart in height), with
+    "Waiting for Sam…" on a line under it whose space is always kept. Bigger layout cards were tried as a preview:
+    they don't fit at 1280px (Ready gets cut off), but would on 1440px+ screens if the page grew wider there. A full
+    run once failed 48 Safari tests at "Create booth" while the Mac was busy (5 minutes instead of 1.6); the same
+    tests passed alone, and the full run passed again.
 
-**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 173 browser test runs in 4
-browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 58 deliberate bugs, all
+**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 177 browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 64 deliberate bugs, all
 caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

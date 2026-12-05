@@ -155,7 +155,9 @@ realtime server, limits and deploy built for it make every later activity much c
   what ("Sam chose the Grid") to screen readers only (it's obvious on screen). **Swap sides** is on the Shoot
   step, in the panel. The layouts work like a standard radio group with the keyboard. Choosing what's
   already chosen changes nothing.
-- **Ready, together:** you each press **Ready** ("Waiting for Sam…" / "Sam is ready"); when both of you have,
+- **Who's here:** your partner's empty tile says **"Waiting…"** on its name tag, then their name when they
+  join ("Sam is here!" is read to screen readers only).
+- **Ready, together:** you each press **Ready** ("Waiting for Sam…" / "Sam is ready", on a line under the button, which never moves); when both of you have,
   you both move to the next step. Changing the layout clears both Readys (you agree on the final choice);
   swapping sides doesn't. Someone leaving clears them too, and a partner whose connection has gone silent doesn't
   count as here. Either of you can go **Back**. Ready has no half-second gap, so two Readys at the same instant

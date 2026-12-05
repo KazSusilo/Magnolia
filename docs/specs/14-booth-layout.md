@@ -1,6 +1,6 @@
 # #14: The booth screen and the Layout step
 
-**Status:** Implemented in #14 (in review) · **PR:** #14 · **Tag:** `progress/14-booth-layout`
+**Status:** Implemented in #14 (merged 2026-12-04) · **PR:** #14 · **Tag:** `progress/14-booth-layout`
 
 ## Goal
 

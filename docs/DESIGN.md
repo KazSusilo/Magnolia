@@ -143,8 +143,9 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Alone:** your camera in the middle and the big code and link, to invite your partner. Nothing else yet.
 - **Both here:** a top row with Leave booth on the left and a small code chip on the right; under it the steps bar
   (Layout → Shoot → Pick → Frame → Done), centred above both columns; then the videos (with Mute and Camera) on the
-  left and a **steps panel** with the current step's choices on the right (stacked on a phone). One page, no
-  reloads.
+  left and a **steps panel** with the current step's choices on the right. On a laptop/PC (1280px wide or more)
+  the panel lines up with the videos, top and bottom, so the layouts are compact (two columns, strips then cards);
+  on a phone, tablet or narrower window it stacks under the videos. One page, no reloads.
 - **Five layouts**, each photo being both of you side by side, in two print sizes like a real photobooth: a
   **strip** is 2×6 in (printed as two identical strips side by side on a 4×6 sheet): **4-cut** (the default) and
   **3-cut** (bigger photos); a **card** is a full 4×6 in, with bigger photos still: **2-cut**, **Grid** (2×2) and
@@ -411,3 +412,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 64  | Videos left, steps right once both are here; big code only while alone                       | One long scrolling page                                                   | The main action was at the bottom of a scroll; the code only matters while inviting (decided with the user)                              |
 | 65  | Both press Ready to move on                                                                  | Either presses Next; only the host                                        | Nobody gets rushed into the shoot (decided with the user)                                                                                |
 | 66  | Ready has no half-second gap; a new layout clears Ready                                      | Gap for everything; keep Ready                                            | Two Readys at once must both count; you should agree on the final layout                                                                 |
+| 67  | The panel lines up with the videos (side by side from 1280px; compact two-column layouts)    | Panel under the videos on every screen; side by side from 1024px          | Laptop first (the user); below 1280px the videos shrink and the panel can't line up, so it stacks there                                  |

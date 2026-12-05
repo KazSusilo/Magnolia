@@ -619,7 +619,14 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
     and the code chip in one top row with the steps bar centred under it. Editing your name from your name tag
     waits for a later polish PR. The spec for this PR (`docs/specs/14-booth-layout.md`) was written down here too,
     the first one: from now on every PR starts with one.
+11. **The panel didn't line up with the videos:** the layout cards were taller than the videos next to them. We
+    measured instead of guessing: at laptop width the videos (and their buttons) are ~300px tall, the page being
+    capped at 1152px wide so they don't grow on bigger screens. Five slim rows still didn't fit, so the layouts went
+    into two columns (strips first, then cards), with Ready level with the video buttons. Side by side only from
+    1280px wide; narrower windows stack like a phone (below that the videos shrink and it can't line up). The
+    first version of the new test passed before any change: the grid stretches both boxes to the same height, so it
+    now measures what you actually see.
 
-**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 169 browser test runs in 4
-browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 52 deliberate bugs, all
+**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 173 browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 56 deliberate bugs, all
 caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

@@ -58,9 +58,9 @@ function LayoutSketch({ id }: { id: LayoutId }) {
   return (
     <span
       aria-hidden
-      className={`grid h-16 gap-0.5 rounded-sm border border-ink/40 bg-paper p-1 ${card ? "w-11" : "w-[1.375rem]"} ${
+      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 ${card ? "w-[1.375rem]" : "w-[0.6875rem]"} ${
         id === "grid" ? "grid-cols-2 grid-rows-2" : ""
-      } ${id === "polaroid" ? "pb-3" : ""}`}
+      } ${id === "polaroid" ? "pb-1.5" : ""}`}
       style={
         id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
       }
@@ -90,12 +90,7 @@ export function LayoutPicker({
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
   return (
-    <div
-      ref={group}
-      role="radiogroup"
-      aria-label="Layout"
-      className="flex flex-wrap justify-center gap-2"
-    >
+    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-1.5">
       {LAYOUTS.map((l, index) => {
         const checked = booth.layout === l.id;
         return (
@@ -107,17 +102,20 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex w-[5.5rem] flex-col items-center gap-1.5 rounded-md border-2 bg-paper p-2 text-sm ${
+            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-1 text-left text-sm ${
               checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
             }`}
           >
-            <span className="flex h-16 items-center">
+            {/* A slim row, so the whole panel lines up with the videos next to it. */}
+            <span className="flex w-6 justify-center">
               <LayoutSketch id={l.id} />
             </span>
-            {l.name}
-            <span className="text-xs font-normal text-ink-soft">
-              {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
-              {l.format === "strip" ? "Strip" : "Card"}
+            <span className="flex flex-col">
+              {l.name}
+              <span className="text-xs font-normal text-ink-soft">
+                {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
+                {l.format === "strip" ? "Strip" : "Card"}
+              </span>
             </span>
           </button>
         );
@@ -167,7 +165,7 @@ export function ReadyBox({
   const who = partnerName || "Your partner";
   const mine = ready[you];
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
       <button
         type="button"
         className={mine ? button.secondary : button.primary}
@@ -175,7 +173,7 @@ export function ReadyBox({
       >
         {mine ? "Not ready" : "Ready"}
       </button>
-      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
+      <p role="status" aria-label="Ready" className="text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
         {!mine && ready[partner] ? `${who} is ready` : ""}
       </p>

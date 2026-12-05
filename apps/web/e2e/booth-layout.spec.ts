@@ -92,3 +92,71 @@ test.describe("Ready: moving on together", () => {
     await sam.context.close();
   });
 });
+
+test.describe("P2: the steps panel next to the videos", () => {
+  const box = async (page: Page, name: string) =>
+    (await page.getByRole("region", { name, exact: true }).boundingBox())!;
+  /** What you see of the videos: from the top of the tiles to the bottom of their Mute/Camera buttons (the section's
+   * own box can be stretched by the grid, so it isn't what lines up). */
+  const seen = (page: Page) =>
+    page.evaluate(() => {
+      const kids = [...document.querySelectorAll('section[aria-label="Booth"] > *')].map((k) =>
+        k.getBoundingClientRect(),
+      );
+      const top = Math.min(...kids.map((k) => k.top));
+      const bottom = Math.max(...kids.map((k) => k.bottom));
+      const left = Math.min(...kids.map((k) => k.left));
+      const right = Math.max(...kids.map((k) => k.right));
+      return { x: left, y: top, width: right - left, height: bottom - top };
+    });
+
+  test("laptop/PC (1280px+): side by side, lined up with the videos top and bottom; narrower or a phone: under the videos", async ({
+    page,
+    browser,
+    isMobile,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await expect(page.getByRole("region", { name: "Steps" })).toBeVisible();
+
+    const stacked = async () => {
+      const videos = await seen(page);
+      const panel = await box(page, "Steps");
+      expect(panel.y).toBeGreaterThanOrEqual(videos.y + videos.height);
+    };
+    if (isMobile) {
+      await stacked();
+    } else {
+      // Narrower than a laptop screen (a half-screen window, a tablet): stacked like a phone.
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await stacked();
+      // Common laptop and desktop window sizes; also while waiting for your partner (an extra line of text).
+      for (const [width, height] of [
+        [1280, 720],
+        [1366, 768],
+        [1440, 900],
+        [1920, 1080],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const waiting of [false, true]) {
+          if (waiting) await page.getByRole("button", { name: "Ready" }).click();
+          await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
+            waiting ? "Waiting for Sam…" : "",
+          );
+          const videos = await seen(page);
+          const panel = await box(page, "Steps");
+          const at = `${width}×${height}${waiting ? ", waiting" : ""}`;
+          expect(panel.x, at).toBeGreaterThanOrEqual(videos.x + videos.width); // to the right
+          expect(Math.abs(panel.y - videos.y), at).toBeLessThanOrEqual(2); // same top
+          expect(
+            Math.abs(panel.y + panel.height - (videos.y + videos.height)),
+            at,
+          ).toBeLessThanOrEqual(2); // same bottom
+          if (waiting) await page.getByRole("button", { name: "Not ready" }).click();
+        }
+      }
+    }
+    await sam.context.close();
+  });
+});

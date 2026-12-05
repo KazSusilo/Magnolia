@@ -17,8 +17,11 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - **P2. Both here:** a top row across both columns: **Leave booth** on the left, a small code chip on the right
   ("Booth ABC-DEF · Copy code · Copy link"). Under it, the **steps bar** (Layout → Shoot → Pick → Frame → Done,
   the current step marked), centred above both columns. Then two columns: the videos (with Mute and Camera) on
-  the left, the **steps panel** with the current step's choices on the right (stacked on a phone). One page, no
-  reloads.
+  the left, the **steps panel** with the current step's choices on the right. One page, no reloads.
+  - **Laptop/PC (windows 1280px wide or more):** side by side, and the panel **lines up with the videos**: same top, same bottom (the videos
+    plus their Mute/Camera buttons). The layouts are a slim list (small sketch, name, "4 photos · Strip") so they
+    fit that height.
+  - **Phone, tablet or a narrower window:** stacked, the videos first and the panel under them.
 - **P3.** Both screens show the people in the **same order** (the room's, not "me first"): host on the left to
   start, everyone mirrored (from #13).
 
@@ -123,7 +126,7 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 | Promise | Tests                                                                                                                                                                 |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1, P2  | `RoomView.test.tsx` ("alone…", "once you're both here…"); e2e `rooms.spec.ts`; e2e `accessibility`                                                                    |
+| P1, P2  | `RoomView.test.tsx` ("alone…", "once you're both here…"); e2e `rooms.spec.ts`, `booth-layout` (lines up); e2e `accessibility`                                         |
 | P3      | `RoomView.test.tsx` (order, guest sees the same order); e2e `booth-layout.spec.ts`, `video.spec.ts` (same picture)                                                    |
 | P4      | shared `booth.test.ts` (literal list); `RoomView.test.tsx` (five options, sizes); e2e (default 4-cut)                                                                 |
 | P5      | realtime `booth.test.ts` (either chooses; no-op); `RoomView.test.tsx`; `connection.test.ts`; e2e                                                                      |
@@ -154,3 +157,6 @@ from what we agreed in conversation; specs come first from the next PR on.)
   only on the Shoot step**, in the right panel; Leave booth and the code chip in one top row; the steps bar
   centred above both columns. Editing your name from your name tag goes in a later polish PR.
 - 2026-12-04: written down as this spec, before merging.
+- 2026-12-04: after trying it a third time: the layout panel was taller than the videos and looked misaligned.
+  On a laptop/PC it now lines up with the videos top and bottom (the layouts as a slim list); on a phone it stacks
+  under them.

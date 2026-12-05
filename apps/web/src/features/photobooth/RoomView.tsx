@@ -393,18 +393,18 @@ function InRoom({
             <div className="mt-6 flex justify-center">
               <StepsBar current={STEP_LABEL[state.booth.step]} />
             </div>
-            <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
               {booth}
               <section
                 aria-label="Steps"
-                className="flex flex-col gap-4 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-5"
+                className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-4 xl:max-w-none"
               >
                 {state.booth.step === "layout" ? (
                   <>
                     <h2
                       ref={stepHeading}
                       tabIndex={-1}
-                      className="text-center font-hand text-2xl outline-none"
+                      className="text-center font-hand text-xl outline-none"
                     >
                       Choose your layout
                     </h2>
@@ -419,12 +419,15 @@ function InRoom({
                         partner.name,
                       )}
                     </p>
-                    <ReadyBox
-                      you={state.you.role}
-                      ready={state.booth.ready}
-                      partnerName={partner.name}
-                      onReady={onReady}
-                    />
+                    {/* Ready sits at the bottom, level with the video buttons. */}
+                    <div className="mt-auto">
+                      <ReadyBox
+                        you={state.you.role}
+                        ready={state.booth.ready}
+                        partnerName={partner.name}
+                        onReady={onReady}
+                      />
+                    </div>
                   </>
                 ) : (
                   <div className="flex flex-col items-center gap-4 text-center">

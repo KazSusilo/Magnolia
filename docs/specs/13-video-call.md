@@ -182,7 +182,11 @@ Real-camera browser tests (tagged `@media`) run in Chrome and Firefox only; Play
   "muted" while your mic is off. Refresh room is gone, so "the host refreshes → the removed partner's camera turns
   off" no longer exists.
 
-## No test yet
+## Tested since #16 (these had no test)
+
+Each item below got its test in #16: the test titles start with this spec's number and the promise (e.g. "#13
+P5: …"), so `grep -rn "#13 P" apps packages` lists them. None found a bug. Anything still only checkable by hand is under
+"Needs real devices".
 
 Most important first. Each would fail if the promise broke; today nothing does.
 
@@ -209,3 +213,4 @@ data; Playwright's Safari has no test camera, and phones need https, so a previe
 ## Changes
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
+- 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".

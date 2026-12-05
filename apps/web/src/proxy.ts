@@ -15,4 +15,5 @@ export function proxy(request: NextRequest) {
   }
 }
 
-export const config = { matcher: "/photobooth/:path+" };
+// Only links that contain a "%" (where a broken code can be): every other booth page skips this step entirely.
+export const config = { matcher: "/photobooth/:code(.*%.*)" };

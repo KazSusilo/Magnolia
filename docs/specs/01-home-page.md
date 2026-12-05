@@ -66,7 +66,11 @@ the look every later page uses: graph paper, handwritten headings, pink and blue
 | P7      | No test yet                                                                                                                                                                                                                                                                  |
 | P8      | e2e `accessibility.spec.ts` ("home page")                                                                                                                                                                                                                                    |
 
-## No test yet
+## Tested since #16 (these had no test)
+
+Each item below got its test in #16: the test titles start with this spec's number and the promise (e.g. "#01
+P5: …"), so `grep -rn "#01 P" apps packages` lists them. Anything still only checkable by hand is under
+"Needs real devices".
 
 - **P7 (privacy): no third-party requests.** Load `/` in Playwright, record every request, and fail if any goes
   to a host other than the site's own (in particular `fonts.googleapis.com` / `fonts.gstatic.com`). In
@@ -81,3 +85,4 @@ the look every later page uses: graph paper, handwritten headings, pink and blue
 ## Changes
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
+- 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".

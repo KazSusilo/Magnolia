@@ -302,9 +302,9 @@ describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-b
     expect(host.closed).toBeNull();
   });
 
-  it("#11 P24: a wake-up is a gap over 10 s: 121 messages 9 s apart stay connected", async () => {
+  it("#11 P24: a wake-up is a gap over 10 s: 121 messages 9.9 s apart stay connected", async () => {
     const { code, guest } = await roomWithHost({ guest: true });
-    expect(await send(code, GUEST, 121, { gapMs: 9_000 })).toBe(121);
+    expect(await send(code, GUEST, 121, { gapMs: 9_900 })).toBe(121); // just under the 10 s gap
     await settle();
     expect(guest.closed).toBeNull();
   });

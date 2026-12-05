@@ -1,6 +1,6 @@
 # #16: Reliable browser tests, and specs for the earlier PRs
 
-**Status:** Agreed · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs`
+**Status:** Implemented in #16 (in review) · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs`
 
 ## Goal
 
@@ -19,8 +19,9 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
   inside the browser (the step Safari sometimes never finishes). The website is told where to load it from at
   build time, for the test run only.
   - Negative: a normal build (and the real site) loads only Cloudflare's own script, from Cloudflare's address;
-    the test-only address is never in a production build unless someone deliberately sets it. A test checks the
-    default.
+    a **production build refuses to start** if the test-only address is set (unless it's the test build): a
+    deploy that copied the test settings by mistake fails loudly instead of loading a script from elsewhere. Tests
+    check the default and the refusal.
   - The one test that uses the **real** Cloudflare widget (`turnstile.spec.ts`) keeps doing so.
 - **P2. A bot check that never loads no longer leaves you stuck.** Today a script that fails says so ("The human
   check couldn't load…" with **Try the check again**), but one that never arrives (what Safari hit) leaves "Checking
@@ -94,3 +95,9 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
 - 2026-12-05: first draft, for the user to read before tests are written.
 - 2026-12-05: agreed by the user: 15 seconds; promises without tests get their tests in this PR.
 - 2026-12-05: while building: P2 reuses the existing "couldn't load" message and Try button (now with a 15 s limit and a word about your connection) instead of a new one.
+- 2026-12-05: while building: the real-widget test asks the test page for Cloudflare's script (Cloudflare's
+  widget won't start when loaded from another address); Try again asks for a fresh copy (Chrome reused the stuck
+  request); the new tests found two real bugs, fixed here (pop-up focus; broken-% links got Next.js's 400 page).
+- 2026-12-05: after the independent review: a production build refuses the test-only script address (unless it's
+  the test build); a late error from a given-up script can't disturb the retry; the broken-link step only runs on
+  booth links that contain a "%" (no extra work on every other booth page load).

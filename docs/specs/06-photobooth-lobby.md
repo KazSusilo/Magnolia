@@ -122,7 +122,13 @@ later PRs changed it, is under "Changed since".
 | P10     | e2e `photobooth-lobby.spec.ts` ("shared links are normalised and bad ones explained"); e2e `accessibility.spec.ts` ("invalid room page"). Broken `%`, Enter a code: no test yet                                                                                                                                                                                                                         |
 | P11     | e2e `accessibility.spec.ts` ("photobooth lobby…", "create pop-up", "join pop-up, including the error states", "invalid room page")                                                                                                                                                                                                                                                                      |
 
-## No test yet
+## Tested since #16 (these had no test)
+
+Each item below got its test in #16: the test titles start with this spec's number and the promise (e.g. "#06
+P5: …"), so `grep -rn "#06 P" apps packages` lists them. Two were **real bugs**, fixed in #16: keyboard focus didn't start on the
+right field when a pop-up opened (P7: it landed on the Close button, or nowhere), and a booth link with a broken
+%-code showed Next.js's bare "400 Bad Request" page instead of ours (P10). Anything still only checkable by hand is under
+"Needs real devices".
 
 - **P5 (security): names shown as text.** Render the room with a partner named `<img src=x onerror=alert(1)>`
   and check the tile's text is exactly that and no `img` element exists; same for your own tag. In
@@ -165,3 +171,4 @@ Today's behaviour (above) is the truth; this is what #6 originally did.
 ## Changes
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
+- 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".

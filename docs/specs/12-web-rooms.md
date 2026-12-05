@@ -54,8 +54,8 @@ The promises describe **today's** behaviour; see "Changed since" for what #13–
 - **P10. Drops:** an unexpected drop shows "Reconnecting…" while the room stays on screen, and retries after 0.5,
   1, 2, 4, 8, 10, 10 and 10 s, each ±30% (so a server restart isn't hit by every booth at once); then "Lost
   connection" with **Try again**, which shows progress and keeps retrying if its first try fails.
-- **P11. Liveness:** pings every 25 s; 2 missed (~50 s, e.g. a laptop waking from sleep) or no welcome within 15
-  s counts as a drop, instead of looking connected or "Opening…" forever.
+- **P11. Liveness:** pings every 25 s; once 2 have gone unanswered, the next ping time (~75 s, e.g. a laptop waking
+  from sleep) counts as a drop, and so does no welcome within 15 s, instead of looking connected or "Opening…" forever.
 - **P12. Offline/online:** when the device says it's offline, "Reconnecting…" shows at once and retries pause (no
   attempts used up); back online, it reconnects straight away (~2 s in the browser test), in the same seat.
 - **P13. Rejoin pass:** once you've had a seat, reconnects and reloads skip the counted code check, so busy-network
@@ -185,7 +185,12 @@ From `DESIGN.md`'s decision log (31–46):
 - Within #12 itself (before merging): seat keys went from 8 hours to 30 minutes away; empty booths from 10 to 5
   minutes.
 
-## No test yet
+## Tested since #16 (these had no test)
+
+Each item below got its test in #16: the test titles start with this spec's number and the promise (e.g. "#12
+P5: …"), so `grep -rn "#12 P" apps packages` lists them. None found a bug. The XSS test uses a 24-character name (names are capped at 24),
+`<img src=x onerror=_x=1>`. Anything still only checkable by hand is under
+"Needs real devices".
 
 Most important first. Each would fail if the promise broke; today nothing does.
 
@@ -218,3 +223,6 @@ Most important first. Each would fail if the promise broke; today nothing does.
 ## Changes
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
+- 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".
+- 2026-12-05 (#16): P11 corrected to what the code does and the new test pins: dropped at ~75 s (the third ping
+  time), not ~50 s.

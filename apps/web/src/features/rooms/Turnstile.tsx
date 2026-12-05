@@ -41,11 +41,11 @@ export function forgetTurnstileLoad() {
 
 function scriptUrl(): string {
   // The real site always uses Cloudflare's address. A test build points at a local stand-in, except for the one
-  // test that checks the real widget (Cloudflare's widget won't start from any other address).
-  const base =
-    config.turnstileScriptUrl !== TURNSTILE_SCRIPT_URL && window.__MAGNOLIA_REAL_TURNSTILE__
-      ? TURNSTILE_SCRIPT_URL
-      : config.turnstileScriptUrl;
+  // test that checks the real widget (Cloudflare's widget won't start from any other address). The switch can
+  // only ever choose Cloudflare's own address, so on the real site it changes nothing.
+  const base = window.__MAGNOLIA_REAL_TURNSTILE__
+    ? TURNSTILE_SCRIPT_URL
+    : config.turnstileScriptUrl;
   if (retries === 0) return base;
   return `${base}${base.includes("?") ? "&" : "?"}retry=${retries}`;
 }

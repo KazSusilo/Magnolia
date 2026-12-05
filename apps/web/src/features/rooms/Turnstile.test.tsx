@@ -145,6 +145,28 @@ describe("Turnstile", () => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
 
+    it("a late error from the given-up script doesn't disturb the retry (no message, no extra script)", async () => {
+      render(<Turnstile action="create" onToken={() => {}} />);
+      await act(async () => vi.advanceTimersByTime(15_000));
+      const stuck = scripts()[0]!;
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Try the check again" }));
+      });
+      await act(async () => {
+        stuck.dispatchEvent(new Event("error")); // the old one finally fails
+      });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(document.head.querySelectorAll("script[data-turnstile-loader]")).toHaveLength(1);
+      // …and the retry still works when its script arrives.
+      window.turnstile = api as unknown as NonNullable<Window["turnstile"]>;
+      await act(async () => {
+        document.head
+          .querySelector("script[data-turnstile-loader]")!
+          .dispatchEvent(new Event("load"));
+      });
+      expect(api.render).toHaveBeenCalledOnce();
+    });
+
     it("a script that arrives late is used, and the message goes away", async () => {
       const onToken = vi.fn();
       render(<Turnstile action="create" onToken={onToken} />);

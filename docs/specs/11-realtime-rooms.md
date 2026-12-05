@@ -247,7 +247,12 @@ Today's behaviour (above) is the truth; this is what moved after #11.
   **invisible characters** (zero-width spaces, text-direction controls, soft hyphens, blank filler letters), and a
   name of only those is empty.
 
-## No test yet
+## Tested since #16 (these had no test)
+
+Each item below got its test in #16: the test titles start with this spec's number and the promise (e.g. "#11
+P5: …"), so `grep -rn "#11 P" apps packages` lists them. None found a bug; a new test also pins every limit to its documented number
+(`packages/shared/src/limits.test.ts`). Anything still only checkable by hand is under
+"Needs real devices".
 
 Most important first. A promise counts as tested only if a test would fail if it broke.
 
@@ -286,3 +291,4 @@ Most important first. A promise counts as tested only if a test would fail if it
 ## Changes
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
+- 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".

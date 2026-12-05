@@ -33,6 +33,16 @@ Firefox), next to everything else running in parallel, with one automatic retry 
 on an overloaded laptop missed sound sometimes; alone, one at a time, they always passed (27/27, and 3 full runs
 of 160/160 at load averages up to 29).
 
+**The human check in the browser tests is a local stand-in** (`apps/web/e2e/fake-turnstile-server.mjs`, on
+127.0.0.1:3199, started by Playwright; the test build loads it via `NEXT_PUBLIC_TURNSTILE_SCRIPT_URL`). It used to
+be swapped in by intercepting the browser's request to Cloudflare, a step desktop Safari sometimes never finished
+on a busy Mac (33–48 Safari tests failing at once). Proof (#16): the full suite 3× in a row, 255/255 each time,
+the third with every CPU core kept busy (load average 132). The one real-widget test (Chrome) asks the test page
+for Cloudflare's own script.
+
+**Promises are named in test titles** (`"#11 P22: …"`): `grep -rn "#11 P" apps packages` lists every test of a
+spec. #16 added the tests the earlier specs were missing (see each spec's "Tested since #16").
+
 **A warm-up before the browser tests** (`apps/web/e2e/global-setup.ts`): one throwaway booth is created through
 the real lobby first. The servers count as "up" as soon as `/health` answers, which loads neither the rooms nor
 the rate limiters; with fresh storage every run, the very first create on a CI machine sometimes took longer
@@ -113,12 +123,16 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 ## Known gaps and when they get covered
 
-| Gap                                                                                                                                                              | Covered by                                                             | When                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
-| Video on Safari / iPhone                                                                                                                                         | Hand-testing (Playwright's Safari has no test camera)                  | Deploy PR (real devices)  |
-| Layouts changing by accident                                                                                                                                     | Screenshot comparison tests                                            | Once the booth UI settles |
-| Real iPhones, mobile data, strict networks                                                                                                                       | Manual release checklist on real devices                               | Before v1.0               |
-| Many users at once                                                                                                                                               | Load test against the realtime server                                  | Before v1.0               |
-| Attacks on the live site                                                                                                                                         | OWASP ZAP scan + manual attack pass                                    | Deploy PR                 |
-| Bugs nobody thought of                                                                                                                                           | Error monitoring in production                                         | At launch                 |
-| Desktop Safari on a very busy Mac: the fake bot check sometimes never loads, so every Safari test after it times out (seen twice, 33–48 tests, load average ~18) | A test-setup fix (serve the fake from the test server, or wait for it) | Its own small PR, next    |
+| Gap                                                                                                                                                                                     | Covered by                                                                                                     | When                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Video on Safari / iPhone                                                                                                                                                                | Hand-testing (Playwright's Safari has no test camera)                                                          | Deploy PR (real devices)   |
+| Layouts changing by accident                                                                                                                                                            | Screenshot comparison tests                                                                                    | Once the booth UI settles  |
+| Real iPhones, mobile data, strict networks                                                                                                                                              | Manual release checklist on real devices                                                                       | Before v1.0                |
+| Many users at once                                                                                                                                                                      | Load test against the realtime server                                                                          | Before v1.0                |
+| Attacks on the live site                                                                                                                                                                | OWASP ZAP scan + manual attack pass                                                                            | Deploy PR                  |
+| Bugs nobody thought of                                                                                                                                                                  | Error monitoring in production                                                                                 | At launch                  |
+| Desktop Safari (Playwright's WebKit) occasionally stops answering clicks mid-run, failing every Safari test after it (once in ~6 full runs on 2026-12-05; not the human check any more) | Known: the same tests pass alone; options in #16's PR (a retry lane like the media tests, or leave it visible) | User's decision            |
+| Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out                                                                         | Hand-testing on an iPhone and a laptop (the deploy checklist)                                                  | Deploy PR (preview deploy) |
+| Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                                                                                         | Hand-testing on real phones                                                                                    | Deploy PR                  |
+| In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                                                                                        | Hand-testing                                                                                                   | Deploy PR                  |
+| The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                                                                                                  | Hand-testing                                                                                                   | Deploy PR                  |

@@ -706,3 +706,55 @@ and wider the page grows, so the videos and the layout cards get bigger. Spec: `
 **Numbers:** 637 unit/integration tests (248 server · 85 shared · 304 website) · 185 browser test runs in 4
 browsers (the touched ones 270/270 on a 3× repeat) · 34 deliberate bugs, all caught (2 tests sharpened to catch
 them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fixed) · CodeQL: 1 slow regex, fixed · 0 security alerts.
+
+## 14. Reliable browser tests, and specs for everything before #14
+
+**When:** _(merge date)_ · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs` · **Visible?** A little (a
+stuck human check now says so; pop-ups start on the right field; mangled links get our page)
+
+**What:** Going back to fix things. The browser tests no longer depend on a trick Safari sometimes fumbles; every
+PR from #1 to #13 now has a spec; and every promise in them that no test proved has a test now. Two of those
+tests found real bugs, fixed here. Specs: `docs/specs/16-test-reliability-and-specs.md` and #1–#13 in
+`docs/specs/README.md`.
+
+**Story beats:**
+
+1. **The Safari mystery:** twice, 33–48 Safari tests failed at once on a busy Mac, always stuck at a greyed-out
+   "Create booth". The tests swapped in a stand-in for Cloudflare's human check by intercepting the browser's
+   request, and Safari sometimes never finished that hand-off; with no load and no error, the page waited forever.
+   Now the stand-in is a tiny local server the test build loads by address, and the page itself gives up after
+   **15 s** with "The human check couldn't load…" and Try again (real visitors on a bad network could hit that
+   too). **Try again** first failed in Chrome: it reused the stuck request, so retries now ask for a fresh copy.
+2. **The real-widget test broke on the way:** Cloudflare's widget won't start from any address but its own, so
+   that one test asks the (test) page for Cloudflare's script directly; on the real site the switch can only pick
+   Cloudflare's address anyway.
+3. **Proof:** the full suite 3× in a row, 255/255 every time, the third with every CPU core kept busy (load
+   average **132**, against the ~18 that used to break Safari).
+4. **Specs for #1–#13**, written from each PR's description, DESIGN and the tests, with "Changed since" where later
+   PRs changed things (Refresh room came in #12 and went in #15; the name started going to the room in #12). Three
+   helpers drafted them in parallel; they found **~35 promises no test proved**, and three more helpers wrote
+   those tests (server, website, browser), named after their promise (`"#11 P22: …"`).
+5. **Two real bugs found by the new tests:** opening Create or Join didn't put focus on the first field (React
+   focused it a moment before the pop-up opened, and opening then moved focus to the Close button; on a reload,
+   your remembered name arriving late didn't move focus to the code box either, and Firefox reports the name
+   field's autofill hint differently, which the first fix missed); and a booth link with a broken %-code showed
+   Next.js's bare "400 Bad Request" page before ours could run (now a small proxy step shows our page).
+6. **Spec vs code:** #12 said a dead connection is noticed at ~50 s; the code (and the new test) say ~75 s (the
+   third ping). The spec was corrected; the behaviour is fine.
+7. **Deliberate bugs:** one survived because the test sent messages 9 s apart for a 10 s rule (a 9 s rule passed
+   too): now 9.9 s. Another was harmless by design (a switch that can only pick Cloudflare's address), so the
+   extra condition went.
+
+8. **The independent review** found nothing serious, and one cheap safeguard worth adding: a production build
+   now **refuses to start** if the test-only script address is set (a deploy that copied the test settings by
+   mistake would otherwise load a script from elsewhere); a real `next build` with it set stops with a clear
+   message. The broken-link step now runs only on booth links containing a "%".
+9. **Not quite done: one more Safari hang.** After all that, desktop Safari still stalled once more mid-run (it
+   stopped answering clicks: "the page intercepts pointer events"), with the human check already loaded. The same
+   tests pass alone, and three full runs in a row (one at load 132) passed, so it's rare and not ours to fix from
+   the page. Written down as a known gap, with a decision for the user.
+
+**Numbers:** 685 unit/integration tests (261 server · 90 shared · 334 website) · 255 browser test runs in 4
+browsers, 3× in a row (one under full CPU load) · ~35 untested promises from #1–#13 now tested; 2 real bugs found
+and fixed · 16 deliberate bugs: 15 caught, 1 harmless by design (that code went) · 1 independent review · 0
+security alerts.

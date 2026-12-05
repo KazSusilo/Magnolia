@@ -14,7 +14,8 @@ screen, and less server code for anyone to attack.
 
 - **P1. Your own name tag is the way to change your name**, alone or together, on every step. It reads "You
   (Alex)" ("You" with no name). It's a button: clicking or tapping it, or Enter/Space when it has focus, starts
-  editing; a small pencil shows on hover and focus. Your partner's tag can't be edited (it's not a button).
+  editing. At rest the tag **fits the name exactly** (no empty space); on hover or keyboard focus it widens
+  to show a small pencil. Your partner's tag can't be edited (it's not a button).
   - Negative: the "Your partner sees you as Alex · Edit name" line under the booth is gone.
 - **P2. Editing happens in place:** the tag becomes a text box with your current name, selected, so typing
   replaces it.
@@ -128,3 +129,6 @@ screen, and less server code for anyone to attack.
 - 2026-12-05: after the independent review: invisible characters are removed from names (they weren't, though
   promised); an unfinished edit is saved if the screen changes under it; the wait between name changes counts
   from when the last one actually left, plus a 0.1 s margin; emoji count as one character.
+- 2026-12-05: after trying it: the tag fitted the name plus an invisible pencil (empty space at its end); now it
+  fits the name, and widens to show the pencil on hover or focus. The box keeps just your name (not "You (…)"),
+  so what you type is exactly what your partner sees.

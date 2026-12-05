@@ -299,3 +299,40 @@ test.describe("wrong codes", () => {
     await host.context.close();
   });
 });
+
+test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Hover is a mouse thing");
+  await createBooth(page, "Alex");
+  const tag = ownTag(page, "host");
+  // The space before and after the name, inside the tag (the name is the tag's text, between its edges).
+  const gaps = () =>
+    tag.evaluate((button) => {
+      const text = [...button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const t = range.getBoundingClientRect();
+      const b = button.getBoundingClientRect();
+      return { before: t.left - b.left, after: b.right - t.right, width: b.width };
+    });
+  const settle = () =>
+    page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a instanceof CSSTransition)
+          .map((a) => a.finished),
+      ),
+    );
+  await page.mouse.move(0, 0);
+  await settle();
+  const rest = await gaps();
+  expect(Math.abs(rest.after - rest.before)).toBeLessThanOrEqual(1.5); // just the padding on each side
+  await tag.hover();
+  await settle();
+  const hovered = await gaps();
+  expect(hovered.width).toBeGreaterThan(rest.width + 8); // it widens…
+  expect(hovered.after).toBeGreaterThan(hovered.before + 8); // …to make room for the pencil after the name
+});

@@ -164,9 +164,10 @@ function NameTag({
     >
       {muted && <MicOff aria-hidden className="size-3" />}
       {label}
+      {/* Takes no room at rest (the tag fits the name); slides open on hover or keyboard focus. */}
       <Pencil
         aria-hidden
-        className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+        className="-ml-1 h-3 w-0 shrink-0 opacity-0 transition-all duration-150 group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100"
       />
     </button>
   );

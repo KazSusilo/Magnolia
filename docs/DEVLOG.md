@@ -698,7 +698,11 @@ and wider the page grows, so the videos and the layout cards get bigger. Spec: `
    pattern took **2.2 s** on one huge name full of tabs (a denial-of-service risk for code the server runs). The
    server already caps names at 200 characters first, but the cleaning is shared, so it's now a plain scan: a test
    with 200,000 tabs, spaces and joiners must finish in under 0.2 s (it failed with the old pattern).
+7. **Trying it: the tag had empty space after the name** (the pencil was invisible but still took room). Now the
+   tag fits the name and widens to show the pencil on hover or focus; a test measures the space before and after
+   the name (16 px extra before, equal after). The box keeps just your name, not "You (…)", so what you type is
+   exactly what your partner sees.
 
-**Numbers:** 637 unit/integration tests (248 server · 85 shared · 304 website) · 182 browser test runs in 4
-browsers (the touched ones 270/270 on a 3× repeat) · 32 deliberate bugs, all caught (2 tests sharpened to catch
+**Numbers:** 637 unit/integration tests (248 server · 85 shared · 304 website) · 185 browser test runs in 4
+browsers (the touched ones 270/270 on a 3× repeat) · 34 deliberate bugs, all caught (2 tests sharpened to catch
 them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fixed) · CodeQL: 1 slow regex, fixed · 0 security alerts.

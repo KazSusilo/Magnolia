@@ -760,6 +760,10 @@ tests found real bugs, fixed here. Specs: `docs/specs/16-test-reliability-and-sp
     colour at the instant the screen rebuilt (a replaced tile reads blank); it now waits for the colour. And
     CodeQL flagged a test checking "the address contains challenges.cloudflare.com" instead of the exact host.
 
+11. **Trying it:** the user asked for Join to start on the code box whether or not a name is remembered (the
+    code is the one thing you must type). Simpler too: the "move focus once your saved name loads" code, and its
+    Firefox workaround, went.
+
 **Numbers:** 685 unit/integration tests (261 server · 90 shared · 334 website) · 255 browser test runs in 4
 browsers, 9× in a row locally (under full CPU load and alongside the unit tests too), on the production build · ~35 untested promises from #1–#13 now tested; 2 real bugs found
 and fixed · 16 deliberate bugs: 15 caught, 1 harmless by design (that code went) · 1 independent review · 0

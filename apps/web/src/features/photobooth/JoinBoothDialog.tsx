@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button, hint, input, label } from "@/components/ui/styles";
 import { checkRoom, problemMessage } from "@/features/rooms/api";
@@ -45,18 +45,6 @@ function JoinForm() {
   const [busy, setBusy] = useState(false);
   const codeId = useId();
   const messageId = useId();
-  const codeBox = useRef<HTMLInputElement>(null);
-
-  // Your remembered name arrives a moment after the page first draws (it lives in this browser's storage), by
-  // which time focus is on the empty name field. Once it's there, and you haven't started typing, move to the code.
-  useEffect(() => {
-    if (!remembered || name !== null) return;
-    const active = document.activeElement;
-    // (The attribute, not `.autocomplete`: Firefox reports that as "" for "nickname".)
-    if (active instanceof HTMLInputElement && active.getAttribute("autocomplete") === "nickname") {
-      codeBox.current?.focus();
-    }
-  }, [remembered, name]);
 
   // Bad characters are pointed out straight away; "too short" only after they try to join.
   const liveProblem = codeProblem(code) === "bad-characters" ? "bad-characters" : null;
@@ -93,13 +81,12 @@ function JoinForm() {
       }}
     >
       {/* Focus the name if we don't know it yet, otherwise go straight to the code. */}
-      <NameField value={name ?? remembered} onChange={setName} autoFocus={!remembered} />
+      <NameField value={name ?? remembered} onChange={setName} />
       <div>
         <label htmlFor={codeId} className={label}>
           Booth code
         </label>
         <input
-          ref={codeBox}
           id={codeId}
           className={`${input} mt-1.5 text-center font-mono text-2xl tracking-[0.3em] uppercase`}
           value={displayCodeInput(code)}
@@ -109,7 +96,8 @@ function JoinForm() {
             setServerMessage(null);
           }}
           placeholder="ABC-DEF"
-          data-autofocus={remembered ? "" : undefined}
+          // The code is the one thing you must type, so focus starts here (the name above is optional).
+          data-autofocus=""
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="characters"

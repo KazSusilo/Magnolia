@@ -257,12 +257,10 @@ test.describe("#06 P7: where keyboard focus starts in the pop-ups (real browsers
     await expect(dialog.getByLabel(/your name/i)).toBeFocused();
   });
 
-  test("Join, no name remembered: on the name field; with one remembered: on the code box", async ({
-    page,
-  }) => {
+  test("Join: on the code box, with or without a remembered name", async ({ page }) => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    await expect(dialog.getByLabel(/your name/i)).toBeFocused();
+    await expect(dialog.getByLabel("Booth code")).toBeFocused();
     await page.evaluate(() => localStorage.setItem("magnolia:displayName", "Sam"));
     await page.reload();
     await expect(

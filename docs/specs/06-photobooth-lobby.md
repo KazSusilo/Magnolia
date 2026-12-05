@@ -51,8 +51,9 @@ later PRs changed it, is under "Changed since".
 
 **Join**
 
-- **P7. Join: name on top, then the code.** Focus starts on the name if none is remembered, otherwise straight
-  on the code box.
+- **P7. Join: name on top, then the code.** Focus starts **on the code box**, whether or not a name is
+  remembered: the code is the one thing you must type (the name is optional). (Changed in #16, decided with the
+  user; before, an empty name field got focus first.)
 - **P8. A typo-friendly code box:** whatever you type becomes up to **6** uppercase characters (dashes, spaces
   and punctuation dropped), shown as **`ABC-DEF`** once the 4th character is typed (`hhh ggg` → `HHH-GGG`). Hint:
   "6 letters and numbers. Dashes optional."
@@ -172,3 +173,4 @@ Today's behaviour (above) is the truth; this is what #6 originally did.
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
 - 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".
+- 2026-12-05 (#16): P7 changed with the user: Join's focus always starts on the code box.

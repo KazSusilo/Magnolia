@@ -105,3 +105,5 @@ Two housekeeping jobs before the Shoot step, neither changing what the couple se
   (pages built on first visit, slow under load; its overlay and live reload), never seen on CI's production
   build. The browser tests now use the production build locally too (P1). P3 met: 6 full runs in a row, 255/255,
   including every core busy (load 140) and the unit tests alongside.
+- 2026-12-05: after trying it: the user asked for Join to start on the code box whether or not a name is
+  remembered (#06 P7 updated).

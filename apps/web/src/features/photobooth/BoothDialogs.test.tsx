@@ -100,10 +100,10 @@ describe("JoinBoothDialog", () => {
     expect(screen.getByRole("textbox", { name: /your name/i })).toHaveFocus();
   });
 
-  it("#06 P7: with no remembered name, focus starts on the name field (on top, before the code)", () => {
+  it("#06 P7: with no remembered name, focus starts on the code box (the name, on top, is optional)", () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     const name = screen.getByRole("textbox", { name: /your name/i });
-    expect(name).toHaveFocus();
+    expect(codeInput()).toHaveFocus();
     expect(
       name.compareDocumentPosition(codeInput()) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();

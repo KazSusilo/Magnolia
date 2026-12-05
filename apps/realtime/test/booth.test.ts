@@ -169,19 +169,6 @@ describe("the booth's layout and sides", () => {
     expect(host.messages.filter((m) => m.type === "booth")).toHaveLength(1); // only the real one
   });
 
-  it("Refresh room keeps the layout and sides for the new booth", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
-    guest.send({ type: "set-layout", layout: "3-cut" });
-    await host.next("booth");
-    await settle(AFTER_GAP);
-    guest.send({ type: "swap-sides" });
-    await host.next("booth");
-    host.send({ type: "refresh-room" });
-    const moved = await host.next("room-moved");
-    const again = await joined(moved.code, person(), { seatKey: moved.seatKey, name: "Alex" });
-    expect((await again.next("welcome")).booth).toMatchObject({ layout: "3-cut", left: "guest" });
-  });
-
   it("a made-up layout is refused and changes nothing", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
     host.send({ type: "set-layout", layout: "poster" });
@@ -387,25 +374,6 @@ describe("Ready: you both move on together (tests written before the feature)", 
 });
 
 describe("review fixes for Ready (tests written before the fixes)", () => {
-  it("Refresh room keeps the layout and sides, but starts the new booth on Layout with nobody ready", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
-    guest.send({ type: "set-layout", layout: "3-cut" });
-    await host.next("booth");
-    await settle(AFTER_GAP);
-    host.send({ type: "set-ready", ready: true, layout: "3-cut" });
-    guest.send({ type: "set-ready", ready: true, layout: "3-cut" }); // both ready: on Shoot
-    await settle(300);
-    host.send({ type: "refresh-room" });
-    const moved = await host.next("room-moved");
-    const again = await joined(moved.code, person(), { seatKey: moved.seatKey, name: "Alex" });
-    expect((await again.next("welcome")).booth).toEqual({
-      layout: "3-cut",
-      left: "host",
-      step: "layout",
-      ready: { host: false, guest: false },
-    });
-  });
-
   it("a Ready for a layout your partner just switched away from doesn't count", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
     guest.send({ type: "set-layout", layout: "grid" });

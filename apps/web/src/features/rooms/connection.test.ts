@@ -159,7 +159,7 @@ describe("when the check says no", () => {
     expect(FakeSocket.all).toHaveLength(0);
   });
 
-  for (const problem of ["room-refreshed", "room-ended"] as const) {
+  for (const problem of ["room-ended"] as const) {
     it(`an old code (${problem}) ends with that reason and forgets the old key`, async () => {
       saveSeatKey(CODE, KEY);
       check.mockResolvedValue({ ok: false, problem });
@@ -467,7 +467,6 @@ describe("drops and reconnecting", () => {
 describe("the server closing the connection on purpose", () => {
   const cases: Array<[string, number, string, boolean]> = [
     ["the session hit 8 hours", CLOSE_CODES.sessionEnded, "session-ended", true],
-    ["the host refreshed the room", CLOSE_CODES.removed, "removed", true],
     ["you opened it in another tab", CLOSE_CODES.replaced, "replaced", false],
     ["another device took your seat", CLOSE_CODES.roomFull, "seat-taken", true],
   ];
@@ -556,26 +555,12 @@ describe("the server closing the connection on purpose", () => {
 });
 
 describe("actions", () => {
-  it("renaming and refreshing send the right messages", async () => {
+  it("renaming sends set-name (P3); there's no refresh any more (P6)", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
     conn.setName("Lex");
-    conn.refresh();
-    expect(ws.messages.slice(1)).toEqual([
-      { type: "set-name", name: "Lex" },
-      { type: "refresh-room" },
-    ]);
-  });
-
-  it("refresh → moved: saves the new code's key, forgets the old room", async () => {
-    saveSeatKey(CODE, KEY);
-    const conn = connect();
-    const ws = await inRoom(conn);
-    ws.serverSend({ type: "room-moved", code: "GHJKLM", seatKey: NEW_KEY });
-    ws.serverClose(CLOSE_CODES.moved);
-    expect(conn.getState()).toEqual({ phase: "moved", code: "GHJKLM" });
-    expect(getSeatKey("GHJKLM")).toBe(NEW_KEY);
-    expect(getSeatKey(CODE)).toBeNull();
+    expect(ws.messages.slice(1)).toEqual([{ type: "set-name", name: "Lex" }]);
+    expect("refresh" in conn).toBe(false);
   });
 
   it("leaving tells the room and doesn't reconnect, but keeps your seat key (so you come back to your seat)", async () => {
@@ -590,15 +575,12 @@ describe("actions", () => {
     expect(timers.delays()).toEqual([]);
   });
 
-  it("errors from the server (e.g. refreshed too often) show briefly, then clear", async () => {
+  it("errors from the server show briefly, then clear", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
-    ws.serverSend({
-      type: "error",
-      code: "rate-limited",
-      message: "This room can't be refreshed again.",
-    });
-    expect(conn.getState()).toMatchObject({ notice: "This room can't be refreshed again." });
+    // (A mistake in our own messages, "bad-message", is never shown: it's not something you can act on.)
+    ws.serverSend({ type: "error", code: "rate-limited", message: "Changing names too quickly." });
+    expect(conn.getState()).toMatchObject({ notice: "Changing names too quickly." });
     timers.run(6000);
     expect(conn.getState()).toMatchObject({ notice: null });
   });
@@ -798,5 +780,181 @@ describe("pacing: an honest browser never trips the room's flood limit (tests wr
       .filter((m) => m.type === "signal")
       .map((m) => (m.signal as { candidate: { candidate: string } }).candidate.candidate);
     expect(sent).toEqual(Array.from({ length: 120 }, (_, i) => `candidate:${i}`));
+  });
+});
+
+describe("P4: renaming: no wasted or lost changes (the room takes one a second)", () => {
+  const candidate = (i: number) => ({
+    kind: "candidate" as const,
+    session: "session0001",
+    candidate: { candidate: `candidate:${i}`, sdpMid: "0", sdpMLineIndex: 0 },
+  });
+  async function setup() {
+    // A clock-aware fake: each timer fires when its time comes (the shared manual timers don't keep time).
+    let now = 5_000_000;
+    let nextId = 1;
+    let latestName = "Alex"; // what the page has saved (the lobby's remembered name)
+    const due = new Map<number, { at: number; fn: () => void }>();
+    const conn = new RoomConnection(CODE, {
+      check,
+      takeJoinPass,
+      createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+      getName: () => latestName,
+      setTimer: (fn, ms) => {
+        const id = nextId++;
+        due.set(id, { at: now + ms, fn });
+        return id;
+      },
+      clearTimer: (id) => void due.delete(id as number),
+      random: () => 0.5,
+      isOnline: () => true,
+      watchNetwork: () => () => {},
+      now: () => now,
+    });
+    conn.start();
+    const ws = await inRoom(conn); // you are "Alex"
+    const names = () =>
+      ws.messages.filter((m) => m.type === "set-name").map((m) => (m as { name: string }).name);
+    // When each name actually left the browser (after any waiting in the website's own message queue).
+    const left = new Map<string, number>();
+    const original = ws.send.bind(ws);
+    ws.send = (data: string) => {
+      if (data !== "ping") {
+        const m = JSON.parse(data) as { type: string; name?: string };
+        if (m.type === "set-name") left.set(m.name!, now);
+      }
+      original(data);
+    };
+    const sentAt = (name: string) => left.get(name);
+    const rawSent = (socket: FakeSocket) =>
+      socket.sent
+        .filter((d) => d !== "ping")
+        .map((d) => JSON.parse(d) as { type: string; name?: string });
+    const pending = () => [...due.values()].filter((t) => t.at > now).length;
+    const rename = conn.setName.bind(conn);
+    conn.setName = (name: string) => {
+      latestName = name; // as the page does (it saves the name, then tells the connection)
+      rename(name);
+    };
+    const advance = (ms: number) => {
+      const end = now + ms;
+      for (;;) {
+        const next = [...due.entries()].sort((x, y) => x[1].at - y[1].at)[0];
+        if (!next || next[1].at > end) break;
+        due.delete(next[0]);
+        now = next[1].at;
+        next[1].fn();
+      }
+      now = end;
+    };
+    return { conn, ws, names, advance, sentAt, rawSent, pending, time: () => now };
+  }
+
+  it("saving the name you already have sends nothing", async () => {
+    const { conn, names } = await setup();
+    conn.setName("Alex");
+    expect(names()).toEqual([]);
+  });
+
+  it("your own tag shows the new name straight away", async () => {
+    const { conn } = await setup();
+    conn.setName("Lex");
+    expect(conn.getState()).toMatchObject({ you: { name: "Lex" } });
+  });
+
+  it("two saves within a second: the first goes now, the second waits 1.1 s (the second plus a margin), then goes", async () => {
+    const { conn, names, advance } = await setup();
+    conn.setName("Lex");
+    advance(300);
+    conn.setName("Alexa");
+    expect(names()).toEqual(["Lex"]);
+    advance(799);
+    expect(names()).toEqual(["Lex"]); // 1,099 ms: not yet
+    advance(1);
+    expect(names()).toEqual(["Lex", "Alexa"]); // 1.1 s after the first
+  });
+
+  it("the wait counts from when the last change actually left (other messages ahead of it in the queue)", async () => {
+    const { conn, ws, names, advance, sentAt, time } = await setup();
+    // Fill the website's own message pacing, so the next message has to wait its turn.
+    for (let i = 0; i < 60; i++) conn.sendSignal(candidate(i));
+    const asked = time();
+    conn.setName("Lex");
+    while (sentAt("Lex") === undefined) advance(10); // until it actually leaves
+    const firstLeft = sentAt("Lex")!;
+    expect(firstLeft - asked).toBeGreaterThan(200); // it really did wait in the queue
+    conn.setName("Alexa"); // the moment the first one left
+    advance(5000);
+    expect(names()).toEqual(["Lex", "Alexa"]);
+    expect(sentAt("Alexa")! - firstLeft).toBeGreaterThanOrEqual(1100);
+    void ws;
+  });
+
+  it("reconnecting while a change is waiting: you come back with your latest name, and nothing stale follows", async () => {
+    const { conn, names, advance, rawSent } = await setup();
+    conn.setName("Lex");
+    advance(100);
+    conn.setName("Alexa"); // waiting
+    const before = FakeSocket.all.length;
+    FakeSocket.latest().serverClose(1006); // dropped
+    for (let i = 0; i < 5 && FakeSocket.all.length === before; i++) {
+      advance(1000); // the reconnect timer
+      await settle(); // and the code check it makes first
+    }
+    expect(FakeSocket.all.length).toBeGreaterThan(before);
+    const again = FakeSocket.latest();
+    again.serverOpen();
+    expect(rawSent(again)[0]).toMatchObject({ type: "hello", name: "Alexa" });
+    again.serverSend({
+      type: "welcome",
+      you: { role: "host", name: "Alexa" },
+      peers: [],
+      maxParticipants: 2,
+      booth: DEFAULT_BOOTH,
+    });
+    advance(5000);
+    expect(rawSent(again).filter((m) => m.type === "set-name")).toEqual([]);
+    void names;
+  });
+
+  it("the booth ending while a change is waiting: nothing more is sent, and no timer is left behind", async () => {
+    const { conn, names, advance, pending } = await setup();
+    conn.setName("Lex");
+    advance(100);
+    conn.setName("Alexa"); // waiting
+    conn.leave();
+    expect(pending()).toBe(0); // the waiting rename is cancelled with everything else
+    advance(5000);
+    expect(names()).toEqual(["Lex"]);
+  });
+
+  it("three quick saves: only the first and the latest are sent (the one in between is never seen)", async () => {
+    const { conn, names, advance } = await setup();
+    conn.setName("A");
+    advance(100);
+    conn.setName("B");
+    advance(100);
+    conn.setName("C");
+    advance(2000);
+    expect(names()).toEqual(["A", "C"]);
+  });
+
+  it("changing back to the name your partner already sees, within the second: nothing more is sent", async () => {
+    const { conn, names, advance } = await setup();
+    conn.setName("Lex");
+    advance(200);
+    conn.setName("Bo");
+    advance(200);
+    conn.setName("Lex");
+    advance(2000);
+    expect(names()).toEqual(["Lex"]);
+  });
+
+  it("1.1 s or more apart: each is sent straight away", async () => {
+    const { conn, names, advance } = await setup();
+    conn.setName("Lex");
+    advance(1100);
+    conn.setName("Alexa");
+    expect(names()).toEqual(["Lex", "Alexa"]);
   });
 });

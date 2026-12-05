@@ -114,8 +114,6 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
           : "";
       return `No booth with that code. Check it with your partner.${left}`;
     }
-    case "room-refreshed":
-      return "The host refreshed this booth, so this code no longer works. Ask them for the new code.";
     case "room-ended":
       return "This booth has ended. Start a new one to keep going.";
     case "room-full":

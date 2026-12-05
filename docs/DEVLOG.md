@@ -546,7 +546,7 @@ browsers (video tests 144/144 on a 3× repeat) · 79 deliberate bugs, all caught
 
 ## 12. Choosing the layout, and swapping sides
 
-**When:** _(merge date)_ · **PR:** #14 · **Tag:** `progress/14-booth-layout` · **Visible?** Yes
+**When:** 2026-12-05 · **PR:** #14 · **Tag:** `progress/14-booth-layout` · **Visible?** Yes
 
 **What:** The photobooth's first step, and the booth screen around it. Alone, you see your camera and the big
 code to invite your partner; once you're both in, the code shrinks to a chip, the videos move left and a steps
@@ -653,3 +653,56 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
 **Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 181 browser test runs in 4
 browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 68 deliberate bugs, all
 caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.
+
+## 13. Booth polish: your name on your tag; Refresh room removed
+
+**When:** _(merge date)_ · **PR:** #15 · **Tag:** `progress/15-booth-polish` · **Visible?** Yes
+
+**What:** You change your name right where it's shown: click your own name tag ("You (Alex)"), type, Enter (or
+click away) to save, Esc to cancel. Your partner sees it straight away. The "Your partner sees you as… · Edit name"
+line under the booth is gone. **Refresh room** is gone too, from the website and the server: a code that leaked
+now means Leave booth and create a new one (the same bot check and daily limits a refresh had). On screens 1440px
+and wider the page grows, so the videos and the layout cards get bigger. Spec: `docs/specs/15-booth-polish.md`.
+
+**Story beats:**
+
+1. **Spec first, and paused for the user to read it.** Three questions (clicking away saves; bigger cards on
+   1440px+; no extra hint after Leave): the recommendations were agreed. The waiting screen (the big code, the
+   share link) is noted for a later change.
+2. **Removing Refresh room was more than a button:** it reached into the protocol (`refresh-room`, `room-moved`,
+   two close codes), the server (making rooms, counting them, moving people, a "refreshed" note for old codes,
+   a network-limiter lookup on every connection, kept only for it), the lobby's messages and two "you were moved /
+   removed" screens. All gone; a `refresh-room` message is now "Unrecognized message.", and old codes only answer
+   "ended" or "not found". Nothing was deployed, so no live booth depended on it.
+3. **The accessibility check caught a real problem:** the tag shows "You (Alex)" but was named "Edit your name
+   (Alex)". Voice-control users say what they see, so the name must contain it: now "You (Alex), edit your name".
+   Then the camera tests caught that the new button had hidden "muted" from screen readers: back, once.
+4. **The independent review found three real bugs**, all fixed test-first:
+   - **Invisible characters weren't removed from names**, though promised (and the server uses the same
+     cleaning): a zero-width space made a blank tag, a right-to-left override could flip text. Now removed (zero-
+     width characters, direction controls, soft hyphens, C1 controls, blank "filler" letters); an all-invisible
+     name is empty. The joiner inside emoji like 👩‍❤️‍👨 stays, so couples' emoji stay whole.
+   - **An unfinished edit was lost** when the screen changed under it (your partner arriving, sides swapping):
+     now it's saved, as if you'd clicked away.
+   - **The one-change-a-second wait counted from the wrong moment** (when the name was queued, not when it left
+     behind other messages), so a quick second rename could still be refused: now it counts from when it really
+     left, plus 0.1 s for the network. The first try at its test passed before the fix (it waited 5 s), so it was
+     rewritten to rename again the moment the first one left: 63 ms apart before, 1.1 s after.
+   - Also: emoji now count as one character in the box (the browser's own limit counted them as two), and the
+     promises without tests got them (Space on the tag, focus after clicking away, a reconnect or the booth ending
+     while a rename waits).
+5. **Desktop Safari hung once more on a busy Mac** (load average ~18): the fake bot check never loaded, so 33
+   Safari tests timed out at "Create booth". It's not this PR's code (the lobby is untouched, and it happened
+   before #15 too), but it's a real hole in the test setup: written down as a known gap for its own small PR.
+6. **CodeQL caught a slow-regex trap in the new name cleaning:** trimming joiners and spaces off both ends with a
+   pattern took **2.2 s** on one huge name full of tabs (a denial-of-service risk for code the server runs). The
+   server already caps names at 200 characters first, but the cleaning is shared, so it's now a plain scan: a test
+   with 200,000 tabs, spaces and joiners must finish in under 0.2 s (it failed with the old pattern).
+7. **Trying it: the tag had empty space after the name** (the pencil was invisible but still took room). Now the
+   tag fits the name and widens to show the pencil on hover or focus; a test measures the space before and after
+   the name (16 px extra before, equal after). The box keeps just your name, not "You (…)", so what you type is
+   exactly what your partner sees.
+
+**Numbers:** 637 unit/integration tests (248 server · 85 shared · 304 website) · 185 browser test runs in 4
+browsers (the touched ones 270/270 on a 3× repeat) · 34 deliberate bugs, all caught (2 tests sharpened to catch
+them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fixed) · CodeQL: 1 slow regex, fixed · 0 security alerts.

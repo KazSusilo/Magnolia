@@ -249,3 +249,43 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   }
   await sam.context.close();
 });
+
+test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger; 1280–1439px stays as before", async ({
+  page,
+  browser,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Laptop/PC sizes only");
+  const code = await createBooth(page, "Alex");
+  const sam = await newPerson(browser);
+  await joinBooth(sam.page, code, "Sam");
+  await expect(page.getByRole("radio", { name: /4-cut/ })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const measure = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    return page.evaluate(() => {
+      const tile = document.querySelector('section[aria-label="Booth"] [data-role]')!;
+      const radio = document.querySelector('[role="radio"]')!;
+      const sketch = radio.querySelector('[aria-hidden="true"]')!;
+      return {
+        tile: tile.getBoundingClientRect().width,
+        sketch: sketch.getBoundingClientRect().height,
+        text: parseFloat(getComputedStyle(radio).fontSize),
+      };
+    });
+  };
+  const at1280 = await measure(1280);
+  const at1366 = await measure(1366);
+  const at1440 = await measure(1440);
+  const at1920 = await measure(1920);
+  expect(at1366).toEqual(at1280); // below 1440: unchanged
+  for (const big of [at1440, at1920]) {
+    expect(big.tile).toBeGreaterThan(at1280.tile); // bigger videos (a wider page)
+    expect(big.sketch).toBeGreaterThanOrEqual(at1280.sketch * 1.5); // bigger sketches
+    expect(big.text).toBeGreaterThanOrEqual(16); // and bigger text (14px below 1440)
+  }
+  expect(at1280.text).toBe(14);
+  // The page stops growing at 1360px: 1920 shows the same size as a 1360px page would.
+  expect(at1920).toEqual(await measure(1600));
+  await sam.context.close();
+});

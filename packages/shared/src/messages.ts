@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
-import { isValidRoomCode } from "./roomCode";
 import { LIMITS } from "./limits";
 import { BoothStateSchema, LayoutIdSchema } from "./booth";
 
@@ -93,12 +92,6 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("booth"), booth: BoothStateSchema, by: RoleSchema }),
   /** A video setup message from your partner. */
   z.object({ type: z.literal("signal"), from: RoleSchema, signal: SignalSchema }),
-  /** To the host after "Refresh room": go to this new room (its code and your new seat key). */
-  z.object({
-    type: z.literal("room-moved"),
-    code: z.string().refine(isValidRoomCode),
-    seatKey: SeatKeySchema,
-  }),
   z.object({
     type: z.literal("error"),
     code: z.enum(["bad-message", "rate-limited", "not-allowed"]),
@@ -113,8 +106,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   /** Must be the first message after connecting. Include `seatKey` if you have one for this room. */
   z.object({ type: z.literal("hello"), name: NameSchema, seatKey: SeatKeySchema.optional() }),
   z.object({ type: z.literal("set-name"), name: NameSchema }),
-  /** Host only: remove everyone else and move to a new code. */
-  z.object({ type: z.literal("refresh-room") }),
   /** A video setup message for your partner (only sent on if you're seated and they are too). */
   z.object({ type: z.literal("signal"), signal: SignalSchema }),
   z.object({ type: z.literal("leave") }),
@@ -142,10 +133,6 @@ export const CLOSE_CODES = {
   sessionEnded: 4008,
   /** You joined again from another tab or device with this seat's key; this older connection was replaced. */
   replaced: 4010,
-  /** The host refreshed the room and removed you. */
-  removed: 4013,
-  /** You refreshed the room; reconnect to the new code from `room-moved`. */
-  moved: 4014,
   /** No `hello` arrived in time. */
   helloTimedOut: 4015,
   /** Something other than `hello` was sent before saying hello. */

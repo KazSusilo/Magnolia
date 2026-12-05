@@ -110,10 +110,9 @@ export class CallController {
     this.unsubscribe.push(
       room.onRoomEvent((e) => this.onRoomEvent(e)),
       room.onSignal((s, from) => this.onSignal(s, from)),
-      // The booth ended (session over, refreshed by the host, opened elsewhere…): the call ends, camera off.
+      // The booth ended (session over, opened elsewhere, seat taken…): the call ends, camera off.
       room.subscribe(() => {
-        const phase = room.getState().phase;
-        if (phase === "ended" || phase === "moved") this.leaveCall();
+        if (room.getState().phase === "ended") this.leaveCall();
       }),
     );
     const s = room.getState();

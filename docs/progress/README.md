@@ -21,6 +21,7 @@ git switch main   # back to the latest
 | #12 | The website joins real rooms                     | [12-web-rooms](12-web-rooms/)               |
 | #13 | Live video call                                  | [13-video-call](13-video-call/)             |
 | #14 | Choosing the layout, and Swap sides              | [14-booth-layout](14-booth-layout/)         |
+| #15 | Your name on your tag; Refresh room removed      | [15-booth-polish](15-booth-polish/)         |
 
 The full story, including work with no screenshots (design, security, testing), is in [`../DEVLOG.md`](../DEVLOG.md).
 

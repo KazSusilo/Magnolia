@@ -56,9 +56,9 @@ export const LIMITS = {
   /** People per room. Photobooth uses 2; the server supports up to 4. */
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
-  /** How long a room stays open with nobody in it (covers refreshes and reconnects). */
+  /** How long a room stays open with nobody in it (covers reloads and reconnects). */
   emptyRoomTtlMs: 5 * 60 * 1000,
-  /** A room closes this long after it was created. Refreshing the room keeps the original start time. */
+  /** A room closes this long after it was created. */
   maxSessionMs: 8 * 60 * 60 * 1000,
   /**
    * The browser forgets a room's seat key after this long away from the room (it's renewed with every
@@ -74,12 +74,10 @@ export const LIMITS = {
   /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
   /**
-   * After a room is refreshed or ends, its old code is remembered this long as "refreshed"/"ended", so an
-   * old link gets a clear message instead of counting as a wrong guess (and the code isn't reused meanwhile).
+   * After a room ends, its old code is remembered this long as "ended", so an old link gets a clear message
+   * instead of counting as a wrong guess (and the code isn't reused meanwhile).
    */
   retiredCodeTtlMs: 24 * 60 * 60 * 1000,
-  /** "Refresh room" (remove others + new code) per original room. */
-  maxRoomRefreshes: 5,
   /** Minimum time between name changes (stops a partner's screen being spammed). */
   nameChangeIntervalMs: 1000,
 

@@ -463,11 +463,11 @@ describe("the review's privacy and cost fixes", () => {
     expect(room.sent.at(-1)).toMatchObject({ kind: "media", camera: true });
   });
 
-  it("the booth ending (refreshed, session over, opened elsewhere) turns the camera off", async () => {
+  it("the booth ending (session over, opened elsewhere, seat taken) turns the camera off", async () => {
     for (const ended of [
-      { phase: "ended", reason: "removed" },
+      { phase: "ended", reason: "session-ended" },
       { phase: "ended", reason: "replaced" },
-      { phase: "moved", code: "GHJKLM" },
+      { phase: "ended", reason: "seat-taken" },
     ] as RoomState[]) {
       const stream = new FakeStream();
       cameraResult = { ok: true, stream: asStream(stream), hasMic: true };
@@ -516,7 +516,7 @@ describe("audit fixes (tests written before the fix)", () => {
     room.emit({ type: "welcome", you: host, peers: [guest] });
     room.signal(theyJoin(), "guest");
     const opening = c.turnOnCamera();
-    room.setState({ phase: "ended", reason: "removed" });
+    room.setState({ phase: "ended", reason: "session-ended" });
     const stream = new FakeStream();
     answer({ ok: true, stream: asStream(stream), hasMic: true });
     await opening;
@@ -597,7 +597,7 @@ describe("the sound meter behind the speaking glow (tests written before the fea
     const { c, room } = controller(fakeRoom(), { createAudioContext: a.createAudioContext });
     room.emit({ type: "welcome", you: host, peers: [guest] });
     await c.turnOnCamera();
-    room.setState({ phase: "ended", reason: "removed" });
+    room.setState({ phase: "ended", reason: "session-ended" });
     expect(a.made[0]!.closed).toBe(true);
     expect(c.getState().audio).toBeNull();
 

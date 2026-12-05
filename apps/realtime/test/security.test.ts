@@ -207,7 +207,7 @@ describe("room lifetimes", () => {
     expect(await (await check(code, person())).json()).toMatchObject({ error: "room-ended" });
   });
 
-  it("an empty room is still there before 10 minutes (refresh / reconnect window)", async () => {
+  it("an empty room is still there before 10 minutes (reload / reconnect window)", async () => {
     const code = await newRoom();
     const stub = await rewindRoom(code, LIMITS.emptyRoomTtlMs - 60_000);
     await runDurableObjectAlarm(stub);

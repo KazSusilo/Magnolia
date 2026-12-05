@@ -22,7 +22,7 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 | **Component**     | Vitest + Testing Library (jsdom)             | One piece of UI and how it behaves           | `*.test.tsx` next to the component   |
 | **Integration**   | Vitest in the real Workers runtime           | The realtime server and its Durable Objects  | `apps/realtime/test/`                |
 | **End-to-end**    | Playwright (Chrome, Firefox, Safari, iPhone) | Real browsers clicking through the app       | `apps/web/e2e/`                      |
-| **Two-person**    | Playwright, one browser profile per person   | Create/join/leave/refresh with real servers  | `apps/web/e2e/rooms.spec.ts`         |
+| **Two-person**    | Playwright, one browser profile per person   | Create/join/leave/rename with real servers   | `apps/web/e2e/rooms.spec.ts`         |
 | **Accessibility** | axe (inside Playwright)                      | Contrast, labels, keyboard use (WCAG 2.1 AA) | `apps/web/e2e/accessibility.spec.ts` |
 | **Media**         | Playwright, fake camera and mic, two people  | Real video and real sound arriving           | tests tagged `@media`                |
 
@@ -113,11 +113,12 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 ## Known gaps and when they get covered
 
-| Gap                                        | Covered by                                            | When                      |
-| ------------------------------------------ | ----------------------------------------------------- | ------------------------- |
-| Video on Safari / iPhone                   | Hand-testing (Playwright's Safari has no test camera) | Deploy PR (real devices)  |
-| Layouts changing by accident               | Screenshot comparison tests                           | Once the booth UI settles |
-| Real iPhones, mobile data, strict networks | Manual release checklist on real devices              | Before v1.0               |
-| Many users at once                         | Load test against the realtime server                 | Before v1.0               |
-| Attacks on the live site                   | OWASP ZAP scan + manual attack pass                   | Deploy PR                 |
-| Bugs nobody thought of                     | Error monitoring in production                        | At launch                 |
+| Gap                                                                                                                                                              | Covered by                                                             | When                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------- |
+| Video on Safari / iPhone                                                                                                                                         | Hand-testing (Playwright's Safari has no test camera)                  | Deploy PR (real devices)  |
+| Layouts changing by accident                                                                                                                                     | Screenshot comparison tests                                            | Once the booth UI settles |
+| Real iPhones, mobile data, strict networks                                                                                                                       | Manual release checklist on real devices                               | Before v1.0               |
+| Many users at once                                                                                                                                               | Load test against the realtime server                                  | Before v1.0               |
+| Attacks on the live site                                                                                                                                         | OWASP ZAP scan + manual attack pass                                    | Deploy PR                 |
+| Bugs nobody thought of                                                                                                                                           | Error monitoring in production                                         | At launch                 |
+| Desktop Safari on a very busy Mac: the fake bot check sometimes never loads, so every Safari test after it times out (seen twice, 33–48 tests, load average ~18) | A test-setup fix (serve the fake from the test server, or wait for it) | Its own small PR, next    |

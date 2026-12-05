@@ -10,6 +10,7 @@ import {
   joined,
   mockTurnstile,
   newIp,
+  newRoom,
   newRoomWithKey,
   person,
   roomWithHost,
@@ -363,26 +364,7 @@ describe("a leaked code (accepted risk: the couple makes a new room)", () => {
   });
 });
 
-describe("Refresh room (remove everyone else and move to a new code)", () => {
-  it("removes the guest, kills the old code, and moves the host to a new code with a new key", async () => {
-    const { code, hostKey: oldKey, host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "refresh-room" });
-
-    const moved = await host.next("room-moved");
-    expect(moved.code).not.toBe(code);
-    expect(moved.seatKey).not.toBe(oldKey);
-    expect((await host.waitForClose()).code).toBe(CLOSE_CODES.moved);
-    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.removed);
-
-    // The leaked code is dead…
-    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-refreshed" });
-    // …and the host is the host of the new room, which an old-key holder isn't.
-    const inNew = await joined(moved.code, person(), { seatKey: moved.seatKey });
-    expect((await inNew.next("welcome")).you.role).toBe("host");
-    const oldKeyHolder = await joined(moved.code, person(), { seatKey: oldKey });
-    expect((await oldKeyHolder.next("welcome")).you.role).toBe("guest");
-  });
-
+describe("Refresh room is gone (P6, P8)", () => {
   /** How many rooms this device has made today (its "rooms" counter). */
   async function roomsUsed(deviceId: string): Promise<number> {
     const hash = await hashIdentity(env.IP_HASH_SALT, "device", deviceId);
@@ -392,85 +374,47 @@ describe("Refresh room (remove everyone else and move to a new code)", () => {
     );
   }
 
-  it("a refresh counts as one of the device's rooms for the day", async () => {
-    const { host, hostPerson } = await roomWithHost();
-    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // creating it
+  it("P6: a refresh-room message is answered as unrecognized and changes nothing: same code, both still here, no new room", async () => {
+    const { code, host, guest, hostPerson } = await roomWithHost({ guest: true });
+    const before = await roomsUsed(hostPerson.deviceId);
     host.send({ type: "refresh-room" });
-    await host.next("room-moved");
-    expect(await roomsUsed(hostPerson.deviceId)).toBe(2);
-  });
-
-  it(`once the device has made ${LIMITS.roomsCreatedPerDevicePerDay} rooms today, Refresh is refused (and the room stays as it is)`, async () => {
-    const { code, host, hostPerson, guest } = await roomWithHost({ guest: true });
-    const hash = await hashIdentity(env.IP_HASH_SALT, "device", hostPerson.deviceId);
-    await runInDurableObject(env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)), (_o, s) =>
-      s.storage.put("rooms", {
-        count: LIMITS.roomsCreatedPerDevicePerDay,
-        resetAt: Date.now() + 60 * 60 * 1000,
-      }),
-    );
-    host.send({ type: "refresh-room" });
-    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+    expect(await host.next("error")).toMatchObject({
+      code: "bad-message",
+      message: "Unrecognized message.",
+    });
     expect(host.closed).toBeNull();
     expect(guest.closed).toBeNull();
-    expect((await check(code, person())).status).not.toBe(410); // still the same, live booth
+    // Still the same booth: the partner hears the host, and the code still points at this (full) booth.
+    host.send({ type: "set-name", name: "Alexa" });
+    expect(await guest.next("peer-updated")).toMatchObject({ peer: { name: "Alexa" } });
+    expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(before);
   });
 
-  it("a refresh counts toward the network's daily rooms too", async () => {
-    const hostPerson = person();
-    const { code, hostKey } = await newRoomWithKey(hostPerson);
-    const host = await joined(code, hostPerson, { seatKey: hostKey });
-    await host.next("welcome");
-    await fillIpCounter(hostPerson.ip, "rooms", LIMITS.roomsCreatedPerIpPerDay);
-    host.send({ type: "refresh-room" });
-    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
-    expect(await roomsUsed(hostPerson.deviceId)).toBe(1); // the device's count was given back
+  it("#15 P2: the server cleans names too: invisible characters are removed, and an all-invisible name is empty", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
+    host.send({ type: "set-name", name: "\u202EAl\u200Bex" });
+    expect(await guest.next("peer-updated")).toMatchObject({ peer: { name: "Alex" } });
+    await new Promise((r) => setTimeout(r, 1100)); // the room's one-a-second limit
+    host.send({ type: "set-name", name: "\u200B\u200D\u3164" });
+    expect(await guest.next("peer-updated")).toMatchObject({ peer: { name: "" } });
   });
 
-  it("pressing Refresh twice quickly makes only one new room", async () => {
-    const { host } = await roomWithHost();
-    host.send({ type: "refresh-room" });
-    host.send({ type: "refresh-room" });
-    expect(await host.next("error")).toMatchObject({ message: "Already refreshing." });
-    await host.next("room-moved");
-    await host.waitForClose();
-    expect(host.messages.filter((m) => m.type === "room-moved")).toHaveLength(0); // no second move
-  });
-
-  it("only the host can refresh the room", async () => {
-    const { guest } = await roomWithHost({ guest: true });
+  it("P6: the guest sending it is answered the same way", async () => {
+    const { host, guest } = await roomWithHost({ guest: true });
     guest.send({ type: "refresh-room" });
-    expect(await guest.next("error")).toMatchObject({ code: "not-allowed" });
-    expect(guest.closed).toBeNull();
+    expect(await guest.next("error")).toMatchObject({
+      code: "bad-message",
+      message: "Unrecognized message.",
+    });
+    expect(host.closed).toBeNull();
   });
 
-  it("refreshing doesn't extend the 8-hour limit (the new room keeps the original start time)", async () => {
-    const { code, host } = await roomWithHost();
-    const before = await runInDurableObject(
-      roomStub(code),
-      async (_o, s) => (await s.storage.get<{ createdAt: number }>("meta"))!.createdAt,
-    );
-    host.send({ type: "refresh-room" });
-    const moved = await host.next("room-moved");
-    const after = await runInDurableObject(
-      roomStub(moved.code),
-      async (_o, s) => (await s.storage.get<{ createdAt: number }>("meta"))!.createdAt,
-    );
-    expect(after).toBe(before);
-  });
-
-  it(`can be used at most ${LIMITS.maxRoomRefreshes} times in a row`, async () => {
-    let { code, hostKey } = await newRoomWithKey();
-    for (let i = 0; i < LIMITS.maxRoomRefreshes; i++) {
-      const host = await joined(code, person(), { seatKey: hostKey });
-      await host.next("welcome");
-      host.send({ type: "refresh-room" });
-      ({ code, seatKey: hostKey } = await host.next("room-moved"));
-    }
-    const host = await joined(code, person(), { seatKey: hostKey });
-    await host.next("welcome");
-    host.send({ type: "refresh-room" });
-    expect(await host.next("error")).toMatchObject({ code: "rate-limited" });
+  it("P8: the remedy for a leaked code is a new booth, which counts toward the device's daily rooms", async () => {
+    const { hostPerson } = await roomWithHost();
+    const before = await roomsUsed(hostPerson.deviceId);
+    await newRoom(hostPerson);
+    expect(await roomsUsed(hostPerson.deviceId)).toBe(before + 1);
   });
 });
 

@@ -127,6 +127,11 @@ const FINAL_CLOSES: Partial<Record<number, EndReason>> = {
 /** We keep to 80% of the room's flood limit (see RoomConnection's pacing). */
 const PACE_BURST = Math.floor(LIMITS.messageBurst * 0.8);
 const PACE_PER_SECOND = LIMITS.messagesPerSecond * 0.8;
+/**
+ * Renaming: the room takes one name change a second. The website waits that out, plus a margin for the network
+ * (two changes can arrive closer together than they left), counted from when the last change really left.
+ */
+const NAME_GAP_MS = LIMITS.nameChangeIntervalMs + 100;
 
 export class RoomConnection {
   private state: RoomState = { phase: "checking" };
@@ -154,6 +159,8 @@ export class RoomConnection {
   private nameSentAt = -Infinity;
   private pendingName: string | null = null;
   private nameTimer: unknown = null;
+  /** A name change is waiting in the message queue (it hasn't left yet). */
+  private nameQueued = false;
   private missedPongs = 0;
   private attempt = 0;
   private everJoined = false;
@@ -243,9 +250,14 @@ export class RoomConnection {
     const s = this.state;
     if (s.phase === "in-room" && s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
     this.pendingName = name;
-    if (this.nameTimer !== null) return; // already waiting: the latest name goes when it fires
-    const wait = this.nameSentAt + LIMITS.nameChangeIntervalMs - this.deps.now();
+    // Already waiting (for the gap, or for the last change to leave): the latest name goes then.
+    if (this.nameTimer !== null || this.nameQueued) return;
+    const wait = this.nameSentAt + NAME_GAP_MS - this.deps.now();
     if (wait <= 0) return this.sendPendingName();
+    this.waitForNameGap(wait);
+  }
+
+  private waitForNameGap(wait: number) {
     this.nameTimer = this.deps.setTimer(() => {
       this.nameTimer = null;
       this.sendPendingName();
@@ -256,9 +268,19 @@ export class RoomConnection {
     const name = this.pendingName;
     this.pendingName = null;
     if (name === null || name === this.roomName) return;
-    this.send({ type: "set-name", name });
+    this.nameQueued = true; // the gap starts when it really leaves (see flush), which may be right now
+    if (!this.send({ type: "set-name", name })) {
+      this.nameQueued = false; // not connected: the next hello carries your latest name
+      return;
+    }
     this.roomName = name;
+  }
+
+  /** A name change just left the browser: start the gap, and send the latest waiting name after it. */
+  private nameLeft() {
+    this.nameQueued = false;
     this.nameSentAt = this.deps.now();
+    if (this.pendingName !== null && this.nameTimer === null) this.waitForNameGap(NAME_GAP_MS);
   }
 
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
@@ -499,26 +521,30 @@ export class RoomConnection {
     ); // ±30%
   }
 
-  private send(msg: ClientMessage) {
+  /** Queues a message for the room (paced); false if there's no open connection to send it on. */
+  private send(msg: ClientMessage): boolean {
     const socket = this.socket;
-    if (!socket || socket.readyState !== 1) return;
+    if (!socket || socket.readyState !== 1) return false;
     if (this.pacedFor !== socket) {
       // A new connection: the room gives it a fresh allowance; anything waiting for the old one is dropped.
       this.pacedFor = socket;
       this.tokens = PACE_BURST;
       this.tokensAt = this.deps.now();
       this.queue = [];
+      this.nameQueued = false;
       if (this.paceTimer !== null) this.deps.clearTimer(this.paceTimer);
       this.paceTimer = null;
     }
     this.queue.push(JSON.stringify(msg));
     this.flush();
+    return true;
   }
 
   private flush() {
     const socket = this.socket;
     if (!socket || socket !== this.pacedFor || socket.readyState !== 1) {
       this.queue = [];
+      this.nameQueued = false;
       return;
     }
     const now = this.deps.now();
@@ -528,8 +554,10 @@ export class RoomConnection {
     );
     this.tokensAt = now;
     while (this.queue.length && this.tokens >= 1) {
-      socket.send(this.queue.shift()!);
+      const data = this.queue.shift()!;
+      socket.send(data);
       this.tokens -= 1;
+      if (data.startsWith('{"type":"set-name"')) this.nameLeft();
     }
     if (this.queue.length && this.paceTimer === null) {
       const wait = Math.ceil(((1 - this.tokens) * 1000) / PACE_PER_SECOND);

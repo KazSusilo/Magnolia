@@ -1,6 +1,6 @@
 # #15: Booth polish (your name on your tag; Refresh room removed)
 
-**Status:** Agreed · **PR:** #15 · **Tag:** `progress/15-booth-polish`
+**Status:** Implemented in #15 (in review) · **PR:** #15 · **Tag:** `progress/15-booth-polish`
 
 ## Goal
 
@@ -20,17 +20,23 @@ screen, and less server code for anyone to attack.
   replaces it.
   - **Enter** or clicking/tapping away **saves**; **Esc cancels** (your name doesn't change). After Enter or Esc,
     focus goes back to your tag; after clicking away, it stays where you clicked.
-  - At most **24 characters**: the 25th can't be typed (or pasted in). The name is cleaned the same way as when
-    you join (spaces trimmed and collapsed, invisible/control characters removed), so what you see is what your
-    partner sees.
+  - At most **24 characters** (an emoji counts as one): the 25th can't be typed (or pasted in). The name is
+    cleaned the same way as when you join, **by the server too**: spaces trimmed and collapsed, and control and
+    **invisible characters removed** (zero-width spaces and joiners, text-direction controls that could flip or
+    fake text, soft hyphens, blank "filler" letters), so what you see is what your partner sees, and a name of only
+    invisible characters counts as empty. Emoji made of several joined emoji (👩‍❤️‍👨) stay whole.
+  - If the screen changes while you're typing (your partner joins or leaves, or someone swaps sides), what you
+    typed is saved, as if you'd clicked away.
   - Boundaries: exactly 24 characters is kept whole; an empty name (or only spaces) is allowed: you become
     "Partner" to your partner and "You" on your own tag.
 - **P3. Your partner sees the new name straight away**, on their tile for you, and it's remembered for next time
   (the lobby suggests it), as today.
 - **P4. No wasted or lost changes:** saving the same name sends nothing. The room accepts at most **one name
   change a second** per person (unchanged); if you save again within that second, the website waits out the rest
-  of it and then sends only your **latest** name, so the name your partner ends up seeing is always the last one
-  you saved (never an older one, never an error).
+  of it, plus a small margin (**1.1 seconds** after your last change actually left), and then sends only your
+  **latest** name, so the name your partner ends up seeing is always the last one you saved (never an older one,
+  never an error). Reconnecting meanwhile: you come back with your latest name; the booth ending meanwhile:
+  nothing more is sent.
 - **P5. Accessibility:** your tag's button is named **"You (Alex), edit your name"** (", muted" in the middle while your mic is off, as the tag already showed; "You, edit your name" with
   no name): it starts with the words you see, so voice control ("click You Alex") works too; the text box is
   labelled "Your name";
@@ -97,17 +103,18 @@ screen, and less server code for anyone to attack.
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                                                        |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1, P2  | `RoomView.test.tsx` (the tag is a button; partner's isn't; Enter/Space/click edit; Enter and click-away save; Esc cancels; focus returns; 24 characters; empty name; the old line is gone); e2e (rename, alone and together) |
-| P3      | e2e two people (the partner's tile shows the new name; the lobby suggests it next time)                                                                                                                                      |
-| P4      | `connection.test.ts` (unchanged sends nothing; two saves within a second: one waits, then only the latest is sent); realtime tests (one a second, unchanged)                                                                 |
-| P5      | e2e `accessibility` (while editing); `RoomView.test.tsx` (names and labels)                                                                                                                                                  |
-| P6      | realtime test (`refresh-room` → "Unrecognized message.", same code and people); `RoomView.test.tsx` (no button); e2e                                                                                                         |
-| P7      | realtime tests (old codes: "ended" or "not found" only); shared tests (no refresh messages in the protocol); `connection.test.ts`                                                                                            |
-| P8      | Existing create/limit tests (unchanged); SECURITY and DESIGN updated                                                                                                                                                         |
-| P9      | e2e `booth-layout` (alignment and fit at 1440 and 1920, bigger cards)                                                                                                                                                        |
-| P10     | `gh` alert count 0; DEVLOG                                                                                                                                                                                                   |
+| Promise | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `RoomView.test.tsx` ("P1: your own tag is a button…", "with no name…"); e2e `rooms.spec.ts` (each person's own tag, in their own seat)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| P2      | `RoomView.test.tsx` (click → box with your name selected; Enter saves; Esc cancels; clicking away saves; 24 characters, a 30-character paste cut to 24; emoji count as one; exactly 24 kept; empty allowed; the screen changing under you saves); shared `names.test.ts` (invisible characters, an all-invisible name is empty, couple emoji kept whole, a joiner left at the cut); realtime `seats.test.ts` (the server cleans names too); e2e `rooms.spec.ts` (Enter and Space on the tag, Esc, 24 characters typed, clicking away saves and keeps focus where you clicked) |
+| P3      | e2e `rooms.spec.ts` (your partner sees the new name; the lobby suggests it next time); `RoomView.test.tsx` (remembered)                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| P4      | `connection.test.ts` ("P4: renaming…": unchanged sends nothing; your tag changes at once; 1.1 s between changes, counted from when the last one really left the queue; three quick saves send the first and the latest; changing back sends nothing; a reconnect brings your latest name and nothing stale; the booth ending cancels the wait)                                                                                                                                                                                                                                |
+| P5      | e2e `accessibility.spec.ts` (axe while editing); `RoomView.test.tsx` (names and labels: "You (Alex), edit your name"); e2e `video.spec.ts` (your tag still says "muted")                                                                                                                                                                                                                                                                                                                                                                                                      |
+| P6      | realtime `seats.test.ts` ("Refresh room is gone"); shared `messages.test.ts`; `RoomView.test.tsx` (no button); e2e `rooms.spec.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| P7      | realtime `retired.test.ts` (only "ended" or "not found"); shared `messages.test.ts` (no refresh messages, close codes or answers); `connection.test.ts`, `api.test.ts`                                                                                                                                                                                                                                                                                                                                                                                                        |
+| P8      | e2e `rooms.spec.ts` ("a code that leaked: leave and make a new booth"); realtime `seats.test.ts` (a new booth counts toward the day's rooms)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| P9      | e2e `booth-layout.spec.ts` ("P9 (#15)…": bigger at 1440 and 1920, unchanged at 1280–1366, stops growing at 1360px; and "P2: the steps panel…" still lines up and fits at 1440 and 1920)                                                                                                                                                                                                                                                                                                                                                                                       |
+| P10     | Dependabot: 0 open alerts after the `minimatch` override; DEVLOG                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Changes
 
@@ -118,3 +125,6 @@ screen, and less server code for anyone to attack.
   Clicking away leaves focus where you clicked (Enter and Esc return it to the tag).
 - 2026-12-05: while building: your own tag still says "muted" while your mic is off (the camera tests caught
   that the new button had hidden it).
+- 2026-12-05: after the independent review: invisible characters are removed from names (they weren't, though
+  promised); an unfinished edit is saved if the screen changes under it; the wait between name changes counts
+  from when the last one actually left, plus a 0.1 s margin; emoji count as one character.

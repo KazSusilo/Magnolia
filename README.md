@@ -114,7 +114,7 @@ Handy extras:
 1. Run `pnpm dev`.
 2. Open http://127.0.0.1:3000 in a **normal** window and an **incognito** window (or two different browsers). Each acts as one person.
 3. Create a booth in one window and join it from the other with the code (or open the link).
-4. Try leaving, reloading, closing a tab and using **Rejoin**, and (as the host) **Refresh room**.
+4. Try leaving, reloading, closing a tab and using **Rejoin**, and renaming yourself from your own name tag.
 
 `pnpm test:e2e` starts its own copies of both servers on other ports (3100 and 8788), so it works whether or
 not `pnpm dev` is running.
@@ -130,12 +130,12 @@ random ID in the browser), so people sharing a network don't affect each other; 
 
 ### Realtime server API
 
-| Endpoint                  | Purpose                                                                                                                                                                       | Protections                                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /health`             | Liveness                                                                                                                                                                      | none (cheap, reveals nothing)                                                                                                                                      |
-| `POST /rooms`             | Create a room → `{ code, seatKey }` (the host's seat key; keep it in this browser only)                                                                                       | Origin check · Turnstile · 30/device/day · 2,000/IP/day                                                                                                            |
-| `POST /rooms/:code/check` | Can I join? → `open` / not found (attempts left) / full / blocked                                                                                                             | Origin check · 5 wrong codes per device then a 15-min block · per IP per 10 min: up to 50 free, 50–200 need a Turnstile check (`challenge-required`), 200+ blocked |
-| `GET /rooms/:code/ws`     | Join (WebSocket). Send `hello` first (name + seat key if you have one); a key returns you to your seat, no key gives you an empty seat and a new key; host can `refresh-room` | A successful check gives a 2-minute join pass; without one, same as check · 30 connections/IP/min · max 2 people · 20 msgs/s (burst 50) · 16 KB messages           |
+| Endpoint                  | Purpose                                                                                                                                              | Protections                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /health`             | Liveness                                                                                                                                             | none (cheap, reveals nothing)                                                                                                                                      |
+| `POST /rooms`             | Create a room → `{ code, seatKey }` (the host's seat key; keep it in this browser only)                                                              | Origin check · Turnstile · 30/device/day · 2,000/IP/day                                                                                                            |
+| `POST /rooms/:code/check` | Can I join? → `open` / not found (attempts left) / full / blocked                                                                                    | Origin check · 5 wrong codes per device then a 15-min block · per IP per 10 min: up to 50 free, 50–200 need a Turnstile check (`challenge-required`), 200+ blocked |
+| `GET /rooms/:code/ws`     | Join (WebSocket). Send `hello` first (name + seat key if you have one); a key returns you to your seat, no key gives you an empty seat and a new key | A successful check gives a 2-minute join pass; without one, same as check · 30 connections/IP/min · max 2 people · 20 msgs/s (burst 50) · 16 KB messages           |
 
 ## Security
 

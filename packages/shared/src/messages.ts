@@ -106,7 +106,6 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   /** Must be the first message after connecting. Include `seatKey` if you have one for this room. */
   z.object({ type: z.literal("hello"), name: NameSchema, seatKey: SeatKeySchema.optional() }),
   z.object({ type: z.literal("set-name"), name: NameSchema }),
-  /** Host only: remove everyone else and move to a new code. */
   /** A video setup message for your partner (only sent on if you're seated and they are too). */
   z.object({ type: z.literal("signal"), signal: SignalSchema }),
   z.object({ type: z.literal("leave") }),

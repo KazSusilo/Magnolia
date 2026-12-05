@@ -156,13 +156,40 @@ describe("RoomView: in the room", () => {
       expect(yourTag()).toHaveTextContent("You (Lex)");
     });
 
-    it("P2: at most 24 characters (the box stops at 24; anything longer that gets in is cut to 24)", async () => {
+    it("P2: the box holds at most 24 characters: a 30-character paste is cut to 24, and that's what's sent", async () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
-      expect(box()).toHaveAttribute("maxLength", "24");
       fireEvent.change(box(), { target: { value: "x".repeat(30) } });
+      expect(box()).toHaveValue("x".repeat(24));
       fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual(["x".repeat(24)]);
+    });
+
+    it("P2: an emoji counts as one character (24 emoji fit, not 12)", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "😀".repeat(30) } });
+      expect(box()).toHaveValue("😀".repeat(24));
+      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(sentNames(ws)).toEqual(["😀".repeat(24)]);
+    });
+
+    it("P2: your partner arriving while you type saves what you typed (as if you'd clicked away)", async () => {
+      const ws = await renderInRoom();
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "Lex" } });
+      server(ws, { type: "peer-joined", peer: guest }); // the screen changes to the together layout
+      expect(sentNames(ws)).toEqual(["Lex"]);
+      expect(yourTag()).toHaveTextContent("You (Lex)");
+    });
+
+    it("P2: your partner swapping sides while you type saves what you typed", async () => {
+      const ws = await renderInRoom(host, [guest]);
+      fireEvent.click(yourTag());
+      fireEvent.change(box(), { target: { value: "Lex" } });
+      server(ws, { type: "booth", booth: { ...DEFAULT_BOOTH, left: "guest" }, by: "guest" });
+      expect(sentNames(ws)).toEqual(["Lex"]);
+      expect(yourTag()).toHaveTextContent("You (Lex)");
     });
 
     it("P2: exactly 24 characters is kept whole", async () => {

@@ -209,12 +209,20 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(ownTag(page, "host")).toHaveText("You (Lex)");
     await expect(ownTag(page, "host")).toBeFocused();
 
-    // Clicking away saves (more than a second after the last change, so it goes straight away).
-    await page.waitForTimeout(1100);
+    // Space on the tag edits too; the box takes 24 characters at most, however many you type.
+    await page.keyboard.press("Space");
+    await page.keyboard.type("x".repeat(30));
+    await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("x".repeat(24));
+    await page.keyboard.press("Escape");
+
+    // Clicking away saves, and focus stays where you clicked (more than 1.1 s after the last change, so it goes
+    // straight away).
+    await page.waitForTimeout(1200);
     await ownTag(page, "host").click();
     await page.keyboard.type("Alexa");
-    await page.getByRole("heading", { name: "Choose your layout" }).click();
+    await page.getByRole("radio", { name: /Grid/ }).click();
     await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
+    await expect(page.getByRole("radio", { name: /Grid/ })).toBeFocused();
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });

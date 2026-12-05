@@ -93,6 +93,19 @@ function NameTag({
   const box = useRef<HTMLInputElement>(null);
   const finished = useRef(false);
   const refocus = useRef(false);
+  // If the screen changes under you while you type (your partner arrives, sides swap), this tag is rebuilt: what
+  // you typed is saved, as if you'd clicked away.
+  const unsaved = useRef<{ draft: string; onSave: (name: string) => void } | null>(null);
+  useEffect(() => {
+    unsaved.current = editing && !finished.current ? { draft, onSave } : null;
+  });
+  useEffect(
+    () => () => {
+      const left = unsaved.current;
+      if (left) left.onSave(left.draft);
+    },
+    [],
+  );
   useEffect(() => {
     if (editing) {
       box.current?.focus();
@@ -118,10 +131,12 @@ function NameTag({
         aria-label="Your name"
         className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
         value={draft}
-        maxLength={MAX_NAME_LENGTH}
         autoComplete="nickname"
         placeholder="Your name"
-        onChange={(event) => setDraft(event.target.value)}
+        // At most 24 characters, an emoji counting as one (the box's own maxLength would count emoji as two).
+        onChange={(event) =>
+          setDraft(Array.from(event.target.value).slice(0, MAX_NAME_LENGTH).join(""))
+        }
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();

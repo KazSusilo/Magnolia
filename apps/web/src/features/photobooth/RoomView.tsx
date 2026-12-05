@@ -393,11 +393,11 @@ function InRoom({
             <div className="mt-6 flex justify-center">
               <StepsBar current={STEP_LABEL[state.booth.step]} />
             </div>
-            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
               {booth}
               <section
                 aria-label="Steps"
-                className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-4 xl:max-w-none"
+                className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-4 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
               >
                 {state.booth.step === "layout" ? (
                   <>

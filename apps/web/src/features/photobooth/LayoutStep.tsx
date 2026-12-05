@@ -112,7 +112,7 @@ export function LayoutPicker({
             </span>
             <span className="flex flex-col">
               {l.name}
-              <span className="text-xs font-normal text-ink-soft">
+              <span className="whitespace-nowrap text-xs font-normal text-ink-soft">
                 {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
                 {l.format === "strip" ? "Strip" : "Card"}
               </span>

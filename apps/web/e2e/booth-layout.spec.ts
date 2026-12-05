@@ -119,6 +119,7 @@ test.describe("P2: the steps panel next to the videos", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByRole("region", { name: "Steps" })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready); // measure the real fonts, not the stand-ins
 
     const stacked = async () => {
       const videos = await seen(page);
@@ -153,6 +154,19 @@ test.describe("P2: the steps panel next to the videos", () => {
             Math.abs(panel.y + panel.height - (videos.y + videos.height)),
             at,
           ).toBeLessThanOrEqual(2); // same bottom
+          // ...and everything in it fits: nothing scrolls or spills out, and no layout's text wraps.
+          const fit = await page.evaluate(() => {
+            const panel = document.querySelector<HTMLElement>('section[aria-label="Steps"]')!;
+            const rows = [...panel.querySelectorAll<HTMLElement>('[role="radio"]')].map((r) =>
+              Math.round(r.getBoundingClientRect().height),
+            );
+            return {
+              spills: panel.scrollHeight - panel.clientHeight,
+              rowHeights: new Set(rows).size,
+            };
+          });
+          expect(fit.spills, at).toBeLessThanOrEqual(0);
+          expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
           if (waiting) await page.getByRole("button", { name: "Not ready" }).click();
         }
       }

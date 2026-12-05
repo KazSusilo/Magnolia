@@ -694,7 +694,11 @@ and wider the page grows, so the videos and the layout cards get bigger. Spec: `
 5. **Desktop Safari hung once more on a busy Mac** (load average ~18): the fake bot check never loaded, so 33
    Safari tests timed out at "Create booth". It's not this PR's code (the lobby is untouched, and it happened
    before #15 too), but it's a real hole in the test setup: written down as a known gap for its own small PR.
+6. **CodeQL caught a slow-regex trap in the new name cleaning:** trimming joiners and spaces off both ends with a
+   pattern took **2.2 s** on one huge name full of tabs (a denial-of-service risk for code the server runs). The
+   server already caps names at 200 characters first, but the cleaning is shared, so it's now a plain scan: a test
+   with 200,000 tabs, spaces and joiners must finish in under 0.2 s (it failed with the old pattern).
 
-**Numbers:** 636 unit/integration tests (248 server · 84 shared · 304 website) · 182 browser test runs in 4
-browsers (the touched ones 270/270 on a 3× repeat) · 31 deliberate bugs, all caught (2 tests sharpened to catch
-them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fixed) · 0 security alerts.
+**Numbers:** 637 unit/integration tests (248 server · 85 shared · 304 website) · 182 browser test runs in 4
+browsers (the touched ones 270/270 on a 3× repeat) · 32 deliberate bugs, all caught (2 tests sharpened to catch
+them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fixed) · CodeQL: 1 slow regex, fixed · 0 security alerts.

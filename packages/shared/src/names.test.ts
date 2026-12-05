@@ -63,6 +63,14 @@ describe("cleanDisplayName (used by both the website and the server)", () => {
       expect(cleanDisplayName("\u200DSam\u200D")).toBe("Sam");
     });
 
+    it("stays fast on huge inputs full of spaces, tabs and joiners (no slow-regex trap; CodeQL)", () => {
+      const nasty =
+        "x" + "\t".repeat(50_000) + "\u200D".repeat(50_000) + "x" + " \t".repeat(50_000);
+      const started = performance.now();
+      expect(cleanDisplayName(nasty)).toBe("x"); // the 24-character cut falls inside the joiners
+      expect(performance.now() - started).toBeLessThan(200);
+    });
+
     it("drops a joiner left dangling where the 24-character cut falls", () => {
       expect(cleanDisplayName("x".repeat(23) + "\u200Dy")).toBe("x".repeat(23));
     });

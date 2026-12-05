@@ -104,6 +104,16 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   await page.getByRole("button", { name: "Ready" }).click();
   const status = page.getByRole("status", { name: "Ready" });
   await expect(status).toHaveText("Waiting for Sam…");
+  // Buttons lift 2px while hovered (easing in over 0.15 s): that's hover feedback, not moving. Measure at rest.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition)
+        .map((a) => a.finished),
+    ),
+  );
   const after = (await page.getByRole("button", { name: "Not ready" }).boundingBox())!;
   for (const k of ["x", "y", "width", "height"] as const) {
     expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size

@@ -635,7 +635,10 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
     "Waiting for Sam…" on a line under it whose space is always kept. Bigger layout cards were tried as a preview:
     they don't fit at 1280px (Ready gets cut off), but would on 1440px+ screens if the page grew wider there. A full
     run once failed 48 Safari tests at "Create booth" while the Mac was busy (5 minutes instead of 1.6); the same
-    tests passed alone, and the full run passed again.
+    tests passed alone, and the full run passed again. On CI the new "Ready stays still" test needed one retry in
+    Firefox: buttons lift 2px while hovered (over 0.15 s), and the mouse was still on it. The test now measures at
+    rest (mouse moved away, transitions finished): 40/40 across the 4 browsers, and its 4 deliberate bugs are still
+    caught.
 
 **Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 177 browser test runs in 4
 browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 64 deliberate bugs, all

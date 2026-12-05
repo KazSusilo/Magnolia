@@ -127,22 +127,22 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                 |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1, P2  | `RoomView.test.tsx` ("alone…", "once you're both here…"); e2e `rooms.spec.ts`, `booth-layout` (lines up); e2e `accessibility`                                         |
-| P3      | `RoomView.test.tsx` (order, guest sees the same order); e2e `booth-layout.spec.ts`, `video.spec.ts` (same picture)                                                    |
-| P4      | shared `booth.test.ts` (literal list); `RoomView.test.tsx` (five options, sizes); e2e (default 4-cut)                                                                 |
-| P5      | realtime `booth.test.ts` (either chooses; no-op); `RoomView.test.tsx`; `connection.test.ts`; e2e                                                                      |
-| P6      | `RoomView.test.tsx` (keyboard)                                                                                                                                        |
-| P7      | realtime `booth.test.ts` (layout only on Layout)                                                                                                                      |
-| P8      | realtime `booth.test.ts` (swap and back); `RoomView.test.tsx`; e2e (both screens, reload)                                                                             |
-| P9–P12  | realtime `booth.test.ts` ("Ready: you both move on together", "review fixes for Ready"); `RoomView.test.tsx`; `connection.test.ts`; e2e ("Ready: moving on together") |
-| P13     | `RoomView.test.tsx` (focus, main heading, "went back")                                                                                                                |
-| P14     | realtime `booth.test.ts` (reload, unloaded, replaced connection, both leave and return, newest copy wins)                                                             |
-| P15     | realtime `booth.test.ts` (spies on every storage write)                                                                                                               |
-| P16     | realtime `booth.test.ts` (500 ms gap, simultaneous clicks, simultaneous Readys, 1,001st change closes)                                                                |
-| P17     | shared `booth.test.ts` (made-up layouts); realtime `booth.test.ts` (before hello)                                                                                     |
-| P18     | `connection.test.ts` (pacing: the room's limit replayed); `peer.test.ts` (one network path); e2e `video.spec.ts` (partner leaves and comes back)                      |
+| Promise | Tests                                                                                                                                                                                                     |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1, P2  | `RoomView.test.tsx` ("alone…", "once you're both here…", "Waiting…" tag); `CallTiles.test.tsx`; e2e `rooms.spec.ts`, `video.spec.ts`, `booth-layout` (lines up); e2e `accessibility`                      |
+| P3      | `RoomView.test.tsx` (order, guest sees the same order); e2e `booth-layout.spec.ts`, `video.spec.ts` (same picture)                                                                                        |
+| P4      | shared `booth.test.ts` (literal list); `RoomView.test.tsx` (five options, sizes); e2e (default 4-cut)                                                                                                     |
+| P5      | realtime `booth.test.ts` (either chooses; no-op); `RoomView.test.tsx`; `connection.test.ts`; e2e                                                                                                          |
+| P6      | `RoomView.test.tsx` (keyboard)                                                                                                                                                                            |
+| P7      | realtime `booth.test.ts` (layout only on Layout)                                                                                                                                                          |
+| P8      | realtime `booth.test.ts` (swap and back); `RoomView.test.tsx`; e2e (both screens, reload)                                                                                                                 |
+| P9–P12  | realtime `booth.test.ts` ("Ready: you both move on together", "review fixes for Ready"); `RoomView.test.tsx`; `connection.test.ts`; e2e ("Ready: moving on together", "P9: the Ready button stays still") |
+| P13     | `RoomView.test.tsx` (focus, main heading, "went back")                                                                                                                                                    |
+| P14     | realtime `booth.test.ts` (reload, unloaded, replaced connection, both leave and return, newest copy wins)                                                                                                 |
+| P15     | realtime `booth.test.ts` (spies on every storage write)                                                                                                                                                   |
+| P16     | realtime `booth.test.ts` (500 ms gap, simultaneous clicks, simultaneous Readys, 1,001st change closes)                                                                                                    |
+| P17     | shared `booth.test.ts` (made-up layouts); realtime `booth.test.ts` (before hello)                                                                                                                         |
+| P18     | `connection.test.ts` (pacing: the room's limit replayed); `peer.test.ts` (one network path); e2e `video.spec.ts` (partner leaves and comes back)                                                          |
 
 ## Changes
 

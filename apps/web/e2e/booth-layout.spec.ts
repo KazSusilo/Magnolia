@@ -204,3 +204,48 @@ test.describe("P2: the steps panel next to the videos", () => {
     await sam.context.close();
   });
 });
+
+test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person", async ({
+  page,
+  browser,
+}) => {
+  const color = (p: Page, role: string) =>
+    p
+      .locator(`section[aria-label="Booth"] [data-role="${role}"]`)
+      .evaluate((t) => getComputedStyle(t).getPropertyValue("--person-color").trim());
+  const code = await createBooth(page, "Alex");
+  const sam = await newPerson(browser);
+  await joinBooth(sam.page, code, "Sam");
+  const alexColor = await color(page, "host");
+  const samColor = await color(page, "guest");
+  expect(alexColor).not.toBe(samColor);
+  // Get to Shoot together and swap: Sam on the left.
+  await page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Swap sides" }).click();
+  await expect.poll(() => order(page)).toEqual(["guest", "host"]);
+
+  // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
+  await sam.page.getByRole("button", { name: "Leave booth" }).click();
+  await expect(sam.page).toHaveURL(/\/photobooth$/);
+  await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
+  expect(await order(page)).toEqual(["guest", "host"]);
+  expect(await color(page, "host")).toBe(alexColor);
+
+  // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
+  await joinBooth(sam.page, code, "Sam");
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("heading", { name: "The shoot is coming next" })).toBeVisible();
+    await expect.poll(() => order(p)).toEqual(["guest", "host"]);
+    expect(await color(p, "host")).toBe(alexColor);
+    expect(await color(p, "guest")).toBe(samColor);
+  }
+  // Changes closer together than half a second are ignored by design; a test is faster than any person.
+  await page.waitForTimeout(600);
+  await sam.page.getByRole("button", { name: "Back" }).click();
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("button", { name: "Ready" })).toBeVisible(); // not "Not ready"
+    await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
+  }
+  await sam.context.close();
+});

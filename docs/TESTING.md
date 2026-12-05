@@ -32,6 +32,13 @@ Firefox), next to everything else running in parallel, with one automatic retry 
 "flaky" (never hidden). Why: sound processing starves on a busy computer. Four at once next to the other browsers
 on an overloaded laptop missed sound sometimes; alone, one at a time, they always passed (27/27, and 3 full runs
 of 160/160 at load averages up to 29).
+
+**A warm-up before the browser tests** (`apps/web/e2e/global-setup.ts`): one throwaway booth is created through
+the real lobby first. The servers count as "up" as soon as `/health` answers, which loads neither the rooms nor
+the rate limiters; with fresh storage every run, the very first create on a CI machine sometimes took longer
+than a test waits, so the first test or two needed a retry (2 of 12 runs). **CI keeps the Playwright report
+(with traces of retried tests) on every run**, not only failed ones: a test that passed on its retry is still a
+problem to find.
 | **Static** | TypeScript, ESLint, CodeQL | Type errors, code smells, security patterns | runs on every check |
 
 ## When to write a test

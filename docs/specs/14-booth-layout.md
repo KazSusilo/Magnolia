@@ -75,7 +75,10 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 - **P14.** The layout, sides, step and Ready are kept: across a reload, the room being unloaded from memory, your
   own connection being replaced (a new tab, a network change: the newest copy wins), and both of you stepping
-  out for a minute (before the empty booth closes after 5 minutes).
+  out for a minute (before the empty booth closes after 5 minutes). **Your partner leaving and coming back** keeps the step and
+  the sides too (a dropout mid-shoot shouldn't lose your photos; Back is one click away), and only their Ready
+  is cleared. While they're away, their empty "Waiting…" tile stays on their side. Colours follow the person,
+  not the side.
 - **P15. No storage write per change:** the state is kept with each connection, and saved inside the existing
   "booth is empty" write when the last person leaves.
 - **P16. No fighting, no flickering:** layout, sides and step changes closer together than **500 ms** (room-wide)
@@ -166,3 +169,6 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-05: after trying it a fourth time: the partner's name tag says "Waiting…" until they join, then their
   name (the "Sam is here!" line goes to screen readers only); the Ready button stays still, with its message on a
   line under it.
+- 2026-12-05: written down after trying it: a partner who leaves and comes back returns to the same step and
+  sides (decided with the user: a dropout mid-shoot shouldn't restart the booth). For the Shoot PR: a dropout
+  mid-countdown should stop the countdown.

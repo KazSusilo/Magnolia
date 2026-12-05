@@ -639,7 +639,17 @@ second are ignored, so nobody can flicker their partner's screen and two clicks 
     Firefox: buttons lift 2px while hovered (over 0.15 s), and the mouse was still on it. The test now measures at
     rest (mouse moved away, transitions finished): 40/40 across the 4 browsers, and its 4 deliberate bugs are still
     caught.
+13. **Your partner leaves mid-shoot:** trying it, you stayed swapped and pink, and Sam came back straight into
+    Shoot. Is that right? Yes (decided together): a dropout mid-shoot shouldn't lose your photos, Back is one click
+    away, and colours follow the person, not the side. It was only implied by the spec, so now it's written down
+    (P14) with a browser test of exactly that (40/40; 4 deliberate bugs caught: resetting the booth, the step or
+    the sides on leave, and colours following the side). For Shoot: a dropout mid-countdown should stop it.
+14. **The very first tests sometimes needed a retry on CI** (2 of the last 12 runs): "Create booth" never moved
+    on, always ~20 s into the run. The servers count as up when `/health` answers, which loads neither the rooms
+    nor the rate limiters, and storage starts fresh each run, so the first create could outlast the test's wait.
+    Now a warm-up creates one throwaway booth before any test, and CI keeps the report on every run (it only kept
+    it on failure, so a retried test left nothing to look at).
 
-**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 177 browser test runs in 4
-browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 64 deliberate bugs, all
+**Numbers:** 622 unit/integration tests (260 server · 70 shared · 292 website) · 181 browser test runs in 4
+browsers (rooms + layout 204/204 on a 3× repeat; the Firefox rejoin test 12/12, was ~50%) · 68 deliberate bugs, all
 caught · 2 independent reviews (7 bugs, 8 weak tests) · 1 threat review · 0 security alerts.

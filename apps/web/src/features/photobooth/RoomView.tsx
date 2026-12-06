@@ -13,6 +13,7 @@ import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
@@ -316,6 +317,7 @@ function InRoom({
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const partnerSpeaking = useSpeaking(call.remote, call.audio);
+  const [askLeave, setAskLeave] = useState(false);
   const shoot = useShoot({
     code,
     booth: state.booth,
@@ -412,10 +414,31 @@ function InRoom({
     </section>
   );
 
+  // Leave booth asks first, so a stray click can't take you out (#17 P25).
   const leaveButton = (
-    <button type="button" onClick={onLeave} className={`${button.ghost} -ml-2`}>
-      <ArrowLeft className="size-4" /> Leave booth
-    </button>
+    <>
+      <button type="button" onClick={() => setAskLeave(true)} className={`${button.ghost} -ml-2`}>
+        <ArrowLeft className="size-4" /> Leave booth
+      </button>
+      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the booth?">
+        <p className="text-sm text-ink-soft">
+          You can come back with the code while the booth is open; your photos stay in this browser.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            data-autofocus=""
+            className={button.secondary}
+            onClick={() => setAskLeave(false)}
+          >
+            Stay
+          </button>
+          <button type="button" className={button.primary} onClick={onLeave}>
+            Leave
+          </button>
+        </div>
+      </Dialog>
+    </>
   );
 
   return (
@@ -543,7 +566,7 @@ function InRoom({
                           partnerName={partner.name}
                           onReady={onReady}
                           label="Select"
-                          pressedLabel="Selected"
+                          pressedLabel="Deselect"
                         />
                       </div>
                     </>

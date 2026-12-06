@@ -80,17 +80,13 @@ export function StepsBar({
  */
 function LayoutSketch({ id }: { id: LayoutId }) {
   const layout = LAYOUTS.find((l) => l.id === id)!;
-  const size = {
-    strip: "h-8 w-[0.6875rem] min-[1440px]:h-12 min-[1440px]:w-4",
-    upright: "h-8 w-[1.375rem] min-[1440px]:h-12 min-[1440px]:w-8",
-    sideways: "h-[1.375rem] w-8 min-[1440px]:h-8 min-[1440px]:w-12",
-    polaroid: "h-[1.6rem] w-[1.375rem] min-[1440px]:h-[2.4rem] min-[1440px]:w-8",
-  }[layout.format === "strip" ? "strip" : layout.orientation];
-  const twoColumns = id === "grid";
+  // Drawn in the card's real shape (cardAspect), at a fixed height: the photo boxes fill it, as they will in print.
+  const polaroid = layout.orientation === "polaroid";
   return (
     <span
       aria-hidden
-      className={`grid gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${layout.orientation === "polaroid" ? "content-start pb-1.5 min-[1440px]:pb-2.5" : "content-evenly"}`}
+      style={{ aspectRatio: String(layout.cardAspect) }}
+      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-px min-[1440px]:h-12 min-[1440px]:gap-0.5 min-[1440px]:p-0.5 ${id === "grid" ? "grid-cols-2" : "grid-cols-1"} ${polaroid ? "content-start pb-2 min-[1440px]:pb-3" : "content-evenly"}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => (
         <span
@@ -138,7 +134,7 @@ export function LayoutPicker({
             }`}
           >
             {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-8 shrink-0 justify-center min-[1440px]:w-12">
+            <span className="flex w-12 shrink-0 justify-center min-[1440px]:w-[4.5rem]">
               <LayoutSketch id={l.id} />
             </span>
             {/* The text wraps rather than spilling out of the option. */}

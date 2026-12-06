@@ -1,5 +1,5 @@
 import { CLOSE_CODES, DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
@@ -228,9 +228,21 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!");
   });
 
-  it("Leave booth tells the room and goes back to the lobby", async () => {
-    const ws = await renderInRoom();
+  it("#17 P25: Leave booth asks first; Stay keeps you in (nothing sent); Leave tells the room and goes to the lobby", async () => {
+    const ws = await renderInRoom(host, [guest]);
     fireEvent.click(screen.getByRole("button", { name: "Leave booth" }));
+    const ask = screen.getByRole("dialog", { name: "Leave the booth?" });
+    expect(within(ask).getByRole("button", { name: "Stay" })).toHaveFocus();
+    fireEvent.click(within(ask).getByRole("button", { name: "Stay" }));
+    expect(ws.messages.filter((m) => m.type === "leave")).toEqual([]);
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Leave the booth?" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave booth" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Leave the booth?" })).getByRole("button", {
+        name: "Leave",
+      }),
+    );
     expect(ws.messages.at(-1)).toEqual({ type: "leave" });
     expect(push).toHaveBeenCalledWith("/photobooth");
   });
@@ -406,7 +418,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…"); // announced
     // Pressed again: not ready any more.
-    fireEvent.click(screen.getByRole("button", { name: "Selected" }));
+    fireEvent.click(screen.getByRole("button", { name: "Deselect" }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false, layout: "4-cut" });
   });
 

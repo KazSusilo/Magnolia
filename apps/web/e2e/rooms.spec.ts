@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /** Your own name tag (a button that edits your name), on the tile for your seat: so it also says which seat you're in. */
 const ownTag = (p: Page, role: "host" | "guest") =>
@@ -46,7 +46,7 @@ test.describe("being in a booth together", () => {
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
     // Sam leaves on purpose: Alex sees the seat is free again.
-    await sam.page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(sam.page);
     await expect(sam.page).toHaveURL(/\/photobooth$/);
     await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
 
@@ -79,8 +79,8 @@ test.describe("being in a booth together", () => {
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
-    await sam.page.getByRole("button", { name: "Leave booth" }).click();
-    await page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(sam.page);
+    await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await expect(page.getByRole("region", { name: "Rejoin your booth" })).toHaveCount(0);
 
@@ -241,7 +241,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.keyboard.type("Lex");
     await page.keyboard.press("Enter");
     await expect(ownTag(page, "host")).toHaveText("You (Lex)");
-    await page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.goto("/photobooth?action=create");
     await expect(
@@ -260,7 +260,7 @@ test.describe("P8: a code that leaked: leave and make a new booth", () => {
     await joinBooth(stranger.page, oldCode, "Stranger");
     await expect(page.getByTestId("room-status")).toHaveText("Stranger is here!");
 
-    await page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     const newCode = await createBooth(page, "Alex");
     expect(newCode).not.toBe(oldCode);

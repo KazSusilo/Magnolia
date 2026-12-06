@@ -17,6 +17,8 @@ export const LAYOUTS = [
     format: "strip",
     orientation: "upright",
     photoAspect: 16 / 9,
+    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
+    cardAspect: 2 / 5,
   },
   {
     id: "2-cut",
@@ -25,6 +27,8 @@ export const LAYOUTS = [
     format: "card",
     orientation: "upright",
     photoAspect: 16 / 9,
+    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
+    cardAspect: 4 / 5,
   },
   // Sideways (6×4 in), so each photo is wide enough for two people side by side.
   {
@@ -34,6 +38,8 @@ export const LAYOUTS = [
     format: "card",
     orientation: "sideways",
     photoAspect: 16 / 9,
+    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
+    cardAspect: 6 / 4,
   },
   // A real Polaroid's shape: one photo over a thick bottom border.
   {
@@ -43,6 +49,8 @@ export const LAYOUTS = [
     format: "card",
     orientation: "polaroid",
     photoAspect: 16 / 9,
+    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
+    cardAspect: 4 / 3,
   },
 ] as const;
 

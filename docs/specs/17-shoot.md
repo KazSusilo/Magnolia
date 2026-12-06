@@ -24,12 +24,15 @@ takes your own photo at the same moment, like a real booth. This PR is the **Get
   never scrolls. **Every photo is one camera's shape, 16:9.** The Layout step's sketches are drawn to scale, with
   the photos spread down the whole card.
 
-  | Layout   | Print size                                      |
-  | -------- | ----------------------------------------------- |
-  | 4-cut    | Strip 2×6 in                                    |
-  | 2-cut    | Card 4×6 in, upright                            |
-  | Grid     | Card 6×4 in, sideways (2×2)                     |
-  | Polaroid | A Polaroid: one 16:9 photo, thick bottom border |
+  | Layout   | Print size (sized so the 16:9 photos fill it)                |
+  | -------- | ------------------------------------------------------------ |
+  | 4-cut    | Strip 2×5 in                                                 |
+  | 2-cut    | Card 4×5 in, upright                                         |
+  | Grid     | Card 6×4 in, sideways (2×2)                                  |
+  | Polaroid | A wide Polaroid, 4×3 in: one 16:9 photo, thick bottom border |
+
+  (Two people side by side make a 16:9 photo; a 2×6 strip or a 4×6 card left a lot of white space around them,
+  so the cards are shaped to the photos, with a little room for the date.)
 
 - **P3. Halves, always:** each photo is split down the middle, so you look like one picture together (half a heart
   each meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost
@@ -113,6 +116,12 @@ videos)
   stop came **at least 1 s after** its moment; both browsers drop any later one. So a stop right at the click
   can't leave you with 3 photos and your partner with 4.
 - **P22. Locked during the shoot:** the settings, the layout and Back. Names can still change.
+
+**Leaving**
+
+- **P25. Leave booth asks first:** "Leave the booth?", with **Leave** and **Stay** (Stay is where the keyboard
+  starts; Esc or a click outside is Stay). Nothing happens until you press Leave, so a stray click can't take you
+  out (your photos are kept either way, P23).
 
 **Kept and costs**
 
@@ -253,3 +262,6 @@ videos)
 - 2026-12-06: found by the new e2e test (leave and come back): your half and the preview of your partner's were
   saved at the same moment, and the second save wrote back over the first; now each save reads and writes in one
   step.
+- 2026-12-06: after trying it: Leave booth asks "Leave the booth?" first (P25); the cards are shaped to the 16:9
+  photos (4-cut 2×5 in, 2-cut 4×5 in, Grid 6×4 in, Polaroid 4×3 in), so the drawings are mostly photo; Layout's
+  button is Select / Deselect (#14).

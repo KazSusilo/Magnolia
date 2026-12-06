@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /** The tiles' order on screen, left to right ("host" / "guest"). */
 const order = (page: Page) =>
@@ -114,7 +114,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
         .map((a) => a.finished),
     ),
   );
-  const after = (await page.getByRole("button", { name: "Selected" }).boundingBox())!;
+  const after = (await page.getByRole("button", { name: "Deselect" }).boundingBox())!;
   for (const k of ["x", "y", "width", "height"] as const) {
     expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size
   }
@@ -197,7 +197,7 @@ test.describe("P2: the steps panel next to the videos", () => {
           });
           expect(fit.spills, at).toBeLessThanOrEqual(0);
           expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
-          if (waiting) await page.getByRole("button", { name: "Selected" }).click();
+          if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
         }
       }
     }
@@ -235,7 +235,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await expect.poll(() => order(page)).toEqual(["guest", "host"]);
 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
-  await sam.page.getByRole("button", { name: "Leave booth" }).click();
+  await leaveBooth(sam.page);
   await expect(sam.page).toHaveURL(/\/photobooth$/);
   await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
   expect(await order(page)).toEqual(["guest", "host"]);

@@ -52,6 +52,15 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     ]);
   });
 
+  it("#17 P2: the cards are shaped to the 16:9 photos (width ÷ height): 2×5, 4×5, 6×4, 4×3 in", () => {
+    expect(LAYOUTS.map((l) => [l.id, l.cardAspect])).toEqual([
+      ["4-cut", 2 / 5],
+      ["2-cut", 4 / 5],
+      ["grid", 6 / 4],
+      ["polaroid", 4 / 3],
+    ]);
+  });
+
   it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 4, 6, 3", () => {
     expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 4, 6, 3]);
   });

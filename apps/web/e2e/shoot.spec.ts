@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /**
  * #17: the Shoot step in real browsers, with the fake camera (docs/specs/17-shoot.md). Chrome only for now (Safari
@@ -26,7 +26,7 @@ test.describe("@media the shoot", () => {
     // Once it counts (1 s after it: P21), Take photo is back.
     await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.goto(`/photobooth/${code}`);
     await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible({

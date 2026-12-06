@@ -337,6 +337,22 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("Next: under the shots for the tall 4 cut strip; below everything for the others", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    expect(screen.getByTestId("pick-left")).not.toContainElement(
+      screen.getByRole("button", { name: "Next" }),
+    );
+    cleanup();
+    FakeSocket.reset();
+    const strip = picking([null, null, null, null], { layout: "4-cut" });
+    strip.shoot = { ...strip.shoot, photos: Array(6).fill("host") };
+    await renderRoom(strip);
+    expect(screen.getByTestId("pick-left")).toContainElement(
+      screen.getByRole("button", { name: "Next" }),
+    );
+  });
+
   it("the photos per row: 4 cut 3 (2 rows), Grid 3 (2 rows), Polaroid 3", async () => {
     for (const [layout, cols, photos] of [
       ["4-cut", 3, 6],

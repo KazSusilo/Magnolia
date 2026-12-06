@@ -842,10 +842,11 @@ the card (or click a photo, then a slot); one card for you both, and both press 
    (the reference was for the border's size; the look comes with Style), "Magnolia" bottom left and the date
    bottom right. **The card is the main thing:** it's sized first, as big as the screen allows, and the cameras
    (in the photo's shape, as on the shoot screen) and the shots sit beside it, so the 4 cut strip's photos are
-   about 1.5× the shots. Ending exactly level was tried and dropped: with a tall strip as the main thing, equal
-   heights made the shots as big as the strip's photos.
+   about 1.5× the shots. Then both columns the same height in every layout (the user): the strip got its height
+   by moving Next under the shots (only there: elsewhere it took the cameras' height); the Grid card a little
+   bigger; a slightly taller band so Magnolia and the date read.
 
-**Numbers:** shared 134, realtime 310, web 447 unit and integration tests; **260** browser tests (Pick and the
+**Numbers:** shared 134, realtime 310, web 448 unit and integration tests; **260** browser tests (Pick and the
 shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).

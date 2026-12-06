@@ -44,10 +44,10 @@ video: nothing goes through our server)
   white with a black outline, a **thin border** and thin gaps between the photos, and a short band at the bottom
   with **"Magnolia" bottom left and the date bottom right**. Its photos are bigger than the shots to choose from.
   On the left, **your cameras** (in the photo's shape, as on the shoot screen, a little smaller) and under them
-  **all the shots**: 4 cut and Grid 2 rows of 3, 2 cut 2 rows of 2, Polaroid one row of 3. Sizes, roughly: the 4
-  cut strip as tall as the screen allows; the Grid card about half the width; the 2 cut card and the Polaroid
-  bigger than the cameras. Everything fits the screen without scrolling; the left column sits centred beside the
-  card. On a phone, stacked, the card first. A photo still arriving shows its preview with a small "Sending…"
+  **all the shots**: 4 cut and Grid 2 rows of 3, 2 cut 2 rows of 2, Polaroid one row of 3. **Next** is under the shots, in the left
+  column. **Both columns are the same height.** Sizes, roughly: the 4 cut strip as tall as the screen allows
+  (its band a little taller, so Magnolia and the date are readable); the Grid card a little over half the width;
+  the 2 cut card and the Polaroid bigger than the cameras. Everything fits the screen without scrolling. On a phone, stacked, the card first. A photo still arriving shows its preview with a small "Sending…"
   mark.
 - **P6. Drag a photo into a slot,** or **click (or tap) it: it goes in the earliest empty slot.** When the card
   is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there). Clicking a
@@ -146,3 +146,6 @@ video: nothing goes through our server)
   the cameras); the cameras in the photo's shape as on the shoot screen; the shots in 2 rows (Polaroid: one row
   of 3); the Polaroid's border thinner. Ending exactly level is dropped: it can't hold with a tall strip as the
   main thing.
+- 2026-12-06: after trying it again (the user): both columns the same height in every layout (the Polaroid card a
+  little smaller, the 2 cut's cameras and shots bigger); the 4 cut strip taller (Next moved under the shots to
+  make room) with a slightly taller band and bigger Magnolia and date; the Grid card a little bigger.

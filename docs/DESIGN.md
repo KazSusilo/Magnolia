@@ -206,7 +206,8 @@ realtime server, limits and deploy built for it make every later activity much c
   border and gaps, plain white with a black outline, "Magnolia" bottom left and the date bottom right. On the
   left, the cameras in the photo's shape (as on the shoot screen) and the shots under them (4 cut and Grid 2 rows
   of 3, 2 cut 2 rows of 2, Polaroid a row of 3; a "Sending…" mark until your partner's half arrives; "This photo
-  was lost" if neither browser has a half), centred beside the card (`pickGeometry`). Click a photo: it goes in
+  was lost" if neither browser has a half). Both columns are the same height (`pickGeometry` solves the widths);
+  the 4 cut's Next is under the shots so the strip can be taller; elsewhere Next is below. Click a photo: it goes in
   the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a slot; dropping
   on a filled slot swaps; × or dragging it off takes it off. Each photo once.
 - **One card, the room decides:** a move names what you saw in the slot, so if your partner got there first,

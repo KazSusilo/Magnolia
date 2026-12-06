@@ -22,22 +22,33 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
 
 /**
  * How each card is drawn (#18 P5): its border and the gaps between photos (`border`) and the band at the bottom for
- * Magnolia and the date (`band`), as fractions of the card's width, like a real one. And the screen: the shots per
+ * Magnolia and the date (`band`, its text `text`), as fractions of the card's width, like a real one. And the screen: the shots per
  * row on the left (`perRow`), the left column's height for a card's height (`left`: under 1, the card is taller),
  * and, for a wide card, the most of the width it takes (`share`).
  */
 const CARD_LOOK: Record<
   LayoutId,
-  { border: number; band: number; perRow: number; left: number; share?: number }
+  {
+    border: number;
+    band: number;
+    text: number;
+    perRow: number;
+    left: number;
+    share?: number;
+    nextInLeft?: boolean;
+  }
 > = {
-  "4-cut": { border: 0.035, band: 0.1, perRow: 3, left: 0.85 },
-  "2-cut": { border: 0.035, band: 0.075, perRow: 2, left: 0.8 },
-  grid: { border: 0.025, band: 0.06, perRow: 3, left: 1.25, share: 0.5 },
-  polaroid: { border: 0.04, band: 0.13, perRow: 3, left: 0.9 },
+  // (The strip is tall: Next goes under the shots, so the strip can use the height Next took below.)
+  "4-cut": { border: 0.035, band: 0.13, text: 0.065, perRow: 3, left: 1, nextInLeft: true },
+  "2-cut": { border: 0.035, band: 0.075, text: 0.035, perRow: 2, left: 1 },
+  grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, share: 0.55 },
+  polaroid: { border: 0.04, band: 0.13, text: 0.04, perRow: 3, left: 1 },
 };
 const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 /** The gaps on the left (between the cameras and the shots), and between the two columns (px). */
 const GAP = 12;
+/** Next and its line under it, at the bottom of the left column (px). */
+const NEXT_HEIGHT = 88;
 const COLUMN_GAP = 24;
 
 /**
@@ -48,17 +59,21 @@ const COLUMN_GAP = 24;
  */
 export function pickGeometry(layoutId: LayoutId, photoCount: number) {
   const layout = LAYOUTS.find((l) => l.id === layoutId)!;
-  const { border, band, perRow, left, share } = CARD_LOOK[layoutId];
+  const { border, band, text, perRow, left, share, nextInLeft = false } = CARD_LOOK[layoutId];
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
   const photoWidth = (1 - (across + 1) * border) / across;
   const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
   const rows = Math.ceil(photoCount / perRow);
   const a = 9 / 16 + (9 * rows) / (16 * perRow);
-  const b = GAP + (rows - 1) * GAP - (9 * rows * (perRow - 1) * GAP) / (16 * perRow);
+  const b =
+    GAP +
+    (rows - 1) * GAP -
+    (9 * rows * (perRow - 1) * GAP) / (16 * perRow) +
+    (nextInLeft ? GAP + NEXT_HEIGHT : 0);
   const bounds = [
     // The screen's height (the steps, the title and Next above and below).
-    `calc((100vh - 19rem) / ${Math.max(1, left)})`,
+    `calc((100vh - ${nextInLeft ? 16 : 19}rem) / ${Math.max(1, left)})`,
     // The width: left column + gap + card.
     `calc((100cqw - ${COLUMN_GAP}px + ${b / a}px) / ${left / a + 1 / ratio})`,
     ...(share ? [`calc(${share * ratio} * 100cqw)`] : []),
@@ -68,6 +83,8 @@ export function pickGeometry(layoutId: LayoutId, photoCount: number) {
     perRow,
     border,
     band,
+    text,
+    nextInLeft,
     cardHeight: `min(${bounds.join(", ")})`,
     leftWidth: `calc((${left} * var(--hc) - ${b}px) / ${a})`,
     cardWidth: `calc(var(--hc) / ${ratio})`,
@@ -195,6 +212,32 @@ export function PickStep({
     year: "numeric",
   });
 
+  // Next (both of you), and what it's waiting for. In the left column, its line goes above the button, so the
+  // button ends level with the card.
+  const next = (inLeft: boolean) => (
+    <div
+      className={`flex items-center gap-1 ${
+        inLeft
+          ? "flex-col-reverse justify-start lg:h-[88px] [&>div]:flex-col-reverse"
+          : "mt-4 flex-col"
+      }`}
+    >
+      <ReadyBox
+        you={you}
+        ready={booth.ready}
+        partnerName={partnerName}
+        onReady={onReady}
+        label="Next"
+        disabled={!full || missing !== undefined}
+      />
+      {full && missing !== undefined && !booth.ready[you] && (
+        <p className="text-sm text-ink-soft">
+          Waiting for {who}&apos;s photo {missing + 1}…
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <div className="mt-6">
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
@@ -273,6 +316,7 @@ export function PickStep({
                 );
               })}
             </ol>
+            {geo.nextInLeft && next(true)}
           </div>
           {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
           <div
@@ -346,35 +390,16 @@ export function PickStep({
                 className="flex items-center justify-between text-ink"
                 style={{ height: cqw(geo.band), lineHeight: 1 }}
               >
-                <span
-                  className="font-hand font-bold"
-                  style={{ fontSize: cqw(Math.min(geo.band * 0.5, 0.04)) }}
-                >
+                <span className="font-hand font-bold" style={{ fontSize: cqw(geo.text) }}>
                   Magnolia
                 </span>
-                <span style={{ fontSize: cqw(Math.min(geo.band * 0.3, 0.025)) }}>{today}</span>
+                <span style={{ fontSize: cqw(geo.text * 0.72) }}>{today}</span>
               </div>
             </div>
           </div>
         </div>
       </div>
-      <div className="mt-4">
-        <div className="flex flex-col items-center gap-1">
-          <ReadyBox
-            you={you}
-            ready={booth.ready}
-            partnerName={partnerName}
-            onReady={onReady}
-            label="Next"
-            disabled={!full || missing !== undefined}
-          />
-          {full && missing !== undefined && !booth.ready[you] && (
-            <p className="text-sm text-ink-soft">
-              Waiting for {who}&apos;s photo {missing + 1}…
-            </p>
-          )}
-        </div>
-      </div>
+      {!geo.nextInLeft && next(false)}
     </div>
   );
 }

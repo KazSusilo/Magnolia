@@ -12,14 +12,21 @@ import {
 import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
-import { CallControls, PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles";
+import { PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
@@ -38,6 +45,7 @@ import {
   PhotoFrame,
   PhotoSlots,
   frameWidth,
+  previewWidth,
   stoppedText,
   useShoot,
   type ShootDeps,
@@ -405,9 +413,6 @@ function InRoom({
         {/* Like a real photobooth: the same order on both screens (the room's), host on the left to start. */}
         {tiles()}
       </div>
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <CallControls call={call} controller={callController} inline />
-      </div>
     </section>
   );
 
@@ -463,7 +468,7 @@ function InRoom({
                 shoot={shoot}
                 tiles={tiles}
                 headingRef={stepHeading}
-                controls={<CallControls call={call} controller={callController} inline />}
+                controls={null}
                 cameraOn={call.camera}
                 partnerName={partner.name}
                 onSwapSides={onSwapSides}
@@ -473,8 +478,8 @@ function InRoom({
                 stoppedLine={stoppedLine}
               />
             ) : shown.step === "shoot" ? (
-              // Get ready: Back above the cameras (top left); the panel on the right ends level with them (it
-              // takes the cameras' height); the photo slots run under both, full width.
+              // Get ready: Back above the cameras (top left), the photo slots under them, all in one column
+              // (the panel on the right can't push them down; it keeps its own height).
               <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
                 <section
                   aria-label="Booth"
@@ -491,13 +496,13 @@ function InRoom({
                     </button>
                   )}
                   <PhotoFrame booth={shown} tiles={tiles} />
-                  <div className="mt-4 flex flex-wrap justify-center gap-3">
-                    <CallControls call={call} controller={callController} inline />
+                  <div data-testid="get-ready-photos">
+                    <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
                   </div>
                 </section>
                 <section
                   aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none"
+                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:mt-10 xl:max-w-none xl:self-start"
                 >
                   <GetReadyPanel
                     booth={shown}
@@ -512,9 +517,6 @@ function InRoom({
                     changes={changes}
                   />
                 </section>
-                <div data-testid="get-ready-photos" className="xl:col-start-1">
-                  <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
-                </div>
               </div>
             ) : (
               <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
@@ -672,27 +674,31 @@ function TheShoot({
   const done = shown.shoot.screen === "done";
   const run = state.booth.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
+  // The cameras' width (and the photos under them): as big as fits, keeping room for the preview on both sides.
+  const stageVars = {
+    "--stage-w": frameWidth(shown, "48vh"),
+    "--stage-reserve": `calc(2 * (${previewWidth(shown)} + 1rem))`,
+  } as CSSProperties;
+  const stageWidth =
+    "mx-auto w-[var(--stage-w)] xl:w-[min(var(--stage-w),calc(100%-var(--stage-reserve)))]";
   const said = shoot.justTaken
     ? "Photo taken"
     : countingDown
       ? `Photo ${shoot.nextNumber} of ${count} in 3`
       : "";
   return (
-    <section aria-label="Booth" className="mx-auto mt-6 w-full max-w-4xl">
+    <section aria-label="Booth" className="mx-auto mt-6 w-full">
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
       {/* The cameras centred; the strip/card preview just to their right, level with them (#17 P10). */}
-      <div
-        data-testid="shoot-stage"
-        className="relative mx-auto mt-4"
-        style={{ width: frameWidth(shown, "55vh") }}
-      >
+      {/* On wide screens, room for the preview is kept on both sides, so the cameras stay centred. */}
+      <div data-testid="shoot-stage" className={`relative mt-4 ${stageWidth}`} style={stageVars}>
         <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
           <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
         </PhotoFrame>
         <div className="mt-4 flex justify-center xl:absolute xl:top-1/2 xl:left-full xl:mt-0 xl:ml-4 xl:-translate-y-1/2">
-          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} small />
+          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} large />
         </div>
       </div>
       <p className="mt-2 min-h-6 text-center text-ink-soft">
@@ -728,7 +734,10 @@ function TheShoot({
         {controls}
       </div>
       {stoppedLine}
-      <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+      {/* The photos, lined up under the cameras. */}
+      <div className={stageWidth} style={stageVars}>
+        <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+      </div>
       {done && (
         <p className="mt-4 text-center text-sm text-ink-soft">
           Reviewing and retaking them is coming next.

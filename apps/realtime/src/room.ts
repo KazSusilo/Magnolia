@@ -293,6 +293,7 @@ export class Room extends DurableObject<Env> {
                   ready: NOBODY_READY,
                   shoot: {
                     ...b.shoot,
+                    timer: msg.timer,
                     oneByOne: msg.oneByOne,
                     // Strips are always Halves (#17 P3).
                     crop: canChooseCrop(b.layout) ? msg.crop : "halves",
@@ -319,7 +320,12 @@ export class Room extends DurableObject<Env> {
               if (b.shoot.run || b.shoot.screen === "done") return b;
               // …and only for the settings you saw.
               const s = msg.shoot;
-              if (!s || s.oneByOne !== b.shoot.oneByOne || s.crop !== b.shoot.crop) return b;
+              const same =
+                s &&
+                s.timer === b.shoot.timer &&
+                s.oneByOne === b.shoot.oneByOne &&
+                s.crop === b.shoot.crop;
+              if (!same) return b;
             } else if (b.step !== "layout") {
               return b;
             }

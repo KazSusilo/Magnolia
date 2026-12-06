@@ -53,8 +53,11 @@ const shootDeps = {
   toUrl: () => `blob:photo-${captures.length}`,
 };
 
+/** Automatic, a photo every 10 s, unless a test says otherwise (a new booth starts on 1 by 1, 3 s: tested). */
 const shoot = (over: Partial<BoothState["shoot"]> = {}): BoothState["shoot"] => ({
   ...DEFAULT_BOOTH.shoot,
+  timer: 10,
+  oneByOne: false,
   ...over,
 });
 const booth = (
@@ -121,6 +124,8 @@ describe("#17 Get ready", () => {
     const photos = screen.getByRole("list", { name: "Photos" });
     expect(panel).not.toContainElement(photos);
     expect(screen.getByTestId("get-ready-photos")).toContainElement(photos);
+    // …in the cameras' column, so the panel's height can never push them down.
+    expect(screen.getByTestId("get-ready-cameras")).toContainElement(photos);
   });
 
   it("P5, P9: Back is at the top left of the cameras (not in the panel), before the videos", async () => {
@@ -167,23 +172,41 @@ describe("#17 Get ready", () => {
     expect(slots()).toHaveLength(3);
   });
 
-  it("P6: no timer to choose; 1 by 1 is a switch (off: automatic, on: manual), the room's answer shows", async () => {
-    const ws = await renderShoot();
-    expect(screen.queryByRole("button", { name: /timer/i })).not.toBeInTheDocument();
-    const oneByOne = screen.getByRole("button", { name: "1 by 1" });
-    expect(oneByOne).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText("6 photos, one every 10 seconds")).toBeInTheDocument();
-    // The timer is shown (not chosen): 10s between photos; 3s with 1 by 1.
-    expect(screen.getByTestId("timer")).toHaveTextContent("10s");
-    fireEvent.click(oneByOne);
-    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: true, crop: "halves" });
-    expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false"); // (not yet)
-    server(ws, { type: "booth", booth: booth({}, { oneByOne: true }), by: "host" });
+  it("P6: a new booth starts on 1 by 1 with 3s; the timer cycles 3 → 5 → 10 in either mode; 1 by 1 switches", async () => {
+    const ws = await renderShoot(booth({}, { ...DEFAULT_BOOTH.shoot }));
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("6 photos, each when you both press Take photo")).toBeInTheDocument();
-    expect(screen.getByTestId("timer")).toHaveTextContent("3s");
+    fireEvent.click(screen.getByRole("button", { name: "Timer: 3 seconds" }));
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 5,
+      oneByOne: true,
+      crop: "halves",
+    });
+    server(ws, { type: "booth", booth: booth({}, { oneByOne: true, timer: 5 }), by: "host" });
+    fireEvent.click(screen.getByRole("button", { name: "Timer: 5 seconds" }));
+    expect(ws.messages.at(-1)).toMatchObject({ type: "set-shoot", timer: 10 });
+    server(ws, { type: "booth", booth: booth({}, { oneByOne: true, timer: 10 }), by: "host" });
+    fireEvent.click(screen.getByRole("button", { name: "Timer: 10 seconds" }));
+    expect(ws.messages.at(-1)).toMatchObject({ type: "set-shoot", timer: 3 });
+    // 1 by 1 off: automatic, with the same timer.
     fireEvent.click(screen.getByRole("button", { name: "1 by 1" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "halves" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 10,
+      oneByOne: false,
+      crop: "halves",
+    });
+    server(ws, { type: "booth", booth: booth({}, { oneByOne: false, timer: 10 }), by: "host" });
+    expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("6 photos, one every 10 seconds")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Timer: 10 seconds" }));
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 3,
+      oneByOne: false,
+      crop: "halves",
+    });
   });
 
   it("P3: on a strip there's no Halves or Full choice (always Halves)", async () => {
@@ -199,7 +222,18 @@ describe("#17 Get ready", () => {
       "true",
     );
     fireEvent.click(within(photo).getByRole("radio", { name: "Full" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "full" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 10,
+      oneByOne: false,
+      crop: "full",
+    });
+    // The same size, each with a drawing (Halves: one frame split; Full: two whole frames), so neither looks bigger.
+    const [halves, full] = within(photo).getAllByRole("radio");
+    expect(within(halves!).getByTestId("crop-drawing")).toHaveAttribute("data-kind", "halves");
+    expect(within(full!).getByTestId("crop-drawing")).toHaveAttribute("data-kind", "full");
+    expect(halves).toHaveAttribute("data-size", "equal");
+    expect(full).toHaveAttribute("data-size", "equal");
   });
 
   it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined (Halves) or whole (Full)", async () => {
@@ -226,7 +260,7 @@ describe("#17 Get ready", () => {
       type: "set-ready",
       ready: true,
       layout: "grid",
-      shoot: { oneByOne: false, crop: "full" },
+      shoot: { timer: 10, oneByOne: false, crop: "full" },
     });
     server(ws, {
       type: "booth",
@@ -401,14 +435,19 @@ describe("#17 the shoot (Timed)", () => {
 
 describe("#17 P12: 1 by 1", () => {
   it("Take photo (both), then 3, 2, 1; then waiting for Take photo again", async () => {
-    const ws = await renderShoot(booth({}, { oneByOne: true, screen: "shooting" }));
+    const ws = await renderShoot(booth({}, { oneByOne: true, timer: 3, screen: "shooting" }));
     fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
     expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "4-cut" });
     server(ws, {
       type: "booth",
       booth: booth(
         {},
-        { oneByOne: true, screen: "shooting", run: { startedAt: Date.now(), count: 1, sides: [] } },
+        {
+          oneByOne: true,
+          timer: 3,
+          screen: "shooting",
+          run: { startedAt: Date.now(), count: 1, sides: [] },
+        },
       ),
       by: "guest",
     });

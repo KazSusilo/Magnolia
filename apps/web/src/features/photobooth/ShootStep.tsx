@@ -2,7 +2,7 @@
 
 import {
   LAYOUTS,
-  PHOTO_EVERY_SECONDS,
+  nextTimer,
   canChooseCrop,
   nextPhotoAt,
   photoCount,
@@ -300,6 +300,16 @@ export function PhotoSlots({
   );
 }
 
+/** How wide the big preview (next to the cameras during the shoot) is: matches CardPreview's `large` sizes. */
+export function previewWidth(booth: BoothState): string {
+  const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
+  return layout.format === "strip"
+    ? "6rem"
+    : layout.orientation === "sideways"
+      ? "13.5rem"
+      : "12rem";
+}
+
 /**
  * A true-to-scale drawing of your strip or card (#17 P5): its photo slots where they'll print, filled with your
  * first photos as you take them (Pick, later, chooses which go in). Strips are 2×6 in, cards 4×6 upright or 6×4
@@ -309,27 +319,28 @@ export function CardPreview({
   booth,
   photos,
   you,
-  small = false,
+  large = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
-  /** Next to the cameras during the shoot. */
-  small?: boolean;
+  /** Bigger, next to the cameras during the shoot. */
+  large?: boolean;
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const sideways = layout.orientation === "sideways";
+  // To scale: strips 2×6 in (1:3), upright cards 4×6 (2:3), sideways cards 6×4 (3:2).
   const size =
     layout.format === "strip"
-      ? small
-        ? "h-32 w-[2.667rem]"
+      ? large
+        ? "h-72 w-24"
         : "h-40 w-[3.333rem]"
       : sideways
-        ? small
-          ? "h-[5.333rem] w-32"
+        ? large
+          ? "h-36 w-54"
           : "h-28 w-[10.5rem]"
-        : small
-          ? "h-32 w-[5.333rem]"
+        : large
+          ? "h-72 w-48"
           : "h-40 w-[6.667rem]";
   const grid = layout.id === "grid" ? "grid-cols-2" : "grid-cols-1";
   const full = booth.shoot.crop === "full";
@@ -406,56 +417,88 @@ export function ShootSettingsBar({
   booth: BoothState;
   onChange: (s: ShootSettings) => void;
 }) {
-  const { oneByOne, crop } = booth.shoot;
-  const settings = { oneByOne, crop };
+  const { timer, oneByOne, crop } = booth.shoot;
+  const settings = { timer, oneByOne, crop };
   const tile =
     "flex flex-col items-center gap-1 rounded-md border-2 px-3 py-2 text-sm font-semibold";
   const selected = "border-pink-ink bg-pink-tint text-pink-ink";
   const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
   return (
     <div className="flex flex-wrap justify-center gap-2">
-      {/* The timer: shown, not chosen (10 s between photos; 3 s from both pressing Take photo, with 1 by 1). */}
-      <span
+      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
+      <button
+        type="button"
         data-testid="timer"
-        aria-label={
+        aria-label={`Timer: ${timer} seconds`}
+        title={
           oneByOne
-            ? `${secondsPerPhoto(booth.shoot)} seconds after you both press Take photo`
-            : `${secondsPerPhoto(booth.shoot)} seconds between photos`
+            ? `${timer} seconds after you both press Take photo`
+            : `${timer} seconds between photos`
         }
-        className={`${tile} border-ink/15 bg-paper/60 text-ink-soft`}
+        className={`${tile} ${unselected} min-w-16`}
+        onClick={() => onChange({ ...settings, timer: nextTimer(timer) })}
       >
         <Timer aria-hidden className="size-5" />
-        {secondsPerPhoto(booth.shoot)}s
-      </span>
+        {timer}s
+      </button>
       <button
         type="button"
         aria-pressed={oneByOne}
-        className={`${tile} ${oneByOne ? selected : unselected}`}
+        className={`${tile} ${oneByOne ? selected : unselected} min-w-16`}
         onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>
       {canChooseCrop(booth.layout) && (
-        <div
-          role="radiogroup"
-          aria-label="Photo"
-          className="flex overflow-hidden rounded-md border-2 border-ink/15"
-        >
+        <div role="radiogroup" aria-label="Photo" className="flex gap-2">
           {(["halves", "full"] as const).map((c) => (
             <button
               key={c}
               type="button"
               role="radio"
               aria-checked={crop === c}
-              className={`px-3 py-2 text-sm font-semibold ${crop === c ? "bg-ink text-paper" : "bg-paper text-ink-soft"}`}
+              data-size="equal"
+              className={`${tile} w-20 ${crop === c ? selected : unselected}`}
               onClick={() => crop !== c && onChange({ ...settings, crop: c })}
             >
+              <CropDrawing kind={c} />
               {c === "halves" ? "Halves" : "Full"}
             </button>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * A tiny drawing of a photo, the same size for both: Halves is one frame split down the middle (half each);
+ * Full is two whole frames side by side (each of you, whole and smaller).
+ */
+function CropDrawing({ kind }: { kind: "halves" | "full" }) {
+  return (
+    <svg
+      data-testid="crop-drawing"
+      data-kind={kind}
+      aria-hidden
+      viewBox="0 0 32 18"
+      className="h-[18px] w-8"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+    >
+      {kind === "halves" ? (
+        <>
+          <rect x="1" y="1" width="30" height="16" rx="1.5" />
+          <line x1="16" y1="1" x2="16" y2="17" />
+        </>
+      ) : (
+        <>
+          <rect x="1" y="5" width="14" height="8" rx="1" />
+          <rect x="17" y="5" width="14" height="8" rx="1" />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -493,7 +536,7 @@ export function GetReadyPanel({
         {count} photos,{" "}
         {booth.shoot.oneByOne
           ? "each when you both press Take photo"
-          : `one every ${PHOTO_EVERY_SECONDS} seconds`}
+          : `one every ${booth.shoot.timer} seconds`}
       </p>
       <ShootSettingsBar booth={booth} onChange={onChange} />
       <div className="flex justify-center">

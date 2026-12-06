@@ -305,12 +305,12 @@ export class RoomConnection {
     const s = this.state;
     if (s.phase !== "in-room") return;
     // On the Shoot step, also the settings you saw (a Ready can't land on ones your partner just changed).
-    const { oneByOne, crop } = s.booth.shoot;
+    const { timer, oneByOne, crop } = s.booth.shoot;
     this.send({
       type: "set-ready",
       ready,
       layout: s.booth.layout,
-      ...(s.booth.step === "shoot" ? { shoot: { oneByOne, crop } } : {}),
+      ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne, crop } } : {}),
     });
   }
 

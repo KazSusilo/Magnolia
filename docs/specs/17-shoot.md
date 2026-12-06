@@ -48,17 +48,20 @@ the videos)
 - **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
   left (in the photo's shape, P4); on the right, the settings, a **true-to-scale preview of your strip or card**
   (its photo slots where they'll print, filling with your photos as you shoot) and a big **I'm ready** button. The
-  right-hand panel ends level with the cameras (it doesn't stretch down). Under the cameras (not under the
-  panel): the **photos area**, one dashed, numbered empty slot per photo (6 for a 4-cut). On a phone or narrow
+  right-hand panel ends level with the cameras (it doesn't stretch down). Under the cameras, in the cameras'
+  column (the panel never pushes them down; they wrap onto two rows if needed): the **photos area**, one dashed,
+  numbered empty slot per photo (6 for a 4-cut). On a phone or narrow
   window, stacked: videos, the panel, the photos area.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
   every click counts, with no half-second gap: settings are a small button, and each click still counts against
   the message budgets):
-  - **1 by 1**, on or off (starts off). **Off: automatic**, a photo every **10 s** (P11). **On: manual**, each
-    photo waits until you both press **Take photo** (P12). There's no timer to choose, but **the timer is shown**
-    next to it: **10s** (the time between photos), or **3s** with 1 by 1 (from both pressing Take photo to the
-    photo).
-  - **Halves / Full** (P3), on cards only. Choosing a strip on Layout sets Halves.
+  - **1 by 1**, on or off (**starts on**). **On: manual**, each photo waits until you both press **Take photo**
+    (P12). **Off: automatic**, the photos are taken one after another (P11).
+  - **The timer: 3, 5 or 10 s** (starts on **3 s**); clicking it cycles **3 → 5 → 10 → 3**, in either mode. With
+    1 by 1 it's the time from both pressing Take photo to the photo; automatic, the time between photos.
+  - **Halves / Full** (P3), on cards only, as two buttons of the **same size**, each with a small drawing (Halves:
+    one frame split down the middle; Full: two whole frames side by side), so neither looks bigger. Choosing a
+    strip on Layout sets Halves.
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
 - **P7. How many photos:** your layout's photos **plus 2 extras**, so the Pick step has a choice: 4-cut 6, 3-cut 5,
@@ -74,14 +77,14 @@ the videos)
 
 **The shoot**
 
-- **P10. The cameras, centred and big** (in the photo's shape), the countdown over them, with the **strip/card
-  preview to their right, level with them**; under them, **Swap sides** and **Stop** (Timed) or **Take photo** (1
+- **P10. The cameras, centred and big** (in the photo's shape), the countdown over them, with a **big strip/card
+  preview to their right, level with them** (the cameras are a little smaller to make room); under them, **Swap sides** and **Stop** (Timed) or **Take photo** (1
   by 1), then the photos area (the numbered slots) filling up. No side panel.
-- **P11. Automatic (1 by 1 off):** each photo is taken 10 s after the last (the first 10 s after you both pressed
-  I'm ready): photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s). "3, 2, 1"
-  shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
-- **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), a "3, 2, 1" runs (always 3 s:
-  you've both just said you're ready) and the photo is taken; then it waits for you both again.
+- **P11. Automatic (1 by 1 off):** each photo is taken one timer after the last (the first one timer after you
+  both pressed I'm ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3
+  s**. "3, 2, 1" shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
+- **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), one timer runs (3 s to start:
+  "3, 2, 1") and the photo is taken; then it waits for you both again.
 - **P13. The same on both screens:** the room sends one "start" message to both of you; each browser runs the
   timer from when it arrived, so the screens are within the network delay of each other (usually well under a
   quarter of a second). Time is kept by the clock, not by ticks, so a slow or busy tab doesn't drift.
@@ -223,3 +226,7 @@ the videos)
 - 2026-12-05: after trying it: the timer is shown (10s, or 3s with 1 by 1); the photo slots sit under the
   cameras only; during the shoot the strip/card preview is to the right of the centred cameras; the camera button
   is an icon on your tile, next to your name tag (#13 P1 updated).
+- 2026-12-05: after trying it: 1 by 1 is the default, with a 3 s timer; the timer is a choice again (3 → 5 → 10)
+  in both modes; Halves and Full are same-size buttons with drawings; the photo slots are part of the cameras'
+  column; a bigger preview during the shoot; the camera and mic buttons are icons at the bottom right of your
+  tile, the same height as your name tag (#13 updated).

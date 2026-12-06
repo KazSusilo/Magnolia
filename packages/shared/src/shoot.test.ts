@@ -18,7 +18,8 @@ import {
 const shooting = (over: Partial<BoothState["shoot"]> = {}): BoothState => ({
   ...DEFAULT_BOOTH,
   step: "shoot",
-  shoot: { ...DEFAULT_BOOTH.shoot, screen: "shooting", ...over },
+  // (Automatic, 10 s, unless a test says otherwise; a new booth starts on 1 by 1, 3 s.)
+  shoot: { ...DEFAULT_BOOTH.shoot, timer: 10, oneByOne: false, screen: "shooting", ...over },
 });
 
 describe("#17 P11: when each photo is taken", () => {
@@ -73,9 +74,10 @@ describe("#17 P21: which photos count when it stops", () => {
     expect(done.shoot.photos).toHaveLength(6);
   });
 
-  it("1 by 1: a run of one, 3 s after Take photo; then back to waiting", () => {
+  it("1 by 1: a run of one, one timer after Take photo (3 s); then back to waiting", () => {
     const one = shooting({
       oneByOne: true,
+      timer: 3,
       photos: ["host"],
       run: { startedAt: 0, count: 1, sides: [] },
     });

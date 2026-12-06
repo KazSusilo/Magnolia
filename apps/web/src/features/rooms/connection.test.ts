@@ -708,9 +708,10 @@ describe("#17 the shoot (tests written from docs/specs/17-shoot.md before the co
   it("P6: setShoot sends the Get ready settings", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
-    conn.setShoot({ oneByOne: true, crop: "full" });
+    conn.setShoot({ timer: 5, oneByOne: true, crop: "full" });
     expect(ws.messages.at(-1)).toEqual({
       type: "set-shoot",
+      timer: 5,
       oneByOne: true,
       crop: "full",
     });
@@ -719,14 +720,14 @@ describe("#17 the shoot (tests written from docs/specs/17-shoot.md before the co
   it("P8: on the Shoot step, Ready also names the settings you saw", async () => {
     const conn = connect();
     const ws = await inRoom(conn, {
-      booth: booth({ step: "shoot", shoot: shoot({ crop: "full" }) }),
+      booth: booth({ step: "shoot", shoot: shoot({ timer: 10, oneByOne: false, crop: "full" }) }),
     });
     conn.setReady(true);
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",
       ready: true,
       layout: "4-cut",
-      shoot: { oneByOne: false, crop: "full" },
+      shoot: { timer: 10, oneByOne: false, crop: "full" },
     });
   });
 

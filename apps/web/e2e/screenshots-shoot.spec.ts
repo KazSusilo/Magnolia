@@ -49,6 +49,12 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   await sam.page.getByRole("radio", { name: /Polaroid/ }).click();
   await toGetReady();
   await shot("get-ready-polaroid");
+  // Automatic (1 by 1 off), with the 3 s timer: a photo every 3 s.
+  await page.getByRole("button", { name: "1 by 1" }).click();
+  await expect(page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await page.getByRole("button", { name: "I'm ready" }).click();
   await sam.page.getByRole("button", { name: "I'm ready" }).click();
   await expect(page.getByTestId("countdown")).toHaveText("2", { timeout: 15_000 });

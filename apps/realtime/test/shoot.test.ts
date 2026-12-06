@@ -21,8 +21,9 @@ const settle = () => new Promise((r) => setTimeout(r, 50));
 const later = (ms: number) => {
   now += ms;
 };
-const SETTINGS = { oneByOne: false, crop: "halves" } as const;
-type Settings = { oneByOne: boolean; crop: "halves" | "full" };
+/** Automatic, a photo every 10 s (most tests here; a new booth starts on 1 by 1 with 3 s, tested below). */
+const SETTINGS = { timer: 10, oneByOne: false, crop: "halves" } as const;
+type Settings = { timer: 3 | 5 | 10; oneByOne: boolean; crop: "halves" | "full" };
 type Socket = PairRoom["host"];
 
 /** Both press Ready on Layout: on to Get ready. Returns the room at the Shoot step. */
@@ -35,6 +36,9 @@ async function atGetReady(layout: "4-cut" | "grid" | "polaroid" = "4-cut") {
   }
   for (const who of [room.host, room.guest]) who.send({ type: "set-ready", ready: true, layout });
   await untilBoth(room, (b) => b.step === "shoot");
+  // Automatic, 10 s (a new booth starts on 1 by 1, 3 s).
+  room.host.send({ type: "set-shoot", ...SETTINGS });
+  await untilBoth(room, (b) => !b.shoot.oneByOne);
   later(600); // (past the half-second gap)
   return { ...room, layout };
 }
@@ -134,7 +138,7 @@ describe("#17 Get ready", () => {
     const room = await atGetReady("grid"); // (a card: Halves or Full)
     room.host.send({ type: "set-ready", ready: true, layout: "grid", shoot: SETTINGS });
     await untilBoth(room, (b) => b.ready.host);
-    room.guest.send({ type: "set-shoot", oneByOne: true, crop: "full" });
+    room.guest.send({ type: "set-shoot", timer: 10, oneByOne: true, crop: "full" });
     const b = await untilBoth(room, (b) => b.shoot.crop === "full");
     expect(b.shoot).toMatchObject({ oneByOne: true, crop: "full" });
     expect(b.ready).toEqual({ host: false, guest: false });
@@ -161,14 +165,14 @@ describe("#17 Get ready", () => {
 
   it("P3: strips are always Halves: Full on a 4-cut is refused", async () => {
     const room = await atGetReady(); // a 4-cut strip
-    room.host.send({ type: "set-shoot", oneByOne: true, crop: "full" });
+    room.host.send({ type: "set-shoot", timer: 10, oneByOne: true, crop: "full" });
     const b = await untilBoth(room, (b) => b.shoot.oneByOne);
     expect(b.shoot.crop).toBe("halves");
   });
 
   it("P3: choosing a strip on Layout sets Halves (a card's Full doesn't carry over)", async () => {
     const room = await atGetReady("grid");
-    room.host.send({ type: "set-shoot", oneByOne: false, crop: "full" });
+    room.host.send({ type: "set-shoot", timer: 10, oneByOne: false, crop: "full" });
     await untilBoth(room, (b) => b.shoot.crop === "full");
     later(600);
     room.host.send({ type: "step-back" });
@@ -190,6 +194,19 @@ describe("#17 Get ready", () => {
     room.host.send({ type: "set-layout", layout: "polaroid" });
     await settle();
     expect((await roomBooth(room.code)).layout).toBe("grid");
+  });
+
+  it("P6: a new booth's Get ready starts on 1 by 1 with a 3 s timer; the timer can be 3, 5 or 10 in either mode", async () => {
+    const room = await roomWithHost({ guest: true });
+    for (const who of [room.host, room.guest]) {
+      who.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    }
+    const b = await untilBoth(room, (b) => b.step === "shoot");
+    expect(b.shoot).toMatchObject({ oneByOne: true, timer: 3, crop: "halves" });
+    room.guest.send({ type: "set-shoot", timer: 5, oneByOne: true, crop: "halves" });
+    expect((await untilBoth(room, (b) => b.shoot.timer === 5)).shoot.oneByOne).toBe(true);
+    room.guest.send({ type: "set-shoot", timer: 10, oneByOne: false, crop: "halves" });
+    expect((await untilBoth(room, (b) => b.shoot.timer === 10)).shoot.oneByOne).toBe(false);
   });
 
   it("P9: Back to Layout works on Get ready before any photo", async () => {
@@ -373,9 +390,9 @@ describe("#17 P20: a dropout stops the shoot", () => {
 describe("#17 P12: 1 by 1", () => {
   it("each photo waits for both Take photos (Ready), then one timer", async () => {
     const room = await atGetReady();
-    room.host.send({ type: "set-shoot", ...SETTINGS, oneByOne: true });
+    const oneByOne = { ...SETTINGS, oneByOne: true, timer: 3 } as const;
+    room.host.send({ type: "set-shoot", ...oneByOne });
     await untilBoth(room, (b) => b.shoot.oneByOne);
-    const oneByOne = { ...SETTINGS, oneByOne: true };
     await bothReady(room, oneByOne);
     const first = await untilBoth(room, (b) => b.shoot.screen === "shooting");
     expect(first.shoot.run).toBeNull(); // on the shoot screen, waiting for Take photo
@@ -385,7 +402,7 @@ describe("#17 P12: 1 by 1", () => {
     room.guest.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
     const b = await untilBoth(room, (b) => b.shoot.run !== null);
     expect(b.shoot.run).toEqual({ startedAt: now, count: 1, sides: [] });
-    later(4_000); // (1 by 1 counts 3 s; the photo counts 1 s later)
+    later(4_000); // (a 3 s timer; the photo counts 1 s later)
     room.host.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
     const after = await untilBoth(room, (b) => b.ready.host);
     expect(after.shoot).toMatchObject({ run: null, photos: ["host"], screen: "shooting" });
@@ -395,10 +412,10 @@ describe("#17 P12: 1 by 1", () => {
 describe("#17 P23, P24: kept, and cheap", () => {
   it("a reload mid-shoot stops it; the photos that count and the settings are kept", async () => {
     const room = await atGetReady("grid"); // (a card: Halves or Full)
-    room.host.send({ type: "set-shoot", oneByOne: false, crop: "full" });
+    room.host.send({ type: "set-shoot", timer: 10, oneByOne: false, crop: "full" });
     await untilBoth(room, (b) => b.shoot.crop === "full");
     later(600);
-    await bothReady(room, { oneByOne: false, crop: "full" });
+    await bothReady(room, { timer: 10, oneByOne: false, crop: "full" });
     await untilBoth(room, (b) => b.shoot.run !== null);
     later(21_000); // photos at 10 and 20 s
     room.guest.ws.close(1000, "reload");

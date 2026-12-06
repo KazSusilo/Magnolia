@@ -43,7 +43,7 @@ function Tile({
   rename,
   fill = false,
   aspect,
-  corner,
+  buttons,
   children,
 }: {
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
@@ -64,11 +64,12 @@ function Tile({
   testId?: string;
   /** Your own tile: the tag is a button that edits your name (P1, #15). */
   rename?: { name: string; onSave: (name: string) => void };
-  /** Next to the name tag (your camera button, #17). */
-  corner?: ReactNode;
+  /** At the bottom right: your camera and mic buttons (#17). */
+  buttons?: ReactNode;
   children?: ReactNode;
 }) {
-  const tagClass = `flex min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`;
+  // The name tag and the camera / mic buttons are all one height (h-6, 24 px: still easy to tap).
+  const tagClass = `flex h-6 min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 text-xs font-semibold ${TAG[accent]}`;
   return (
     <div
       data-testid={testId}
@@ -83,16 +84,20 @@ function Tile({
         data-testid="tile-corner"
         className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1"
       >
-        {corner}
         {rename ? (
           <NameTag className={tagClass} label={label} muted={muted} {...rename} />
         ) : (
-          <span className={tagClass}>
+          <span data-name-tag="" className={tagClass}>
             {muted && <MicOff aria-label="muted" className="size-3" />}
             {label}
           </span>
         )}
       </div>
+      {buttons && (
+        <div data-testid="tile-buttons" className="absolute right-2 bottom-2 z-10 flex gap-1">
+          {buttons}
+        </div>
+      )}
     </div>
   );
 }
@@ -155,6 +160,7 @@ function NameTag({
   if (editing) {
     return (
       <input
+        data-name-tag=""
         ref={box}
         aria-label="Your name"
         className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
@@ -181,6 +187,7 @@ function NameTag({
   return (
     <button
       ref={tag}
+      data-name-tag=""
       type="button"
       aria-label={`${label}${muted ? ", muted" : ""}, edit your name`}
       className={`${className} group cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue`}
@@ -268,8 +275,36 @@ function Video({
   );
 }
 
+/** The camera and mic buttons on your tile: the name tag's height (#17). */
+const ICON_BUTTON =
+  "grid h-6 w-6 shrink-0 place-items-center rounded-sm border border-ink bg-paper text-ink hover:bg-ink/5 disabled:opacity-50";
+
+/** Mute / Unmute, next to your camera button (only once your camera is on, and only if you have a mic). */
+function MicButton({ call, controller }: { call: CallState; controller: CallController | null }) {
+  if (!call.local || !call.hasMic) return null;
+  const name = call.mic ? "Mute" : "Unmute";
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-pressed={call.mic}
+      disabled={!controller}
+      onClick={() => controller?.setMic(!call.mic)}
+      data-testid="mic-toggle"
+      className={ICON_BUTTON}
+    >
+      {call.mic ? (
+        <Mic aria-hidden className="size-3.5" />
+      ) : (
+        <MicOff aria-hidden className="size-3.5" />
+      )}
+    </button>
+  );
+}
+
 /**
- * Your camera button: an icon next to your name tag (#17). Before your camera is on, it's Turn on camera (the
+ * Your camera button: an icon at the bottom right of your tile (#17). Before your camera is on, it's Turn on camera (the
  * browser asks for the camera; nothing happens before this click, #13 P1); then it turns it off and on.
  */
 function CameraButton({
@@ -279,8 +314,7 @@ function CameraButton({
   call: CallState;
   controller: CallController | null;
 }) {
-  const cls =
-    "grid size-7 shrink-0 place-items-center rounded-sm border border-ink bg-paper text-ink shadow-[1px_1px_0_0_var(--color-ink)] hover:bg-ink/5 disabled:opacity-50";
+  const cls = ICON_BUTTON;
   if (!call.local) {
     const name = call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera";
     return (
@@ -292,7 +326,7 @@ function CameraButton({
         disabled={call.starting || !controller}
         onClick={() => void controller?.turnOnCamera()}
       >
-        <Camera aria-hidden className="size-4" />
+        <Camera aria-hidden className="size-3.5" />
       </button>
     );
   }
@@ -309,9 +343,9 @@ function CameraButton({
       className={cls}
     >
       {call.camera ? (
-        <Camera aria-hidden className="size-4" />
+        <Camera aria-hidden className="size-3.5" />
       ) : (
-        <CameraOff aria-hidden className="size-4" />
+        <CameraOff aria-hidden className="size-3.5" />
       )}
     </button>
   );
@@ -373,7 +407,12 @@ export function SelfTile({
       rename={rename}
       fill={fill}
       aspect={ownShape ? cameraAspect : undefined}
-      corner={<CameraButton call={call} controller={controller} />}
+      buttons={
+        <>
+          <CameraButton call={call} controller={controller} />
+          <MicButton call={call} controller={controller} />
+        </>
+      }
     >
       {call.local ? (
         <>
@@ -511,36 +550,5 @@ export function PartnerTile({
         </Message>
       ) : null}
     </Tile>
-  );
-}
-
-export function CallControls({
-  call,
-  controller,
-  inline,
-}: {
-  call: CallState;
-  controller: CallController | null;
-  /** Sit in a row with other buttons (no row of its own). */
-  inline?: boolean;
-}) {
-  if (!call.local || !controller) return null;
-  return (
-    <div className={inline ? "contents" : "mt-4 flex justify-center gap-3"}>
-      {/* No mic (none, or blocked): nothing to mute, so no button. */}
-      {call.hasMic && (
-        <button
-          type="button"
-          className={button.secondary}
-          aria-pressed={call.mic}
-          onClick={() => controller.setMic(!call.mic)}
-          data-testid="mic-toggle"
-        >
-          {call.mic ? <Mic className="size-4" /> : <MicOff className="size-4" />}
-          {call.mic ? "Mute" : "Unmute"}
-        </button>
-      )}
-      {/* (The camera button is on your tile, next to your name tag: #17.) */}
-    </div>
   );
 }

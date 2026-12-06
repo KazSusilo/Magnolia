@@ -67,14 +67,22 @@ export const EXTRA_PHOTOS = 2;
 export function photoCount(layout: LayoutId): number {
   return LAYOUTS.find((l) => l.id === layout)!.shots + EXTRA_PHOTOS;
 }
-/** Automatic (1 by 1 off): a photo every 10 s, the "3, 2, 1" in the last 3. There's no timer to choose. */
-export const PHOTO_EVERY_SECONDS = 10;
+/** The timer's choices (seconds), in the order a click cycles through them. */
+export const TIMERS = [3, 5, 10] as const;
+export type TimerSeconds = (typeof TIMERS)[number];
+export function nextTimer(t: TimerSeconds): TimerSeconds {
+  return TIMERS[(TIMERS.indexOf(t) + 1) % TIMERS.length]!;
+}
 const SideSchema = z.enum(["host", "guest"]);
 const MAX_PHOTOS = Math.max(...LAYOUTS.map((l) => l.shots)) + EXTRA_PHOTOS;
 
 /** The Get ready settings (either person changes them; locked once the shoot starts). */
 export const ShootSettingsSchema = z.object({
-  /** Off: automatic (a photo every 10 s). On: manual (you both press Take photo for each). */
+  /**
+   * With 1 by 1, the time from both pressing Take photo to the photo; automatic, the time between photos.
+   */
+  timer: z.union([z.literal(3), z.literal(5), z.literal(10)]),
+  /** On (the default): manual, you both press Take photo for each. Off: automatic. */
   oneByOne: z.boolean(),
   crop: z.enum(["halves", "full"]),
 });
@@ -105,7 +113,8 @@ export type ShootState = z.infer<typeof ShootStateSchema>;
 export type ShootRun = NonNullable<ShootState["run"]>;
 
 export const DEFAULT_SHOOT: ShootState = {
-  oneByOne: false,
+  timer: 3,
+  oneByOne: true,
   crop: "halves",
   screen: "get-ready",
   photos: [],

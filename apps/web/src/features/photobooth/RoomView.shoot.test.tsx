@@ -161,17 +161,11 @@ describe("#17 Get ready", () => {
     expect(within(bar).queryAllByRole("button")).toEqual([]);
   });
 
-  it("P5: a true-to-scale preview of your strip or card: a 4-cut strip has 4 photo slots; a Grid is a sideways card", async () => {
+  it("P5: a short panel: no strip/card preview on Get ready (just the settings and I'm ready)", async () => {
     const ws = await renderShoot();
-    const preview = screen.getByTestId("card-preview");
-    expect(screen.getByRole("region", { name: "Steps" })).toContainElement(preview);
-    expect(preview).toHaveAttribute("data-format", "strip");
-    expect(within(preview).getAllByTestId("preview-slot")).toHaveLength(4);
+    expect(screen.queryByTestId("card-preview")).not.toBeInTheDocument();
     server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
-    const grid = screen.getByTestId("card-preview");
-    expect(grid).toHaveAttribute("data-format", "card");
-    expect(grid).toHaveAttribute("data-orientation", "sideways");
-    expect(within(grid).getAllByTestId("preview-slot")).toHaveLength(4);
+    expect(screen.queryByTestId("card-preview")).not.toBeInTheDocument();
   });
 
   it("P7: a Polaroid has 3 photos (1 + 2 extras); a Grid 6", async () => {

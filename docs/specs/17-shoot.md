@@ -43,9 +43,10 @@ videos)
 - **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
   left (in the photo's shape, P4, small enough that the photos under them show without scrolling); **Swap sides**
   under the cameras (where it is during the shoot); then **the photos**: one dashed, numbered empty slot per
-  photo, **all in one row**, centred. On the right, the settings in one row, a big **true-to-scale preview of
-  your strip or card** (its photo slots where they'll print) and a big **I'm ready** button; the panel keeps its
-  own height and never pushes the photos down. On a phone or narrow window, stacked.
+  photo, **all in one row**, centred. On the right, a short panel: the settings in one row and a big **I'm
+  ready** button (no strip/card preview: Get ready is only for choosing 1 by 1 and the timer), so the cameras and
+  the photos under them can be bigger; the panel keeps its own height and never pushes the photos down. On a
+  phone or narrow window, stacked.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
   every click counts, with no half-second gap; each click still counts against the message budgets):
   - **1 by 1**, on or off (**starts on**). **On: manual**, each photo waits until you both press **Take photo**
@@ -149,7 +150,7 @@ videos)
 | Retakes                                       | None: the extra photos are the retakes (the user)                                                                                          |
 | Halves or full?                               | Halves only: Full looked worse (the user)                                                                                                  |
 | Layouts                                       | 4-cut, 2-cut, Grid (sideways), Polaroid; all 16:9 photos (the user; 3-cut and the upright grid dropped)                                    |
-| The card preview during the shoot             | Not shown (it can't show every photo; Pick shows the card); on Get ready only (the user, on recommendation)                                |
+| The card preview on Shoot                     | Not shown, on Get ready or during the shoot (Get ready is only for the settings; Pick shows the card) (the user)                           |
 | Who changes the settings?                     | Either, the room referees (recommended; not objected to)                                                                                   |
 | Screen layout                                 | The user's reference: Get ready with videos left and settings right; the shoot centred; the photos under the videos, in one row (the user) |
 | Swap sides                                    | Any time, even during a countdown, except the last 1 s before a photo (the user)                                                           |
@@ -237,3 +238,5 @@ videos)
   cameras; the shoot button never disappears (Take photo / Continue, Stop while counting; it had vanished after
   a 1 by 1 photo until the next room message); Turn on camera in the middle of your tile again on first visit;
   the waiting room with Start is the next PR (#18).
+- 2026-12-05: after trying it: no strip/card preview on Get ready either (it's only for 1 by 1 and the timer), so
+  the panel is short and the cameras and the photos under them are bigger.

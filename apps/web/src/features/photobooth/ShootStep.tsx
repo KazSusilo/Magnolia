@@ -243,15 +243,12 @@ function PhotoPair({
   you,
   index,
   partnerName,
-  compact = false,
 }: {
   photo: LocalPhoto | undefined;
   left: Role;
   you: Role;
   index: number;
   partnerName: string;
-  /** In the strip/card preview: pictures only. */
-  compact?: boolean;
 }) {
   const half = (who: "you" | "partner") => {
     const url = who === "you" ? photo?.url : photo?.partnerUrl;
@@ -262,18 +259,13 @@ function PhotoPair({
     return (
       <div
         key={who}
-        data-testid={compact ? undefined : who === "you" ? "your-half" : "partner-half"}
+        data-testid={who === "you" ? "your-half" : "partner-half"}
         className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"}`}
       >
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
-          <img
-            src={url}
-            alt={compact ? `Preview: ${name}` : name}
-            className="absolute inset-0 size-full object-cover"
-          />
+          <img src={url} alt={name} className="absolute inset-0 size-full object-cover" />
         ) : (
-          !compact &&
           photo && (
             <span className="grid size-full place-items-center p-1 text-center text-[0.6rem] text-ink-soft">
               Not taken
@@ -329,56 +321,6 @@ export function PhotoSlots({
         );
       })}
     </ol>
-  );
-}
-
-/**
- * A true-to-scale drawing of your strip or card (#17 P5), on Get ready: its photo slots where they'll print,
- * spread down the card. Strips are 2×6 in, cards 4×6 upright or 6×4 sideways; a Polaroid has its own shape and
- * thick bottom border.
- */
-export function CardPreview({
-  booth,
-  photos,
-  you,
-}: {
-  booth: BoothState;
-  photos: Map<number, LocalPhoto>;
-  you: Role;
-}) {
-  const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
-  // To scale: strips 2×6 in (1:3), upright cards 4×6 (2:3), the sideways Grid 6×4 (3:2), a Polaroid ~5:6.
-  const kind = layout.format === "strip" ? "strip" : layout.orientation;
-  const size = {
-    strip: "h-64 w-[5.333rem]",
-    upright: "h-64 w-[10.667rem]",
-    sideways: "h-36 w-54",
-    polaroid: "h-56 w-[11.667rem]",
-  }[kind];
-  return (
-    <div
-      data-testid="card-preview"
-      data-format={layout.format}
-      data-orientation={layout.orientation}
-      aria-label={`Your ${layout.format === "strip" ? "strip" : "card"}: ${layout.name}`}
-      role="img"
-      className={`mx-auto grid ${layout.id === "grid" ? "grid-cols-2" : "grid-cols-1"} ${kind === "polaroid" ? "content-start pb-10" : "content-evenly"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size}`}
-    >
-      {Array.from({ length: layout.shots }, (_, i) => {
-        const mine = photos.get(i);
-        const left = booth.shoot.photos[i] ?? mine?.left ?? booth.left;
-        return (
-          <div
-            key={i}
-            data-testid="preview-slot"
-            style={{ aspectRatio: String(layout.photoAspect) }}
-            className="overflow-hidden"
-          >
-            <PhotoPair photo={mine} left={left} you={you} index={i} partnerName="" compact />
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -458,7 +400,6 @@ export function GetReadyPanel({
   partnerName,
   cameraOn,
   headingRef,
-  photos,
   onChange,
   onReady,
   changes,
@@ -468,7 +409,6 @@ export function GetReadyPanel({
   partnerName: string;
   cameraOn: boolean;
   headingRef: Ref<HTMLHeadingElement>;
-  photos: Map<number, LocalPhoto>;
   onChange: (s: ShootSettings) => void;
   onReady: (ready: boolean) => void;
   changes: ReactNode;
@@ -486,7 +426,6 @@ export function GetReadyPanel({
           : `one every ${booth.shoot.timer} seconds`}
       </p>
       <ShootSettingsBar booth={booth} onChange={onChange} />
-      <CardPreview booth={booth} photos={photos} you={you} />
       {changes}
       <div className="mt-auto flex flex-col items-center gap-2">
         <ReadyBox

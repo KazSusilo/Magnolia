@@ -265,7 +265,7 @@ function Centered({ children }: { children: ReactNode }) {
 
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
 /** How tall the cameras may be on Get ready and during the shoot: the photos under them show without scrolling. */
-const GET_READY_CAMERAS_HEIGHT = "42vh";
+const GET_READY_CAMERAS_HEIGHT = "52vh";
 const SHOOT_CAMERAS_HEIGHT = "44vh";
 /**
  * Each person's colour: their tile's border and speaking glow. For now the host is pink and the guest blue;
@@ -517,7 +517,6 @@ function InRoom({
                     partnerName={partner.name}
                     cameraOn={call.camera}
                     headingRef={stepHeading}
-                    photos={shoot.photos}
                     onChange={onSetShoot}
                     onReady={onReady}
                     changes={changes}
@@ -693,7 +692,7 @@ function TheShoot({
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
-      {/* The cameras centred (#17 P10); no card preview here (the shoot takes more photos than it holds). */}
+      {/* The cameras centred (#17 P10); no card preview (Pick shows the card). */}
       <div data-testid="shoot-stage" className="relative mx-auto mt-3" style={width}>
         <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
           <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />

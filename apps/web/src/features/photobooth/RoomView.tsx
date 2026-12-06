@@ -37,6 +37,7 @@ import {
   GetReadyPanel,
   PhotoFrame,
   PhotoSlots,
+  frameWidth,
   stoppedText,
   useShoot,
   type ShootDeps,
@@ -511,7 +512,7 @@ function InRoom({
                     changes={changes}
                   />
                 </section>
-                <div className="xl:col-span-2">
+                <div data-testid="get-ready-photos" className="xl:col-start-1">
                   <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
                 </div>
               </div>
@@ -681,10 +682,18 @@ function TheShoot({
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
-      <div className="mt-4">
-        <PhotoFrame booth={shown} tiles={tiles} maxHeight="65vh">
+      {/* The cameras centred; the strip/card preview just to their right, level with them (#17 P10). */}
+      <div
+        data-testid="shoot-stage"
+        className="relative mx-auto mt-4"
+        style={{ width: frameWidth(shown, "55vh") }}
+      >
+        <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
           <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
         </PhotoFrame>
+        <div className="mt-4 flex justify-center xl:absolute xl:top-1/2 xl:left-full xl:mt-0 xl:ml-4 xl:-translate-y-1/2">
+          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} small />
+        </div>
       </div>
       <p className="mt-2 min-h-6 text-center text-ink-soft">
         {run && shoot.secondsLeft !== null && !countingDown
@@ -719,14 +728,7 @@ function TheShoot({
         {controls}
       </div>
       {stoppedLine}
-      <div className="mt-2 flex flex-col items-start gap-4 sm:flex-row">
-        <div className="w-full flex-1">
-          <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
-        </div>
-        <div className="mt-4 self-center">
-          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} />
-        </div>
-      </div>
+      <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
       {done && (
         <p className="mt-4 text-center text-sm text-ink-soft">
           Reviewing and retaking them is coming next.

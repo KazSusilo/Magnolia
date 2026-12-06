@@ -43,6 +43,7 @@ function Tile({
   rename,
   fill = false,
   aspect,
+  corner,
   children,
 }: {
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
@@ -63,9 +64,11 @@ function Tile({
   testId?: string;
   /** Your own tile: the tag is a button that edits your name (P1, #15). */
   rename?: { name: string; onSave: (name: string) => void };
+  /** Next to the name tag (your camera button, #17). */
+  corner?: ReactNode;
   children?: ReactNode;
 }) {
-  const tagClass = `absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`;
+  const tagClass = `flex min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`;
   return (
     <div
       data-testid={testId}
@@ -76,14 +79,20 @@ function Tile({
       className={`relative grid ${fill ? "h-full w-full" : aspect ? "w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
-      {rename ? (
-        <NameTag className={tagClass} label={label} muted={muted} {...rename} />
-      ) : (
-        <span className={tagClass}>
-          {muted && <MicOff aria-label="muted" className="size-3" />}
-          {label}
-        </span>
-      )}
+      <div
+        data-testid="tile-corner"
+        className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1"
+      >
+        {corner}
+        {rename ? (
+          <NameTag className={tagClass} label={label} muted={muted} {...rename} />
+        ) : (
+          <span className={tagClass}>
+            {muted && <MicOff aria-label="muted" className="size-3" />}
+            {label}
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -259,6 +268,55 @@ function Video({
   );
 }
 
+/**
+ * Your camera button: an icon next to your name tag (#17). Before your camera is on, it's Turn on camera (the
+ * browser asks for the camera; nothing happens before this click, #13 P1); then it turns it off and on.
+ */
+function CameraButton({
+  call,
+  controller,
+}: {
+  call: CallState;
+  controller: CallController | null;
+}) {
+  const cls =
+    "grid size-7 shrink-0 place-items-center rounded-sm border border-ink bg-paper text-ink shadow-[1px_1px_0_0_var(--color-ink)] hover:bg-ink/5 disabled:opacity-50";
+  if (!call.local) {
+    const name = call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera";
+    return (
+      <button
+        type="button"
+        aria-label={name}
+        title={name}
+        className={`${cls} bg-pink-tint`}
+        disabled={call.starting || !controller}
+        onClick={() => void controller?.turnOnCamera()}
+      >
+        <Camera aria-hidden className="size-4" />
+      </button>
+    );
+  }
+  const name = call.camera ? "Turn camera off" : "Turn camera on";
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-pressed={call.camera}
+      disabled={call.starting || !controller}
+      onClick={() => controller?.setCamera(!call.camera)}
+      data-testid="camera-toggle"
+      className={cls}
+    >
+      {call.camera ? (
+        <Camera aria-hidden className="size-4" />
+      ) : (
+        <CameraOff aria-hidden className="size-4" />
+      )}
+    </button>
+  );
+}
+
 function reportAspect(video: HTMLVideoElement, onAspect?: (aspect: number) => void) {
   if (onAspect && video.videoWidth && video.videoHeight)
     onAspect(video.videoWidth / video.videoHeight);
@@ -315,6 +373,7 @@ export function SelfTile({
       rename={rename}
       fill={fill}
       aspect={ownShape ? cameraAspect : undefined}
+      corner={<CameraButton call={call} controller={controller} />}
     >
       {call.local ? (
         <>
@@ -345,15 +404,11 @@ export function SelfTile({
               {MEDIA_PROBLEM_MESSAGES[call.problem]}
             </p>
           )}
-          <button
-            type="button"
-            className={button.primary}
-            disabled={call.starting || !controller}
-            onClick={() => void controller?.turnOnCamera()}
-          >
-            <Camera className="size-4" />
-            {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
-          </button>
+          {!call.problem && call.notice !== "new-person" && (
+            <span className="font-hand text-xl text-ink-soft">
+              {call.starting ? "Starting your camera…" : "Your camera is off"}
+            </span>
+          )}
         </Message>
       )}
     </Tile>
@@ -485,17 +540,7 @@ export function CallControls({
           {call.mic ? "Mute" : "Unmute"}
         </button>
       )}
-      <button
-        type="button"
-        className={button.secondary}
-        aria-pressed={call.camera}
-        disabled={call.starting}
-        onClick={() => controller.setCamera(!call.camera)}
-        data-testid="camera-toggle"
-      >
-        {call.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}
-        {call.camera ? "Turn camera off" : "Turn camera on"}
-      </button>
+      {/* (The camera button is on your tile, next to your name tag: #17.) */}
     </div>
   );
 }

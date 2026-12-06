@@ -13,7 +13,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { Hand } from "lucide-react";
+import { Hand, Timer } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
@@ -187,6 +187,18 @@ export function useShoot({
 
 // --- Pieces ---
 
+/**
+ * How wide the cameras are shown: as wide as fits, but no taller than `maxHeight` (Halves: the photo's shape; Full:
+ * two 16:9 cameras side by side, 32:9).
+ */
+export function frameWidth(booth: BoothState, maxHeight: string): string {
+  const aspect =
+    booth.shoot.crop === "halves"
+      ? LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect
+      : 32 / 9;
+  return `min(100%, calc(${maxHeight} * ${aspect}))`;
+}
+
 /** The videos, in the photo's shape: Halves joined in the middle, Full side by side (#17 P4). */
 export function PhotoFrame({
   booth,
@@ -208,11 +220,10 @@ export function PhotoFrame({
       data-aspect={String(aspect)}
       // Halves: the photo's own shape, the two halves joined. Full: two whole cameras side by side, each border
       // fitting its picture (two 16:9 cameras: 32:9 together).
-      style={
-        halves
-          ? { aspectRatio: String(aspect), width: `min(100%, calc(${maxHeight} * ${aspect}))` }
-          : { width: `min(100%, calc(${maxHeight} * 32 / 9))` }
-      }
+      style={{
+        ...(halves ? { aspectRatio: String(aspect) } : {}),
+        width: frameWidth(booth, maxHeight),
+      }}
       className={`relative mx-auto grid grid-cols-2 ${halves ? "gap-0" : "items-center gap-2"}`}
     >
       {tiles(halves ? { fill: true, fit: "cover" } : { ownShape: true, fit: "contain" })}
@@ -298,19 +309,28 @@ export function CardPreview({
   booth,
   photos,
   you,
+  small = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
+  /** Next to the cameras during the shoot. */
+  small?: boolean;
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const sideways = layout.orientation === "sideways";
   const size =
     layout.format === "strip"
-      ? "h-40 w-[3.333rem]"
+      ? small
+        ? "h-32 w-[2.667rem]"
+        : "h-40 w-[3.333rem]"
       : sideways
-        ? "h-28 w-[10.5rem]"
-        : "h-40 w-[6.667rem]";
+        ? small
+          ? "h-[5.333rem] w-32"
+          : "h-28 w-[10.5rem]"
+        : small
+          ? "h-32 w-[5.333rem]"
+          : "h-40 w-[6.667rem]";
   const grid = layout.id === "grid" ? "grid-cols-2" : "grid-cols-1";
   const full = booth.shoot.crop === "full";
   return (
@@ -394,6 +414,19 @@ export function ShootSettingsBar({
   const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
   return (
     <div className="flex flex-wrap justify-center gap-2">
+      {/* The timer: shown, not chosen (10 s between photos; 3 s from both pressing Take photo, with 1 by 1). */}
+      <span
+        data-testid="timer"
+        aria-label={
+          oneByOne
+            ? `${secondsPerPhoto(booth.shoot)} seconds after you both press Take photo`
+            : `${secondsPerPhoto(booth.shoot)} seconds between photos`
+        }
+        className={`${tile} border-ink/15 bg-paper/60 text-ink-soft`}
+      >
+        <Timer aria-hidden className="size-5" />
+        {secondsPerPhoto(booth.shoot)}s
+      </span>
       <button
         type="button"
         aria-pressed={oneByOne}

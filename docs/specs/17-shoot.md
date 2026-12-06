@@ -48,14 +48,16 @@ the videos)
 - **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
   left (in the photo's shape, P4); on the right, the settings, a **true-to-scale preview of your strip or card**
   (its photo slots where they'll print, filling with your photos as you shoot) and a big **I'm ready** button. The
-  right-hand panel ends level with the cameras (it doesn't stretch down). Under both, the full width: the
-  **photos area**, one dashed, numbered empty slot per photo (6 for a 4-cut). On a phone or narrow window,
-  stacked: videos, the panel, the photos area.
+  right-hand panel ends level with the cameras (it doesn't stretch down). Under the cameras (not under the
+  panel): the **photos area**, one dashed, numbered empty slot per photo (6 for a 4-cut). On a phone or narrow
+  window, stacked: videos, the panel, the photos area.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
   every click counts, with no half-second gap: settings are a small button, and each click still counts against
   the message budgets):
   - **1 by 1**, on or off (starts off). **Off: automatic**, a photo every **10 s** (P11). **On: manual**, each
-    photo waits until you both press **Take photo** (P12). There's no timer to choose.
+    photo waits until you both press **Take photo** (P12). There's no timer to choose, but **the timer is shown**
+    next to it: **10s** (the time between photos), or **3s** with 1 by 1 (from both pressing Take photo to the
+    photo).
   - **Halves / Full** (P3), on cards only. Choosing a strip on Layout sets Halves.
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
@@ -72,9 +74,9 @@ the videos)
 
 **The shoot**
 
-- **P10. The cameras, centred and big** (in the photo's shape), the countdown over them; under them, **Swap
-  sides** and **Stop** (Timed) or **Take photo** (1 by 1), then the photos area (the numbered slots) filling up.
-  No side panel.
+- **P10. The cameras, centred and big** (in the photo's shape), the countdown over them, with the **strip/card
+  preview to their right, level with them**; under them, **Swap sides** and **Stop** (Timed) or **Take photo** (1
+  by 1), then the photos area (the numbered slots) filling up. No side panel.
 - **P11. Automatic (1 by 1 off):** each photo is taken 10 s after the last (the first 10 s after you both pressed
   I'm ready): photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s). "3, 2, 1"
   shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
@@ -218,3 +220,6 @@ the videos)
   and Layout clickable in the steps bar; the right-hand panel ends level with the cameras.
 - 2026-12-05: found while taking the screenshots: a layout chosen within half a second of Back was ignored (the
   500 ms gap was across all booth changes). The gap is now per kind (#14 P16 updated).
+- 2026-12-05: after trying it: the timer is shown (10s, or 3s with 1 by 1); the photo slots sit under the
+  cameras only; during the shoot the strip/card preview is to the right of the centred cameras; the camera button
+  is an icon on your tile, next to your name tag (#13 P1 updated).

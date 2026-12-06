@@ -13,7 +13,8 @@ nothing, because the video never touches our servers. (Written after the PR was 
 
 **Turning it on: consent first**
 
-- **P1. Nothing happens until you press Turn on camera** (one button, on your tile). Before that: no camera, no
+- **P1. Nothing happens until you press Turn on camera** (one button, on your tile: a camera icon next to your
+  name tag, which then turns your camera off and on; changed in #17). Before that: no camera, no
   video connection (so none of your network addresses are gathered or shared), no call messages, no sound meter;
   not even when your partner (or a stranger with a leaked code) has turned theirs on. Nothing your partner sends can
   open your camera or unmute your mic, before or after your click.
@@ -214,3 +215,5 @@ data; Playwright's Safari has no test camera, and phones need https, so a previe
 
 - 2026-12-05: written after the fact from the PR description, DESIGN.md and the tests.
 - 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".
+- 2026-12-05 (#17): the camera button is an icon on your own tile, next to your name tag (Turn on camera, then
+  Turn camera off / on), instead of a button in the middle of the tile and another under the videos.

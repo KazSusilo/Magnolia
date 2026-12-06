@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeStream, asStream } from "@/test/fakeMedia";
 import type { CallController, CallState } from "./call";
@@ -459,8 +459,22 @@ describe("controls", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("mute/unmute and camera on/off, with their pressed state", () => {
+  it("mute/unmute under the videos, with its pressed state; the camera button is on your tile (#17)", () => {
     const c = ctl();
+    const live = {
+      ...base,
+      local: asStream(new FakeStream()),
+      camera: true,
+      mic: false,
+      hasMic: true,
+    };
+    render(<SelfTile call={live} controller={c} accent="pink" label="You" />);
+    const tile = screen.getByTestId("self-tile");
+    const cam = within(tile).getByRole("button", { name: "Turn camera off" });
+    expect(cam).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(cam);
+    expect(c.setCamera).toHaveBeenCalledWith(false);
+    cleanup();
     render(
       <CallControls
         call={{
@@ -477,18 +491,37 @@ describe("controls", () => {
     expect(mic).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(mic);
     expect(c.setMic).toHaveBeenCalledWith(true);
-    const cam = screen.getByRole("button", { name: "Turn camera off" });
-    expect(cam).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(cam);
-    expect(c.setCamera).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole("button", { name: /camera/i })).not.toBeInTheDocument(); // (not here any more)
   });
 
-  it("no microphone: no mic button at all, just the camera one", () => {
+  it("#17: the camera button is an icon next to your name tag: Turn on camera, then off and on", () => {
+    const c = ctl();
+    const { rerender } = render(
+      <SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />,
+    );
+    const corner = () => screen.getByTestId("tile-corner");
+    expect(corner()).toContainElement(screen.getByRole("button", { name: "Turn on camera" }));
+    expect(corner()).toHaveTextContent("You (Alex)");
+    const live = { ...base, local: asStream(new FakeStream()), camera: false, hasMic: false };
+    rerender(<SelfTile call={live} controller={c} accent="pink" label="You (Alex)" />);
+    const on = within(corner()).getByRole("button", { name: "Turn camera on" });
+    expect(on).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(on);
+    expect(c.setCamera).toHaveBeenCalledWith(true);
+  });
+
+  it("no microphone: no mic button at all (the camera one is on your tile)", () => {
+    const call = {
+      ...base,
+      local: asStream(new FakeStream(["video"])),
+      camera: true,
+      hasMic: false,
+    };
     render(
-      <CallControls
-        call={{ ...base, local: asStream(new FakeStream(["video"])), camera: true, hasMic: false }}
-        controller={ctl()}
-      />,
+      <>
+        <SelfTile call={call} controller={ctl()} accent="pink" label="You" />
+        <CallControls call={call} controller={ctl()} />
+      </>,
     );
     expect(screen.queryByRole("button", { name: /mute/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Turn camera off" })).toBeInTheDocument();

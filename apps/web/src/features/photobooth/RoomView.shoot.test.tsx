@@ -117,10 +117,10 @@ describe("#17 Get ready", () => {
     expect(panel).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
     expect(panel).toContainElement(screen.getByRole("button", { name: "I'm ready" }));
     expect(slots().map((s) => s.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
-    // The slots run under both (the panel ends level with the cameras): in neither column.
+    // The slots sit under the cameras (not under the panel, which ends level with the cameras).
     const photos = screen.getByRole("list", { name: "Photos" });
     expect(panel).not.toContainElement(photos);
-    expect(screen.getByTestId("get-ready-cameras")).not.toContainElement(photos);
+    expect(screen.getByTestId("get-ready-photos")).toContainElement(photos);
   });
 
   it("P5, P9: Back is at the top left of the cameras (not in the panel), before the videos", async () => {
@@ -173,12 +173,15 @@ describe("#17 Get ready", () => {
     const oneByOne = screen.getByRole("button", { name: "1 by 1" });
     expect(oneByOne).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText("6 photos, one every 10 seconds")).toBeInTheDocument();
+    // The timer is shown (not chosen): 10s between photos; 3s with 1 by 1.
+    expect(screen.getByTestId("timer")).toHaveTextContent("10s");
     fireEvent.click(oneByOne);
     expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: true, crop: "halves" });
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false"); // (not yet)
     server(ws, { type: "booth", booth: booth({}, { oneByOne: true }), by: "host" });
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("6 photos, each when you both press Take photo")).toBeInTheDocument();
+    expect(screen.getByTestId("timer")).toHaveTextContent("3s");
     fireEvent.click(screen.getByRole("button", { name: "1 by 1" }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "halves" });
   });
@@ -256,6 +259,16 @@ describe("#17 the shoot (Timed)", () => {
 
   it("P10: the cameras centred (no side panel); Swap sides and Stop under them; no settings, no Back", async () => {
     await renderShoot(running());
+    // The strip/card preview is to the right of the cameras, level with them.
+    const stage = screen.getByTestId("shoot-stage");
+    expect(stage).toContainElement(screen.getByTestId("photo-frame"));
+    expect(stage).toContainElement(screen.getByTestId("card-preview"));
+    expect(
+      screen
+        .getByTestId("photo-frame")
+        .compareDocumentPosition(screen.getByTestId("card-preview")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
     const controls = screen.getByRole("group", { name: "Shoot controls" });
     expect(within(controls).getByRole("button", { name: "Swap sides" })).toBeInTheDocument();

@@ -71,6 +71,7 @@ describe("#17 P21: which photos count when it stops", () => {
     expect(settleShoot(run, 60_999).shoot.run).not.toBeNull(); // (still within the last photo's 1 s)
     const done = settleShoot(run, 61_000);
     expect(done.shoot).toMatchObject({ run: null, screen: "done", stopped: null });
+    expect(done.step).toBe("pick"); // (#17 P17: straight to Pick)
     expect(done.shoot.photos).toHaveLength(6);
   });
 

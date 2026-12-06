@@ -250,22 +250,28 @@ describe("#17 the shoot (Timed)", () => {
     });
     const welcome = await again.next("welcome");
     expect(welcome.booth.shoot).toMatchObject({ screen: "done", run: null });
+    expect(welcome.booth.step).toBe("pick");
     expect(welcome.booth.shoot.photos).toHaveLength(3);
     expect(welcome.at).toBe(now);
   });
 
-  it("P17: after the last photo, both Ready: on to Pick (no retakes); one Ready isn't enough", async () => {
+  it("P17: after the last photo, straight to Pick (no Ready needed, no retakes); the photos are kept", async () => {
     const room = await atGetReady("polaroid");
     await bothReady(room);
     await untilBoth(room, (b) => b.shoot.run !== null);
-    later(31_000); // 10, 20, 30 s: done
-    room.host.send({ type: "set-ready", ready: true, layout: "polaroid", shoot: SETTINGS });
-    const one = await untilBoth(room, (b) => b.ready.host);
-    expect(one).toMatchObject({ step: "shoot", shoot: { screen: "done" } });
-    room.guest.send({ type: "set-ready", ready: true, layout: "polaroid", shoot: SETTINGS });
-    const b = await untilBoth(room, (b) => b.step === "pick");
-    expect(b.ready).toEqual({ host: false, guest: false });
-    expect(b.shoot.photos).toHaveLength(3); // (kept for Pick)
+    later(31_000); // 10, 20, 30 s: the last one 1 s old
+    expect((await roomBooth(room.code)).step).toBe("shoot"); // (no timer: worked out when asked)
+    room.host.send({ type: "set-name", name: "Alex!" });
+    await room.guest.next("peer-updated");
+    room.guest.ws.close(1000, "reload");
+    await room.host.next("peer-left");
+    const again = await joined(room.code, room.guestPerson, {
+      seatKey: room.guestKey,
+      name: "Sam",
+    });
+    const { booth } = await again.next("welcome");
+    expect(booth.step).toBe("pick");
+    expect(booth.shoot.photos).toHaveLength(3);
   });
 
   it("P22: during the shoot, the settings, the layout, Back and Ready are refused; names still change", async () => {

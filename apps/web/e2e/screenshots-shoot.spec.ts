@@ -23,8 +23,8 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   });
 
   const toGetReady = async () => {
-    await page.getByRole("button", { name: "Ready" }).click();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await page.getByRole("button", { name: "Select" }).click();
+    await sam.page.getByRole("button", { name: "Select" }).click();
     await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(1200);
@@ -55,8 +55,8 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
     "aria-pressed",
     "false",
   );
-  await page.getByRole("button", { name: "I'm ready" }).click();
-  await sam.page.getByRole("button", { name: "I'm ready" }).click();
+  await page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByTestId("countdown")).toHaveText("2", { timeout: 15_000 });
   await shot("shoot-countdown");
   await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible({
@@ -64,9 +64,13 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   });
   await page.waitForTimeout(1500);
   await shot("shoot-first-photo");
-  await expect(page.getByRole("heading", { name: "All 3 photos taken" })).toBeVisible({
+  await page.getByRole("button", { name: "See photo 1 bigger" }).click();
+  await page.waitForTimeout(400);
+  await shot("shoot-photo-big");
+  await page.getByRole("button", { name: "See photo 1 bigger" }).click();
+  await expect(page.getByRole("heading", { name: /Picking your photos/ })).toBeVisible({
     timeout: 30_000,
   });
-  await shot("shoot-done");
+  await shot("pick-next");
   await sam.context.close();
 });

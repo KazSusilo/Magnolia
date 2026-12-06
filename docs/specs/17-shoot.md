@@ -40,11 +40,11 @@ takes your own photo at the same moment, like a real booth. This PR is the **Get
 **Get ready** (as in the user's reference: videos left, settings and the big button right, the photos under the
 videos)
 
-- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
+- **P5. The title "Get ready"**, with **Back** at the top left of the panel, on the title's line; the videos on the
   left (in the photo's shape, P4, small enough that the photos under them show without scrolling); **Swap sides**
   under the cameras (where it is during the shoot); then **the photos**: one dashed, numbered empty slot per
-  photo, **all in one row**, centred. On the right, a short panel: the settings in one row and a big **I'm
-  ready** button (no strip/card preview: Get ready is only for choosing 1 by 1 and the timer), so the cameras and
+  photo, **all in one row**, centred. On the right, a short panel: the settings in one row and a big **Ready**
+  button (pressed: **Not ready**; the same height as Swap sides) (no strip/card preview: Get ready is only for choosing 1 by 1 and the timer), so the cameras and
   the photos under them can be bigger; the panel keeps its own height and never pushes the photos down. On a
   phone or narrow window, stacked.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
@@ -57,7 +57,7 @@ videos)
     has started.
 - **P7. How many photos:** your layout's photos **plus 2 extras** (they're the retakes: Pick chooses the best),
   so: 4-cut 6, 2-cut 4, Grid 6, Polaroid 3.
-- **P8. I'm ready:** when you've **both** pressed it, you go to the shoot together ("Waiting for Sam…" / "Sam is
+- **P8. Ready:** when you've **both** pressed it, you go to the shoot together ("Waiting for Sam…" / "Sam is
   ready" under it, as on Layout). It needs your camera on ("Turn on your camera to take photos").
   - Negative: alone, or with a partner whose connection has gone silent (90 s), you can't go on. A Ready that
     named different settings or a different layout from the room's doesn't count.
@@ -74,7 +74,7 @@ videos)
   countdown runs; then the photos, **all in one row**, filling up. No side panel, no strip/card preview (the
   shoot takes more photos than the card holds; Pick shows the card).
 - **P11. Automatic (1 by 1 off):** each photo is taken one timer after the last (the first one timer after you
-  both pressed I'm ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3
+  both pressed Ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3
   s**. "3, 2, 1" shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
 - **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), one timer runs (3 s to start:
   "3, 2, 1") and the photo is taken; **Take photo is back straight away** for the next one.
@@ -90,15 +90,17 @@ videos)
 - **P16. The photos fill up:** each slot shows the photo pair as it was taken (your half on your side, at that
   moment's sides). Your partner's half is, for now, **a preview from what you saw of them** (their video on your
   screen, at the same moment, cropped the same way): it stays in your tab, like yours. The sending PR replaces it
-  with their full-resolution photo.
-- **P17. After the last photo:** "All 6 photos taken", with the photos; **Ready** (both) moves on to **Pick** (a
-  placeholder until its PR: "Picking your photos is coming next"). No retakes: the extra photos are the retakes.
+  with their full-resolution photo. **Click a photo to see it big** (the cameras' size) under the photos; click
+  it again, or another, to change it.
+- **P17. After the last photo, straight to Pick** (once the room counts it, 1 s later; a placeholder until its PR:
+  "Picking your photos is coming next", with Back). No retakes: the extra photos are the retakes.
 
 **Swap sides, Stop, dropouts**
 
 - **P18. Swap sides works throughout**, on Get ready and during the shoot, even during a countdown, **except in
   the last 1 s before a photo** (the room refuses it then, so nobody is caught mid-move and both screens agree on
-  the sides). Each photo keeps the sides the room had at its moment.
+  the sides; the button is greyed out from the "1"). Each photo keeps the sides the room had at its moment. Swap
+  sides is the same height as the shoot button next to it.
 - **P19. Stop:** either of you presses it; the countdown stops on both screens, the photos already taken are kept,
   and you're both back to "not ready". **Continue** / **Take photo** (both) carries on from the next photo, with
   a full timer.
@@ -119,7 +121,7 @@ videos)
   reload during the shoot stops it (your old tab's camera is gone). The **photos themselves** live in your tab:
   a network blip keeps them; a reload or a new tab loses your copy (the sending PR has your partner's tab send
   them back).
-- **P24. Cheap:** each press (a setting, I'm ready, Take photo, Swap, Stop) is one message (1/20 of a request); no
+- **P24. Cheap:** each press (a setting, Ready, Take photo, Swap, Stop) is one message (1/20 of a request); no
   timers in the room, no extra storage writes; the room is never kept awake by a countdown (it works out what's
   been taken from the start time when asked). Everything counts against the usual budgets.
 
@@ -143,7 +145,7 @@ videos)
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Split the work into several PRs?              | Yes, in the order above (the user left the split to engineering; the waiting room is #18, its own step)                                    |
 | The steps bar                                 | Layout → Shoot → Pick → Style → Done; Shoot has Get ready, then the shoot                                                                  |
-| How do you start?                             | Both press I'm ready on Get ready (the user)                                                                                               |
+| How do you start?                             | Both press Ready on Get ready (the user)                                                                                                   |
 | Timer                                         | 3, 5 or 10 s, cycling, in both modes; starts on 3 s (the user)                                                                             |
 | 1 by 1                                        | The default; both press Take photo for each (the user)                                                                                     |
 | Extra photos for Pick?                        | Layout + 2, which are also the retakes (the user)                                                                                          |
@@ -161,7 +163,7 @@ videos)
 
 ## Cost and abuse (the 5 questions)
 
-- **Cost:** a shoot is a handful of presses (settings, two I'm readys, Take photos, swaps, a Stop), 1/20 of a
+- **Cost:** a shoot is a handful of presses (settings, two Readys, Take photos, swaps, a Stop), 1/20 of a
   request each, no storage writes, no timers keeping the room awake. Photos never touch the server. No new money
   risk; nothing can bill.
 - **Finding things:** nothing new to find; only seated people can change anything.
@@ -240,3 +242,6 @@ videos)
   the waiting room with Start is the next PR (#18).
 - 2026-12-05: after trying it: no strip/card preview on Get ready either (it's only for 1 by 1 and the timer), so
   the panel is short and the cameras and the photos under them are bigger.
+- 2026-12-05: after trying it: Back is in the panel, on the title's line; Get ready's button is Ready / Not ready
+  (Layout's is Select / Selected, #14); straight to Pick after the last photo; click a photo to see it big; Swap
+  sides greys out from the "1" and matches the shoot button's height.

@@ -36,6 +36,7 @@ import {
   GetReadyPanel,
   PhotoFrame,
   PhotoSlots,
+  BigPhoto,
   frameWidth,
   stoppedText,
   useShoot,
@@ -480,15 +481,6 @@ function InRoom({
                   data-testid="get-ready-cameras"
                   className="flex flex-col"
                 >
-                  {shown.shoot.photos.length === 0 && (
-                    <button
-                      type="button"
-                      className={`${button.ghost} -ml-2 mb-2 self-start`}
-                      onClick={onStepBack}
-                    >
-                      <ArrowLeft className="size-4" /> Back
-                    </button>
-                  )}
                   <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
                   {/* Under the cameras, where it is during the shoot too. */}
                   <div className="mt-3 flex justify-center">
@@ -519,6 +511,7 @@ function InRoom({
                     headingRef={stepHeading}
                     onChange={onSetShoot}
                     onReady={onReady}
+                    onBack={shown.shoot.photos.length === 0 ? onStepBack : undefined}
                     changes={changes}
                   />
                 </section>
@@ -548,6 +541,8 @@ function InRoom({
                           ready={state.booth.ready}
                           partnerName={partner.name}
                           onReady={onReady}
+                          label="Select"
+                          pressedLabel="Selected"
                         />
                       </div>
                     </>
@@ -677,6 +672,7 @@ function TheShoot({
 }) {
   const count = photoCount(shown.layout);
   const done = shown.shoot.screen === "done";
+  const [big, setBig] = useState<number | null>(null);
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
   const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
@@ -708,7 +704,14 @@ function TheShoot({
         aria-label="Shoot controls"
         className="flex flex-wrap items-start justify-center gap-3"
       >
-        <SwapSidesButton onSwap={onSwapSides} disabled={!!run && !canSwap(shown, shoot.now)} />
+        <SwapSidesButton
+          onSwap={onSwapSides}
+          // From the "1" (the room refuses a swap in the last second before a photo).
+          disabled={
+            !!run &&
+            ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) || !canSwap(shown, shoot.now))
+          }
+        />
         {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
         {run ? (
           <button
@@ -738,8 +741,21 @@ function TheShoot({
           photos={shoot.photos}
           you={state.you.role}
           partnerName={partnerName}
+          selected={big}
+          onSelect={(i) => setBig((b) => (b === i ? null : i))}
         />
       </div>
+      {big !== null && (
+        // The photo you clicked, as big as the cameras (scroll down to it).
+        <BigPhoto
+          booth={shown}
+          photos={shoot.photos}
+          index={big}
+          you={state.you.role}
+          partnerName={partnerName}
+          width={width.width}
+        />
+      )}
       {changes}
       <p role="status" aria-label="Shoot" className="sr-only">
         {said}

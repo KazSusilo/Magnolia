@@ -53,8 +53,8 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     // Swap sides is on the Shoot step: get there together first.
-    await page.getByRole("button", { name: "Ready" }).click();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await page.getByRole("button", { name: "Select" }).click();
+    await sam.page.getByRole("button", { name: "Select" }).click();
     await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
     await sam.page.getByRole("button", { name: "Swap sides" }).click();
     await expect.poll(() => order(page)).toEqual(["guest", "host"]);
@@ -82,10 +82,10 @@ test.describe("Ready: moving on together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
-    await page.getByRole("button", { name: "Ready" }).click();
+    await page.getByRole("button", { name: "Select" }).click();
     await expect(sam.page.getByText("Alex is ready")).toBeVisible();
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await sam.page.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
     await sam.page.getByRole("button", { name: "Back" }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
@@ -100,8 +100,8 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  const before = (await page.getByRole("button", { name: "Ready" }).boundingBox())!;
-  await page.getByRole("button", { name: "Ready" }).click();
+  const before = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
+  await page.getByRole("button", { name: "Select" }).click();
   const status = page.getByRole("status", { name: "Ready" });
   await expect(status).toHaveText("Waiting for Sam…");
   // Buttons lift 2px while hovered (easing in over 0.15 s): that's hover feedback, not moving. Measure at rest.
@@ -114,7 +114,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
         .map((a) => a.finished),
     ),
   );
-  const after = (await page.getByRole("button", { name: "Not ready" }).boundingBox())!;
+  const after = (await page.getByRole("button", { name: "Selected" }).boundingBox())!;
   for (const k of ["x", "y", "width", "height"] as const) {
     expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size
   }
@@ -171,7 +171,7 @@ test.describe("P2: the steps panel next to the videos", () => {
       ] as const) {
         await page.setViewportSize({ width, height });
         for (const waiting of [false, true]) {
-          if (waiting) await page.getByRole("button", { name: "Ready" }).click();
+          if (waiting) await page.getByRole("button", { name: "Select" }).click();
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
             waiting ? "Waiting for Sam…" : "",
           );
@@ -197,7 +197,7 @@ test.describe("P2: the steps panel next to the videos", () => {
           });
           expect(fit.spills, at).toBeLessThanOrEqual(0);
           expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
-          if (waiting) await page.getByRole("button", { name: "Not ready" }).click();
+          if (waiting) await page.getByRole("button", { name: "Selected" }).click();
         }
       }
     }
@@ -229,8 +229,8 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   const samColor = await settledColor(page, "guest");
   expect(alexColor).not.toBe(samColor);
   // Get to Shoot together and swap: Sam on the left.
-  await page.getByRole("button", { name: "Ready" }).click();
-  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await page.getByRole("button", { name: "Select" }).click();
+  await sam.page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Swap sides" }).click();
   await expect.poll(() => order(page)).toEqual(["guest", "host"]);
 
@@ -253,7 +253,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await page.waitForTimeout(600);
   await sam.page.getByRole("button", { name: "Back" }).click();
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("button", { name: "Ready" })).toBeVisible(); // not "Not ready"
+    await expect(p.getByRole("button", { name: "Select" })).toBeVisible(); // not "Not ready"
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
   }
   await sam.context.close();

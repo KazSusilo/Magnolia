@@ -48,6 +48,8 @@ export function finishShoot(b: BoothState, at: number): BoothState {
   const done = photos.length >= photoCount(b.layout);
   return {
     ...b,
+    // All in: straight to Pick (no retakes: the extra photos are the retakes; #17 P17).
+    ...(done ? { step: "pick" as const, ready: { host: false, guest: false } } : {}),
     shoot: { ...b.shoot, photos, run: null, screen: done ? "done" : "shooting" },
   };
 }

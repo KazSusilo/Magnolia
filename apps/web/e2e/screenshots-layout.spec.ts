@@ -32,13 +32,13 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await expect(page.getByRole("radio", { name: /^Grid/ })).toHaveAttribute("aria-checked", "true");
   await shot(page, "layout-partner-chose-grid");
 
-  await page.getByRole("button", { name: "Ready" }).click();
+  await page.getByRole("button", { name: "Select" }).click();
   await expect(page.getByText("Waiting for Sam…")).toBeVisible();
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500); // (let the button finish its animation)
   await shot(page, "layout-waiting-for-partner");
 
-  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await sam.page.getByRole("button", { name: "Select" }).click();
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   await shot(page, "shoot-next");
 

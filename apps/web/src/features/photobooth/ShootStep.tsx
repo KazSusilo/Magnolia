@@ -12,7 +12,8 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { Hand, Timer } from "lucide-react";
+import { ArrowLeft, Hand, Timer } from "lucide-react";
+import { button } from "@/components/ui/styles";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
@@ -288,11 +289,16 @@ export function PhotoSlots({
   photos,
   you,
   partnerName = "",
+  selected = null,
+  onSelect,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
   partnerName?: string;
+  /** The photo shown big (click a photo to see it; again to close it). */
+  selected?: number | null;
+  onSelect?: (index: number) => void;
 }) {
   const count = photoCount(booth.layout);
   const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
@@ -312,7 +318,17 @@ export function PhotoSlots({
                 : "grid place-items-center border-2 border-dashed border-ink/25 text-sm text-ink-soft"
             }`}
           >
-            {left ? (
+            {left && onSelect ? (
+              <button
+                type="button"
+                aria-label={`See photo ${i + 1} bigger`}
+                aria-pressed={selected === i}
+                className={`block size-full ${selected === i ? "outline-2 outline-offset-2 outline-blue" : ""}`}
+                onClick={() => onSelect(i)}
+              >
+                <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
+              </button>
+            ) : left ? (
               <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
             ) : (
               i + 1
@@ -321,6 +337,41 @@ export function PhotoSlots({
         );
       })}
     </ol>
+  );
+}
+
+/** A photo you clicked, shown as big as the cameras (#17 P16). */
+export function BigPhoto({
+  booth,
+  photos,
+  index,
+  you,
+  partnerName,
+  width,
+}: {
+  booth: BoothState;
+  photos: Map<number, LocalPhoto>;
+  index: number;
+  you: Role;
+  partnerName: string;
+  width: string;
+}) {
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
+  const left = booth.shoot.photos[index] ?? photos.get(index)?.left ?? booth.left;
+  return (
+    <div
+      data-testid="photo-big"
+      className="mx-auto mt-4 overflow-hidden rounded-md border-2 border-ink"
+      style={{ width, aspectRatio: String(aspect) }}
+    >
+      <PhotoPair
+        photo={photos.get(index)}
+        left={left}
+        you={you}
+        index={index}
+        partnerName={partnerName}
+      />
+    </div>
   );
 }
 
@@ -402,6 +453,7 @@ export function GetReadyPanel({
   headingRef,
   onChange,
   onReady,
+  onBack,
   changes,
 }: {
   booth: BoothState;
@@ -411,14 +463,27 @@ export function GetReadyPanel({
   headingRef: Ref<HTMLHeadingElement>;
   onChange: (s: ShootSettings) => void;
   onReady: (ready: boolean) => void;
+  /** Back to Layout (only before any photo is taken). */
+  onBack?: () => void;
   changes: ReactNode;
 }) {
   const count = photoCount(booth.layout);
   return (
     <>
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
-        Get ready
-      </h2>
+      {/* Back at the top left, on the title's line (the title stays centred). */}
+      <div data-testid="panel-title-row" className="grid grid-cols-[1fr_auto_1fr] items-center">
+        <div>
+          {onBack && (
+            <button type="button" className={`${button.ghost} -ml-1`} onClick={onBack}>
+              <ArrowLeft className="size-4" /> Back
+            </button>
+          )}
+        </div>
+        <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
+          Get ready
+        </h2>
+        <div />
+      </div>
       <p className="text-center text-sm text-ink-soft">
         {count} photos,{" "}
         {booth.shoot.oneByOne
@@ -433,7 +498,7 @@ export function GetReadyPanel({
           ready={booth.ready}
           partnerName={partnerName}
           onReady={onReady}
-          label="I'm ready"
+          label="Ready"
           disabled={!cameraOn}
         />
         {!cameraOn && <p className="text-sm text-pink-ink">Turn on your camera to take photos</p>}

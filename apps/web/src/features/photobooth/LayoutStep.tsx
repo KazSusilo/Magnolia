@@ -165,7 +165,13 @@ export function SwapSidesButton({
   disabled?: boolean;
 }) {
   return (
-    <button type="button" className={button.secondary} onClick={onSwap} disabled={disabled}>
+    <button
+      type="button"
+      // The same height as the Ready / Stop button next to it.
+      className={`${button.secondary} h-11`}
+      onClick={onSwap}
+      disabled={disabled}
+    >
       <ArrowLeftRight className="size-4" /> Swap sides
     </button>
   );
@@ -194,6 +200,7 @@ export function ReadyBox({
   partnerName,
   onReady,
   label = "Ready",
+  pressedLabel = "Not ready",
   disabled = false,
 }: {
   you: Role;
@@ -202,6 +209,8 @@ export function ReadyBox({
   onReady: (ready: boolean) => void;
   /** The button's name ("Ready", "I'm ready", "Take photo", "Continue"); pressed, it's "Not ready". */
   label?: string;
+  /** Its name once pressed (press again to take it back). */
+  pressedLabel?: string;
   disabled?: boolean;
 }) {
   const partner = you === "host" ? "guest" : "host";
@@ -216,7 +225,7 @@ export function ReadyBox({
         disabled={disabled && !mine}
         onClick={() => onReady(!mine)}
       >
-        {mine ? "Not ready" : label}
+        {mine ? pressedLabel : label}
       </button>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}

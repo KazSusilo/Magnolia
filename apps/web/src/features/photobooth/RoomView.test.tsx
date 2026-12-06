@@ -396,7 +396,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
 
   it("Ready: you press it, the room confirms, and you wait for your partner", async () => {
     const ws = await renderInRoom(host, [guest]);
-    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
     // It says which layout you saw (so it can't land on one your partner just switched to).
     expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "4-cut" });
     server(ws, {
@@ -406,7 +406,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…"); // announced
     // Pressed again: not ready any more.
-    fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
+    fireEvent.click(screen.getByRole("button", { name: "Selected" }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false, layout: "4-cut" });
   });
 
@@ -432,7 +432,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
 
   it("moving to a new step: it's announced, and the keyboard focus goes to the new step's heading", async () => {
     const ws = await renderInRoom(host, [guest]);
-    screen.getByRole("button", { name: "Ready" }).focus();
+    screen.getByRole("button", { name: "Select" }).focus();
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Get ready" }));
     server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });

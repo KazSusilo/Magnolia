@@ -1,6 +1,13 @@
 "use client";
 
-import { LAYOUTS, cardFull, photoCount, type BoothState, type Role } from "@magnolia/shared";
+import {
+  LAYOUTS,
+  cardFull,
+  photoCount,
+  type BoothState,
+  type LayoutId,
+  type Role,
+} from "@magnolia/shared";
 import { X } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { ReadyBox } from "./LayoutStep";
@@ -13,9 +20,53 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
  * Both press Next when every slot is filled and its photos have arrived at full quality.
  */
 
-/** The left column's width on a wide screen, and the gap between things in it. */
-const LEFT_WIDTH = "min(34vw, 28rem)";
-const GAP = "0.75rem";
+/**
+ * How each card is drawn, like a real one (the user's reference): a thin border and the gaps between photos
+ * (`border`), and the band at the bottom for Magnolia and the date (`band`), both as fractions of the card's width;
+ * and how many photos per row on the left (`perRow`).
+ */
+const CARD_LOOK: Record<LayoutId, { border: number; band: number; perRow: number }> = {
+  "4-cut": { border: 0.05, band: 0.17, perRow: 3 },
+  "2-cut": { border: 0.035, band: 0.09, perRow: 4 },
+  grid: { border: 0.025, band: 0.065, perRow: 6 },
+  polaroid: { border: 0.055, band: 0.2, perRow: 3 },
+};
+const PER_ROW_CLASS: Record<number, string> = {
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+  6: "grid-cols-6",
+};
+/** The gaps on the left (between the cameras and the photos), and between the two columns (px). */
+const GAP = 12;
+const COLUMN_GAP = 24;
+
+/**
+ * The screen's geometry (#18 P5): the card's height ÷ width, and CSS for the two columns and the whole width, so
+ * the left column (two 4:3 cameras, then the photos at 16:9) and the card end level. Everything is linear in the
+ * widths, so it's solved exactly: with T the width, R the card's: R × ratio = a × (T − gap − R) + b.
+ */
+export function pickGeometry(layoutId: LayoutId, photoCount: number) {
+  const layout = LAYOUTS.find((l) => l.id === layoutId)!;
+  const { border, band, perRow } = CARD_LOOK[layoutId];
+  const sideways = layout.orientation === "sideways";
+  const across = sideways ? 2 : 1;
+  const down = layout.shots / across;
+  const photoWidth = (1 - (across + 1) * border) / across;
+  const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
+  const rows = Math.ceil(photoCount / perRow);
+  const a = 3 / 8 + (rows * 9) / (16 * perRow);
+  const b =
+    GAP - (3 * GAP) / 8 + rows * (-((perRow - 1) * GAP * 9) / (16 * perRow)) + (rows - 1) * GAP;
+  return {
+    ratio,
+    perRow,
+    border,
+    band,
+    columns: `minmax(0,1fr) calc((${a} * (100% - ${COLUMN_GAP}px) + ${b}px) / ${ratio + a})`,
+    // No taller than the screen leaves room for (the steps, the title, Next).
+    maxWidth: `calc((100vh - 19rem) * ${(ratio + a) / (ratio * a)} - ${b / a}px + ${COLUMN_GAP}px)`,
+  };
+}
 
 /** Where a photo is: on the card (from a slot) or in the photos (null). */
 type Held = { photo: number; from: number | null };
@@ -129,10 +180,15 @@ export function PickStep({
   const missing = booth.pick.find((p): p is number => p !== null && !status(p).whole);
   const full = cardFull(booth);
 
-  // The left column (your cameras, then the photos two per row) sets the size; the card is as tall as it.
-  const rows = Math.ceil(count / 2);
-  const half = `((${LEFT_WIDTH} - ${GAP}) / 2)`;
-  const leftHeight = `calc(${half} * 3 / 4 + ${rows} * ${half} * 9 / 16 + ${rows} * ${GAP})`;
+  // The columns are solved so the left (cameras, photos) and the card end level (#18 P5).
+  const geo = pickGeometry(booth.layout, count);
+  const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
+  const twoLines = geo.band >= 0.12;
+  const today = new Date().toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 
   return (
     <div className="mt-6">
@@ -144,8 +200,11 @@ export function PickStep({
       </p>
       {changes}
       <div
-        className="mt-4 grid gap-6 lg:grid-cols-[var(--pick-left)_minmax(0,1fr)] lg:items-start"
-        style={{ ["--pick-left" as string]: LEFT_WIDTH, ["--pick-h" as string]: leftHeight }}
+        className="mx-auto mt-4 grid w-full gap-6 lg:max-w-[var(--pick-max)] lg:grid-cols-[var(--pick-columns)] lg:items-start"
+        style={{
+          ["--pick-columns" as string]: geo.columns,
+          ["--pick-max" as string]: `min(100%, ${geo.maxWidth})`,
+        }}
       >
         <div data-testid="pick-left" className="flex flex-col gap-3">
           <section aria-label="Booth" className="grid grid-cols-2 gap-3">
@@ -156,7 +215,7 @@ export function PickStep({
             aria-label="Your photos"
             onDragOver={allowDrop}
             onDrop={dropOnPhotos}
-            className="grid grid-cols-2 gap-3"
+            className={`grid gap-3 ${PER_ROW_CLASS[geo.perRow]}`}
           >
             {Array.from({ length: count }, (_, i) => {
               const s = status(i);
@@ -203,21 +262,24 @@ export function PickStep({
             })}
           </ol>
         </div>
-        {/* The main thing: the card (on a phone, first). */}
-        <div className="order-first flex justify-center lg:order-none">
-          {/* The card, in the layout's shape (#18 P5). */}
+        {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
+        <div
+          className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
+          style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
+        >
+          {/* Drawn like a real card: a thin border, thin gaps, a short band for Magnolia and the date. */}
           <div
             data-testid="pick-card"
-            className="mx-auto rounded-md border-2 border-ink bg-paper p-[4%] shadow-[4px_4px_0_0_var(--color-ink)] [--card-h:60vh] lg:[--card-h:var(--pick-h)]"
+            className="rounded-[1.5cqw] shadow-[3px_3px_0_0_var(--color-ink)]"
             style={{
-              aspectRatio: String(layout.cardAspect),
-              // As tall as the left column (a wide card: as wide as its column allows).
-              width: `min(100%, calc(var(--card-h) * ${layout.cardAspect}))`,
+              backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
+              padding: `${cqw(geo.border)} ${cqw(geo.border)} 0`,
             }}
           >
             <ol
               aria-label="Your card"
-              className={`grid gap-[4%] ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+              className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+              style={{ gap: cqw(geo.border) }}
             >
               {booth.pick.map((photo, slot) => (
                 <li
@@ -238,11 +300,9 @@ export function PickStep({
                     onDragOver={allowDrop}
                     onDrop={(e) => dropOnSlot(e, slot)}
                     onClick={() => onSlot(slot)}
-                    className={`block size-full overflow-hidden rounded-sm ${
-                      photo === null
-                        ? "grid place-items-center border-2 border-dashed border-ink/30 text-sm text-ink-soft"
-                        : "border-2 border-ink"
-                    } ${selected?.from === slot ? "outline-2 outline-offset-2 outline-blue" : ""}`}
+                    className={`block size-full overflow-hidden bg-paper ${
+                      photo === null ? "grid place-items-center text-sm text-ink-soft" : ""
+                    } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-ink" : ""}`}
                   >
                     {photo === null ? (
                       slot + 1
@@ -260,7 +320,7 @@ export function PickStep({
                     <button
                       type="button"
                       aria-label={`Take photo ${photo + 1} off the card`}
-                      className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border-[1.5px] border-ink bg-paper"
+                      className="absolute top-1 right-1 grid size-6 place-items-center rounded-full border-[1.5px] border-ink bg-paper"
                       onClick={() => put(slot, null)}
                     >
                       <X aria-hidden className="size-3.5" />
@@ -269,6 +329,19 @@ export function PickStep({
                 </li>
               ))}
             </ol>
+            <div
+              data-testid="card-band"
+              className={`flex items-center justify-center text-paper ${twoLines ? "flex-col" : "gap-[2cqw]"}`}
+              style={{ height: cqw(geo.band), lineHeight: 1 }}
+            >
+              <span
+                className="font-hand font-bold"
+                style={{ fontSize: cqw(geo.band * (twoLines ? 0.42 : 0.55)) }}
+              >
+                Magnolia
+              </span>
+              <span style={{ fontSize: cqw(geo.band * (twoLines ? 0.2 : 0.32)) }}>{today}</span>
+            </div>
           </div>
         </div>
       </div>

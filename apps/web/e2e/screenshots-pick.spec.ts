@@ -7,9 +7,11 @@ import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
 const dir = process.env.SCREENSHOTS;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");
 
-for (const [layout, name] of [
-  [/4 cut/, "4-cut"],
-  [/Grid/, "grid"],
+for (const [layout, name, picks] of [
+  [/4 cut/, "4-cut", [2, 5, 1]],
+  [/Grid/, "grid", [2, 5, 1]],
+  [/2 cut/, "2-cut", [3]],
+  [/Polaroid/, "polaroid", [2]],
 ] as const) {
   test(`pick: ${name}`, async ({ page, browser, browserName }) => {
     test.skip(browserName !== "chromium", "Needs a fake camera: Chrome only");
@@ -43,11 +45,8 @@ for (const [layout, name] of [
     );
     await page.mouse.move(0, 0);
     await shot("empty");
-    for (const [photo, slot] of [
-      [2, 1],
-      [5, 2],
-      [1, 3],
-    ] as const) {
+    for (const [n, photo] of picks.entries()) {
+      const slot = n + 1;
       await page
         .getByRole("button", { name: new RegExp(`^Photo ${photo}\\b`) })
         .dragTo(page.getByRole("button", { name: new RegExp(`^Slot ${slot}`) }));
@@ -56,7 +55,7 @@ for (const [layout, name] of [
       ).toBeVisible();
     }
     await page.mouse.move(0, 0);
-    await shot("three-picked");
+    await shot("picked");
     await sam.context.close();
   });
 }

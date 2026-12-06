@@ -837,8 +837,13 @@ the card (or click a photo, then a slot); one card for you both, and both press 
 7. **After trying it (the user):** clicking a photo puts it in the earliest empty slot (on a full card, select it
    and then the slot it replaces), and the card became the main thing: on the right, as tall as the left column
    of cameras and photos (two per row), so the columns end level.
+8. **Then drawn like a real strip (the user's reference):** the card had a print's shape (a 2×5 in strip) with a
+   lot of empty space; now it's drawn from its photos: a thin pink-to-blue border, thin gaps, and a short band with
+   "Magnolia" and the date. The cameras are large on the left, as on Layout, with the photos under them (4 cut: 2
+   rows of 3; Grid: one row of 6), and the two columns' widths are solved exactly (everything is linear in the
+   widths) so both end level, shrinking on a short screen.
 
-**Numbers:** shared 134, realtime 310, web 444 unit and integration tests; **260** browser tests (Pick and the
+**Numbers:** shared 134, realtime 310, web 446 unit and integration tests; **260** browser tests (Pick and the
 shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).

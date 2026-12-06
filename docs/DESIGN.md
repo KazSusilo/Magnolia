@@ -201,9 +201,11 @@ realtime server, limits and deploy built for it make every later activity much c
   (1 s after it). Everything arriving is checked: counted photos only, at most 2 MB and 1920×1080 (read from the
   JPEG's header before it's opened), real JPEGs, opened one at a time, 2 copies at most; a partner who breaks the
   rules is cut off.
-- **The screen:** "Pick your photos"; on the left your cameras, small, then all the photos two per row (a
-  "Sending…" mark until your partner's half arrives; "This photo was lost" if neither browser has a half); on the
-  right, the main thing, the card in the layout's shape with numbered slots, as tall as the left column. Click a
+- **The screen:** "Pick your photos"; on the left your cameras, large as on Layout, then all the photos (4 cut 2
+  rows of 3, Grid 6 in a row, 2 cut 4, Polaroid 3; a "Sending…" mark until your partner's half arrives; "This
+  photo was lost" if neither browser has a half); on the right, where Layout's menu is, the card drawn like a
+  real one (a thin pink-to-blue border and gaps, a short "Magnolia" + date band). The column widths are solved so
+  both columns end level (`pickGeometry`). Click a
   photo: it goes in the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a
   slot; dropping on a filled slot swaps; × or dragging it off takes it off. Each photo once.
 - **One card, the room decides:** a move names what you saw in the slot, so if your partner got there first,
@@ -474,3 +476,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 84  | One shared card, the room referees; a move names what you saw there                                        | Each picks their own card                                                 | One print for you both, like the layout; the same-instant race has one answer                                                            |
 | 85  | A received photo's size is read from the JPEG's header before it's opened                                  | Open it, then check its size                                              | A tiny file can claim a huge picture: opening it first could freeze the tab                                                              |
 | 86  | The cameras stay on Pick, small                                                                            | Only the card and the photos                                              | You'd lose your partner's video and sound while choosing                                                                                 |
+| 87  | On Pick the card is drawn from its photos (thin border, a short Magnolia + date band)                      | The print's shape (2×5 in strip, 4×5 / 6×4 cards)                         | The print shapes left big empty bands; real strips have a thin border; print sizes are settled with Style and Download                   |

@@ -39,12 +39,14 @@ video: nothing goes through our server)
 
 **Pick**
 
-- **P5. The Pick screen:** the title "Pick your photos". Two columns (stacked on a phone): on the left, **your
-  cameras, small** (you still see and hear each other while choosing), then **all the photos** you took (the
-  layout's plus 2), **two per row** (4 cut and Grid: 3 rows); on the right, the main thing, **your card** in the
-  layout's shape with its empty, numbered slots, **as tall as the left column** (so the two columns end level;
-  a wide card is as wide as its column allows). A photo still arriving shows its preview with a small
-  "Sending…" mark.
+- **P5. The Pick screen:** the title "Pick your photos". Like Layout and Get ready: on the left, **your cameras,
+  large** (as on Layout), and under them **all the photos** you took (the layout's plus 2): 4 cut 2 rows of 3,
+  Grid one row of 6, 2 cut one row of 4, Polaroid one row of 3. On the right, where the menu was, **your card**,
+  drawn like a real one (the user's reference): a thin pink-to-blue border, thin gaps between the photos, and a
+  short band at the bottom with "Magnolia" and the date (a Polaroid's band is thicker). The columns are sized so
+  the left (cameras and photos) and the card **end level**, with no empty space around the card; on a short
+  screen everything shrinks to fit. On a phone, stacked, the card first. A photo still arriving shows its preview
+  with a small "Sending…" mark.
 - **P6. Drag a photo into a slot,** or **click (or tap) it: it goes in the earliest empty slot.** When the card
   is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there). Clicking a
   photo that's already on the card, or a filled slot, selects it, then a slot moves it there (swapping). The
@@ -132,3 +134,7 @@ video: nothing goes through our server)
 - 2026-12-06: after trying it (the user): clicking a photo puts it in the earliest empty slot (on a full card:
   select it, then the slot to replace); the card is the main thing, on the right, as tall as the left column
   (the cameras, then the photos two per row).
+- 2026-12-06: after trying it (the user): the card drawn like their reference strip (thin border, a short
+  Magnolia + date band, not the print shape with its empty space); the cameras large on the left as on Layout,
+  the photos under them (4 cut: 2 rows of 3; Grid: one row of 6, so its card is smaller and the cameras bigger),
+  and the columns sized so both end level. (The exact print sizes are settled with Style and Download.)

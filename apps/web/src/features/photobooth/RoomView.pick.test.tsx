@@ -321,14 +321,37 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 0, was: null }]);
   });
 
-  it("the layout: the cameras and the photos (two per row) on the left, the card on the right", async () => {
+  it("the layout: the cameras and the photos on the left, the card on the right (2 cut: one row of 4)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     const left = screen.getByTestId("pick-left");
     expect(left).toContainElement(screen.getByRole("region", { name: "Booth" }));
     expect(left).toContainElement(tray());
-    expect(tray()).toHaveClass("grid-cols-2");
+    expect(tray()).toHaveClass("grid-cols-4");
     expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the photos per row: 4 cut 3 (2 rows), Grid 6, Polaroid 3", async () => {
+    for (const [layout, cols, photos] of [
+      ["4-cut", 3, 6],
+      ["grid", 6, 6],
+      ["polaroid", 3, 3],
+    ] as const) {
+      const b = picking(Array(layout === "polaroid" ? 1 : 4).fill(null), { layout });
+      b.shoot = { ...b.shoot, photos: Array(photos).fill("host") };
+      await renderRoom(b);
+      expect(tray()).toHaveClass(`grid-cols-${cols}`);
+      cleanup();
+      FakeSocket.reset();
+    }
+  });
+
+  it("the card is drawn like a real one: a short band at the bottom with Magnolia and the date", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    const band = screen.getByTestId("card-band");
+    expect(band).toHaveTextContent("Magnolia");
+    expect(band).toHaveTextContent(/Dec 31, 1969|Jan 1, 1970/); // (the clock is faked to 1970 UTC)
   });
 
   it("drag a photo into a slot", async () => {

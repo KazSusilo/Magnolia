@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BOOTH, LAYOUTS, STEPS, layoutName } from "./booth";
+import { DEFAULT_BOOTH, LAYOUTS, STEPS, layoutName, nextTimer, photoCount } from "./booth";
 import { parseClientMessage, parseServerMessage } from "./messages";
 
 describe("the layouts (as agreed: written out here, not read from the code)", () => {
@@ -22,7 +22,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
   });
 
   it("the steps of the photobooth, in order", () => {
-    expect(STEPS).toEqual(["layout", "shoot", "pick", "frame", "done"]);
+    // #17 P1: "Frame" became "Style" (the look of the card; "frame" was easy to confuse with the layout).
+    expect(STEPS).toEqual(["layout", "shoot", "pick", "style", "done"]);
   });
 
   it("a new booth: the 4-cut, the host on the left, on the Layout step, nobody ready", () => {
@@ -31,18 +32,56 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       left: "host",
       step: "layout",
       ready: { host: false, guest: false },
+      // #17 P6: the Get ready settings start on a 10 s timer, 1 by 1 off, Halves; no photos yet.
+      shoot: {
+        timer: 10,
+        oneByOne: false,
+        crop: "halves",
+        screen: "get-ready",
+        photos: [],
+        run: null,
+        stopped: null,
+      },
     });
+  });
+
+  it("#17 P2: Grid and Polaroid are sideways (6×4) cards; each layout's photo shape", () => {
+    expect(LAYOUTS.map((l) => [l.id, l.orientation, l.photoAspect])).toEqual([
+      ["4-cut", "upright", 4 / 3],
+      ["3-cut", "upright", 1],
+      ["2-cut", "upright", 3 / 2],
+      ["grid", "sideways", 3 / 2],
+      ["polaroid", "sideways", 16 / 9],
+    ]);
+  });
+
+  it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 5, 4, 6, 3", () => {
+    expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 5, 4, 6, 3]);
+  });
+
+  it("#17 P6: the timer cycles 10 → 3 → 5 → 10", () => {
+    expect([nextTimer(10), nextTimer(3), nextTimer(5)]).toEqual([3, 5, 10]);
   });
 });
 
 describe("booth messages", () => {
   const client = (m: unknown) => parseClientMessage(JSON.stringify(m));
   const server = (m: unknown) => parseServerMessage(JSON.stringify(m));
+  const shoot = {
+    timer: 10,
+    oneByOne: false,
+    crop: "halves",
+    screen: "get-ready",
+    photos: [],
+    run: null,
+    stopped: null,
+  };
   const booth = {
     layout: "grid",
     left: "guest",
     step: "layout",
     ready: { host: true, guest: false },
+    shoot,
   };
 
   it.each(["4-cut", "3-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {
@@ -69,8 +108,9 @@ describe("booth messages", () => {
   });
 
   it("the room's 'booth' update: the whole state, and who changed it", () => {
-    const msg = { type: "booth", booth, by: "guest" };
+    const msg = { type: "booth", booth, by: "guest", at: 1_000 };
     expect(server(msg)).toEqual(msg);
+    expect(server({ ...msg, at: undefined })).toBeNull(); // (#17: the room's clock, for the countdown)
     expect(server({ ...msg, booth: { ...booth, left: "boss" } })).toBeNull();
     expect(server({ ...msg, booth: { ...booth, layout: "poster" } })).toBeNull();
     expect(server({ ...msg, booth: { ...booth, step: "party" } })).toBeNull();
@@ -84,8 +124,72 @@ describe("booth messages", () => {
       peers: [],
       maxParticipants: 2,
       booth,
+      at: 1_000,
     };
     expect(server(welcome)).toMatchObject({ booth });
     expect(server({ ...welcome, booth: undefined })).toBeNull(); // (no booth state: refused)
+  });
+});
+
+describe("#17 shoot messages", () => {
+  const client = (m: unknown) => parseClientMessage(JSON.stringify(m));
+  const server = (m: unknown) => parseServerMessage(JSON.stringify(m));
+  const settings = { timer: 10, oneByOne: false, crop: "halves" };
+
+  it("P6: the settings: a 3, 5 or 10 s timer, 1 by 1 on or off, Halves or Full", () => {
+    for (const timer of [3, 5, 10]) {
+      expect(client({ type: "set-shoot", ...settings, timer })).toEqual({
+        type: "set-shoot",
+        ...settings,
+        timer,
+      });
+    }
+    expect(client({ type: "set-shoot", ...settings, crop: "full", oneByOne: true })).not.toBeNull();
+    for (const timer of [0, 1, 4, 11, 60, -3, "10"]) {
+      expect(client({ type: "set-shoot", ...settings, timer })).toBeNull();
+    }
+    expect(client({ type: "set-shoot", ...settings, crop: "quarters" })).toBeNull();
+    expect(client({ type: "set-shoot", ...settings, oneByOne: "yes" })).toBeNull();
+  });
+
+  it("P8: a Ready can name the settings you saw", () => {
+    const ready = { type: "set-ready", ready: true, layout: "grid", shoot: settings };
+    expect(client(ready)).toEqual(ready);
+    expect(client({ ...ready, shoot: { ...settings, timer: 7 } })).toBeNull();
+  });
+
+  it("P19, P20: Stop, with why (you pressed it, your camera went off, the video connection dropped)", () => {
+    for (const reason of ["stop", "camera-off", "connection"]) {
+      expect(client({ type: "stop-shoot", reason })).toEqual({ type: "stop-shoot", reason });
+    }
+    // ("left" is only the room's to say: someone's connection to it closed.)
+    expect(client({ type: "stop-shoot", reason: "left" })).toBeNull();
+    expect(client({ type: "stop-shoot" })).toBeNull();
+  });
+
+  it("the shoot state: at most 6 photos, each with who was on the left; a run of 1 to 6", () => {
+    const shoot = {
+      ...settings,
+      screen: "shooting",
+      photos: ["host", "guest"],
+      run: { startedAt: 5_000, count: 4, sides: ["guest"] },
+      stopped: { by: "host", reason: "left" },
+    };
+    const base = {
+      type: "booth",
+      by: "host",
+      at: 9_000,
+      booth: { layout: "4-cut", left: "host", step: "shoot", ready: { host: false, guest: false } },
+    };
+    expect(server({ ...base, booth: { ...base.booth, shoot } })).not.toBeNull();
+    const bad = [
+      { ...shoot, photos: Array(7).fill("host") },
+      { ...shoot, photos: ["boss"] },
+      { ...shoot, run: { ...shoot.run, count: 0 } },
+      { ...shoot, run: { ...shoot.run, count: 7 } },
+      { ...shoot, screen: "party" },
+      { ...shoot, stopped: { by: "host", reason: "bored" } },
+    ];
+    for (const b of bad) expect(server({ ...base, booth: { ...base.booth, shoot: b } })).toBeNull();
   });
 });

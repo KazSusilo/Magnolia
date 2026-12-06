@@ -701,6 +701,79 @@ describe("the booth's shared choices (tests written before the feature)", () => 
   });
 });
 
+describe("#17 the shoot (tests written from docs/specs/17-shoot.md before the code)", () => {
+  const shoot = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BOOTH.shoot, ...over });
+  const booth = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BOOTH, ...over });
+
+  it("P6: setShoot sends the Get ready settings", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.setShoot({ timer: 3, oneByOne: true, crop: "full" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 3,
+      oneByOne: true,
+      crop: "full",
+    });
+  });
+
+  it("P8: on the Shoot step, Ready also names the settings you saw", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, {
+      booth: booth({ step: "shoot", shoot: shoot({ timer: 5, crop: "full" }) }),
+    });
+    conn.setReady(true);
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-ready",
+      ready: true,
+      layout: "4-cut",
+      shoot: { timer: 5, oneByOne: false, crop: "full" },
+    });
+  });
+
+  it("P19, P20: stopShoot sends Stop with why", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.stopShoot("stop");
+    conn.stopShoot("camera-off");
+    conn.stopShoot("connection");
+    expect(ws.messages.slice(-3)).toEqual([
+      { type: "stop-shoot", reason: "stop" },
+      { type: "stop-shoot", reason: "camera-off" },
+      { type: "stop-shoot", reason: "connection" },
+    ]);
+  });
+
+  it("P13: the room's clock: how far ahead of this browser's it is, from the welcome and every update", async () => {
+    let local = 5_000;
+    const conn = new RoomConnection(CODE, {
+      check,
+      takeJoinPass,
+      createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
+      getName: () => "Alex",
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+      now: () => local,
+    });
+    conn.start();
+    await settle();
+    const ws = FakeSocket.latest();
+    ws.serverOpen();
+    ws.serverSend({
+      type: "welcome",
+      you: host,
+      peers: [],
+      maxParticipants: 2,
+      booth: DEFAULT_BOOTH,
+      at: 12_000,
+    });
+    expect(conn.getState()).toMatchObject({ clockOffset: 7_000 });
+    local = 6_000;
+    ws.serverSend({ type: "booth", booth: DEFAULT_BOOTH, by: "guest", at: 12_500 });
+    expect(conn.getState()).toMatchObject({ clockOffset: 6_500 });
+  });
+});
+
 describe("pacing: an honest browser never trips the room's flood limit (tests written before the fix)", () => {
   /** The room's own limit, replayed: bursts of 50, refilled at 20 a second (written out, not read from code). */
   function serverBalance(sentAt: number[]) {

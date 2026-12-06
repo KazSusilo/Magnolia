@@ -9,11 +9,40 @@ import { z } from "zod";
  * a 4×6 sheet); a **card** is a full 4×6 in, so its photos are bigger.
  */
 export const LAYOUTS = [
-  { id: "4-cut", name: "4-cut", shots: 4, format: "strip" },
-  { id: "3-cut", name: "3-cut", shots: 3, format: "strip" },
-  { id: "2-cut", name: "2-cut", shots: 2, format: "card" },
-  { id: "grid", name: "Grid", shots: 4, format: "card" },
-  { id: "polaroid", name: "Polaroid", shots: 1, format: "card" },
+  {
+    id: "4-cut",
+    name: "4-cut",
+    shots: 4,
+    format: "strip",
+    orientation: "upright",
+    photoAspect: 4 / 3,
+  },
+  { id: "3-cut", name: "3-cut", shots: 3, format: "strip", orientation: "upright", photoAspect: 1 },
+  {
+    id: "2-cut",
+    name: "2-cut",
+    shots: 2,
+    format: "card",
+    orientation: "upright",
+    photoAspect: 3 / 2,
+  },
+  // Sideways (6×4 in), so each photo is wide enough for two people side by side (#17).
+  {
+    id: "grid",
+    name: "Grid",
+    shots: 4,
+    format: "card",
+    orientation: "sideways",
+    photoAspect: 3 / 2,
+  },
+  {
+    id: "polaroid",
+    name: "Polaroid",
+    shots: 1,
+    format: "card",
+    orientation: "sideways",
+    photoAspect: 16 / 9,
+  },
 ] as const;
 
 export type LayoutId = (typeof LAYOUTS)[number]["id"];
@@ -21,8 +50,65 @@ export type LayoutFormat = (typeof LAYOUTS)[number]["format"];
 export const LayoutIdSchema = z.enum(LAYOUTS.map((l) => l.id) as [LayoutId, ...LayoutId[]]);
 
 /** The steps of the photobooth, in order. */
-export const STEPS = ["layout", "shoot", "pick", "frame", "done"] as const;
+export const STEPS = ["layout", "shoot", "pick", "style", "done"] as const;
 export type Step = (typeof STEPS)[number];
+
+/** Photos taken beyond the layout's, so the Pick step has a choice. */
+export const EXTRA_PHOTOS = 2;
+/** How many photos the shoot takes for a layout. */
+export function photoCount(layout: LayoutId): number {
+  return LAYOUTS.find((l) => l.id === layout)!.shots + EXTRA_PHOTOS;
+}
+/** The timer's choices (seconds between photos), in the order a click cycles through them. */
+export const TIMERS = [10, 3, 5] as const;
+export type TimerSeconds = (typeof TIMERS)[number];
+export function nextTimer(t: TimerSeconds): TimerSeconds {
+  return TIMERS[(TIMERS.indexOf(t) + 1) % TIMERS.length]!;
+}
+const SideSchema = z.enum(["host", "guest"]);
+const MAX_PHOTOS = Math.max(...LAYOUTS.map((l) => l.shots)) + EXTRA_PHOTOS;
+
+/** The Get ready settings (either person changes them; locked once the shoot starts). */
+export const ShootSettingsSchema = z.object({
+  timer: z.union([z.literal(3), z.literal(5), z.literal(10)]),
+  oneByOne: z.boolean(),
+  crop: z.enum(["halves", "full"]),
+});
+export type ShootSettings = z.infer<typeof ShootSettingsSchema>;
+
+/**
+ * The shoot, refereed by the room. No timers anywhere: a run is a start time (the room's clock) and a count, and
+ * which photos have been taken is worked out from the time whenever anyone asks (see ./shoot).
+ */
+export const ShootStateSchema = ShootSettingsSchema.extend({
+  screen: z.enum(["get-ready", "shooting", "done"]),
+  /** The photos that count so far: who was on the left in each. */
+  photos: z.array(SideSchema).max(MAX_PHOTOS),
+  run: z
+    .object({
+      startedAt: z.number().int().nonnegative(),
+      count: z.number().int().min(1).max(MAX_PHOTOS),
+      /** Who was on the left for this run's photos taken before a swap (recorded at the swap). */
+      sides: z.array(SideSchema).max(MAX_PHOTOS),
+    })
+    .nullable(),
+  /** Why the last run stopped early (shown: "Sam left, so the shoot stopped"); null once it starts again. */
+  stopped: z
+    .object({ by: SideSchema, reason: z.enum(["stop", "camera-off", "left", "connection"]) })
+    .nullable(),
+});
+export type ShootState = z.infer<typeof ShootStateSchema>;
+export type ShootRun = NonNullable<ShootState["run"]>;
+
+export const DEFAULT_SHOOT: ShootState = {
+  timer: 10,
+  oneByOne: false,
+  crop: "halves",
+  screen: "get-ready",
+  photos: [],
+  run: null,
+  stopped: null,
+};
 
 export const BoothStateSchema = z.object({
   layout: LayoutIdSchema,
@@ -31,6 +117,7 @@ export const BoothStateSchema = z.object({
   step: z.enum(STEPS),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
+  shoot: ShootStateSchema,
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -39,6 +126,7 @@ export const DEFAULT_BOOTH: BoothState = {
   left: "host",
   step: "layout",
   ready: { host: false, guest: false },
+  shoot: DEFAULT_SHOOT,
 };
 
 export function layoutName(id: LayoutId): string {

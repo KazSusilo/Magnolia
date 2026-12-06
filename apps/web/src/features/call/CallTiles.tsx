@@ -9,6 +9,7 @@ import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
+export type Fit = "cover" | "contain";
 
 /** Until a person's colour is known: neutral ink (never someone else's colour). */
 const NO_COLOR = "var(--color-ink)";
@@ -29,8 +30,11 @@ function Tile({
   role,
   testId,
   rename,
+  fill = false,
   children,
 }: {
+  /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
+  fill?: boolean;
   accent: Accent;
   /** The person's colour (any CSS colour): the tile's border and speaking glow. */
   color: string;
@@ -54,7 +58,7 @@ function Tile({
       data-role={role}
       data-speaking={String(speaking)}
       style={{ "--person-color": color } as CSSProperties}
-      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
+      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
       {rename ? (
@@ -183,9 +187,12 @@ function Video({
   self,
   hidden,
   testId,
+  fit = "cover",
 }: {
   stream: MediaStream;
   self?: boolean;
+  /** "cover": cut to fill the box; "contain": the whole picture (Full photos, #17 P3). */
+  fit?: Fit;
   /** Keep playing (for sound) but don't show the picture (their camera is off). */
   hidden?: boolean;
   testId: string;
@@ -215,7 +222,7 @@ function Video({
         autoPlay
         playsInline
         muted={self}
-        className={`absolute inset-0 size-full object-cover -scale-x-100 ${hidden ? "invisible" : ""}`}
+        className={`absolute inset-0 size-full ${fit === "contain" ? "object-contain" : "object-cover"} -scale-x-100 ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
         <button
@@ -249,7 +256,12 @@ export function SelfTile({
   speaking = false,
   role,
   rename,
+  fill,
+  fit,
 }: {
+  /** See Tile and Video: shown in the photo's shape (#17). */
+  fill?: boolean;
+  fit?: Fit;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -273,10 +285,11 @@ export function SelfTile({
       role={role}
       testId="self-tile"
       rename={rename}
+      fill={fill}
     >
       {call.local ? (
         <>
-          <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
+          <Video stream={call.local} self hidden={!call.camera} testId="self-video" fit={fit} />
           {!call.camera && (
             <Message>
               <span className="font-hand text-xl text-ink-soft">camera off</span>
@@ -320,7 +333,11 @@ export function PartnerTile({
   present,
   speaking = false,
   role,
+  fill,
+  fit,
 }: {
+  fill?: boolean;
+  fit?: Fit;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -337,7 +354,15 @@ export function PartnerTile({
   const label = present ? partnerName || "Partner" : "Waiting…";
   if (!present) {
     return (
-      <Tile accent={accent} color={color} label={label} dashed role={role} testId="partner-tile" />
+      <Tile
+        accent={accent}
+        color={color}
+        label={label}
+        dashed
+        role={role}
+        testId="partner-tile"
+        fill={fill}
+      />
     );
   }
   const theirCameraOn = call.partnerMedia?.camera ?? false;
@@ -351,8 +376,11 @@ export function PartnerTile({
       speaking={speaking}
       role={role}
       testId="partner-tile"
+      fill={fill}
     >
-      {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
+      {call.remote && (
+        <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" fit={fit} />
+      )}
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className="text-xs font-medium text-pink-ink">

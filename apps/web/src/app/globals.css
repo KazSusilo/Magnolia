@@ -45,3 +45,13 @@
       var(--grid-minor) var(--grid-minor);
   }
 }
+
+/* The shoot's flash (#17 P14): white, fading out. Reduced motion gets a border instead (in ShootStep). */
+@keyframes flash {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}

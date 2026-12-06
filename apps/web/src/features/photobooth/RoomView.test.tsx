@@ -1,15 +1,9 @@
-import {
-  CLOSE_CODES,
-  DEFAULT_BOOTH,
-  type BoothState,
-  type Peer,
-  type ServerMessage,
-} from "@magnolia/shared";
+import { CLOSE_CODES, DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
-import { FakeSocket, manualTimers } from "@/test/fakeSocket";
+import { FakeSocket, manualTimers, type ServerMessageWithoutClock } from "@/test/fakeSocket";
 import { DISPLAY_NAME_KEY } from "./displayName";
 import { RoomView } from "./RoomView";
 
@@ -53,7 +47,7 @@ async function renderInRoom(you: Peer = host, peers: Peer[] = []) {
   return ws;
 }
 
-const server = (ws: FakeSocket, msg: ServerMessage) => act(() => ws.serverSend(msg));
+const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.serverSend(msg));
 
 describe("RoomView: in the room", () => {
   it("shows the code, the share link, and that you're waiting", async () => {
@@ -339,7 +333,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByTestId("booth-chip")).toHaveTextContent("ABC-DEF");
     expect(screen.queryByTestId("room-code")).not.toBeInTheDocument(); // the big one is gone
     const stepsBar = screen.getByRole("list", { name: "Photobooth steps" });
-    expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Frame.*Done/);
+    expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Style.*Done/); // (#17: Frame → Style)
     // Above both columns: in neither the videos nor the panel.
     expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(stepsBar);
     expect(screen.getByRole("region", { name: "Booth" })).not.toContainElement(stepsBar);
@@ -426,14 +420,12 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready"); // announced
   });
 
-  it("both ready: the Shoot step (coming next), with Back to the layout", async () => {
+  it("both ready: the Shoot step (Get ready, #17), with Back to the layout", async () => {
     const ws = await renderInRoom(host, [guest]);
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("radiogroup", { name: "Layout" })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
-      /shoot is coming next/i,
-    );
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(/Get ready/);
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
   });
@@ -442,9 +434,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     const ws = await renderInRoom(host, [guest]);
     screen.getByRole("button", { name: "Ready" }).focus();
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: /shoot is coming next/i }),
-    );
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Get ready" }));
     server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Choose your layout" }),

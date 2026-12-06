@@ -38,6 +38,7 @@ function fakeRoom(state: RoomState = { phase: "connecting" }) {
           notice: null,
           booth: DEFAULT_BOOTH,
           boothChangedBy: null,
+          clockOffset: 0,
           boothChange: null,
         };
       events.forEach((fn) => fn(e));

@@ -12,14 +12,14 @@ import { ArrowLeftRight } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { button } from "@/components/ui/styles";
 
-const STEPS = ["Layout", "Shoot", "Pick", "Frame", "Done"] as const;
+const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
 
 /** Each step's name in the steps bar. */
 export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
   layout: "Layout",
   shoot: "Shoot",
   pick: "Pick",
-  frame: "Frame",
+  style: "Style",
   done: "Done",
 };
 
@@ -55,10 +55,17 @@ export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
 function LayoutSketch({ id }: { id: LayoutId }) {
   const layout = LAYOUTS.find((l) => l.id === id)!;
   const card = layout.format === "card";
+  // Strips 2×6 in, upright cards 4×6, sideways cards (Grid, Polaroid; #17) 6×4.
+  const size =
+    layout.orientation === "sideways"
+      ? "h-[1.375rem] w-8 min-[1440px]:h-8 min-[1440px]:w-12"
+      : card
+        ? "h-8 w-[1.375rem] min-[1440px]:h-12 min-[1440px]:w-8"
+        : "h-8 w-[0.6875rem] min-[1440px]:h-12 min-[1440px]:w-4";
   return (
     <span
       aria-hidden
-      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:h-12 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${card ? "w-[1.375rem] min-[1440px]:w-8" : "w-[0.6875rem] min-[1440px]:w-4"} ${
+      className={`grid gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${
         id === "grid" ? "grid-cols-2 grid-rows-2" : ""
       } ${id === "polaroid" ? "pb-1.5 min-[1440px]:pb-3" : ""}`}
       style={
@@ -107,7 +114,7 @@ export function LayoutPicker({
             }`}
           >
             {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-6 justify-center min-[1440px]:w-10">
+            <span className="flex w-8 justify-center min-[1440px]:w-12">
               <LayoutSketch id={l.id} />
             </span>
             <span className="flex flex-col">
@@ -125,9 +132,16 @@ export function LayoutPicker({
 }
 
 /** Shown once you're both here (there's nobody to swap with before). */
-export function SwapSidesButton({ onSwap }: { onSwap: () => void }) {
+export function SwapSidesButton({
+  onSwap,
+  disabled = false,
+}: {
+  onSwap: () => void;
+  /** In the last second before a photo (the room would refuse it anyway; #17 P18). */
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" className={button.secondary} onClick={onSwap}>
+    <button type="button" className={button.secondary} onClick={onSwap} disabled={disabled}>
       <ArrowLeftRight className="size-4" /> Swap sides
     </button>
   );
@@ -155,11 +169,16 @@ export function ReadyBox({
   ready,
   partnerName,
   onReady,
+  label = "Ready",
+  disabled = false,
 }: {
   you: Role;
   ready: BoothState["ready"];
   partnerName: string;
   onReady: (ready: boolean) => void;
+  /** The button's name ("Ready", "I'm ready", "Take photo", "Continue"); pressed, it's "Not ready". */
+  label?: string;
+  disabled?: boolean;
 }) {
   const partner = you === "host" ? "guest" : "host";
   const who = partnerName || "Your partner";
@@ -170,9 +189,10 @@ export function ReadyBox({
       <button
         type="button"
         className={`${mine ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        disabled={disabled && !mine}
         onClick={() => onReady(!mine)}
       >
-        {mine ? "Not ready" : "Ready"}
+        {mine ? "Not ready" : label}
       </button>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}

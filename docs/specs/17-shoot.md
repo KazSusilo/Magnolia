@@ -5,8 +5,8 @@
 ## Goal
 
 The heart of the photobooth: once you're both ready, the same countdown runs on both screens and each of you
-takes your own photo at the same moment, like a real booth. This PR is the **Get ready** screen (the timer, 1 by
-1, halves or full) and **the shoot itself** (centred cameras, the countdown, the photos filling up). The review
+takes your own photo at the same moment, like a real booth. This PR is the **Get ready** screen (1 by 1 on or
+off, halves or full) and **the shoot itself** (centred cameras, the countdown, the photos filling up). The review
 with retakes, sending photos to your partner, Pick, Style and Download come next, in that order (see "Not in
 scope").
 
@@ -49,10 +49,8 @@ the videos)
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
   every click counts, with no half-second gap: settings are a small button, and each click still counts against
   the message budgets):
-  - **How photos are taken: the Timer or 1 by 1**, two choices side by side (one is selected; starts on the
-    Timer). Clicking the **Timer** selects it; clicking it again while it's selected cycles the time between
-    photos, **10 → 3 → 5 → 10 s** (starts on **10 s**). Clicking **1 by 1** selects it: each photo waits until you
-    both press **Take photo**.
+  - **1 by 1**, on or off (starts off). **Off: automatic**, a photo every **10 s** (P11). **On: manual**, each
+    photo waits until you both press **Take photo** (P12). There's no timer to choose.
   - **Halves / Full** (P3).
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
@@ -71,8 +69,8 @@ the videos)
 - **P10. The cameras, centred and big** (in the photo's shape), the countdown over them; under them, **Swap
   sides** and **Stop** (Timed) or **Take photo** (1 by 1), then the photos area (the numbered slots) filling up.
   No side panel.
-- **P11. Timed:** each photo is taken one timer after the last (the first one timer after you both pressed I'm
-  ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3 s**. "3, 2, 1"
+- **P11. Automatic (1 by 1 off):** each photo is taken 10 s after the last (the first 10 s after you both pressed
+  I'm ready): photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s). "3, 2, 1"
   shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
 - **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), a "3, 2, 1" runs (always 3 s:
   you've both just said you're ready) and the photo is taken; then it waits for you both again.
@@ -143,7 +141,7 @@ the videos)
 | Split the work into several PRs?              | Yes, in the order above (the user left the split to engineering; sending is separate for its security review)                       |
 | The steps bar                                 | Layout → Shoot → Pick → Style → Done; Shoot has Get ready, the shoot, the review (recommended; not objected to)                     |
 | How do you start?                             | Both press I'm ready on Get ready (the user)                                                                                        |
-| Timer                                         | 3, 5 or 10 s between photos, cycling; starts on 10; "3, 2, 1" in the last 3 (the user)                                              |
+| Timer                                         | No choice: automatic is a photo every 10 s, "3, 2, 1" in the last 3; 1 by 1 is manual (the user, after trying it)                   |
 | 1 by 1                                        | Both press Take photo for each (the user)                                                                                           |
 | Extra photos for Pick?                        | Layout + 2 (the user)                                                                                                               |
 | Halves or full?                               | Both, a choice on Get ready, starting on Halves; Grid (and Polaroid) sideways (the user)                                            |
@@ -178,7 +176,7 @@ the videos)
 | P1         | `RoomView.test.tsx` (the steps bar names); e2e                                                                                                                                         |
 | P2, P3, P7 | shared `booth.test.ts` (shapes, sideways, counts 6, 5, 4, 6, 3); web `crop.test.ts` (halves and full rectangles for each shape, 16:9 and 4:3 cameras)                                  |
 | P4, P10    | `RoomView.test.tsx` (the videos in the photo's shape); e2e `@media` (screenshots of each screen)                                                                                       |
-| P5, P6     | `RoomView.test.tsx` (Get ready, the settings, cycling 10 → 3 → 5); realtime `shoot.test.ts` (either changes, 500 ms gap, clears Readys, locked in the shoot)                           |
+| P5, P6     | `RoomView.test.tsx` (Get ready, the settings); realtime `shoot.test.ts` (either changes, 500 ms gap, clears Readys, locked in the shoot)                                               |
 | P8, P9     | realtime `shoot.test.ts` (both Ready; alone, silent, stale settings, simultaneous; Back only before photos); `RoomView.test.tsx` (camera off)                                          |
 | P11–P13    | web `schedule.test.ts` (fake clock: n × 10 s, n × 3 s, "3, 2, 1" in the last 3, a frozen tab catches up); realtime (1 by 1 needs both); e2e both screens count together                |
 | P14–P16    | `RoomView.test.tsx` (flash, reduced motion, announcements, slots fill with sides); web `capture.test.ts` (own camera, up to 1920×1080, mirrored, crop, JPEG, no network); e2e `@media` |
@@ -207,3 +205,5 @@ the videos)
   camera's border fits its picture.
 - 2026-12-05: after trying it: strip photos (4-cut, 3-cut) are 3:2, so each half is 3:4 instead of a tall 2:3
   (the user picked this over showing whole cameras with the slice marked).
+- 2026-12-05: after trying it: no timer to choose. 1 by 1 off is automatic (a photo every 10 s); on is manual
+  (Take photo, then "3, 2, 1").

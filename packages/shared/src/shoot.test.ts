@@ -73,10 +73,9 @@ describe("#17 P21: which photos count when it stops", () => {
     expect(done.shoot.photos).toHaveLength(6);
   });
 
-  it("1 by 1: a run of one, 3 s after Take photo (whatever the timer); then back to waiting", () => {
+  it("1 by 1: a run of one, 3 s after Take photo; then back to waiting", () => {
     const one = shooting({
       oneByOne: true,
-      timer: 10,
       photos: ["host"],
       run: { startedAt: 0, count: 1, sides: [] },
     });

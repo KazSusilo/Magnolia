@@ -2,8 +2,8 @@
 
 import {
   LAYOUTS,
+  PHOTO_EVERY_SECONDS,
   nextPhotoAt,
-  nextTimer,
   photoCount,
   photoMoment,
   secondsPerPhoto,
@@ -12,7 +12,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Hand, Timer } from "lucide-react";
+import { ArrowLeft, Hand } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 import type { TileShape } from "@/features/call/CallTiles";
@@ -314,7 +314,7 @@ export function stoppedText(
   }
 }
 
-/** The Get ready settings: the timer (click to cycle), 1 by 1, and Halves or Full (#17 P6). */
+/** The Get ready settings: 1 by 1 (off: automatic, on: manual) and Halves or Full (#17 P6). */
 export function ShootSettingsBar({
   booth,
   onChange,
@@ -322,34 +322,19 @@ export function ShootSettingsBar({
   booth: BoothState;
   onChange: (s: ShootSettings) => void;
 }) {
-  const { timer, oneByOne, crop } = booth.shoot;
-  const settings = { timer, oneByOne, crop };
+  const { oneByOne, crop } = booth.shoot;
+  const settings = { oneByOne, crop };
   const tile =
     "flex flex-col items-center gap-1 rounded-md border-2 px-3 py-2 text-sm font-semibold";
   const selected = "border-pink-ink bg-pink-tint text-pink-ink";
   const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
   return (
     <div className="flex flex-wrap justify-center gap-2">
-      {/* Timer or 1 by 1: a choice. Click the Timer to select it; again (while selected) to cycle 10 → 3 → 5. */}
-      <button
-        type="button"
-        aria-label={`Timer: ${timer} seconds`}
-        aria-pressed={!oneByOne}
-        className={`${tile} ${!oneByOne ? selected : unselected}`}
-        onClick={() =>
-          onChange(
-            oneByOne ? { ...settings, oneByOne: false } : { ...settings, timer: nextTimer(timer) },
-          )
-        }
-      >
-        <Timer aria-hidden className="size-5" />
-        {timer}s
-      </button>
       <button
         type="button"
         aria-pressed={oneByOne}
         className={`${tile} ${oneByOne ? selected : unselected}`}
-        onClick={() => !oneByOne && onChange({ ...settings, oneByOne: true })}
+        onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>
@@ -409,7 +394,7 @@ export function GetReadyPanel({
         {count} photos,{" "}
         {booth.shoot.oneByOne
           ? "each when you both press Take photo"
-          : `one every ${booth.shoot.timer} seconds`}
+          : `one every ${PHOTO_EVERY_SECONDS} seconds`}
       </p>
       <ShootSettingsBar booth={booth} onChange={onChange} />
       <div className="flex justify-center">

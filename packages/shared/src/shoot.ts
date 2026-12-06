@@ -1,4 +1,4 @@
-import { photoCount, type BoothState, type ShootRun } from "./booth";
+import { PHOTO_EVERY_SECONDS, photoCount, type BoothState, type ShootRun } from "./booth";
 import { LIMITS } from "./limits";
 
 /**
@@ -6,9 +6,9 @@ import { LIMITS } from "./limits";
  * can't disagree. Times are on one clock (the room's; browsers convert theirs).
  */
 
-/** 1 by 1 always counts "3, 2, 1" (you've both just pressed Take photo); the Timer, its 3, 5 or 10 s. */
+/** 1 by 1 counts "3, 2, 1" (you've both just pressed Take photo); automatic, a photo every 10 s. */
 export function secondsPerPhoto(shoot: BoothState["shoot"]): number {
-  return shoot.oneByOne ? 3 : shoot.timer;
+  return shoot.oneByOne ? 3 : PHOTO_EVERY_SECONDS;
 }
 
 /** When photo `j` of a run (0 = its first) is taken: one timer after the start, then one timer apart. */

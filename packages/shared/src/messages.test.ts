@@ -73,7 +73,6 @@ describe("parseServerMessage", () => {
         step: "layout",
         ready: { host: false, guest: false },
         shoot: {
-          timer: 10,
           oneByOne: false,
           crop: "halves",
           screen: "get-ready",

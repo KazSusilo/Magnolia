@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BOOTH, LAYOUTS, STEPS, layoutName, nextTimer, photoCount } from "./booth";
+import {
+  DEFAULT_BOOTH,
+  LAYOUTS,
+  PHOTO_EVERY_SECONDS,
+  STEPS,
+  layoutName,
+  photoCount,
+} from "./booth";
 import { parseClientMessage, parseServerMessage } from "./messages";
 
 describe("the layouts (as agreed: written out here, not read from the code)", () => {
@@ -32,9 +39,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       left: "host",
       step: "layout",
       ready: { host: false, guest: false },
-      // #17 P6: the Get ready settings start on a 10 s timer, 1 by 1 off, Halves; no photos yet.
+      // #17 P6: the Get ready settings start with 1 by 1 off (automatic), Halves; no photos yet.
       shoot: {
-        timer: 10,
         oneByOne: false,
         crop: "halves",
         screen: "get-ready",
@@ -59,8 +65,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 5, 4, 6, 3]);
   });
 
-  it("#17 P6: the timer cycles 10 → 3 → 5 → 10", () => {
-    expect([nextTimer(10), nextTimer(3), nextTimer(5)]).toEqual([3, 5, 10]);
+  it("#17 P11: automatic is a photo every 10 s (no timer to choose)", () => {
+    expect(PHOTO_EVERY_SECONDS).toBe(10);
   });
 });
 
@@ -68,7 +74,6 @@ describe("booth messages", () => {
   const client = (m: unknown) => parseClientMessage(JSON.stringify(m));
   const server = (m: unknown) => parseServerMessage(JSON.stringify(m));
   const shoot = {
-    timer: 10,
     oneByOne: false,
     crop: "halves",
     screen: "get-ready",
@@ -134,20 +139,16 @@ describe("booth messages", () => {
 describe("#17 shoot messages", () => {
   const client = (m: unknown) => parseClientMessage(JSON.stringify(m));
   const server = (m: unknown) => parseServerMessage(JSON.stringify(m));
-  const settings = { timer: 10, oneByOne: false, crop: "halves" };
+  const settings = { oneByOne: false, crop: "halves" };
 
-  it("P6: the settings: a 3, 5 or 10 s timer, 1 by 1 on or off, Halves or Full", () => {
-    for (const timer of [3, 5, 10]) {
-      expect(client({ type: "set-shoot", ...settings, timer })).toEqual({
-        type: "set-shoot",
-        ...settings,
-        timer,
-      });
-    }
-    expect(client({ type: "set-shoot", ...settings, crop: "full", oneByOne: true })).not.toBeNull();
-    for (const timer of [0, 1, 4, 11, 60, -3, "10"]) {
-      expect(client({ type: "set-shoot", ...settings, timer })).toBeNull();
-    }
+  it("P6: the settings: 1 by 1 on or off, Halves or Full (no timer)", () => {
+    expect(client({ type: "set-shoot", ...settings })).toEqual({ type: "set-shoot", ...settings });
+    expect(client({ type: "set-shoot", crop: "full", oneByOne: true })).not.toBeNull();
+    // A made-up timer is just dropped: there's no timer to set.
+    expect(client({ type: "set-shoot", ...settings, timer: 3 })).toEqual({
+      type: "set-shoot",
+      ...settings,
+    });
     expect(client({ type: "set-shoot", ...settings, crop: "quarters" })).toBeNull();
     expect(client({ type: "set-shoot", ...settings, oneByOne: "yes" })).toBeNull();
   });
@@ -155,7 +156,7 @@ describe("#17 shoot messages", () => {
   it("P8: a Ready can name the settings you saw", () => {
     const ready = { type: "set-ready", ready: true, layout: "grid", shoot: settings };
     expect(client(ready)).toEqual(ready);
-    expect(client({ ...ready, shoot: { ...settings, timer: 7 } })).toBeNull();
+    expect(client({ ...ready, shoot: { ...settings, crop: "zoomed" } })).toBeNull();
   });
 
   it("P19, P20: Stop, with why (you pressed it, your camera went off, the video connection dropped)", () => {

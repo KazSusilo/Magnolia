@@ -261,7 +261,7 @@ export class Room extends DurableObject<Env> {
               ? {
                   ...b,
                   ready: NOBODY_READY,
-                  shoot: { ...b.shoot, timer: msg.timer, oneByOne: msg.oneByOne, crop: msg.crop },
+                  shoot: { ...b.shoot, oneByOne: msg.oneByOne, crop: msg.crop },
                 }
               : b,
           { gap: false },
@@ -284,14 +284,7 @@ export class Room extends DurableObject<Env> {
               if (b.shoot.run || b.shoot.screen === "done") return b;
               // …and only for the settings you saw.
               const s = msg.shoot;
-              if (
-                !s ||
-                s.timer !== b.shoot.timer ||
-                s.oneByOne !== b.shoot.oneByOne ||
-                s.crop !== b.shoot.crop
-              ) {
-                return b;
-              }
+              if (!s || s.oneByOne !== b.shoot.oneByOne || s.crop !== b.shoot.crop) return b;
             } else if (b.step !== "layout") {
               return b;
             }

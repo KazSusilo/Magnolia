@@ -114,7 +114,7 @@ describe("#17 Get ready", () => {
     await renderShoot();
     expect(screen.getByRole("heading", { name: "Get ready" })).toBeInTheDocument();
     const panel = screen.getByRole("region", { name: "Steps" });
-    expect(panel).toContainElement(screen.getByRole("button", { name: /^Timer/ }));
+    expect(panel).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
     expect(panel).toContainElement(screen.getByRole("button", { name: "I'm ready" }));
     expect(slots().map((s) => s.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
   });
@@ -124,50 +124,20 @@ describe("#17 Get ready", () => {
     expect(slots()).toHaveLength(3);
   });
 
-  it("P6: the timer says 10 s to start; a click asks the room for the next (3 s), and the room's answer shows", async () => {
+  it("P6: no timer to choose; 1 by 1 is a switch (off: automatic, on: manual), the room's answer shows", async () => {
     const ws = await renderShoot();
-    const timer = screen.getByRole("button", { name: "Timer: 10 seconds" });
-    expect(timer).toHaveAttribute("aria-pressed", "true"); // (selected to start)
-    fireEvent.click(timer);
-    expect(ws.messages.at(-1)).toEqual({
-      type: "set-shoot",
-      timer: 3,
-      oneByOne: false,
-      crop: "halves",
-    });
-    expect(screen.getByRole("button", { name: "Timer: 10 seconds" })).toBeInTheDocument(); // (not yet)
-    server(ws, { type: "booth", booth: booth({}, { timer: 3 }), by: "host" });
-    fireEvent.click(screen.getByRole("button", { name: "Timer: 3 seconds" }));
-    expect(ws.messages.at(-1)).toMatchObject({ type: "set-shoot", timer: 5 });
-  });
-
-  it("P6: Timer or 1 by 1 is a choice: 1 by 1 selects it; then the Timer selects the timer again (without cycling)", async () => {
-    const ws = await renderShoot();
+    expect(screen.queryByRole("button", { name: /timer/i })).not.toBeInTheDocument();
     const oneByOne = screen.getByRole("button", { name: "1 by 1" });
     expect(oneByOne).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("6 photos, one every 10 seconds")).toBeInTheDocument();
     fireEvent.click(oneByOne);
-    expect(ws.messages.at(-1)).toEqual({
-      type: "set-shoot",
-      timer: 10,
-      oneByOne: true,
-      crop: "halves",
-    });
+    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: true, crop: "halves" });
+    expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false"); // (not yet)
     server(ws, { type: "booth", booth: booth({}, { oneByOne: true }), by: "host" });
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Timer: 10 seconds" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    const sent = ws.messages.length;
-    fireEvent.click(screen.getByRole("button", { name: "1 by 1" })); // already selected: nothing
-    expect(ws.messages).toHaveLength(sent);
-    fireEvent.click(screen.getByRole("button", { name: "Timer: 10 seconds" }));
-    expect(ws.messages.at(-1)).toEqual({
-      type: "set-shoot",
-      timer: 10,
-      oneByOne: false,
-      crop: "halves",
-    });
+    expect(screen.getByText("6 photos, each when you both press Take photo")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1 by 1" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "halves" });
   });
 
   it("P6: Halves or Full is a choice of two", async () => {
@@ -178,12 +148,7 @@ describe("#17 Get ready", () => {
       "true",
     );
     fireEvent.click(within(photo).getByRole("radio", { name: "Full" }));
-    expect(ws.messages.at(-1)).toEqual({
-      type: "set-shoot",
-      timer: 10,
-      oneByOne: false,
-      crop: "full",
-    });
+    expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "full" });
   });
 
   it("P4: the videos are shown in the photo's shape (3:2 for a 4-cut; 16:9 for a Polaroid), joined (Halves) or whole (Full)", async () => {
@@ -204,17 +169,17 @@ describe("#17 Get ready", () => {
   });
 
   it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam…'", async () => {
-    const ws = await renderShoot(booth({}, { timer: 5 }));
+    const ws = await renderShoot(booth({}, { crop: "full" }));
     fireEvent.click(screen.getByRole("button", { name: "I'm ready" }));
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",
       ready: true,
       layout: "4-cut",
-      shoot: { timer: 5, oneByOne: false, crop: "halves" },
+      shoot: { oneByOne: false, crop: "full" },
     });
     server(ws, {
       type: "booth",
-      booth: booth({ ready: { host: true, guest: false } }, { timer: 5 }),
+      booth: booth({ ready: { host: true, guest: false } }, { crop: "full" }),
       by: "host",
     });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
@@ -247,7 +212,7 @@ describe("#17 the shoot (Timed)", () => {
     const controls = screen.getByRole("group", { name: "Shoot controls" });
     expect(within(controls).getByRole("button", { name: "Swap sides" })).toBeInTheDocument();
     expect(within(controls).getByRole("button", { name: "Stop" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Timer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "1 by 1" })).not.toBeInTheDocument(); // (settings locked)
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
   });
 
@@ -372,7 +337,7 @@ describe("#17 the shoot (Timed)", () => {
 });
 
 describe("#17 P12: 1 by 1", () => {
-  it("Take photo (both), then one timer; then waiting for Take photo again", async () => {
+  it("Take photo (both), then 3, 2, 1; then waiting for Take photo again", async () => {
     const ws = await renderShoot(booth({}, { oneByOne: true, screen: "shooting" }));
     fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
     expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "4-cut" });
@@ -386,7 +351,7 @@ describe("#17 P12: 1 by 1", () => {
     });
     expect(screen.queryByRole("button", { name: "Take photo" })).not.toBeInTheDocument();
     await later(2_000);
-    expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1 (whatever the timer)
+    expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1
     expect(captures).toHaveLength(0);
     await later(1_000);
     expect(captures).toHaveLength(1);

@@ -88,6 +88,30 @@ class FakePc {
   restartIce() {
     this.restarts++;
   }
+  channels: Array<{
+    label: string;
+    init: RTCDataChannelInit;
+    binaryType: string;
+    onopen: (() => void) | null;
+    onclose: (() => void) | null;
+    closed: boolean;
+    close: () => void;
+  }> = [];
+  createDataChannel(label: string, init: RTCDataChannelInit) {
+    const ch = {
+      label,
+      init,
+      binaryType: "blob",
+      onopen: null,
+      onclose: null,
+      closed: false,
+      close() {
+        this.closed = true;
+      },
+    };
+    this.channels.push(ch);
+    return ch;
+  }
   close() {
     this.closed = true;
   }
@@ -364,5 +388,44 @@ describe("PeerLink", () => {
     const a = newSessionId();
     expect(a).toMatch(/^[A-Za-z0-9]{16}$/);
     expect(newSessionId()).not.toBe(a);
+  });
+});
+
+describe("#18 P1: the photo channel", () => {
+  it("both sides make the same pre-agreed channel (id 0) at the start, so it's in the first setup", () => {
+    for (const polite of [false, true]) {
+      link(polite);
+      expect(FakePc.last.channels).toHaveLength(1);
+      expect(FakePc.last.channels[0]!.init).toMatchObject({
+        negotiated: true,
+        id: 0,
+        ordered: true,
+      });
+      expect(FakePc.last.channels[0]!.binaryType).toBe("arraybuffer");
+    }
+  });
+
+  it("is handed over once it opens, and taken back when it closes or the link closes", () => {
+    const got: unknown[] = [];
+    const l = new PeerLink({
+      polite: false,
+      send: () => {},
+      onRemoteStream: () => {},
+      onState: () => {},
+      onChannel: (c) => got.push(c),
+      createPeerConnection: (c) => new FakePc(c) as unknown as RTCPeerConnection,
+      session: "mySession000001",
+      remoteSession: "theirSession0001",
+    });
+    const ch = FakePc.last.channels[0]!;
+    expect(got).toEqual([]);
+    ch.onopen?.();
+    expect(got).toEqual([ch]);
+    ch.onclose?.();
+    expect(got).toEqual([ch, null]);
+    ch.onopen?.();
+    l.close();
+    expect(got.at(-1)).toBeNull();
+    expect(ch.closed).toBe(true);
   });
 });

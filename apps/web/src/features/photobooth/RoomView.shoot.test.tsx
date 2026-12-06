@@ -61,6 +61,7 @@ const shootDeps = {
   },
   toUrl: (photo: Blob) => urls.get(photo)!,
   revoke: (url: string) => void revoked.push(url),
+  decode: async () => ({ width: 960, height: 1080 }),
   // This browser's photo storage (IndexedDB in real life; jsdom has none): kept across renders, like a reload.
   store: {
     load: async (code: string) =>
@@ -620,11 +621,9 @@ describe("#17 P17: after the last photo", () => {
       ),
     );
     await later(10_000);
-    expect(screen.queryByRole("heading", { name: /Picking your photos/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Pick your photos" })).not.toBeInTheDocument();
     await later(1_000); // the last photo counts: on to Pick, on this screen, before the room says so
-    expect(
-      screen.getByRole("heading", { name: /Picking your photos is coming next/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Pick your photos/ })).toBeInTheDocument();
     expect(screen.queryByText(/retak/i)).not.toBeInTheDocument();
   });
 });

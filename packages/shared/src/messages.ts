@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
-import { BoothStateSchema, LayoutIdSchema, ShootSettingsSchema } from "./booth";
+import {
+  BoothStateSchema,
+  CardSchema,
+  LayoutIdSchema,
+  MAX_SLOTS,
+  PhotoIndexSchema,
+  ShootSettingsSchema,
+} from "./booth";
 
 /**
  * Messages over the room's WebSocket. Every message is validated with these schemas on both ends, so a
@@ -125,6 +132,22 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     layout: LayoutIdSchema,
     /** On the Shoot step: the settings you saw (a Ready for settings your partner just changed doesn't count). */
     shoot: ShootSettingsSchema.optional(),
+    /** On Pick: the card you saw (a Next for a card your partner just changed doesn't count). */
+    pick: CardSchema.optional(),
+  }),
+  /**
+   * Pick (#18): put a photo in a slot (null: take it off), naming what you saw there, so if your partner got
+   * there first, yours doesn't count.
+   */
+  z.object({
+    type: z.literal("set-pick"),
+    slot: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_SLOTS - 1),
+    photo: PhotoIndexSchema.nullable(),
+    was: PhotoIndexSchema.nullable(),
   }),
   /** The Get ready settings (either person; both see it). */
   ShootSettingsSchema.extend({ type: z.literal("set-shoot") }),

@@ -15,6 +15,7 @@ const base: CallState = {
   remote: null,
   partnerMedia: null,
   link: "idle",
+  photoChannel: null,
   notice: null,
 };
 const ctl = () =>

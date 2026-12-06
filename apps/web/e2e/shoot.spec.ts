@@ -49,7 +49,7 @@ test.describe("@media the shoot", () => {
     }
     // All 3 photos (one every 3 s), then Pick on both screens.
     for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: /Picking your photos/ })).toBeVisible({
+      await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
         timeout: 15_000,
       });
     }

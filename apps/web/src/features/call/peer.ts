@@ -21,6 +21,8 @@ export interface PeerLinkOptions {
   send: (signal: Signal) => void;
   onRemoteStream: (stream: MediaStream | null) => void;
   onState: (state: LinkState) => void;
+  /** The photo channel (#18), once it opens; null when it closes. */
+  onChannel?: (channel: RTCDataChannel | null) => void;
   iceServers?: RTCIceServer[];
   createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
   now?: () => number;
@@ -45,6 +47,7 @@ export class PeerLink {
   readonly session: string;
   readonly remoteSession: string;
   private readonly pc: RTCPeerConnection;
+  private readonly channel: RTCDataChannel | null = null;
   private readonly opts: PeerLinkOptions;
   private readonly isOfferer: boolean;
   private local: MediaStream | null = null;
@@ -110,6 +113,23 @@ export class PeerLink {
       this.pc.addTransceiver("audio", { direction: "sendrecv" });
       this.pc.addTransceiver("video", { direction: "sendrecv" });
     }
+    // The photo channel (#18): agreed in advance (the same id on both sides), so it's part of the first setup
+    // and neither side has to wait to be offered one. Straight between the two browsers, like the video.
+    try {
+      const channel = this.pc.createDataChannel("photos", {
+        negotiated: true,
+        id: 0,
+        ordered: true,
+      });
+      channel.binaryType = "arraybuffer";
+      channel.onopen = () => {
+        if (!this.closed) this.opts.onChannel?.(channel);
+      };
+      channel.onclose = () => this.opts.onChannel?.(null);
+      this.channel = channel;
+    } catch {
+      // No data channels in this browser: the call still works; photos stay previews.
+    }
   }
 
   /** Your camera and mic (again whenever they change, e.g. the camera added later): put on their slots. */
@@ -163,6 +183,12 @@ export class PeerLink {
     this.pc.onicecandidate = null;
     this.pc.ontrack = null;
     this.pc.onconnectionstatechange = null;
+    if (this.channel) {
+      this.channel.onopen = null;
+      this.channel.onclose = null;
+      this.channel.close();
+    }
+    this.opts.onChannel?.(null);
     this.pc.close();
     this.opts.onRemoteStream(null);
     this.opts.onState("closed");

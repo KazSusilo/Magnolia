@@ -2,6 +2,7 @@
 
 import {
   LAYOUTS,
+  LIMITS,
   nextTimer,
   nextPhotoAt,
   photoCount,
@@ -14,9 +15,23 @@ import {
 } from "@magnolia/shared";
 import { ArrowLeft, Hand, Timer } from "lucide-react";
 import { button } from "@/components/ui/styles";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
+import {
+  PhotoExchange,
+  decodeImage,
+  type PartnerHas,
+  type PhotoChannelLike,
+} from "./photoExchange";
 import { browserPhotoStore, type PhotoStore } from "./photoStore";
 import { ReadyBox } from "./LayoutStep";
 
@@ -38,6 +53,8 @@ export interface ShootDeps {
   revoke: (url: string) => void;
   /** This browser's photo storage (#17 P23). */
   store: PhotoStore;
+  /** A received photo's size in pixels, or null if it doesn't open (#18 P4). */
+  decode: (photo: Blob) => Promise<{ width: number; height: number } | null>;
 }
 
 const defaultDeps: ShootDeps = {
@@ -49,13 +66,19 @@ const defaultDeps: ShootDeps = {
   toUrl: (photo) => URL.createObjectURL(photo),
   revoke: (url) => URL.revokeObjectURL(url),
   store: browserPhotoStore,
+  decode: decodeImage,
 };
 
-/** A photo you took: your half, the preview of your partner's, and who was on the left. */
-interface LocalPhoto {
+/** A photo: your half, your partner's (a preview until their real one arrives, #18), and who was on the left. */
+export interface LocalPhoto {
   url: string;
   partnerUrl?: string;
   left: Role;
+  /** The JPEGs (to send: yours, and theirs back if they lose it). */
+  you?: Blob;
+  partner?: Blob;
+  /** Their half is their real photo, from their browser (not the preview). */
+  partnerFull?: boolean;
 }
 
 /** Releases a photo's images from memory (they're object URLs of the JPEGs). */
@@ -90,6 +113,7 @@ export function useShoot({
   booth,
   clockOffset,
   canTake,
+  channel = null,
   deps = defaultDeps,
 }: {
   /** The booth's code (whose photos this browser keeps). */
@@ -99,10 +123,24 @@ export function useShoot({
   clockOffset: number;
   /** Your camera is on and you're connected (else no photo is taken). */
   canTake: boolean;
+  /** The direct channel to your partner's browser, for sending the photos (#18). */
+  channel?: PhotoChannelLike | null;
   deps?: ShootDeps;
 }) {
   const [now, setNow] = useState(() => Date.now() + clockOffset);
   const [photos, setPhotos] = useState<Map<number, LocalPhoto>>(() => new Map());
+  // The photos as of right now (not the last render): changes go through here, so two arriving before a
+  // re-render each see the other (and release the image they replace).
+  const latest = useRef(photos);
+  const changePhotos = useCallback(
+    (change: (m: Map<number, LocalPhoto>) => Map<number, LocalPhoto>) => {
+      const next = change(latest.current);
+      if (next === latest.current) return;
+      latest.current = next;
+      setPhotos(next);
+    },
+    [],
+  );
   const [takenAt, setTakenAt] = useState<number | null>(null);
   const [flash, setFlash] = useState<number | null>(null);
   useEffect(() => {
@@ -121,16 +159,57 @@ export function useShoot({
   });
 
   // Photo images are released from memory once they aren't shown (dropped, starting over, leaving the page).
-  const shownPhotos = useRef(photos);
-  useEffect(() => {
-    shownPhotos.current = photos;
-  });
   useEffect(
     () => () => {
-      for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
+      for (const p of latest.current.values()) releasePhoto(p, live.current.deps.revoke);
     },
     [],
   );
+
+  // The photo exchange with your partner's browser (#18): one per booth. (Made before the effects below that feed
+  // it, which run after this one, in order.)
+  const exchange = useRef<PhotoExchange | null>(null);
+  const [partnerHas, setPartnerHas] = useState<PartnerHas | null>(null);
+  useEffect(() => {
+    const ex = new PhotoExchange({
+      decode: (photo) => live.current.deps.decode(photo),
+      onPartnerHas: setPartnerHas,
+      onPhoto: (index, whose, photo) => {
+        const { deps: d, code: c, booth: b } = live.current;
+        const old = latest.current.get(index);
+        const left = b.shoot.photos[index] ?? old?.left ?? b.left;
+        const url = d.toUrl(photo);
+        const replaced = whose === "partner" ? old?.partnerUrl : old?.url;
+        if (replaced) d.revoke(replaced);
+        changePhotos((m) => {
+          const now = m.get(index);
+          return new Map(m).set(
+            index,
+            whose === "partner"
+              ? {
+                  url: now?.url ?? "",
+                  ...now,
+                  partnerUrl: url,
+                  partner: photo,
+                  partnerFull: true,
+                  left,
+                }
+              : { ...now, url, you: photo, left },
+          );
+        });
+        void d.store.save(
+          c,
+          index,
+          whose === "partner" ? { left, partner: photo, partnerFull: true } : { left, you: photo },
+        );
+      },
+    });
+    exchange.current = ex;
+    return () => {
+      ex.destroy();
+      exchange.current = null;
+    };
+  }, [code, changePhotos]);
 
   // Back in (left and came back, a reload, a new tab): the photos this browser kept (#17 P23).
   useEffect(() => {
@@ -138,13 +217,15 @@ export function useShoot({
     void live.current.deps.store.load(code).then((kept) => {
       if (gone || kept.length === 0) return;
       const { toUrl } = live.current.deps;
-      setPhotos((m) => {
+      changePhotos((m) => {
         const next = new Map(m);
         for (const k of kept) {
           if (next.has(k.index)) continue; // (a newer one, taken since)
           next.set(k.index, {
             url: k.you ? toUrl(k.you) : "",
-            ...(k.partner ? { partnerUrl: toUrl(k.partner) } : {}),
+            ...(k.partner ? { partnerUrl: toUrl(k.partner), partner: k.partner } : {}),
+            ...(k.you ? { you: k.you } : {}),
+            ...(k.partnerFull ? { partnerFull: true } : {}),
             left: k.left,
           });
         }
@@ -154,7 +235,7 @@ export function useShoot({
     return () => {
       gone = true;
     };
-  }, [code]);
+  }, [code, changePhotos]);
 
   useEffect(() => {
     if (!run) return;
@@ -177,16 +258,24 @@ export function useShoot({
         void d.capture(aspect, "you").then((photo) => {
           if (!photo) return;
           const url = d.toUrl(photo);
-          setPhotos((m) => new Map(m).set(index, { ...m.get(index), url, left }));
+          const old = latest.current.get(index)?.url;
+          if (old) d.revoke(old); // (one sent back while yours was landing)
+          changePhotos((m) => new Map(m).set(index, { ...m.get(index), url, you: photo, left }));
           void d.store.save(live.current.code, index, { left, you: photo });
         });
         // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
         void d.capture(aspect, "partner").then((photo) => {
-          if (!photo) return;
+          if (!photo || latest.current.get(index)?.partnerFull) return; // (their real one is here)
           const partnerUrl = d.toUrl(photo);
-          setPhotos((m) => {
+          changePhotos((m) => {
             const mine = m.get(index);
-            return new Map(m).set(index, { url: mine?.url ?? "", ...mine, partnerUrl, left });
+            return new Map(m).set(index, {
+              url: mine?.url ?? "",
+              ...mine,
+              partnerUrl,
+              partner: photo,
+              left,
+            });
           });
           void d.store.save(live.current.code, index, { left, partner: photo });
         });
@@ -205,7 +294,7 @@ export function useShoot({
     };
     tick();
     return () => clearTimeout(timeout);
-  }, [run, base, booth.shoot]);
+  }, [run, base, booth.shoot, changePhotos]);
 
   // Keep only the photos the room counts (a stop right after a photo drops it on both screens; P21).
   const counted = run ? base + run.count : base;
@@ -213,14 +302,13 @@ export function useShoot({
     const extra = [...photos.keys()].filter((i) => i >= counted);
     if (extra.length === 0) return;
     for (const i of extra) releasePhoto(photos.get(i), live.current.deps.revoke);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- (dropping what the room didn't count)
-    setPhotos((m) => {
+    changePhotos((m) => {
       const kept = new Map(m);
       for (const i of extra) kept.delete(i);
       return kept;
     });
     for (const i of extra) void live.current.deps.store.remove(live.current.code, i);
-  }, [photos, counted]);
+  }, [photos, counted, changePhotos]);
 
   // Starting over (back on Layout, or an empty Get ready): a clean slate, here and in this browser's storage.
   // Never on Pick or later: Pick needs the photos (#17 P23).
@@ -231,15 +319,36 @@ export function useShoot({
       booth.shoot.photos.length === 0);
   useEffect(() => {
     if (!startingOver) return;
+    exchange.current?.reset();
     void live.current.deps.store.clear(live.current.code);
     if (photos.size === 0) return;
-    for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPhotos(new Map());
-  }, [startingOver, photos.size]);
+    for (const p of latest.current.values()) releasePhoto(p, live.current.deps.revoke);
+    changePhotos(() => new Map());
+  }, [startingOver, photos.size, changePhotos]);
 
   // The booth as of now (a run whose last photo has passed is over, here too).
   const shown = run ? settleShoot(booth, now) : booth;
+
+  // Sending the photos to your partner, and receiving theirs (#18 P1–P4): straight between your browsers.
+  // Sent once the room counts them for good (1 s after each); accepted while they count or are being taken.
+  const taken = run
+    ? base +
+      [...Array(run.count).keys()].filter(
+        (j) => photoMoment(run, secondsPerPhoto(booth.shoot), j) + LIMITS.photoGraceMs <= now,
+      ).length
+    : shown.shoot.photos.length;
+  useEffect(() => {
+    const mine = new Map<number, Blob>();
+    const theirs = new Map<number, Blob>();
+    for (const [i, p] of photos) {
+      if (p.you) mine.set(i, p.you);
+      if (p.partnerFull && p.partner) theirs.set(i, p.partner);
+    }
+    exchange.current?.update({ taken, counting: counted, mine, theirs });
+  }, [photos, taken, counted]);
+  useEffect(() => {
+    exchange.current?.attach(channel);
+  }, [channel, code]);
   const next = run ? nextPhotoAt(booth, now) : null;
   const msLeft = next === null ? null : next - now;
   const nextNumber =
@@ -253,6 +362,8 @@ export function useShoot({
   return {
     shown,
     photos,
+    /** What your partner's browser holds (null: not connected), so a photo neither of you has shows as lost. */
+    partnerHas,
     /** Seconds to the next photo (rounded up), while a run is going. */
     secondsLeft: msLeft === null ? null : Math.ceil(msLeft / 1000),
     nextNumber,
@@ -300,9 +411,10 @@ export function PhotoFrame({
 
 /**
  * One photo of both of you, as it'll be: one frame split down the middle (your half on your side). Your half is
- * your photo; your partner's is the preview from what you saw of them (until the sending PR).
+ * your photo; your partner's is their real one once their browser has sent it (#18), else the preview from what
+ * you saw of them.
  */
-function PhotoPair({
+export function PhotoPair({
   photo,
   left,
   you,
@@ -320,7 +432,7 @@ function PhotoPair({
     const name =
       who === "you"
         ? `Photo ${index + 1}, your half`
-        : `Photo ${index + 1}, ${partnerName || "your partner"}'s half (preview)`;
+        : `Photo ${index + 1}, ${partnerName || "your partner"}'s half${photo?.partnerFull ? "" : " (preview)"}`;
     return (
       <div
         key={who}

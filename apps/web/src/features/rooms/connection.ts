@@ -299,8 +299,13 @@ export class RoomConnection {
     if (this.state.phase === "in-room") this.send({ type: "swap-sides" });
   }
 
-  /** Ready (or not) to move on from this step. */
-  setReady(ready: boolean): void {
+  /** Pick (#18): put a photo in a slot (null: take it off), naming what you saw there. */
+  setPick(slot: number, photo: number | null, was: number | null): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-pick", slot, photo, was });
+  }
+
+  /** Ready (or not) to move on from this step. On Pick, `card` is the card you saw (#18 P8). */
+  setReady(ready: boolean, card?: Array<number | null>): void {
     // With the layout you're looking at: a Ready mustn't land on one your partner just switched to.
     const s = this.state;
     if (s.phase !== "in-room") return;
@@ -311,6 +316,7 @@ export class RoomConnection {
       ready,
       layout: s.booth.layout,
       ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
+      ...(card ? { pick: card } : {}),
     });
   }
 

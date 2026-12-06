@@ -683,3 +683,34 @@ describe("#13 P5 (privacy): the speaking glow is measured on your device; nothin
     }
   });
 });
+
+describe("#18 P1, P4: the photo channel comes only from the current video connection", () => {
+  const channel = (name: string) => ({ name }) as unknown as RTCDataChannel;
+
+  it("shown once the current link's channel opens; gone when the link closes", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin(), "guest");
+    expect(c.getState().photoChannel).toBeNull();
+    const ch = channel("first");
+    links[0]!.opts.onChannel?.(ch);
+    expect(c.getState().photoChannel).toBe(ch);
+    room.emit({ type: "peer-left", role: "guest" });
+    expect(c.getState().photoChannel).toBeNull();
+  });
+
+  it("an older connection's channel (your partner reconnected) is ignored", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin("theirs0000000001"), "guest");
+    room.signal(theyJoin("theirs0000000002"), "guest");
+    expect(links).toHaveLength(2);
+    links[0]!.opts.onChannel?.(channel("old"));
+    expect(c.getState().photoChannel).toBeNull();
+    const ch = channel("new");
+    links[1]!.opts.onChannel?.(ch);
+    expect(c.getState().photoChannel).toBe(ch);
+  });
+});

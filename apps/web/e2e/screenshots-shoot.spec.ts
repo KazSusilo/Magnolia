@@ -68,7 +68,7 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   await page.waitForTimeout(400);
   await shot("shoot-photo-big");
   await page.getByRole("button", { name: "See photo 1 bigger" }).click();
-  await expect(page.getByRole("heading", { name: /Picking your photos/ })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
     timeout: 30_000,
   });
   await shot("pick-next");

@@ -137,3 +137,32 @@ describe("video setup messages (signal)", () => {
     expect(parseServerMessage(JSON.stringify({ type: "signal", from: "boss", signal }))).toBeNull();
   });
 });
+
+describe("#18 the Pick messages", () => {
+  it("a move: a slot 0–3, a photo 0–5 or none, and what you saw there", () => {
+    for (const m of [
+      { type: "set-pick", slot: 0, photo: 5, was: null },
+      { type: "set-pick", slot: 3, photo: null, was: 2 },
+    ]) {
+      expect(parseClientMessage(JSON.stringify(m))).toEqual(m);
+    }
+  });
+
+  it.each([
+    { type: "set-pick", slot: 4, photo: 0, was: null },
+    { type: "set-pick", slot: -1, photo: 0, was: null },
+    { type: "set-pick", slot: 0.5, photo: 0, was: null },
+    { type: "set-pick", slot: 0, photo: 6, was: null },
+    { type: "set-pick", slot: 0, photo: "1", was: null },
+    { type: "set-pick", slot: 0, photo: 1 }, // (what you saw is required)
+    { type: "set-pick", slot: 0, photo: 1, was: 6 },
+  ])("refuses %j", (m) => {
+    expect(parseClientMessage(JSON.stringify(m))).toBeNull();
+  });
+
+  it("Next on Pick names the card you saw (up to 4 slots)", () => {
+    const m = { type: "set-ready", ready: true, layout: "2-cut", pick: [3, null] };
+    expect(parseClientMessage(JSON.stringify(m))).toEqual(m);
+    expect(parseClientMessage(JSON.stringify({ ...m, pick: [0, 1, 2, 3, 4] }))).toBeNull();
+  });
+});

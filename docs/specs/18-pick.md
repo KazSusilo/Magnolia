@@ -1,6 +1,6 @@
 # #18: Pick (your full photos sent to your partner, then choosing the ones for the card)
 
-**Status:** Draft · **PR:** #18 · **Tag:** `progress/18-pick`
+**Status:** Agreed · **PR:** #18 · **Tag:** `progress/18-pick`
 
 ## Goal
 

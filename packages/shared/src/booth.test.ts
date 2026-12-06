@@ -11,22 +11,23 @@ import {
 import { parseClientMessage, parseServerMessage } from "./messages";
 
 describe("the layouts (as agreed: written out here, not read from the code)", () => {
-  it("six layouts (#17 added Grid vertical), in this order, with their names, photo counts and print size", () => {
+  it("six layouts (#17 added Grid L), in this order, with their names, photo counts and print size", () => {
     // A "strip" is 2×6 in (printed as two identical strips side by side on a 4×6 sheet, like a real
     // photobooth); a "card" is a full 4×6 in, so its photos are bigger.
     expect(LAYOUTS.map((l) => [l.id, l.name, l.shots, l.format])).toEqual([
       ["4-cut", "4-cut", 4, "strip"],
       ["3-cut", "3-cut", 3, "strip"],
       ["2-cut", "2-cut", 2, "card"],
-      ["grid", "Grid", 4, "card"],
-      ["grid-vertical", "Grid vertical", 4, "card"],
+      ["grid", "Grid W", 4, "card"], // (wide: the sideways grid)
+      ["grid-vertical", "Grid L", 4, "card"], // (long: the upright grid)
       ["polaroid", "Polaroid", 1, "card"],
     ]);
   });
 
-  it("each layout's name, for messages like 'Sam chose the Grid'", () => {
+  it("each layout's name, for messages like 'Sam chose the Grid W'", () => {
     expect(layoutName("4-cut")).toBe("4-cut");
-    expect(layoutName("grid")).toBe("Grid");
+    expect(layoutName("grid")).toBe("Grid W");
+    expect(layoutName("grid-vertical")).toBe("Grid L");
     expect(layoutName("polaroid")).toBe("Polaroid");
   });
 

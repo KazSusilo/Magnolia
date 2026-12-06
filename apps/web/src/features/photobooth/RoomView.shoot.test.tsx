@@ -286,6 +286,23 @@ describe("#17 Get ready", () => {
     expect(screen.getByText("Turn on your camera to take photos")).toBeInTheDocument();
   });
 
+  it("P5: the settings fit one row (timer, 1 by 1, Halves, Full); Swap sides is under the cameras", async () => {
+    await renderShoot(booth({ layout: "grid" }));
+    const row = screen.getByTestId("settings-row");
+    for (const el of [
+      screen.getByRole("button", { name: /^Timer/ }),
+      screen.getByRole("button", { name: "1 by 1" }),
+      screen.getByRole("radio", { name: "Halves" }),
+      screen.getByRole("radio", { name: "Full" }),
+    ]) {
+      expect(row).toContainElement(el);
+    }
+    expect(row).toHaveClass("flex-nowrap");
+    const swap = screen.getByRole("button", { name: "Swap sides" });
+    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(swap);
+    expect(screen.getByTestId("get-ready-cameras")).toContainElement(swap);
+  });
+
   it("P9, P18: Swap sides and Back are on Get ready", async () => {
     const ws = await renderShoot();
     fireEvent.click(screen.getByRole("button", { name: "Swap sides" }));

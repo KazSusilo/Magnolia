@@ -496,12 +496,17 @@ function InRoom({
                     </button>
                   )}
                   <PhotoFrame booth={shown} tiles={tiles} />
+                  {/* Under the cameras, where it is during the shoot too. */}
+                  <div className="mt-3 flex justify-center">
+                    <SwapSidesButton onSwap={onSwapSides} />
+                  </div>
                   <div data-testid="get-ready-photos">
                     <PhotoSlots
                       booth={shown}
                       photos={shoot.photos}
                       you={state.you.role}
                       partnerName={partner.name}
+                      large
                     />
                   </div>
                 </section>
@@ -518,7 +523,6 @@ function InRoom({
                     photos={shoot.photos}
                     onChange={onSetShoot}
                     onReady={onReady}
-                    onSwap={onSwapSides}
                     changes={changes}
                   />
                 </section>

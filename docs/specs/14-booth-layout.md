@@ -51,7 +51,7 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 **Swap sides**
 
-- **P8.** **Swap sides** appears on the **Shoot** step, in the steps panel on the right (with the other choices),
+- **P8.** **Swap sides** appears on the **Shoot** step, under the cameras (moved there from the panel in #17),
   not before. Either person presses it: who's on the left flips on **both** screens; again flips it back
   (announced to screen readers: "Sam swapped sides"). Locked mid-countdown (with the Shoot PR). (The room itself
   accepts a swap at any step, which is harmless: only where the button shows changes.)
@@ -177,3 +177,6 @@ from what we agreed in conversation; specs come first from the next PR on.)
   ignored.
 - 2026-12-05 (#17): six layouts: Grid vertical added (upright, 2×2 square photos); the Polaroid became a real
   Polaroid shape (one square photo).
+- 2026-12-05 (#17): the grids are named Grid W (wide, sideways) and Grid L (long, upright), and each option says
+  just its photo count ("4 photos", no "Strip"/"Card"), so the list is short.
+- 2026-12-05 (#17): Swap sides is under the cameras on the Shoot step (it was in the panel on the right).

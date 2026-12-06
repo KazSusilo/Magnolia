@@ -20,21 +20,22 @@ scope").
 
 **Layouts: sideways cards, halves or full**
 
-- **P2. Six layouts.** Most photos are one camera's shape, **16:9** (4 of them fit a 2-inch strip); Grid vertical
+- **P2. Six layouts** (named **Grid W** for the wide, sideways grid and **Grid L** for the long, upright one; each
+  option says just its name and photo count, "4 photos", so the list is short and never scrolls). Most photos are one camera's shape, **16:9** (4 of them fit a 2-inch strip); Grid L
   and Polaroid have **square** photos. The Layout step's sketches are drawn to scale, and each option's text fits
   inside its card.
 
-  | Layout        | Print size                                        | Photo  | Halves or Full  |
-  | ------------- | ------------------------------------------------- | ------ | --------------- |
-  | 4-cut         | Strip 2×6 in                                      | 16:9   | Halves (always) |
-  | 3-cut         | Strip 2×6 in                                      | 16:9   | Halves (always) |
-  | 2-cut         | Card 4×6 in, upright                              | 16:9   | Your choice     |
-  | Grid          | Card 6×4 in, sideways (2×2)                       | 16:9   | Your choice     |
-  | Grid vertical | Card 4×6 in, upright (2×2, room for the date)     | Square | Halves (always) |
-  | Polaroid      | A Polaroid: one square photo, thick bottom border | Square | Halves (always) |
+  | Layout   | Print size                                        | Photo  | Halves or Full  |
+  | -------- | ------------------------------------------------- | ------ | --------------- |
+  | 4-cut    | Strip 2×6 in                                      | 16:9   | Halves (always) |
+  | 3-cut    | Strip 2×6 in                                      | 16:9   | Halves (always) |
+  | 2-cut    | Card 4×6 in, upright                              | 16:9   | Your choice     |
+  | Grid W   | Card 6×4 in, sideways (2×2)                       | 16:9   | Your choice     |
+  | Grid L   | Card 4×6 in, upright (2×2, room for the date)     | Square | Halves (always) |
+  | Polaroid | A Polaroid: one square photo, thick bottom border | Square | Halves (always) |
 
-- **P3. Halves or full.** Strips, Grid vertical and the Polaroid are always Halves (Full would make you tiny); on
-  the 2-cut and the Grid you choose on Get ready (starts on **Halves**):
+- **P3. Halves or full.** Strips, Grid L and the Polaroid are always Halves (Full would make you tiny); on
+  the 2-cut and Grid W you choose on Get ready (starts on **Halves**):
   - **Halves:** each photo is split down the middle, so you look like one picture together (half a heart each
     meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost square).
   - **Full:** each photo is your two whole cameras next to each other (nothing cropped, smaller faces), centred in
@@ -46,8 +47,9 @@ scope").
 **Get ready** (as in the user's reference: videos left, settings and the big button right, the photos area under
 the videos)
 
-- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
-  left (in the photo's shape, P4); on the right, the settings, a **true-to-scale preview of your strip or card**
+- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); **Swap sides**
+  under the cameras (where it is during the shoot); the videos on the
+  left (in the photo's shape, P4); on the right, the settings **in one row**, a big **true-to-scale preview of your strip or card**
   (its photo slots where they'll print, filling with your photos as you shoot) and a big **I'm ready** button. The
   right-hand panel ends level with the cameras (it doesn't stretch down). Under the cameras, in the cameras'
   column (the panel never pushes them down; they wrap onto two rows if needed): the **photos area**, one dashed,
@@ -66,7 +68,7 @@ the videos)
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
 - **P7. How many photos:** your layout's photos **plus 2 extras**, so the Pick step has a choice: 4-cut 6, 3-cut 5,
-  2-cut 4, Grid 6, Grid vertical 6, Polaroid 3. The photo slots are **centred** (never a gap on one side); during
+  2-cut 4, Grid W 6, Grid L 6, Polaroid 3. The photo slots are **centred** (never a gap on one side); during
   the shoot they're bigger.
 - **P8. I'm ready:** when you've **both** pressed it, you go to the shoot together ("Waiting for Sam…" / "Sam is
   ready" under it, as on Layout). It needs your camera on ("Turn on your camera to take photos").
@@ -239,3 +241,7 @@ the videos)
   vertical layout (upright, 2×2 square photos, Halves only); the photo slots are centred and bigger during the
   shoot; the strip/card preview shows Halves or Full; your partner's half is a preview from their video until
   #18; your camera icon shows off when your camera is off; the camera and mic buttons take your colour.
+- 2026-12-05: after trying it: the grids are named Grid W (wide) and Grid L (long); the options say just "4
+  photos"; the sketches and the strip/card preview spread the photos down the whole card; the preview on Get ready
+  is the big one and the photo slots are bigger; the settings (timer, 1 by 1, Halves, Full) fit one row; Swap
+  sides is under the cameras on Get ready too.

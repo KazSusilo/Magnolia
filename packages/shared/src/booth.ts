@@ -41,7 +41,7 @@ export const LAYOUTS = [
   // Sideways (6×4 in), so each photo is wide enough for two people side by side.
   {
     id: "grid",
-    name: "Grid",
+    name: "Grid W", // (wide)
     shots: 4,
     format: "card",
     orientation: "sideways",
@@ -51,7 +51,7 @@ export const LAYOUTS = [
   // Upright (4×6 in), 2×2 square photos with room for the date; always Halves (#17, the user).
   {
     id: "grid-vertical",
-    name: "Grid vertical",
+    name: "Grid L", // (long)
     shots: 4,
     format: "card",
     orientation: "upright",

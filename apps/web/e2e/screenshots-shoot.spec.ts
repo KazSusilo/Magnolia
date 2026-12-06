@@ -41,7 +41,7 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
 
   // The Grid: a sideways card, Halves or Full.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await sam.page.getByRole("radio", { name: /^Grid(?! vertical)/ }).click();
+  await sam.page.getByRole("radio", { name: /^Grid W/ }).click();
   await toGetReady();
   await shot("get-ready-grid-halves");
   await page.getByRole("radio", { name: "Full" }).click();

@@ -340,32 +340,29 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByText("Layout").closest("li")).toHaveAttribute("aria-current", "step");
   });
 
-  it("six layouts to choose from (#17 added Grid vertical), in order, the 4-cut chosen to start; strips and cards say their size", async () => {
+  it("six layouts to choose from (#17 added Grid L), in order, the 4-cut chosen to start; each says just its photo count", async () => {
     await renderInRoom(host, [guest]);
     const options = [
       ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
     ];
     expect(options.map((o) => o.textContent)).toEqual([
-      expect.stringMatching(/4-cut.*4 photos.*Strip/),
-      expect.stringMatching(/3-cut.*3 photos.*Strip/),
-      expect.stringMatching(/2-cut.*2 photos.*Card/),
-      expect.stringMatching(/^Grid4 photos.*Card/),
-      expect.stringMatching(/Grid vertical.*4 photos.*Card/),
-      expect.stringMatching(/Polaroid.*1 photo.*Card/),
+      "4-cut4 photos",
+      "3-cut3 photos",
+      "2-cut2 photos",
+      "Grid W4 photos",
+      "Grid L4 photos",
+      "Polaroid1 photo",
     ]);
     expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("choosing one asks the room; the room's answer is what shows", async () => {
     const ws = await renderInRoom(host, [guest]);
-    fireEvent.click(screen.getByRole("radio", { name: /^Grid(?! vertical)/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Grid W/ }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
     expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
     server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "host" });
-    expect(screen.getByRole("radio", { name: /^Grid(?! vertical)/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    expect(screen.getByRole("radio", { name: /^Grid W/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
@@ -377,13 +374,14 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(said).toHaveClass("sr-only"); // read aloud, not written on screen
   });
 
-  it("P8: Swap sides appears only on the Shoot step, in the panel on the right; it asks the room and the tiles follow", async () => {
+  it("P8: Swap sides appears only on the Shoot step, under the cameras (#17; it was in the panel); it asks the room and the tiles follow", async () => {
     const ws = await renderInRoom(host, [guest]);
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // not on Layout
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(order()).toEqual(["host", "guest"]);
     const swap = screen.getByRole("button", { name: "Swap sides" });
-    expect(screen.getByRole("region", { name: "Steps" })).toContainElement(swap);
+    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(swap);
+    expect(screen.getByTestId("get-ready-cameras")).toContainElement(swap);
     fireEvent.click(swap);
     expect(ws.messages.at(-1)).toEqual({ type: "swap-sides" });
     server(ws, { type: "booth", booth: booth({ step: "shoot", left: "guest" }), by: "host" });

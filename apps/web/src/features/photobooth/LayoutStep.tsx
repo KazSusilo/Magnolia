@@ -90,7 +90,7 @@ function LayoutSketch({ id }: { id: LayoutId }) {
   return (
     <span
       aria-hidden
-      className={`grid content-start gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${layout.orientation === "sideways" ? "content-center" : ""}`}
+      className={`grid gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${layout.orientation === "polaroid" ? "content-start pb-1.5 min-[1440px]:pb-2.5" : "content-evenly"}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => (
         <span
@@ -145,8 +145,7 @@ export function LayoutPicker({
             <span className="flex min-w-0 flex-col leading-tight">
               {l.name}
               <span className="text-xs font-normal text-ink-soft">
-                {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
-                {l.format === "strip" ? "Strip" : "Card"}
+                {l.shots} {l.shots === 1 ? "photo" : "photos"}
               </span>
             </span>
           </button>
@@ -172,7 +171,7 @@ export function SwapSidesButton({
   );
 }
 
-/** "Sam chose the Grid" / "You swapped sides": so a group decision never changes silently. */
+/** "Sam chose the Grid W" / "You swapped sides": so a group decision never changes silently. */
 export function boothChangeText(
   booth: BoothState,
   by: Role | null,

@@ -34,14 +34,14 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
-    await sam.page.getByRole("radio", { name: /^Grid(?! vertical)/ }).click();
-    await chosen(page, /^Grid(?! vertical)/);
-    await chosen(sam.page, /^Grid(?! vertical)/);
+    await sam.page.getByRole("radio", { name: /^Grid W/ }).click();
+    await chosen(page, /^Grid W/);
+    await chosen(sam.page, /^Grid W/);
     await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText(
-      "Sam chose the Grid",
+      "Sam chose the Grid W",
     );
     await page.reload();
-    await chosen(page, /^Grid(?! vertical)/);
+    await chosen(page, /^Grid W/);
     await sam.context.close();
   });
 

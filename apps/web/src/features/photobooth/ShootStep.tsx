@@ -17,7 +17,7 @@ import { Hand, Timer } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
-import { ReadyBox, SwapSidesButton } from "./LayoutStep";
+import { ReadyBox } from "./LayoutStep";
 
 /**
  * The Shoot step (#17): Get ready (settings, I'm ready), then the shoot itself (the countdown over the centred
@@ -414,7 +414,7 @@ export function CardPreview({
       data-orientation={layout.orientation}
       aria-label={`Your ${layout.format === "strip" ? "strip" : "card"}: ${layout.name}`}
       role="img"
-      className={`mx-auto grid ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${kind === "sideways" ? "content-center" : "content-start"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${kind === "polaroid" ? "pb-8" : ""}`}
+      className={`mx-auto grid ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${kind === "polaroid" ? "content-start" : "content-evenly"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${kind === "polaroid" ? "pb-8" : ""}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => {
         const mine = photos.get(i);
@@ -478,11 +478,11 @@ export function ShootSettingsBar({
   const { timer, oneByOne, crop } = booth.shoot;
   const settings = { timer, oneByOne, crop };
   const tile =
-    "flex flex-col items-center gap-1 rounded-md border-2 px-3 py-2 text-sm font-semibold";
+    "flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-md border-2 px-1 py-1.5 text-xs font-semibold";
   const selected = "border-pink-ink bg-pink-tint text-pink-ink";
   const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
   return (
-    <div className="flex flex-wrap justify-center gap-2">
+    <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
       {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
       <button
         type="button"
@@ -493,7 +493,7 @@ export function ShootSettingsBar({
             ? `${timer} seconds after you both press Take photo`
             : `${timer} seconds between photos`
         }
-        className={`${tile} ${unselected} min-w-16`}
+        className={`${tile} ${unselected}`}
         onClick={() => onChange({ ...settings, timer: nextTimer(timer) })}
       >
         <Timer aria-hidden className="size-5" />
@@ -502,13 +502,13 @@ export function ShootSettingsBar({
       <button
         type="button"
         aria-pressed={oneByOne}
-        className={`${tile} ${oneByOne ? selected : unselected} min-w-16`}
+        className={`${tile} ${oneByOne ? selected : unselected}`}
         onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>
       {canChooseCrop(booth.layout) && (
-        <div role="radiogroup" aria-label="Photo" className="flex gap-2">
+        <div role="radiogroup" aria-label="Photo" className="flex gap-1.5">
           {(["halves", "full"] as const).map((c) => (
             <button
               key={c}
@@ -516,7 +516,7 @@ export function ShootSettingsBar({
               role="radio"
               aria-checked={crop === c}
               data-size="equal"
-              className={`${tile} w-20 ${crop === c ? selected : unselected}`}
+              className={`${tile} ${crop === c ? selected : unselected}`}
               onClick={() => crop !== c && onChange({ ...settings, crop: c })}
             >
               <CropDrawing kind={c} />
@@ -570,7 +570,6 @@ export function GetReadyPanel({
   photos,
   onChange,
   onReady,
-  onSwap,
   changes,
 }: {
   booth: BoothState;
@@ -581,7 +580,6 @@ export function GetReadyPanel({
   photos: Map<number, LocalPhoto>;
   onChange: (s: ShootSettings) => void;
   onReady: (ready: boolean) => void;
-  onSwap: () => void;
   changes: ReactNode;
 }) {
   const count = photoCount(booth.layout);
@@ -597,10 +595,7 @@ export function GetReadyPanel({
           : `one every ${booth.shoot.timer} seconds`}
       </p>
       <ShootSettingsBar booth={booth} onChange={onChange} />
-      <div className="flex justify-center">
-        <SwapSidesButton onSwap={onSwap} />
-      </div>
-      <CardPreview booth={booth} photos={photos} you={you} />
+      <CardPreview booth={booth} photos={photos} you={you} large />
       {changes}
       <div className="mt-auto flex flex-col items-center gap-2">
         <ReadyBox

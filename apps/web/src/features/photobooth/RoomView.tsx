@@ -497,7 +497,12 @@ function InRoom({
                   )}
                   <PhotoFrame booth={shown} tiles={tiles} />
                   <div data-testid="get-ready-photos">
-                    <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+                    <PhotoSlots
+                      booth={shown}
+                      photos={shoot.photos}
+                      you={state.you.role}
+                      partnerName={partner.name}
+                    />
                   </div>
                 </section>
                 <section
@@ -736,7 +741,13 @@ function TheShoot({
       {stoppedLine}
       {/* The photos, lined up under the cameras. */}
       <div className={stageWidth} style={stageVars}>
-        <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+        <PhotoSlots
+          booth={shown}
+          photos={shoot.photos}
+          you={state.you.role}
+          partnerName={partnerName}
+          large
+        />
       </div>
       {done && (
         <p className="mt-4 text-center text-sm text-ink-soft">

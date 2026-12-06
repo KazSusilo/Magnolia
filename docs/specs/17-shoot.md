@@ -20,20 +20,21 @@ scope").
 
 **Layouts: sideways cards, halves or full**
 
-- **P2. Every photo is one camera's shape, 16:9**, on every layout (4 of them fit a 2-inch strip). Grid and
-  Polaroid are sideways (6×4 in) cards, so each photo is wide enough for two people; the Layout step's sketches
-  show them sideways.
+- **P2. Six layouts.** Most photos are one camera's shape, **16:9** (4 of them fit a 2-inch strip); Grid vertical
+  and Polaroid have **square** photos. The Layout step's sketches are drawn to scale, and each option's text fits
+  inside its card.
 
-  | Layout   | Print size                                  | Halves or Full  |
-  | -------- | ------------------------------------------- | --------------- |
-  | 4-cut    | Strip 2×6 in                                | Halves (always) |
-  | 3-cut    | Strip 2×6 in                                | Halves (always) |
-  | 2-cut    | Card 4×6 in, upright                        | Your choice     |
-  | Grid     | Card 6×4 in, sideways (2×2)                 | Your choice     |
-  | Polaroid | Card 6×4 in, sideways (thick bottom border) | Your choice     |
+  | Layout        | Print size                                        | Photo  | Halves or Full  |
+  | ------------- | ------------------------------------------------- | ------ | --------------- |
+  | 4-cut         | Strip 2×6 in                                      | 16:9   | Halves (always) |
+  | 3-cut         | Strip 2×6 in                                      | 16:9   | Halves (always) |
+  | 2-cut         | Card 4×6 in, upright                              | 16:9   | Your choice     |
+  | Grid          | Card 6×4 in, sideways (2×2)                       | 16:9   | Your choice     |
+  | Grid vertical | Card 4×6 in, upright (2×2, room for the date)     | Square | Halves (always) |
+  | Polaroid      | A Polaroid: one square photo, thick bottom border | Square | Halves (always) |
 
-- **P3. Halves or full.** Strips are always Halves (Full would make you tiny on a 2-inch strip); on a card you
-  choose on Get ready (starts on **Halves**):
+- **P3. Halves or full.** Strips, Grid vertical and the Polaroid are always Halves (Full would make you tiny); on
+  the 2-cut and the Grid you choose on Get ready (starts on **Halves**):
   - **Halves:** each photo is split down the middle, so you look like one picture together (half a heart each
     meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost square).
   - **Full:** each photo is your two whole cameras next to each other (nothing cropped, smaller faces), centred in
@@ -65,7 +66,8 @@ the videos)
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
 - **P7. How many photos:** your layout's photos **plus 2 extras**, so the Pick step has a choice: 4-cut 6, 3-cut 5,
-  2-cut 4, Grid 6, Polaroid 3.
+  2-cut 4, Grid 6, Grid vertical 6, Polaroid 3. The photo slots are **centred** (never a gap on one side); during
+  the shoot they're bigger.
 - **P8. I'm ready:** when you've **both** pressed it, you go to the shoot together ("Waiting for Sam…" / "Sam is
   ready" under it, as on Layout). It needs your camera on ("Turn on your camera to take photos").
   - Negative: alone, or with a partner whose connection has gone silent (90 s), you can't go on. A Ready that
@@ -95,7 +97,10 @@ the videos)
   from the partner's video (it would be blurry). Mirrored, exactly as you see yourself; cropped as P3. Saved as a
   JPEG in the tab's memory only: **never uploaded**, never sent anywhere in this PR.
 - **P16. The photos area fills up:** each slot shows the photo pair as it was taken (your half on your side, at
-  that moment's sides); your partner's half says "Arrives with a later update" until #18.
+  that moment's sides). Your partner's half is, for now, **a preview from what you saw of them** (their video on
+  your screen, at the same moment, cropped the same way): it stays in your tab, like yours. #18 replaces it with
+  their full-resolution photo. The strip/card preview shows Halves or Full as it'll be (one frame split; or two
+  whole frames side by side).
 - **P17. After the last photo:** "All 6 photos taken", with the photos area; "Reviewing and retaking them is
   coming next" (#19).
 
@@ -230,3 +235,7 @@ the videos)
   in both modes; Halves and Full are same-size buttons with drawings; the photo slots are part of the cameras'
   column; a bigger preview during the shoot; the camera and mic buttons are icons at the bottom right of your
   tile, the same height as your name tag (#13 updated).
+- 2026-12-05: after trying it: Polaroid is Halves only (a square photo, drawn as a real Polaroid); a new Grid
+  vertical layout (upright, 2×2 square photos, Halves only); the photo slots are centred and bigger during the
+  shoot; the strip/card preview shows Halves or Full; your partner's half is a preview from their video until
+  #18; your camera icon shows off when your camera is off; the camera and mic buttons take your colour.

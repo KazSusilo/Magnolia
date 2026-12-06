@@ -30,13 +30,18 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
     await page.waitForTimeout(1200);
   };
 
+  // The six layouts (Grid vertical new, the Polaroid a real Polaroid shape).
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(800);
+  await shot("layout-six");
+
   // A 4-cut strip: always Halves.
   await toGetReady();
   await shot("get-ready-4-cut");
 
   // The Grid: a sideways card, Halves or Full.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await sam.page.getByRole("radio", { name: /Grid/ }).click();
+  await sam.page.getByRole("radio", { name: /^Grid(?! vertical)/ }).click();
   await toGetReady();
   await shot("get-ready-grid-halves");
   await page.getByRole("radio", { name: "Full" }).click();
@@ -59,7 +64,7 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   await sam.page.getByRole("button", { name: "I'm ready" }).click();
   await expect(page.getByTestId("countdown")).toHaveText("2", { timeout: 15_000 });
   await shot("shoot-countdown");
-  await expect(page.getByRole("img", { name: "Photo 1, your half" })).toBeVisible({
+  await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await page.waitForTimeout(1500);

@@ -488,6 +488,10 @@ describe("controls", () => {
       screen.getByText("You (Alex)").closest("[data-name-tag]")!,
     ].map((el) => [...el.classList].find((c) => /^h-\d+$/.test(c)));
     expect(heights).toEqual(["h-6", "h-6", "h-6"]);
+    // The camera and mic buttons take your colour (your tile's border colour).
+    for (const name of ["Turn camera off", /mute/i]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("border-[var(--person-color)]");
+    }
   });
 
   it("#17: before your camera is on: just Turn on camera, at the bottom right; then it turns it off and on", () => {
@@ -501,6 +505,9 @@ describe("controls", () => {
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Turn on camera"]);
+    // Your camera starts off, and the icon says so (a crossed-out camera).
+    expect(buttons().querySelector(".lucide-camera-off")).not.toBeNull();
+    expect(buttons().querySelector(".lucide-camera")).toBeNull();
     const live = { ...base, local: asStream(new FakeStream()), camera: false, hasMic: false };
     rerender(<SelfTile call={live} controller={c} accent="pink" label="You (Alex)" />);
     const on = within(buttons()).getByRole("button", { name: "Turn camera on" });

@@ -277,7 +277,7 @@ function Video({
 
 /** The camera and mic buttons on your tile: the name tag's height (#17). */
 const ICON_BUTTON =
-  "grid h-6 w-6 shrink-0 place-items-center rounded-sm border border-ink bg-paper text-ink hover:bg-ink/5 disabled:opacity-50";
+  "grid h-6 w-6 shrink-0 place-items-center rounded-sm border border-[var(--person-color)] bg-paper text-ink hover:bg-ink/5 disabled:opacity-50";
 
 /** Mute / Unmute, next to your camera button (only once your camera is on, and only if you have a mic). */
 function MicButton({ call, controller }: { call: CallState; controller: CallController | null }) {
@@ -322,11 +322,12 @@ function CameraButton({
         type="button"
         aria-label={name}
         title={name}
-        className={`${cls} bg-pink-tint`}
+        className={cls}
         disabled={call.starting || !controller}
         onClick={() => void controller?.turnOnCamera()}
       >
-        <Camera aria-hidden className="size-3.5" />
+        {/* Off until you turn it on: the icon says so. */}
+        <CameraOff aria-hidden className="size-3.5" />
       </button>
     );
   }

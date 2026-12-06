@@ -175,3 +175,5 @@ from what we agreed in conversation; specs come first from the next PR on.)
   mid-countdown should stop the countdown.
 - 2026-12-05 (#17): the 500 ms gap is per kind (layout, sides, step): a layout chosen right after Back was being
   ignored.
+- 2026-12-05 (#17): six layouts: Grid vertical added (upright, 2×2 square photos); the Polaroid became a real
+  Polaroid shape (one square photo).

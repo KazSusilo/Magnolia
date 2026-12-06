@@ -17,11 +17,15 @@ vi.mock("@/features/rooms/Turnstile", () => ({ Turnstile: () => null }));
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 let captures: Array<{ aspect: number; crop: string }>;
+/** What you saw of your partner, taken at the same moments (their half's preview until #18). */
+let partnerCaptures: Array<{ aspect: number; crop: string }>;
+const urls = new WeakMap<Blob, string>();
 let reducedMotion: boolean;
 
 beforeEach(() => {
   FakeSocket.reset();
   captures = [];
+  partnerCaptures = [];
   reducedMotion = false;
   vi.useFakeTimers({ now: 1_000_000 });
   // (jsdom has no video playback)
@@ -46,11 +50,14 @@ const deps = (): Partial<ConnectionDeps> => ({
   createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
 });
 const shootDeps = {
-  capture: async (aspect: number, crop: "halves" | "full") => {
-    captures.push({ aspect, crop });
-    return new Blob(["jpeg"], { type: "image/jpeg" });
+  capture: async (aspect: number, crop: "halves" | "full", who: "you" | "partner") => {
+    const list = who === "you" ? captures : partnerCaptures;
+    list.push({ aspect, crop });
+    const photo = new Blob([who], { type: "image/jpeg" });
+    urls.set(photo, `blob:${who}-${list.length}`);
+    return photo;
   },
-  toUrl: () => `blob:photo-${captures.length}`,
+  toUrl: (photo: Blob) => urls.get(photo)!,
 };
 
 /** Automatic, a photo every 10 s, unless a test says otherwise (a new booth starts on 1 by 1, 3 s: tested). */
@@ -236,14 +243,14 @@ describe("#17 Get ready", () => {
     expect(full).toHaveAttribute("data-size", "equal");
   });
 
-  it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined (Halves) or whole (Full)", async () => {
+  it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined (Halves) or whole (Full, on the Grid)", async () => {
     const ws = await renderShoot();
     const frame = screen.getByTestId("photo-frame");
     expect(frame).toHaveAttribute("data-aspect", String(16 / 9)); // (jsdom rewrites style.aspectRatio)
     expect(frame).toHaveAttribute("data-crop", "halves");
     server(ws, {
       type: "booth",
-      booth: booth({ layout: "polaroid" }, { crop: "full" }),
+      booth: booth({ layout: "grid" }, { crop: "full" }),
       by: "guest",
     });
     expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-aspect", String(16 / 9));
@@ -328,7 +335,7 @@ describe("#17 the shoot (Timed)", () => {
     await later(1_000); // 10 s: taken
     expect(captures).toEqual([{ aspect: 16 / 9, crop: "halves" }]);
     // …and the strip preview's first photo shows it.
-    expect(within(screen.getByTestId("card-preview")).getAllByRole("img")).toHaveLength(1);
+    expect(within(screen.getByTestId("card-preview")).getAllByRole("img")).toHaveLength(2); // both halves
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
     expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toBeInTheDocument();
@@ -361,7 +368,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "reduced");
   });
 
-  it("P15, P16: the slot fills with your half, on your side; your partner's half is marked for later", async () => {
+  it("P15, P16: the slot fills with your half, on your side, and a preview of your partner's from what you saw", async () => {
     await renderShoot(running());
     await later(10_000);
     const first = slots()[0]!;
@@ -369,9 +376,31 @@ describe("#17 the shoot (Timed)", () => {
     expect(halves.map((h) => h.dataset.testid)).toEqual(["your-half", "partner-half"]); // host on the left
     expect(within(first).getByRole("img", { name: "Photo 1, your half" })).toHaveAttribute(
       "src",
-      "blob:photo-1",
+      "blob:you-1",
     );
-    expect(first).toHaveTextContent("Arrives with a later update");
+    // Taken at the same moment, cropped the same way, from their video on your screen.
+    expect(partnerCaptures).toEqual([{ aspect: 16 / 9, crop: "halves" }]);
+    expect(
+      within(first).getByRole("img", { name: "Photo 1, Sam's half (preview)" }),
+    ).toHaveAttribute("src", "blob:partner-1");
+    expect(first).not.toHaveTextContent("Arrives with a later update");
+  });
+
+  it("P7: the photo slots are centred (a 2-cut's 4 don't leave a gap on one side)", async () => {
+    await renderShoot(booth({ layout: "2-cut" }));
+    expect(slots()).toHaveLength(4);
+    expect(screen.getByRole("list", { name: "Photos" })).toHaveClass("justify-center");
+  });
+
+  it("P16: the strip/card preview shows Halves (one frame split) or Full (two whole frames)", async () => {
+    const ws = await renderShoot(booth({ layout: "grid" }));
+    const frames = () =>
+      within(
+        within(screen.getByTestId("card-preview")).getAllByTestId("preview-slot")[0]!,
+      ).queryAllByTestId("preview-frame").length;
+    expect(frames()).toBe(1);
+    server(ws, { type: "booth", booth: booth({ layout: "grid" }, { crop: "full" }), by: "host" });
+    expect(frames()).toBe(2);
   });
 
   it("P16: swapped: your half is on the right in the photos taken after the swap", async () => {
@@ -420,7 +449,7 @@ describe("#17 the shoot (Timed)", () => {
   it("P21: a photo the room doesn't count (the stop came too soon after it) is dropped from your slots", async () => {
     const ws = await renderShoot(running());
     await later(10_500);
-    expect(within(slots()[0]!).queryByRole("img")).toBeInTheDocument();
+    expect(within(slots()[0]!).queryAllByRole("img")).toHaveLength(2); // (yours and the preview of theirs)
     server(ws, {
       type: "booth",
       booth: booth(
@@ -429,7 +458,7 @@ describe("#17 the shoot (Timed)", () => {
       ),
       by: "guest",
     });
-    expect(within(slots()[0]!).queryByRole("img")).not.toBeInTheDocument();
+    expect(within(slots()[0]!).queryAllByRole("img")).toHaveLength(0);
   });
 });
 

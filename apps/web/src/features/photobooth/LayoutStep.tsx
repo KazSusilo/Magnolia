@@ -75,31 +75,29 @@ export function StepsBar({
 }
 
 /**
- * A tiny drawing of a layout, to scale: strips (2×6 in) are tall and narrow, cards (4×6 in) are twice as wide, so
- * their photos are bigger. Each box is one photo of both of you; a Polaroid has its thick bottom border.
+ * A tiny drawing of a layout, to scale: strips 2×6 in, upright cards 4×6, the sideways Grid 6×4, a Polaroid its
+ * own shape (a square photo over a thick border). Each box is one photo of both of you, in its real shape.
  */
 function LayoutSketch({ id }: { id: LayoutId }) {
   const layout = LAYOUTS.find((l) => l.id === id)!;
-  const card = layout.format === "card";
-  // Strips 2×6 in, upright cards 4×6, sideways cards (Grid, Polaroid; #17) 6×4.
-  const size =
-    layout.orientation === "sideways"
-      ? "h-[1.375rem] w-8 min-[1440px]:h-8 min-[1440px]:w-12"
-      : card
-        ? "h-8 w-[1.375rem] min-[1440px]:h-12 min-[1440px]:w-8"
-        : "h-8 w-[0.6875rem] min-[1440px]:h-12 min-[1440px]:w-4";
+  const size = {
+    strip: "h-8 w-[0.6875rem] min-[1440px]:h-12 min-[1440px]:w-4",
+    upright: "h-8 w-[1.375rem] min-[1440px]:h-12 min-[1440px]:w-8",
+    sideways: "h-[1.375rem] w-8 min-[1440px]:h-8 min-[1440px]:w-12",
+    polaroid: "h-[1.6rem] w-[1.375rem] min-[1440px]:h-[2.4rem] min-[1440px]:w-8",
+  }[layout.format === "strip" ? "strip" : layout.orientation];
+  const twoColumns = id === "grid" || id === "grid-vertical";
   return (
     <span
       aria-hidden
-      className={`grid gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${
-        id === "grid" ? "grid-cols-2 grid-rows-2" : ""
-      } ${id === "polaroid" ? "pb-1.5 min-[1440px]:pb-3" : ""}`}
-      style={
-        id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
-      }
+      className={`grid content-start gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${size} ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${layout.orientation === "sideways" ? "content-center" : ""}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => (
-        <span key={i} className="block rounded-[1px] bg-ink/25" />
+        <span
+          key={i}
+          className="block rounded-[1px] bg-ink/25"
+          style={{ aspectRatio: String(layout.photoAspect) }}
+        />
       ))}
     </span>
   );
@@ -140,12 +138,13 @@ export function LayoutPicker({
             }`}
           >
             {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-8 justify-center min-[1440px]:w-12">
+            <span className="flex w-8 shrink-0 justify-center min-[1440px]:w-12">
               <LayoutSketch id={l.id} />
             </span>
-            <span className="flex flex-col">
+            {/* The text wraps rather than spilling out of the option. */}
+            <span className="flex min-w-0 flex-col leading-tight">
               {l.name}
-              <span className="whitespace-nowrap text-xs font-normal text-ink-soft">
+              <span className="text-xs font-normal text-ink-soft">
                 {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
                 {l.format === "strip" ? "Strip" : "Card"}
               </span>

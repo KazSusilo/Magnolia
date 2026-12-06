@@ -226,9 +226,9 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.waitForTimeout(1200);
     await ownTag(page, "host").click();
     await page.keyboard.type("Alexa");
-    await page.getByRole("radio", { name: /Grid/ }).click();
+    await page.getByRole("radio", { name: /^Grid(?! vertical)/ }).click();
     await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
-    await expect(page.getByRole("radio", { name: /Grid/ })).toBeFocused();
+    await expect(page.getByRole("radio", { name: /^Grid(?! vertical)/ })).toBeFocused();
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });

@@ -11,7 +11,7 @@ import {
 import { parseClientMessage, parseServerMessage } from "./messages";
 
 describe("the layouts (as agreed: written out here, not read from the code)", () => {
-  it("five layouts, in this order, with their names, photo counts and print size", () => {
+  it("six layouts (#17 added Grid vertical), in this order, with their names, photo counts and print size", () => {
     // A "strip" is 2×6 in (printed as two identical strips side by side on a 4×6 sheet, like a real
     // photobooth); a "card" is a full 4×6 in, so its photos are bigger.
     expect(LAYOUTS.map((l) => [l.id, l.name, l.shots, l.format])).toEqual([
@@ -19,6 +19,7 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       ["3-cut", "3-cut", 3, "strip"],
       ["2-cut", "2-cut", 2, "card"],
       ["grid", "Grid", 4, "card"],
+      ["grid-vertical", "Grid vertical", 4, "card"],
       ["polaroid", "Polaroid", 1, "card"],
     ]);
   });
@@ -53,28 +54,30 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     });
   });
 
-  it("#17 P2: every photo is one camera's shape (16:9); Grid and Polaroid are sideways (6×4) cards", () => {
+  it("#17 P2: most photos are one camera's shape (16:9); Grid vertical and Polaroid are square; Grid is sideways", () => {
     expect(LAYOUTS.map((l) => [l.id, l.orientation, l.photoAspect])).toEqual([
       ["4-cut", "upright", 16 / 9],
       ["3-cut", "upright", 16 / 9],
       ["2-cut", "upright", 16 / 9],
       ["grid", "sideways", 16 / 9],
-      ["polaroid", "sideways", 16 / 9],
+      ["grid-vertical", "upright", 1],
+      ["polaroid", "polaroid", 1],
     ]);
   });
 
-  it("#17 P3: Halves or Full is a choice on cards only (strips are always Halves)", () => {
+  it("#17 P3: Halves or Full is a choice on the 2-cut and the Grid only (the rest are always Halves)", () => {
     expect(LAYOUTS.map((l) => [l.id, canChooseCrop(l.id)])).toEqual([
       ["4-cut", false],
       ["3-cut", false],
       ["2-cut", true],
       ["grid", true],
-      ["polaroid", true],
+      ["grid-vertical", false],
+      ["polaroid", false],
     ]);
   });
 
-  it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 5, 4, 6, 3", () => {
-    expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 5, 4, 6, 3]);
+  it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 5, 4, 6, 6, 3", () => {
+    expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 5, 4, 6, 6, 3]);
   });
 
   it("#17 P6: the timer cycles 3 → 5 → 10 → 3", () => {
@@ -102,9 +105,12 @@ describe("booth messages", () => {
     shoot,
   };
 
-  it.each(["4-cut", "3-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {
-    expect(client({ type: "set-layout", layout })).toEqual({ type: "set-layout", layout });
-  });
+  it.each(["4-cut", "3-cut", "2-cut", "grid", "grid-vertical", "polaroid"])(
+    "choosing %s is accepted",
+    (layout) => {
+      expect(client({ type: "set-layout", layout })).toEqual({ type: "set-layout", layout });
+    },
+  );
 
   it.each([["strip-4"], ["single"], [""], [4], [null], [{ id: "4-cut" }]])(
     "a made-up (or old) layout (%j) is refused",

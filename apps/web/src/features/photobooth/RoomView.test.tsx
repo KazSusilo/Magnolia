@@ -340,7 +340,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByText("Layout").closest("li")).toHaveAttribute("aria-current", "step");
   });
 
-  it("five layouts to choose from, in order, the 4-cut chosen to start; strips and cards say their size", async () => {
+  it("six layouts to choose from (#17 added Grid vertical), in order, the 4-cut chosen to start; strips and cards say their size", async () => {
     await renderInRoom(host, [guest]);
     const options = [
       ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
@@ -349,7 +349,8 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
       expect.stringMatching(/4-cut.*4 photos.*Strip/),
       expect.stringMatching(/3-cut.*3 photos.*Strip/),
       expect.stringMatching(/2-cut.*2 photos.*Card/),
-      expect.stringMatching(/Grid.*4 photos.*Card/),
+      expect.stringMatching(/^Grid4 photos.*Card/),
+      expect.stringMatching(/Grid vertical.*4 photos.*Card/),
       expect.stringMatching(/Polaroid.*1 photo.*Card/),
     ]);
     expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
@@ -357,11 +358,14 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
 
   it("choosing one asks the room; the room's answer is what shows", async () => {
     const ws = await renderInRoom(host, [guest]);
-    fireEvent.click(screen.getByRole("radio", { name: /Grid/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Grid(?! vertical)/ }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
     expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
     server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "host" });
-    expect(screen.getByRole("radio", { name: /Grid/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /^Grid(?! vertical)/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
   });
 
   it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
@@ -454,12 +458,12 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   it("the layouts work like a standard radio group with the keyboard: one Tab stop, arrows move between them", async () => {
     const ws = await renderInRoom(host, [guest]);
     const radios = screen.getAllByRole("radio");
-    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
     radios[0]!.focus();
     fireEvent.keyDown(radios[0]!, { key: "ArrowRight" });
     expect(document.activeElement).toBe(radios[1]);
     fireEvent.keyDown(radios[0]!, { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(radios[4]); // wraps around
+    expect(document.activeElement).toBe(radios[5]); // wraps around
     expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([]);
   });
 

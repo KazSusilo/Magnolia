@@ -9,14 +9,16 @@ import { z } from "zod";
  * a 4×6 sheet); a **card** is a full 4×6 in, so its photos are bigger.
  */
 export const LAYOUTS = [
+  // Most photos are one camera's shape (16:9): in Halves, each of you is an almost-square 8:9 half (the user).
+  // `crop`: "choice" means Halves or Full on Get ready; "halves" means always Halves (#17 P3).
   {
     id: "4-cut",
     name: "4-cut",
     shots: 4,
     format: "strip",
     orientation: "upright",
-    // Every photo is one camera's shape (16:9): in Halves, each of you is an almost-square 8:9 half (the user).
     photoAspect: 16 / 9,
+    crop: "halves",
   },
   {
     id: "3-cut",
@@ -25,6 +27,7 @@ export const LAYOUTS = [
     format: "strip",
     orientation: "upright",
     photoAspect: 16 / 9,
+    crop: "halves",
   },
   {
     id: "2-cut",
@@ -33,8 +36,9 @@ export const LAYOUTS = [
     format: "card",
     orientation: "upright",
     photoAspect: 16 / 9,
+    crop: "choice",
   },
-  // Sideways (6×4 in), so each photo is wide enough for two people side by side (#17).
+  // Sideways (6×4 in), so each photo is wide enough for two people side by side.
   {
     id: "grid",
     name: "Grid",
@@ -42,14 +46,27 @@ export const LAYOUTS = [
     format: "card",
     orientation: "sideways",
     photoAspect: 16 / 9,
+    crop: "choice",
   },
+  // Upright (4×6 in), 2×2 square photos with room for the date; always Halves (#17, the user).
+  {
+    id: "grid-vertical",
+    name: "Grid vertical",
+    shots: 4,
+    format: "card",
+    orientation: "upright",
+    photoAspect: 1,
+    crop: "halves",
+  },
+  // A real Polaroid's shape: one square photo, a thick bottom border; always Halves (#17, the user).
   {
     id: "polaroid",
     name: "Polaroid",
     shots: 1,
     format: "card",
-    orientation: "sideways",
-    photoAspect: 16 / 9,
+    orientation: "polaroid",
+    photoAspect: 1,
+    crop: "halves",
   },
 ] as const;
 
@@ -141,9 +158,9 @@ export const DEFAULT_BOOTH: BoothState = {
   shoot: DEFAULT_SHOOT,
 };
 
-/** Halves or Full is a choice on cards; strips are always Halves (Full would make you tiny on a 2-inch strip). */
+/** Halves or Full is a choice on the 2-cut and the Grid; the rest are always Halves (Full would make you tiny). */
 export function canChooseCrop(id: LayoutId): boolean {
-  return LAYOUTS.find((l) => l.id === id)!.format === "card";
+  return LAYOUTS.find((l) => l.id === id)!.crop === "choice";
 }
 
 export function layoutName(id: LayoutId): string {

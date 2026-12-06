@@ -27,22 +27,31 @@ import { ReadyBox, SwapSidesButton } from "./LayoutStep";
 
 /** How photos are taken (replaceable in tests). */
 export interface ShootDeps {
-  /** Takes your photo now (null if your camera has no picture yet). */
-  capture: (photoAspect: number, crop: ShootSettings["crop"]) => Promise<Blob | null>;
+  /**
+   * Takes a photo now (null if there's no picture yet): `you` from your own camera (full resolution); `partner`
+   * from their video on your screen, a preview of their half until #18 sends their real photo.
+   */
+  capture: (
+    photoAspect: number,
+    crop: ShootSettings["crop"],
+    who: "you" | "partner",
+  ) => Promise<Blob | null>;
   toUrl: (photo: Blob) => string;
 }
 
 const defaultDeps: ShootDeps = {
-  capture: (aspect, crop) => {
-    const video = document.querySelector<HTMLVideoElement>('[data-testid="self-video"]');
+  capture: (aspect, crop, who) => {
+    const id = who === "you" ? "self-video" : "partner-video";
+    const video = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
     return video ? capturePhoto(video, aspect, crop) : Promise.resolve(null);
   },
   toUrl: (photo) => URL.createObjectURL(photo),
 };
 
-/** A photo you took: its picture, and who was on the left when you took it. */
+/** A photo you took: your half, the preview of your partner's, and who was on the left. */
 interface LocalPhoto {
   url: string;
+  partnerUrl?: string;
   left: Role;
 }
 
@@ -117,10 +126,19 @@ export function useShoot({
         const aspect = LAYOUTS.find((l) => l.id === b.layout)!.photoAspect;
         setTakenAt(t);
         setFlash(t);
-        void d.capture(aspect, b.shoot.crop).then((photo) => {
+        void d.capture(aspect, b.shoot.crop, "you").then((photo) => {
           if (!photo) return;
           const url = d.toUrl(photo);
-          setPhotos((m) => new Map(m).set(index, { url, left }));
+          setPhotos((m) => new Map(m).set(index, { ...m.get(index), url, left }));
+        });
+        // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
+        void d.capture(aspect, b.shoot.crop, "partner").then((photo) => {
+          if (!photo) return;
+          const partnerUrl = d.toUrl(photo);
+          setPhotos((m) => {
+            const mine = m.get(index);
+            return new Map(m).set(index, { url: mine?.url ?? "", ...mine, partnerUrl, left });
+          });
         });
       }
       setNow(t);
@@ -232,67 +250,122 @@ export function PhotoFrame({
   );
 }
 
-/** The numbered slots, one per photo, filling up as they're taken (#17 P5, P16). */
+/**
+ * One photo of both of you, as it'll be: Halves, one frame split down the middle (your half on your side);
+ * Full, your two whole cameras side by side. Your half is your photo; your partner's is the preview from what you
+ * saw of them (until #18).
+ */
+function PhotoPair({
+  booth,
+  photo,
+  left,
+  you,
+  index,
+  partnerName,
+  compact = false,
+}: {
+  booth: BoothState;
+  photo: LocalPhoto | undefined;
+  left: Role;
+  you: Role;
+  index: number;
+  partnerName: string;
+  /** In the strip/card preview: pictures only. */
+  compact?: boolean;
+}) {
+  const full = booth.shoot.crop === "full";
+  const half = (who: "you" | "partner") => {
+    const url = who === "you" ? photo?.url : photo?.partnerUrl;
+    const name =
+      who === "you"
+        ? `Photo ${index + 1}, your half`
+        : `Photo ${index + 1}, ${partnerName || "your partner"}'s half (preview)`;
+    return (
+      <div
+        key={who}
+        data-testid={compact ? undefined : who === "you" ? "your-half" : "partner-half"}
+        className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"} ${full ? "aspect-video w-[47%] rounded-[2px]" : ""}`}
+      >
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
+          <img
+            src={url}
+            alt={compact ? `Preview: ${name}` : name}
+            className="absolute inset-0 size-full object-cover"
+          />
+        ) : (
+          !compact &&
+          photo && (
+            <span className="grid size-full place-items-center p-1 text-center text-[0.6rem] text-ink-soft">
+              Not taken
+            </span>
+          )
+        )}
+      </div>
+    );
+  };
+  const halves = left === you ? [half("you"), half("partner")] : [half("partner"), half("you")];
+  return full ? (
+    <div className="flex size-full items-center justify-center gap-[3%]">
+      {/* (Two whole frames, each its own.) */}
+      {halves.map((h, k) => (
+        <div key={k} data-testid={compact ? "preview-frame" : undefined} className="contents">
+          {h}
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div data-testid={compact ? "preview-frame" : undefined} className="grid size-full grid-cols-2">
+      {halves}
+    </div>
+  );
+}
+
+/** The numbered slots, one per photo, filling up as they're taken (#17 P5, P7, P16); always centred. */
 export function PhotoSlots({
   booth,
   photos,
   you,
+  partnerName = "",
+  large = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
+  partnerName?: string;
+  /** Bigger, during the shoot. */
+  large?: boolean;
 }) {
   const count = photoCount(booth.layout);
   const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
-  const fit = booth.shoot.crop === "halves" ? "object-cover" : "object-contain";
+  const width = large ? "w-44" : "w-28";
   return (
-    <ol aria-label="Photos" className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
+    <ol aria-label="Photos" className="mt-4 flex flex-wrap justify-center gap-2">
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
         const left = booth.shoot.photos[i] ?? mine?.left;
-        if (!left) {
-          return (
-            <li
-              key={i}
-              style={{ aspectRatio: String(aspect) }}
-              className="grid place-items-center rounded-md border-2 border-dashed border-ink/25 text-sm text-ink-soft"
-            >
-              {i + 1}
-            </li>
-          );
-        }
-        const yours = (
-          <div key="you" data-testid="your-half" className="relative overflow-hidden bg-paper">
-            {mine ? (
-              // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
-              <img
-                src={mine.url}
-                alt={`Photo ${i + 1}, your half`}
-                className={`absolute inset-0 size-full ${fit}`}
-              />
-            ) : (
-              <span className="grid size-full place-items-center p-1 text-center text-[0.6rem] text-ink-soft">
-                Not taken
-              </span>
-            )}
-          </div>
-        );
-        const theirs = (
-          <div
-            key="partner"
-            data-testid="partner-half"
-            className="grid place-items-center bg-ink/5 p-1 text-center text-[0.6rem] leading-tight text-ink-soft"
-          >
-            Arrives with a later update
-          </div>
-        );
         return (
           <li
             key={i}
             style={{ aspectRatio: String(aspect) }}
-            className="grid grid-cols-2 overflow-hidden rounded-md border-2 border-ink"
+            className={`${width} overflow-hidden rounded-md ${
+              left
+                ? "border-2 border-ink"
+                : "grid place-items-center border-2 border-dashed border-ink/25 text-sm text-ink-soft"
+            }`}
           >
-            {left === you ? [yours, theirs] : [theirs, yours]}
+            {left ? (
+              <PhotoPair
+                booth={booth}
+                photo={mine}
+                left={left}
+                you={you}
+                index={i}
+                partnerName={partnerName}
+              />
+            ) : (
+              i + 1
+            )}
           </li>
         );
       })}
@@ -303,17 +376,14 @@ export function PhotoSlots({
 /** How wide the big preview (next to the cameras during the shoot) is: matches CardPreview's `large` sizes. */
 export function previewWidth(booth: BoothState): string {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
-  return layout.format === "strip"
-    ? "6rem"
-    : layout.orientation === "sideways"
-      ? "13.5rem"
-      : "12rem";
+  if (layout.format === "strip") return "6rem";
+  return layout.orientation === "sideways" ? "13.5rem" : "12rem";
 }
 
 /**
- * A true-to-scale drawing of your strip or card (#17 P5): its photo slots where they'll print, filled with your
- * first photos as you take them (Pick, later, chooses which go in). Strips are 2×6 in, cards 4×6 upright or 6×4
- * sideways; a Polaroid has its thick bottom border.
+ * A true-to-scale drawing of your strip or card (#17 P5, P16): its photo slots where they'll print, in Halves or
+ * Full as chosen, filled with your first photos as you take them (Pick, later, chooses which go in). Strips are
+ * 2×6 in, cards 4×6 upright or 6×4 sideways; a Polaroid has its own shape and thick bottom border.
  */
 export function CardPreview({
   booth,
@@ -328,22 +398,15 @@ export function CardPreview({
   large?: boolean;
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
-  const sideways = layout.orientation === "sideways";
-  // To scale: strips 2×6 in (1:3), upright cards 4×6 (2:3), sideways cards 6×4 (3:2).
-  const size =
-    layout.format === "strip"
-      ? large
-        ? "h-72 w-24"
-        : "h-40 w-[3.333rem]"
-      : sideways
-        ? large
-          ? "h-36 w-54"
-          : "h-28 w-[10.5rem]"
-        : large
-          ? "h-72 w-48"
-          : "h-40 w-[6.667rem]";
-  const grid = layout.id === "grid" ? "grid-cols-2" : "grid-cols-1";
-  const full = booth.shoot.crop === "full";
+  // To scale: strips 2×6 in (1:3), upright cards 4×6 (2:3), the sideways Grid 6×4 (3:2), a Polaroid ~5:6.
+  const kind = layout.format === "strip" ? "strip" : layout.orientation;
+  const size = {
+    strip: large ? "h-72 w-24" : "h-40 w-[3.333rem]",
+    upright: large ? "h-72 w-48" : "h-40 w-[6.667rem]",
+    sideways: large ? "h-36 w-54" : "h-28 w-[10.5rem]",
+    polaroid: large ? "h-[14.4rem] w-48" : "h-32 w-[6.667rem]",
+  }[kind];
+  const twoColumns = layout.id === "grid" || layout.id === "grid-vertical";
   return (
     <div
       data-testid="card-preview"
@@ -351,32 +414,27 @@ export function CardPreview({
       data-orientation={layout.orientation}
       aria-label={`Your ${layout.format === "strip" ? "strip" : "card"}: ${layout.name}`}
       role="img"
-      className={`mx-auto grid ${grid} content-start gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${layout.id === "polaroid" ? "pb-6" : ""}`}
+      className={`mx-auto grid ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${kind === "sideways" ? "content-center" : "content-start"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${kind === "polaroid" ? "pb-8" : ""}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => {
         const mine = photos.get(i);
         const left = booth.shoot.photos[i] ?? mine?.left ?? booth.left;
-        const yours = (
-          <div key="you" className="relative overflow-hidden bg-ink/10">
-            {mine && (
-              // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL
-              <img
-                src={mine.url}
-                alt={`Preview: photo ${i + 1}`}
-                className={`absolute inset-0 size-full ${full ? "object-contain" : "object-cover"}`}
-              />
-            )}
-          </div>
-        );
-        const theirs = <div key="partner" className="bg-ink/5" />;
         return (
           <div
             key={i}
             data-testid="preview-slot"
             style={{ aspectRatio: String(layout.photoAspect) }}
-            className={`grid grid-cols-2 overflow-hidden ${full ? "gap-px" : ""}`}
+            className="overflow-hidden"
           >
-            {left === you ? [yours, theirs] : [theirs, yours]}
+            <PhotoPair
+              booth={booth}
+              photo={mine}
+              left={left}
+              you={you}
+              index={i}
+              partnerName=""
+              compact
+            />
           </div>
         );
       })}

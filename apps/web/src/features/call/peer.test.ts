@@ -396,7 +396,11 @@ describe("#18 P1: the photo channel", () => {
     for (const polite of [false, true]) {
       link(polite);
       expect(FakePc.last.channels).toHaveLength(1);
-      expect(FakePc.last.channels[0]!.init).toMatchObject({ negotiated: true, id: 0, ordered: true });
+      expect(FakePc.last.channels[0]!.init).toMatchObject({
+        negotiated: true,
+        id: 0,
+        ordered: true,
+      });
       expect(FakePc.last.channels[0]!.binaryType).toBe("arraybuffer");
     }
   });

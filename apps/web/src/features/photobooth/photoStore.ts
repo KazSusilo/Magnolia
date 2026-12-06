@@ -3,7 +3,8 @@ import { LIMITS, type Role } from "@magnolia/shared";
 /**
  * Your shoot's photos, saved in this browser only (IndexedDB, the browser's own storage: never uploaded), so
  * leaving the booth and coming back, a reload or a new tab keep them (#17 P23). One entry per photo: your half,
- * the preview of your partner's, and who was on the left. Cleared when you start over, and forgotten after the
+ * your partner's (the preview from their video, then their real one once it arrives: #18), and who was on the
+ * left. Cleared when you start over, and forgotten after the
  * booth's 8 hours.
  */
 export interface StoredPhoto {
@@ -11,6 +12,8 @@ export interface StoredPhoto {
   left: Role;
   you?: Blob;
   partner?: Blob;
+  /** `partner` is their real half, sent by their browser (not the preview). */
+  partnerFull?: boolean;
 }
 
 export interface PhotoStore {
@@ -65,7 +68,13 @@ export const browserPhotoStore: PhotoStore = {
       for (const row of rows) if (row.savedAt < fresh) await this.remove(row.code, row.index);
       return rows
         .filter((r) => r.code === code && r.savedAt >= fresh)
-        .map(({ index, left, you, partner }) => ({ index, left, you, partner }));
+        .map(({ index, left, you, partner, partnerFull }) => ({
+          index,
+          left,
+          you,
+          partner,
+          partnerFull,
+        }));
     } catch {
       return [];
     }
@@ -81,7 +90,16 @@ export const browserPhotoStore: PhotoStore = {
         const get = store.get([code, index]);
         get.onsuccess = () => {
           const old = get.result as Row | undefined;
-          store.put({ ...old, ...part, code, index, savedAt: Date.now() });
+          // A late preview never replaces your partner's real half (#18).
+          const keepFull = old?.partnerFull && part.partner && !part.partnerFull;
+          store.put({
+            ...old,
+            ...part,
+            ...(keepFull ? { partner: old.partner, partnerFull: true } : {}),
+            code,
+            index,
+            savedAt: Date.now(),
+          });
         };
         tx.oncomplete = () => {
           db.close();

@@ -77,7 +77,17 @@ export function nextTimer(t: TimerSeconds): TimerSeconds {
   return TIMERS[(TIMERS.indexOf(t) + 1) % TIMERS.length]!;
 }
 const SideSchema = z.enum(["host", "guest"]);
-const MAX_PHOTOS = Math.max(...LAYOUTS.map((l) => l.shots)) + EXTRA_PHOTOS;
+/** The most photos a shoot takes (4-cut and Grid: 6), and the most slots a card has (4). */
+export const MAX_PHOTOS = Math.max(...LAYOUTS.map((l) => l.shots)) + EXTRA_PHOTOS;
+export const MAX_SLOTS = Math.max(...LAYOUTS.map((l) => l.shots));
+/** A photo on the card: its index in the shoot (0 = the first). */
+export const PhotoIndexSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_PHOTOS - 1);
+/** The card (#18 Pick): the photo in each slot, or null (empty). */
+export const CardSchema = z.array(PhotoIndexSchema.nullable()).max(MAX_SLOTS);
 
 /** The Get ready settings (either person changes them; locked once the shoot starts). */
 export const ShootSettingsSchema = z.object({
@@ -131,6 +141,8 @@ export const BoothStateSchema = z.object({
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
   shoot: ShootStateSchema,
+  /** The card on Pick (#18): one entry per slot (empty until the shoot is done). */
+  pick: CardSchema.default([]),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -140,6 +152,7 @@ export const DEFAULT_BOOTH: BoothState = {
   step: "layout",
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
+  pick: [],
 };
 
 export function layoutName(id: LayoutId): string {

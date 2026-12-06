@@ -39,7 +39,9 @@ test.describe("@media pick", () => {
     // Each partner's real half arrived over the direct channel (no previews left).
     const photos = page.getByRole("list", { name: "Your photos" });
     for (const n of [1, 2, 3]) {
-      await expect(photos.getByRole("img", { name: `Photo ${n}, Sam's half`, exact: true })).toBeVisible({
+      await expect(
+        photos.getByRole("img", { name: `Photo ${n}, Sam's half`, exact: true }),
+      ).toBeVisible({
         timeout: 15_000,
       });
     }
@@ -58,7 +60,9 @@ test.describe("@media pick", () => {
     }
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Next" }).click();
     for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: "Styling your card is coming next" })).toBeVisible();
+      await expect(
+        p.getByRole("heading", { name: "Styling your card is coming next" }),
+      ).toBeVisible();
     }
     await sam.context.close();
   });

@@ -124,6 +124,18 @@ export const LIMITS = {
   /** No Swap sides in the last second before a photo (nobody caught mid-move; both screens agree on sides). */
   swapLockMs: 1000,
 
+  // --- Photos sent to your partner (#18), straight between the two browsers ---
+  /** Max size of one photo (a half is ~0.2–0.5 MB). Bigger: the sender is cut off. */
+  maxPhotoBytes: 2 * 1024 * 1024,
+  /** Copies of one photo accepted in all: the first, and one resend after a dropout. */
+  maxPhotoCopies: 2,
+  /** A photo's largest size, in pixels (a half is up to 960×1080). */
+  maxPhotoWidth: 1920,
+  maxPhotoHeight: 1080,
+  /** The pieces a photo is sent in (bytes), and how much may wait in the channel before sending pauses. */
+  photoChunkBytes: 16 * 1024,
+  photoBufferBytes: 1024 * 1024,
+
   // --- Video (setup messages between the two browsers; the video itself never touches our servers) ---
   /** Max size of a video "session description" (offer/answer). Real ones are 2–8 KB. */
   maxSdpBytes: 12 * 1024,
@@ -144,6 +156,4 @@ export const LIMITS = {
   turnCredentialRequestsPerHour: 5,
   /** Video call bitrate cap (~720p). Photos are captured separately at full resolution. */
   maxVideoBitrateBps: 2_000_000,
-  /** Max size of one photo sent between partners. */
-  maxPhotoBytes: 5 * 1024 * 1024,
 } as const;

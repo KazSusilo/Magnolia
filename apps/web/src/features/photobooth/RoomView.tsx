@@ -24,6 +24,8 @@ import { PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
+import { PickStep } from "./PickStep";
+import type { PhotoChannelLike } from "./photoExchange";
 import {
   LayoutPicker,
   ReadyBox,
@@ -98,7 +100,8 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
-          onReady={(ready) => connection.setReady(ready)}
+          onReady={(ready, card) => connection.setReady(ready, card)}
+          onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onStepBack={() => connection.stepBack()}
           onSetShoot={(s) => connection.setShoot(s)}
           onStopShoot={(why) => connection.stopShoot(why)}
@@ -284,6 +287,7 @@ function InRoom({
   onChooseLayout,
   onSwapSides,
   onReady,
+  onMovePhoto,
   onStepBack,
   onSetShoot,
   onStopShoot,
@@ -297,7 +301,9 @@ function InRoom({
   onRename: (name: string) => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
-  onReady: (ready: boolean) => void;
+  /** On Pick, with the card you saw (#18 P8). */
+  onReady: (ready: boolean, card?: Array<number | null>) => void;
+  onMovePhoto: (slot: number, photo: number | null, was: number | null) => void;
   onStepBack: () => void;
   onSetShoot: (settings: ShootSettings) => void;
   onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
@@ -327,6 +333,8 @@ function InRoom({
     clockOffset: state.clockOffset,
     // (Not paused while reconnecting: the room decides which photos count, for both of you; #17 P23.)
     canTake: call.camera,
+    // (The browser's data channel: the parts the exchange uses.)
+    channel: call.photoChannel as unknown as PhotoChannelLike | null,
     ...(shootDeps ? { deps: shootDeps } : {}),
   });
   const shown = shoot.shown;
@@ -480,15 +488,29 @@ function InRoom({
               <StepsBar
                 current={STEP_LABEL[shown.step]}
                 onBack={
-                  shown.step !== "layout" &&
-                  (shown.step !== "shoot" ||
-                    (shown.shoot.screen === "get-ready" && shown.shoot.photos.length === 0))
+                  // Back only from Get ready before any photo (never from Pick or later: #18 P9).
+                  shown.step === "shoot" &&
+                  shown.shoot.screen === "get-ready" &&
+                  shown.shoot.photos.length === 0
                     ? onStepBack
                     : undefined
                 }
               />
             </div>
-            {shown.step === "shoot" && shown.shoot.screen !== "get-ready" ? (
+            {shown.step === "pick" ? (
+              <PickStep
+                booth={shown}
+                photos={shoot.photos}
+                you={state.you.role}
+                partnerName={partner.name}
+                partnerHas={shoot.partnerHas}
+                headingRef={stepHeading}
+                onMove={onMovePhoto}
+                onReady={(ready) => onReady(ready, shown.pick)}
+                changes={changes}
+                cameras={tiles()}
+              />
+            ) : shown.step === "shoot" && shown.shoot.screen !== "get-ready" ? (
               <TheShoot
                 state={state}
                 shown={shown}
@@ -585,11 +607,8 @@ function InRoom({
                         tabIndex={-1}
                         className="font-hand text-2xl outline-none"
                       >
-                        Picking your photos is coming next
+                        Styling your card is coming next
                       </h2>
-                      <button type="button" className={button.secondary} onClick={onStepBack}>
-                        <ArrowLeft className="size-4" /> Back
-                      </button>
                     </div>
                   )}
                 </section>

@@ -7,7 +7,10 @@ import { finishShoot } from "./shoot";
  * #18's Pick rules (docs/specs/18-pick.md), shared by the room (the referee) and both browsers. Numbers are the
  * spec's, written out.
  */
-const picking = (pick: Array<number | null>, layout: BoothState["layout"] = "4-cut"): BoothState => ({
+const picking = (
+  pick: Array<number | null>,
+  layout: BoothState["layout"] = "4-cut",
+): BoothState => ({
   ...DEFAULT_BOOTH,
   layout,
   step: "pick",

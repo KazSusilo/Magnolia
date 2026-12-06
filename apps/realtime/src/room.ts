@@ -6,6 +6,8 @@ import {
   STEPS,
   type BoothState,
   canSwap,
+  cardFull,
+  placePhoto,
   cleanDisplayName,
   recordSides,
   settleShoot,
@@ -260,6 +262,12 @@ export class Room extends DurableObject<Env> {
           },
           { gap: "sides" },
         );
+      case "set-pick":
+        // Pick (#18 P6, P7): one card, either of you; the first to a slot wins (a move names what it saw there).
+        // No half-second gap: every move counts (message budgets still apply).
+        return this.changeBooth(ws, me, (b) => placePhoto(b, msg.slot, msg.photo, msg.was) ?? b, {
+          gap: false,
+        });
       case "step-back": {
         return this.changeBooth(
           ws,
@@ -273,6 +281,8 @@ export class Room extends DurableObject<Env> {
             ) {
               return b;
             }
+            // Never back from Pick or later: no reshoot, no new layout (#18 P9; starting over goes on Done).
+            if (STEPS.indexOf(b.step) >= STEPS.indexOf("pick")) return b;
             const i = STEPS.indexOf(b.step);
             return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
           },
@@ -318,6 +328,9 @@ export class Room extends DurableObject<Env> {
               // …and only for the settings you saw.
               const s = msg.shoot;
               if (!s || s.timer !== b.shoot.timer || s.oneByOne !== b.shoot.oneByOne) return b;
+            } else if (b.step === "pick") {
+              // Next (#18 P8): only on a full card, and only for the card you saw.
+              if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
             } else if (b.step !== "layout") {
               return b;
             }
@@ -327,6 +340,7 @@ export class Room extends DurableObject<Env> {
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
+            if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") return { ...b, step: "pick", ready: NOBODY_READY };
             // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
@@ -366,6 +380,8 @@ export class Room extends DurableObject<Env> {
       }
     }
     const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
+    // (A booth saved before #18 has no card.)
+    found.booth = { ...found.booth, pick: found.booth.pick ?? [] };
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return { ...found, booth: settleShoot(found.booth, Date.now()) };
   }
@@ -785,4 +801,12 @@ function byteLength(message: string | ArrayBuffer): number {
   return typeof message === "string"
     ? new TextEncoder().encode(message).byteLength
     : message.byteLength;
+}
+
+/** The card you saw is the room's card. */
+function sameCard(
+  seen: ReadonlyArray<number | null> | undefined,
+  card: ReadonlyArray<number | null>,
+) {
+  return !!seen && seen.length === card.length && seen.every((p, i) => p === card[i]);
 }

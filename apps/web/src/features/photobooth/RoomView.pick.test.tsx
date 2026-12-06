@@ -89,7 +89,12 @@ const callDeps = {
   openCamera: async () => ({ ok: true as const, stream: asStream(new FakeStream()), hasMic: true }),
   createLink: (opts: PeerLinkOptions) => {
     links.push(opts);
-    return { session: opts.session, setLocalStream: () => {}, handle: async () => {}, close: () => {} };
+    return {
+      session: opts.session,
+      setLocalStream: () => {},
+      handle: async () => {},
+      close: () => {},
+    };
   },
 };
 
@@ -178,8 +183,10 @@ const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const card = () => screen.getByRole("list", { name: "Your card" });
 const tray = () => screen.getByRole("list", { name: "Your photos" });
-const slotButton = (n: number) => within(card()).getByRole("button", { name: new RegExp(`^Slot ${n}`) });
-const photoButton = (n: number) => within(tray()).getByRole("button", { name: new RegExp(`^Photo ${n}\\b`) });
+const slotButton = (n: number) =>
+  within(card()).getByRole("button", { name: new RegExp(`^Slot ${n}`) });
+const photoButton = (n: number) =>
+  within(tray()).getByRole("button", { name: new RegExp(`^Photo ${n}\\b`) });
 const sent = (ws: FakeSocket, type: string) => ws.messages.filter((m) => m.type === type);
 
 describe("#18 P1, P2: your photos go to your partner; theirs replace the previews", () => {
@@ -228,7 +235,9 @@ describe("#18 P1, P2: your photos go to your partner; theirs replace the preview
       "src",
       "blob:kept-partner-2",
     );
-    expect(within(tray()).getAllByRole("img", { name: "Photo 3, Sam's half (preview)" })[0]).toBeInTheDocument();
+    expect(
+      within(tray()).getAllByRole("img", { name: "Photo 3, Sam's half (preview)" })[0],
+    ).toBeInTheDocument();
   });
 
   it("P3: back on a cleared browser, Sam's browser sends your own halves back", async () => {
@@ -316,7 +325,9 @@ describe("#18 P6, P7: putting photos on the card", () => {
     const ws = await renderRoom(picking());
     server(ws, { type: "booth", booth: picking([null, 1]), by: "guest" });
     expect(slotButton(2)).toHaveAccessibleName("Slot 2: photo 2");
-    expect(within(slotButton(2)).getByRole("img", { name: "Photo 2, your half" })).toBeInTheDocument();
+    expect(
+      within(slotButton(2)).getByRole("img", { name: "Photo 2, your half" }),
+    ).toBeInTheDocument();
     expect(photoButton(2)).toHaveTextContent("On the card");
   });
 

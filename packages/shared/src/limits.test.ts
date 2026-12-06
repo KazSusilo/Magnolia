@@ -48,6 +48,13 @@ describe("limits", () => {
       // The shoot (#17)
       photoGraceMs: 1000, // a photo counts only if a stop came at least 1 s after it
       swapLockMs: 1000, // no Swap sides in the last 1 s before a photo
+      // Photos sent to your partner (#18)
+      maxPhotoBytes: 2_097_152, // 2 MB
+      maxPhotoCopies: 2,
+      maxPhotoWidth: 1920,
+      maxPhotoHeight: 1080,
+      photoChunkBytes: 16_384, // 16 KB
+      photoBufferBytes: 1_048_576, // 1 MB
       // Video
       maxSdpBytes: 12_288,
       maxCandidateLength: 1024,
@@ -59,7 +66,6 @@ describe("limits", () => {
       turnCredentialTtlSeconds: 7200, // 2 h
       turnCredentialRequestsPerHour: 5,
       maxVideoBitrateBps: 2_000_000,
-      maxPhotoBytes: 5_242_880, // 5 MB
     });
   });
 });

@@ -41,6 +41,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
         run: null,
         stopped: null,
       },
+      // #18 P5: no card until the shoot is done.
+      pick: [],
     });
   });
 
@@ -88,6 +90,7 @@ describe("booth messages", () => {
     step: "layout",
     ready: { host: true, guest: false },
     shoot,
+    pick: [],
   };
 
   it.each(["4-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {
@@ -127,6 +130,10 @@ describe("booth messages", () => {
     expect(server({ ...msg, booth: { ...booth, layout: "poster" } })).toBeNull();
     expect(server({ ...msg, booth: { ...booth, step: "party" } })).toBeNull();
     expect(server({ ...msg, booth: { ...booth, ready: { host: true } } })).toBeNull();
+    // #18: the card: at most 4 slots, photos 0–5.
+    expect(server({ ...msg, booth: { ...booth, pick: [0, null, 5, 1] } })).not.toBeNull();
+    expect(server({ ...msg, booth: { ...booth, pick: [0, 1, 2, 3, 4] } })).toBeNull();
+    expect(server({ ...msg, booth: { ...booth, pick: [6] } })).toBeNull();
   });
 
   it("the welcome carries the current booth state", () => {

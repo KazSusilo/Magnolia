@@ -81,7 +81,14 @@ describe("#18 P1: each photo is sent as it's taken", () => {
     connect();
     // (photo 1 was taken here, but the room dropped it: only photo 0 counts)
     a.ex.update(
-      state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg()], [1, fakeJpeg()]]) }),
+      state({
+        taken: 1,
+        counting: 1,
+        mine: new Map([
+          [0, fakeJpeg()],
+          [1, fakeJpeg()],
+        ]),
+      }),
     );
     b.ex.update(state({ taken: 1, counting: 1 }));
     await flush();
@@ -157,8 +164,14 @@ describe("#18 P3: your own halves sent back to you", () => {
       state({
         taken: 2,
         counting: 2,
-        mine: new Map([[0, fakeJpeg(), ], [1, fakeJpeg()]]),
-        theirs: new Map([[0, fakeJpeg(1234)], [1, fakeJpeg(2345)]]),
+        mine: new Map([
+          [0, fakeJpeg()],
+          [1, fakeJpeg()],
+        ]),
+        theirs: new Map([
+          [0, fakeJpeg(1234)],
+          [1, fakeJpeg(2345)],
+        ]),
       }),
     );
     connect();
@@ -190,7 +203,17 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
     const me = browser();
     exchanges.push(me.ex);
     const ch = new FakeDataChannel();
-    me.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()], [1, fakeJpeg()]]), ...over }));
+    me.ex.update(
+      state({
+        taken: 2,
+        counting: 2,
+        mine: new Map([
+          [0, fakeJpeg()],
+          [1, fakeJpeg()],
+        ]),
+        ...over,
+      }),
+    );
     me.ex.attach(ch);
     await flush();
     return { ...me, ch };
@@ -204,7 +227,8 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
   ) {
     ch.receive(JSON.stringify({ t: "photo", i, whose, size }));
     const bytes = await photo.arrayBuffer();
-    for (let at = 0; at < bytes.byteLength; at += 16 * 1024) ch.receive(bytes.slice(at, at + 16 * 1024));
+    for (let at = 0; at < bytes.byteLength; at += 16 * 1024)
+      ch.receive(bytes.slice(at, at + 16 * 1024));
     await flush();
   }
 

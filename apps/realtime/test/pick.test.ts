@@ -115,7 +115,9 @@ describe("#18 P6, P7: one card, either of you moves photos, the room decides", (
     room.host.send(move(0, 0, null));
     room.host.send(move(1, 1, null));
     room.guest.send(move(2, 2, null));
-    expect((await untilBoth(room, (b) => b.pick[2] === 2)).pick).toEqual([0, 1, 2, null]);
+    // (in whatever order they arrive)
+    const all = await untilBoth(room, (b) => b.pick.filter((p) => p !== null).length === 3);
+    expect(all.pick).toEqual([0, 1, 2, null]);
   });
 
   it("each photo only once: moving a photo on the card swaps it with what was there", async () => {

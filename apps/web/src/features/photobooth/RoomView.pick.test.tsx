@@ -33,6 +33,8 @@ let saved: Map<string, Map<number, StoredPhoto>>;
 let partnerGot: Array<{ index: number; whose: string }>;
 let partnerEx: PhotoExchange | null;
 let links: PeerLinkOptions[];
+/** Photo images released from memory. */
+let revoked: string[];
 
 beforeEach(() => {
   FakeSocket.reset();
@@ -41,6 +43,7 @@ beforeEach(() => {
   partnerEx = null;
   links = [];
   received = 0;
+  revoked = [];
   vi.useFakeTimers({ now: 1_000_000, toFake: ["setTimeout", "clearTimeout", "Date"] });
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
     value: () => Promise.resolve(),
@@ -71,7 +74,7 @@ const shootDeps = {
     return photo;
   },
   toUrl: (photo: Blob) => urls.get(photo) ?? `blob:received-${++received}`,
-  revoke: () => {},
+  revoke: (url: string) => void revoked.push(url),
   decode: async () => ({ width: 960, height: 1080 }),
   store: {
     load: async (code: string) =>
@@ -401,5 +404,26 @@ describe("#18 P2 (privacy): your photos never go anywhere else", () => {
     expect(partnerGot).toHaveLength(4);
     for (const m of ws.sent) expect(m.length).toBeLessThan(1000);
     cleanup();
+  });
+});
+
+describe("#18 (review): images are released from memory", () => {
+  it("the preview of Sam's half is released when their real one replaces it", async () => {
+    keptFromTheShoot();
+    const ws = await renderRoom(picking());
+    await samConnects(ws, 4, { samSends: [0] });
+    expect(revoked).toContain("blob:kept-partner-1");
+    expect(revoked).not.toContain("blob:kept-you-1");
+  });
+
+  it("your own half is never replaced by one 'sent back' (yours is here)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] });
+    expect(within(tray()).getAllByRole("img", { name: "Photo 1, your half" })[0]).toHaveAttribute(
+      "src",
+      "blob:kept-you-1",
+    );
+    expect(revoked).toEqual([]);
   });
 });

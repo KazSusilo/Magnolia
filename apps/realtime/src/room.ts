@@ -5,8 +5,10 @@ import {
   LIMITS,
   STEPS,
   type BoothState,
+  LAYOUTS,
   canSwap,
   cardFull,
+  emptyCard,
   placePhoto,
   cleanDisplayName,
   recordSides,
@@ -342,7 +344,9 @@ export class Room extends DurableObject<Env> {
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
-            if (b.shoot.screen === "done") return { ...b, step: "pick", ready: NOBODY_READY };
+            if (b.shoot.screen === "done") {
+              return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
+            }
             // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
             const next: BoothState = { ...b, ready: NOBODY_READY };
             if (b.shoot.screen === "get-ready") {
@@ -380,10 +384,8 @@ export class Room extends DurableObject<Env> {
       }
     }
     const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
-    // (A booth saved before #18 has no card.)
-    found.booth = { ...found.booth, pick: found.booth.pick ?? [] };
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
-    return { ...found, booth: settleShoot(found.booth, Date.now()) };
+    return { ...found, booth: withCard(settleShoot(found.booth, Date.now())) };
   }
 
   /**
@@ -809,4 +811,15 @@ function sameCard(
   card: ReadonlyArray<number | null>,
 ) {
   return !!seen && seen.length === card.length && seen.every((p, i) => p === card[i]);
+}
+
+/**
+ * On Pick or later, the card has one slot per layout photo. (A booth saved before #18 has no card, or reached Pick
+ * the older way: it gets an empty one, so Pick works.)
+ */
+function withCard(b: BoothState): BoothState {
+  const shots = LAYOUTS.find((l) => l.id === b.layout)!.shots;
+  const pick = b.pick ?? [];
+  if (STEPS.indexOf(b.step) < STEPS.indexOf("pick")) return b.pick ? b : { ...b, pick };
+  return pick.length === shots ? (b.pick ? b : { ...b, pick }) : { ...b, pick: emptyCard(shots) };
 }

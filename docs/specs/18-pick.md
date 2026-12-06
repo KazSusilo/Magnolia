@@ -38,7 +38,8 @@ video: nothing goes through our server)
 **Pick**
 
 - **P5. The Pick screen:** the title "Pick your photos". On the left, **your card** in the layout's shape with
-  its empty, numbered slots; on the right (stacked on a phone), **all the photos** you took (the layout's plus
+  its empty, numbered slots; on the right (stacked on a phone), **your cameras, small** (you still see
+  and hear each other while choosing), then **all the photos** you took (the layout's plus
   2). A photo still arriving shows its preview with a small "Sending…" mark.
 - **P6. Drag a photo into a slot.** You can also click (or tap) a photo, then a slot (phones, and to be easy to
   use), or use the keyboard (Tab to a photo, Enter, Tab to a slot, Enter). Dropping on a filled slot swaps the
@@ -110,3 +111,6 @@ video: nothing goes through our server)
 - 2026-12-06: drafted for the user's review. Sending photos and Pick are one PR (they were #19 and #21); the
   waiting room, the redesign and the cursor move towards the end (the user).
 - 2026-12-06: the user's answers: one shared card, starts empty, each photo once, both press Next.
+- 2026-12-06: while writing the code: the cameras stay on Pick, small, above the photos (without them you'd lose
+  your partner's video and sound while choosing). #17's placeholder ("Picking your photos is coming next", with
+  Back) is replaced by Pick, so its tests now look for "Pick your photos".

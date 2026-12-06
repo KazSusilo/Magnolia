@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeDataChannel, channelPair, fakeJpeg } from "@/test/fakeDataChannel";
 import { PhotoExchange, type ExchangeState } from "./photoExchange";
 
@@ -11,9 +11,18 @@ import { PhotoExchange, type ExchangeState } from "./photoExchange";
  */
 const MB = 1024 * 1024;
 
-/** The pretend decoder: the JPEG's fill byte says its size (7: 960×1080, 9: 1920×1080, 8: 1921×1080, 0: broken). */
+/** The pretend decoder: the JPEG's last byte says its size (7: 960×1080, 9: 1920×1080, 8: 1921×1080, 0: broken). */
+let decoding = 0;
+let mostDecodingAtOnce = 0;
+let decodes = 0;
 async function decode(photo: Blob) {
-  const fill = new Uint8Array(await photo.arrayBuffer())[3];
+  decodes++;
+  decoding++;
+  mostDecodingAtOnce = Math.max(mostDecodingAtOnce, decoding);
+  await new Promise((r) => setTimeout(r, 1));
+  decoding--;
+  const bytes = new Uint8Array(await photo.arrayBuffer());
+  const fill = bytes[bytes.length - 1];
   if (fill === 7) return { width: 960, height: 1080 };
   if (fill === 9) return { width: 1920, height: 1080 };
   if (fill === 8) return { width: 1921, height: 1080 };
@@ -22,6 +31,7 @@ async function decode(photo: Blob) {
 }
 
 type Got = Array<{ index: number; whose: "partner" | "you"; size: number }>;
+const got = (b: { got: Got }) => b.got.map((g) => g.size);
 function browser() {
   const got: Got = [];
   const ex = new PhotoExchange({
@@ -42,6 +52,11 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const exchanges: PhotoExchange[] = [];
+beforeEach(() => {
+  decoding = 0;
+  mostDecodingAtOnce = 0;
+  decodes = 0;
+});
 afterEach(() => {
   for (const e of exchanges.splice(0)) e.destroy();
 });
@@ -242,9 +257,18 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
   it("a photo the room didn't count (photo 3 of 2): dropped", async () => {
     const { ch, got } = await victim();
     await sendPhoto(ch, 2, fakeJpeg());
-    await sendPhoto(ch, -1, fakeJpeg());
     expect(got).toEqual([]);
+    expect(decodes).toBe(0); // (not even opened)
     expect(ch.readyState).toBe("open");
+  });
+
+  it("(review) a photo number no shoot has (-1, or 7 of at most 6): the channel is closed", async () => {
+    for (const i of [-1, 6]) {
+      const { ch, got } = await victim();
+      await sendPhoto(ch, i, fakeJpeg());
+      expect(got).toEqual([]);
+      expect(ch.readyState).toBe("closed");
+    }
   });
 
   it("a photo for the shoot still running counts (2 counted, 1 settled)", async () => {
@@ -282,26 +306,108 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
     expect(ch.readyState).toBe("closed");
   });
 
-  it("a third copy of the same photo: dropped (2 at most: one resend after a dropout)", async () => {
+  it("a third copy of the same photo: dropped, unread, and the channel closed (2 at most: one resend)", async () => {
     const { ch, got } = await victim();
-    for (let n = 0; n < 3; n++) await sendPhoto(ch, 0, fakeJpeg(1000 + n));
+    for (let n = 0; n < 2; n++) await sendPhoto(ch, 0, fakeJpeg(1000 + n));
     expect(got.map((g) => g.size)).toEqual([1000, 1001]);
+    expect(decodes).toBe(2);
+    await sendPhoto(ch, 0, fakeJpeg(1002));
+    expect(got).toHaveLength(2);
+    expect(decodes).toBe(2); // (never decoded)
+    expect(ch.readyState).toBe("closed");
+  });
+
+  it("(review) a third copy on a NEW channel (the partner reconnects to try again): still refused", async () => {
+    const me = browser();
+    exchanges.push(me.ex);
+    me.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()]]) }));
+    for (let n = 0; n < 3; n++) {
+      const ch = new FakeDataChannel();
+      me.ex.attach(ch);
+      await sendPhoto(ch, 1, fakeJpeg(1000 + n));
+    }
+    expect(got(me)).toEqual([1000, 1001]);
+  });
+
+  it("(review) photos are opened one at a time (a burst can't pile up decodes)", async () => {
+    const { ch } = await victim({ taken: 2, counting: 2, mine: new Map() });
+    ch.receive(JSON.stringify({ t: "photo", i: 0, whose: "sender", size: 1000 }));
+    ch.receive(await fakeJpeg().arrayBuffer());
+    ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "sender", size: 1000 }));
+    ch.receive(await fakeJpeg().arrayBuffer());
+    await flush();
+    expect(decodes).toBe(2);
+    expect(mostDecodingAtOnce).toBe(1);
+  });
+
+  it("(review) a picture that says it's huge (30000×30000) is refused before it's opened", async () => {
+    const { ch, got } = await victim();
+    await sendPhoto(ch, 0, fakeJpeg(1000, 7, { width: 30000, height: 30000 }));
+    await sendPhoto(ch, 1, fakeJpeg(1000, 7, { width: 1921, height: 1080 }));
+    expect(got).toEqual([]);
+    expect(decodes).toBe(0);
+  });
+
+  it("(review) a flood of 'have' messages closes the channel (a real one sends a few dozen)", async () => {
+    const { ch } = await victim();
+    for (let n = 0; n < 200; n++) {
+      ch.receive(JSON.stringify({ t: "have", mine: n % 2 ? [0] : [], theirs: [] }));
+    }
+    await flush();
+    expect(ch.readyState).toBe("closed");
+  });
+
+  it("(review) your own half 'sent back' for a photo still being taken (before it counts): dropped", async () => {
+    // Photo 2 is being taken (counting 2, taken 1): your camera's photo is about to land.
+    const { ch, got } = await victim({ taken: 1, counting: 2, mine: new Map([[0, fakeJpeg()]]) });
+    await sendPhoto(ch, 1, fakeJpeg(), "receiver");
+    expect(got).toEqual([]);
+  });
+
+  it("(review) your own half arriving back just as your own photo is saved: yours wins", async () => {
+    const me = browser();
+    exchanges.push(me.ex);
+    const ch = new FakeDataChannel();
+    me.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()]]) }));
+    me.ex.attach(ch);
+    ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "receiver", size: 1000 }));
+    ch.receive(await fakeJpeg().arrayBuffer());
+    // (while it's being opened, your own photo 2 is saved)
+    me.ex.update(
+      state({
+        taken: 2,
+        counting: 2,
+        mine: new Map([
+          [0, fakeJpeg()],
+          [1, fakeJpeg()],
+        ]),
+      }),
+    );
+    await flush();
+    expect(me.got).toEqual([]);
   });
 
   it("not a JPEG, or one that doesn't open: dropped", async () => {
     const { ch, got } = await victim();
     await sendPhoto(ch, 0, new Blob([new Uint8Array(1000).fill(7)], { type: "image/png" }));
     await sendPhoto(ch, 1, fakeJpeg(1000, 0));
+    // Everything a JPEG has except its start (FF D8): not a JPEG.
+    const fake = new Uint8Array(await fakeJpeg().arrayBuffer());
+    fake.set([0x89, 0x50], 0);
+    await sendPhoto(ch, 1, new Blob([fake], { type: "image/jpeg" }));
     expect(got).toEqual([]);
   });
 
-  it("1920×1080: accepted; 1921 wide or 1081 tall: dropped", async () => {
-    const { ch, got } = await victim();
-    await sendPhoto(ch, 0, fakeJpeg(1000, 8));
-    await sendPhoto(ch, 0, fakeJpeg(1000, 6));
+  it("1920×1080: accepted; 1921 wide or 1081 tall: dropped (as it says, and as it opens)", async () => {
+    const { ch, got } = await victim({ taken: 3, counting: 3 });
+    await sendPhoto(ch, 0, fakeJpeg(1000, 7, { width: 1921, height: 1080 }));
+    await sendPhoto(ch, 1, fakeJpeg(1000, 7, { width: 1920, height: 1081 }));
     expect(got).toEqual([]);
-    await sendPhoto(ch, 1, fakeJpeg(1000, 9));
-    expect(got.map((g) => g.index)).toEqual([1]);
+    // (it says 960×1080, but opens bigger)
+    await sendPhoto(ch, 2, fakeJpeg(1000, 8));
+    expect(got).toEqual([]);
+    await sendPhoto(ch, 2, fakeJpeg(1000, 9, { width: 1920, height: 1080 }));
+    expect(got.map((g) => g.index)).toEqual([2]);
   });
 
   it("garbage text, an oversized or malformed header: ignored, nothing shown", async () => {
@@ -350,5 +456,64 @@ describe("#18 P1: big photos don't overfill the channel", () => {
     await flush();
     expect(binary().reduce((n, b) => n + b.byteLength, 0)).toBe(100_000);
     expect(Math.max(...binary().map((b) => b.byteLength))).toBeLessThanOrEqual(16 * 1024);
+  });
+});
+
+describe("#18 P1 (review): a photo the room dropped, then taken again", () => {
+  it("the new photo is sent, and replaces the old one at your partner's", async () => {
+    const { a, b, connect } = pair();
+    connect();
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(1000)]]) }));
+    await flush();
+    expect(got(b)).toEqual([1000]);
+    // A Stop 0.9 s after it: the room drops it, on both screens.
+    a.ex.update(state({ taken: 0, counting: 0 }));
+    b.ex.update(state({ taken: 0, counting: 0 }));
+    await flush();
+    // Continue: photo 1 again.
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(1500)]]) }));
+    await flush();
+    expect(got(b)).toEqual([1000, 1500]);
+  });
+
+  it("a photo your partner dropped (it didn't open there) is sent once more", async () => {
+    const a = browser();
+    let fails = 1;
+    const bGot: Got = [];
+    const b = new PhotoExchange({
+      decode: async (p) => (fails-- > 0 ? null : decode(p)),
+      onPhoto: (index, whose, photo) => bGot.push({ index, whose, size: photo.size }),
+    });
+    exchanges.push(a.ex, b);
+    const [ca, cb] = channelPair();
+    a.ex.attach(ca);
+    b.attach(cb);
+    b.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg()]]) }));
+    await flush();
+    await flush();
+    expect(bGot.map((g) => g.index)).toEqual([0]);
+  });
+});
+
+describe("#18 P1 (review): sent once, even while it's still being opened", () => {
+  it("four photos in a row arrive once each (a 'have' sent mid-way isn't a drop)", async () => {
+    const { a, b, ca, connect } = pair();
+    connect();
+    b.ex.update(state({ taken: 4, counting: 4 }));
+    await flush();
+    a.ex.update(
+      state({
+        taken: 4,
+        counting: 4,
+        mine: new Map([0, 1, 2, 3].map((i) => [i, fakeJpeg(1000 + i)])),
+      }),
+    );
+    await flush();
+    await flush();
+    expect(got(b).sort()).toEqual([1000, 1001, 1002, 1003]);
+    expect(ca.texts.filter((t) => t.t === "photo")).toHaveLength(4);
   });
 });

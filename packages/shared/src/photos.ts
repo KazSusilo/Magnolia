@@ -11,11 +11,15 @@ const PhotoIndex = z
   .min(0)
   .max(MAX_PHOTOS - 1);
 export const PhotoChannelMessageSchema = z.discriminatedUnion("t", [
-  /** What I already hold: my own halves, and copies of yours. */
+  /**
+   * What I already hold: my own halves, and copies of yours; `seen`: how many of your photos I've finished with
+   * on this channel (kept or dropped), so you know one that's still missing was dropped, not still arriving.
+   */
   z.object({
     t: z.literal("have"),
     mine: z.array(PhotoIndex).max(MAX_PHOTOS),
     theirs: z.array(PhotoIndex).max(MAX_PHOTOS),
+    seen: z.number().int().min(0).max(1000).optional(),
   }),
   /** A photo follows (`size` bytes): my half ("sender"), or your own half sent back ("receiver"). */
   z.object({

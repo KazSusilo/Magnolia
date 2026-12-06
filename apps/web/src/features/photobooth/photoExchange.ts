@@ -1,4 +1,4 @@
-import { LIMITS, parsePhotoChannelMessage } from "@magnolia/shared";
+import { LIMITS, MAX_PHOTOS, parsePhotoChannelMessage } from "@magnolia/shared";
 
 /**
  * Sending the photos to your partner (#18 P1–P4), straight between your two browsers over the video
@@ -11,9 +11,11 @@ import { LIMITS, parsePhotoChannelMessage } from "@magnolia/shared";
  *   {"t":"have","mine":[0,1],"theirs":[0]}          what I hold: my own halves, and copies of yours
  *   {"t":"photo","i":0,"whose":"sender","size":N}   then N bytes: photo 0, my half ("receiver": your own half, back)
  *
- * Everything that arrives is checked (P4): only photos the room counts, at most 2 MB and 1920×1080, real JPEGs,
- * at most 2 copies of each. A partner who sends more than they said, bytes with no header, or a photo over the
- * size cap gets the channel closed (what already arrived is kept).
+ * Everything that arrives is checked (P4): only photos the room counts, at most 2 MB and 1920×1080 (read from the
+ * JPEG's own header before it's opened, so a small file claiming a huge picture is never decoded), real JPEGs,
+ * opened one at a time, at most 2 copies of each. A partner who sends more than they said, bytes with no header,
+ * a photo over the size cap, a photo number no shoot has, a third copy or a flood of messages gets the channel
+ * closed (what already arrived is kept).
  */
 
 /** The parts of an RTCDataChannel this uses (a pretend one in tests). */
@@ -84,13 +86,26 @@ export class PhotoExchange {
   private partner: { mine: Set<number>; theirs: Set<number> } | null = null;
   /** Sent (or queued) on this channel: `${i}:${whose}`. */
   private sent = new Set<string>();
+  /** Being sent right now, or waiting to be (not to be sent again meanwhile). */
+  private inFlight = new Set<string>();
+  /** Times each photo was sent on this channel (a photo your partner dropped is sent once more). */
+  private tries = new Map<string, number>();
+  /** Photos fully sent on this channel, in order (`key` → its number), and how many: to tell a drop. */
+  private sentAs = new Map<string, number>();
+  private sentCount = 0;
+  /** Photos from the partner finished with here, on this channel (kept or dropped). */
+  private seen = 0;
+  /** "have" messages from the partner on this channel (a real one sends a few dozen at most). */
+  private haves = 0;
+  /** Photos are opened one at a time. */
+  private opening: Promise<void> = Promise.resolve();
   private queue: Array<{ i: number; whose: Whose; photo: Blob }> = [];
   private sending = false;
   private incoming: Incoming | null = null;
   /** Photos received in this tab (kept until the page saves them into the state). */
   private got = { mine: new Map<number, Blob>(), theirs: new Map<number, Blob>() };
-  /** Copies accepted per photo, in all (across reconnects). */
-  private copies = new Map<string, number>();
+  /** Copies that started arriving per photo, in all (across reconnects): at most 2. */
+  private arrivals = new Map<string, number>();
   private destroyed = false;
 
   constructor(private readonly opts: ExchangeOptions) {}
@@ -98,6 +113,8 @@ export class PhotoExchange {
   /** What this browser holds now (after each photo, a new booth state, a load). */
   update(state: ExchangeState) {
     if (this.destroyed) return;
+    // Photos the room dropped (a Stop right after them) will be taken again under the same numbers: forget them.
+    if (state.counting < this.state.counting) this.forgetFrom(state.counting);
     this.state = state;
     // Holding something new (a photo taken, or loaded from this browser): tell the partner, so they don't send it.
     if (this.haveKey() !== this.saidHave) this.sayHave();
@@ -106,10 +123,7 @@ export class PhotoExchange {
 
   /** Starting over (a new shoot reuses the photo numbers): forget what was received and sent. */
   reset() {
-    this.got = { mine: new Map(), theirs: new Map() };
-    this.copies.clear();
-    this.sent.clear();
-    this.queue = [];
+    this.forgetFrom(0);
     this.incoming = null;
   }
 
@@ -136,6 +150,17 @@ export class PhotoExchange {
 
   // --- internals ---
 
+  /** Forgets photos from number `from` on: received, sent, and their copy counts. */
+  private forgetFrom(from: number) {
+    const later = (key: string) => Number(key.split(":")[0]) >= from;
+    for (const m of [this.got.mine, this.got.theirs])
+      for (const i of [...m.keys()]) if (i >= from) m.delete(i);
+    for (const k of [...this.arrivals.keys()]) if (later(k)) this.arrivals.delete(k);
+    for (const k of [...this.sent]) if (later(k)) this.sent.delete(k);
+    for (const k of [...this.tries.keys()]) if (later(k)) this.tries.delete(k);
+    this.queue = this.queue.filter((q) => q.i < from);
+  }
+
   private detach() {
     const ch = this.ch;
     if (ch) {
@@ -146,6 +171,12 @@ export class PhotoExchange {
     this.ch = null;
     this.partner = null;
     this.sent.clear();
+    this.inFlight.clear();
+    this.tries.clear();
+    this.sentAs.clear();
+    this.sentCount = 0;
+    this.seen = 0;
+    this.haves = 0;
     this.queue = [];
     this.incoming = null;
     this.opts.onPartnerHas?.(null);
@@ -172,8 +203,14 @@ export class PhotoExchange {
 
   private sayHave() {
     if (!this.ch) return;
+    // (Also after a photo was dropped here: the partner sees it's still missing and sends it once more.)
     this.saidHave = this.haveKey();
-    this.sendText({ t: "have", mine: [...this.holds("mine")], theirs: [...this.holds("theirs")] });
+    this.sendText({
+      t: "have",
+      mine: [...this.holds("mine")],
+      theirs: [...this.holds("theirs")],
+      seen: this.seen,
+    });
   }
 
   private sendText(message: object) {
@@ -203,8 +240,10 @@ export class PhotoExchange {
 
   private enqueue(i: number, whose: Whose, photo: Blob) {
     const key = `${i}:${whose}`;
-    if (this.sent.has(key)) return;
+    if (this.sent.has(key) || (this.tries.get(key) ?? 0) >= LIMITS.maxPhotoCopies) return;
     this.sent.add(key);
+    this.inFlight.add(key);
+    this.tries.set(key, (this.tries.get(key) ?? 0) + 1);
     this.queue.push({ i, whose, photo });
   }
 
@@ -215,7 +254,8 @@ export class PhotoExchange {
     this.sending = true;
     try {
       while (this.ch === ch && this.queue.length > 0) {
-        const { i, whose, photo } = this.queue.shift()!;
+        const item = this.queue[0]!;
+        const { i, whose, photo } = item;
         const bytes = await photo.arrayBuffer();
         if (this.ch !== ch) return;
         ch.send(JSON.stringify({ t: "photo", i, whose, size: bytes.byteLength }));
@@ -226,6 +266,9 @@ export class PhotoExchange {
           if (this.ch !== ch) return;
           ch.send(bytes.slice(at, at + LIMITS.photoChunkBytes));
         }
+        this.queue = this.queue.filter((q) => q !== item);
+        this.inFlight.delete(`${i}:${whose}`);
+        this.sentAs.set(`${i}:${whose}`, ++this.sentCount);
       }
     } catch {
       // The channel closed mid-photo: a new one sends it again.
@@ -249,6 +292,20 @@ export class PhotoExchange {
     });
   }
 
+  /** A real JPEG, no bigger than 1920×1080 as it says and as it opens (it's never opened if it says bigger). */
+  private async isPhoto(photo: Blob): Promise<boolean> {
+    const fits = (s: { width: number; height: number } | null) =>
+      !!s &&
+      s.width > 0 &&
+      s.height > 0 &&
+      s.width <= LIMITS.maxPhotoWidth &&
+      s.height <= LIMITS.maxPhotoHeight;
+    // (The frame header is near the start: the first 64 KB is plenty.)
+    if (!fits(jpegSize(new Uint8Array(await photo.slice(0, 64 * 1024).arrayBuffer()))))
+      return false;
+    return fits(await (this.opts.decode ?? decodeImage)(photo));
+  }
+
   private onMessage(ch: PhotoChannelLike, data: unknown) {
     if (this.ch !== ch) return;
     if (typeof data === "string") return this.onText(ch, data);
@@ -260,20 +317,39 @@ export class PhotoExchange {
     const parsed = parsePhotoChannelMessage(text);
     if (!parsed) return;
     if (parsed.t === "have") {
+      if (++this.haves > MAX_HAVES) return this.cutOff(ch);
       this.partner = { mine: new Set(parsed.mine), theirs: new Set(parsed.theirs) };
+      // Something sent here that they've finished with but still don't have (it didn't open there, or the room had
+      // dropped it): once more (at most 2 tries). One they haven't got to yet is still arriving: not again.
+      const seen = parsed.seen ?? 0;
+      for (const key of [...this.sent]) {
+        const [i, whose] = key.split(":");
+        const has = whose === "sender" ? this.partner.theirs : this.partner.mine;
+        const finished = (this.sentAs.get(key) ?? Infinity) <= seen;
+        if (finished && !has.has(Number(i))) this.sent.delete(key);
+      }
       this.opts.onPartnerHas?.(this.partner);
       this.pump();
       return;
     }
-    // A new photo while one is still arriving, or one over the cap: cut off.
-    if (this.incoming || parsed.size > LIMITS.maxPhotoBytes) return this.cutOff(ch);
     const { i, whose, size } = parsed;
-    // (Copies are counted once each is checked: see accept.)
+    const key = `${i}:${whose}`;
+    // Cut off: a new photo while one is still arriving, one over the cap, a number no shoot has, a third copy.
+    if (
+      this.incoming ||
+      size > LIMITS.maxPhotoBytes ||
+      i < 0 ||
+      i >= MAX_PHOTOS ||
+      (this.arrivals.get(key) ?? 0) >= LIMITS.maxPhotoCopies
+    ) {
+      return this.cutOff(ch);
+    }
+    this.arrivals.set(key, (this.arrivals.get(key) ?? 0) + 1);
     const keep =
-      i >= 0 &&
       i < this.state.counting &&
-      // Your own half only if you've lost it: a partner can't replace your photo.
-      (whose === "sender" || !this.holds("mine").has(i));
+      // Your own half only for a photo that counts for good, and only if you've lost it: a partner can't
+      // replace your photo (not even while your camera's photo is still landing).
+      (whose === "sender" || (i < this.state.taken && !this.holds("mine").has(i)));
     this.incoming = { i, whose, size, bytes: 0, pieces: [], keep };
   }
 
@@ -285,35 +361,57 @@ export class PhotoExchange {
     if (incoming.keep) incoming.pieces.push(piece);
     if (incoming.bytes < incoming.size) return;
     this.incoming = null;
-    if (incoming.keep) void this.accept(ch, incoming);
+    // In order, one at a time; then say what we hold (and that we've finished with this one).
+    this.opening = this.opening.then(async () => {
+      if (incoming.keep) await this.accept(ch, incoming);
+      if (this.ch !== ch) return;
+      this.seen++;
+      this.sayHave();
+    });
   }
 
   private async accept(ch: PhotoChannelLike, { i, whose, pieces }: Incoming) {
     const photo = new Blob(pieces, { type: "image/jpeg" });
-    if (!(await isJpeg(photo))) return;
-    const size = await (this.opts.decode ?? decodeImage)(photo);
-    if (
-      !size ||
-      size.width > LIMITS.maxPhotoWidth ||
-      size.height > LIMITS.maxPhotoHeight ||
-      this.destroyed
-    ) {
-      return;
-    }
-    const key = `${i}:${whose}`;
-    const copies = this.copies.get(key) ?? 0;
-    if (copies >= LIMITS.maxPhotoCopies) return;
-    this.copies.set(key, copies + 1);
+    if (!(await this.isPhoto(photo)) || this.destroyed) return;
+    // (Checked again: your own photo may have been saved while this one was being opened.)
+    if (whose === "receiver" && this.holds("mine").has(i)) return;
+    if (i >= this.state.counting) return; // (the room dropped it meanwhile)
     // Theirs ("sender" from their side) is your partner's half; "receiver" is your own, sent back.
     if (whose === "sender") this.got.theirs.set(i, photo);
     else this.got.mine.set(i, photo);
     this.opts.onPhoto(i, whose === "sender" ? "partner" : "you", photo);
-    if (this.ch === ch) this.sayHave();
   }
 }
 
-/** A JPEG starts with FF D8 FF. */
-async function isJpeg(photo: Blob): Promise<boolean> {
-  const head = new Uint8Array(await photo.slice(0, 3).arrayBuffer());
-  return head.length === 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+/** "have" messages accepted per channel (a real browser sends one when connecting and after each change). */
+const MAX_HAVES = 100;
+
+/**
+ * A JPEG's size as its own header says (its frame header, "SOF"), without opening it; null if it isn't a JPEG or
+ * has no frame header before its picture data.
+ */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let at = 2;
+  while (at + 3 < bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1]!;
+    if (marker === 0xff) {
+      at++; // (padding)
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return null; // the end, or the picture data: no frame header
+    const length = (bytes[at + 2]! << 8) | bytes[at + 3]!;
+    // SOF0–SOF15, except DHT (C4), JPG (C8) and DAC (CC), which aren't frame headers.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      if (at + 8 >= bytes.length) return null;
+      return {
+        height: (bytes[at + 5]! << 8) | bytes[at + 6]!,
+        width: (bytes[at + 7]! << 8) | bytes[at + 8]!,
+      };
+    }
+    if (length < 2) return null;
+    at += 2 + length;
+  }
+  return null;
 }

@@ -58,9 +58,19 @@ export function channelPair(): [FakeDataChannel, FakeDataChannel] {
   return [a, b];
 }
 
-/** A pretend JPEG of `bytes` bytes (starts with the JPEG marker, FF D8 FF). */
-export function fakeJpeg(bytes = 1000, fill = 7): Blob {
-  const data = new Uint8Array(bytes).fill(fill);
-  data.set([0xff, 0xd8, 0xff], 0);
+/**
+ * A pretend JPEG of `bytes` bytes: the JPEG marker (FF D8), a frame header saying its size (SOF0: `width` ×
+ * `height`, 960×1080 unless said), then `fill` bytes (the last byte is `fill`, for pretend decoders).
+ */
+export function fakeJpeg(
+  bytes = 1000,
+  fill = 7,
+  { width = 960, height = 1080 }: { width?: number; height?: number } = {},
+): Blob {
+  const data = new Uint8Array(Math.max(bytes, 21)).fill(fill);
+  // FF D8 | FF C0, length 17, precision 8, height, width, 3 components (9 bytes)
+  data.set([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08], 0);
+  data.set([height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03], 7);
+  data.set([1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1], 12);
   return new Blob([data], { type: "image/jpeg" });
 }

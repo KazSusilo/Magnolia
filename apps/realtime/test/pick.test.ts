@@ -288,3 +288,64 @@ describe("#18 P10, P11: kept, and cheap", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("#18 (review): a booth saved before Pick existed", () => {
+  it("on Pick with no card: it gets an empty one, so photos can be placed and Next works", async () => {
+    const room = await shot();
+    // (as an older version left it: on Pick, no card)
+    await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { booth?: Record<string, unknown> };
+        if (a.booth) {
+          const old = { ...a.booth };
+          delete old.pick;
+          ws.serializeAttachment({
+            ...a,
+            booth: {
+              ...old,
+              step: "pick",
+              shoot: {
+                ...(old.shoot as object),
+                run: null,
+                screen: "done",
+                photos: ["host", "host", "host", "host"],
+              },
+            },
+          });
+        }
+      }
+    });
+    room.host.send(move(1, 2, null));
+    expect((await untilBoth(room, (b) => b.pick[1] === 2)).pick).toEqual([null, 2]);
+  });
+
+  it("all photos in but not yet on Pick (an older booth): Ready opens Pick with an empty card", async () => {
+    const room = await shot();
+    await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { booth?: Record<string, unknown> };
+        if (a.booth) {
+          const old = { ...a.booth };
+          delete old.pick;
+          const shoot = {
+            ...(old.shoot as object),
+            run: null,
+            screen: "done",
+            photos: ["host", "host", "host", "host"],
+          };
+          ws.serializeAttachment({ ...a, booth: { ...old, step: "shoot", shoot } });
+        }
+      }
+    });
+    for (const who of [room.host, room.guest]) {
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "2-cut",
+        shoot: { timer: 10, oneByOne: false },
+      });
+    }
+    const b = await untilBoth(room, (b) => b.step === "pick");
+    expect(b.pick).toEqual([null, null]);
+  });
+});

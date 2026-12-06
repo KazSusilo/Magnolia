@@ -127,10 +127,11 @@ export function PickStep({
         {/* The card, in the layout's shape (#18 P5). */}
         <div
           data-testid="pick-card"
-          className="mx-auto rounded-md border-2 border-ink bg-paper p-[4%] shadow-[4px_4px_0_0_var(--color-ink)]"
+          className="mx-auto rounded-md border-2 border-ink bg-paper p-[4%] shadow-[4px_4px_0_0_var(--color-ink)] [--card-max:90vw] lg:[--card-max:42vw]"
           style={{
             aspectRatio: String(layout.cardAspect),
-            width: `min(100%, calc(60vh * ${layout.cardAspect}))`,
+            // (Sized from the screen, not the column: the column sizes to the card, so a % would be 0.)
+            width: `min(calc(60vh * ${layout.cardAspect}), var(--card-max))`,
           }}
         >
           <ol

@@ -9,6 +9,10 @@ import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
+/** How a tile is shaped inside the shoot's photo frame (#17 P4): it fills its half, the picture cut to it. */
+export interface TileShape {
+  fill: true;
+}
 
 /** Until a person's colour is known: neutral ink (never someone else's colour). */
 const NO_COLOR = "var(--color-ink)";
@@ -29,8 +33,12 @@ function Tile({
   role,
   testId,
   rename,
+  fill = false,
+  buttons,
   children,
 }: {
+  /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
+  fill?: boolean;
   accent: Accent;
   /** The person's colour (any CSS colour): the tile's border and speaking glow. */
   color: string;
@@ -45,25 +53,38 @@ function Tile({
   testId?: string;
   /** Your own tile: the tag is a button that edits your name (P1, #15). */
   rename?: { name: string; onSave: (name: string) => void };
+  /** At the bottom right: your camera and mic buttons (#17). */
+  buttons?: ReactNode;
   children?: ReactNode;
 }) {
-  const tagClass = `absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 truncate rounded-sm border border-ink px-2 py-0.5 text-xs font-semibold ${TAG[accent]}`;
+  // The name tag and the camera / mic buttons are all one height (h-6, 24 px: still easy to tap).
+  const tagClass = `flex h-6 min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 text-xs font-semibold ${TAG[accent]}`;
   return (
     <div
       data-testid={testId}
       data-role={role}
       data-speaking={String(speaking)}
       style={{ "--person-color": color } as CSSProperties}
-      className={`relative grid aspect-[4/3] place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
+      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
-      {rename ? (
-        <NameTag className={tagClass} label={label} muted={muted} {...rename} />
-      ) : (
-        <span className={tagClass}>
-          {muted && <MicOff aria-label="muted" className="size-3" />}
-          {label}
-        </span>
+      <div
+        data-testid="tile-corner"
+        className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1"
+      >
+        {rename ? (
+          <NameTag className={tagClass} label={label} muted={muted} {...rename} />
+        ) : (
+          <span data-name-tag="" className={tagClass}>
+            {muted && <MicOff aria-label="muted" className="size-3" />}
+            {label}
+          </span>
+        )}
+      </div>
+      {buttons && (
+        <div data-testid="tile-buttons" className="absolute right-2 bottom-2 flex gap-1">
+          {buttons}
+        </div>
       )}
     </div>
   );
@@ -127,6 +148,7 @@ function NameTag({
   if (editing) {
     return (
       <input
+        data-name-tag=""
         ref={box}
         aria-label="Your name"
         className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
@@ -153,6 +175,7 @@ function NameTag({
   return (
     <button
       ref={tag}
+      data-name-tag=""
       type="button"
       aria-label={`${label}${muted ? ", muted" : ""}, edit your name`}
       className={`${className} group cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue`}
@@ -232,6 +255,75 @@ function Video({
   );
 }
 
+/** The camera and mic buttons on your tile: the name tag's height (#17). */
+const ICON_BUTTON =
+  "grid h-6 w-6 shrink-0 place-items-center rounded-sm border border-[var(--person-color)] bg-paper text-ink hover:bg-ink/5 disabled:opacity-50";
+
+/** Mute / Unmute, next to your camera button (only once your camera is on, and only if you have a mic). */
+function MicButton({ call, controller }: { call: CallState; controller: CallController | null }) {
+  if (!call.local || !call.hasMic) return null;
+  const name = call.mic ? "Mute" : "Unmute";
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-pressed={call.mic}
+      disabled={!controller}
+      onClick={() => controller?.setMic(!call.mic)}
+      data-testid="mic-toggle"
+      className={ICON_BUTTON}
+    >
+      {call.mic ? (
+        <Mic aria-hidden className="size-3.5" />
+      ) : (
+        <MicOff aria-hidden className="size-3.5" />
+      )}
+    </button>
+  );
+}
+
+/**
+ * Your camera button: an icon at the bottom right of your tile (#17). Before your camera is first on, it only shows
+ * that it's off (Turn on camera is the big button in the middle: nothing happens before that click, #13 P1); then it
+ * turns your camera off and on.
+ */
+function CameraButton({
+  call,
+  controller,
+}: {
+  call: CallState;
+  controller: CallController | null;
+}) {
+  const cls = ICON_BUTTON;
+  if (!call.local) {
+    return (
+      <span aria-hidden title="Your camera is off" className={cls}>
+        <CameraOff className="size-3.5" />
+      </span>
+    );
+  }
+  const name = call.camera ? "Turn camera off" : "Turn camera on";
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      aria-pressed={call.camera}
+      disabled={call.starting || !controller}
+      onClick={() => controller?.setCamera(!call.camera)}
+      data-testid="camera-toggle"
+      className={cls}
+    >
+      {call.camera ? (
+        <Camera aria-hidden className="size-3.5" />
+      ) : (
+        <CameraOff aria-hidden className="size-3.5" />
+      )}
+    </button>
+  );
+}
+
 function Message({ children }: { children: ReactNode }) {
   return (
     <div className="relative z-10 flex max-w-[90%] flex-col items-center gap-2 text-center">
@@ -249,7 +341,10 @@ export function SelfTile({
   speaking = false,
   role,
   rename,
+  fill,
 }: {
+  /** See TileShape: shown in the photo's shape (#17). */
+  fill?: boolean;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -273,6 +368,13 @@ export function SelfTile({
       role={role}
       testId="self-tile"
       rename={rename}
+      fill={fill}
+      buttons={
+        <>
+          <CameraButton call={call} controller={controller} />
+          <MicButton call={call} controller={controller} />
+        </>
+      }
     >
       {call.local ? (
         <>
@@ -296,6 +398,7 @@ export function SelfTile({
               {MEDIA_PROBLEM_MESSAGES[call.problem]}
             </p>
           )}
+          {/* The first time, a big button so it's obvious (then the icon in the corner is the toggle). */}
           <button
             type="button"
             className={button.primary}
@@ -320,7 +423,10 @@ export function PartnerTile({
   present,
   speaking = false,
   role,
+  fill,
 }: {
+  /** See TileShape: shown in the photo's shape (#17). */
+  fill?: boolean;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -337,7 +443,15 @@ export function PartnerTile({
   const label = present ? partnerName || "Partner" : "Waiting…";
   if (!present) {
     return (
-      <Tile accent={accent} color={color} label={label} dashed role={role} testId="partner-tile" />
+      <Tile
+        accent={accent}
+        color={color}
+        label={label}
+        dashed
+        role={role}
+        testId="partner-tile"
+        fill={fill}
+      />
     );
   }
   const theirCameraOn = call.partnerMedia?.camera ?? false;
@@ -351,6 +465,7 @@ export function PartnerTile({
       speaking={speaking}
       role={role}
       testId="partner-tile"
+      fill={fill}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
@@ -381,46 +496,5 @@ export function PartnerTile({
         </Message>
       ) : null}
     </Tile>
-  );
-}
-
-export function CallControls({
-  call,
-  controller,
-  inline,
-}: {
-  call: CallState;
-  controller: CallController | null;
-  /** Sit in a row with other buttons (no row of its own). */
-  inline?: boolean;
-}) {
-  if (!call.local || !controller) return null;
-  return (
-    <div className={inline ? "contents" : "mt-4 flex justify-center gap-3"}>
-      {/* No mic (none, or blocked): nothing to mute, so no button. */}
-      {call.hasMic && (
-        <button
-          type="button"
-          className={button.secondary}
-          aria-pressed={call.mic}
-          onClick={() => controller.setMic(!call.mic)}
-          data-testid="mic-toggle"
-        >
-          {call.mic ? <Mic className="size-4" /> : <MicOff className="size-4" />}
-          {call.mic ? "Mute" : "Unmute"}
-        </button>
-      )}
-      <button
-        type="button"
-        className={button.secondary}
-        aria-pressed={call.camera}
-        disabled={call.starting}
-        onClick={() => controller.setCamera(!call.camera)}
-        data-testid="camera-toggle"
-      >
-        {call.camera ? <Camera className="size-4" /> : <CameraOff className="size-4" />}
-        {call.camera ? "Turn camera off" : "Turn camera on"}
-      </button>
-    </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   type LayoutId,
   type Peer,
   type Role,
+  type ShootSettings,
   type Signal,
 } from "@magnolia/shared";
 import { config } from "@/lib/config";
@@ -48,6 +49,11 @@ export type RoomState =
       /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
       boothChangedBy: Role | null;
       boothChange: "layout" | "sides" | "ready" | "step" | null;
+      /**
+       * How far the room's clock is ahead of this browser's (ms), from its last message: the shoot's countdown
+       * runs on the room's clock, so both screens count together (#17 P13).
+       */
+      clockOffset: number;
     }
   | { phase: "ended"; reason: EndReason; failure?: Failure };
 
@@ -297,7 +303,25 @@ export class RoomConnection {
   setReady(ready: boolean): void {
     // With the layout you're looking at: a Ready mustn't land on one your partner just switched to.
     const s = this.state;
-    if (s.phase === "in-room") this.send({ type: "set-ready", ready, layout: s.booth.layout });
+    if (s.phase !== "in-room") return;
+    // On the Shoot step, also the settings you saw (a Ready can't land on ones your partner just changed).
+    const { timer, oneByOne } = s.booth.shoot;
+    this.send({
+      type: "set-ready",
+      ready,
+      layout: s.booth.layout,
+      ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
+    });
+  }
+
+  /** The Get ready settings (either of you; shown once the room answers). */
+  setShoot(settings: ShootSettings): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-shoot", ...settings });
+  }
+
+  /** Stops the shoot (you pressed Stop, your camera went off, or the video connection dropped). */
+  stopShoot(reason: "stop" | "camera-off" | "connection"): void {
+    if (this.state.phase === "in-room") this.send({ type: "stop-shoot", reason });
   }
 
   /** Back to the previous step (either of you). */
@@ -423,6 +447,7 @@ export class RoomConnection {
           booth: msg.booth,
           boothChangedBy: null,
           boothChange: null,
+          clockOffset: msg.at - this.deps.now(),
         });
         this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
         return;
@@ -439,6 +464,8 @@ export class RoomConnection {
         this.set({
           ...s,
           booth: msg.booth,
+          // The least-delayed message tells the clock best: a late one can't shift the countdown (#17 P13).
+          clockOffset: Math.max(s.clockOffset, msg.at - this.deps.now()),
           boothChangedBy: msg.by,
           boothChange:
             msg.booth.step !== s.booth.step

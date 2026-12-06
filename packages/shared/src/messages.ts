@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
-import { BoothStateSchema, LayoutIdSchema } from "./booth";
+import { BoothStateSchema, LayoutIdSchema, ShootSettingsSchema } from "./booth";
 
 /**
  * Messages over the room's WebSocket. Every message is validated with these schemas on both ends, so a
@@ -80,6 +80,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     seatKey: SeatKeySchema.optional(),
     /** The booth's current layout and sides. */
     booth: BoothStateSchema,
+    /** The room's clock when this was sent (the countdown runs on it). */
+    at: z.number(),
   }),
   /**
    * Someone took a seat. `takeover`: they joined without that seat's key while it had belonged to someone
@@ -89,7 +91,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("peer-updated"), peer: PeerSchema }),
   z.object({ type: z.literal("peer-left"), role: RoleSchema }),
   /** The booth's layout or sides changed (the whole state, and who changed it). */
-  z.object({ type: z.literal("booth"), booth: BoothStateSchema, by: RoleSchema }),
+  z.object({ type: z.literal("booth"), booth: BoothStateSchema, by: RoleSchema, at: z.number() }),
   /** A video setup message from your partner. */
   z.object({ type: z.literal("signal"), from: RoleSchema, signal: SignalSchema }),
   z.object({
@@ -117,7 +119,17 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
    * Ready (or not) to move on from this step; when both are, you both move on. Says which layout you saw, so a
    * Ready can't land on one your partner switched to a split-second earlier.
    */
-  z.object({ type: z.literal("set-ready"), ready: z.boolean(), layout: LayoutIdSchema }),
+  z.object({
+    type: z.literal("set-ready"),
+    ready: z.boolean(),
+    layout: LayoutIdSchema,
+    /** On the Shoot step: the settings you saw (a Ready for settings your partner just changed doesn't count). */
+    shoot: ShootSettingsSchema.optional(),
+  }),
+  /** The Get ready settings (either person; both see it). */
+  ShootSettingsSchema.extend({ type: z.literal("set-shoot") }),
+  /** Stop the shoot: pressed, your camera went off, or the video connection to your partner dropped. */
+  z.object({ type: z.literal("stop-shoot"), reason: z.enum(["stop", "camera-off", "connection"]) }),
   /** Back to the previous step (either person). */
   z.object({ type: z.literal("step-back") }),
 ]);

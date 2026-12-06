@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeStream, asStream } from "@/test/fakeMedia";
 import type { CallController, CallState } from "./call";
-import { CallControls, PartnerTile, SelfTile } from "./CallTiles";
+import { PartnerTile, SelfTile } from "./CallTiles";
 
 const base: CallState = {
   local: null,
@@ -413,7 +413,6 @@ describe("without a microphone", () => {
     render(
       <>
         <SelfTile call={call} controller={ctl()} accent="pink" label="You" />
-        <CallControls call={call} controller={ctl()} />
       </>,
     );
     expect(screen.queryByLabelText("muted")).not.toBeInTheDocument();
@@ -454,41 +453,77 @@ describe("without a microphone", () => {
 });
 
 describe("controls", () => {
-  it("hidden until your camera is on", () => {
-    const { container } = render(<CallControls call={base} controller={ctl()} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("mute/unmute and camera on/off, with their pressed state", () => {
+  it("#17: camera and mic are icons at the bottom right of your tile, with their pressed state; none under the videos", () => {
     const c = ctl();
+    const live = {
+      ...base,
+      local: asStream(new FakeStream()),
+      camera: true,
+      mic: false,
+      hasMic: true,
+    };
     render(
-      <CallControls
-        call={{
-          ...base,
-          local: asStream(new FakeStream()),
-          camera: true,
-          mic: false,
-          hasMic: true,
-        }}
-        controller={c}
-      />,
+      <>
+        <SelfTile call={live} controller={c} accent="pink" label="You" />
+      </>,
     );
-    const mic = screen.getByRole("button", { name: "Unmute" });
-    expect(mic).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(mic);
-    expect(c.setMic).toHaveBeenCalledWith(true);
-    const cam = screen.getByRole("button", { name: "Turn camera off" });
+    const buttons = screen.getByTestId("tile-buttons");
+    expect(screen.getByTestId("self-tile")).toContainElement(buttons);
+    const cam = within(buttons).getByRole("button", { name: "Turn camera off" });
     expect(cam).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(cam);
     expect(c.setCamera).toHaveBeenCalledWith(false);
+    const mic = within(buttons).getByRole("button", { name: "Unmute" });
+    expect(mic).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(mic);
+    expect(c.setMic).toHaveBeenCalledWith(true);
   });
 
-  it("no microphone: no mic button at all, just the camera one", () => {
+  it("#17: the camera button, the mic button and your name tag are all the same height", () => {
+    const live = { ...base, local: asStream(new FakeStream()), camera: true, hasMic: true };
+    render(<SelfTile call={live} controller={ctl()} accent="pink" label="You (Alex)" />);
+    const heights = [
+      screen.getByRole("button", { name: "Turn camera off" }),
+      screen.getByRole("button", { name: /mute/i }),
+      screen.getByText("You (Alex)").closest("[data-name-tag]")!,
+    ].map((el) => [...el.classList].find((c) => /^h-\d+$/.test(c)));
+    expect(heights).toEqual(["h-6", "h-6", "h-6"]);
+    // The camera and mic buttons take your colour (your tile's border colour).
+    for (const name of ["Turn camera off", /mute/i]) {
+      expect(screen.getByRole("button", { name })).toHaveClass("border-[var(--person-color)]");
+    }
+  });
+
+  it("#17: on first visit, Turn on camera in the middle; the corner icon only shows it's off; after, the icon is the toggle", () => {
+    const c = ctl();
+    const { rerender } = render(
+      <SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />,
+    );
+    const buttons = () => screen.getByTestId("tile-buttons");
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Turn on camera"]);
+    expect(buttons()).not.toContainElement(screen.getByRole("button", { name: "Turn on camera" }));
+    // The corner shows your camera is off (a crossed-out camera), without being a second button.
+    expect(buttons().querySelector(".lucide-camera-off")).not.toBeNull();
+    expect(within(buttons()).queryAllByRole("button")).toEqual([]);
+    const live = { ...base, local: asStream(new FakeStream()), camera: false, hasMic: false };
+    rerender(<SelfTile call={live} controller={c} accent="pink" label="You (Alex)" />);
+    const on = within(buttons()).getByRole("button", { name: "Turn camera on" });
+    expect(on).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(on);
+    expect(c.setCamera).toHaveBeenCalledWith(true);
+  });
+
+  it("no microphone: no mic button at all (the camera one is on your tile)", () => {
+    const call = {
+      ...base,
+      local: asStream(new FakeStream(["video"])),
+      camera: true,
+      hasMic: false,
+    };
     render(
-      <CallControls
-        call={{ ...base, local: asStream(new FakeStream(["video"])), camera: true, hasMic: false }}
-        controller={ctl()}
-      />,
+      <>
+        <SelfTile call={call} controller={ctl()} accent="pink" label="You" />
+      </>,
     );
     expect(screen.queryByRole("button", { name: /mute/i })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Turn camera off" })).toBeInTheDocument();

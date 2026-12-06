@@ -51,7 +51,7 @@ describe("the booth's layout and sides", () => {
 
   it("the layout and sides are kept for someone joining (or reloading) later", async () => {
     const { code, host, guest, guestKey, guestPerson } = await roomWithHost({ guest: true });
-    host.send({ type: "set-layout", layout: "3-cut" });
+    host.send({ type: "set-layout", layout: "2-cut" });
     await host.next("booth");
     await settle(AFTER_GAP);
     host.send({ type: "swap-sides" });
@@ -59,7 +59,7 @@ describe("the booth's layout and sides", () => {
     guest.ws.close(1000, "reload");
     await guest.waitForClose();
     const again = await joined(code, guestPerson, { seatKey: guestKey, name: "Sam" });
-    expect((await again.next("welcome")).booth).toMatchObject({ layout: "3-cut", left: "guest" });
+    expect((await again.next("welcome")).booth).toMatchObject({ layout: "2-cut", left: "guest" });
   });
 
   it("after your partner reloads, either of you can keep changing things", async () => {

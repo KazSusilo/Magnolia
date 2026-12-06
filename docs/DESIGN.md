@@ -165,9 +165,32 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Kept, for free:** every seated connection holds the same copy (newest wins, by a version number), with no
   storage write per change; the last person out saves it inside the existing "booth is empty" write; your own
   connection being replaced keeps it.
-- **No fighting, no flickering:** layout, sides and step changes closer together than half a second (room-wide)
-  are ignored, and every message counts against the usual per-person budgets. Cost: 1/20 of a request each, no
-  storage writes.
+- **No fighting, no flickering:** a layout, sides or step change closer than half a second to the last change **of
+  the same kind** is ignored (so a layout right after Back counts), and every message counts against the usual
+  per-person budgets. Cost: 1/20 of a request each, no storage writes.
+- **(Since #17)** The steps are Layout → Shoot → Pick → **Style** → Done. Four layouts, as tiles with a traditional
+  drawing, a name and a line: **4 cut** "Classic", **Grid** "2×2", **2 cut** "Two shots", **Polaroid** "Instant
+  photo". Every photo is 16:9 (two people side by side, half each); the prints are shaped to fit (strip 2×5 in,
+  Grid 6×4, 2-cut 4×5, Polaroid 4×3). The button is **Select / Deselect**; Swap sides sits under the cameras.
+  Leave booth asks first. Your camera and mic are icons at the bottom right of your tile.
+
+### The Shoot step (#17)
+
+- **Get ready:** the cameras in the photo's shape (halves joined in the middle), Swap sides and the numbered photo
+  slots under them, in one row; on the right a short panel with Back, the timer (3 → 5 → 10 s), **1 by 1** (the
+  default; off is automatic) and **Ready**. Both Ready: the shoot.
+- **The shoot:** the cameras centred, the countdown over them ("Next photo in 7", then 3, 2, 1, a flash), Swap
+  sides and one button that never disappears (Take photo / Continue, Stop while counting), the photos filling up;
+  click one to see it big. After the last photo, straight to Pick.
+- **The room referees, cheaply:** a run is a start time (the room's clock; each browser converts its own) and a
+  count, with no timers: which photos count is worked out from the time when anyone asks. A stop counts a photo
+  only if it came at least 1 s after it (so both screens agree); Swap sides is refused in the last second before a
+  photo; each photo keeps the sides it was taken with. A dropout, your camera going off, or the video connection
+  failing stops it (photos kept); coming back mid-shoot stops it too.
+- **Photos never leave your device:** each of you takes your own photo from your own camera (full resolution, up
+  to 1920×1080, mirrored as you see yourself), and your partner's half is, until #19, a preview from their video
+  on your screen. Both are saved in this browser (IndexedDB), so leaving and coming back keeps them; cleared when
+  you start over, and after the booth's 8 hours.
 
 ### The website side
 
@@ -421,3 +444,10 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 72  | A human check that never loads says so after 15 s, with Try again (a fresh copy)                           | Wait forever; a shorter limit                                             | Stuck on a greyed-out button helps nobody; 15 s won't cry wolf on a slow phone connection (the user)                                     |
 | 73  | Specs for every PR, written after the fact for #1–#13; their untested promises got tests                   | Specs only from now on                                                    | Every behaviour traces back to a promise and a test (the user)                                                                           |
 | 74  | Browser tests run against the production build, locally too                                                | The dev server locally (production only on CI)                            | The dev server's first-visit builds left pages dead for a minute under load (the mass Safari failures); faster too (~77 s vs ~108 s)     |
+| 75  | The room referees the shoot with a start time and a count, no timers                                       | A server timer per photo                                                  | A shoot costs a few messages and never keeps the room awake; both screens run the same rules from the same start time                    |
+| 76  | A photo counts only if a stop came at least 1 s after it; no swap in the last 1 s                          | Count whatever each browser took                                          | Both screens always end up with the same photos and sides, whatever the network delay                                                    |
+| 77  | Each of you takes your own photo; your partner's half is a preview from their video until #19              | Capture both from the video                                               | Your own camera is sharp; the partner's video is compressed (the real one is sent directly in #19)                                       |
+| 78  | Photos kept in this browser (IndexedDB), cleared on starting over and after 8 h                            | Memory only; upload them                                                  | Leaving and coming back keeps them (the user); nothing is uploaded                                                                       |
+| 79  | Halves only; four layouts; layout + 2 extra photos, no retakes                                             | Halves or Full; six layouts; retakes                                      | Full looked worse; simpler for now; the extras are the retakes (the user)                                                                |
+| 80  | The anti-flicker gap is per kind (layout, sides, step)                                                     | One gap for every booth change                                            | A layout picked right after Back was ignored; same-kind changes still can't fight                                                        |
+| 81  | Tests check the human check with a local stand-in (only `http://127.0.0.1` is accepted)                    | Cloudflare's always-pass test secret over the internet                    | A slow network moment hung "Create booth" past the tests' 5 s; a loopback-only rule means it can't redirect real checks                  |

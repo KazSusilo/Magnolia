@@ -7,7 +7,7 @@ import {
 import { CLOSE_CODES, LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashIdentity } from "../src/identity";
-import { SITEVERIFY_URL, verifyTurnstile } from "../src/turnstile";
+import { SITEVERIFY_URL, siteverifyUrl, verifyTurnstile } from "../src/turnstile";
 import {
   ORIGIN,
   call,
@@ -115,6 +115,39 @@ describe("fails closed when misconfigured", () => {
     expect(await verifyTurnstile("s", "t", "1.2.3.4")).toBe(false);
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("error", { status: 500 }));
     expect(await verifyTurnstile("s", "t", "1.2.3.4")).toBe(false);
+  });
+
+  it("#17: a test stand-in for Turnstile's check is only used on this machine (http://127.0.0.1); anything else is Cloudflare's", () => {
+    // (Tests point the check at a local stand-in, so they never wait on Cloudflare over the internet.)
+    expect(siteverifyUrl("http://127.0.0.1:3199/siteverify", true)).toBe(
+      "http://127.0.0.1:3199/siteverify",
+    );
+    // …and only with the local-testing switch on (production never sets it), whatever the address.
+    expect(siteverifyUrl("http://127.0.0.1:3199/siteverify", false)).toBe(SITEVERIFY_URL);
+    for (const other of [
+      undefined,
+      "",
+      "https://evil.example/siteverify",
+      "http://127.0.0.1.evil.example/siteverify",
+      "http://10.0.0.5:3199/siteverify",
+      "https://127.0.0.1:3199/siteverify",
+      "not a url",
+    ]) {
+      expect(siteverifyUrl(other, true)).toBe(SITEVERIFY_URL);
+    }
+  });
+
+  it("#17: …and the check really goes there (still failing closed on a bad reply)", async () => {
+    vi.restoreAllMocks();
+    const seen: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      seen.push(input instanceof Request ? input.url : String(input));
+      return Response.json({ success: true });
+    });
+    const local = "http://127.0.0.1:3199/siteverify";
+    expect(await verifyTurnstile("s", "t", "1.2.3.4", local)).toBe(true);
+    expect(await verifyTurnstile("s", "t", "1.2.3.4")).toBe(true);
+    expect(seen).toEqual([local, SITEVERIFY_URL]);
   });
 });
 

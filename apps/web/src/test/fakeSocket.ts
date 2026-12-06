@@ -1,5 +1,9 @@
 import type { ServerMessage } from "@magnolia/shared";
 
+type WithoutClock<M> = M extends { at: number } ? Omit<M, "at"> & { at?: number } : M;
+/** A server message; tests may leave out the room's clock (`at`), which the fake fills in. */
+export type ServerMessageWithoutClock = WithoutClock<ServerMessage>;
+
 /**
  * A pretend WebSocket for unit tests: records what the website sends, and lets the test play the server
  * (open, send messages, close with a code).
@@ -48,8 +52,15 @@ export class FakeSocket extends EventTarget {
     this.dispatchEvent(new Event("open"));
   }
 
-  serverSend(message: ServerMessage | string) {
-    const data = typeof message === "string" ? message : JSON.stringify(message);
+  /** Plays a server message; a welcome or booth update without the room's clock (`at`) gets "now". */
+  serverSend(message: ServerMessageWithoutClock | string) {
+    const withClock =
+      typeof message !== "string" &&
+      (message.type === "welcome" || message.type === "booth") &&
+      !("at" in message && typeof message.at === "number")
+        ? { ...message, at: Date.now() }
+        : message;
+    const data = typeof withClock === "string" ? withClock : JSON.stringify(withClock);
     this.dispatchEvent(Object.assign(new Event("message"), { data }));
   }
 

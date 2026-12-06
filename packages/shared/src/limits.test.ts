@@ -45,6 +45,9 @@ describe("limits", () => {
       seatWakesPerHour: 120,
       boothChangeGapMs: 500,
       wakeGapMs: 10_000, // 10 s
+      // The shoot (#17)
+      photoGraceMs: 1000, // a photo counts only if a stop came at least 1 s after it
+      swapLockMs: 1000, // no Swap sides in the last 1 s before a photo
       // Video
       maxSdpBytes: 12_288,
       maxCandidateLength: 1024,

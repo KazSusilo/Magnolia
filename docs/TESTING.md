@@ -142,3 +142,16 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 | Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
 | In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
 | The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
+
+### #17 (the Shoot step)
+
+- **The shoot in real browsers:** `e2e/shoot.spec.ts` (Chrome's fake camera, the `@media` lane): both screens
+  count together and go to Pick; 1 by 1's button turns into Stop and back; Swap greys out at the "1"; a partner
+  leaving stops it; a photo survives leaving and coming back (the only test of the real IndexedDB, which jsdom
+  doesn't have: unit tests use a stand-in store).
+- **The room's clock is faked** in the server and screen tests (`vi.spyOn(Date, "now")`, `vi.useFakeTimers`), so
+  "10 s later" is exact and the 1 s boundaries (0.9 s / 1.0 s) are tested on both sides.
+- **The human check in tests** is verified by the local stand-in (`/siteverify` on `127.0.0.1:3199`), not Cloudflare
+  over the internet: that wait had hung "Create booth" past 5 s.
+- **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only;
+  your partner's full-resolution half arrives in #19 (today's preview is from their video).

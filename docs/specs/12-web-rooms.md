@@ -226,3 +226,4 @@ Most important first. Each would fail if the promise broke; today nothing does.
 - 2026-12-05 (#16): every promise listed as untested got a test; see "Tested since #16".
 - 2026-12-05 (#16): P11 corrected to what the code does and the new test pins: dropped at ~75 s (the third ping
   time), not ~50 s.
+- 2026-12-06 (#17): Leave booth asks "Leave the booth?" first (Leave / Stay), so a stray click can't take you out.

@@ -51,7 +51,7 @@ from what we agreed in conversation; specs come first from the next PR on.)
 
 **Swap sides**
 
-- **P8.** **Swap sides** appears on the **Shoot** step, in the steps panel on the right (with the other choices),
+- **P8.** **Swap sides** appears on the **Shoot** step, under the cameras (moved there from the panel in #17),
   not before. Either person presses it: who's on the left flips on **both** screens; again flips it back
   (announced to screen readers: "Sam swapped sides"). Locked mid-countdown (with the Shoot PR). (The room itself
   accepts a swap at any step, which is harmless: only where the button shows changes.)
@@ -81,9 +81,10 @@ from what we agreed in conversation; specs come first from the next PR on.)
   not the side.
 - **P15. No storage write per change:** the state is kept with each connection, and saved inside the existing
   "booth is empty" write when the last person leaves.
-- **P16. No fighting, no flickering:** layout, sides and step changes closer together than **500 ms** (room-wide)
-  are ignored, so a partner can't flicker your screen and two clicks at the same instant can't fight (the first
-  wins). **Ready has no gap**: two Readys at the same instant both count. Every message counts against the usual
+- **P16. No fighting, no flickering:** a layout, sides or step change closer than **500 ms** to the last change
+  **of the same kind** (room-wide) is ignored, so a partner can't flicker your screen and two clicks at the same
+  instant can't fight (the first wins). Changes of different kinds don't wait for each other (choosing a layout
+  right after going back counts; changed in #17). **Ready has no gap**: two Readys at the same instant both count. Every message counts against the usual
   per-person budgets (bursts of 50, 20 a second; 1,000 messages and 120 wake-ups an hour).
 - **P17.** Only seated people can change the booth; only the five known layouts are accepted; anything before
   hello closes the connection.
@@ -172,3 +173,21 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-05: written down after trying it: a partner who leaves and comes back returns to the same step and
   sides (decided with the user: a dropout mid-shoot shouldn't restart the booth). For the Shoot PR: a dropout
   mid-countdown should stop the countdown.
+- 2026-12-05 (#17): the 500 ms gap is per kind (layout, sides, step): a layout chosen right after Back was being
+  ignored.
+- 2026-12-05 (#17): six layouts: Grid vertical added (upright, 2×2 square photos); the Polaroid became a real
+  Polaroid shape (one square photo).
+- 2026-12-05 (#17): the grids are named Grid W (wide, sideways) and Grid L (long, upright), and each option says
+  just its photo count ("4 photos", no "Strip"/"Card"), so the list is short.
+- 2026-12-05 (#17): Swap sides is under the cameras on the Shoot step (it was in the panel on the right).
+- 2026-12-05 (#17, after trying it): four layouts: 4-cut, 2-cut, Grid (sideways), Polaroid (the 3-cut and the
+  upright grid dropped, to keep things simple).
+- 2026-12-05 (#17, after trying it): on Layout, the button is **Select** (pressed: **Selected**; press again to
+  unselect), instead of Ready / Not ready.
+- 2026-12-06 (#17): the Layout panel's title is "Choose layout" (it was "Choose your layout"). Back from Layout
+  (to the waiting room) comes with the waiting room's PR (#18).
+- 2026-12-06 (#17): the button is Select / **Deselect** (it was Select / Selected). The cards are shaped to the
+  16:9 photos: 4-cut strip 2×5 in, 2-cut 4×5 in, Grid 6×4 in, Polaroid 4×3 in.
+- 2026-12-06 (#17): the layouts are tiles like the user's reference: a traditional drawing, a bold name, a line under
+  it: 4 cut "Classic", Grid "2×2", 2 cut "Two shots", Polaroid "Instant photo", in that order. ("4-cut" and
+  "2-cut" are written "4 cut" and "2 cut".)

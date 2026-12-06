@@ -1,0 +1,609 @@
+"use client";
+
+import {
+  LAYOUTS,
+  nextTimer,
+  nextPhotoAt,
+  photoCount,
+  photoMoment,
+  secondsPerPhoto,
+  settleShoot,
+  type BoothState,
+  type Role,
+  type ShootSettings,
+} from "@magnolia/shared";
+import { ArrowLeft, Hand, Timer } from "lucide-react";
+import { button } from "@/components/ui/styles";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import type { TileShape } from "@/features/call/CallTiles";
+import { capturePhoto } from "./photo";
+import { browserPhotoStore, type PhotoStore } from "./photoStore";
+import { ReadyBox } from "./LayoutStep";
+
+/**
+ * The Shoot step (#17): Get ready (settings, I'm ready), then the shoot itself (the countdown over the centred
+ * cameras, the photos filling up). The room referees; this browser runs the countdown on the room's clock and
+ * takes your own photo at each moment. Photos stay in this tab.
+ */
+
+/** How photos are taken (replaceable in tests). */
+export interface ShootDeps {
+  /**
+   * Takes a photo now (null if there's no picture yet): `you` from your own camera (full resolution); `partner`
+   * from their video on your screen, a preview of their half until #18 sends their real photo.
+   */
+  capture: (photoAspect: number, who: "you" | "partner") => Promise<Blob | null>;
+  toUrl: (photo: Blob) => string;
+  /** Releases a photo's image from memory (once it isn't shown any more). */
+  revoke: (url: string) => void;
+  /** This browser's photo storage (#17 P23). */
+  store: PhotoStore;
+}
+
+const defaultDeps: ShootDeps = {
+  capture: (aspect, who) => {
+    const id = who === "you" ? "self-video" : "partner-video";
+    const video = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
+    return video ? capturePhoto(video, aspect) : Promise.resolve(null);
+  },
+  toUrl: (photo) => URL.createObjectURL(photo),
+  revoke: (url) => URL.revokeObjectURL(url),
+  store: browserPhotoStore,
+};
+
+/** A photo you took: your half, the preview of your partner's, and who was on the left. */
+interface LocalPhoto {
+  url: string;
+  partnerUrl?: string;
+  left: Role;
+}
+
+/** Releases a photo's images from memory (they're object URLs of the JPEGs). */
+function releasePhoto(p: LocalPhoto | undefined, revoke: (url: string) => void) {
+  if (p?.url) revoke(p.url);
+  if (p?.partnerUrl) revoke(p.partnerUrl);
+}
+
+/** A photo whose moment passed more than this long ago (the tab was asleep) isn't taken late. */
+const LATE_MS = 1000;
+const FLASH_MS = 400;
+const TAKEN_SAY_MS = 1500;
+
+function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const q = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+      q?.addEventListener?.("change", onChange);
+      return () => q?.removeEventListener?.("change", onChange);
+    },
+    () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
+    () => false,
+  );
+}
+
+/**
+ * The shoot's clock and your photos: ticks on the room's clock, takes your photo at each moment of a run
+ * (never late), and keeps only the photos the room counts.
+ */
+export function useShoot({
+  code,
+  booth,
+  clockOffset,
+  canTake,
+  deps = defaultDeps,
+}: {
+  /** The booth's code (whose photos this browser keeps). */
+  code: string;
+  booth: BoothState;
+  /** How far the room's clock is ahead of this browser's. */
+  clockOffset: number;
+  /** Your camera is on and you're connected (else no photo is taken). */
+  canTake: boolean;
+  deps?: ShootDeps;
+}) {
+  const [now, setNow] = useState(() => Date.now() + clockOffset);
+  const [photos, setPhotos] = useState<Map<number, LocalPhoto>>(() => new Map());
+  const [takenAt, setTakenAt] = useState<number | null>(null);
+  const [flash, setFlash] = useState<number | null>(null);
+  useEffect(() => {
+    if (flash === null) return;
+    const t = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const handled = useRef(new Set<string>());
+  const run = booth.shoot.run;
+  const base = booth.shoot.photos.length;
+
+  // Fresh values for the timer loop below (it shouldn't restart on every booth update).
+  const live = useRef({ booth, canTake, deps, clockOffset, code });
+  useEffect(() => {
+    live.current = { booth, canTake, deps, clockOffset, code };
+  });
+
+  // Photo images are released from memory once they aren't shown (dropped, starting over, leaving the page).
+  const shownPhotos = useRef(photos);
+  useEffect(() => {
+    shownPhotos.current = photos;
+  });
+  useEffect(
+    () => () => {
+      for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
+    },
+    [],
+  );
+
+  // Back in (left and came back, a reload, a new tab): the photos this browser kept (#17 P23).
+  useEffect(() => {
+    let gone = false;
+    void live.current.deps.store.load(code).then((kept) => {
+      if (gone || kept.length === 0) return;
+      const { toUrl } = live.current.deps;
+      setPhotos((m) => {
+        const next = new Map(m);
+        for (const k of kept) {
+          if (next.has(k.index)) continue; // (a newer one, taken since)
+          next.set(k.index, {
+            url: k.you ? toUrl(k.you) : "",
+            ...(k.partner ? { partnerUrl: toUrl(k.partner) } : {}),
+            left: k.left,
+          });
+        }
+        return next;
+      });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [code]);
+
+  useEffect(() => {
+    if (!run) return;
+    const timerSeconds = secondsPerPhoto(booth.shoot);
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const tick = () => {
+      const { booth: b, canTake: ok, deps: d, clockOffset: offset } = live.current;
+      const t = Date.now() + offset;
+      for (let j = 0; j < run.count; j++) {
+        const at = photoMoment(run, timerSeconds, j);
+        const key = `${run.startedAt}:${j}`;
+        if (at > t || handled.current.has(key)) continue;
+        handled.current.add(key);
+        if (!ok || t - at > LATE_MS) continue; // (camera off, offline, or the tab slept through it)
+        const index = base + j;
+        const left = b.left;
+        const aspect = LAYOUTS.find((l) => l.id === b.layout)!.photoAspect;
+        setTakenAt(t);
+        setFlash(t);
+        void d.capture(aspect, "you").then((photo) => {
+          if (!photo) return;
+          const url = d.toUrl(photo);
+          setPhotos((m) => new Map(m).set(index, { ...m.get(index), url, left }));
+          void d.store.save(live.current.code, index, { left, you: photo });
+        });
+        // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
+        void d.capture(aspect, "partner").then((photo) => {
+          if (!photo) return;
+          const partnerUrl = d.toUrl(photo);
+          setPhotos((m) => {
+            const mine = m.get(index);
+            return new Map(m).set(index, { url: mine?.url ?? "", ...mine, partnerUrl, left });
+          });
+          void d.store.save(live.current.code, index, { left, partner: photo });
+        });
+      }
+      setNow(t);
+      // Wake at the next whole second before the next photo (for the countdown), or at the photo itself.
+      const next = nextPhotoAt({ ...b, shoot: { ...b.shoot, run } }, t);
+      if (next === null) {
+        // One last tick when the last photo is 1 s old: the shoot is over (as the room will say too).
+        const over = photoMoment(run, timerSeconds, run.count - 1) + 1000 - t;
+        if (over > 0) timeout = setTimeout(tick, over);
+        return;
+      }
+      const untilNextSecond = (next - t) % 1000 || 1000;
+      timeout = setTimeout(tick, Math.max(16, untilNextSecond));
+    };
+    tick();
+    return () => clearTimeout(timeout);
+  }, [run, base, booth.shoot]);
+
+  // Keep only the photos the room counts (a stop right after a photo drops it on both screens; P21).
+  const counted = run ? base + run.count : base;
+  useEffect(() => {
+    const extra = [...photos.keys()].filter((i) => i >= counted);
+    if (extra.length === 0) return;
+    for (const i of extra) releasePhoto(photos.get(i), live.current.deps.revoke);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- (dropping what the room didn't count)
+    setPhotos((m) => {
+      const kept = new Map(m);
+      for (const i of extra) kept.delete(i);
+      return kept;
+    });
+    for (const i of extra) void live.current.deps.store.remove(live.current.code, i);
+  }, [photos, counted]);
+
+  // Starting over (back on Layout, or an empty Get ready): a clean slate, here and in this browser's storage.
+  // Never on Pick or later: Pick needs the photos (#17 P23).
+  const startingOver =
+    booth.step === "layout" ||
+    (booth.step === "shoot" &&
+      booth.shoot.screen === "get-ready" &&
+      booth.shoot.photos.length === 0);
+  useEffect(() => {
+    if (!startingOver) return;
+    void live.current.deps.store.clear(live.current.code);
+    if (photos.size === 0) return;
+    for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPhotos(new Map());
+  }, [startingOver, photos.size]);
+
+  // The booth as of now (a run whose last photo has passed is over, here too).
+  const shown = run ? settleShoot(booth, now) : booth;
+  const next = run ? nextPhotoAt(booth, now) : null;
+  const msLeft = next === null ? null : next - now;
+  const nextNumber =
+    run && next !== null
+      ? base +
+        [...Array(run.count).keys()].findIndex(
+          (j) => photoMoment(run, secondsPerPhoto(booth.shoot), j) === next,
+        ) +
+        1
+      : shown.shoot.photos.length + 1;
+  return {
+    shown,
+    photos,
+    /** Seconds to the next photo (rounded up), while a run is going. */
+    secondsLeft: msLeft === null ? null : Math.ceil(msLeft / 1000),
+    nextNumber,
+    /** The room's clock at the last tick. */
+    now,
+    justTaken: takenAt !== null && now - takenAt < TAKEN_SAY_MS,
+    flash,
+  };
+}
+
+// --- Pieces ---
+
+/** How wide the cameras are shown: as wide as fits, but no taller than `maxHeight` (in the photo's shape). */
+export function frameWidth(booth: BoothState, maxHeight: string): string {
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
+  return `min(100%, calc(${maxHeight} * ${aspect}))`;
+}
+
+/** The videos, in the photo's shape, the two halves joined in the middle (#17 P4). */
+export function PhotoFrame({
+  booth,
+  tiles,
+  maxHeight,
+  children,
+}: {
+  booth: BoothState;
+  tiles: (shape: TileShape) => ReactNode;
+  /** No taller than this (small enough that the photos under the cameras show without scrolling). */
+  maxHeight: string;
+  children?: ReactNode;
+}) {
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
+  return (
+    <div
+      data-testid="photo-frame"
+      data-aspect={String(aspect)}
+      style={{ aspectRatio: String(aspect), width: frameWidth(booth, maxHeight) }}
+      className="relative mx-auto grid grid-cols-2"
+    >
+      {tiles({ fill: true })}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One photo of both of you, as it'll be: one frame split down the middle (your half on your side). Your half is
+ * your photo; your partner's is the preview from what you saw of them (until the sending PR).
+ */
+function PhotoPair({
+  photo,
+  left,
+  you,
+  index,
+  partnerName,
+}: {
+  photo: LocalPhoto | undefined;
+  left: Role;
+  you: Role;
+  index: number;
+  partnerName: string;
+}) {
+  const half = (who: "you" | "partner") => {
+    const url = who === "you" ? photo?.url : photo?.partnerUrl;
+    const name =
+      who === "you"
+        ? `Photo ${index + 1}, your half`
+        : `Photo ${index + 1}, ${partnerName || "your partner"}'s half (preview)`;
+    return (
+      <div
+        key={who}
+        data-testid={who === "you" ? "your-half" : "partner-half"}
+        className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"}`}
+      >
+        {url ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
+          <img src={url} alt={name} className="absolute inset-0 size-full object-cover" />
+        ) : (
+          photo && (
+            <span className="grid size-full place-items-center p-1 text-center text-[0.6rem] text-ink-soft">
+              Not taken
+            </span>
+          )
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="grid size-full grid-cols-2">
+      {left === you ? [half("you"), half("partner")] : [half("partner"), half("you")]}
+    </div>
+  );
+}
+
+/** The numbered slots, one per photo, filling up as they're taken, all in one row (#17 P5, P7, P16). */
+export function PhotoSlots({
+  booth,
+  photos,
+  you,
+  partnerName = "",
+  selected = null,
+  onSelect,
+}: {
+  booth: BoothState;
+  photos: Map<number, LocalPhoto>;
+  you: Role;
+  partnerName?: string;
+  /** The photo shown big (click a photo to see it; again to close it). */
+  selected?: number | null;
+  onSelect?: (index: number) => void;
+}) {
+  const count = photoCount(booth.layout);
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
+  return (
+    <ol aria-label="Photos" className="mt-3 flex flex-nowrap justify-center gap-2">
+      {Array.from({ length: count }, (_, i) => {
+        const mine = photos.get(i);
+        const left = booth.shoot.photos[i] ?? mine?.left;
+        return (
+          <li
+            key={i}
+            style={{ aspectRatio: String(aspect) }}
+            // Shares the row (6 photos still fit in one), up to a comfortable size.
+            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-md ${
+              left
+                ? "border-2 border-ink"
+                : "grid place-items-center border-2 border-dashed border-ink/25 text-sm text-ink-soft"
+            }`}
+          >
+            {left && onSelect ? (
+              <button
+                type="button"
+                aria-label={`See photo ${i + 1} bigger`}
+                aria-pressed={selected === i}
+                className={`block size-full ${selected === i ? "outline-2 outline-offset-2 outline-blue" : ""}`}
+                onClick={() => onSelect(i)}
+              >
+                <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
+              </button>
+            ) : left ? (
+              <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
+            ) : (
+              i + 1
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** A photo you clicked, shown as big as the cameras (#17 P16). */
+export function BigPhoto({
+  booth,
+  photos,
+  index,
+  you,
+  partnerName,
+  width,
+}: {
+  booth: BoothState;
+  photos: Map<number, LocalPhoto>;
+  index: number;
+  you: Role;
+  partnerName: string;
+  width: string;
+}) {
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
+  const left = booth.shoot.photos[index] ?? photos.get(index)?.left ?? booth.left;
+  return (
+    <div
+      data-testid="photo-big"
+      className="mx-auto mt-4 overflow-hidden rounded-md border-2 border-ink"
+      style={{ width, aspectRatio: String(aspect) }}
+    >
+      <PhotoPair
+        photo={photos.get(index)}
+        left={left}
+        you={you}
+        index={index}
+        partnerName={partnerName}
+      />
+    </div>
+  );
+}
+
+/** "Sam left, so the shoot stopped" (#17 P19, P20). */
+export function stoppedText(
+  stopped: BoothState["shoot"]["stopped"],
+  you: Role,
+  partnerName: string,
+): string {
+  if (!stopped) return "";
+  const them = partnerName || "Your partner";
+  const mine = stopped.by === you;
+  switch (stopped.reason) {
+    case "stop":
+      return mine ? "You stopped the shoot" : `${them} stopped the shoot`;
+    case "camera-off":
+      return mine
+        ? "Your camera is off, so the shoot stopped"
+        : `${them}'s camera is off, so the shoot stopped`;
+    case "left":
+      return mine
+        ? "Your connection dropped, so the shoot stopped"
+        : `${them} left, so the shoot stopped`;
+    case "connection":
+      return "Lost the video connection, so the shoot stopped";
+  }
+}
+
+/** The Get ready settings in one row: the timer (click to cycle) and 1 by 1 (#17 P6). */
+export function ShootSettingsBar({
+  booth,
+  onChange,
+}: {
+  booth: BoothState;
+  onChange: (s: ShootSettings) => void;
+}) {
+  const { timer, oneByOne } = booth.shoot;
+  const settings = { timer, oneByOne };
+  const tile =
+    "flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-md border-2 px-1 py-1.5 text-xs font-semibold";
+  const selected = "border-pink-ink bg-pink-tint text-pink-ink";
+  const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
+  return (
+    <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
+      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
+      <button
+        type="button"
+        data-testid="timer"
+        aria-label={`Timer: ${timer} seconds`}
+        title={
+          oneByOne
+            ? `${timer} seconds after you both press Take photo`
+            : `${timer} seconds between photos`
+        }
+        className={`${tile} ${unselected}`}
+        onClick={() => onChange({ ...settings, timer: nextTimer(timer) })}
+      >
+        <Timer aria-hidden className="size-5" />
+        {timer}s
+      </button>
+      <button
+        type="button"
+        aria-pressed={oneByOne}
+        className={`${tile} ${oneByOne ? selected : unselected}`}
+        onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
+      >
+        <Hand aria-hidden className="size-5" />1 by 1
+      </button>
+    </div>
+  );
+}
+
+/** The right-hand panel on Get ready (Back is at the top left of the cameras instead). */
+export function GetReadyPanel({
+  booth,
+  you,
+  partnerName,
+  cameraOn,
+  headingRef,
+  onChange,
+  onReady,
+  onBack,
+  changes,
+}: {
+  booth: BoothState;
+  you: Role;
+  partnerName: string;
+  cameraOn: boolean;
+  headingRef: Ref<HTMLHeadingElement>;
+  onChange: (s: ShootSettings) => void;
+  onReady: (ready: boolean) => void;
+  /** Back to Layout (only before any photo is taken). */
+  onBack?: () => void;
+  changes: ReactNode;
+}) {
+  const count = photoCount(booth.layout);
+  return (
+    <>
+      {/* Back at the top left, on the title's line (the title stays centred). */}
+      <div data-testid="panel-title-row" className="grid grid-cols-[1fr_auto_1fr] items-center">
+        <div>
+          {onBack && (
+            <button type="button" className={`${button.ghost} -ml-1`} onClick={onBack}>
+              <ArrowLeft className="size-4" /> Back
+            </button>
+          )}
+        </div>
+        <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
+          Get ready
+        </h2>
+        <div />
+      </div>
+      <p className="text-center text-sm text-ink-soft">
+        {count} photos,{" "}
+        {booth.shoot.oneByOne
+          ? "each when you both press Take photo"
+          : `one every ${booth.shoot.timer} seconds`}
+      </p>
+      <ShootSettingsBar booth={booth} onChange={onChange} />
+      {changes}
+      <div className="mt-auto flex flex-col items-center gap-2">
+        <ReadyBox
+          you={you}
+          ready={booth.ready}
+          partnerName={partnerName}
+          onReady={onReady}
+          label="Ready"
+          disabled={!cameraOn}
+        />
+        {!cameraOn && <p className="text-sm text-pink-ink">Turn on your camera to take photos</p>}
+      </div>
+    </>
+  );
+}
+
+/** Over the cameras: the 3 / 2 / 1, and the flash (#17 P11, P14). */
+export function CountdownOverlay({
+  secondsLeft,
+  flash,
+}: {
+  secondsLeft: number | null;
+  flash: number | null;
+}) {
+  const reduced = usePrefersReducedMotion();
+  return (
+    <>
+      {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (
+        <div
+          data-testid="countdown"
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-20 grid place-items-center font-hand text-[8rem] font-bold text-paper [text-shadow:0_4px_16px_rgb(0_0_0/0.5)]"
+        >
+          {secondsLeft}
+        </div>
+      )}
+      {flash !== null && (
+        <div
+          key={flash}
+          data-testid="flash"
+          data-motion={reduced ? "reduced" : "full"}
+          aria-hidden
+          className={
+            reduced
+              ? "pointer-events-none absolute inset-0 z-30 rounded-md border-8 border-paper"
+              : "pointer-events-none absolute inset-0 z-30 animate-[flash_400ms_ease-out_forwards] bg-white"
+          }
+        />
+      )}
+    </>
+  );
+}

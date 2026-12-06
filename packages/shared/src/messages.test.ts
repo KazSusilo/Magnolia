@@ -72,7 +72,16 @@ describe("parseServerMessage", () => {
         left: "host",
         step: "layout",
         ready: { host: false, guest: false },
+        shoot: {
+          timer: 3,
+          oneByOne: true,
+          screen: "get-ready",
+          photos: [],
+          run: null,
+          stopped: null,
+        },
       },
+      at: 1_000,
     });
     expect(parseServerMessage(raw)).toMatchObject({ type: "welcome", you: { role: "guest" } });
   });

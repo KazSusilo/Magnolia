@@ -1,17 +1,26 @@
 "use client";
 
-import { formatRoomCode, type LayoutId, type Peer, type Role } from "@magnolia/shared";
+import {
+  canSwap,
+  formatRoomCode,
+  photoCount,
+  type LayoutId,
+  type Peer,
+  type Role,
+  type ShootSettings,
+} from "@magnolia/shared";
 import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
-import { CallControls, PartnerTile, SelfTile } from "@/features/call/CallTiles";
+import { PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
@@ -23,6 +32,17 @@ import {
   SwapSidesButton,
   boothChangeText,
 } from "./LayoutStep";
+import {
+  CountdownOverlay,
+  GetReadyPanel,
+  PhotoFrame,
+  PhotoSlots,
+  BigPhoto,
+  frameWidth,
+  stoppedText,
+  useShoot,
+  type ShootDeps,
+} from "./ShootStep";
 
 const noop = () => () => {};
 
@@ -41,13 +61,15 @@ interface Props {
   connectionDeps?: Partial<ConnectionDeps>;
   /** For tests: replace the camera / video link. */
   callDeps?: Partial<CallDeps>;
+  /** For tests: replace how photos are taken. */
+  shootDeps?: ShootDeps;
 }
 
 /**
  * The booth room: connects to the realtime server, shows the code to share, who's here, the live video call,
  * and the photobooth steps. You change your name from your own name tag.
  */
-export function RoomView({ code, connectionDeps, callDeps }: Props) {
+export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   const router = useRouter();
   const name = useDisplayName();
   const { state, connection } = useRoomConnection(code, {
@@ -78,9 +100,12 @@ export function RoomView({ code, connectionDeps, callDeps }: Props) {
           onSwapSides={() => connection.swapSides()}
           onReady={(ready) => connection.setReady(ready)}
           onStepBack={() => connection.stepBack()}
+          onSetShoot={(s) => connection.setShoot(s)}
+          onStopShoot={(why) => connection.stopShoot(why)}
           onLeave={leave}
           call={call}
           callController={controller}
+          shootDeps={shootDeps}
         />
       ) : (
         <RoomStatus
@@ -241,6 +266,9 @@ function Centered({ children }: { children: ReactNode }) {
 // --- In the room ---
 
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
+/** How tall the cameras may be on Get ready and during the shoot: the photos under them show without scrolling. */
+const GET_READY_CAMERAS_HEIGHT = "52vh";
+const SHOOT_CAMERAS_HEIGHT = "44vh";
 /**
  * Each person's colour: their tile's border and speaking glow. For now the host is pink and the guest blue;
  * when people can pick their own colour, this becomes the colour they picked.
@@ -257,9 +285,12 @@ function InRoom({
   onSwapSides,
   onReady,
   onStepBack,
+  onSetShoot,
+  onStopShoot,
   onLeave,
   call,
   callController,
+  shootDeps,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
@@ -268,9 +299,12 @@ function InRoom({
   onSwapSides: () => void;
   onReady: (ready: boolean) => void;
   onStepBack: () => void;
+  onSetShoot: (settings: ShootSettings) => void;
+  onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
   onLeave: () => void;
   call: CallState;
   callController: CallController | null;
+  shootDeps?: ShootDeps;
 }) {
   const isBrowser = useIsBrowser();
   const shareUrl = isBrowser
@@ -278,20 +312,46 @@ function InRoom({
     : `/photobooth/${code}`;
   const canShare = isBrowser && typeof navigator.share === "function";
   const partner: Peer | undefined = state.peers[0];
+  // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
+  const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
+  if (partner && partner.name !== lastPartnerName) setLastPartnerName(partner.name);
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
   const stepHeading = useRef<HTMLHeadingElement>(null);
-  const shownStep = useRef(state.booth.step);
-  useEffect(() => {
-    if (shownStep.current === state.booth.step) return;
-    shownStep.current = state.booth.step;
-    stepHeading.current?.focus();
-  }, [state.booth.step]);
   const partnerSpeaking = useSpeaking(call.remote, call.audio);
+  const [askLeave, setAskLeave] = useState(false);
+  const shoot = useShoot({
+    code,
+    booth: state.booth,
+    clockOffset: state.clockOffset,
+    // (Not paused while reconnecting: the room decides which photos count, for both of you; #17 P23.)
+    canTake: call.camera,
+    ...(shootDeps ? { deps: shootDeps } : {}),
+  });
+  const shown = shoot.shown;
+  const screenKey = `${shown.step}:${shown.step === "shoot" ? shown.shoot.screen : ""}`;
+  const shownScreen = useRef(screenKey);
+  useEffect(() => {
+    if (shownScreen.current === screenKey) return;
+    shownScreen.current = screenKey;
+    stepHeading.current?.focus();
+  }, [screenKey]);
 
-  const selfTile = (
+  // Mid-shoot, your camera going off, or the video connection to your partner failing, stops it (#17 P20).
+  const running = !!state.booth.shoot.run;
+  const cameraWasOn = useRef(call.camera);
+  useEffect(() => {
+    if (running && cameraWasOn.current && !call.camera) onStopShoot("camera-off");
+    cameraWasOn.current = call.camera;
+  }, [running, call.camera, onStopShoot]);
+  useEffect(() => {
+    if (running && call.link === "failed") onStopShoot("connection");
+  }, [running, call.link, onStopShoot]);
+
+  const selfTile = (shape?: TileShape) => (
     <SelfTile
+      {...shape}
       call={call}
       controller={callController}
       accent={ACCENT[state.you.role]}
@@ -302,8 +362,9 @@ function InRoom({
       rename={{ name: state.you.name, onSave: onRename }}
     />
   );
-  const partnerTile = (
+  const partnerTile = (shape?: TileShape) => (
     <PartnerTile
+      {...shape}
       call={call}
       controller={callController}
       accent={ACCENT[partnerRole]}
@@ -315,32 +376,77 @@ function InRoom({
     />
   );
 
+  // Like a real photobooth: the same order on both screens (the room's), host on the left to start.
+  const tiles = (shape?: TileShape) =>
+    state.booth.left === state.you.role ? (
+      <>
+        {selfTile(shape)}
+        {partnerTile(shape)}
+      </>
+    ) : (
+      <>
+        {partnerTile(shape)}
+        {selfTile(shape)}
+      </>
+    );
+  const changes = partner ? (
+    // Who changed what: obvious on screen, so only read aloud (screen readers).
+    <p role="status" aria-label="Booth changes" className="sr-only">
+      {boothChangeText(
+        state.booth,
+        state.boothChangedBy,
+        state.boothChange,
+        state.you.role,
+        partner.name,
+      )}
+    </p>
+  ) : null;
+  const stopped = stoppedText(
+    shown.shoot.stopped,
+    state.you.role,
+    partner?.name ?? lastPartnerName,
+  );
+  const stoppedLine =
+    shown.step === "shoot" && stopped ? (
+      <p role="alert" className="mt-3 text-center text-sm font-medium text-pink-ink">
+        {stopped}
+      </p>
+    ) : null;
+
   const booth = (
     <section aria-label="Booth">
       <div className="grid grid-cols-2 gap-4">
         {/* Like a real photobooth: the same order on both screens (the room's), host on the left to start. */}
-        {state.booth.left === state.you.role ? (
-          <>
-            {selfTile}
-            {partnerTile}
-          </>
-        ) : (
-          <>
-            {partnerTile}
-            {selfTile}
-          </>
-        )}
-      </div>
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <CallControls call={call} controller={callController} inline />
+        {tiles()}
       </div>
     </section>
   );
 
+  // Leave booth asks first, so a stray click can't take you out (#17 P25).
   const leaveButton = (
-    <button type="button" onClick={onLeave} className={`${button.ghost} -ml-2`}>
-      <ArrowLeft className="size-4" /> Leave booth
-    </button>
+    <>
+      <button type="button" onClick={() => setAskLeave(true)} className={`${button.ghost} -ml-2`}>
+        <ArrowLeft className="size-4" /> Leave booth
+      </button>
+      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the booth?">
+        <p className="text-sm text-ink-soft">
+          You can come back with the code while the booth is open; your photos stay in this browser.
+        </p>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            data-autofocus=""
+            className={button.secondary}
+            onClick={() => setAskLeave(false)}
+          >
+            Stay
+          </button>
+          <button type="button" className={button.primary} onClick={onLeave}>
+            Leave
+          </button>
+        </div>
+      </Dialog>
+    </>
   );
 
   return (
@@ -371,70 +477,124 @@ function InRoom({
           <>
             <h1 className="sr-only">Your photobooth</h1>
             <div className="mt-6 flex justify-center">
-              <StepsBar current={STEP_LABEL[state.booth.step]} />
+              <StepsBar
+                current={STEP_LABEL[shown.step]}
+                onBack={
+                  shown.step !== "layout" &&
+                  (shown.step !== "shoot" ||
+                    (shown.shoot.screen === "get-ready" && shown.shoot.photos.length === 0))
+                    ? onStepBack
+                    : undefined
+                }
+              />
             </div>
-            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-              {booth}
-              <section
-                aria-label="Steps"
-                className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
-              >
-                {state.booth.step === "layout" ? (
-                  <>
-                    <h2
-                      ref={stepHeading}
-                      tabIndex={-1}
-                      className="text-center font-hand text-xl outline-none"
-                    >
-                      Choose your layout
-                    </h2>
-                    <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
-                    {/* Who changed what: obvious on screen, so only read aloud (screen readers). */}
-                    <p role="status" aria-label="Booth changes" className="sr-only">
-                      {boothChangeText(
-                        state.booth,
-                        state.boothChangedBy,
-                        state.boothChange,
-                        state.you.role,
-                        partner.name,
-                      )}
-                    </p>
-                    {/* Ready sits at the bottom, level with the video buttons. */}
-                    <div className="mt-auto">
-                      <ReadyBox
-                        you={state.you.role}
-                        ready={state.booth.ready}
-                        partnerName={partner.name}
-                        onReady={onReady}
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex flex-col items-center gap-4 text-center">
-                    <h2 ref={stepHeading} tabIndex={-1} className="font-hand text-2xl outline-none">
-                      The shoot is coming next
-                    </h2>
-                    <p className="text-sm text-ink-soft">
-                      This step arrives in the next update. Go back to change your layout.
-                    </p>
+            {shown.step === "shoot" && shown.shoot.screen !== "get-ready" ? (
+              <TheShoot
+                state={state}
+                shown={shown}
+                shoot={shoot}
+                tiles={tiles}
+                headingRef={stepHeading}
+                controls={null}
+                cameraOn={call.camera}
+                partnerName={partner.name}
+                onSwapSides={onSwapSides}
+                onReady={onReady}
+                onStop={() => onStopShoot("stop")}
+                changes={changes}
+                stoppedLine={stoppedLine}
+              />
+            ) : shown.step === "shoot" ? (
+              // Get ready: Back above the cameras (top left), the photo slots under them, all in one column
+              // (the panel on the right can't push them down; it keeps its own height).
+              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
+                <section
+                  aria-label="Booth"
+                  data-testid="get-ready-cameras"
+                  className="flex flex-col"
+                >
+                  <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
+                  {/* Under the cameras, where it is during the shoot too. */}
+                  <div className="mt-3 flex justify-center">
                     <SwapSidesButton onSwap={onSwapSides} />
-                    {/* (announced to screen readers: "Sam swapped sides") */}
-                    <p role="status" aria-label="Booth changes" className="sr-only">
-                      {boothChangeText(
-                        state.booth,
-                        state.boothChangedBy,
-                        state.boothChange,
-                        state.you.role,
-                        partner.name,
-                      )}
-                    </p>
-                    <button type="button" className={button.secondary} onClick={onStepBack}>
-                      <ArrowLeft className="size-4" /> Back
-                    </button>
                   </div>
-                )}
-              </section>
-            </div>
+                  <div
+                    data-testid="get-ready-photos"
+                    className="mx-auto w-full"
+                    style={{ width: frameWidth(shown, GET_READY_CAMERAS_HEIGHT) }}
+                  >
+                    <PhotoSlots
+                      booth={shown}
+                      photos={shoot.photos}
+                      you={state.you.role}
+                      partnerName={partner.name}
+                    />
+                  </div>
+                </section>
+                <section
+                  aria-label="Steps"
+                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:mt-10 xl:max-w-none xl:self-start"
+                >
+                  <GetReadyPanel
+                    booth={shown}
+                    you={state.you.role}
+                    partnerName={partner.name}
+                    cameraOn={call.camera}
+                    headingRef={stepHeading}
+                    onChange={onSetShoot}
+                    onReady={onReady}
+                    onBack={shown.shoot.photos.length === 0 ? onStepBack : undefined}
+                    changes={changes}
+                  />
+                </section>
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
+                {booth}
+                <section
+                  aria-label="Steps"
+                  className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
+                >
+                  {state.booth.step === "layout" ? (
+                    <>
+                      <h2
+                        ref={stepHeading}
+                        tabIndex={-1}
+                        className="text-center font-hand text-xl outline-none"
+                      >
+                        Choose layout
+                      </h2>
+                      <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
+                      {changes}
+                      {/* Ready sits at the bottom, level with the video buttons. */}
+                      <div className="mt-auto">
+                        <ReadyBox
+                          you={state.you.role}
+                          ready={state.booth.ready}
+                          partnerName={partner.name}
+                          onReady={onReady}
+                          label="Select"
+                          pressedLabel="Deselect"
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center gap-4 text-center">
+                      <h2
+                        ref={stepHeading}
+                        tabIndex={-1}
+                        className="font-hand text-2xl outline-none"
+                      >
+                        Picking your photos is coming next
+                      </h2>
+                      <button type="button" className={button.secondary} onClick={onStepBack}>
+                        <ArrowLeft className="size-4" /> Back
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
           </>
         ) : (
           // Alone: invite your partner (the big code), your camera in the middle.
@@ -478,6 +638,8 @@ function InRoom({
             : "Waiting for your partner to join…"}
         </p>
 
+        {!partner && stoppedLine}
+
         {state.notice && (
           <p role="alert" className="mt-4 text-center text-sm font-medium text-pink-ink">
             {state.notice}
@@ -507,5 +669,139 @@ function CopyButton({ text, label, small }: { text: string; label: string; small
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       <span aria-live="polite">{copied ? "Copied!" : label}</span>
     </button>
+  );
+}
+
+/** The shoot itself (#17 P10–P17): the cameras centred, the countdown over them, the photos under them. */
+function TheShoot({
+  state,
+  shown,
+  shoot,
+  tiles,
+  headingRef,
+  controls,
+  cameraOn,
+  partnerName,
+  onSwapSides,
+  onReady,
+  onStop,
+  changes,
+  stoppedLine,
+}: {
+  state: Extract<RoomState, { phase: "in-room" }>;
+  shown: Extract<RoomState, { phase: "in-room" }>["booth"];
+  shoot: ReturnType<typeof useShoot>;
+  tiles: (shape: TileShape) => ReactNode;
+  headingRef: React.Ref<HTMLHeadingElement>;
+  controls: ReactNode;
+  cameraOn: boolean;
+  partnerName: string;
+  onSwapSides: () => void;
+  onReady: (ready: boolean) => void;
+  onStop: () => void;
+  changes: ReactNode;
+  stoppedLine: ReactNode;
+}) {
+  const count = photoCount(shown.layout);
+  const done = shown.shoot.screen === "done";
+  const [big, setBig] = useState<number | null>(null);
+  // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
+  const run = shown.shoot.run;
+  const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
+  // The cameras and the photos under them share one width: small enough that the photos show without scrolling.
+  const width = { width: frameWidth(shown, SHOOT_CAMERAS_HEIGHT) };
+  const said = shoot.justTaken
+    ? "Photo taken"
+    : countingDown
+      ? `Photo ${shoot.nextNumber} of ${count} in 3`
+      : "";
+  return (
+    <section aria-label="Booth" className="mx-auto mt-4 w-full">
+      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
+        {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
+      </h2>
+      {/* The cameras centred (#17 P10); no card preview (Pick shows the card). */}
+      <div data-testid="shoot-stage" className="relative mx-auto mt-3" style={width}>
+        <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
+          <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
+        </PhotoFrame>
+      </div>
+      <p className="mt-1 min-h-6 text-center text-ink-soft">
+        {run && shoot.secondsLeft !== null && !countingDown
+          ? `Next photo in ${shoot.secondsLeft}`
+          : ""}
+      </p>
+      <div
+        role="group"
+        aria-label="Shoot controls"
+        className="flex flex-wrap items-start justify-center gap-3"
+      >
+        <SwapSidesButton
+          onSwap={onSwapSides}
+          // From the "1" (the room refuses a swap in the last second before a photo).
+          disabled={
+            !!run &&
+            ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) || !canSwap(shown, shoot.now))
+          }
+        />
+        {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
+        {run && shoot.secondsLeft === null ? (
+          // In the second after the last photo of a run (until it counts): greyed, never Stop (that would drop it).
+          <ReadyBox
+            you={state.you.role}
+            ready={shown.ready}
+            partnerName={partnerName}
+            onReady={onReady}
+            label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+            disabled
+          />
+        ) : run ? (
+          <button
+            type="button"
+            className={`${button.secondary} h-11 min-w-32 justify-center`}
+            onClick={onStop}
+          >
+            Stop
+          </button>
+        ) : (
+          <ReadyBox
+            you={state.you.role}
+            ready={shown.ready}
+            partnerName={partnerName}
+            onReady={onReady}
+            label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+            disabled={!done && !cameraOn}
+          />
+        )}
+        {controls}
+      </div>
+      {stoppedLine}
+      {/* The photos, all in one row, under the cameras. */}
+      <div className="mx-auto" style={width}>
+        <PhotoSlots
+          booth={shown}
+          photos={shoot.photos}
+          you={state.you.role}
+          partnerName={partnerName}
+          selected={big}
+          onSelect={(i) => setBig((b) => (b === i ? null : i))}
+        />
+      </div>
+      {big !== null && (
+        // The photo you clicked, as big as the cameras (scroll down to it).
+        <BigPhoto
+          booth={shown}
+          photos={shoot.photos}
+          index={big}
+          you={state.you.role}
+          partnerName={partnerName}
+          width={width.width}
+        />
+      )}
+      {changes}
+      <p role="status" aria-label="Shoot" className="sr-only">
+        {said}
+      </p>
+    </section>
   );
 }

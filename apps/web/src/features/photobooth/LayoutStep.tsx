@@ -12,35 +12,61 @@ import { ArrowLeftRight } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { button } from "@/components/ui/styles";
 
-const STEPS = ["Layout", "Shoot", "Pick", "Frame", "Done"] as const;
+const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
 
 /** Each step's name in the steps bar. */
 export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
   layout: "Layout",
   shoot: "Shoot",
   pick: "Pick",
-  frame: "Frame",
+  style: "Style",
   done: "Done",
 };
 
 /** Where you are in the photobooth. Only Layout exists so far; the rest arrive with their PRs. */
-export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
+export function StepsBar({
+  current,
+  onBack,
+}: {
+  current: (typeof STEPS)[number];
+  /** Going back is allowed: the step before this one is clickable (later steps never are; #17 P9). */
+  onBack?: () => void;
+}) {
+  const previous = STEPS[STEPS.indexOf(current) - 1];
   return (
     <ol aria-label="Photobooth steps" className="flex flex-wrap justify-center gap-2 text-sm">
       {STEPS.map((step, i) => {
         const now = step === current;
-        return (
-          <li
-            key={step}
-            aria-current={now ? "step" : undefined}
-            className={`rounded-full border px-3 py-1 ${
-              now ? "border-ink bg-ink font-semibold text-paper" : "border-ink/20 text-ink-soft"
-            }`}
-          >
+        const label = (
+          <>
             <span aria-hidden className="mr-1 opacity-60">
               {i + 1}
             </span>
             <span>{step}</span>
+          </>
+        );
+        return (
+          <li
+            key={step}
+            aria-current={now ? "step" : undefined}
+            className={`rounded-full border ${
+              now
+                ? "border-ink bg-ink px-3 py-1 font-semibold text-paper"
+                : "border-ink/20 text-ink-soft"
+            } ${!now && !(onBack && step === previous) ? "px-3 py-1" : ""}`}
+          >
+            {onBack && step === previous ? (
+              <button
+                type="button"
+                aria-label={`Back to ${step}`}
+                onClick={onBack}
+                className="rounded-full px-3 py-1 underline-offset-2 hover:bg-ink/5 hover:underline"
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            )}
           </li>
         );
       })}
@@ -49,24 +75,32 @@ export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
 }
 
 /**
- * A tiny drawing of a layout, to scale: strips (2×6 in) are tall and narrow, cards (4×6 in) are twice as wide, so
- * their photos are bigger. Each box is one photo of both of you; a Polaroid has its thick bottom border.
+ * A drawing of a layout in its traditional shape (the user's reference): a pink-to-blue frame with white photo
+ * boxes. The general look to expect, not the exact print (the real photos are 16:9).
  */
 function LayoutSketch({ id }: { id: LayoutId }) {
-  const layout = LAYOUTS.find((l) => l.id === id)!;
-  const card = layout.format === "card";
+  // Each: the frame's size, the photo grid, and the photos' shape (width ÷ height), in rem.
+  const shape = {
+    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, pad: "p-[2px]" },
+    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, pad: "p-[2px]" },
+    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, pad: "p-[2px]" },
+    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, pad: "p-[2px] pb-[0.45rem]" },
+  }[id];
   return (
     <span
       aria-hidden
-      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-0.5 min-[1440px]:h-12 min-[1440px]:gap-0.5 min-[1440px]:p-1 ${card ? "w-[1.375rem] min-[1440px]:w-8" : "w-[0.6875rem] min-[1440px]:w-4"} ${
-        id === "grid" ? "grid-cols-2 grid-rows-2" : ""
-      } ${id === "polaroid" ? "pb-1.5 min-[1440px]:pb-3" : ""}`}
-      style={
-        id === "grid" ? undefined : { gridTemplateRows: `repeat(${layout.shots}, minmax(0, 1fr))` }
-      }
+      style={{
+        // ×1.6 from 1440px wide (#15 P9: bigger layout cards on big screens).
+        width: `calc(${shape.w}rem * var(--sketch-scale))`,
+        height: `calc(${shape.h}rem * var(--sketch-scale))`,
+        gridTemplateColumns: `repeat(${shape.cols}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
+        backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
+      }}
+      className={`grid gap-[2px] rounded-[2px] [--sketch-scale:1] min-[1440px]:[--sketch-scale:1.6] ${shape.pad}`}
     >
-      {Array.from({ length: layout.shots }, (_, i) => (
-        <span key={i} className="block rounded-[1px] bg-ink/25" />
+      {Array.from({ length: shape.cols * shape.rows }, (_, i) => (
+        <span key={i} className="block bg-paper" />
       ))}
     </span>
   );
@@ -90,7 +124,7 @@ export function LayoutPicker({
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
   return (
-    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-1.5">
+    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-4 gap-1.5">
       {LAYOUTS.map((l, index) => {
         const checked = booth.layout === l.id;
         return (
@@ -102,20 +136,20 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm min-[1440px]:px-3 min-[1440px]:py-1.5 min-[1440px]:text-base ${
-              checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
+            // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
+            // never cut off.
+            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center text-sm min-[1440px]:text-base ${
+              checked
+                ? "border-pink-ink bg-pink-tint/40"
+                : "border-ink/15 bg-paper hover:border-ink/40"
             }`}
           >
-            {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-6 justify-center min-[1440px]:w-10">
+            <span className="flex h-[3rem] items-center justify-center min-[1440px]:h-[4.75rem]">
               <LayoutSketch id={l.id} />
             </span>
-            <span className="flex flex-col">
-              {l.name}
-              <span className="whitespace-nowrap text-xs font-normal text-ink-soft">
-                {l.shots} {l.shots === 1 ? "photo" : "photos"} ·{" "}
-                {l.format === "strip" ? "Strip" : "Card"}
-              </span>
+            <span className="leading-tight font-bold break-words">{l.name}</span>
+            <span className="text-xs leading-tight break-words text-ink-soft min-[1440px]:text-sm">
+              {l.line}
             </span>
           </button>
         );
@@ -125,9 +159,22 @@ export function LayoutPicker({
 }
 
 /** Shown once you're both here (there's nobody to swap with before). */
-export function SwapSidesButton({ onSwap }: { onSwap: () => void }) {
+export function SwapSidesButton({
+  onSwap,
+  disabled = false,
+}: {
+  onSwap: () => void;
+  /** In the last second before a photo (the room would refuse it anyway; #17 P18). */
+  disabled?: boolean;
+}) {
   return (
-    <button type="button" className={button.secondary} onClick={onSwap}>
+    <button
+      type="button"
+      // The same height as the Ready / Stop button next to it.
+      className={`${button.secondary} h-11`}
+      onClick={onSwap}
+      disabled={disabled}
+    >
       <ArrowLeftRight className="size-4" /> Swap sides
     </button>
   );
@@ -155,11 +202,19 @@ export function ReadyBox({
   ready,
   partnerName,
   onReady,
+  label = "Ready",
+  pressedLabel = "Not ready",
+  disabled = false,
 }: {
   you: Role;
   ready: BoothState["ready"];
   partnerName: string;
   onReady: (ready: boolean) => void;
+  /** The button's name ("Ready", "I'm ready", "Take photo", "Continue"); pressed, it's "Not ready". */
+  label?: string;
+  /** Its name once pressed (press again to take it back). */
+  pressedLabel?: string;
+  disabled?: boolean;
 }) {
   const partner = you === "host" ? "guest" : "host";
   const who = partnerName || "Your partner";
@@ -170,9 +225,10 @@ export function ReadyBox({
       <button
         type="button"
         className={`${mine ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        disabled={disabled && !mine}
         onClick={() => onReady(!mine)}
       >
-        {mine ? "Not ready" : "Ready"}
+        {mine ? pressedLabel : label}
       </button>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !ready[partner] ? `Waiting for ${who}…` : ""}

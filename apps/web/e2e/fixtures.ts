@@ -54,3 +54,12 @@ export async function joinBooth(page: Page, code: string, name: string) {
   await dialog.getByLabel("Booth code").fill(code);
   await dialog.getByRole("button", { name: "Join booth" }).click();
 }
+
+/** Leave booth asks first (#17 P25): confirm it. */
+export async function leaveBooth(page: Page) {
+  await page.getByRole("button", { name: "Leave booth" }).click();
+  await page
+    .getByRole("dialog", { name: "Leave the booth?" })
+    .getByRole("button", { name: "Leave" })
+    .click();
+}

@@ -5,7 +5,12 @@ import {
   LIMITS,
   STEPS,
   type BoothState,
+  canSwap,
   cleanDisplayName,
+  recordSides,
+  settleShoot,
+  startRun,
+  stopShoot,
   parseClientMessage,
   type ClientMessage,
   type Peer,
@@ -61,9 +66,13 @@ interface Attachment {
   booth?: BoothState;
   /** Which copy is newest (every change bumps it). */
   boothVersion?: number;
-  /** When the layout, sides or step last changed (for the half-second gap; Ready doesn't count). */
-  boothChangedAt?: number;
+  /** When the layout, sides and step each last changed (for the half-second gap, per kind; Ready doesn't count). */
+  boothChangedAt?: ChangedAt;
 }
+
+/** The kinds of booth change that keep a half-second gap from the last change of the same kind (#14 P16). */
+type GapKind = "layout" | "sides" | "step";
+type ChangedAt = Partial<Record<GapKind, number>>;
 
 /** Messages and wake-ups a seat has used this hour. */
 interface Budget {
@@ -224,36 +233,109 @@ export class Room extends DurableObject<Env> {
         return this.relaySignal(ws, me, msg.signal);
       case "set-layout":
         // Only while choosing; a new layout clears both Readys (you agree on the final choice).
-        return this.changeBooth(ws, me, (b) =>
-          b.step === "layout" ? { ...b, layout: msg.layout, ready: NOBODY_READY } : b,
+        // A strip is always Halves, so a card's Full doesn't carry over (#17 P3).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "layout"
+              ? {
+                  ...b,
+                  layout: msg.layout,
+                  ready: NOBODY_READY,
+                }
+              : b,
+          { gap: "layout" },
         );
       case "swap-sides":
-        return this.changeBooth(ws, me, (b) => ({
-          ...b,
-          left: b.left === "host" ? "guest" : "host",
-        }));
+        // Any time, even mid-countdown, except in the last second before a photo (each photo keeps its sides).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => {
+            const now = Date.now();
+            if (!canSwap(b, now)) return b;
+            const kept = recordSides(b, now);
+            return { ...kept, left: kept.left === "host" ? "guest" : "host" };
+          },
+          { gap: "sides" },
+        );
       case "step-back": {
-        return this.changeBooth(ws, me, (b) => {
-          const i = STEPS.indexOf(b.step);
-          return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
-        });
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => {
+            // From Shoot, only on Get ready before any photo is taken (#17 P9).
+            if (
+              b.step === "shoot" &&
+              // (Photos only exist once you've left Get ready, so "Get ready" means "before any photo".)
+              b.shoot.screen !== "get-ready"
+            ) {
+              return b;
+            }
+            const i = STEPS.indexOf(b.step);
+            return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
+          },
+          { gap: "step" },
+        );
       }
+      case "set-shoot":
+        // The Get ready settings: only there (locked once the shoot starts); a change clears both Readys. No
+        // half-second gap: every click counts (a second quick click was being ignored; message budgets still apply).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "shoot" && b.shoot.screen === "get-ready"
+              ? {
+                  ...b,
+                  ready: NOBODY_READY,
+                  shoot: {
+                    ...b.shoot,
+                    timer: msg.timer,
+                    oneByOne: msg.oneByOne,
+                  },
+                }
+              : b,
+          { gap: false },
+        );
+      case "stop-shoot":
+        // No half-second gap: Stop must always work.
+        return this.changeBooth(ws, me, (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason), {
+          gap: false,
+        });
       case "set-ready":
         // No half-second gap: two Readys at the same instant must both count.
         return this.changeBooth(
           ws,
           me,
           (b) => {
-            if (b.step !== "layout") return b; // (the Shoot step has no Ready yet)
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
+            if (b.step === "shoot") {
+              // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
+              if (b.shoot.run) return b;
+              // …and only for the settings you saw.
+              const s = msg.shoot;
+              if (!s || s.timer !== b.shoot.timer || s.oneByOne !== b.shoot.oneByOne) return b;
+            } else if (b.step !== "layout") {
+              return b;
+            }
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };
             // Both of you here (a connection gone silent doesn't count) and ready: move on together.
             const now = Date.now();
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
-            return ready.host && ready.guest && bothHere
-              ? { ...b, step: "shoot", ready: NOBODY_READY }
-              : { ...b, ready };
+            if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+            if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
+            // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
+            if (b.shoot.screen === "done") return { ...b, step: "pick", ready: NOBODY_READY };
+            // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
+            const next: BoothState = { ...b, ready: NOBODY_READY };
+            if (b.shoot.screen === "get-ready") {
+              const shooting = { ...next, shoot: { ...next.shoot, screen: "shooting" as const } };
+              return b.shoot.oneByOne ? shooting : startRun(shooting, now);
+            }
+            return startRun(next, now);
           },
           { gap: false },
         );
@@ -266,47 +348,55 @@ export class Room extends DurableObject<Env> {
    */
   private async currentBooth(
     except?: WebSocket,
-  ): Promise<{ booth: BoothState; version: number; changedAt: number }> {
+  ): Promise<{ booth: BoothState; version: number; changedAt: ChangedAt }> {
     // The saved copy (with its version) counts too, so an old connection's copy can't win over it.
     const meta = await this.meta();
-    let latest: { booth: BoothState; version: number; changedAt: number } | null = meta?.booth
-      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: 0 }
+    let latest: { booth: BoothState; version: number; changedAt: ChangedAt } | null = meta?.booth
+      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: {} }
       : null;
     for (const other of this.ctx.getWebSockets()) {
       if (other === except) continue;
       const a = attachment(other);
       if (a.booth && (!latest || (a.boothVersion ?? 0) > latest.version)) {
-        latest = { booth: a.booth, version: a.boothVersion ?? 0, changedAt: a.boothChangedAt ?? 0 };
+        latest = {
+          booth: a.booth,
+          version: a.boothVersion ?? 0,
+          changedAt: a.boothChangedAt ?? {},
+        };
       }
     }
-    return latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: 0 };
+    const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
+    // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
+    return { ...found, booth: settleShoot(found.booth, Date.now()) };
   }
 
   /**
    * A booth change from someone seated (a group decision: either person). The room's answer is what both screens
-   * show. Layout, sides and step changes closer together than boothChangeGapMs are ignored (no flickering the
-   * partner's screen; two clicks at the same instant: the first wins); Ready has no gap. A change that changes
-   * nothing is ignored (and doesn't start the gap). No storage write.
+   * show. A layout, sides or step change closer than boothChangeGapMs to the last one OF THE SAME KIND is ignored
+   * (no flickering the partner's screen; two clicks at the same instant: the first wins); different kinds don't
+   * wait for each other (a layout right after Back counts). Ready, Stop and the shoot settings have no gap. A change
+   * that changes nothing is ignored (and doesn't start the gap). No storage write.
    */
   private async changeBooth(
     ws: WebSocket,
     me: Attachment,
     change: (b: BoothState) => BoothState,
-    { gap = true }: { gap?: boolean } = {},
+    { gap = false }: { gap?: GapKind | false } = {},
   ) {
     const now = Date.now();
     const current = await this.currentBooth();
-    if (gap && now - current.changedAt < LIMITS.boothChangeGapMs) return;
+    if (gap && now - (current.changedAt[gap] ?? 0) < LIMITS.boothChangeGapMs) return;
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;
-    this.shareBooth(booth, current.version + 1, gap ? now : current.changedAt, roleOf(me), ws, me);
+    const changedAt = gap ? { ...current.changedAt, [gap]: now } : current.changedAt;
+    this.shareBooth(booth, current.version + 1, changedAt, roleOf(me), ws, me);
   }
 
   /** Gives every seated connection the same copy of the booth, and tells them. */
   private shareBooth(
     booth: BoothState,
     version: number,
-    changedAt: number,
+    changedAt: ChangedAt,
     by: Role,
     ws?: WebSocket,
     me?: Attachment,
@@ -326,7 +416,7 @@ export class Room extends DurableObject<Env> {
         boothChangedAt: changedAt,
       });
     }
-    const update: ServerMessage = { type: "booth", booth, by };
+    const update: ServerMessage = { type: "booth", booth, by, at: Date.now() };
     for (const socket of ws ? [ws, ...others] : others) send(socket, update);
   }
 
@@ -494,7 +584,13 @@ export class Room extends DurableObject<Env> {
       .filter((o) => o !== ws && attachment(o).seat === seat)
       .map((o) => attachment(o).budget);
     me.budget = strictest([saved?.[seat], ...previous], Date.now());
-    const current = await this.currentBooth(ws);
+    let current = await this.currentBooth(ws);
+    if (current.booth.shoot.run) {
+      // Back (or in a new tab) mid-shoot: the old tab's camera is gone, so the shoot stops (#17 P23).
+      const booth = stopShoot(current.booth, Date.now(), roleOf(me), "connection");
+      this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      current = { ...current, booth, version: current.version + 1 };
+    }
     me.booth = current.booth;
     me.boothVersion = current.version;
     me.boothChangedAt = current.changedAt;
@@ -514,6 +610,7 @@ export class Room extends DurableObject<Env> {
       maxParticipants: meta.maxParticipants,
       ...(newKey ? { seatKey: newKey } : {}),
       booth: me.booth!,
+      at: Date.now(),
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -546,7 +643,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
-  private async left(ws: WebSocket, me: Attachment) {
+  private async left(ws: WebSocket, me: Attachment, silentSince?: number) {
     // Keep the seat's budget for whoever takes the seat next (one storage write per departure).
     if (me.state === "seated" && me.budget) {
       const saved = (await this.ctx.storage.get<Record<number, Budget>>("budgets")) ?? {};
@@ -557,7 +654,15 @@ export class Room extends DurableObject<Env> {
     if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
       for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
       const current = await this.currentBooth(ws);
-      if (current.booth.ready.host || current.booth.ready.guest) {
+      if (current.booth.shoot.run) {
+        // A dropout stops the shoot (photos kept); a silent one counts up to when they were last heard.
+        const booth =
+          silentSince === undefined
+            ? stopShoot(current.booth, Date.now(), roleOf(me), "left")
+            : stopShoot(current.booth, silentSince, roleOf(me), "connection");
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (current.booth.ready.host || current.booth.ready.guest) {
         const booth = { ...current.booth, ready: NOBODY_READY };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
@@ -591,15 +696,20 @@ export class Room extends DurableObject<Env> {
       } catch {
         // already gone
       }
-      await this.left(ws, a);
+      await this.left(ws, a, this.lastHeard(ws));
     }
   }
 
   /** Nothing heard from this connection (no message, no keep-alive) for `staleSeatMs`. */
   private isStale(ws: WebSocket, now: number): boolean {
+    return now - this.lastHeard(ws) >= LIMITS.staleSeatMs;
+  }
+
+  /** When we last heard anything from this connection (a message or a keep-alive). */
+  private lastHeard(ws: WebSocket): number {
     const a = attachment(ws);
     const ping = this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? 0;
-    return now - Math.max(ping, a.lastSeenAt ?? 0, a.connectedAt) >= LIMITS.staleSeatMs;
+    return Math.max(ping, a.lastSeenAt ?? 0, a.connectedAt);
   }
 
   /** This room's code (its Durable Object name). */

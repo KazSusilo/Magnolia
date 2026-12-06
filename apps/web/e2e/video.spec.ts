@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /**
  * Real video calls between two browsers. Chrome and Firefox have fake cameras for tests; Playwright's Safari
@@ -366,7 +366,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await turnOnCamera(sam.page);
     await expectPlaying(page, "partner-video");
 
-    await sam.page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(sam.page);
     await expect(sam.page).toHaveURL(/\/photobooth$/);
     await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
 
@@ -458,7 +458,7 @@ test.describe("camera problems (every browser)", () => {
     await createBooth(page, "Alex");
     await page.getByRole("button", { name: "Turn on camera" }).click();
     await expectPlaying(page, "self-video");
-    await page.getByRole("button", { name: "Leave booth" }).click();
+    await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.waitForFunction(() =>
       (window as unknown as { __streams: MediaStream[] }).__streams.every((s) =>

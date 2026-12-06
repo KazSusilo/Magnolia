@@ -9,7 +9,9 @@ import { createServer } from "node:http";
 const PORT = Number(process.env.FAKE_TURNSTILE_PORT ?? 3199);
 
 // It hands out a token shortly after rendering (like Cloudflare's always-pass test key) and a fresh one on reset.
-// The realtime server still verifies every token with Cloudflare's always-pass TEST secret.
+// The test realtime server checks those tokens here too (/siteverify, #17), not with Cloudflare over the internet:
+// a slow moment on the network had left "Create booth" hanging past the tests' 5 s. Like Cloudflare's always-pass
+// TEST secret, it passes any token (its own, or the real test widget's), and fails an empty one.
 const SCRIPT = `
 (() => {
   const widgets = {};
@@ -33,6 +35,13 @@ createServer((req, res) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   if (path === "/health") {
     res.writeHead(200, { "content-type": "text/plain" }).end("ok");
+  } else if (path === "/siteverify" && req.method === "POST") {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      const success = /name="response"\r\n\r\n[^\r]/.test(body);
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ success }));
+    });
   } else if (path === "/turnstile.js") {
     res
       .writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" })

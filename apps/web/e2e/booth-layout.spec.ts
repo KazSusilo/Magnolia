@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /** The tiles' order on screen, left to right ("host" / "guest"). */
 const order = (page: Page) =>
@@ -21,7 +21,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     for (const p of [page, sam.page]) {
-      await chosen(p, /4-cut/);
+      await chosen(p, /4 cut/);
       expect(await order(p)).toEqual(["host", "guest"]);
     }
     await sam.context.close();
@@ -34,14 +34,14 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
-    await sam.page.getByRole("radio", { name: /Grid/ }).click();
-    await chosen(page, /Grid/);
-    await chosen(sam.page, /Grid/);
+    await sam.page.getByRole("radio", { name: /^Grid/ }).click();
+    await chosen(page, /^Grid/);
+    await chosen(sam.page, /^Grid/);
     await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText(
       "Sam chose the Grid",
     );
     await page.reload();
-    await chosen(page, /Grid/);
+    await chosen(page, /^Grid/);
     await sam.context.close();
   });
 
@@ -53,8 +53,8 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     // Swap sides is on the Shoot step: get there together first.
-    await page.getByRole("button", { name: "Ready" }).click();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await page.getByRole("button", { name: "Select" }).click();
+    await sam.page.getByRole("button", { name: "Select" }).click();
     await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
     await sam.page.getByRole("button", { name: "Swap sides" }).click();
     await expect.poll(() => order(page)).toEqual(["guest", "host"]);
@@ -82,12 +82,12 @@ test.describe("Ready: moving on together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
-    await page.getByRole("button", { name: "Ready" }).click();
+    await page.getByRole("button", { name: "Select" }).click();
     await expect(sam.page.getByText("Alex is ready")).toBeVisible();
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
+    await sam.page.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
-    await sam.page.getByRole("button", { name: "Back" }).click();
+    await sam.page.getByRole("button", { name: "Back", exact: true }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
     await sam.context.close();
   });
@@ -100,8 +100,8 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  const before = (await page.getByRole("button", { name: "Ready" }).boundingBox())!;
-  await page.getByRole("button", { name: "Ready" }).click();
+  const before = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
+  await page.getByRole("button", { name: "Select" }).click();
   const status = page.getByRole("status", { name: "Ready" });
   await expect(status).toHaveText("Waiting for Sam…");
   // Buttons lift 2px while hovered (easing in over 0.15 s): that's hover feedback, not moving. Measure at rest.
@@ -114,7 +114,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
         .map((a) => a.finished),
     ),
   );
-  const after = (await page.getByRole("button", { name: "Not ready" }).boundingBox())!;
+  const after = (await page.getByRole("button", { name: "Deselect" }).boundingBox())!;
   for (const k of ["x", "y", "width", "height"] as const) {
     expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size
   }
@@ -171,7 +171,7 @@ test.describe("P2: the steps panel next to the videos", () => {
       ] as const) {
         await page.setViewportSize({ width, height });
         for (const waiting of [false, true]) {
-          if (waiting) await page.getByRole("button", { name: "Ready" }).click();
+          if (waiting) await page.getByRole("button", { name: "Select" }).click();
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
             waiting ? "Waiting for Sam…" : "",
           );
@@ -197,7 +197,7 @@ test.describe("P2: the steps panel next to the videos", () => {
           });
           expect(fit.spills, at).toBeLessThanOrEqual(0);
           expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
-          if (waiting) await page.getByRole("button", { name: "Not ready" }).click();
+          if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
         }
       }
     }
@@ -229,13 +229,13 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   const samColor = await settledColor(page, "guest");
   expect(alexColor).not.toBe(samColor);
   // Get to Shoot together and swap: Sam on the left.
-  await page.getByRole("button", { name: "Ready" }).click();
-  await sam.page.getByRole("button", { name: "Ready" }).click();
+  await page.getByRole("button", { name: "Select" }).click();
+  await sam.page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Swap sides" }).click();
   await expect.poll(() => order(page)).toEqual(["guest", "host"]);
 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
-  await sam.page.getByRole("button", { name: "Leave booth" }).click();
+  await leaveBooth(sam.page);
   await expect(sam.page).toHaveURL(/\/photobooth$/);
   await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
   expect(await order(page)).toEqual(["guest", "host"]);
@@ -244,16 +244,16 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
   await joinBooth(sam.page, code, "Sam");
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("heading", { name: "The shoot is coming next" })).toBeVisible();
+    await expect(p.getByRole("heading", { name: "Get ready" })).toBeVisible();
     await expect.poll(() => order(p)).toEqual(["guest", "host"]);
     await expectColor(p, "host", alexColor);
     await expectColor(p, "guest", samColor);
   }
   // Changes closer together than half a second are ignored by design; a test is faster than any person.
   await page.waitForTimeout(600);
-  await sam.page.getByRole("button", { name: "Back" }).click();
+  await sam.page.getByRole("button", { name: "Back", exact: true }).click();
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("button", { name: "Ready" })).toBeVisible(); // not "Not ready"
+    await expect(p.getByRole("button", { name: "Select" })).toBeVisible(); // not "Deselect"
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
   }
   await sam.context.close();
@@ -268,7 +268,7 @@ test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger;
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  await expect(page.getByRole("radio", { name: /4-cut/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /4 cut/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const measure = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });

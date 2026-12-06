@@ -115,6 +115,15 @@ export const LIMITS = {
   boothChangeGapMs: 500,
   wakeGapMs: 10 * 1000,
 
+  // --- The shoot (#17) ---
+  /**
+   * A photo counts only if a stop (Stop, a dropout) came at least this long after its moment, so a stop right at
+   * the click can't leave one of you with a photo the other doesn't have.
+   */
+  photoGraceMs: 1000,
+  /** No Swap sides in the last second before a photo (nobody caught mid-move; both screens agree on sides). */
+  swapLockMs: 1000,
+
   // --- Video (setup messages between the two browsers; the video itself never touches our servers) ---
   /** Max size of a video "session description" (offer/answer). Real ones are 2–8 KB. */
   maxSdpBytes: 12 * 1024,

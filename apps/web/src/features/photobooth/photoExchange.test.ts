@@ -99,6 +99,7 @@ describe("#18 P1: each photo is sent as it's taken", () => {
     const { a, b, ca, connect } = pair();
     connect();
     b.ex.update(state({ taken: 2, counting: 2 }));
+    await flush(); // (both have said what they hold)
     const mine = new Map([[0, fakeJpeg()]]);
     for (let i = 0; i < 5; i++) a.ex.update(state({ taken: 2, counting: 2, mine }));
     await flush();

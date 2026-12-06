@@ -268,11 +268,10 @@ export class PhotoExchange {
     // A new photo while one is still arriving, or one over the cap: cut off.
     if (this.incoming || parsed.size > LIMITS.maxPhotoBytes) return this.cutOff(ch);
     const { i, whose, size } = parsed;
-    const key = `${i}:${whose}`;
+    // (Copies are counted once each is checked: see accept.)
     const keep =
       i >= 0 &&
       i < this.state.counting &&
-      (this.copies.get(key) ?? 0) < LIMITS.maxPhotoCopies &&
       // Your own half only if you've lost it: a partner can't replace your photo.
       (whose === "sender" || !this.holds("mine").has(i));
     this.incoming = { i, whose, size, bytes: 0, pieces: [], keep };

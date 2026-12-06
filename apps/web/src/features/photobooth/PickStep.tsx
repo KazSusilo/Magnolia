@@ -40,7 +40,7 @@ const CARD_LOOK: Record<
 > = {
   // (The strip is tall: Next goes under the shots, so the strip can use the height Next took below.)
   "4-cut": { border: 0.035, band: 0.13, text: 0.065, perRow: 3, left: 1, nextInLeft: true },
-  "2-cut": { border: 0.035, band: 0.075, text: 0.035, perRow: 2, left: 1 },
+  "2-cut": { border: 0.035, band: 0.1, text: 0.045, perRow: 2, left: 1 },
   grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, share: 0.55 },
   polaroid: { border: 0.04, band: 0.13, text: 0.04, perRow: 3, left: 1 },
 };
@@ -73,7 +73,7 @@ export function pickGeometry(layoutId: LayoutId, photoCount: number) {
     (nextInLeft ? GAP + NEXT_HEIGHT : 0);
   const bounds = [
     // The screen's height (the steps, the title and Next above and below).
-    `calc((100vh - ${nextInLeft ? 16 : 19}rem) / ${Math.max(1, left)})`,
+    `calc((100vh - ${nextInLeft ? 13.5 : 16.5}rem) / ${Math.max(1, left)})`,
     // The width: left column + gap + card.
     `calc((100cqw - ${COLUMN_GAP}px + ${b / a}px) / ${left / a + 1 / ratio})`,
     ...(share ? [`calc(${share * ratio} * 100cqw)`] : []),
@@ -171,6 +171,11 @@ export function PickStep({
       setSelected(null);
       return;
     }
+    if (at === -1 && booth.pick.length === 1) {
+      put(0, i); // (one slot, the Polaroid: nothing to choose)
+      setSelected(null);
+      return;
+    }
     // A full card: pick the slot it replaces. Already on the card: pick where it moves.
     setSelected({ photo: i, from: at === -1 ? null : at });
   };
@@ -239,15 +244,12 @@ export function PickStep({
   );
 
   return (
-    <div className="mt-6">
+    <div className="mt-2">
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
         Pick your photos
       </h2>
-      <p className="text-center text-sm text-ink-soft">
-        Click a photo to add it to your card, or drag it onto a slot
-      </p>
       {changes}
-      <div className="mt-4 [container-type:inline-size]">
+      <div className="mt-3 [container-type:inline-size]">
         <div
           className="grid gap-6 lg:grid-cols-[var(--left-w)_var(--card-w)] lg:items-center lg:justify-center"
           style={{
@@ -360,7 +362,10 @@ export function PickStep({
                       } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-blue" : ""}`}
                     >
                       {photo === null ? (
-                        slot + 1
+                        <span className="flex flex-col items-center gap-0.5">
+                          <span>{slot + 1}</span>
+                          <span className="text-xs">Click or drag a photo here</span>
+                        </span>
                       ) : (
                         <PhotoPair
                           photo={photos.get(photo)}

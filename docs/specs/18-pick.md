@@ -39,7 +39,8 @@ video: nothing goes through our server)
 
 **Pick**
 
-- **P5. The Pick screen:** the title "Pick your photos". **The card is the main thing**, on the right: drawn
+- **P5. The Pick screen:** the title "Pick your photos" (close under the steps bar; no hint line, the empty slots
+  say what to do). **The card is the main thing**, on the right: drawn
   like a real one at its real proportions (the reference is for sizing only; the look comes with Style): plain
   white with a black outline, a **thin border** and thin gaps between the photos, and a short band at the bottom
   with **"Magnolia" bottom left and the date bottom right**. Its photos are bigger than the shots to choose from.
@@ -50,7 +51,9 @@ video: nothing goes through our server)
   the 2 cut card and the Polaroid bigger than the cameras. Everything fits the screen without scrolling. On a phone, stacked, the card first. A photo still arriving shows its preview with a small "Sending…"
   mark.
 - **P6. Drag a photo into a slot,** or **click (or tap) it: it goes in the earliest empty slot.** When the card
-  is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there). Clicking a
+  is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there); with only
+  one slot (the Polaroid), clicking a photo simply replaces what's there. Empty slots say "Click or drag a photo
+  here". Clicking a
   photo that's already on the card, or a filled slot, selects it, then a slot moves it there (swapping). The
   keyboard works the same (Tab, Enter). Dropping on a filled slot swaps the two; dragging a photo off the card (or
   its ×) empties its slot. **Each photo can go in only one slot.**
@@ -149,3 +152,6 @@ video: nothing goes through our server)
 - 2026-12-06: after trying it again (the user): both columns the same height in every layout (the Polaroid card a
   little smaller, the 2 cut's cameras and shots bigger); the 4 cut strip taller (Next moved under the shots to
   make room) with a slightly taller band and bigger Magnolia and date; the Grid card a little bigger.
+- 2026-12-06: after trying it again (the user): no hint line and tighter gaps at the top, so the cards (the 4 cut
+  strip most) are taller; the Polaroid's one slot is replaced by a click; the 2 cut's band a little taller, with
+  bigger Magnolia and date.

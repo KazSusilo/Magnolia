@@ -312,6 +312,22 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 2, was: 1 }]);
   });
 
+  it("the Polaroid (one slot): clicking a photo replaces what's there", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const b = picking([1], { layout: "polaroid" });
+    b.shoot = { ...b.shoot, photos: ["host", "host", "host"] };
+    const ws = await renderRoom(b);
+    fireEvent.click(photoButton(3));
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 2, was: 1 }]);
+  });
+
+  it("an empty slot says what to do", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking([0, null]));
+    expect(slotButton(2)).toHaveTextContent("Click or drag a photo here");
+    expect(slotButton(1)).not.toHaveTextContent("Click or drag");
+  });
+
   it("a photo already on the card: click it, then a slot, to move it there", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking([0, null]));

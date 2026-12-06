@@ -844,9 +844,11 @@ the card (or click a photo, then a slot); one card for you both, and both press 
    (in the photo's shape, as on the shoot screen) and the shots sit beside it, so the 4 cut strip's photos are
    about 1.5× the shots. Then both columns the same height in every layout (the user): the strip got its height
    by moving Next under the shots (only there: elsewhere it took the cameras' height); the Grid card a little
-   bigger; a slightly taller band so Magnolia and the date read.
+   bigger; a slightly taller band so Magnolia and the date read. Then no hint line (the empty slots say "Click or
+   drag a photo here") and tighter gaps at the top, for a taller strip; the Polaroid's one slot is replaced by a
+   click.
 
-**Numbers:** shared 134, realtime 310, web 448 unit and integration tests; **260** browser tests (Pick and the
+**Numbers:** shared 134, realtime 310, web 450 unit and integration tests; **260** browser tests (Pick and the
 shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).

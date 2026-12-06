@@ -20,20 +20,22 @@ scope").
 
 **Layouts: sideways cards, halves or full**
 
-- **P2. Grid and Polaroid turn sideways** (a 6×4 in card), so each photo is wide enough for two people. The
-  Layout step's sketches show them sideways. Photo shapes:
+- **P2. Every photo is one camera's shape, 16:9**, on every layout (4 of them fit a 2-inch strip). Grid and
+  Polaroid are sideways (6×4 in) cards, so each photo is wide enough for two people; the Layout step's sketches
+  show them sideways.
 
-  | Layout   | Print size                                  | Photo shape |
-  | -------- | ------------------------------------------- | ----------- |
-  | 4-cut    | Strip 2×6 in                                | 3:2         |
-  | 3-cut    | Strip 2×6 in                                | 3:2         |
-  | 2-cut    | Card 4×6 in, upright                        | 3:2         |
-  | Grid     | Card 6×4 in, sideways (2×2)                 | 3:2         |
-  | Polaroid | Card 6×4 in, sideways (thick bottom border) | 16:9        |
+  | Layout   | Print size                                  | Halves or Full  |
+  | -------- | ------------------------------------------- | --------------- |
+  | 4-cut    | Strip 2×6 in                                | Halves (always) |
+  | 3-cut    | Strip 2×6 in                                | Halves (always) |
+  | 2-cut    | Card 4×6 in, upright                        | Your choice     |
+  | Grid     | Card 6×4 in, sideways (2×2)                 | Your choice     |
+  | Polaroid | Card 6×4 in, sideways (thick bottom border) | Your choice     |
 
-- **P3. Halves or full**, for every layout, chosen on Get ready (starts on **Halves**):
+- **P3. Halves or full.** Strips are always Halves (Full would make you tiny on a 2-inch strip); on a card you
+  choose on Get ready (starts on **Halves**):
   - **Halves:** each photo is split down the middle, so you look like one picture together (half a heart each
-    meets in the middle). Each of you is the middle of your camera, cropped to half the photo.
+    meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost square).
   - **Full:** each photo is your two whole cameras next to each other (nothing cropped, smaller faces), centred in
     the photo with the card's colour around them. On screen, **each camera's border fits its own picture** (usually
     wide), not the halves' shape.
@@ -43,15 +45,18 @@ scope").
 **Get ready** (as in the user's reference: videos left, settings and the big button right, the photos area under
 the videos)
 
-- **P5. The title "Get ready"**; the videos on the left (in the photo's shape, P4); on the right, a row of
-  settings and a big **I'm ready** button; under the videos, the **photos area**: one dashed, numbered empty slot
-  per photo (6 for a 4-cut). On a phone or narrow window, stacked: videos, photos area, settings, I'm ready.
+- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
+  left (in the photo's shape, P4); on the right, the settings, a **true-to-scale preview of your strip or card**
+  (its photo slots where they'll print, filling with your photos as you shoot) and a big **I'm ready** button. The
+  right-hand panel ends level with the cameras (it doesn't stretch down). Under both, the full width: the
+  **photos area**, one dashed, numbered empty slot per photo (6 for a 4-cut). On a phone or narrow window,
+  stacked: videos, the panel, the photos area.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
   every click counts, with no half-second gap: settings are a small button, and each click still counts against
   the message budgets):
   - **1 by 1**, on or off (starts off). **Off: automatic**, a photo every **10 s** (P11). **On: manual**, each
     photo waits until you both press **Take photo** (P12). There's no timer to choose.
-  - **Halves / Full** (P3).
+  - **Halves / Full** (P3), on cards only. Choosing a strip on Layout sets Halves.
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
 - **P7. How many photos:** your layout's photos **plus 2 extras**, so the Pick step has a choice: 4-cut 6, 3-cut 5,
@@ -61,8 +66,9 @@ the videos)
   - Negative: alone, or with a partner whose connection has gone silent (90 s), you can't go on. A Ready that
     named different settings or a different layout from the room's doesn't count.
   - Boundary: two Readys at the same instant start it once.
-- **P9. Back** (to Layout) is on Get ready **only before any photo is taken**. After that there's no going back
-  (starting over will live on the Done screen, later).
+- **P9. Back** (to Layout) is on Get ready **only before any photo is taken**: the Back button, or clicking
+  **Layout** in the steps bar (earlier steps are clickable; later ones never are). After the first photo there's
+  no going back (starting over will live on the Done screen, later).
 
 **The shoot**
 
@@ -207,3 +213,8 @@ the videos)
   (the user picked this over showing whole cameras with the slice marked).
 - 2026-12-05: after trying it: no timer to choose. 1 by 1 off is automatic (a photo every 10 s); on is manual
   (Take photo, then "3, 2, 1").
+- 2026-12-05: after trying it: every photo is one camera's shape (16:9); strips are always Halves, cards choose
+  Halves or Full; a true-to-scale preview of the strip or card on Get ready; Back at the top left of the cameras
+  and Layout clickable in the steps bar; the right-hand panel ends level with the cameras.
+- 2026-12-05: found while taking the screenshots: a layout chosen within half a second of Back was ignored (the
+  500 ms gap was across all booth changes). The gap is now per kind (#14 P16 updated).

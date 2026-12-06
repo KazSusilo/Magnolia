@@ -3,6 +3,7 @@
 import {
   LAYOUTS,
   PHOTO_EVERY_SECONDS,
+  canChooseCrop,
   nextPhotoAt,
   photoCount,
   photoMoment,
@@ -12,9 +13,8 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Hand } from "lucide-react";
+import { Hand } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
-import { button } from "@/components/ui/styles";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
 import { ReadyBox, SwapSidesButton } from "./LayoutStep";
@@ -289,6 +289,70 @@ export function PhotoSlots({
   );
 }
 
+/**
+ * A true-to-scale drawing of your strip or card (#17 P5): its photo slots where they'll print, filled with your
+ * first photos as you take them (Pick, later, chooses which go in). Strips are 2×6 in, cards 4×6 upright or 6×4
+ * sideways; a Polaroid has its thick bottom border.
+ */
+export function CardPreview({
+  booth,
+  photos,
+  you,
+}: {
+  booth: BoothState;
+  photos: Map<number, LocalPhoto>;
+  you: Role;
+}) {
+  const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
+  const sideways = layout.orientation === "sideways";
+  const size =
+    layout.format === "strip"
+      ? "h-40 w-[3.333rem]"
+      : sideways
+        ? "h-28 w-[10.5rem]"
+        : "h-40 w-[6.667rem]";
+  const grid = layout.id === "grid" ? "grid-cols-2" : "grid-cols-1";
+  const full = booth.shoot.crop === "full";
+  return (
+    <div
+      data-testid="card-preview"
+      data-format={layout.format}
+      data-orientation={layout.orientation}
+      aria-label={`Your ${layout.format === "strip" ? "strip" : "card"}: ${layout.name}`}
+      role="img"
+      className={`mx-auto grid ${grid} content-start gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${layout.id === "polaroid" ? "pb-6" : ""}`}
+    >
+      {Array.from({ length: layout.shots }, (_, i) => {
+        const mine = photos.get(i);
+        const left = booth.shoot.photos[i] ?? mine?.left ?? booth.left;
+        const yours = (
+          <div key="you" className="relative overflow-hidden bg-ink/10">
+            {mine && (
+              // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL
+              <img
+                src={mine.url}
+                alt={`Preview: photo ${i + 1}`}
+                className={`absolute inset-0 size-full ${full ? "object-contain" : "object-cover"}`}
+              />
+            )}
+          </div>
+        );
+        const theirs = <div key="partner" className="bg-ink/5" />;
+        return (
+          <div
+            key={i}
+            data-testid="preview-slot"
+            style={{ aspectRatio: String(layout.photoAspect) }}
+            className={`grid grid-cols-2 overflow-hidden ${full ? "gap-px" : ""}`}
+          >
+            {left === you ? [yours, theirs] : [theirs, yours]}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** "Sam left, so the shoot stopped" (#17 P19, P20). */
 export function stoppedText(
   stopped: BoothState["shoot"]["stopped"],
@@ -338,39 +402,41 @@ export function ShootSettingsBar({
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>
-      <div
-        role="radiogroup"
-        aria-label="Photo"
-        className="flex overflow-hidden rounded-md border-2 border-ink/15"
-      >
-        {(["halves", "full"] as const).map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={crop === c}
-            className={`px-3 py-2 text-sm font-semibold ${crop === c ? "bg-ink text-paper" : "bg-paper text-ink-soft"}`}
-            onClick={() => crop !== c && onChange({ ...settings, crop: c })}
-          >
-            {c === "halves" ? "Halves" : "Full"}
-          </button>
-        ))}
-      </div>
+      {canChooseCrop(booth.layout) && (
+        <div
+          role="radiogroup"
+          aria-label="Photo"
+          className="flex overflow-hidden rounded-md border-2 border-ink/15"
+        >
+          {(["halves", "full"] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              role="radio"
+              aria-checked={crop === c}
+              className={`px-3 py-2 text-sm font-semibold ${crop === c ? "bg-ink text-paper" : "bg-paper text-ink-soft"}`}
+              onClick={() => crop !== c && onChange({ ...settings, crop: c })}
+            >
+              {c === "halves" ? "Halves" : "Full"}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/** The right-hand panel on Get ready. */
+/** The right-hand panel on Get ready (Back is at the top left of the cameras instead). */
 export function GetReadyPanel({
   booth,
   you,
   partnerName,
   cameraOn,
   headingRef,
+  photos,
   onChange,
   onReady,
   onSwap,
-  onBack,
   changes,
 }: {
   booth: BoothState;
@@ -378,10 +444,10 @@ export function GetReadyPanel({
   partnerName: string;
   cameraOn: boolean;
   headingRef: Ref<HTMLHeadingElement>;
+  photos: Map<number, LocalPhoto>;
   onChange: (s: ShootSettings) => void;
   onReady: (ready: boolean) => void;
   onSwap: () => void;
-  onBack: () => void;
   changes: ReactNode;
 }) {
   const count = photoCount(booth.layout);
@@ -400,6 +466,7 @@ export function GetReadyPanel({
       <div className="flex justify-center">
         <SwapSidesButton onSwap={onSwap} />
       </div>
+      <CardPreview booth={booth} photos={photos} you={you} />
       {changes}
       <div className="mt-auto flex flex-col items-center gap-2">
         <ReadyBox
@@ -411,11 +478,6 @@ export function GetReadyPanel({
           disabled={!cameraOn}
         />
         {!cameraOn && <p className="text-sm text-pink-ink">Turn on your camera to take photos</p>}
-        {booth.shoot.photos.length === 0 && (
-          <button type="button" className={button.ghost} onClick={onBack}>
-            <ArrowLeft className="size-4" /> Back
-          </button>
-        )}
       </div>
     </>
   );

@@ -15,8 +15,8 @@ export const LAYOUTS = [
     shots: 4,
     format: "strip",
     orientation: "upright",
-    // Wider than 4:3, so each half is 3:4 rather than a tall 2:3 (the user, after trying it).
-    photoAspect: 3 / 2,
+    // Every photo is one camera's shape (16:9): in Halves, each of you is an almost-square 8:9 half (the user).
+    photoAspect: 16 / 9,
   },
   {
     id: "3-cut",
@@ -24,7 +24,7 @@ export const LAYOUTS = [
     shots: 3,
     format: "strip",
     orientation: "upright",
-    photoAspect: 3 / 2,
+    photoAspect: 16 / 9,
   },
   {
     id: "2-cut",
@@ -32,7 +32,7 @@ export const LAYOUTS = [
     shots: 2,
     format: "card",
     orientation: "upright",
-    photoAspect: 3 / 2,
+    photoAspect: 16 / 9,
   },
   // Sideways (6×4 in), so each photo is wide enough for two people side by side (#17).
   {
@@ -41,7 +41,7 @@ export const LAYOUTS = [
     shots: 4,
     format: "card",
     orientation: "sideways",
-    photoAspect: 3 / 2,
+    photoAspect: 16 / 9,
   },
   {
     id: "polaroid",
@@ -131,6 +131,11 @@ export const DEFAULT_BOOTH: BoothState = {
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
 };
+
+/** Halves or Full is a choice on cards; strips are always Halves (Full would make you tiny on a 2-inch strip). */
+export function canChooseCrop(id: LayoutId): boolean {
+  return LAYOUTS.find((l) => l.id === id)!.format === "card";
+}
 
 export function layoutName(id: LayoutId): string {
   return LAYOUTS.find((l) => l.id === id)!.name;

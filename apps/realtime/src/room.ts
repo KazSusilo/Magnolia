@@ -5,6 +5,7 @@ import {
   LIMITS,
   STEPS,
   type BoothState,
+  canChooseCrop,
   canSwap,
   cleanDisplayName,
   recordSides,
@@ -66,9 +67,13 @@ interface Attachment {
   booth?: BoothState;
   /** Which copy is newest (every change bumps it). */
   boothVersion?: number;
-  /** When the layout, sides or step last changed (for the half-second gap; Ready doesn't count). */
-  boothChangedAt?: number;
+  /** When the layout, sides and step each last changed (for the half-second gap, per kind; Ready doesn't count). */
+  boothChangedAt?: ChangedAt;
 }
+
+/** The kinds of booth change that keep a half-second gap from the last change of the same kind (#14 P16). */
+type GapKind = "layout" | "sides" | "step";
+type ChangedAt = Partial<Record<GapKind, number>>;
 
 /** Messages and wake-ups a seat has used this hour. */
 interface Budget {
@@ -229,26 +234,51 @@ export class Room extends DurableObject<Env> {
         return this.relaySignal(ws, me, msg.signal);
       case "set-layout":
         // Only while choosing; a new layout clears both Readys (you agree on the final choice).
-        return this.changeBooth(ws, me, (b) =>
-          b.step === "layout" ? { ...b, layout: msg.layout, ready: NOBODY_READY } : b,
+        // A strip is always Halves, so a card's Full doesn't carry over (#17 P3).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "layout"
+              ? {
+                  ...b,
+                  layout: msg.layout,
+                  ready: NOBODY_READY,
+                  shoot: canChooseCrop(msg.layout) ? b.shoot : { ...b.shoot, crop: "halves" },
+                }
+              : b,
+          { gap: "layout" },
         );
       case "swap-sides":
         // Any time, even mid-countdown, except in the last second before a photo (each photo keeps its sides).
-        return this.changeBooth(ws, me, (b) => {
-          const now = Date.now();
-          if (!canSwap(b, now)) return b;
-          const kept = recordSides(b, now);
-          return { ...kept, left: kept.left === "host" ? "guest" : "host" };
-        });
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => {
+            const now = Date.now();
+            if (!canSwap(b, now)) return b;
+            const kept = recordSides(b, now);
+            return { ...kept, left: kept.left === "host" ? "guest" : "host" };
+          },
+          { gap: "sides" },
+        );
       case "step-back": {
-        return this.changeBooth(ws, me, (b) => {
-          // From Shoot, only on Get ready before any photo is taken (#17 P9).
-          if (b.step === "shoot" && (b.shoot.screen !== "get-ready" || b.shoot.photos.length > 0)) {
-            return b;
-          }
-          const i = STEPS.indexOf(b.step);
-          return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
-        });
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => {
+            // From Shoot, only on Get ready before any photo is taken (#17 P9).
+            if (
+              b.step === "shoot" &&
+              (b.shoot.screen !== "get-ready" || b.shoot.photos.length > 0)
+            ) {
+              return b;
+            }
+            const i = STEPS.indexOf(b.step);
+            return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
+          },
+          { gap: "step" },
+        );
       }
       case "set-shoot":
         // The Get ready settings: only there (locked once the shoot starts); a change clears both Readys. No
@@ -261,7 +291,12 @@ export class Room extends DurableObject<Env> {
               ? {
                   ...b,
                   ready: NOBODY_READY,
-                  shoot: { ...b.shoot, oneByOne: msg.oneByOne, crop: msg.crop },
+                  shoot: {
+                    ...b.shoot,
+                    oneByOne: msg.oneByOne,
+                    // Strips are always Halves (#17 P3).
+                    crop: canChooseCrop(b.layout) ? msg.crop : "halves",
+                  },
                 }
               : b,
           { gap: false },
@@ -313,49 +348,55 @@ export class Room extends DurableObject<Env> {
    */
   private async currentBooth(
     except?: WebSocket,
-  ): Promise<{ booth: BoothState; version: number; changedAt: number }> {
+  ): Promise<{ booth: BoothState; version: number; changedAt: ChangedAt }> {
     // The saved copy (with its version) counts too, so an old connection's copy can't win over it.
     const meta = await this.meta();
-    let latest: { booth: BoothState; version: number; changedAt: number } | null = meta?.booth
-      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: 0 }
+    let latest: { booth: BoothState; version: number; changedAt: ChangedAt } | null = meta?.booth
+      ? { booth: meta.booth, version: meta.boothVersion ?? 0, changedAt: {} }
       : null;
     for (const other of this.ctx.getWebSockets()) {
       if (other === except) continue;
       const a = attachment(other);
       if (a.booth && (!latest || (a.boothVersion ?? 0) > latest.version)) {
-        latest = { booth: a.booth, version: a.boothVersion ?? 0, changedAt: a.boothChangedAt ?? 0 };
+        latest = {
+          booth: a.booth,
+          version: a.boothVersion ?? 0,
+          changedAt: a.boothChangedAt ?? {},
+        };
       }
     }
-    const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: 0 };
+    const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return { ...found, booth: settleShoot(found.booth, Date.now()) };
   }
 
   /**
    * A booth change from someone seated (a group decision: either person). The room's answer is what both screens
-   * show. Layout, sides and step changes closer together than boothChangeGapMs are ignored (no flickering the
-   * partner's screen; two clicks at the same instant: the first wins); Ready has no gap. A change that changes
-   * nothing is ignored (and doesn't start the gap). No storage write.
+   * show. A layout, sides or step change closer than boothChangeGapMs to the last one OF THE SAME KIND is ignored
+   * (no flickering the partner's screen; two clicks at the same instant: the first wins); different kinds don't
+   * wait for each other (a layout right after Back counts). Ready, Stop and the shoot settings have no gap. A change
+   * that changes nothing is ignored (and doesn't start the gap). No storage write.
    */
   private async changeBooth(
     ws: WebSocket,
     me: Attachment,
     change: (b: BoothState) => BoothState,
-    { gap = true }: { gap?: boolean } = {},
+    { gap = false }: { gap?: GapKind | false } = {},
   ) {
     const now = Date.now();
     const current = await this.currentBooth();
-    if (gap && now - current.changedAt < LIMITS.boothChangeGapMs) return;
+    if (gap && now - (current.changedAt[gap] ?? 0) < LIMITS.boothChangeGapMs) return;
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;
-    this.shareBooth(booth, current.version + 1, gap ? now : current.changedAt, roleOf(me), ws, me);
+    const changedAt = gap ? { ...current.changedAt, [gap]: now } : current.changedAt;
+    this.shareBooth(booth, current.version + 1, changedAt, roleOf(me), ws, me);
   }
 
   /** Gives every seated connection the same copy of the booth, and tells them. */
   private shareBooth(
     booth: BoothState,
     version: number,
-    changedAt: number,
+    changedAt: ChangedAt,
     by: Role,
     ws?: WebSocket,
     me?: Attachment,

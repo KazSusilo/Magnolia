@@ -39,7 +39,7 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await shot(page, "layout-waiting-for-partner");
 
   await sam.page.getByRole("button", { name: "Ready" }).click();
-  await expect(page.getByText("The shoot is coming next")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   await shot(page, "shoot-next");
 
   await sam.page.getByRole("button", { name: "Swap sides" }).click();

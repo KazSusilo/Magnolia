@@ -32,6 +32,7 @@ import {
   boothChangeText,
 } from "./LayoutStep";
 import {
+  CardPreview,
   CountdownOverlay,
   GetReadyPanel,
   PhotoFrame,
@@ -443,7 +444,16 @@ function InRoom({
           <>
             <h1 className="sr-only">Your photobooth</h1>
             <div className="mt-6 flex justify-center">
-              <StepsBar current={STEP_LABEL[state.booth.step]} />
+              <StepsBar
+                current={STEP_LABEL[shown.step]}
+                onBack={
+                  shown.step !== "layout" &&
+                  (shown.step !== "shoot" ||
+                    (shown.shoot.screen === "get-ready" && shown.shoot.photos.length === 0))
+                    ? onStepBack
+                    : undefined
+                }
+              />
             </div>
             {shown.step === "shoot" && shown.shoot.screen !== "get-ready" ? (
               <TheShoot
@@ -462,13 +472,27 @@ function InRoom({
                 stoppedLine={stoppedLine}
               />
             ) : shown.step === "shoot" ? (
+              // Get ready: Back above the cameras (top left); the panel on the right ends level with them (it
+              // takes the cameras' height); the photo slots run under both, full width.
               <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-                <section aria-label="Booth">
+                <section
+                  aria-label="Booth"
+                  data-testid="get-ready-cameras"
+                  className="flex flex-col"
+                >
+                  {shown.shoot.photos.length === 0 && (
+                    <button
+                      type="button"
+                      className={`${button.ghost} -ml-2 mb-2 self-start`}
+                      onClick={onStepBack}
+                    >
+                      <ArrowLeft className="size-4" /> Back
+                    </button>
+                  )}
                   <PhotoFrame booth={shown} tiles={tiles} />
                   <div className="mt-4 flex flex-wrap justify-center gap-3">
                     <CallControls call={call} controller={callController} inline />
                   </div>
-                  <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
                 </section>
                 <section
                   aria-label="Steps"
@@ -480,13 +504,16 @@ function InRoom({
                     partnerName={partner.name}
                     cameraOn={call.camera}
                     headingRef={stepHeading}
+                    photos={shoot.photos}
                     onChange={onSetShoot}
                     onReady={onReady}
                     onSwap={onSwapSides}
-                    onBack={onStepBack}
                     changes={changes}
                   />
                 </section>
+                <div className="xl:col-span-2">
+                  <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+                </div>
               </div>
             ) : (
               <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
@@ -692,7 +719,14 @@ function TheShoot({
         {controls}
       </div>
       {stoppedLine}
-      <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+      <div className="mt-2 flex flex-col items-start gap-4 sm:flex-row">
+        <div className="w-full flex-1">
+          <PhotoSlots booth={shown} photos={shoot.photos} you={state.you.role} />
+        </div>
+        <div className="mt-4 self-center">
+          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} />
+        </div>
+      </div>
       {done && (
         <p className="mt-4 text-center text-sm text-ink-soft">
           Reviewing and retaking them is coming next.

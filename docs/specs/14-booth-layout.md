@@ -81,9 +81,10 @@ from what we agreed in conversation; specs come first from the next PR on.)
   not the side.
 - **P15. No storage write per change:** the state is kept with each connection, and saved inside the existing
   "booth is empty" write when the last person leaves.
-- **P16. No fighting, no flickering:** layout, sides and step changes closer together than **500 ms** (room-wide)
-  are ignored, so a partner can't flicker your screen and two clicks at the same instant can't fight (the first
-  wins). **Ready has no gap**: two Readys at the same instant both count. Every message counts against the usual
+- **P16. No fighting, no flickering:** a layout, sides or step change closer than **500 ms** to the last change
+  **of the same kind** (room-wide) is ignored, so a partner can't flicker your screen and two clicks at the same
+  instant can't fight (the first wins). Changes of different kinds don't wait for each other (choosing a layout
+  right after going back counts; changed in #17). **Ready has no gap**: two Readys at the same instant both count. Every message counts against the usual
   per-person budgets (bursts of 50, 20 a second; 1,000 messages and 120 wake-ups an hour).
 - **P17.** Only seated people can change the booth; only the five known layouts are accepted; anything before
   hello closes the connection.
@@ -172,3 +173,5 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-05: written down after trying it: a partner who leaves and comes back returns to the same step and
   sides (decided with the user: a dropout mid-shoot shouldn't restart the booth). For the Shoot PR: a dropout
   mid-countdown should stop the countdown.
+- 2026-12-05 (#17): the 500 ms gap is per kind (layout, sides, step): a layout chosen right after Back was being
+  ignored.

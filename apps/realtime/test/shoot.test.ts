@@ -26,7 +26,7 @@ type Settings = { oneByOne: boolean; crop: "halves" | "full" };
 type Socket = PairRoom["host"];
 
 /** Both press Ready on Layout: on to Get ready. Returns the room at the Shoot step. */
-async function atGetReady(layout: "4-cut" | "polaroid" = "4-cut") {
+async function atGetReady(layout: "4-cut" | "grid" | "polaroid" = "4-cut") {
   const room = await roomWithHost({ guest: true });
   if (layout !== "4-cut") {
     room.host.send({ type: "set-layout", layout });
@@ -131,8 +131,8 @@ describe("#17 Get ready", () => {
   });
 
   it("P6: either of you changes the settings; both see it; a change clears both I'm readys", async () => {
-    const room = await atGetReady();
-    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: SETTINGS });
+    const room = await atGetReady("grid"); // (a card: Halves or Full)
+    room.host.send({ type: "set-ready", ready: true, layout: "grid", shoot: SETTINGS });
     await untilBoth(room, (b) => b.ready.host);
     room.guest.send({ type: "set-shoot", oneByOne: true, crop: "full" });
     const b = await untilBoth(room, (b) => b.shoot.crop === "full");
@@ -141,7 +141,7 @@ describe("#17 Get ready", () => {
   });
 
   it("P6: every settings click counts, even two in quick succession (no half-second gap)", async () => {
-    const room = await atGetReady();
+    const room = await atGetReady("grid"); // (a card: Halves or Full)
     room.host.send({ type: "set-shoot", ...SETTINGS, crop: "full" });
     await untilBoth(room, (b) => b.shoot.crop === "full");
     later(100);
@@ -151,9 +151,45 @@ describe("#17 Get ready", () => {
 
   it("P6: settings only on Get ready (not on Layout)", async () => {
     const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-layout", layout: "grid" });
+    await room.guest.next("booth");
+    later(600);
     room.host.send({ type: "set-shoot", ...SETTINGS, crop: "full" });
     await settle();
     expect((await roomBooth(room.code)).shoot.crop).toBe("halves");
+  });
+
+  it("P3: strips are always Halves: Full on a 4-cut is refused", async () => {
+    const room = await atGetReady(); // a 4-cut strip
+    room.host.send({ type: "set-shoot", oneByOne: true, crop: "full" });
+    const b = await untilBoth(room, (b) => b.shoot.oneByOne);
+    expect(b.shoot.crop).toBe("halves");
+  });
+
+  it("P3: choosing a strip on Layout sets Halves (a card's Full doesn't carry over)", async () => {
+    const room = await atGetReady("grid");
+    room.host.send({ type: "set-shoot", oneByOne: false, crop: "full" });
+    await untilBoth(room, (b) => b.shoot.crop === "full");
+    later(600);
+    room.host.send({ type: "step-back" });
+    await untilBoth(room, (b) => b.step === "layout");
+    later(600);
+    room.guest.send({ type: "set-layout", layout: "3-cut" });
+    const b = await untilBoth(room, (b) => b.layout === "3-cut");
+    expect(b.shoot.crop).toBe("halves");
+  });
+
+  it("#14 P16 (changed in #17): a layout chosen right after Back counts (the half-second gap is per kind)", async () => {
+    const room = await atGetReady();
+    room.host.send({ type: "step-back" });
+    await untilBoth(room, (b) => b.step === "layout");
+    later(100); // well within half a second of the step change
+    room.guest.send({ type: "set-layout", layout: "grid" });
+    expect((await untilBoth(room, (b) => b.layout === "grid")).layout).toBe("grid");
+    later(100); // …but a second layout change within half a second of the first is still ignored
+    room.host.send({ type: "set-layout", layout: "polaroid" });
+    await settle();
+    expect((await roomBooth(room.code)).layout).toBe("grid");
   });
 
   it("P9: Back to Layout works on Get ready before any photo", async () => {
@@ -358,7 +394,7 @@ describe("#17 P12: 1 by 1", () => {
 
 describe("#17 P23, P24: kept, and cheap", () => {
   it("a reload mid-shoot stops it; the photos that count and the settings are kept", async () => {
-    const room = await atGetReady();
+    const room = await atGetReady("grid"); // (a card: Halves or Full)
     room.host.send({ type: "set-shoot", oneByOne: false, crop: "full" });
     await untilBoth(room, (b) => b.shoot.crop === "full");
     later(600);
@@ -380,7 +416,7 @@ describe("#17 P23, P24: kept, and cheap", () => {
   });
 
   it("no storage writes and no alarms during a shoot", async () => {
-    const room = await atGetReady();
+    const room = await atGetReady("grid"); // (a card: Halves or Full)
     const writes: string[] = [];
     await runInDurableObject(roomStub(room.code), async (_instance, state) => {
       const storage = state.storage as unknown as Record<string, (...a: unknown[]) => unknown>;

@@ -24,23 +24,49 @@ export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
 };
 
 /** Where you are in the photobooth. Only Layout exists so far; the rest arrive with their PRs. */
-export function StepsBar({ current }: { current: (typeof STEPS)[number] }) {
+export function StepsBar({
+  current,
+  onBack,
+}: {
+  current: (typeof STEPS)[number];
+  /** Going back is allowed: the step before this one is clickable (later steps never are; #17 P9). */
+  onBack?: () => void;
+}) {
+  const previous = STEPS[STEPS.indexOf(current) - 1];
   return (
     <ol aria-label="Photobooth steps" className="flex flex-wrap justify-center gap-2 text-sm">
       {STEPS.map((step, i) => {
         const now = step === current;
-        return (
-          <li
-            key={step}
-            aria-current={now ? "step" : undefined}
-            className={`rounded-full border px-3 py-1 ${
-              now ? "border-ink bg-ink font-semibold text-paper" : "border-ink/20 text-ink-soft"
-            }`}
-          >
+        const label = (
+          <>
             <span aria-hidden className="mr-1 opacity-60">
               {i + 1}
             </span>
             <span>{step}</span>
+          </>
+        );
+        return (
+          <li
+            key={step}
+            aria-current={now ? "step" : undefined}
+            className={`rounded-full border ${
+              now
+                ? "border-ink bg-ink px-3 py-1 font-semibold text-paper"
+                : "border-ink/20 text-ink-soft"
+            } ${!now && !(onBack && step === previous) ? "px-3 py-1" : ""}`}
+          >
+            {onBack && step === previous ? (
+              <button
+                type="button"
+                aria-label={`Back to ${step}`}
+                onClick={onBack}
+                className="rounded-full px-3 py-1 underline-offset-2 hover:bg-ink/5 hover:underline"
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            )}
           </li>
         );
       })}

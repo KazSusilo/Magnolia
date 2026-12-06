@@ -4,6 +4,7 @@ import {
   LAYOUTS,
   PHOTO_EVERY_SECONDS,
   STEPS,
+  canChooseCrop,
   layoutName,
   photoCount,
 } from "./booth";
@@ -51,13 +52,23 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     });
   });
 
-  it("#17 P2: Grid and Polaroid are sideways (6×4) cards; each layout's photo shape", () => {
+  it("#17 P2: every photo is one camera's shape (16:9); Grid and Polaroid are sideways (6×4) cards", () => {
     expect(LAYOUTS.map((l) => [l.id, l.orientation, l.photoAspect])).toEqual([
-      ["4-cut", "upright", 3 / 2], // (wider strip photos, so each half is 3:4, not a tall 2:3; the user)
-      ["3-cut", "upright", 3 / 2],
-      ["2-cut", "upright", 3 / 2],
-      ["grid", "sideways", 3 / 2],
+      ["4-cut", "upright", 16 / 9],
+      ["3-cut", "upright", 16 / 9],
+      ["2-cut", "upright", 16 / 9],
+      ["grid", "sideways", 16 / 9],
       ["polaroid", "sideways", 16 / 9],
+    ]);
+  });
+
+  it("#17 P3: Halves or Full is a choice on cards only (strips are always Halves)", () => {
+    expect(LAYOUTS.map((l) => [l.id, canChooseCrop(l.id)])).toEqual([
+      ["4-cut", false],
+      ["3-cut", false],
+      ["2-cut", true],
+      ["grid", true],
+      ["polaroid", true],
     ]);
   });
 

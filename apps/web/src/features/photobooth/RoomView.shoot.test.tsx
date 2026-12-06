@@ -117,6 +117,49 @@ describe("#17 Get ready", () => {
     expect(panel).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
     expect(panel).toContainElement(screen.getByRole("button", { name: "I'm ready" }));
     expect(slots().map((s) => s.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    // The slots run under both (the panel ends level with the cameras): in neither column.
+    const photos = screen.getByRole("list", { name: "Photos" });
+    expect(panel).not.toContainElement(photos);
+    expect(screen.getByTestId("get-ready-cameras")).not.toContainElement(photos);
+  });
+
+  it("P5, P9: Back is at the top left of the cameras (not in the panel), before the videos", async () => {
+    await renderShoot();
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(back);
+    expect(screen.getByTestId("get-ready-cameras")).toContainElement(back);
+    expect(
+      back.compareDocumentPosition(screen.getByTestId("photo-frame")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("P9: Layout in the steps bar goes back (before any photo); later steps are never clickable", async () => {
+    const ws = await renderShoot();
+    const bar = screen.getByRole("list", { name: "Photobooth steps" });
+    const layout = within(bar).getByRole("button", { name: /Layout/ });
+    fireEvent.click(layout);
+    expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
+    expect(within(bar).getAllByRole("button")).toEqual([layout]); // (not Shoot, Pick, Style or Done)
+  });
+
+  it("P9: once a photo is taken, Layout in the steps bar isn't clickable", async () => {
+    await renderShoot(booth({}, { screen: "shooting", photos: ["host"] }));
+    const bar = screen.getByRole("list", { name: "Photobooth steps" });
+    expect(within(bar).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("P5: a true-to-scale preview of your strip or card: a 4-cut strip has 4 photo slots; a Grid is a sideways card", async () => {
+    const ws = await renderShoot();
+    const preview = screen.getByTestId("card-preview");
+    expect(screen.getByRole("region", { name: "Steps" })).toContainElement(preview);
+    expect(preview).toHaveAttribute("data-format", "strip");
+    expect(within(preview).getAllByTestId("preview-slot")).toHaveLength(4);
+    server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
+    const grid = screen.getByTestId("card-preview");
+    expect(grid).toHaveAttribute("data-format", "card");
+    expect(grid).toHaveAttribute("data-orientation", "sideways");
+    expect(within(grid).getAllByTestId("preview-slot")).toHaveLength(4);
   });
 
   it("P7: a Polaroid has 3 slots (1 + 2 extras)", async () => {
@@ -140,8 +183,13 @@ describe("#17 Get ready", () => {
     expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "halves" });
   });
 
-  it("P6: Halves or Full is a choice of two", async () => {
-    const ws = await renderShoot();
+  it("P3: on a strip there's no Halves or Full choice (always Halves)", async () => {
+    await renderShoot(); // a 4-cut strip
+    expect(screen.queryByRole("radiogroup", { name: "Photo" })).not.toBeInTheDocument();
+  });
+
+  it("P6: on a card, Halves or Full is a choice of two", async () => {
+    const ws = await renderShoot(booth({ layout: "grid" }));
     const photo = screen.getByRole("radiogroup", { name: "Photo" });
     expect(within(photo).getByRole("radio", { name: "Halves" })).toHaveAttribute(
       "aria-checked",
@@ -151,10 +199,10 @@ describe("#17 Get ready", () => {
     expect(ws.messages.at(-1)).toEqual({ type: "set-shoot", oneByOne: false, crop: "full" });
   });
 
-  it("P4: the videos are shown in the photo's shape (3:2 for a 4-cut; 16:9 for a Polaroid), joined (Halves) or whole (Full)", async () => {
+  it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined (Halves) or whole (Full)", async () => {
     const ws = await renderShoot();
     const frame = screen.getByTestId("photo-frame");
-    expect(frame).toHaveAttribute("data-aspect", String(3 / 2)); // (jsdom rewrites style.aspectRatio)
+    expect(frame).toHaveAttribute("data-aspect", String(16 / 9)); // (jsdom rewrites style.aspectRatio)
     expect(frame).toHaveAttribute("data-crop", "halves");
     server(ws, {
       type: "booth",
@@ -169,17 +217,17 @@ describe("#17 Get ready", () => {
   });
 
   it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam…'", async () => {
-    const ws = await renderShoot(booth({}, { crop: "full" }));
+    const ws = await renderShoot(booth({ layout: "grid" }, { crop: "full" }));
     fireEvent.click(screen.getByRole("button", { name: "I'm ready" }));
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",
       ready: true,
-      layout: "4-cut",
+      layout: "grid",
       shoot: { oneByOne: false, crop: "full" },
     });
     server(ws, {
       type: "booth",
-      booth: booth({ ready: { host: true, guest: false } }, { crop: "full" }),
+      booth: booth({ layout: "grid", ready: { host: true, guest: false } }, { crop: "full" }),
       by: "host",
     });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
@@ -231,7 +279,9 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/);
     expect(captures).toEqual([]);
     await later(1_000); // 10 s: taken
-    expect(captures).toEqual([{ aspect: 3 / 2, crop: "halves" }]);
+    expect(captures).toEqual([{ aspect: 16 / 9, crop: "halves" }]);
+    // …and the strip preview's first photo shows it.
+    expect(within(screen.getByTestId("card-preview")).getAllByRole("img")).toHaveLength(1);
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
     expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toBeInTheDocument();

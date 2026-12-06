@@ -7,15 +7,16 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     // A "strip" is 2×6 in (printed as two identical strips side by side on a 4×6 sheet, like a real
     // photobooth); a "card" is a full 4×6 in, so its photos are bigger.
     expect(LAYOUTS.map((l) => [l.id, l.name, l.shots, l.format])).toEqual([
-      ["4-cut", "4-cut", 4, "strip"],
-      ["2-cut", "2-cut", 2, "card"],
+      ["4-cut", "4 cut", 4, "strip"],
       ["grid", "Grid", 4, "card"],
+      ["2-cut", "2 cut", 2, "card"],
       ["polaroid", "Polaroid", 1, "card"],
     ]);
   });
 
   it("each layout's name, for messages like 'Sam chose the Grid'", () => {
-    expect(layoutName("4-cut")).toBe("4-cut");
+    expect(layoutName("4-cut")).toBe("4 cut");
+    expect(LAYOUTS.map((l) => l.line)).toEqual(["Classic", "2×2", "Two shots", "Instant photo"]);
     expect(layoutName("grid")).toBe("Grid");
     expect(layoutName("polaroid")).toBe("Polaroid");
   });
@@ -46,8 +47,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
   it("#17 P2: every photo is one camera's shape (16:9), the Polaroid too; the Grid is sideways", () => {
     expect(LAYOUTS.map((l) => [l.id, l.orientation, l.photoAspect])).toEqual([
       ["4-cut", "upright", 16 / 9],
-      ["2-cut", "upright", 16 / 9],
       ["grid", "sideways", 16 / 9],
+      ["2-cut", "upright", 16 / 9],
       ["polaroid", "polaroid", 16 / 9],
     ]);
   });
@@ -55,14 +56,14 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
   it("#17 P2: the cards are shaped to the 16:9 photos (width ÷ height): 2×5, 4×5, 6×4, 4×3 in", () => {
     expect(LAYOUTS.map((l) => [l.id, l.cardAspect])).toEqual([
       ["4-cut", 2 / 5],
-      ["2-cut", 4 / 5],
       ["grid", 6 / 4],
+      ["2-cut", 4 / 5],
       ["polaroid", 4 / 3],
     ]);
   });
 
-  it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 4, 6, 3", () => {
-    expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 4, 6, 3]);
+  it("#17 P7: each layout's photos plus 2 extras for Pick: 6, 6, 4, 3", () => {
+    expect(LAYOUTS.map((l) => photoCount(l.id))).toEqual([6, 6, 4, 3]);
   });
 
   it("#17 P6: the timer cycles 3 → 5 → 10 → 3", () => {

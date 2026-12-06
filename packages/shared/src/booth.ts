@@ -10,46 +10,48 @@ import { z } from "zod";
  */
 export const LAYOUTS = [
   // Every photo is one camera's shape (16:9), always in Halves: each of you is an almost-square 8:9 half (#17).
+  // `line`: the short line under the name on the Layout step. `cardAspect`: the print's shape (width ÷ height),
+  // made to fit its 16:9 photos with a little room for the date.
   {
     id: "4-cut",
-    name: "4-cut",
+    name: "4 cut",
+    line: "Classic",
     shots: 4,
     format: "strip",
     orientation: "upright",
     photoAspect: 16 / 9,
-    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
     cardAspect: 2 / 5,
-  },
-  {
-    id: "2-cut",
-    name: "2-cut",
-    shots: 2,
-    format: "card",
-    orientation: "upright",
-    photoAspect: 16 / 9,
-    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
-    cardAspect: 4 / 5,
   },
   // Sideways (6×4 in), so each photo is wide enough for two people side by side.
   {
     id: "grid",
     name: "Grid",
+    line: "2×2",
     shots: 4,
     format: "card",
     orientation: "sideways",
     photoAspect: 16 / 9,
-    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
     cardAspect: 6 / 4,
   },
-  // A real Polaroid's shape: one photo over a thick bottom border.
+  {
+    id: "2-cut",
+    name: "2 cut",
+    line: "Two shots",
+    shots: 2,
+    format: "card",
+    orientation: "upright",
+    photoAspect: 16 / 9,
+    cardAspect: 4 / 5,
+  },
+  // A wide Polaroid: one photo over a thick bottom border.
   {
     id: "polaroid",
     name: "Polaroid",
+    line: "Instant photo",
     shots: 1,
     format: "card",
     orientation: "polaroid",
     photoAspect: 16 / 9,
-    /** The card's shape (width ÷ height), made to fit its 16:9 photos with a little room for the date. */
     cardAspect: 4 / 3,
   },
 ] as const;

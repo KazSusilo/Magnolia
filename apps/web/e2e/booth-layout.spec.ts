@@ -21,7 +21,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     for (const p of [page, sam.page]) {
-      await chosen(p, /4-cut/);
+      await chosen(p, /4 cut/);
       expect(await order(p)).toEqual(["host", "guest"]);
     }
     await sam.context.close();
@@ -268,7 +268,7 @@ test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger;
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  await expect(page.getByRole("radio", { name: /4-cut/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /4 cut/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const measure = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });

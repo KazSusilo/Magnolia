@@ -75,25 +75,31 @@ export function StepsBar({
 }
 
 /**
- * A tiny drawing of a layout, to scale: strips 2×6 in, upright cards 4×6, the sideways Grid 6×4, a Polaroid its
- * own shape (a square photo over a thick border). Each box is one photo of both of you, in its real shape.
+ * A drawing of a layout in its traditional shape (the user's reference): a pink-to-blue frame with white photo
+ * boxes. The general look to expect, not the exact print (the real photos are 16:9).
  */
 function LayoutSketch({ id }: { id: LayoutId }) {
-  const layout = LAYOUTS.find((l) => l.id === id)!;
-  // Drawn in the card's real shape (cardAspect), at a fixed height: the photo boxes fill it, as they will in print.
-  const polaroid = layout.orientation === "polaroid";
+  // Each: the frame's size, the photo grid, and the photos' shape (width ÷ height), in rem.
+  const shape = {
+    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, pad: "p-[2px]" },
+    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, pad: "p-[2px]" },
+    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, pad: "p-[2px]" },
+    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, pad: "p-[2px] pb-[0.45rem]" },
+  }[id];
   return (
     <span
       aria-hidden
-      style={{ aspectRatio: String(layout.cardAspect) }}
-      className={`grid h-8 gap-px rounded-[2px] border border-ink/40 bg-paper p-px min-[1440px]:h-12 min-[1440px]:gap-0.5 min-[1440px]:p-0.5 ${id === "grid" ? "grid-cols-2" : "grid-cols-1"} ${polaroid ? "content-start pb-2 min-[1440px]:pb-3" : "content-evenly"}`}
+      style={{
+        width: `${shape.w}rem`,
+        height: `${shape.h}rem`,
+        gridTemplateColumns: `repeat(${shape.cols}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
+        backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
+      }}
+      className={`grid gap-[2px] rounded-[2px] ${shape.pad}`}
     >
-      {Array.from({ length: layout.shots }, (_, i) => (
-        <span
-          key={i}
-          className="block rounded-[1px] bg-ink/25"
-          style={{ aspectRatio: String(layout.photoAspect) }}
-        />
+      {Array.from({ length: shape.cols * shape.rows }, (_, i) => (
+        <span key={i} className="block bg-paper" />
       ))}
     </span>
   );
@@ -117,7 +123,7 @@ export function LayoutPicker({
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
   return (
-    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-2 gap-1.5">
+    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-4 gap-1.5">
       {LAYOUTS.map((l, index) => {
         const checked = booth.layout === l.id;
         return (
@@ -129,21 +135,19 @@ export function LayoutPicker({
             tabIndex={checked ? 0 : -1}
             onKeyDown={(event) => onKeyDown(event, index)}
             onClick={() => onChoose(l.id)}
-            className={`flex items-center gap-2 rounded-md border-2 bg-paper px-2 py-0.5 text-left text-sm min-[1440px]:px-3 min-[1440px]:py-1.5 min-[1440px]:text-base ${
-              checked ? "border-ink font-semibold" : "border-ink/15 hover:border-ink/40"
+            // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
+            // never cut off.
+            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center ${
+              checked
+                ? "border-pink-ink bg-pink-tint/40"
+                : "border-ink/15 bg-paper hover:border-ink/40"
             }`}
           >
-            {/* A slim row, so the whole panel lines up with the videos next to it. */}
-            <span className="flex w-12 shrink-0 justify-center min-[1440px]:w-[4.5rem]">
+            <span className="flex h-[3rem] items-center justify-center">
               <LayoutSketch id={l.id} />
             </span>
-            {/* The text wraps rather than spilling out of the option. */}
-            <span className="flex min-w-0 flex-col leading-tight">
-              {l.name}
-              <span className="text-xs font-normal text-ink-soft">
-                {l.shots} {l.shots === 1 ? "photo" : "photos"}
-              </span>
-            </span>
+            <span className="text-sm leading-tight font-bold break-words">{l.name}</span>
+            <span className="text-xs leading-tight break-words text-ink-soft">{l.line}</span>
           </button>
         );
       })}

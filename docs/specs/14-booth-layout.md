@@ -188,3 +188,6 @@ from what we agreed in conversation; specs come first from the next PR on.)
   (to the waiting room) comes with the waiting room's PR (#18).
 - 2026-12-06 (#17): the button is Select / **Deselect** (it was Select / Selected). The cards are shaped to the
   16:9 photos: 4-cut strip 2×5 in, 2-cut 4×5 in, Grid 6×4 in, Polaroid 4×3 in.
+- 2026-12-06 (#17): the layouts are tiles like the user's reference: a traditional drawing, a bold name, a line under
+  it: 4 cut "Classic", Grid "2×2", 2 cut "Two shots", Polaroid "Instant photo", in that order. ("4-cut" and
+  "2-cut" are written "4 cut" and "2 cut".)

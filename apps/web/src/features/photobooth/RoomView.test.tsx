@@ -358,19 +358,19 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
       ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
     ];
     expect(options.map((o) => o.textContent)).toEqual([
-      "4-cut4 photos",
-      "2-cut2 photos",
-      "Grid4 photos",
-      "Polaroid1 photo",
+      "4 cutClassic",
+      "Grid2×2",
+      "2 cutTwo shots",
+      "PolaroidInstant photo",
     ]);
-    expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /4 cut/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("choosing one asks the room; the room's answer is what shows", async () => {
     const ws = await renderInRoom(host, [guest]);
     fireEvent.click(screen.getByRole("radio", { name: /^Grid/ }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
-    expect(screen.getByRole("radio", { name: /4-cut/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /4 cut/ })).toHaveAttribute("aria-checked", "true");
     server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "host" });
     expect(screen.getByRole("radio", { name: /^Grid/ })).toHaveAttribute("aria-checked", "true");
   });

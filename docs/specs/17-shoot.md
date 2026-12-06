@@ -20,9 +20,19 @@ takes your own photo at the same moment, like a real booth. This PR is the **Get
 
 **Layouts and photos**
 
-- **P2. Four layouts**, each option saying just its name and photo count ("4 photos"), so the list is short and
-  never scrolls. **Every photo is one camera's shape, 16:9.** The Layout step's sketches are drawn to scale, with
-  the photos spread down the whole card.
+- **P2. Four layouts**, in this order, as tiles (the user's reference): a drawing of the layout's **traditional
+  shape** (a pink-to-blue frame, white photo boxes; the general look to expect, not the exact print), the name in
+  bold and a short line under it. The words always fit inside the tile (they wrap, never cut off). The chosen tile
+  has a pink border and tint.
+
+  | Name     | Line under it | The drawing                               |
+  | -------- | ------------- | ----------------------------------------- |
+  | 4 cut    | Classic       | a tall strip of four near-square photos   |
+  | Grid     | 2×2           | a wide card, four photos two by two       |
+  | 2 cut    | Two shots     | an upright card, two photos               |
+  | Polaroid | Instant photo | a square photo over a thick bottom border |
+
+  **Every photo is one camera's shape, 16:9**; the prints are shaped to fit them:
 
   | Layout   | Print size (sized so the 16:9 photos fill it)                |
   | -------- | ------------------------------------------------------------ |
@@ -265,3 +275,6 @@ videos)
 - 2026-12-06: after trying it: Leave booth asks "Leave the booth?" first (P25); the cards are shaped to the 16:9
   photos (4-cut 2×5 in, 2-cut 4×5 in, Grid 6×4 in, Polaroid 4×3 in), so the drawings are mostly photo; Layout's
   button is Select / Deselect (#14).
+- 2026-12-06: after trying it (the user's reference): the layouts are tiles with a traditional drawing, a bold
+  name and a line under it (4 cut "Classic", Grid "2×2", 2 cut "Two shots", Polaroid "Instant photo"), in that
+  order; words never cut off (#14).

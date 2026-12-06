@@ -192,6 +192,23 @@ realtime server, limits and deploy built for it make every later activity much c
   on your screen. Both are saved in this browser (IndexedDB), so leaving and coming back keeps them; cleared when
   you start over, and after the booth's 8 hours.
 
+### Pick (#18)
+
+- **Your partner's real photos:** each photo goes straight to your partner's browser as it's taken, over a data
+  channel on the video connection (agreed in advance: id 0, part of the first setup). Nothing goes through our
+  server. Each browser says what it holds and how many photos it has finished with; each sends what the other is
+  missing (your own halves back too, if you come back on a new device). Sent once the room counts a photo for good
+  (1 s after it). Everything arriving is checked: counted photos only, at most 2 MB and 1920×1080 (read from the
+  JPEG's header before it's opened), real JPEGs, opened one at a time, 2 copies at most; a partner who breaks the
+  rules is cut off.
+- **The screen:** "Pick your photos"; the card in the layout's shape with numbered slots; your cameras, small;
+  all the photos (a "Sending…" mark until your partner's half arrives; "This photo was lost" if neither browser
+  has a half). Drag a photo onto a slot, or click a photo then a slot (phones, keyboard); dropping on a filled
+  slot swaps; × or dragging it off takes it off. Each photo once.
+- **One card, the room decides:** a move names what you saw in the slot, so if your partner got there first,
+  yours doesn't count. Every move counts (no half-second gap). Next needs every slot filled and its photos here
+  at full quality; both press it (a move clears both); no Back from Pick.
+
 ### The website side
 
 - `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
@@ -356,7 +373,7 @@ Accounts and couple pairing (one account is enough; guests via code) · saved ga
 · shared backgrounds and face filters (on-device person segmentation) · more frame art · Draw Together, Questions,
 Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately).
 
-**Later:** see your partner's cursor (after Shoot, sent directly between the browsers so it costs nothing).
+**Later:** see your partner's cursor (over the same direct channel as the photos, so it costs nothing).
 
 **"Hide my location" (later, with guest mode).** A personal toggle that forces your side of the call through the
 TURN relay so your partner's browser never sees your IP (rough city / provider). UI: a toggle in the Create/Join
@@ -451,3 +468,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 79  | Halves only; four layouts; layout + 2 extra photos, no retakes                                             | Halves or Full; six layouts; retakes                                      | Full looked worse; simpler for now; the extras are the retakes (the user)                                                                |
 | 80  | The anti-flicker gap is per kind (layout, sides, step)                                                     | One gap for every booth change                                            | A layout picked right after Back was ignored; same-kind changes still can't fight                                                        |
 | 81  | Tests check the human check with a local stand-in (only `http://127.0.0.1` is accepted)                    | Cloudflare's always-pass test secret over the internet                    | A slow network moment hung "Create booth" past the tests' 5 s; a loopback-only rule means it can't redirect real checks                  |
+| 82  | Photos go straight between the two browsers over a data channel on the video connection                    | Upload them to storage (R2) and download                                  | Free and private (nothing on our server); the connection already exists; storage would cost writes and hold photos                       |
+| 83  | Each photo is sent as it's taken, not when you reach Pick                                                  | Send everything at Pick                                                   | Pick has nothing to wait for; same code, earlier                                                                                         |
+| 84  | One shared card, the room referees; a move names what you saw there                                        | Each picks their own card                                                 | One print for you both, like the layout; the same-instant race has one answer                                                            |
+| 85  | A received photo's size is read from the JPEG's header before it's opened                                  | Open it, then check its size                                              | A tiny file can claim a huge picture: opening it first could freeze the tab                                                              |
+| 86  | The cameras stay on Pick, small                                                                            | Only the card and the photos                                              | You'd lose your partner's video and sound while choosing                                                                                 |

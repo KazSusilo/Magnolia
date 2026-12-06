@@ -153,5 +153,15 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   "10 s later" is exact and the 1 s boundaries (0.9 s / 1.0 s) are tested on both sides.
 - **The human check in tests** is verified by the local stand-in (`/siteverify` on `127.0.0.1:3199`), not Cloudflare
   over the internet: that wait had hung "Create booth" past 5 s.
-- **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only;
-  your partner's full-resolution half arrives in #19 (today's preview is from their video).
+- **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
+
+### #18 (Pick)
+
+- **Two browsers in one test:** the photo exchange is tested with two real `PhotoExchange`s joined by a pretend
+  data channel (`src/test/fakeDataChannel.ts`); the attack tests play a bad partner by hand on one end. The Pick
+  screen tests put a real exchange on the partner's end too, so they test what actually crosses.
+- **The real thing:** `e2e/pick.spec.ts` shoots a Polaroid in two real Chrome browsers and checks each partner's
+  real half arrived over the real data channel, then drags a photo onto the card and both press Next.
+- **Known gaps:** the JPEG header check is unit-tested with built JPEGs; real decoding limits (how each browser
+  handles a malformed JPEG) are only covered by Chrome in e2e. Safari and Firefox data channels are untested until
+  the deploy PR's hand-testing. Real IndexedDB for received photos is covered only through the e2e flow.

@@ -1,6 +1,6 @@
 # #18: Pick (your full photos sent to your partner, then choosing the ones for the card)
 
-**Status:** Agreed · **PR:** #18 · **Tag:** `progress/18-pick`
+**Status:** Implemented in #18 · **PR:** #18 · **Tag:** `progress/18-pick`
 
 ## Goal
 
@@ -31,7 +31,9 @@ video: nothing goes through our server)
   - at most **2 MB** each, and at most **2 copies of each photo** in all (a resend after a dropout);
   - if it opens as a JPEG no bigger than **1920×1080**.
 
-  Anything else is dropped, never shown, and a partner who sends something too big gets the channel closed
+  The size is read from the JPEG's own header before it's opened (and checked again once it opens), and photos
+  are opened one at a time. Anything else is dropped, never shown. A partner who sends something too big, more
+  bytes than they said, a photo number no shoot has, a third copy or a flood of messages gets the channel closed
   (photos already received are kept). A malicious partner can't flood your browser or show you anything except
   a picture in a photo slot.
 
@@ -98,13 +100,15 @@ video: nothing goes through our server)
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                                                                                     |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1–P3   | web unit: the photo channel (send on capture, resend after a dropout or reload, send back missing halves); `RoomView.pick.test.tsx`; e2e (two real browsers: the partner's half arrives at full size)                                                     |
-| P4      | web unit: wrong session, uncounted photo, your own half unasked, 2 MB and one byte over, a third copy, not a JPEG, 1921×1080, the channel closed on abuse                                                                                                 |
-| P5–P9   | realtime `pick.test.ts` (moves, swaps, one slot per photo, the same-instant race, Next needs every slot, a move clears Next, no Back); `RoomView.pick.test.tsx` (drag, click-click, keyboard, waiting for photos); e2e (drag into a slot on both screens) |
-| P10     | realtime `pick.test.ts` (reload, unloaded, replaced connection)                                                                                                                                                                                           |
-| P11     | realtime `pick.test.ts` (spies on storage writes and alarms)                                                                                                                                                                                              |
+| Promise | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | web `photoExchange.test.ts` (sent once it counts, never before; once each, even mid-opening; big photos wait for the channel; a photo dropped by a Stop and taken again is sent again); `RoomView.pick.test.tsx` (sent 1 s after the photo; the real half replaces the preview); `call.test.ts`, `peer.test.ts` (the pre-agreed channel, from the current connection only); e2e `pick.spec.ts` (two real Chrome browsers)                                      |
+| P2      | `photoExchange.test.ts` (sent when the channel is back; a dropout mid-photo; not sent again to a partner who has it; a photo that didn't open there is sent once more); `RoomView.pick.test.tsx` (saved; still here after a reload)                                                                                                                                                                                                                            |
+| P3      | `photoExchange.test.ts` (sent back; not if you have it); `RoomView.pick.test.tsx` (back on a cleared browser; "This photo was lost")                                                                                                                                                                                                                                                                                                                           |
+| P4      | `photoExchange.test.ts`: uncounted, a number no shoot has, your own half while you have it or while it's being taken, 2 MB and one byte over, more bytes than said, bytes with no header, a third copy (also on a new channel), not a JPEG, 1921 wide / 1081 tall (as it says and as it opens), a huge size refused before opening, one at a time, a flood of "have" messages, kept after a cut-off; `call.test.ts` (an older connection's channel is ignored) |
+| P5–P9   | shared `pick.test.ts` (empty card per layout, moves, swaps, one slot per photo, bounds, a move clears Next, Next needs every slot); realtime `pick.test.ts` (both see it, every move counts, the same-instant race, malformed moves, Next together, a Next for an older card, no Back); `RoomView.pick.test.tsx` (the screen, drag, click-click, keyboard, ×, "Sending…", Next waits for the photos, Style); e2e (drag onto the card, both Next)               |
+| P10     | realtime `pick.test.ts` (a reload; both leaving; a booth saved before Pick existed)                                                                                                                                                                                                                                                                                                                                                                            |
+| P11     | realtime `pick.test.ts` (spies on storage writes and alarms); `RoomView.pick.test.tsx` (only small messages go to the room)                                                                                                                                                                                                                                                                                                                                    |
 
 ## Changes
 
@@ -114,3 +118,10 @@ video: nothing goes through our server)
 - 2026-12-06: while writing the code: the cameras stay on Pick, small, above the photos (without them you'd lose
   your partner's video and sound while choosing). #17's placeholder ("Picking your photos is coming next", with
   Back) is replaced by Pick, so its tests now look for "Pick your photos".
+- 2026-12-06: after the independent review (6 findings, all fixed with a test first): a received photo's size is
+  read from its own header before it's opened (a small file claiming a huge picture could have frozen the tab);
+  a third copy, a photo number no shoot has, or a flood of "have" messages now closes the channel, and photos are
+  opened one at a time; your own half sent back is only accepted once the room counts that photo for good and is
+  never applied over yours; a photo the room dropped (a Stop right after it) and took again is sent again; a booth
+  saved before Pick existed gets an empty card; replaced images are released from memory. Each browser now also
+  says how many photos it has finished with, so one that's still being opened isn't sent twice.

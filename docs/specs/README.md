@@ -22,7 +22,7 @@ spec is the agreement for one PR.
 | #15                     | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md)           | Implemented in #15                          |
 | #16                     | [Reliable browser tests, and specs for the earlier PRs](16-test-reliability-and-specs.md) | Implemented in #16                          |
 | #17                     | [The Shoot step (Get ready, taking photos)](17-shoot.md)                                  | Implemented in #17                          |
-| #18                     | [Pick: your photos sent to your partner, then choosing them](18-pick.md)                  | Agreed                                      |
+| #18                     | [Pick: your photos sent to your partner, then choosing them](18-pick.md)                  | Implemented in #18                          |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

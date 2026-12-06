@@ -771,7 +771,7 @@ security alerts.
 
 ## 15. The Shoot step: Get ready, and taking the photos
 
-**When:** _(merge date)_ · **PR:** #17 · **Tag:** `progress/17-shoot` · **Visible?** Yes: the heart of the
+**When:** 2026-12-06 · **PR:** #17 · **Tag:** `progress/17-shoot` · **Visible?** Yes: the heart of the
 photobooth
 
 **What:** Once you've both chosen a layout, **Get ready** (1 by 1 or automatic, a 3/5/10 s timer), then **the
@@ -805,3 +805,37 @@ few extra so Pick has a choice; then straight to Pick. Your partner's half is a 
 run 3× in a row, booth-layout 3× in all 4 browsers); **22** bugs planted, **21** caught (the 22nd was a redundant
 check, removed); 1 independent review: **7** findings (1 high: photos wiped on Pick), all fixed with a test first;
 threat review: no new money risk (a shoot is a handful of messages, no storage writes, no timers).
+
+## 16. Pick: your photos sent to your partner, then choosing them together
+
+**When:** _(merge date)_ · **PR:** #18 · **Tag:** `progress/18-pick` · **Visible?** Yes
+
+**What:** Each photo now goes straight to your partner's browser as it's taken (the same direct connection as the
+video, nothing through our server), so your partner's blurry preview becomes their real photo. Then **Pick**: your
+card in the layout's shape, its empty slots, your cameras (small) and all the photos; drag the ones you want onto
+the card (or click a photo, then a slot); one card for you both, and both press Next. Spec:
+`docs/specs/18-pick.md`.
+
+**Story beats:**
+
+1. **Sending and Pick became one PR** (the user's call: sending only matters once you can pick), and the order
+   changed: Style + Download next; the waiting room, the redesign and the cursor towards the end.
+2. **A data channel agreed in advance:** both browsers make the same channel (id 0) when the video connection is
+   set up, so it's in the first setup and nobody has to offer one. Each says what it holds; each sends what the
+   other is missing, including your own halves back if you come back on a new device.
+3. **The bad partner, again:** everything arriving is checked (counted photos only, 2 MB, 1920×1080, real JPEGs,
+   2 copies). The independent review found the sharpest edge: the size was checked only after the browser had
+   opened the picture, so a small file claiming 65535×65535 could have frozen the tab. Now the JPEG's own header is
+   read first. It also found that a partner could resend forever, slip "your half" in while your own was landing,
+   and that a photo dropped by a Stop and taken again was never re-sent. All fixed with a test first.
+4. **A fix that broke something, caught by a test:** "send a dropped photo once more" made photos go twice, because
+   a "have" message sent mid-way looked like a drop. Now each browser also says how many photos it has finished
+   with.
+5. **The screenshots caught a layout bug:** the card was 0 px wide (its width was a % of a column that sized to
+   it, the same trap as #17's shoot stage). Now it's sized from the screen.
+6. **The cameras stay on Pick:** without them you'd lose your partner's video and sound while choosing.
+
+**Numbers:** shared 134, realtime 310, web 440 unit and integration tests; **260** browser tests (Pick and the
+shoot 3× in a row); **42** bugs planted, **42** caught (two redundant checks removed, three tests sharpened); 1
+independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
+(photos never touch the server; a Pick move is 1/20 of a request).

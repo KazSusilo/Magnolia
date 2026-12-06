@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
+import { joined, mockTurnstile, person, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #17: the Shoot step, with the room as the referee (tests written from docs/specs/17-shoot.md before the code).
@@ -292,6 +292,19 @@ describe("#17 the shoot (Timed)", () => {
     expect(b).toEqual(started);
   });
 
+  it("P19: a Stop before any photo goes back to Get ready (settings and Back again)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(5_000); // before the first photo (10 s)
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    const b = await untilBoth(room, (b) => b.shoot.run === null);
+    expect(b.shoot).toMatchObject({ screen: "get-ready", photos: [] });
+    later(600);
+    room.guest.send({ type: "step-back" });
+    expect((await untilBoth(room, (b) => b.step === "layout")).step).toBe("layout");
+  });
+
   it("P9: no Back once a photo is taken (even after Stop)", async () => {
     const room = await atGetReady();
     await bothReady(room);
@@ -410,6 +423,24 @@ describe("#17 P12: 1 by 1", () => {
 });
 
 describe("#17 P23, P24: kept, and cheap", () => {
+  it("P23: a new tab mid-shoot (the old one still connected) stops it, and says the connection changed", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000); // photo 1 at 10 s
+    const newTab = await joined(room.code, person(), { seatKey: room.guestKey, name: "Sam" });
+    const { booth } = await newTab.next("welcome");
+    expect(booth.shoot).toMatchObject({
+      run: null,
+      photos: ["host"],
+      stopped: { by: "guest", reason: "connection" },
+    });
+    let b: Booth;
+    do b = (await room.host.next("booth")).booth;
+    while (b.shoot.run !== null);
+    expect(b.shoot.stopped).toEqual({ by: "guest", reason: "connection" });
+  });
+
   it("a reload mid-shoot stops it; the photos that count and the settings are kept", async () => {
     const room = await atGetReady("grid");
     room.host.send({ type: "set-shoot", timer: 5, oneByOne: false });

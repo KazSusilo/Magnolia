@@ -325,7 +325,8 @@ function InRoom({
     code,
     booth: state.booth,
     clockOffset: state.clockOffset,
-    canTake: call.camera && !state.reconnecting,
+    // (Not paused while reconnecting: the room decides which photos count, for both of you; #17 P23.)
+    canTake: call.camera,
     ...(shootDeps ? { deps: shootDeps } : {}),
   });
   const shown = shoot.shown;
@@ -744,7 +745,17 @@ function TheShoot({
           }
         />
         {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
-        {run ? (
+        {run && shoot.secondsLeft === null ? (
+          // In the second after the last photo of a run (until it counts): greyed, never Stop (that would drop it).
+          <ReadyBox
+            you={state.you.role}
+            ready={shown.ready}
+            partnerName={partnerName}
+            onReady={onReady}
+            label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+            disabled
+          />
+        ) : run ? (
           <button
             type="button"
             className={`${button.secondary} h-11 min-w-32 justify-center`}

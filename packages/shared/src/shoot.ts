@@ -98,9 +98,11 @@ export function stopShoot(
 ): BoothState {
   if (!b.shoot.run) return b;
   const after = finishShoot(b, at);
+  // Before any photo, back to Get ready (the settings and Back again; #17 P19).
+  const screen = after.shoot.photos.length === 0 ? "get-ready" : after.shoot.screen;
   return {
     ...after,
     ready: { host: false, guest: false },
-    shoot: { ...after.shoot, stopped: { by, reason } },
+    shoot: { ...after.shoot, screen, stopped: { by, reason } },
   };
 }

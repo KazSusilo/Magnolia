@@ -268,7 +268,8 @@ export class Room extends DurableObject<Env> {
             // From Shoot, only on Get ready before any photo is taken (#17 P9).
             if (
               b.step === "shoot" &&
-              (b.shoot.screen !== "get-ready" || b.shoot.photos.length > 0)
+              // (Photos only exist once you've left Get ready, so "Get ready" means "before any photo".)
+              b.shoot.screen !== "get-ready"
             ) {
               return b;
             }

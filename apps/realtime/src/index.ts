@@ -81,7 +81,10 @@ async function verifyHuman(
   if (await ipLimiter.isFull("bot-fails", LIMITS.failedBotChecksPerIp)) {
     return { tooMany: LIMITS.failedBotCheckWindowMs };
   }
-  const url = siteverifyUrl(env.TURNSTILE_VERIFY_URL);
+  const url = siteverifyUrl(
+    env.TURNSTILE_VERIFY_URL,
+    env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true",
+  );
   if (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url)) return "ok";
   await ipLimiter.consume("bot-fails", LIMITS.failedBotChecksPerIp, LIMITS.failedBotCheckWindowMs);
   return "failed";

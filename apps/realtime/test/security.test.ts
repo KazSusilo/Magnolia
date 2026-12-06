@@ -119,9 +119,11 @@ describe("fails closed when misconfigured", () => {
 
   it("#17: a test stand-in for Turnstile's check is only used on this machine (http://127.0.0.1); anything else is Cloudflare's", () => {
     // (Tests point the check at a local stand-in, so they never wait on Cloudflare over the internet.)
-    expect(siteverifyUrl("http://127.0.0.1:3199/siteverify")).toBe(
+    expect(siteverifyUrl("http://127.0.0.1:3199/siteverify", true)).toBe(
       "http://127.0.0.1:3199/siteverify",
     );
+    // …and only with the local-testing switch on (production never sets it), whatever the address.
+    expect(siteverifyUrl("http://127.0.0.1:3199/siteverify", false)).toBe(SITEVERIFY_URL);
     for (const other of [
       undefined,
       "",
@@ -131,7 +133,7 @@ describe("fails closed when misconfigured", () => {
       "https://127.0.0.1:3199/siteverify",
       "not a url",
     ]) {
-      expect(siteverifyUrl(other)).toBe(SITEVERIFY_URL);
+      expect(siteverifyUrl(other, true)).toBe(SITEVERIFY_URL);
     }
   });
 

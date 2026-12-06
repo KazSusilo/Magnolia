@@ -69,7 +69,7 @@ test.describe("@media the shoot", () => {
     await expect(page.getByTestId("countdown")).toHaveText("1", { timeout: 5_000 });
     await expect(page.getByRole("button", { name: "Swap sides" })).toBeDisabled();
     await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled(); // (greyed out for the second until the photo counts)
     await expect(page.getByRole("button", { name: "Swap sides" })).toBeEnabled();
     await sam.context.close();
   });
@@ -107,7 +107,7 @@ test.describe("@media the shoot", () => {
     const mine = page.getByRole("img", { name: "Photo 1, your half", exact: true });
     await expect(mine).toBeVisible({ timeout: 10_000 });
     // Once it counts (1 s after it: P21), Take photo is back.
-    await expect(page.getByRole("button", { name: "Take photo" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled(); // (greyed out for the second until the photo counts)
 
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);

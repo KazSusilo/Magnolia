@@ -34,6 +34,8 @@ export interface ShootDeps {
    */
   capture: (photoAspect: number, who: "you" | "partner") => Promise<Blob | null>;
   toUrl: (photo: Blob) => string;
+  /** Releases a photo's image from memory (once it isn't shown any more). */
+  revoke: (url: string) => void;
   /** This browser's photo storage (#17 P23). */
   store: PhotoStore;
 }
@@ -45,6 +47,7 @@ const defaultDeps: ShootDeps = {
     return video ? capturePhoto(video, aspect) : Promise.resolve(null);
   },
   toUrl: (photo) => URL.createObjectURL(photo),
+  revoke: (url) => URL.revokeObjectURL(url),
   store: browserPhotoStore,
 };
 
@@ -53,6 +56,12 @@ interface LocalPhoto {
   url: string;
   partnerUrl?: string;
   left: Role;
+}
+
+/** Releases a photo's images from memory (they're object URLs of the JPEGs). */
+function releasePhoto(p: LocalPhoto | undefined, revoke: (url: string) => void) {
+  if (p?.url) revoke(p.url);
+  if (p?.partnerUrl) revoke(p.partnerUrl);
 }
 
 /** A photo whose moment passed more than this long ago (the tab was asleep) isn't taken late. */
@@ -110,6 +119,18 @@ export function useShoot({
   useEffect(() => {
     live.current = { booth, canTake, deps, clockOffset, code };
   });
+
+  // Photo images are released from memory once they aren't shown (dropped, starting over, leaving the page).
+  const shownPhotos = useRef(photos);
+  useEffect(() => {
+    shownPhotos.current = photos;
+  });
+  useEffect(
+    () => () => {
+      for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
+    },
+    [],
+  );
 
   // Back in (left and came back, a reload, a new tab): the photos this browser kept (#17 P23).
   useEffect(() => {
@@ -191,6 +212,7 @@ export function useShoot({
   useEffect(() => {
     const extra = [...photos.keys()].filter((i) => i >= counted);
     if (extra.length === 0) return;
+    for (const i of extra) releasePhoto(photos.get(i), live.current.deps.revoke);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- (dropping what the room didn't count)
     setPhotos((m) => {
       const kept = new Map(m);
@@ -200,14 +222,18 @@ export function useShoot({
     for (const i of extra) void live.current.deps.store.remove(live.current.code, i);
   }, [photos, counted]);
 
-  // An empty Get ready (Back to Layout and in again): a clean slate, here and in this browser's storage.
+  // Starting over (back on Layout, or an empty Get ready): a clean slate, here and in this browser's storage.
+  // Never on Pick or later: Pick needs the photos (#17 P23).
   const startingOver =
-    booth.step !== "shoot" ||
-    (booth.shoot.screen === "get-ready" && booth.shoot.photos.length === 0);
+    booth.step === "layout" ||
+    (booth.step === "shoot" &&
+      booth.shoot.screen === "get-ready" &&
+      booth.shoot.photos.length === 0);
   useEffect(() => {
     if (!startingOver) return;
     void live.current.deps.store.clear(live.current.code);
     if (photos.size === 0) return;
+    for (const p of shownPhotos.current.values()) releasePhoto(p, live.current.deps.revoke);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhotos(new Map());
   }, [startingOver, photos.size]);

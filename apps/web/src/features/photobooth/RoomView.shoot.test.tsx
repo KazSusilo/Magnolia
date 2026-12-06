@@ -27,6 +27,7 @@ beforeEach(() => {
   captures = [];
   partnerCaptures = [];
   saved = new Map();
+  revoked = [];
   reducedMotion = false;
   vi.useFakeTimers({ now: 1_000_000 });
   // (jsdom has no video playback)
@@ -59,6 +60,7 @@ const shootDeps = {
     return photo;
   },
   toUrl: (photo: Blob) => urls.get(photo)!,
+  revoke: (url: string) => void revoked.push(url),
   // This browser's photo storage (IndexedDB in real life; jsdom has none): kept across renders, like a reload.
   store: {
     load: async (code: string) =>
@@ -76,6 +78,8 @@ type StoredPhoto = { left: "host" | "guest"; you?: Blob; partner?: Blob };
 type StoredPart = Partial<StoredPhoto> & { left: "host" | "guest" };
 /** What this browser has saved, per booth code (survives a "reload": a new render). */
 let saved: Map<string, Map<number, StoredPhoto>>;
+/** Photo images released from memory. */
+let revoked: string[];
 
 /** Automatic, a photo every 10 s, unless a test says otherwise (a new booth starts on 1 by 1, 3 s: tested). */
 const shoot = (over: Partial<BoothState["shoot"]> = {}): BoothState["shoot"] => ({
@@ -456,6 +460,46 @@ describe("#17 the shoot (Timed)", () => {
     expect(saved.get("ABCDEF")?.size ?? 0).toBe(0);
   });
 
+  it("P23 (review): reaching Pick keeps your photos (Pick needs them), here and across a reload", async () => {
+    await renderShoot(running());
+    await later(11_000);
+    const ws = FakeSocket.latest();
+    server(ws, {
+      type: "booth",
+      booth: booth({ step: "pick" }, { screen: "done", photos: ["host"] }),
+      by: "host",
+    });
+    await act(async () => {});
+    expect(saved.get("ABCDEF")?.get(0)).toMatchObject({ left: "host" });
+    cleanup();
+    FakeSocket.reset();
+    await renderShoot(booth({ step: "pick" }, { screen: "done", photos: ["host"] }));
+    await act(async () => {});
+    expect(saved.get("ABCDEF")?.get(0)).toMatchObject({ left: "host" });
+  });
+
+  it("P23 (review): a Wi-Fi blip (reconnecting) doesn't stop your browser taking photos", async () => {
+    const ws = await renderShoot(running());
+    act(() => ws.serverClose(1006)); // dropped: Reconnecting…
+    expect(screen.getByText("Reconnecting…")).toBeInTheDocument();
+    await later(10_000);
+    expect(captures).toHaveLength(1);
+  });
+
+  it("P23 (review): photo images are released from memory when the room didn't count them", async () => {
+    const ws = await renderShoot(running());
+    await later(10_500);
+    server(ws, {
+      type: "booth",
+      booth: booth(
+        {},
+        { screen: "shooting", photos: [], stopped: { by: "guest", reason: "stop" } },
+      ),
+      by: "guest",
+    });
+    expect(revoked.sort()).toEqual(["blob:partner-1", "blob:you-1"]);
+  });
+
   it("P16: swapped: your half is on the right in the photos taken after the swap", async () => {
     const ws = await renderShoot(running());
     server(ws, { type: "booth", booth: { ...running(), left: "guest" }, by: "guest" });
@@ -553,9 +597,12 @@ describe("#17 P12: 1 by 1", () => {
     expect(captures).toHaveLength(0);
     await later(1_000);
     expect(captures).toHaveLength(1);
-    // Straight after the photo (no message from the room yet): Take photo again.
+    // In the second after the photo (until it counts): Take photo, greyed out; never Stop (that would drop it).
+    expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Take photo" })).toBeDisabled();
+    // Once it counts (no message from the room needed): Take photo again.
     await later(1_000);
-    expect(screen.getByRole("button", { name: "Take photo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Take photo" })).toBeEnabled();
   });
 });
 

@@ -464,7 +464,8 @@ export class RoomConnection {
         this.set({
           ...s,
           booth: msg.booth,
-          clockOffset: msg.at - this.deps.now(),
+          // The least-delayed message tells the clock best: a late one can't shift the countdown (#17 P13).
+          clockOffset: Math.max(s.clockOffset, msg.at - this.deps.now()),
           boothChangedBy: msg.by,
           boothChange:
             msg.booth.step !== s.booth.step

@@ -709,7 +709,7 @@ them) · 1 independent review (3 bugs, 6 untested promises, 1 weak test, all fix
 
 ## 14. Reliable browser tests, and specs for everything before #14
 
-**When:** _(merge date)_ · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs` · **Visible?** A little (a
+**When:** 2026-12-05 · **PR:** #16 · **Tag:** `progress/16-test-reliability-and-specs` · **Visible?** A little (a
 stuck human check now says so; pop-ups start on the right field; mangled links get our page)
 
 **What:** Going back to fix things. The browser tests no longer depend on a trick Safari sometimes fumbles; every
@@ -768,3 +768,40 @@ tests found real bugs, fixed here. Specs: `docs/specs/16-test-reliability-and-sp
 browsers, 9× in a row locally (under full CPU load and alongside the unit tests too), on the production build · ~35 untested promises from #1–#13 now tested; 2 real bugs found
 and fixed · 16 deliberate bugs: 15 caught, 1 harmless by design (that code went) · 1 independent review · 0
 security alerts.
+
+## 15. The Shoot step: Get ready, and taking the photos
+
+**When:** _(merge date)_ · **PR:** #17 · **Tag:** `progress/17-shoot` · **Visible?** Yes: the heart of the
+photobooth
+
+**What:** Once you've both chosen a layout, **Get ready** (1 by 1 or automatic, a 3/5/10 s timer), then **the
+shoot**: the same countdown on both screens, a flash, and each of you takes your own photo at the same moment, a
+few extra so Pick has a choice; then straight to Pick. Your partner's half is a preview from their video until
+#19 sends the real one. Spec: `docs/specs/17-shoot.md`.
+
+**Story beats:**
+
+1. **The room as referee, with no timers:** a shoot is a start time and a count; which photos count is worked out
+   whenever anyone asks. So a 60 s shoot costs a handful of messages and never keeps the room awake. A stop counts
+   a photo only if it came at least 1 s after it, so both screens always end up with the same photos; Swap sides
+   is refused in the last second before a photo, and each photo keeps the sides it was taken with.
+2. **Designed while trying it, a lot:** the spec's Changes log has fifteen rounds. Timer then no timer then a
+   timer again (3 s default, 1 by 1 default); Halves and Full, then Halves only (Full looked worse); six layouts,
+   then four (4 cut, Grid, 2 cut, Polaroid), drawn like the user's reference tiles; no retakes (the extras are the
+   retakes); no card preview while shooting; cameras and photos sized to fit one screen; Back in the panel;
+   Select / Deselect; Leave asks first; the camera and mic as icons on your tile; the waiting room split off as
+   #18.
+3. **Bugs found on the way, each with a test first:** the room's 90 s "gone quiet" rule can't catch a dropout in a
+   60 s shoot (the staying browser reports a failed video connection instead); a layout picked within half a
+   second of Back was ignored (the anti-flicker gap is now per kind: layout, sides, step); after a 1 by 1 photo
+   the Take photo button vanished until the room's next message; leaving the booth lost your photos (now kept in
+   this browser's IndexedDB), and the first version of that lost your half (two saves raced; now one
+   read-and-write); on a phone the name tag sat over Try again; "Your partner left" forgot their name.
+4. **A flaky cause, fixed at the cause:** four browser tests hung at "Creating…". The test server was still
+   checking the human check with Cloudflare over the internet (up to 5 s); now it checks the local stand-in, and
+   only a `http://127.0.0.1` address is ever accepted for that. The whole suite went from 2.4 to 1.6 minutes.
+
+**Numbers:** shared 111, realtime 292, web 382 unit and integration tests; **259** browser tests (the shoot's 4
+run 3× in a row, booth-layout 3× in all 4 browsers); **22** bugs planted, **21** caught (the 22nd was a redundant
+check, removed); 1 independent review: **7** findings (1 high: photos wiped on Pick), all fixed with a test first;
+threat review: no new money risk (a shoot is a handful of messages, no storage writes, no timers).

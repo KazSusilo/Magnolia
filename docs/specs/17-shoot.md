@@ -1,6 +1,6 @@
 # #17: The Shoot step (Get ready, and taking the photos)
 
-**Status:** Draft · **PR:** #17 · **Tag:** `progress/17-shoot`
+**Status:** Implemented in #17 · **PR:** #17 · **Tag:** `progress/17-shoot`
 
 ## Goal
 
@@ -90,9 +90,11 @@ videos)
   both pressed Ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3
   s**. "3, 2, 1" shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
 - **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), one timer runs (3 s to start:
-  "3, 2, 1") and the photo is taken; **Take photo is back straight away** for the next one.
+  "3, 2, 1") and the photo is taken; **Take photo is back** for the next one as soon as the photo counts (1 s
+  after it; greyed out in that second, never Stop, so it can't drop the photo you just took).
 - **P13. The same on both screens:** the room sends one "start" message to both of you; each browser runs the
-  timer from when it arrived, so the screens are within the network delay of each other (usually well under a
+  timer on the room's clock (learned from the room's messages, keeping the least-delayed one, so one late
+  message can't shift your countdown), so the screens are within the network delay of each other (usually well under a
   quarter of a second). Time is kept by the clock, not by ticks, so a slow or busy tab doesn't drift.
 - **P14. The moment:** a white **flash** over the cameras when the photo is taken (a brief border instead if
   you've asked your device for reduced motion); "Photo 2 of 6". Screen readers hear "Photo 2 of 6 in 3" and
@@ -116,7 +118,8 @@ videos)
   sides is the same height as the shoot button next to it.
 - **P19. Stop:** either of you presses it; the countdown stops on both screens, the photos already taken are kept,
   and you're both back to "not ready". **Continue** / **Take photo** (both) carries on from the next photo, with
-  a full timer.
+  a full timer. A Stop **before any photo** is taken goes back to **Get ready** (so you can change the settings or
+  go Back).
 - **P20. A dropout stops it:** if either of you leaves, your connection to the room closes, your partner's
   browser sees the **video connection to you fail**, or you turn your camera off, the shoot stops the same way
   (photos kept). "Sam left, so the shoot stopped" / "Sam's camera is off, so the shoot stopped" / "Lost the
@@ -140,7 +143,9 @@ videos)
   reload during the shoot stops it (your old tab's camera is gone). **Your photos (and the previews of your
   partner's) are saved in this browser** as they're taken (IndexedDB, the browser's own storage; never uploaded),
   so leaving and coming back, a reload, a new tab or a network drop all keep them. They're cleared when you start
-  over (back to an empty Get ready) and after the booth's 8 hours. Only the photos the room counts are shown.
+  over (back to an empty Get ready, or Layout) and after the booth's 8 hours (checked whenever a booth page
+  opens); **never on Pick** or later (Pick needs them). Only the photos the room counts are shown. A Wi-Fi blip
+  doesn't stop your browser taking photos (the room decides which count, as for everyone).
   Another device doesn't have them (the sending PR has your partner's browser send them).
 - **P24. Cheap:** each press (a setting, Ready, Take photo, Swap, Stop) is one message (1/20 of a request); no
   timers in the room, no extra storage writes; the room is never kept awake by a countdown (it works out what's
@@ -199,21 +204,22 @@ videos)
 
 ## Test plan
 
-| Promise    | Tests                                                                                                                                                        |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P1         | `RoomView.shoot.test.tsx` (the steps bar names); `RoomView.test.tsx`                                                                                         |
-| P2, P3, P7 | shared `booth.test.ts` (four layouts, 16:9, counts 6, 4, 6, 3); web `photo.test.ts` (the halves crop for 16:9 and 4:3 cameras, up to 1920×1080)              |
-| P4, P5     | `RoomView.shoot.test.tsx` (the frame's shape, Back, Swap under the cameras, one row of photos, the panel, the preview)                                       |
-| P6         | `RoomView.shoot.test.tsx` (1 by 1, the timer cycling); realtime `shoot.test.ts` (either changes, every click counts, clears Readys, locked in the shoot)     |
-| P8, P9     | realtime `shoot.test.ts` (both Ready; alone, stale settings, simultaneous; Back only before photos); `RoomView.shoot.test.tsx` (camera off, the steps bar)   |
-| P10–P13    | shared `shoot.test.ts` (photo moments, a frozen tab); realtime (1 by 1 needs both); `RoomView.shoot.test.tsx` (the countdown, the button that never leaves)  |
-| P14–P16    | `RoomView.shoot.test.tsx` (flash, reduced motion, announcements, slots with sides, your partner's preview); web `photo.test.ts` (mirrored, JPEG, no network) |
-| P17        | `RoomView.shoot.test.tsx`; realtime `shoot.test.ts` (Ready after the last photo: Pick)                                                                       |
-| P18        | shared and realtime `shoot.test.ts` (swap at 1.0 s and 0.9 s before a photo; each photo's sides)                                                             |
-| P19–P21    | realtime `shoot.test.ts` (Stop, Continue, leave, camera off, connection; stop 0.9 s and 1.0 s after a photo); `RoomView.shoot.test.tsx`                      |
-| P22        | realtime `shoot.test.ts` (settings, layout, Back refused during the shoot; name allowed)                                                                     |
-| P23        | realtime `shoot.test.ts` (reload, replaced connection)                                                                                                       |
-| P24        | realtime `shoot.test.ts` (spies on storage writes and alarms)                                                                                                |
+| Promise    | Tests                                                                                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1         | `RoomView.shoot.test.tsx` (the steps bar names); `RoomView.test.tsx`                                                                                                                                 |
+| P2, P3, P7 | shared `booth.test.ts` (four layouts, 16:9, counts 6, 4, 6, 3); web `photo.test.ts` (the halves crop for 16:9 and 4:3 cameras, up to 1920×1080)                                                      |
+| P4, P5     | `RoomView.shoot.test.tsx` (the frame's shape, Back, Swap under the cameras, one row of photos, the panel, the preview)                                                                               |
+| P6         | `RoomView.shoot.test.tsx` (1 by 1, the timer cycling); realtime `shoot.test.ts` (either changes, every click counts, clears Readys, locked in the shoot)                                             |
+| P8, P9     | realtime `shoot.test.ts` (both Ready; alone, stale settings, simultaneous; Back only before photos); `RoomView.shoot.test.tsx` (camera off, the steps bar)                                           |
+| P10–P13    | shared `shoot.test.ts` (photo moments, a frozen tab); realtime (1 by 1 needs both); `RoomView.shoot.test.tsx` (the countdown, the button that never leaves)                                          |
+| P14–P16    | `RoomView.shoot.test.tsx` (flash, reduced motion, announcements, slots with sides, your partner's preview); web `photo.test.ts` (mirrored, JPEG, no network)                                         |
+| P17        | shared `shoot.test.ts` (done means Pick); realtime `shoot.test.ts` (straight to Pick, no Ready); `RoomView.shoot.test.tsx`; e2e `shoot.spec.ts`                                                      |
+| P18        | shared and realtime `shoot.test.ts` (swap at 1.0 s and 0.9 s before a photo; each photo's sides)                                                                                                     |
+| P19–P21    | realtime `shoot.test.ts` (Stop, a Stop before any photo, Continue, leave, camera off, connection; stop 0.9 s and 1.0 s after a photo); `RoomView.shoot.test.tsx`; e2e (partner leaves mid-countdown) |
+| P22        | realtime `shoot.test.ts` (settings, layout, Back refused during the shoot; name allowed)                                                                                                             |
+| P23        | realtime `shoot.test.ts` (reload, a new tab mid-shoot); `RoomView.shoot.test.tsx` (saved, back after leaving, kept on Pick, a Wi-Fi blip); e2e `shoot.spec.ts` (leave and rejoin, real IndexedDB)    |
+| P24        | realtime `shoot.test.ts` (spies on storage writes and alarms)                                                                                                                                        |
+| P25        | `RoomView.test.tsx` (Leave asks first; Stay keeps you in); e2e (every test that leaves confirms it)                                                                                                  |
 
 ## Changes
 
@@ -278,3 +284,10 @@ videos)
 - 2026-12-06: after trying it (the user's reference): the layouts are tiles with a traditional drawing, a bold
   name and a line under it (4 cut "Classic", Grid "2×2", 2 cut "Two shots", Polaroid "Instant photo"), in that
   order; words never cut off (#14).
+- 2026-12-06: from the independent review (each with a failing test first): your photos were wiped on Pick (now
+  only on starting over); a Wi-Fi blip no longer stops your browser taking photos; Take photo comes back greyed
+  for the second after a 1 by 1 photo (never Stop); one late message no longer shifts the countdown; a Stop before
+  any photo goes back to Get ready; photo images are released from memory; the tests' bot-check address is only
+  honoured with the local-testing switch on.
+- 2026-12-06 (independent review): 7 findings, all fixed with a failing test first (see above); mutation testing:
+  22 planted, 21 caught (one redundant check removed).

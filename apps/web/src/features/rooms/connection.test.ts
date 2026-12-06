@@ -767,9 +767,13 @@ describe("#17 the shoot (tests written from docs/specs/17-shoot.md before the co
       at: 12_000,
     });
     expect(conn.getState()).toMatchObject({ clockOffset: 7_000 });
+    // A late update (it took 0.5 s longer to arrive) doesn't shift the clock; a quicker one does.
     local = 6_000;
     ws.serverSend({ type: "booth", booth: DEFAULT_BOOTH, by: "guest", at: 12_500 });
-    expect(conn.getState()).toMatchObject({ clockOffset: 6_500 });
+    expect(conn.getState()).toMatchObject({ clockOffset: 7_000 });
+    local = 7_000;
+    ws.serverSend({ type: "booth", booth: DEFAULT_BOOTH, by: "guest", at: 14_200 });
+    expect(conn.getState()).toMatchObject({ clockOffset: 7_200 });
   });
 });
 

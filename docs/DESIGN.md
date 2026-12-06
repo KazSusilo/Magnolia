@@ -201,13 +201,14 @@ realtime server, limits and deploy built for it make every later activity much c
   (1 s after it). Everything arriving is checked: counted photos only, at most 2 MB and 1920×1080 (read from the
   JPEG's header before it's opened), real JPEGs, opened one at a time, 2 copies at most; a partner who breaks the
   rules is cut off.
-- **The screen:** "Pick your photos"; on the left your cameras, large as on Layout, then all the photos (4 cut 2
-  rows of 3, Grid 6 in a row, 2 cut 4, Polaroid 3; a "Sending…" mark until your partner's half arrives; "This
-  photo was lost" if neither browser has a half); on the right, where Layout's menu is, the card drawn like a
-  real one (a thin pink-to-blue border and gaps, a short "Magnolia" + date band). The column widths are solved so
-  both columns end level (`pickGeometry`). Click a
-  photo: it goes in the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a
-  slot; dropping on a filled slot swaps; × or dragging it off takes it off. Each photo once.
+- **The screen:** "Pick your photos". The card is the main thing, on the right, sized first (as big as the
+  screen's height and width allow; the Grid's at most half the width): drawn at its real proportions with a thin
+  border and gaps, plain white with a black outline, "Magnolia" bottom left and the date bottom right. On the
+  left, the cameras in the photo's shape (as on the shoot screen) and the shots under them (4 cut and Grid 2 rows
+  of 3, 2 cut 2 rows of 2, Polaroid a row of 3; a "Sending…" mark until your partner's half arrives; "This photo
+  was lost" if neither browser has a half), centred beside the card (`pickGeometry`). Click a photo: it goes in
+  the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a slot; dropping
+  on a filled slot swaps; × or dragging it off takes it off. Each photo once.
 - **One card, the room decides:** a move names what you saw in the slot, so if your partner got there first,
   yours doesn't count. Every move counts (no half-second gap). Next needs every slot filled and its photos here
   at full quality; both press it (a move clears both); no Back from Pick.

@@ -321,20 +321,26 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 0, was: null }]);
   });
 
-  it("the layout: the cameras and the photos on the left, the card on the right (2 cut: one row of 4)", async () => {
+  it("the cameras are in the photo's shape, as on the shoot screen (16:9)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ aspectRatio: "16 / 9" });
+  });
+
+  it("the layout: the cameras and the photos on the left, the card on the right (2 cut: 2 rows of 2)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     const left = screen.getByTestId("pick-left");
     expect(left).toContainElement(screen.getByRole("region", { name: "Booth" }));
     expect(left).toContainElement(tray());
-    expect(tray()).toHaveClass("grid-cols-4");
+    expect(tray()).toHaveClass("grid-cols-2");
     expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("the photos per row: 4 cut 3 (2 rows), Grid 6, Polaroid 3", async () => {
+  it("the photos per row: 4 cut 3 (2 rows), Grid 3 (2 rows), Polaroid 3", async () => {
     for (const [layout, cols, photos] of [
       ["4-cut", 3, 6],
-      ["grid", 6, 6],
+      ["grid", 3, 6],
       ["polaroid", 3, 3],
     ] as const) {
       const b = picking(Array(layout === "polaroid" ? 1 : 4).fill(null), { layout });
@@ -346,11 +352,15 @@ describe("#18 P6, P7: putting photos on the card", () => {
     }
   });
 
-  it("the card is drawn like a real one: a short band at the bottom with Magnolia and the date", async () => {
+  it("the card is drawn like a real one: a short band, Magnolia bottom left, the date bottom right", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     const band = screen.getByTestId("card-band");
-    expect(band).toHaveTextContent("Magnolia");
+    expect(band.firstElementChild).toHaveTextContent("Magnolia");
+    expect(band.lastElementChild).toHaveTextContent(/Dec 31, 1969|Jan 1, 1970/);
+    expect(band).toHaveClass("justify-between");
+    // Plain white with a black outline (the look comes with Style).
+    expect(screen.getByTestId("pick-card")).toHaveClass("bg-paper", "border-ink");
     expect(band).toHaveTextContent(/Dec 31, 1969|Jan 1, 1970/); // (the clock is faked to 1970 UTC)
   });
 

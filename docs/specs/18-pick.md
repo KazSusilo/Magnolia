@@ -39,14 +39,16 @@ video: nothing goes through our server)
 
 **Pick**
 
-- **P5. The Pick screen:** the title "Pick your photos". Like Layout and Get ready: on the left, **your cameras,
-  large** (as on Layout), and under them **all the photos** you took (the layout's plus 2): 4 cut 2 rows of 3,
-  Grid one row of 6, 2 cut one row of 4, Polaroid one row of 3. On the right, where the menu was, **your card**,
-  drawn like a real one (the user's reference): a thin pink-to-blue border, thin gaps between the photos, and a
-  short band at the bottom with "Magnolia" and the date (a Polaroid's band is thicker). The columns are sized so
-  the left (cameras and photos) and the card **end level**, with no empty space around the card; on a short
-  screen everything shrinks to fit. On a phone, stacked, the card first. A photo still arriving shows its preview
-  with a small "Sending…" mark.
+- **P5. The Pick screen:** the title "Pick your photos". **The card is the main thing**, on the right: drawn
+  like a real one at its real proportions (the reference is for sizing only; the look comes with Style): plain
+  white with a black outline, a **thin border** and thin gaps between the photos, and a short band at the bottom
+  with **"Magnolia" bottom left and the date bottom right**. Its photos are bigger than the shots to choose from.
+  On the left, **your cameras** (in the photo's shape, as on the shoot screen, a little smaller) and under them
+  **all the shots**: 4 cut and Grid 2 rows of 3, 2 cut 2 rows of 2, Polaroid one row of 3. Sizes, roughly: the 4
+  cut strip as tall as the screen allows; the Grid card about half the width; the 2 cut card and the Polaroid
+  bigger than the cameras. Everything fits the screen without scrolling; the left column sits centred beside the
+  card. On a phone, stacked, the card first. A photo still arriving shows its preview with a small "Sending…"
+  mark.
 - **P6. Drag a photo into a slot,** or **click (or tap) it: it goes in the earliest empty slot.** When the card
   is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there). Clicking a
   photo that's already on the card, or a filled slot, selects it, then a slot moves it there (swapping). The
@@ -138,3 +140,9 @@ video: nothing goes through our server)
   Magnolia + date band, not the print shape with its empty space); the cameras large on the left as on Layout,
   the photos under them (4 cut: 2 rows of 3; Grid: one row of 6, so its card is smaller and the cameras bigger),
   and the columns sized so both end level. (The exact print sizes are settled with Style and Download.)
+- 2026-12-06: after trying it again (the user): the reference was for the border's size only, so the card is plain
+  white with a black outline again, Magnolia bottom left and the date bottom right; the card is the main thing
+  (the 4 cut strip bigger than the shots, the Grid card in between, the 2 cut card and the Polaroid bigger than
+  the cameras); the cameras in the photo's shape as on the shoot screen; the shots in 2 rows (Polaroid: one row
+  of 3); the Polaroid's border thinner. Ending exactly level is dropped: it can't hold with a tall strip as the
+  main thing.

@@ -837,13 +837,15 @@ the card (or click a photo, then a slot); one card for you both, and both press 
 7. **After trying it (the user):** clicking a photo puts it in the earliest empty slot (on a full card, select it
    and then the slot it replaces), and the card became the main thing: on the right, as tall as the left column
    of cameras and photos (two per row), so the columns end level.
-8. **Then drawn like a real strip (the user's reference):** the card had a print's shape (a 2×5 in strip) with a
-   lot of empty space; now it's drawn from its photos: a thin pink-to-blue border, thin gaps, and a short band with
-   "Magnolia" and the date. The cameras are large on the left, as on Layout, with the photos under them (4 cut: 2
-   rows of 3; Grid: one row of 6), and the two columns' widths are solved exactly (everything is linear in the
-   widths) so both end level, shrinking on a short screen.
+8. **Then drawn like a real strip, at its real proportions:** the card had a print's shape (a 2×5 in strip) with a
+   lot of empty space; now it's drawn from its photos: a thin border and gaps, plain white with a black outline
+   (the reference was for the border's size; the look comes with Style), "Magnolia" bottom left and the date
+   bottom right. **The card is the main thing:** it's sized first, as big as the screen allows, and the cameras
+   (in the photo's shape, as on the shoot screen) and the shots sit beside it, so the 4 cut strip's photos are
+   about 1.5× the shots. Ending exactly level was tried and dropped: with a tall strip as the main thing, equal
+   heights made the shots as big as the strip's photos.
 
-**Numbers:** shared 134, realtime 310, web 446 unit and integration tests; **260** browser tests (Pick and the
+**Numbers:** shared 134, realtime 310, web 447 unit and integration tests; **260** browser tests (Pick and the
 shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).

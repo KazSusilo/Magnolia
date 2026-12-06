@@ -508,7 +508,7 @@ function InRoom({
                 onMove={onMovePhoto}
                 onReady={(ready) => onReady(ready, shown.pick)}
                 changes={changes}
-                cameras={tiles()}
+                cameras={tiles({ fill: true })}
               />
             ) : shown.step === "shoot" && shown.shoot.screen !== "get-ready" ? (
               <TheShoot

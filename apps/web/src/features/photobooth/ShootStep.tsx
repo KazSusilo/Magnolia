@@ -17,6 +17,7 @@ import { button } from "@/components/ui/styles";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
+import { browserPhotoStore, type PhotoStore } from "./photoStore";
 import { ReadyBox } from "./LayoutStep";
 
 /**
@@ -33,6 +34,8 @@ export interface ShootDeps {
    */
   capture: (photoAspect: number, who: "you" | "partner") => Promise<Blob | null>;
   toUrl: (photo: Blob) => string;
+  /** This browser's photo storage (#17 P23). */
+  store: PhotoStore;
 }
 
 const defaultDeps: ShootDeps = {
@@ -42,6 +45,7 @@ const defaultDeps: ShootDeps = {
     return video ? capturePhoto(video, aspect) : Promise.resolve(null);
   },
   toUrl: (photo) => URL.createObjectURL(photo),
+  store: browserPhotoStore,
 };
 
 /** A photo you took: your half, the preview of your partner's, and who was on the left. */
@@ -73,11 +77,14 @@ function usePrefersReducedMotion(): boolean {
  * (never late), and keeps only the photos the room counts.
  */
 export function useShoot({
+  code,
   booth,
   clockOffset,
   canTake,
   deps = defaultDeps,
 }: {
+  /** The booth's code (whose photos this browser keeps). */
+  code: string;
   booth: BoothState;
   /** How far the room's clock is ahead of this browser's. */
   clockOffset: number;
@@ -99,10 +106,34 @@ export function useShoot({
   const base = booth.shoot.photos.length;
 
   // Fresh values for the timer loop below (it shouldn't restart on every booth update).
-  const live = useRef({ booth, canTake, deps, clockOffset });
+  const live = useRef({ booth, canTake, deps, clockOffset, code });
   useEffect(() => {
-    live.current = { booth, canTake, deps, clockOffset };
+    live.current = { booth, canTake, deps, clockOffset, code };
   });
+
+  // Back in (left and came back, a reload, a new tab): the photos this browser kept (#17 P23).
+  useEffect(() => {
+    let gone = false;
+    void live.current.deps.store.load(code).then((kept) => {
+      if (gone || kept.length === 0) return;
+      const { toUrl } = live.current.deps;
+      setPhotos((m) => {
+        const next = new Map(m);
+        for (const k of kept) {
+          if (next.has(k.index)) continue; // (a newer one, taken since)
+          next.set(k.index, {
+            url: k.you ? toUrl(k.you) : "",
+            ...(k.partner ? { partnerUrl: toUrl(k.partner) } : {}),
+            left: k.left,
+          });
+        }
+        return next;
+      });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [code]);
 
   useEffect(() => {
     if (!run) return;
@@ -126,6 +157,7 @@ export function useShoot({
           if (!photo) return;
           const url = d.toUrl(photo);
           setPhotos((m) => new Map(m).set(index, { ...m.get(index), url, left }));
+          void d.store.save(live.current.code, index, { left, you: photo });
         });
         // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
         void d.capture(aspect, "partner").then((photo) => {
@@ -135,6 +167,7 @@ export function useShoot({
             const mine = m.get(index);
             return new Map(m).set(index, { url: mine?.url ?? "", ...mine, partnerUrl, left });
           });
+          void d.store.save(live.current.code, index, { left, partner: photo });
         });
       }
       setNow(t);
@@ -164,15 +197,20 @@ export function useShoot({
       for (const i of extra) kept.delete(i);
       return kept;
     });
+    for (const i of extra) void live.current.deps.store.remove(live.current.code, i);
   }, [photos, counted]);
 
-  // Back on Get ready (Back to Layout and in again): a clean slate.
+  // An empty Get ready (Back to Layout and in again): a clean slate, here and in this browser's storage.
+  const startingOver =
+    booth.step !== "shoot" ||
+    (booth.shoot.screen === "get-ready" && booth.shoot.photos.length === 0);
   useEffect(() => {
-    if (booth.shoot.photos.length > 0 || booth.shoot.run) return;
+    if (!startingOver) return;
+    void live.current.deps.store.clear(live.current.code);
     if (photos.size === 0) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhotos(new Map());
-  }, [booth.shoot.photos.length, booth.shoot.run, photos.size]);
+  }, [startingOver, photos.size]);
 
   // The booth as of now (a run whose last photo has passed is over, here too).
   const shown = run ? settleShoot(booth, now) : booth;

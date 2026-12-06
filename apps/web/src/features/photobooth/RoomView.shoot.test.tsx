@@ -1,5 +1,5 @@
 import { DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
@@ -26,6 +26,7 @@ beforeEach(() => {
   FakeSocket.reset();
   captures = [];
   partnerCaptures = [];
+  saved = new Map();
   reducedMotion = false;
   vi.useFakeTimers({ now: 1_000_000 });
   // (jsdom has no video playback)
@@ -58,7 +59,23 @@ const shootDeps = {
     return photo;
   },
   toUrl: (photo: Blob) => urls.get(photo)!,
+  // This browser's photo storage (IndexedDB in real life; jsdom has none): kept across renders, like a reload.
+  store: {
+    load: async (code: string) =>
+      [...(saved.get(code) ?? new Map()).entries()].map(([index, p]) => ({ index, ...p })),
+    save: async (code: string, index: number, part: StoredPart) => {
+      const booth = saved.get(code) ?? new Map<number, StoredPhoto>();
+      booth.set(index, { ...booth.get(index), ...part } as StoredPhoto);
+      saved.set(code, booth);
+    },
+    remove: async (code: string, index: number) => void saved.get(code)?.delete(index),
+    clear: async (code: string) => void saved.delete(code),
+  },
 };
+type StoredPhoto = { left: "host" | "guest"; you?: Blob; partner?: Blob };
+type StoredPart = Partial<StoredPhoto> & { left: "host" | "guest" };
+/** What this browser has saved, per booth code (survives a "reload": a new render). */
+let saved: Map<string, Map<number, StoredPhoto>>;
 
 /** Automatic, a photo every 10 s, unless a test says otherwise (a new booth starts on 1 by 1, 3 s: tested). */
 const shoot = (over: Partial<BoothState["shoot"]> = {}): BoothState["shoot"] => ({
@@ -399,6 +416,44 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
     // Empty slots aren't buttons.
     expect(screen.queryByRole("button", { name: "See photo 2 bigger" })).not.toBeInTheDocument();
+  });
+
+  it("P23: your photos are saved in this browser: leave (or reload) and come back, and they're still there", async () => {
+    await renderShoot(running());
+    await later(10_000);
+    await later(1_000);
+    expect(saved.get("ABCDEF")?.get(0)).toMatchObject({ left: "host" });
+    cleanup(); // you leave the booth (the page goes)
+    FakeSocket.reset();
+    // Back in: the room says photo 1 counts; this browser still has it (yours and the preview of theirs).
+    await renderShoot(booth({}, { screen: "shooting", photos: ["host"] }));
+    await act(async () => {});
+    const first = slots()[0]!;
+    expect(within(first).getByRole("img", { name: "Photo 1, your half" })).toHaveAttribute(
+      "src",
+      "blob:you-1",
+    );
+    expect(
+      within(first).getByRole("img", { name: "Photo 1, Sam's half (preview)" }),
+    ).toHaveAttribute("src", "blob:partner-1");
+  });
+
+  it("P23: only the photos the room counts come back; starting over (an empty Get ready) clears them", async () => {
+    await renderShoot(running());
+    await later(10_000);
+    cleanup();
+    FakeSocket.reset();
+    // The room didn't count it (it stopped 0.5 s after): not shown, and forgotten.
+    await renderShoot(
+      booth({}, { screen: "shooting", photos: [], stopped: { by: "guest", reason: "stop" } }),
+    );
+    await act(async () => {});
+    expect(within(slots()[0]!).queryAllByRole("img")).toHaveLength(0);
+    cleanup();
+    FakeSocket.reset();
+    await renderShoot(booth());
+    await act(async () => {});
+    expect(saved.get("ABCDEF")?.size ?? 0).toBe(0);
   });
 
   it("P16: swapped: your half is on the right in the photos taken after the swap", async () => {

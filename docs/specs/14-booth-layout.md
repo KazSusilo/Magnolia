@@ -184,3 +184,5 @@ from what we agreed in conversation; specs come first from the next PR on.)
   upright grid dropped, to keep things simple).
 - 2026-12-05 (#17, after trying it): on Layout, the button is **Select** (pressed: **Selected**; press again to
   unselect), instead of Ready / Not ready.
+- 2026-12-06 (#17): the Layout panel's title is "Choose layout" (it was "Choose your layout"). Back from Layout
+  (to the waiting room) comes with the waiting room's PR (#18).

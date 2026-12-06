@@ -118,9 +118,11 @@ videos)
 
 - **P23. Kept like the rest of the booth (#14 P14):** the settings, which photos count (and each one's sides) and
   where you are survive a reload, the room being unloaded from memory, and your connection being replaced. A
-  reload during the shoot stops it (your old tab's camera is gone). The **photos themselves** live in your tab:
-  a network blip keeps them; a reload or a new tab loses your copy (the sending PR has your partner's tab send
-  them back).
+  reload during the shoot stops it (your old tab's camera is gone). **Your photos (and the previews of your
+  partner's) are saved in this browser** as they're taken (IndexedDB, the browser's own storage; never uploaded),
+  so leaving and coming back, a reload, a new tab or a network drop all keep them. They're cleared when you start
+  over (back to an empty Get ready) and after the booth's 8 hours. Only the photos the room counts are shown.
+  Another device doesn't have them (the sending PR has your partner's browser send them).
 - **P24. Cheap:** each press (a setting, Ready, Take photo, Swap, Stop) is one message (1/20 of a request); no
   timers in the room, no extra storage writes; the room is never kept awake by a countdown (it works out what's
   been taken from the start time when asked). Everything counts against the usual budgets.
@@ -245,3 +247,9 @@ videos)
 - 2026-12-05: after trying it: Back is in the panel, on the title's line; Get ready's button is Ready / Not ready
   (Layout's is Select / Selected, #14); straight to Pick after the last photo; click a photo to see it big; Swap
   sides greys out from the "1" and matches the shoot button's height.
+- 2026-12-06: after trying it: your photos are saved in this browser (IndexedDB), so leaving and rejoining (or a
+  reload) keeps them; before, only a network drop did. "Choose your layout" is "Choose layout" (#14); Back on Layout
+  goes to the waiting room, in its PR (#18).
+- 2026-12-06: found by the new e2e test (leave and come back): your half and the preview of your partner's were
+  saved at the same moment, and the second save wrote back over the first; now each save reads and writes in one
+  step.

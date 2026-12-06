@@ -32,7 +32,7 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
   await page.keyboard.type("Lex");
   await shot("name-tag-editing");
   await page.keyboard.press("Enter");
-  await page.getByRole("heading", { name: "Choose your layout" }).click(); // focus off the tag: at rest
+  await page.getByRole("heading", { name: "Choose layout" }).click(); // focus off the tag: at rest
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500);
   await shot("together-1280");

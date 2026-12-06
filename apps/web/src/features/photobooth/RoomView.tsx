@@ -317,6 +317,7 @@ function InRoom({
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const partnerSpeaking = useSpeaking(call.remote, call.audio);
   const shoot = useShoot({
+    code,
     booth: state.booth,
     clockOffset: state.clockOffset,
     canTake: call.camera && !state.reconnecting,
@@ -530,7 +531,7 @@ function InRoom({
                         tabIndex={-1}
                         className="text-center font-hand text-xl outline-none"
                       >
-                        Choose your layout
+                        Choose layout
                       </h2>
                       <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
                       {changes}

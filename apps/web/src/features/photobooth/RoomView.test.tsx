@@ -436,9 +436,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Get ready" }));
     server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Choose your layout" }),
-    );
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Choose layout" }));
     expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
       "Sam went back",
     );

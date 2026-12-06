@@ -34,14 +34,24 @@ const CARD_LOOK: Record<
     text: number;
     perRow: number;
     left: number;
+    /** The cameras' width, as a share of the left column's (smaller: bigger shots). */
+    cameras?: number;
     share?: number;
     nextInLeft?: boolean;
   }
 > = {
   // (The strip is tall: Next goes under the shots, so the strip can use the height Next took below.)
-  "4-cut": { border: 0.035, band: 0.13, text: 0.065, perRow: 3, left: 1, nextInLeft: true },
+  "4-cut": {
+    border: 0.035,
+    band: 0.13,
+    text: 0.065,
+    perRow: 3,
+    left: 1,
+    cameras: 0.75,
+    nextInLeft: true,
+  },
   "2-cut": { border: 0.035, band: 0.1, text: 0.045, perRow: 2, left: 1 },
-  grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, share: 0.55 },
+  grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, cameras: 0.75, share: 0.55 },
   polaroid: { border: 0.04, band: 0.13, text: 0.04, perRow: 3, left: 1 },
 };
 const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
@@ -59,13 +69,22 @@ const COLUMN_GAP = 24;
  */
 export function pickGeometry(layoutId: LayoutId, photoCount: number) {
   const layout = LAYOUTS.find((l) => l.id === layoutId)!;
-  const { border, band, text, perRow, left, share, nextInLeft = false } = CARD_LOOK[layoutId];
+  const {
+    border,
+    band,
+    text,
+    perRow,
+    left,
+    share,
+    cameras = 1,
+    nextInLeft = false,
+  } = CARD_LOOK[layoutId];
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
   const photoWidth = (1 - (across + 1) * border) / across;
   const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
   const rows = Math.ceil(photoCount / perRow);
-  const a = 9 / 16 + (9 * rows) / (16 * perRow);
+  const a = (cameras * 9) / 16 + (9 * rows) / (16 * perRow);
   const b =
     GAP +
     (rows - 1) * GAP -
@@ -73,7 +92,7 @@ export function pickGeometry(layoutId: LayoutId, photoCount: number) {
     (nextInLeft ? GAP + NEXT_HEIGHT : 0);
   const bounds = [
     // The screen's height (the steps, the title and Next above and below).
-    `calc((100vh - ${nextInLeft ? 13.5 : 16.5}rem) / ${Math.max(1, left)})`,
+    `calc((100vh - ${nextInLeft ? 10.5 : 13.5}rem) / ${Math.max(1, left)})`,
     // The width: left column + gap + card.
     `calc((100cqw - ${COLUMN_GAP}px + ${b / a}px) / ${left / a + 1 / ratio})`,
     ...(share ? [`calc(${share * ratio} * 100cqw)`] : []),
@@ -84,6 +103,7 @@ export function pickGeometry(layoutId: LayoutId, photoCount: number) {
     border,
     band,
     text,
+    cameras,
     nextInLeft,
     cardHeight: `min(${bounds.join(", ")})`,
     leftWidth: `calc((${left} * var(--hc) - ${b}px) / ${a})`,
@@ -244,7 +264,7 @@ export function PickStep({
   );
 
   return (
-    <div className="mt-2">
+    <div className="mt-4">
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
         Pick your photos
       </h2>
@@ -262,8 +282,8 @@ export function PickStep({
             {/* In the photo's shape, the halves joined, as on the shoot screen. */}
             <section
               aria-label="Booth"
-              className="relative grid grid-cols-2 overflow-hidden rounded-md"
-              style={{ aspectRatio: "16 / 9" }}
+              className="relative mx-auto grid grid-cols-2 overflow-hidden rounded-md"
+              style={{ aspectRatio: "16 / 9", width: `${geo.cameras * 100}%` }}
             >
               {cameras}
             </section>

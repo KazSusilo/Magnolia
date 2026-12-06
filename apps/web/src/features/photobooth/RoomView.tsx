@@ -459,10 +459,29 @@ function InRoom({
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      {/* The top bar: Leave booth, the steps (once you're both here), the booth code. */}
+      <header className="flex flex-wrap items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {leaveButton}
         {partner && (
-          <div data-testid="booth-chip" className="flex flex-wrap items-center gap-2 text-sm">
+          <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+            <StepsBar
+              current={STEP_LABEL[shown.step]}
+              onBack={
+                // Back only from Get ready before any photo (never from Pick or later: #18 P9).
+                shown.step === "shoot" &&
+                shown.shoot.screen === "get-ready" &&
+                shown.shoot.photos.length === 0
+                  ? onStepBack
+                  : undefined
+              }
+            />
+          </div>
+        )}
+        {partner && (
+          <div
+            data-testid="booth-chip"
+            className="flex flex-wrap items-center gap-2 text-sm lg:justify-self-end"
+          >
             <span className="font-semibold text-ink-soft">Booth</span>
             <span className="font-mono font-bold tracking-widest">{formatRoomCode(code)}</span>
             <CopyButton text={formatRoomCode(code)} label="Copy code" small />
@@ -484,19 +503,6 @@ function InRoom({
           // Both here: a small code chip; the videos on the left, the steps on the right (stacked on a phone).
           <>
             <h1 className="sr-only">Your photobooth</h1>
-            <div className="mt-6 flex justify-center">
-              <StepsBar
-                current={STEP_LABEL[shown.step]}
-                onBack={
-                  // Back only from Get ready before any photo (never from Pick or later: #18 P9).
-                  shown.step === "shoot" &&
-                  shown.shoot.screen === "get-ready" &&
-                  shown.shoot.photos.length === 0
-                    ? onStepBack
-                    : undefined
-                }
-              />
-            </div>
             {shown.step === "pick" ? (
               <PickStep
                 booth={shown}

@@ -44,7 +44,8 @@ video: nothing goes through our server)
   like a real one at its real proportions (the reference is for sizing only; the look comes with Style): plain
   white with a black outline, a **thin border** and thin gaps between the photos, and a short band at the bottom
   with **"Magnolia" bottom left and the date bottom right**. Its photos are bigger than the shots to choose from.
-  On the left, **your cameras** (in the photo's shape, as on the shoot screen, a little smaller) and under them
+  On the left, **your cameras** (in the photo's shape, as on the shoot screen, a little smaller; on the 4 cut and
+  the Grid, three quarters of the column's width, so the shots under them can be bigger) and under them
   **all the shots**: 4 cut and Grid 2 rows of 3, 2 cut 2 rows of 2, Polaroid one row of 3. **Next** is under the shots, in the left
   column. **Both columns are the same height.** Sizes, roughly: the 4 cut strip as tall as the screen allows
   (its band a little taller, so Magnolia and the date are readable); the Grid card a little over half the width;
@@ -155,3 +156,6 @@ video: nothing goes through our server)
 - 2026-12-06: after trying it again (the user): no hint line and tighter gaps at the top, so the cards (the 4 cut
   strip most) are taller; the Polaroid's one slot is replaced by a click; the 2 cut's band a little taller, with
   bigger Magnolia and date.
+- 2026-12-06: after trying it again (the user): on the 4 cut and the Grid the cameras are three quarters of the
+  column's width, so the shots are about 18% bigger (the cards unchanged); and the steps bar moved up into the top
+  bar, between Leave booth and the booth code (on every step), so everything below gains its height.

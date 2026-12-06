@@ -337,6 +337,31 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 0, was: null }]);
   });
 
+  it("the steps bar is in the top bar, with Leave booth and the booth code", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    const top = screen.getByRole("banner");
+    expect(within(top).getByRole("list", { name: "Photobooth steps" })).toBeInTheDocument();
+    expect(within(top).getByRole("button", { name: "Leave booth" })).toBeInTheDocument();
+    expect(within(top).getByTestId("booth-chip")).toBeInTheDocument();
+  });
+
+  it("4 cut and Grid: the cameras are three quarters of the column's width (bigger shots); 2 cut: full width", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
+    cleanup();
+    FakeSocket.reset();
+    for (const layout of ["4-cut", "grid"] as const) {
+      const b = picking([null, null, null, null], { layout });
+      b.shoot = { ...b.shoot, photos: Array(6).fill("host") };
+      await renderRoom(b);
+      expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "75%" });
+      cleanup();
+      FakeSocket.reset();
+    }
+  });
+
   it("the cameras are in the photo's shape, as on the shoot screen (16:9)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());

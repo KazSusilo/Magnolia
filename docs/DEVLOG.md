@@ -834,8 +834,11 @@ the card (or click a photo, then a slot); one card for you both, and both press 
 5. **The screenshots caught a layout bug:** the card was 0 px wide (its width was a % of a column that sized to
    it, the same trap as #17's shoot stage). Now it's sized from the screen.
 6. **The cameras stay on Pick:** without them you'd lose your partner's video and sound while choosing.
+7. **After trying it (the user):** clicking a photo puts it in the earliest empty slot (on a full card, select it
+   and then the slot it replaces), and the card became the main thing: on the right, as tall as the left column
+   of cameras and photos (two per row), so the columns end level.
 
-**Numbers:** shared 134, realtime 310, web 440 unit and integration tests; **260** browser tests (Pick and the
-shoot 3× in a row); **42** bugs planted, **42** caught (two redundant checks removed, three tests sharpened); 1
+**Numbers:** shared 134, realtime 310, web 444 unit and integration tests; **260** browser tests (Pick and the
+shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).

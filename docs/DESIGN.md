@@ -201,10 +201,11 @@ realtime server, limits and deploy built for it make every later activity much c
   (1 s after it). Everything arriving is checked: counted photos only, at most 2 MB and 1920×1080 (read from the
   JPEG's header before it's opened), real JPEGs, opened one at a time, 2 copies at most; a partner who breaks the
   rules is cut off.
-- **The screen:** "Pick your photos"; the card in the layout's shape with numbered slots; your cameras, small;
-  all the photos (a "Sending…" mark until your partner's half arrives; "This photo was lost" if neither browser
-  has a half). Drag a photo onto a slot, or click a photo then a slot (phones, keyboard); dropping on a filled
-  slot swaps; × or dragging it off takes it off. Each photo once.
+- **The screen:** "Pick your photos"; on the left your cameras, small, then all the photos two per row (a
+  "Sending…" mark until your partner's half arrives; "This photo was lost" if neither browser has a half); on the
+  right, the main thing, the card in the layout's shape with numbered slots, as tall as the left column. Click a
+  photo: it goes in the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a
+  slot; dropping on a filled slot swaps; × or dragging it off takes it off. Each photo once.
 - **One card, the room decides:** a move names what you saw in the slot, so if your partner got there first,
   yours doesn't count. Every move counts (no half-second gap). Next needs every slot filled and its photos here
   at full quality; both press it (a move clears both); no Back from Pick.

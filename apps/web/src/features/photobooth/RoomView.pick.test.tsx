@@ -285,13 +285,50 @@ describe("#18 P5: the Pick screen", () => {
 });
 
 describe("#18 P6, P7: putting photos on the card", () => {
-  it("click a photo, then a slot: the move is sent with what you saw there", async () => {
+  it("click a photo: it goes in the earliest empty slot", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking());
     fireEvent.click(photoButton(3));
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 2, was: null }]);
+    server(ws, { type: "booth", booth: picking([2, null]), by: "host" });
+    fireEvent.click(photoButton(1));
+    expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 1, photo: 0, was: null });
+  });
+
+  it("the earliest empty slot, even before a filled one (slot 1 empty, slot 2 filled)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking([null, 3]));
+    fireEvent.click(photoButton(1));
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 0, was: null }]);
+  });
+
+  it("a full card: click a photo (selected, nothing moves), then the slot it replaces", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking([0, 1]));
+    fireEvent.click(photoButton(3));
+    expect(sent(ws, "set-pick")).toEqual([]);
     expect(photoButton(3)).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(slotButton(2));
-    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 2, was: null }]);
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 2, was: 1 }]);
+  });
+
+  it("a photo already on the card: click it, then a slot, to move it there", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking([0, null]));
+    fireEvent.click(photoButton(1));
+    expect(sent(ws, "set-pick")).toEqual([]);
+    fireEvent.click(slotButton(2));
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 0, was: null }]);
+  });
+
+  it("the layout: the cameras and the photos (two per row) on the left, the card on the right", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    const left = screen.getByTestId("pick-left");
+    expect(left).toContainElement(screen.getByRole("region", { name: "Booth" }));
+    expect(left).toContainElement(tray());
+    expect(tray()).toHaveClass("grid-cols-2");
+    expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("drag a photo into a slot", async () => {
@@ -334,14 +371,12 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(photoButton(2)).toHaveTextContent("On the card");
   });
 
-  it("keyboard: Enter on a photo, then on a slot", async () => {
+  it("keyboard: Enter on a photo puts it on the card", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking());
-    photoButton(1).focus();
+    photoButton(2).focus();
     fireEvent.click(document.activeElement!); // (Enter on a button is a click)
-    slotButton(1).focus();
-    fireEvent.click(document.activeElement!);
-    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 0, was: null }]);
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 1, was: null }]);
   });
 
   it("a photo that was lost can't be dragged", async () => {

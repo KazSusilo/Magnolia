@@ -39,13 +39,17 @@ video: nothing goes through our server)
 
 **Pick**
 
-- **P5. The Pick screen:** the title "Pick your photos". On the left, **your card** in the layout's shape with
-  its empty, numbered slots; on the right (stacked on a phone), **your cameras, small** (you still see
-  and hear each other while choosing), then **all the photos** you took (the layout's plus
-  2). A photo still arriving shows its preview with a small "Sending…" mark.
-- **P6. Drag a photo into a slot.** You can also click (or tap) a photo, then a slot (phones, and to be easy to
-  use), or use the keyboard (Tab to a photo, Enter, Tab to a slot, Enter). Dropping on a filled slot swaps the
-  two; dragging a photo off the card (or its × ) empties its slot. **Each photo can go in only one slot.**
+- **P5. The Pick screen:** the title "Pick your photos". Two columns (stacked on a phone): on the left, **your
+  cameras, small** (you still see and hear each other while choosing), then **all the photos** you took (the
+  layout's plus 2), **two per row** (4 cut and Grid: 3 rows); on the right, the main thing, **your card** in the
+  layout's shape with its empty, numbered slots, **as tall as the left column** (so the two columns end level;
+  a wide card is as wide as its column allows). A photo still arriving shows its preview with a small
+  "Sending…" mark.
+- **P6. Drag a photo into a slot,** or **click (or tap) it: it goes in the earliest empty slot.** When the card
+  is full, clicking a photo selects it, then clicking a slot puts it there (replacing what was there). Clicking a
+  photo that's already on the card, or a filled slot, selects it, then a slot moves it there (swapping). The
+  keyboard works the same (Tab, Enter). Dropping on a filled slot swaps the two; dragging a photo off the card (or
+  its ×) empties its slot. **Each photo can go in only one slot.**
 - **P7. Together:** there's one card. Either of you can move photos; the room decides, and both screens show
   the same card (like the layout). Every move counts (no half-second gap) and counts against the message
   budgets.
@@ -125,3 +129,6 @@ video: nothing goes through our server)
   never applied over yours; a photo the room dropped (a Stop right after it) and took again is sent again; a booth
   saved before Pick existed gets an empty card; replaced images are released from memory. Each browser now also
   says how many photos it has finished with, so one that's still being opened isn't sent twice.
+- 2026-12-06: after trying it (the user): clicking a photo puts it in the earliest empty slot (on a full card:
+  select it, then the slot to replace); the card is the main thing, on the right, as tall as the left column
+  (the cameras, then the photos two per row).

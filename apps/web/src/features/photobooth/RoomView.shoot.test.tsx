@@ -127,6 +127,7 @@ describe("#17 Get ready", () => {
   it("P6: the timer says 10 s to start; a click asks the room for the next (3 s), and the room's answer shows", async () => {
     const ws = await renderShoot();
     const timer = screen.getByRole("button", { name: "Timer: 10 seconds" });
+    expect(timer).toHaveAttribute("aria-pressed", "true"); // (selected to start)
     fireEvent.click(timer);
     expect(ws.messages.at(-1)).toEqual({
       type: "set-shoot",
@@ -140,7 +141,7 @@ describe("#17 Get ready", () => {
     expect(ws.messages.at(-1)).toMatchObject({ type: "set-shoot", timer: 5 });
   });
 
-  it("P6: 1 by 1 is a toggle; Halves or Full is a choice of two", async () => {
+  it("P6: Timer or 1 by 1 is a choice: 1 by 1 selects it; then the Timer selects the timer again (without cycling)", async () => {
     const ws = await renderShoot();
     const oneByOne = screen.getByRole("button", { name: "1 by 1" });
     expect(oneByOne).toHaveAttribute("aria-pressed", "false");
@@ -151,6 +152,26 @@ describe("#17 Get ready", () => {
       oneByOne: true,
       crop: "halves",
     });
+    server(ws, { type: "booth", booth: booth({}, { oneByOne: true }), by: "host" });
+    expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Timer: 10 seconds" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    const sent = ws.messages.length;
+    fireEvent.click(screen.getByRole("button", { name: "1 by 1" })); // already selected: nothing
+    expect(ws.messages).toHaveLength(sent);
+    fireEvent.click(screen.getByRole("button", { name: "Timer: 10 seconds" }));
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-shoot",
+      timer: 10,
+      oneByOne: false,
+      crop: "halves",
+    });
+  });
+
+  it("P6: Halves or Full is a choice of two", async () => {
+    const ws = await renderShoot();
     const photo = screen.getByRole("radiogroup", { name: "Photo" });
     expect(within(photo).getByRole("radio", { name: "Halves" })).toHaveAttribute(
       "aria-checked",
@@ -165,10 +186,10 @@ describe("#17 Get ready", () => {
     });
   });
 
-  it("P4: the videos are shown in the photo's shape (4:3 for a 4-cut; 16:9 for a Polaroid), joined (Halves) or whole (Full)", async () => {
+  it("P4: the videos are shown in the photo's shape (3:2 for a 4-cut; 16:9 for a Polaroid), joined (Halves) or whole (Full)", async () => {
     const ws = await renderShoot();
     const frame = screen.getByTestId("photo-frame");
-    expect(frame).toHaveAttribute("data-aspect", String(4 / 3)); // (jsdom rewrites style.aspectRatio)
+    expect(frame).toHaveAttribute("data-aspect", String(3 / 2)); // (jsdom rewrites style.aspectRatio)
     expect(frame).toHaveAttribute("data-crop", "halves");
     server(ws, {
       type: "booth",
@@ -178,6 +199,8 @@ describe("#17 Get ready", () => {
     expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-aspect", String(16 / 9));
     expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-crop", "full");
     expect(screen.getByTestId("self-video")).toHaveClass("object-contain"); // whole camera, nothing cut
+    // …and its border fits the camera's own picture (16:9 until the camera says otherwise), not a half.
+    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-aspect", String(16 / 9));
   });
 
   it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam…'", async () => {
@@ -243,7 +266,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/);
     expect(captures).toEqual([]);
     await later(1_000); // 10 s: taken
-    expect(captures).toEqual([{ aspect: 4 / 3, crop: "halves" }]);
+    expect(captures).toEqual([{ aspect: 3 / 2, crop: "halves" }]);
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
     expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toBeInTheDocument();
@@ -362,7 +385,10 @@ describe("#17 P12: 1 by 1", () => {
       by: "guest",
     });
     expect(screen.queryByRole("button", { name: "Take photo" })).not.toBeInTheDocument();
-    await later(10_000);
+    await later(2_000);
+    expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1 (whatever the timer)
+    expect(captures).toHaveLength(0);
+    await later(1_000);
     expect(captures).toHaveLength(1);
   });
 });

@@ -6,6 +6,7 @@ import {
   nextTimer,
   photoCount,
   photoMoment,
+  secondsPerPhoto,
   settleShoot,
   type BoothState,
   type Role,
@@ -14,7 +15,7 @@ import {
 import { ArrowLeft, Hand, Timer } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
-import type { Fit } from "@/features/call/CallTiles";
+import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
 import { ReadyBox, SwapSidesButton } from "./LayoutStep";
 
@@ -100,7 +101,7 @@ export function useShoot({
 
   useEffect(() => {
     if (!run) return;
-    const timerSeconds = booth.shoot.timer;
+    const timerSeconds = secondsPerPhoto(booth.shoot);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       const { booth: b, canTake: ok, deps: d, clockOffset: offset } = live.current;
@@ -136,7 +137,7 @@ export function useShoot({
     };
     tick();
     return () => clearTimeout(timeout);
-  }, [run, base, booth.shoot.timer]);
+  }, [run, base, booth.shoot]);
 
   // Keep only the photos the room counts (a stop right after a photo drops it on both screens; P21).
   const counted = run ? base + run.count : base;
@@ -167,7 +168,7 @@ export function useShoot({
     run && next !== null
       ? base +
         [...Array(run.count).keys()].findIndex(
-          (j) => photoMoment(run, booth.shoot.timer, j) === next,
+          (j) => photoMoment(run, secondsPerPhoto(booth.shoot), j) === next,
         ) +
         1
       : shown.shoot.photos.length + 1;
@@ -194,7 +195,7 @@ export function PhotoFrame({
   children,
 }: {
   booth: BoothState;
-  tiles: (shape: { fill: true; fit: Fit }) => ReactNode;
+  tiles: (shape: TileShape) => ReactNode;
   maxHeight?: string;
   children?: ReactNode;
 }) {
@@ -205,10 +206,16 @@ export function PhotoFrame({
       data-testid="photo-frame"
       data-crop={booth.shoot.crop}
       data-aspect={String(aspect)}
-      style={{ aspectRatio: String(aspect), width: `min(100%, calc(${maxHeight} * ${aspect}))` }}
-      className={`relative mx-auto grid grid-cols-2 ${halves ? "gap-0" : "gap-2"}`}
+      // Halves: the photo's own shape, the two halves joined. Full: two whole cameras side by side, each border
+      // fitting its picture (two 16:9 cameras: 32:9 together).
+      style={
+        halves
+          ? { aspectRatio: String(aspect), width: `min(100%, calc(${maxHeight} * ${aspect}))` }
+          : { width: `min(100%, calc(${maxHeight} * 32 / 9))` }
+      }
+      className={`relative mx-auto grid grid-cols-2 ${halves ? "gap-0" : "items-center gap-2"}`}
     >
-      {tiles({ fill: true, fit: halves ? "cover" : "contain" })}
+      {tiles(halves ? { fill: true, fit: "cover" } : { ownShape: true, fit: "contain" })}
       {children}
     </div>
   );
@@ -319,13 +326,21 @@ export function ShootSettingsBar({
   const settings = { timer, oneByOne, crop };
   const tile =
     "flex flex-col items-center gap-1 rounded-md border-2 px-3 py-2 text-sm font-semibold";
+  const selected = "border-pink-ink bg-pink-tint text-pink-ink";
+  const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
   return (
     <div className="flex flex-wrap justify-center gap-2">
+      {/* Timer or 1 by 1: a choice. Click the Timer to select it; again (while selected) to cycle 10 → 3 → 5. */}
       <button
         type="button"
         aria-label={`Timer: ${timer} seconds`}
-        className={`${tile} border-ink/15 bg-paper hover:border-ink/40`}
-        onClick={() => onChange({ ...settings, timer: nextTimer(timer) })}
+        aria-pressed={!oneByOne}
+        className={`${tile} ${!oneByOne ? selected : unselected}`}
+        onClick={() =>
+          onChange(
+            oneByOne ? { ...settings, oneByOne: false } : { ...settings, timer: nextTimer(timer) },
+          )
+        }
       >
         <Timer aria-hidden className="size-5" />
         {timer}s
@@ -333,8 +348,8 @@ export function ShootSettingsBar({
       <button
         type="button"
         aria-pressed={oneByOne}
-        className={`${tile} ${oneByOne ? "border-pink-ink bg-pink-tint text-pink-ink" : "border-ink/15 bg-paper hover:border-ink/40"}`}
-        onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
+        className={`${tile} ${oneByOne ? selected : unselected}`}
+        onClick={() => !oneByOne && onChange({ ...settings, oneByOne: true })}
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>

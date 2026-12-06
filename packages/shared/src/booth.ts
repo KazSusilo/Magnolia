@@ -15,9 +15,17 @@ export const LAYOUTS = [
     shots: 4,
     format: "strip",
     orientation: "upright",
-    photoAspect: 4 / 3,
+    // Wider than 4:3, so each half is 3:4 rather than a tall 2:3 (the user, after trying it).
+    photoAspect: 3 / 2,
   },
-  { id: "3-cut", name: "3-cut", shots: 3, format: "strip", orientation: "upright", photoAspect: 1 },
+  {
+    id: "3-cut",
+    name: "3-cut",
+    shots: 3,
+    format: "strip",
+    orientation: "upright",
+    photoAspect: 3 / 2,
+  },
   {
     id: "2-cut",
     name: "2-cut",

@@ -25,8 +25,8 @@ scope").
 
   | Layout   | Print size                                  | Photo shape |
   | -------- | ------------------------------------------- | ----------- |
-  | 4-cut    | Strip 2×6 in                                | 4:3         |
-  | 3-cut    | Strip 2×6 in                                | 1:1         |
+  | 4-cut    | Strip 2×6 in                                | 3:2         |
+  | 3-cut    | Strip 2×6 in                                | 3:2         |
   | 2-cut    | Card 4×6 in, upright                        | 3:2         |
   | Grid     | Card 6×4 in, sideways (2×2)                 | 3:2         |
   | Polaroid | Card 6×4 in, sideways (thick bottom border) | 16:9        |
@@ -35,7 +35,8 @@ scope").
   - **Halves:** each photo is split down the middle, so you look like one picture together (half a heart each
     meets in the middle). Each of you is the middle of your camera, cropped to half the photo.
   - **Full:** each photo is your two whole cameras next to each other (nothing cropped, smaller faces), centred in
-    the photo with the card's colour around them.
+    the photo with the card's colour around them. On screen, **each camera's border fits its own picture** (usually
+    wide), not the halves' shape.
 - **P4. What you see is what you get:** on Get ready and during the shoot, the videos are shown in exactly the
   photo's shape and crop (Halves joined in the middle; Full side by side), live, so the photo is what you saw.
 
@@ -46,10 +47,12 @@ the videos)
   settings and a big **I'm ready** button; under the videos, the **photos area**: one dashed, numbered empty slot
   per photo (6 for a 4-cut). On a phone or narrow window, stacked: videos, photos area, settings, I'm ready.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
-  changes closer than 500 ms apart are ignored):
-  - **Timer:** the time between photos, **3, 5 or 10 s** (starts on **10 s**); clicking it cycles 10 → 3 → 5 → 10.
-  - **1 by 1:** on or off (starts off). Off: the photos are taken one after another by the timer. On: each photo
-    waits until you both press **Take photo**.
+  every click counts, with no half-second gap: settings are a small button, and each click still counts against
+  the message budgets):
+  - **How photos are taken: the Timer or 1 by 1**, two choices side by side (one is selected; starts on the
+    Timer). Clicking the **Timer** selects it; clicking it again while it's selected cycles the time between
+    photos, **10 → 3 → 5 → 10 s** (starts on **10 s**). Clicking **1 by 1** selects it: each photo waits until you
+    both press **Take photo**.
   - **Halves / Full** (P3).
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
@@ -71,8 +74,8 @@ the videos)
 - **P11. Timed:** each photo is taken one timer after the last (the first one timer after you both pressed I'm
   ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3 s**. "3, 2, 1"
   shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
-- **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), one timer runs and the photo is
-  taken; then it waits for you both again.
+- **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), a "3, 2, 1" runs (always 3 s:
+  you've both just said you're ready) and the photo is taken; then it waits for you both again.
 - **P13. The same on both screens:** the room sends one "start" message to both of you; each browser runs the
   timer from when it arrived, so the screens are within the network delay of each other (usually well under a
   quarter of a second). Time is kept by the clock, not by ticks, so a slow or busy tab doesn't drift.
@@ -161,7 +164,7 @@ the videos)
 - **Finding things:** nothing new to find; only seated people can change anything.
 - **Bothering the partner:** a partner can't start a shoot or take a photo without your I'm ready / Take photo
   (nobody photographs you by surprise: you always see the countdown). They can stop or swap repeatedly, but each
-  restart needs you, swaps and settings keep the 500 ms gap and the message budgets, and swaps are refused in the
+  restart needs you, swaps keep the 500 ms gap, everything counts against the message budgets, and swaps are refused in the
   last second. Your photos stay in your tab.
 - **Growth:** per-booth state only (settings, a start time, the photos' sides); nothing shared between booths.
 - **Many at once:** the room handles one message at a time: two Readys at the instant start once; Stop and a
@@ -199,3 +202,8 @@ the videos)
   retake it (the user's catch); the cursor is #20.
 - 2026-12-05: while writing the tests: P20's "silent for 90 s" can't catch a dropout in a 60 s shoot, so the
   browser that stays reports a failed video connection instead (the room still stops on a closed connection).
+- 2026-12-05: after trying it: no half-second gap on the settings (a second click was ignored); the Timer and 1
+  by 1 are two choices (click the Timer to select it, again to cycle); 1 by 1 counts "3, 2, 1"; in Full, each
+  camera's border fits its picture.
+- 2026-12-05: after trying it: strip photos (4-cut, 3-cut) are 3:2, so each half is 3:4 instead of a tall 2:3
+  (the user picked this over showing whole cameras with the slice marked).

@@ -140,16 +140,12 @@ describe("#17 Get ready", () => {
     expect(b.ready).toEqual({ host: false, guest: false });
   });
 
-  it("P6: settings changes closer than 500 ms apart are ignored (the first wins)", async () => {
+  it("P6: every settings click counts, even two in quick succession (no half-second gap)", async () => {
     const room = await atGetReady();
     room.host.send({ type: "set-shoot", ...SETTINGS, timer: 3 });
     await untilBoth(room, (b) => b.shoot.timer === 3);
-    later(400);
-    room.guest.send({ type: "set-shoot", ...SETTINGS, timer: 5 });
-    await settle();
-    expect((await roomBooth(room.code)).shoot.timer).toBe(3);
-    later(200);
-    room.guest.send({ type: "set-shoot", ...SETTINGS, timer: 5 });
+    later(100);
+    room.host.send({ type: "set-shoot", ...SETTINGS, timer: 5 });
     expect((await untilBoth(room, (b) => b.shoot.timer === 5)).shoot.timer).toBe(5);
   });
 
@@ -353,7 +349,7 @@ describe("#17 P12: 1 by 1", () => {
     room.guest.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
     const b = await untilBoth(room, (b) => b.shoot.run !== null);
     expect(b.shoot.run).toEqual({ startedAt: now, count: 1, sides: [] });
-    later(11_000);
+    later(4_000); // (1 by 1 counts 3 s, whatever the timer; the photo counts 1 s later)
     room.host.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
     const after = await untilBoth(room, (b) => b.ready.host);
     expect(after.shoot).toMatchObject({ run: null, photos: ["host"], screen: "shooting" });

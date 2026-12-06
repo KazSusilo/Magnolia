@@ -251,15 +251,20 @@ export class Room extends DurableObject<Env> {
         });
       }
       case "set-shoot":
-        // The Get ready settings: only there (locked once the shoot starts); a change clears both Readys.
-        return this.changeBooth(ws, me, (b) =>
-          b.step === "shoot" && b.shoot.screen === "get-ready"
-            ? {
-                ...b,
-                ready: NOBODY_READY,
-                shoot: { ...b.shoot, timer: msg.timer, oneByOne: msg.oneByOne, crop: msg.crop },
-              }
-            : b,
+        // The Get ready settings: only there (locked once the shoot starts); a change clears both Readys. No
+        // half-second gap: every click counts (a second quick click was being ignored; message budgets still apply).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "shoot" && b.shoot.screen === "get-ready"
+              ? {
+                  ...b,
+                  ready: NOBODY_READY,
+                  shoot: { ...b.shoot, timer: msg.timer, oneByOne: msg.oneByOne, crop: msg.crop },
+                }
+              : b,
+          { gap: false },
         );
       case "stop-shoot":
         // No half-second gap: Stop must always work.

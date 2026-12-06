@@ -19,7 +19,7 @@ import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
-import { CallControls, PartnerTile, SelfTile, type Fit } from "@/features/call/CallTiles";
+import { CallControls, PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
@@ -337,7 +337,7 @@ function InRoom({
     if (running && call.link === "failed") onStopShoot("connection");
   }, [running, call.link, onStopShoot]);
 
-  const selfTile = (shape?: { fill: true; fit: Fit }) => (
+  const selfTile = (shape?: TileShape) => (
     <SelfTile
       {...shape}
       call={call}
@@ -350,7 +350,7 @@ function InRoom({
       rename={{ name: state.you.name, onSave: onRename }}
     />
   );
-  const partnerTile = (shape?: { fill: true; fit: Fit }) => (
+  const partnerTile = (shape?: TileShape) => (
     <PartnerTile
       {...shape}
       call={call}
@@ -365,7 +365,7 @@ function InRoom({
   );
 
   // Like a real photobooth: the same order on both screens (the room's), host on the left to start.
-  const tiles = (shape?: { fill: true; fit: Fit }) =>
+  const tiles = (shape?: TileShape) =>
     state.booth.left === state.you.role ? (
       <>
         {selfTile(shape)}
@@ -629,7 +629,7 @@ function TheShoot({
   state: Extract<RoomState, { phase: "in-room" }>;
   shown: Extract<RoomState, { phase: "in-room" }>["booth"];
   shoot: ReturnType<typeof useShoot>;
-  tiles: (shape: { fill: true; fit: Fit }) => ReactNode;
+  tiles: (shape: TileShape) => ReactNode;
   headingRef: React.Ref<HTMLHeadingElement>;
   controls: ReactNode;
   cameraOn: boolean;

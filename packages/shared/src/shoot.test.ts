@@ -73,14 +73,17 @@ describe("#17 P21: which photos count when it stops", () => {
     expect(done.shoot.photos).toHaveLength(6);
   });
 
-  it("1 by 1: a run of one; after it, back to waiting for Take photo (not done until all)", () => {
+  it("1 by 1: a run of one, 3 s after Take photo (whatever the timer); then back to waiting", () => {
     const one = shooting({
       oneByOne: true,
+      timer: 10,
       photos: ["host"],
       run: { startedAt: 0, count: 1, sides: [] },
     });
-    expect(settleShoot(one, 11_000).shoot).toMatchObject({ run: null, screen: "shooting" });
-    expect(settleShoot(one, 11_000).shoot.photos).toHaveLength(2);
+    expect(nextPhotoAt(one, 0)).toBe(3_000);
+    expect(settleShoot(one, 3_999).shoot.run).not.toBeNull();
+    expect(settleShoot(one, 4_000).shoot).toMatchObject({ run: null, screen: "shooting" });
+    expect(settleShoot(one, 4_000).shoot.photos).toHaveLength(2);
   });
 });
 

@@ -6,6 +6,11 @@ import { LIMITS } from "./limits";
  * can't disagree. Times are on one clock (the room's; browsers convert theirs).
  */
 
+/** 1 by 1 always counts "3, 2, 1" (you've both just pressed Take photo); the Timer, its 3, 5 or 10 s. */
+export function secondsPerPhoto(shoot: BoothState["shoot"]): number {
+  return shoot.oneByOne ? 3 : shoot.timer;
+}
+
 /** When photo `j` of a run (0 = its first) is taken: one timer after the start, then one timer apart. */
 export function photoMoment(run: ShootRun, timerSeconds: number, j: number): number {
   return run.startedAt + (j + 1) * timerSeconds * 1000;
@@ -16,7 +21,7 @@ export function nextPhotoAt(b: BoothState, now: number): number | null {
   const run = b.shoot.run;
   if (!run) return null;
   for (let j = 0; j < run.count; j++) {
-    const at = photoMoment(run, b.shoot.timer, j);
+    const at = photoMoment(run, secondsPerPhoto(b.shoot), j);
     if (at > now) return at;
   }
   return null;
@@ -25,7 +30,8 @@ export function nextPhotoAt(b: BoothState, now: number): number | null {
 /** Photos of the run taken at least `photoGraceMs` before `at` (the ones that count if it stops at `at`). */
 function countedBy(b: BoothState, run: ShootRun, at: number): number {
   let n = 0;
-  while (n < run.count && at - photoMoment(run, b.shoot.timer, n) >= LIMITS.photoGraceMs) n++;
+  while (n < run.count && at - photoMoment(run, secondsPerPhoto(b.shoot), n) >= LIMITS.photoGraceMs)
+    n++;
   return n;
 }
 
@@ -50,7 +56,7 @@ export function finishShoot(b: BoothState, at: number): BoothState {
 export function settleShoot(b: BoothState, now: number): BoothState {
   const run = b.shoot.run;
   if (!run) return b;
-  const last = photoMoment(run, b.shoot.timer, run.count - 1);
+  const last = photoMoment(run, secondsPerPhoto(b.shoot), run.count - 1);
   return now - last >= LIMITS.photoGraceMs ? finishShoot(b, now) : b;
 }
 
@@ -72,7 +78,10 @@ export function recordSides(b: BoothState, now: number): BoothState {
   const run = b.shoot.run;
   if (!run) return b;
   const sides = [...run.sides];
-  while (sides.length < run.count && photoMoment(run, b.shoot.timer, sides.length) <= now) {
+  while (
+    sides.length < run.count &&
+    photoMoment(run, secondsPerPhoto(b.shoot), sides.length) <= now
+  ) {
     sides.push(b.left);
   }
   return { ...b, shoot: { ...b.shoot, run: { ...run, sides } } };

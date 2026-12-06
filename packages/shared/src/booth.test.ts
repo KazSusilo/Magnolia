@@ -47,8 +47,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
 
   it("#17 P2: Grid and Polaroid are sideways (6×4) cards; each layout's photo shape", () => {
     expect(LAYOUTS.map((l) => [l.id, l.orientation, l.photoAspect])).toEqual([
-      ["4-cut", "upright", 4 / 3],
-      ["3-cut", "upright", 1],
+      ["4-cut", "upright", 3 / 2], // (wider strip photos, so each half is 3:4, not a tall 2:3; the user)
+      ["3-cut", "upright", 3 / 2],
       ["2-cut", "upright", 3 / 2],
       ["grid", "sideways", 3 / 2],
       ["polaroid", "sideways", 16 / 9],

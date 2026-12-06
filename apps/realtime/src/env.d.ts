@@ -9,6 +9,8 @@ declare namespace Cloudflare {
     IP_HASH_SALT: string;
     /** Cloudflare Turnstile secret key. Required: room creation is refused without it. */
     TURNSTILE_SECRET_KEY: string;
+    /** Tests only: a local stand-in for Turnstile's check (only http://127.0.0.1 is accepted; see turnstile.ts). */
+    TURNSTILE_VERIFY_URL?: string;
     /** Local automated tests only (see networkKey): "true" counts each device as its own network. */
     LOCAL_DEV_IP_LIMITS_PER_DEVICE?: string;
   }

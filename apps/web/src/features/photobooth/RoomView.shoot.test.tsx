@@ -488,6 +488,17 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Sam left, so the shoot stopped");
   });
 
+  it("P20: …and once Sam has actually gone (their tile empty), it still says Sam, not 'Your partner'", async () => {
+    const ws = await renderShoot(running());
+    server(ws, { type: "peer-left", role: "guest" });
+    server(ws, {
+      type: "booth",
+      booth: booth({}, { screen: "shooting", stopped: { by: "guest", reason: "left" } }),
+      by: "guest",
+    });
+    expect(screen.getByText("Sam left, so the shoot stopped")).toBeInTheDocument();
+  });
+
   it("P20: turning your camera off mid-shoot stops it", async () => {
     const ws = await renderShoot(running());
     await act(async () => {

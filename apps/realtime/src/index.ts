@@ -10,7 +10,7 @@ import {
 import { apiError, checkOrigin, corsHeaders, json, readJson, toSeconds } from "./http";
 import { clientIp, limiterFor, networkKey } from "./identity";
 import { generateSecret, sha256Hex } from "./keys";
-import { verifyTurnstile } from "./turnstile";
+import { siteverifyUrl, verifyTurnstile } from "./turnstile";
 
 export { Limiter } from "./limiter";
 export { Room } from "./room";
@@ -81,7 +81,8 @@ async function verifyHuman(
   if (await ipLimiter.isFull("bot-fails", LIMITS.failedBotChecksPerIp)) {
     return { tooMany: LIMITS.failedBotCheckWindowMs };
   }
-  if (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip)) return "ok";
+  const url = siteverifyUrl(env.TURNSTILE_VERIFY_URL);
+  if (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url)) return "ok";
   await ipLimiter.consume("bot-fails", LIMITS.failedBotChecksPerIp, LIMITS.failedBotCheckWindowMs);
   return "failed";
 }

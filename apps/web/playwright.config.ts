@@ -32,6 +32,8 @@ const realtimeCommand = [
   "--var IP_HASH_SALT:e2e-not-secret",
   "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
   "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
+  // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
+  `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
 ].join(" ");
 
 const chrome = {

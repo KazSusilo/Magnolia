@@ -312,6 +312,9 @@ function InRoom({
     : `/photobooth/${code}`;
   const canShare = isBrowser && typeof navigator.share === "function";
   const partner: Peer | undefined = state.peers[0];
+  // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
+  const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
+  if (partner && partner.name !== lastPartnerName) setLastPartnerName(partner.name);
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
@@ -397,7 +400,11 @@ function InRoom({
       )}
     </p>
   ) : null;
-  const stopped = stoppedText(shown.shoot.stopped, state.you.role, partner?.name ?? "");
+  const stopped = stoppedText(
+    shown.shoot.stopped,
+    state.you.role,
+    partner?.name ?? lastPartnerName,
+  );
   const stoppedLine =
     shown.step === "shoot" && stopped ? (
       <p role="alert" className="mt-3 text-center text-sm font-medium text-pink-ink">

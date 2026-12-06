@@ -87,7 +87,7 @@ test.describe("Ready: moving on together", () => {
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
     await sam.page.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
-    await sam.page.getByRole("button", { name: "Back" }).click();
+    await sam.page.getByRole("button", { name: "Back", exact: true }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
     await sam.context.close();
   });
@@ -244,16 +244,16 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
   await joinBooth(sam.page, code, "Sam");
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("heading", { name: "The shoot is coming next" })).toBeVisible();
+    await expect(p.getByRole("heading", { name: "Get ready" })).toBeVisible();
     await expect.poll(() => order(p)).toEqual(["guest", "host"]);
     await expectColor(p, "host", alexColor);
     await expectColor(p, "guest", samColor);
   }
   // Changes closer together than half a second are ignored by design; a test is faster than any person.
   await page.waitForTimeout(600);
-  await sam.page.getByRole("button", { name: "Back" }).click();
+  await sam.page.getByRole("button", { name: "Back", exact: true }).click();
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("button", { name: "Select" })).toBeVisible(); // not "Not ready"
+    await expect(p.getByRole("button", { name: "Select" })).toBeVisible(); // not "Deselect"
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
   }
   await sam.context.close();

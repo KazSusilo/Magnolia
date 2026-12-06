@@ -90,13 +90,14 @@ function LayoutSketch({ id }: { id: LayoutId }) {
     <span
       aria-hidden
       style={{
-        width: `${shape.w}rem`,
-        height: `${shape.h}rem`,
+        // ×1.6 from 1440px wide (#15 P9: bigger layout cards on big screens).
+        width: `calc(${shape.w}rem * var(--sketch-scale))`,
+        height: `calc(${shape.h}rem * var(--sketch-scale))`,
         gridTemplateColumns: `repeat(${shape.cols}, minmax(0, 1fr))`,
         gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
         backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
       }}
-      className={`grid gap-[2px] rounded-[2px] ${shape.pad}`}
+      className={`grid gap-[2px] rounded-[2px] [--sketch-scale:1] min-[1440px]:[--sketch-scale:1.6] ${shape.pad}`}
     >
       {Array.from({ length: shape.cols * shape.rows }, (_, i) => (
         <span key={i} className="block bg-paper" />
@@ -137,17 +138,19 @@ export function LayoutPicker({
             onClick={() => onChoose(l.id)}
             // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
             // never cut off.
-            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center ${
+            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center text-sm min-[1440px]:text-base ${
               checked
                 ? "border-pink-ink bg-pink-tint/40"
                 : "border-ink/15 bg-paper hover:border-ink/40"
             }`}
           >
-            <span className="flex h-[3rem] items-center justify-center">
+            <span className="flex h-[3rem] items-center justify-center min-[1440px]:h-[4.75rem]">
               <LayoutSketch id={l.id} />
             </span>
-            <span className="text-sm leading-tight font-bold break-words">{l.name}</span>
-            <span className="text-xs leading-tight break-words text-ink-soft">{l.line}</span>
+            <span className="leading-tight font-bold break-words">{l.name}</span>
+            <span className="text-xs leading-tight break-words text-ink-soft min-[1440px]:text-sm">
+              {l.line}
+            </span>
           </button>
         );
       })}

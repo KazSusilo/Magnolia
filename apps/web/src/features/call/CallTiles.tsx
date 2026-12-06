@@ -70,7 +70,7 @@ function Tile({
       {children}
       <div
         data-testid="tile-corner"
-        className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1"
+        className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1"
       >
         {rename ? (
           <NameTag className={tagClass} label={label} muted={muted} {...rename} />
@@ -82,7 +82,7 @@ function Tile({
         )}
       </div>
       {buttons && (
-        <div data-testid="tile-buttons" className="absolute right-2 bottom-2 z-10 flex gap-1">
+        <div data-testid="tile-buttons" className="absolute right-2 bottom-2 flex gap-1">
           {buttons}
         </div>
       )}

@@ -5,71 +5,57 @@
 ## Goal
 
 The heart of the photobooth: once you're both ready, the same countdown runs on both screens and each of you
-takes your own photo at the same moment, like a real booth. This PR is the **Get ready** screen (1 by 1 on or
-off, halves or full) and **the shoot itself** (centred cameras, the countdown, the photos filling up). The review
-with retakes, sending photos to your partner, Pick, Style and Download come next, in that order (see "Not in
-scope").
+takes your own photo at the same moment, like a real booth. This PR is the **Get ready** screen (the timer, 1 by
+
+1. and **the shoot itself** (centred cameras, the countdown, the photos filling up). The waiting room, sending
+   photos to your partner, Pick, Style and Download come next, in that order (see "Not in scope").
 
 ## Promises
 
 **The steps**
 
 - **P1. The steps bar** becomes **Layout → Shoot → Pick → Style → Done** ("Frame" renamed "Style": it's the look
-  of the card, and "frame" was easy to confuse with the layout). Shoot has screens inside it: **Get ready**, then
-  **the shoot**, then (in #19) the review.
+  of the card, and "frame" was easy to confuse with the layout). Shoot has two screens: **Get ready**, then **the
+  shoot**.
 
-**Layouts: sideways cards, halves or full**
+**Layouts and photos**
 
-- **P2. Six layouts** (named **Grid W** for the wide, sideways grid and **Grid L** for the long, upright one; each
-  option says just its name and photo count, "4 photos", so the list is short and never scrolls). Most photos are one camera's shape, **16:9** (4 of them fit a 2-inch strip); Grid L
-  and Polaroid have **square** photos. The Layout step's sketches are drawn to scale, and each option's text fits
-  inside its card.
+- **P2. Four layouts**, each option saying just its name and photo count ("4 photos"), so the list is short and
+  never scrolls. **Every photo is one camera's shape, 16:9.** The Layout step's sketches are drawn to scale, with
+  the photos spread down the whole card.
 
-  | Layout   | Print size                                        | Photo  | Halves or Full  |
-  | -------- | ------------------------------------------------- | ------ | --------------- |
-  | 4-cut    | Strip 2×6 in                                      | 16:9   | Halves (always) |
-  | 3-cut    | Strip 2×6 in                                      | 16:9   | Halves (always) |
-  | 2-cut    | Card 4×6 in, upright                              | 16:9   | Your choice     |
-  | Grid W   | Card 6×4 in, sideways (2×2)                       | 16:9   | Your choice     |
-  | Grid L   | Card 4×6 in, upright (2×2, room for the date)     | Square | Halves (always) |
-  | Polaroid | A Polaroid: one square photo, thick bottom border | Square | Halves (always) |
+  | Layout   | Print size                                      |
+  | -------- | ----------------------------------------------- |
+  | 4-cut    | Strip 2×6 in                                    |
+  | 2-cut    | Card 4×6 in, upright                            |
+  | Grid     | Card 6×4 in, sideways (2×2)                     |
+  | Polaroid | A Polaroid: one 16:9 photo, thick bottom border |
 
-- **P3. Halves or full.** Strips, Grid L and the Polaroid are always Halves (Full would make you tiny); on
-  the 2-cut and Grid W you choose on Get ready (starts on **Halves**):
-  - **Halves:** each photo is split down the middle, so you look like one picture together (half a heart each
-    meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost square).
-  - **Full:** each photo is your two whole cameras next to each other (nothing cropped, smaller faces), centred in
-    the photo with the card's colour around them. On screen, **each camera's border fits its own picture** (usually
-    wide), not the halves' shape.
+- **P3. Halves, always:** each photo is split down the middle, so you look like one picture together (half a heart
+  each meets in the middle). Each of you is the middle of your camera, cropped to half the photo (8:9, almost
+  square). There's no other option.
 - **P4. What you see is what you get:** on Get ready and during the shoot, the videos are shown in exactly the
-  photo's shape and crop (Halves joined in the middle; Full side by side), live, so the photo is what you saw.
+  photo's shape, joined in the middle, live, so the photo is what you saw.
 
-**Get ready** (as in the user's reference: videos left, settings and the big button right, the photos area under
-the videos)
+**Get ready** (as in the user's reference: videos left, settings and the big button right, the photos under the
+videos)
 
-- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); **Swap sides**
-  under the cameras (where it is during the shoot); the videos on the
-  left (in the photo's shape, P4); on the right, the settings **in one row**, a big **true-to-scale preview of your strip or card**
-  (its photo slots where they'll print, filling with your photos as you shoot) and a big **I'm ready** button. The
-  right-hand panel ends level with the cameras (it doesn't stretch down). Under the cameras, in the cameras'
-  column (the panel never pushes them down; they wrap onto two rows if needed): the **photos area**, one dashed,
-  numbered empty slot per photo (6 for a 4-cut). On a phone or narrow
-  window, stacked: videos, the panel, the photos area.
+- **P5. The title "Get ready"**; **Back** at the top left of the cameras (under Leave booth); the videos on the
+  left (in the photo's shape, P4, small enough that the photos under them show without scrolling); **Swap sides**
+  under the cameras (where it is during the shoot); then **the photos**: one dashed, numbered empty slot per
+  photo, **all in one row**, centred. On the right, the settings in one row, a big **true-to-scale preview of
+  your strip or card** (its photo slots where they'll print) and a big **I'm ready** button; the panel keeps its
+  own height and never pushes the photos down. On a phone or narrow window, stacked.
 - **P6. The settings** (either of you can change them; the room's answer shows on both screens, like the layout;
-  every click counts, with no half-second gap: settings are a small button, and each click still counts against
-  the message budgets):
+  every click counts, with no half-second gap; each click still counts against the message budgets):
   - **1 by 1**, on or off (**starts on**). **On: manual**, each photo waits until you both press **Take photo**
     (P12). **Off: automatic**, the photos are taken one after another (P11).
   - **The timer: 3, 5 or 10 s** (starts on **3 s**); clicking it cycles **3 → 5 → 10 → 3**, in either mode. With
     1 by 1 it's the time from both pressing Take photo to the photo; automatic, the time between photos.
-  - **Halves / Full** (P3), on cards only, as two buttons of the **same size**, each with a small drawing (Halves:
-    one frame split down the middle; Full: two whole frames side by side), so neither looks bigger. Choosing a
-    strip on Layout sets Halves.
   - Changing a setting clears both "I'm ready"s (you agree on the final choice); they can't change once the shoot
     has started.
-- **P7. How many photos:** your layout's photos **plus 2 extras**, so the Pick step has a choice: 4-cut 6, 3-cut 5,
-  2-cut 4, Grid W 6, Grid L 6, Polaroid 3. The photo slots are **centred** (never a gap on one side); during
-  the shoot they're bigger.
+- **P7. How many photos:** your layout's photos **plus 2 extras** (they're the retakes: Pick chooses the best),
+  so: 4-cut 6, 2-cut 4, Grid 6, Polaroid 3.
 - **P8. I'm ready:** when you've **both** pressed it, you go to the shoot together ("Waiting for Sam…" / "Sam is
   ready" under it, as on Layout). It needs your camera on ("Turn on your camera to take photos").
   - Negative: alone, or with a partner whose connection has gone silent (90 s), you can't go on. A Ready that
@@ -81,14 +67,16 @@ the videos)
 
 **The shoot**
 
-- **P10. The cameras, centred and big** (in the photo's shape), the countdown over them, with a **big strip/card
-  preview to their right, level with them** (the cameras are a little smaller to make room); under them, **Swap sides** and **Stop** (Timed) or **Take photo** (1
-  by 1), then the photos area (the numbered slots) filling up. No side panel.
+- **P10. The cameras, centred** (in the photo's shape, small enough that the photos under them show without
+  scrolling), the countdown over them; under them, **Swap sides** and the one shoot button, which **never
+  disappears**: **Take photo** (1 by 1) or **Continue** (automatic, after a Stop) while waiting, **Stop** while a
+  countdown runs; then the photos, **all in one row**, filling up. No side panel, no strip/card preview (the
+  shoot takes more photos than the card holds; Pick shows the card).
 - **P11. Automatic (1 by 1 off):** each photo is taken one timer after the last (the first one timer after you
   both pressed I'm ready): with 10 s, photo _n_ is at **n × 10 s** (a 6-photo shoot takes 60 s); with 3 s, **n × 3
   s**. "3, 2, 1" shows over the cameras for the **last 3 s** of each wait; before that, "Next photo in 7".
 - **P12. 1 by 1:** when you've both pressed **Take photo** ("Waiting for Sam…"), one timer runs (3 s to start:
-  "3, 2, 1") and the photo is taken; then it waits for you both again.
+  "3, 2, 1") and the photo is taken; **Take photo is back straight away** for the next one.
 - **P13. The same on both screens:** the room sends one "start" message to both of you; each browser runs the
   timer from when it arrived, so the screens are within the network delay of each other (usually well under a
   quarter of a second). Time is kept by the clock, not by ticks, so a slow or busy tab doesn't drift.
@@ -98,28 +86,26 @@ the videos)
 - **P15. Each of you takes your own photo**, from your own camera at its full resolution (up to 1920×1080), not
   from the partner's video (it would be blurry). Mirrored, exactly as you see yourself; cropped as P3. Saved as a
   JPEG in the tab's memory only: **never uploaded**, never sent anywhere in this PR.
-- **P16. The photos area fills up:** each slot shows the photo pair as it was taken (your half on your side, at
-  that moment's sides). Your partner's half is, for now, **a preview from what you saw of them** (their video on
-  your screen, at the same moment, cropped the same way): it stays in your tab, like yours. #18 replaces it with
-  their full-resolution photo. The strip/card preview shows Halves or Full as it'll be (one frame split; or two
-  whole frames side by side).
-- **P17. After the last photo:** "All 6 photos taken", with the photos area; "Reviewing and retaking them is
-  coming next" (#19).
+- **P16. The photos fill up:** each slot shows the photo pair as it was taken (your half on your side, at that
+  moment's sides). Your partner's half is, for now, **a preview from what you saw of them** (their video on your
+  screen, at the same moment, cropped the same way): it stays in your tab, like yours. The sending PR replaces it
+  with their full-resolution photo.
+- **P17. After the last photo:** "All 6 photos taken", with the photos; **Ready** (both) moves on to **Pick** (a
+  placeholder until its PR: "Picking your photos is coming next"). No retakes: the extra photos are the retakes.
 
 **Swap sides, Stop, dropouts**
 
 - **P18. Swap sides works throughout**, on Get ready and during the shoot, even during a countdown, **except in
   the last 1 s before a photo** (the room refuses it then, so nobody is caught mid-move and both screens agree on
-  the sides). Each photo keeps the sides the room had at its moment. (In 1 by 1, between photos, you can always
-  swap.)
-- **P19. Stop** (Timed): either of you presses it; the countdown stops on both screens, the photos already taken
-  are kept, and you're both back to "not ready". **Continue** (both) carries on from the next photo, with a full
-  timer.
+  the sides). Each photo keeps the sides the room had at its moment.
+- **P19. Stop:** either of you presses it; the countdown stops on both screens, the photos already taken are kept,
+  and you're both back to "not ready". **Continue** / **Take photo** (both) carries on from the next photo, with
+  a full timer.
 - **P20. A dropout stops it:** if either of you leaves, your connection to the room closes, your partner's
   browser sees the **video connection to you fail**, or you turn your camera off, the shoot stops the same way
   (photos kept). "Sam left, so the shoot stopped" / "Sam's camera is off, so the shoot stopped" / "Lost the
-  video connection, so the shoot stopped" is shown and announced. In 1 by 1, a dropout cancels a running timer.
-  (The room's own "silent for 90 s" rule is too slow for a 60 s shoot, so mid-shoot the browsers report it.)
+  video connection, so the shoot stopped" is shown and announced. (The room's own "silent for 90 s" rule is too
+  slow for a 60 s shoot, so mid-shoot the browsers report it.)
 - **P21. Both end up with the same photos:** the room decides which photos count. A photo counts only if the
   stop came **at least 1 s after** its moment; both browsers drop any later one. So a stop right at the click
   can't leave you with 3 photos and your partner with 4.
@@ -138,39 +124,39 @@ the videos)
 
 ## Not in scope (the order after this)
 
-1. **#18 A direct channel, and sending photos:** a WebRTC "data channel" straight between your browsers (free,
-   nothing through our server); each photo is sent to your partner as soon as it's taken, at full resolution, so
-   you both see (and later download) both halves; size and count caps, only real images accepted; sent back
-   after a reload. (Before the review: you can't agree to retake a photo you haven't both seen.)
-2. **#19 Review and retakes:** after the last photo, all of them bigger, each with Retake; a retake happens when
-   **you both** tap Retake on the same photo ("Sam wants to retake #3"); tapping another photo changes your
-   choice; Ready (both) moves on to Pick.
+1. **#18 The waiting room:** once you're both in, your cameras and a **Start** under them; when you've both
+   pressed it, you go into the activity (the photobooth). The same pattern for every future activity.
+2. **#19 A direct channel, and sending photos:** a WebRTC "data channel" straight between your browsers (free,
+   nothing through our server); each photo is sent to your partner as soon as it's taken, at full resolution,
+   replacing the preview of their half; size and count caps, only real images accepted; sent back after a reload.
 3. **#20 Your partner's cursor**, over the same direct channel, from the moment you're both in the booth.
 4. **#21 Pick:** drag photos into the layout's slots, in the order you want.
 5. **#22 Style and Download.**
 6. Later: backgrounds, face filters, the pose guide, Flash and Song toggles, what comes after Done (go again, a
-   new activity; continuous rooms or one per activity, undecided), the waiting-screen redesign, the relay for
-   strict networks (C2).
+   new activity; continuous rooms or one per activity, undecided), the waiting-screen redesign, more layouts, the
+   relay for strict networks (C2).
 
 ## Decisions
 
-| Question                                      | Answer (and who decided)                                                                                                            |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Split the work into several PRs?              | Yes, in the order above (the user left the split to engineering; sending is separate for its security review)                       |
-| The steps bar                                 | Layout → Shoot → Pick → Style → Done; Shoot has Get ready, the shoot, the review (recommended; not objected to)                     |
-| How do you start?                             | Both press I'm ready on Get ready (the user)                                                                                        |
-| Timer                                         | No choice: automatic is a photo every 10 s, "3, 2, 1" in the last 3; 1 by 1 is manual (the user, after trying it)                   |
-| 1 by 1                                        | Both press Take photo for each (the user)                                                                                           |
-| Extra photos for Pick?                        | Layout + 2 (the user)                                                                                                               |
-| Halves or full?                               | Both, a choice on Get ready, starting on Halves; Grid (and Polaroid) sideways (the user)                                            |
-| Who changes the settings?                     | Either, the room referees (recommended; not objected to)                                                                            |
-| Screen layout                                 | The user's reference: Get ready with videos left and settings right; the shoot centred; the photos area under the videos (the user) |
-| Swap sides                                    | Any time, even during a countdown, except the last 1 s before a photo (the user)                                                    |
-| Camera off mid-shoot                          | Stops the shoot like Stop; photos kept (the user)                                                                                   |
-| Retakes                                       | Both pick the same photo; in #19, after sending (#18), so you've both seen it (the user)                                            |
-| Back to Layout                                | Only before any photo is taken; starting over goes on Done later (the user)                                                         |
-| Flash, Guide, Song, backgrounds, face filters | Not now (the user)                                                                                                                  |
-| Partner's cursor                              | Yes, from the moment you're both in the booth; its own PR, #20 (the user)                                                           |
+| Question                                      | Answer (and who decided)                                                                                                                   |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Split the work into several PRs?              | Yes, in the order above (the user left the split to engineering; the waiting room is #18, its own step)                                    |
+| The steps bar                                 | Layout → Shoot → Pick → Style → Done; Shoot has Get ready, then the shoot                                                                  |
+| How do you start?                             | Both press I'm ready on Get ready (the user)                                                                                               |
+| Timer                                         | 3, 5 or 10 s, cycling, in both modes; starts on 3 s (the user)                                                                             |
+| 1 by 1                                        | The default; both press Take photo for each (the user)                                                                                     |
+| Extra photos for Pick?                        | Layout + 2, which are also the retakes (the user)                                                                                          |
+| Retakes                                       | None: the extra photos are the retakes (the user)                                                                                          |
+| Halves or full?                               | Halves only: Full looked worse (the user)                                                                                                  |
+| Layouts                                       | 4-cut, 2-cut, Grid (sideways), Polaroid; all 16:9 photos (the user; 3-cut and the upright grid dropped)                                    |
+| The card preview during the shoot             | Not shown (it can't show every photo; Pick shows the card); on Get ready only (the user, on recommendation)                                |
+| Who changes the settings?                     | Either, the room referees (recommended; not objected to)                                                                                   |
+| Screen layout                                 | The user's reference: Get ready with videos left and settings right; the shoot centred; the photos under the videos, in one row (the user) |
+| Swap sides                                    | Any time, even during a countdown, except the last 1 s before a photo (the user)                                                           |
+| Camera off mid-shoot                          | Stops the shoot like Stop; photos kept (the user)                                                                                          |
+| Back to Layout                                | Only before any photo is taken; starting over goes on Done later (the user)                                                                |
+| Flash, Guide, Song, backgrounds, face filters | Not now (the user)                                                                                                                         |
+| Partner's cursor                              | Yes, from the moment you're both in the booth; its own PR, #20 (the user)                                                                  |
 
 ## Cost and abuse (the 5 questions)
 
@@ -180,8 +166,8 @@ the videos)
 - **Finding things:** nothing new to find; only seated people can change anything.
 - **Bothering the partner:** a partner can't start a shoot or take a photo without your I'm ready / Take photo
   (nobody photographs you by surprise: you always see the countdown). They can stop or swap repeatedly, but each
-  restart needs you, swaps keep the 500 ms gap, everything counts against the message budgets, and swaps are refused in the
-  last second. Your photos stay in your tab.
+  restart needs you, swaps keep the 500 ms gap, everything counts against the message budgets, and swaps are
+  refused in the last second. Your photos (and the preview of theirs) stay in your tab.
 - **Growth:** per-booth state only (settings, a start time, the photos' sides); nothing shared between booths.
 - **Many at once:** the room handles one message at a time: two Readys at the instant start once; Stop and a
   dropout together stop once; a stop or swap at the moment of a photo is settled by the 1 s rules (P18, P21); two
@@ -189,21 +175,21 @@ the videos)
 
 ## Test plan
 
-| Promise    | Tests (planned)                                                                                                                                                                        |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1         | `RoomView.test.tsx` (the steps bar names); e2e                                                                                                                                         |
-| P2, P3, P7 | shared `booth.test.ts` (shapes, sideways, counts 6, 5, 4, 6, 3); web `crop.test.ts` (halves and full rectangles for each shape, 16:9 and 4:3 cameras)                                  |
-| P4, P10    | `RoomView.test.tsx` (the videos in the photo's shape); e2e `@media` (screenshots of each screen)                                                                                       |
-| P5, P6     | `RoomView.test.tsx` (Get ready, the settings); realtime `shoot.test.ts` (either changes, 500 ms gap, clears Readys, locked in the shoot)                                               |
-| P8, P9     | realtime `shoot.test.ts` (both Ready; alone, silent, stale settings, simultaneous; Back only before photos); `RoomView.test.tsx` (camera off)                                          |
-| P11–P13    | web `schedule.test.ts` (fake clock: n × 10 s, n × 3 s, "3, 2, 1" in the last 3, a frozen tab catches up); realtime (1 by 1 needs both); e2e both screens count together                |
-| P14–P16    | `RoomView.test.tsx` (flash, reduced motion, announcements, slots fill with sides); web `capture.test.ts` (own camera, up to 1920×1080, mirrored, crop, JPEG, no network); e2e `@media` |
-| P17        | `RoomView.test.tsx`; e2e (a Polaroid shoot end to end: 3 photos)                                                                                                                       |
-| P18        | realtime `shoot.test.ts` (swap at 1.1 s and 0.9 s before a photo; each photo's sides)                                                                                                  |
-| P19–P21    | realtime `shoot.test.ts` (Stop, Continue, leave, drop, silent, camera off; stop 0.9 s and 1.0 s after a photo); e2e (partner closes the tab mid-countdown)                             |
-| P22        | realtime `shoot.test.ts` (settings, layout, Back refused during the shoot; name allowed)                                                                                               |
-| P23        | realtime `shoot.test.ts` (reload, unloaded, replaced connection)                                                                                                                       |
-| P24        | realtime `shoot.test.ts` (spies on storage writes and alarms; budgets)                                                                                                                 |
+| Promise    | Tests                                                                                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1         | `RoomView.shoot.test.tsx` (the steps bar names); `RoomView.test.tsx`                                                                                         |
+| P2, P3, P7 | shared `booth.test.ts` (four layouts, 16:9, counts 6, 4, 6, 3); web `photo.test.ts` (the halves crop for 16:9 and 4:3 cameras, up to 1920×1080)              |
+| P4, P5     | `RoomView.shoot.test.tsx` (the frame's shape, Back, Swap under the cameras, one row of photos, the panel, the preview)                                       |
+| P6         | `RoomView.shoot.test.tsx` (1 by 1, the timer cycling); realtime `shoot.test.ts` (either changes, every click counts, clears Readys, locked in the shoot)     |
+| P8, P9     | realtime `shoot.test.ts` (both Ready; alone, stale settings, simultaneous; Back only before photos); `RoomView.shoot.test.tsx` (camera off, the steps bar)   |
+| P10–P13    | shared `shoot.test.ts` (photo moments, a frozen tab); realtime (1 by 1 needs both); `RoomView.shoot.test.tsx` (the countdown, the button that never leaves)  |
+| P14–P16    | `RoomView.shoot.test.tsx` (flash, reduced motion, announcements, slots with sides, your partner's preview); web `photo.test.ts` (mirrored, JPEG, no network) |
+| P17        | `RoomView.shoot.test.tsx`; realtime `shoot.test.ts` (Ready after the last photo: Pick)                                                                       |
+| P18        | shared and realtime `shoot.test.ts` (swap at 1.0 s and 0.9 s before a photo; each photo's sides)                                                             |
+| P19–P21    | realtime `shoot.test.ts` (Stop, Continue, leave, camera off, connection; stop 0.9 s and 1.0 s after a photo); `RoomView.shoot.test.tsx`                      |
+| P22        | realtime `shoot.test.ts` (settings, layout, Back refused during the shoot; name allowed)                                                                     |
+| P23        | realtime `shoot.test.ts` (reload, replaced connection)                                                                                                       |
+| P24        | realtime `shoot.test.ts` (spies on storage writes and alarms)                                                                                                |
 
 ## Changes
 
@@ -245,3 +231,9 @@ the videos)
   photos"; the sketches and the strip/card preview spread the photos down the whole card; the preview on Get ready
   is the big one and the photo slots are bigger; the settings (timer, 1 by 1, Halves, Full) fit one row; Swap
   sides is under the cameras on Get ready too.
+- 2026-12-05: after trying it: four layouts (3-cut and the upright grid dropped; Grid W is Grid again; the Polaroid
+  has a 16:9 photo); Halves only (Full dropped); no retakes (the extras are the retakes; after the last photo,
+  Ready goes to Pick); no card preview during the shoot (on recommendation); the photos in one row under smaller
+  cameras; the shoot button never disappears (Take photo / Continue, Stop while counting; it had vanished after
+  a 1 by 1 photo until the next room message); Turn on camera in the middle of your tile again on first visit;
+  the waiting room with Start is the next PR (#18).

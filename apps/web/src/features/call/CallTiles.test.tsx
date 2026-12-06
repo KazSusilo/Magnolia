@@ -494,20 +494,17 @@ describe("controls", () => {
     }
   });
 
-  it("#17: before your camera is on: just Turn on camera, at the bottom right; then it turns it off and on", () => {
+  it("#17: on first visit, Turn on camera in the middle; the corner icon only shows it's off; after, the icon is the toggle", () => {
     const c = ctl();
     const { rerender } = render(
       <SelfTile call={base} controller={c} accent="pink" label="You (Alex)" />,
     );
     const buttons = () => screen.getByTestId("tile-buttons");
-    expect(
-      within(buttons())
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Turn on camera"]);
-    // Your camera starts off, and the icon says so (a crossed-out camera).
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Turn on camera"]);
+    expect(buttons()).not.toContainElement(screen.getByRole("button", { name: "Turn on camera" }));
+    // The corner shows your camera is off (a crossed-out camera), without being a second button.
     expect(buttons().querySelector(".lucide-camera-off")).not.toBeNull();
-    expect(buttons().querySelector(".lucide-camera")).toBeNull();
+    expect(within(buttons()).queryAllByRole("button")).toEqual([]);
     const live = { ...base, local: asStream(new FakeStream()), camera: false, hasMic: false };
     rerender(<SelfTile call={live} controller={c} accent="pink" label="You (Alex)" />);
     const on = within(buttons()).getByRole("button", { name: "Turn camera on" });

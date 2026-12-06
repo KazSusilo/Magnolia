@@ -1,5 +1,3 @@
-import type { ShootSettings } from "@magnolia/shared";
-
 /** Photos are kept at the camera's own resolution, up to this (a 4K camera is scaled down). */
 const MAX_LONG_SIDE = 1920;
 const MAX_SHORT_SIDE = 1080;
@@ -17,23 +15,15 @@ export interface Crop {
 }
 
 /**
- * Which part of your camera becomes your half of the photo (#17 P3).
- * - Halves: the middle of your camera, cut to half the photo's shape (so the two halves meet in the middle).
- * - Full: your whole camera, nothing cut (placed next to your partner's when the card is made).
+ * Which part of your camera becomes your half of the photo (#17 P3, Halves only): the middle of your camera, cut to
+ * half the photo's shape, so the two halves meet in the middle.
  */
-export function cropFor(
-  videoW: number,
-  videoH: number,
-  photoAspect: number,
-  crop: ShootSettings["crop"],
-): Crop {
+export function cropFor(videoW: number, videoH: number, photoAspect: number): Crop {
+  const half = photoAspect / 2;
   let sw = videoW;
   let sh = videoH;
-  if (crop === "halves") {
-    const half = photoAspect / 2;
-    if (videoW / videoH > half) sw = Math.round(videoH * half);
-    else sh = Math.round(videoW / half);
-  }
+  if (videoW / videoH > half) sw = Math.round(videoH * half);
+  else sh = Math.round(videoW / half);
   const scale = Math.min(
     1,
     MAX_LONG_SIDE / Math.max(videoW, videoH),
@@ -52,17 +42,16 @@ export function cropFor(
 type CanvasLike = Pick<HTMLCanvasElement, "width" | "height" | "getContext" | "toBlob">;
 
 /**
- * Takes your photo from your own camera's video (full resolution, not your partner's compressed copy), mirrored
- * exactly as you see yourself, as a JPEG. It stays in this tab: nothing is uploaded.
+ * Takes a photo from a video on your screen (your own camera, at full resolution; or, as a preview, your
+ * partner's), mirrored exactly as you see it, as a JPEG. It stays in this tab: nothing is uploaded.
  */
 export async function capturePhoto(
   video: HTMLVideoElement,
   photoAspect: number,
-  crop: ShootSettings["crop"],
   createCanvas: () => CanvasLike = () => document.createElement("canvas"),
 ): Promise<Blob | null> {
   if (!video.videoWidth || !video.videoHeight) return null;
-  const c = cropFor(video.videoWidth, video.videoHeight, photoAspect, crop);
+  const c = cropFor(video.videoWidth, video.videoHeight, photoAspect);
   const canvas = createCanvas();
   canvas.width = c.outW;
   canvas.height = c.outH;

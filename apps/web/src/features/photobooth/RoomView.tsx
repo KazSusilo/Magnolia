@@ -12,14 +12,7 @@ import {
 import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
@@ -39,13 +32,11 @@ import {
   boothChangeText,
 } from "./LayoutStep";
 import {
-  CardPreview,
   CountdownOverlay,
   GetReadyPanel,
   PhotoFrame,
   PhotoSlots,
   frameWidth,
-  previewWidth,
   stoppedText,
   useShoot,
   type ShootDeps,
@@ -273,6 +264,9 @@ function Centered({ children }: { children: ReactNode }) {
 // --- In the room ---
 
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
+/** How tall the cameras may be on Get ready and during the shoot: the photos under them show without scrolling. */
+const GET_READY_CAMERAS_HEIGHT = "42vh";
+const SHOOT_CAMERAS_HEIGHT = "44vh";
 /**
  * Each person's colour: their tile's border and speaking glow. For now the host is pink and the guest blue;
  * when people can pick their own colour, this becomes the colour they picked.
@@ -495,18 +489,21 @@ function InRoom({
                       <ArrowLeft className="size-4" /> Back
                     </button>
                   )}
-                  <PhotoFrame booth={shown} tiles={tiles} />
+                  <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
                   {/* Under the cameras, where it is during the shoot too. */}
                   <div className="mt-3 flex justify-center">
                     <SwapSidesButton onSwap={onSwapSides} />
                   </div>
-                  <div data-testid="get-ready-photos">
+                  <div
+                    data-testid="get-ready-photos"
+                    className="mx-auto w-full"
+                    style={{ width: frameWidth(shown, GET_READY_CAMERAS_HEIGHT) }}
+                  >
                     <PhotoSlots
                       booth={shown}
                       photos={shoot.photos}
                       you={state.you.role}
                       partnerName={partner.name}
-                      large
                     />
                   </div>
                 </section>
@@ -681,36 +678,28 @@ function TheShoot({
 }) {
   const count = photoCount(shown.layout);
   const done = shown.shoot.screen === "done";
-  const run = state.booth.shoot.run;
+  // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
+  const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
-  // The cameras' width (and the photos under them): as big as fits, keeping room for the preview on both sides.
-  const stageVars = {
-    "--stage-w": frameWidth(shown, "48vh"),
-    "--stage-reserve": `calc(2 * (${previewWidth(shown)} + 1rem))`,
-  } as CSSProperties;
-  const stageWidth =
-    "mx-auto w-[var(--stage-w)] xl:w-[min(var(--stage-w),calc(100%-var(--stage-reserve)))]";
+  // The cameras and the photos under them share one width: small enough that the photos show without scrolling.
+  const width = { width: frameWidth(shown, SHOOT_CAMERAS_HEIGHT) };
   const said = shoot.justTaken
     ? "Photo taken"
     : countingDown
       ? `Photo ${shoot.nextNumber} of ${count} in 3`
       : "";
   return (
-    <section aria-label="Booth" className="mx-auto mt-6 w-full">
+    <section aria-label="Booth" className="mx-auto mt-4 w-full">
       <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
-      {/* The cameras centred; the strip/card preview just to their right, level with them (#17 P10). */}
-      {/* On wide screens, room for the preview is kept on both sides, so the cameras stay centred. */}
-      <div data-testid="shoot-stage" className={`relative mt-4 ${stageWidth}`} style={stageVars}>
+      {/* The cameras centred (#17 P10); no card preview here (the shoot takes more photos than it holds). */}
+      <div data-testid="shoot-stage" className="relative mx-auto mt-3" style={width}>
         <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
           <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
         </PhotoFrame>
-        <div className="mt-4 flex justify-center xl:absolute xl:top-1/2 xl:left-full xl:mt-0 xl:ml-4 xl:-translate-y-1/2">
-          <CardPreview booth={shown} photos={shoot.photos} you={state.you.role} large />
-        </div>
       </div>
-      <p className="mt-2 min-h-6 text-center text-ink-soft">
+      <p className="mt-1 min-h-6 text-center text-ink-soft">
         {run && shoot.secondsLeft !== null && !countingDown
           ? `Next photo in ${shoot.secondsLeft}`
           : ""}
@@ -718,46 +707,40 @@ function TheShoot({
       <div
         role="group"
         aria-label="Shoot controls"
-        className="mt-2 flex flex-wrap items-start justify-center gap-3"
+        className="flex flex-wrap items-start justify-center gap-3"
       >
-        <SwapSidesButton
-          onSwap={onSwapSides}
-          disabled={!!run && !canSwap(state.booth, shoot.now)}
-        />
-        {done ? null : run ? (
-          !shown.shoot.oneByOne && (
-            <button type="button" className={button.secondary} onClick={onStop}>
-              Stop
-            </button>
-          )
+        <SwapSidesButton onSwap={onSwapSides} disabled={!!run && !canSwap(shown, shoot.now)} />
+        {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
+        {run ? (
+          <button
+            type="button"
+            className={`${button.secondary} h-11 min-w-32 justify-center`}
+            onClick={onStop}
+          >
+            Stop
+          </button>
         ) : (
           <ReadyBox
             you={state.you.role}
             ready={shown.ready}
             partnerName={partnerName}
             onReady={onReady}
-            label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
-            disabled={!cameraOn}
+            label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+            disabled={!done && !cameraOn}
           />
         )}
         {controls}
       </div>
       {stoppedLine}
-      {/* The photos, lined up under the cameras. */}
-      <div className={stageWidth} style={stageVars}>
+      {/* The photos, all in one row, under the cameras. */}
+      <div className="mx-auto" style={width}>
         <PhotoSlots
           booth={shown}
           photos={shoot.photos}
           you={state.you.role}
           partnerName={partnerName}
-          large
         />
       </div>
-      {done && (
-        <p className="mt-4 text-center text-sm text-ink-soft">
-          Reviewing and retaking them is coming next.
-        </p>
-      )}
       {changes}
       <p role="status" aria-label="Shoot" className="sr-only">
         {said}

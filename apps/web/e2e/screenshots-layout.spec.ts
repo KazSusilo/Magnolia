@@ -28,11 +28,8 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await page.waitForTimeout(1500);
   await shot(page, "layout-default");
 
-  await sam.page.getByRole("radio", { name: /^Grid W/ }).click();
-  await expect(page.getByRole("radio", { name: /^Grid W/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await sam.page.getByRole("radio", { name: /^Grid/ }).click();
+  await expect(page.getByRole("radio", { name: /^Grid/ })).toHaveAttribute("aria-checked", "true");
   await shot(page, "layout-partner-chose-grid");
 
   await page.getByRole("button", { name: "Ready" }).click();

@@ -3,7 +3,6 @@
 import {
   LAYOUTS,
   nextTimer,
-  canChooseCrop,
   nextPhotoAt,
   photoCount,
   photoMoment,
@@ -31,19 +30,15 @@ export interface ShootDeps {
    * Takes a photo now (null if there's no picture yet): `you` from your own camera (full resolution); `partner`
    * from their video on your screen, a preview of their half until #18 sends their real photo.
    */
-  capture: (
-    photoAspect: number,
-    crop: ShootSettings["crop"],
-    who: "you" | "partner",
-  ) => Promise<Blob | null>;
+  capture: (photoAspect: number, who: "you" | "partner") => Promise<Blob | null>;
   toUrl: (photo: Blob) => string;
 }
 
 const defaultDeps: ShootDeps = {
-  capture: (aspect, crop, who) => {
+  capture: (aspect, who) => {
     const id = who === "you" ? "self-video" : "partner-video";
     const video = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
-    return video ? capturePhoto(video, aspect, crop) : Promise.resolve(null);
+    return video ? capturePhoto(video, aspect) : Promise.resolve(null);
   },
   toUrl: (photo) => URL.createObjectURL(photo),
 };
@@ -126,13 +121,13 @@ export function useShoot({
         const aspect = LAYOUTS.find((l) => l.id === b.layout)!.photoAspect;
         setTakenAt(t);
         setFlash(t);
-        void d.capture(aspect, b.shoot.crop, "you").then((photo) => {
+        void d.capture(aspect, "you").then((photo) => {
           if (!photo) return;
           const url = d.toUrl(photo);
           setPhotos((m) => new Map(m).set(index, { ...m.get(index), url, left }));
         });
         // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
-        void d.capture(aspect, b.shoot.crop, "partner").then((photo) => {
+        void d.capture(aspect, "partner").then((photo) => {
           if (!photo) return;
           const partnerUrl = d.toUrl(photo);
           setPhotos((m) => {
@@ -205,58 +200,44 @@ export function useShoot({
 
 // --- Pieces ---
 
-/**
- * How wide the cameras are shown: as wide as fits, but no taller than `maxHeight` (Halves: the photo's shape; Full:
- * two 16:9 cameras side by side, 32:9).
- */
+/** How wide the cameras are shown: as wide as fits, but no taller than `maxHeight` (in the photo's shape). */
 export function frameWidth(booth: BoothState, maxHeight: string): string {
-  const aspect =
-    booth.shoot.crop === "halves"
-      ? LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect
-      : 32 / 9;
+  const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
   return `min(100%, calc(${maxHeight} * ${aspect}))`;
 }
 
-/** The videos, in the photo's shape: Halves joined in the middle, Full side by side (#17 P4). */
+/** The videos, in the photo's shape, the two halves joined in the middle (#17 P4). */
 export function PhotoFrame({
   booth,
   tiles,
-  maxHeight = "60vh",
+  maxHeight,
   children,
 }: {
   booth: BoothState;
   tiles: (shape: TileShape) => ReactNode;
-  maxHeight?: string;
+  /** No taller than this (small enough that the photos under the cameras show without scrolling). */
+  maxHeight: string;
   children?: ReactNode;
 }) {
   const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
-  const halves = booth.shoot.crop === "halves";
   return (
     <div
       data-testid="photo-frame"
-      data-crop={booth.shoot.crop}
       data-aspect={String(aspect)}
-      // Halves: the photo's own shape, the two halves joined. Full: two whole cameras side by side, each border
-      // fitting its picture (two 16:9 cameras: 32:9 together).
-      style={{
-        ...(halves ? { aspectRatio: String(aspect) } : {}),
-        width: frameWidth(booth, maxHeight),
-      }}
-      className={`relative mx-auto grid grid-cols-2 ${halves ? "gap-0" : "items-center gap-2"}`}
+      style={{ aspectRatio: String(aspect), width: frameWidth(booth, maxHeight) }}
+      className="relative mx-auto grid grid-cols-2"
     >
-      {tiles(halves ? { fill: true, fit: "cover" } : { ownShape: true, fit: "contain" })}
+      {tiles({ fill: true })}
       {children}
     </div>
   );
 }
 
 /**
- * One photo of both of you, as it'll be: Halves, one frame split down the middle (your half on your side);
- * Full, your two whole cameras side by side. Your half is your photo; your partner's is the preview from what you
- * saw of them (until #18).
+ * One photo of both of you, as it'll be: one frame split down the middle (your half on your side). Your half is
+ * your photo; your partner's is the preview from what you saw of them (until the sending PR).
  */
 function PhotoPair({
-  booth,
   photo,
   left,
   you,
@@ -264,7 +245,6 @@ function PhotoPair({
   partnerName,
   compact = false,
 }: {
-  booth: BoothState;
   photo: LocalPhoto | undefined;
   left: Role;
   you: Role;
@@ -273,7 +253,6 @@ function PhotoPair({
   /** In the strip/card preview: pictures only. */
   compact?: boolean;
 }) {
-  const full = booth.shoot.crop === "full";
   const half = (who: "you" | "partner") => {
     const url = who === "you" ? photo?.url : photo?.partnerUrl;
     const name =
@@ -284,7 +263,7 @@ function PhotoPair({
       <div
         key={who}
         data-testid={compact ? undefined : who === "you" ? "your-half" : "partner-half"}
-        className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"} ${full ? "aspect-video w-[47%] rounded-[2px]" : ""}`}
+        className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"}`}
       >
         {url ? (
           // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
@@ -304,43 +283,29 @@ function PhotoPair({
       </div>
     );
   };
-  const halves = left === you ? [half("you"), half("partner")] : [half("partner"), half("you")];
-  return full ? (
-    <div className="flex size-full items-center justify-center gap-[3%]">
-      {/* (Two whole frames, each its own.) */}
-      {halves.map((h, k) => (
-        <div key={k} data-testid={compact ? "preview-frame" : undefined} className="contents">
-          {h}
-        </div>
-      ))}
-    </div>
-  ) : (
-    <div data-testid={compact ? "preview-frame" : undefined} className="grid size-full grid-cols-2">
-      {halves}
+  return (
+    <div className="grid size-full grid-cols-2">
+      {left === you ? [half("you"), half("partner")] : [half("partner"), half("you")]}
     </div>
   );
 }
 
-/** The numbered slots, one per photo, filling up as they're taken (#17 P5, P7, P16); always centred. */
+/** The numbered slots, one per photo, filling up as they're taken, all in one row (#17 P5, P7, P16). */
 export function PhotoSlots({
   booth,
   photos,
   you,
   partnerName = "",
-  large = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
   partnerName?: string;
-  /** Bigger, during the shoot. */
-  large?: boolean;
 }) {
   const count = photoCount(booth.layout);
   const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
-  const width = large ? "w-44" : "w-28";
   return (
-    <ol aria-label="Photos" className="mt-4 flex flex-wrap justify-center gap-2">
+    <ol aria-label="Photos" className="mt-3 flex flex-nowrap justify-center gap-2">
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
         const left = booth.shoot.photos[i] ?? mine?.left;
@@ -348,21 +313,15 @@ export function PhotoSlots({
           <li
             key={i}
             style={{ aspectRatio: String(aspect) }}
-            className={`${width} overflow-hidden rounded-md ${
+            // Shares the row (6 photos still fit in one), up to a comfortable size.
+            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-md ${
               left
                 ? "border-2 border-ink"
                 : "grid place-items-center border-2 border-dashed border-ink/25 text-sm text-ink-soft"
             }`}
           >
             {left ? (
-              <PhotoPair
-                booth={booth}
-                photo={mine}
-                left={left}
-                you={you}
-                index={i}
-                partnerName={partnerName}
-              />
+              <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
             ) : (
               i + 1
             )}
@@ -373,40 +332,29 @@ export function PhotoSlots({
   );
 }
 
-/** How wide the big preview (next to the cameras during the shoot) is: matches CardPreview's `large` sizes. */
-export function previewWidth(booth: BoothState): string {
-  const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
-  if (layout.format === "strip") return "6rem";
-  return layout.orientation === "sideways" ? "13.5rem" : "12rem";
-}
-
 /**
- * A true-to-scale drawing of your strip or card (#17 P5, P16): its photo slots where they'll print, in Halves or
- * Full as chosen, filled with your first photos as you take them (Pick, later, chooses which go in). Strips are
- * 2×6 in, cards 4×6 upright or 6×4 sideways; a Polaroid has its own shape and thick bottom border.
+ * A true-to-scale drawing of your strip or card (#17 P5), on Get ready: its photo slots where they'll print,
+ * spread down the card. Strips are 2×6 in, cards 4×6 upright or 6×4 sideways; a Polaroid has its own shape and
+ * thick bottom border.
  */
 export function CardPreview({
   booth,
   photos,
   you,
-  large = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
-  /** Bigger, next to the cameras during the shoot. */
-  large?: boolean;
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   // To scale: strips 2×6 in (1:3), upright cards 4×6 (2:3), the sideways Grid 6×4 (3:2), a Polaroid ~5:6.
   const kind = layout.format === "strip" ? "strip" : layout.orientation;
   const size = {
-    strip: large ? "h-72 w-24" : "h-40 w-[3.333rem]",
-    upright: large ? "h-72 w-48" : "h-40 w-[6.667rem]",
-    sideways: large ? "h-36 w-54" : "h-28 w-[10.5rem]",
-    polaroid: large ? "h-[14.4rem] w-48" : "h-32 w-[6.667rem]",
+    strip: "h-64 w-[5.333rem]",
+    upright: "h-64 w-[10.667rem]",
+    sideways: "h-36 w-54",
+    polaroid: "h-56 w-[11.667rem]",
   }[kind];
-  const twoColumns = layout.id === "grid" || layout.id === "grid-vertical";
   return (
     <div
       data-testid="card-preview"
@@ -414,7 +362,7 @@ export function CardPreview({
       data-orientation={layout.orientation}
       aria-label={`Your ${layout.format === "strip" ? "strip" : "card"}: ${layout.name}`}
       role="img"
-      className={`mx-auto grid ${twoColumns ? "grid-cols-2" : "grid-cols-1"} ${kind === "polaroid" ? "content-start" : "content-evenly"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size} ${kind === "polaroid" ? "pb-8" : ""}`}
+      className={`mx-auto grid ${layout.id === "grid" ? "grid-cols-2" : "grid-cols-1"} ${kind === "polaroid" ? "content-start pb-10" : "content-evenly"} gap-1 rounded-sm border border-ink/30 bg-paper p-1.5 shadow-sm ${size}`}
     >
       {Array.from({ length: layout.shots }, (_, i) => {
         const mine = photos.get(i);
@@ -426,15 +374,7 @@ export function CardPreview({
             style={{ aspectRatio: String(layout.photoAspect) }}
             className="overflow-hidden"
           >
-            <PhotoPair
-              booth={booth}
-              photo={mine}
-              left={left}
-              you={you}
-              index={i}
-              partnerName=""
-              compact
-            />
+            <PhotoPair photo={mine} left={left} you={you} index={i} partnerName="" compact />
           </div>
         );
       })}
@@ -467,7 +407,7 @@ export function stoppedText(
   }
 }
 
-/** The Get ready settings: 1 by 1 (off: automatic, on: manual) and Halves or Full (#17 P6). */
+/** The Get ready settings in one row: the timer (click to cycle) and 1 by 1 (#17 P6). */
 export function ShootSettingsBar({
   booth,
   onChange,
@@ -475,8 +415,8 @@ export function ShootSettingsBar({
   booth: BoothState;
   onChange: (s: ShootSettings) => void;
 }) {
-  const { timer, oneByOne, crop } = booth.shoot;
-  const settings = { timer, oneByOne, crop };
+  const { timer, oneByOne } = booth.shoot;
+  const settings = { timer, oneByOne };
   const tile =
     "flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-md border-2 px-1 py-1.5 text-xs font-semibold";
   const selected = "border-pink-ink bg-pink-tint text-pink-ink";
@@ -507,56 +447,7 @@ export function ShootSettingsBar({
       >
         <Hand aria-hidden className="size-5" />1 by 1
       </button>
-      {canChooseCrop(booth.layout) && (
-        <div role="radiogroup" aria-label="Photo" className="flex gap-1.5">
-          {(["halves", "full"] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="radio"
-              aria-checked={crop === c}
-              data-size="equal"
-              className={`${tile} ${crop === c ? selected : unselected}`}
-              onClick={() => crop !== c && onChange({ ...settings, crop: c })}
-            >
-              <CropDrawing kind={c} />
-              {c === "halves" ? "Halves" : "Full"}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
-  );
-}
-
-/**
- * A tiny drawing of a photo, the same size for both: Halves is one frame split down the middle (half each);
- * Full is two whole frames side by side (each of you, whole and smaller).
- */
-function CropDrawing({ kind }: { kind: "halves" | "full" }) {
-  return (
-    <svg
-      data-testid="crop-drawing"
-      data-kind={kind}
-      aria-hidden
-      viewBox="0 0 32 18"
-      className="h-[18px] w-8"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      {kind === "halves" ? (
-        <>
-          <rect x="1" y="1" width="30" height="16" rx="1.5" />
-          <line x1="16" y1="1" x2="16" y2="17" />
-        </>
-      ) : (
-        <>
-          <rect x="1" y="5" width="14" height="8" rx="1" />
-          <rect x="17" y="5" width="14" height="8" rx="1" />
-        </>
-      )}
-    </svg>
   );
 }
 
@@ -595,7 +486,7 @@ export function GetReadyPanel({
           : `one every ${booth.shoot.timer} seconds`}
       </p>
       <ShootSettingsBar booth={booth} onChange={onChange} />
-      <CardPreview booth={booth} photos={photos} you={you} large />
+      <CardPreview booth={booth} photos={photos} you={you} />
       {changes}
       <div className="mt-auto flex flex-col items-center gap-2">
         <ReadyBox

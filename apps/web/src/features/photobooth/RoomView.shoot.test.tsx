@@ -16,9 +16,9 @@ vi.mock("@/features/rooms/Turnstile", () => ({ Turnstile: () => null }));
 
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
-let captures: Array<{ aspect: number; crop: string }>;
+let captures: Array<{ aspect: number }>;
 /** What you saw of your partner, taken at the same moments (their half's preview until #18). */
-let partnerCaptures: Array<{ aspect: number; crop: string }>;
+let partnerCaptures: Array<{ aspect: number }>;
 const urls = new WeakMap<Blob, string>();
 let reducedMotion: boolean;
 
@@ -50,9 +50,9 @@ const deps = (): Partial<ConnectionDeps> => ({
   createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
 });
 const shootDeps = {
-  capture: async (aspect: number, crop: "halves" | "full", who: "you" | "partner") => {
+  capture: async (aspect: number, who: "you" | "partner") => {
     const list = who === "you" ? captures : partnerCaptures;
-    list.push({ aspect, crop });
+    list.push({ aspect });
     const photo = new Blob([who], { type: "image/jpeg" });
     urls.set(photo, `blob:${who}-${list.length}`);
     return photo;
@@ -174,9 +174,11 @@ describe("#17 Get ready", () => {
     expect(within(grid).getAllByTestId("preview-slot")).toHaveLength(4);
   });
 
-  it("P7: a Polaroid has 3 slots (1 + 2 extras)", async () => {
-    await renderShoot(booth({ layout: "polaroid" }));
+  it("P7: a Polaroid has 3 photos (1 + 2 extras); a Grid 6", async () => {
+    const ws = await renderShoot(booth({ layout: "polaroid" }));
     expect(slots()).toHaveLength(3);
+    server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
+    expect(slots()).toHaveLength(6);
   });
 
   it("P6: a new booth starts on 1 by 1 with 3s; the timer cycles 3 → 5 → 10 in either mode; 1 by 1 switches", async () => {
@@ -188,7 +190,6 @@ describe("#17 Get ready", () => {
       type: "set-shoot",
       timer: 5,
       oneByOne: true,
-      crop: "halves",
     });
     server(ws, { type: "booth", booth: booth({}, { oneByOne: true, timer: 5 }), by: "host" });
     fireEvent.click(screen.getByRole("button", { name: "Timer: 5 seconds" }));
@@ -202,7 +203,6 @@ describe("#17 Get ready", () => {
       type: "set-shoot",
       timer: 10,
       oneByOne: false,
-      crop: "halves",
     });
     server(ws, { type: "booth", booth: booth({}, { oneByOne: false, timer: 10 }), by: "host" });
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false");
@@ -212,66 +212,39 @@ describe("#17 Get ready", () => {
       type: "set-shoot",
       timer: 3,
       oneByOne: false,
-      crop: "halves",
     });
   });
 
-  it("P3: on a strip there's no Halves or Full choice (always Halves)", async () => {
-    await renderShoot(); // a 4-cut strip
+  it("P3: Halves only: there's no Halves or Full choice, on any layout", async () => {
+    const ws = await renderShoot(); // a 4-cut strip
     expect(screen.queryByRole("radiogroup", { name: "Photo" })).not.toBeInTheDocument();
+    server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
+    expect(screen.queryByRole("radiogroup", { name: "Photo" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Full" })).not.toBeInTheDocument();
   });
 
-  it("P6: on a card, Halves or Full is a choice of two", async () => {
-    const ws = await renderShoot(booth({ layout: "grid" }));
-    const photo = screen.getByRole("radiogroup", { name: "Photo" });
-    expect(within(photo).getByRole("radio", { name: "Halves" })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    fireEvent.click(within(photo).getByRole("radio", { name: "Full" }));
-    expect(ws.messages.at(-1)).toEqual({
-      type: "set-shoot",
-      timer: 10,
-      oneByOne: false,
-      crop: "full",
-    });
-    // The same size, each with a drawing (Halves: one frame split; Full: two whole frames), so neither looks bigger.
-    const [halves, full] = within(photo).getAllByRole("radio");
-    expect(within(halves!).getByTestId("crop-drawing")).toHaveAttribute("data-kind", "halves");
-    expect(within(full!).getByTestId("crop-drawing")).toHaveAttribute("data-kind", "full");
-    expect(halves).toHaveAttribute("data-size", "equal");
-    expect(full).toHaveAttribute("data-size", "equal");
-  });
-
-  it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined (Halves) or whole (Full, on the Grid)", async () => {
+  it("P4: the videos are shown in the photo's shape (one camera's shape, 16:9), joined in the middle", async () => {
     const ws = await renderShoot();
     const frame = screen.getByTestId("photo-frame");
     expect(frame).toHaveAttribute("data-aspect", String(16 / 9)); // (jsdom rewrites style.aspectRatio)
-    expect(frame).toHaveAttribute("data-crop", "halves");
-    server(ws, {
-      type: "booth",
-      booth: booth({ layout: "grid" }, { crop: "full" }),
-      by: "guest",
-    });
+    expect(screen.getByTestId("self-video")).toHaveClass("object-cover"); // (cut to your half)
+    server(ws, { type: "booth", booth: booth({ layout: "polaroid" }), by: "guest" });
+    // The Polaroid too: a 16:9 photo, like the others.
     expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-aspect", String(16 / 9));
-    expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-crop", "full");
-    expect(screen.getByTestId("self-video")).toHaveClass("object-contain"); // whole camera, nothing cut
-    // …and its border fits the camera's own picture (16:9 until the camera says otherwise), not a half.
-    expect(screen.getByTestId("self-tile")).toHaveAttribute("data-aspect", String(16 / 9));
   });
 
   it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam…'", async () => {
-    const ws = await renderShoot(booth({ layout: "grid" }, { crop: "full" }));
+    const ws = await renderShoot(booth({ layout: "grid" }));
     fireEvent.click(screen.getByRole("button", { name: "I'm ready" }));
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",
       ready: true,
       layout: "grid",
-      shoot: { timer: 10, oneByOne: false, crop: "full" },
+      shoot: { timer: 10, oneByOne: false },
     });
     server(ws, {
       type: "booth",
-      booth: booth({ layout: "grid", ready: { host: true, guest: false } }, { crop: "full" }),
+      booth: booth({ layout: "grid", ready: { host: true, guest: false } }),
       by: "host",
     });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
@@ -286,21 +259,26 @@ describe("#17 Get ready", () => {
     expect(screen.getByText("Turn on your camera to take photos")).toBeInTheDocument();
   });
 
-  it("P5: the settings fit one row (timer, 1 by 1, Halves, Full); Swap sides is under the cameras", async () => {
+  it("P5: the settings fit one row (timer, 1 by 1); Swap sides is under the cameras", async () => {
     await renderShoot(booth({ layout: "grid" }));
     const row = screen.getByTestId("settings-row");
-    for (const el of [
-      screen.getByRole("button", { name: /^Timer/ }),
-      screen.getByRole("button", { name: "1 by 1" }),
-      screen.getByRole("radio", { name: "Halves" }),
-      screen.getByRole("radio", { name: "Full" }),
-    ]) {
-      expect(row).toContainElement(el);
-    }
+    expect(row).toContainElement(screen.getByRole("button", { name: /^Timer/ }));
+    expect(row).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
     expect(row).toHaveClass("flex-nowrap");
     const swap = screen.getByRole("button", { name: "Swap sides" });
     expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(swap);
     expect(screen.getByTestId("get-ready-cameras")).toContainElement(swap);
+  });
+
+  it("P5, P7: the photos are all in one row, centred (6 for a 4-cut, 4 for a 2-cut)", async () => {
+    const ws = await renderShoot();
+    const list = () => screen.getByRole("list", { name: "Photos" });
+    expect(list()).toHaveClass("flex-nowrap");
+    expect(list()).toHaveClass("justify-center");
+    expect(slots()).toHaveLength(6);
+    server(ws, { type: "booth", booth: booth({ layout: "2-cut" }), by: "guest" });
+    expect(slots()).toHaveLength(4);
+    expect(list()).toHaveClass("flex-nowrap");
   });
 
   it("P9, P18: Swap sides and Back are on Get ready", async () => {
@@ -315,24 +293,17 @@ describe("#17 the shoot (Timed)", () => {
   const running = (startedAt = Date.now(), s: Partial<BoothState["shoot"]> = {}) =>
     booth({}, { screen: "shooting", run: { startedAt, count: 6, sides: [] }, ...s });
 
-  it("P10: the cameras centred (no side panel); Swap sides and Stop under them; no settings, no Back", async () => {
+  it("P10: the cameras centred (no side panel, no card preview); Swap sides and Stop under them; no settings, no Back", async () => {
     await renderShoot(running());
-    // The strip/card preview is to the right of the cameras, level with them.
-    const stage = screen.getByTestId("shoot-stage");
-    expect(stage).toContainElement(screen.getByTestId("photo-frame"));
-    expect(stage).toContainElement(screen.getByTestId("card-preview"));
-    expect(
-      screen
-        .getByTestId("photo-frame")
-        .compareDocumentPosition(screen.getByTestId("card-preview")) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByTestId("shoot-stage")).toContainElement(screen.getByTestId("photo-frame"));
+    expect(screen.queryByTestId("card-preview")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
     const controls = screen.getByRole("group", { name: "Shoot controls" });
     expect(within(controls).getByRole("button", { name: "Swap sides" })).toBeInTheDocument();
     expect(within(controls).getByRole("button", { name: "Stop" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "1 by 1" })).not.toBeInTheDocument(); // (settings locked)
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Photos" })).toHaveClass("flex-nowrap");
   });
 
   it("P11, P14: 'Next photo in 7', then 3, 2, 1 for the last 3 s, then the photo, the flash and 'Photo 1 of 6'", async () => {
@@ -350,9 +321,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/);
     expect(captures).toEqual([]);
     await later(1_000); // 10 s: taken
-    expect(captures).toEqual([{ aspect: 16 / 9, crop: "halves" }]);
-    // …and the strip preview's first photo shows it.
-    expect(within(screen.getByTestId("card-preview")).getAllByRole("img")).toHaveLength(2); // both halves
+    expect(captures).toEqual([{ aspect: 16 / 9 }]);
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
     expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toBeInTheDocument();
@@ -396,28 +365,11 @@ describe("#17 the shoot (Timed)", () => {
       "blob:you-1",
     );
     // Taken at the same moment, cropped the same way, from their video on your screen.
-    expect(partnerCaptures).toEqual([{ aspect: 16 / 9, crop: "halves" }]);
+    expect(partnerCaptures).toEqual([{ aspect: 16 / 9 }]);
     expect(
       within(first).getByRole("img", { name: "Photo 1, Sam's half (preview)" }),
     ).toHaveAttribute("src", "blob:partner-1");
     expect(first).not.toHaveTextContent("Arrives with a later update");
-  });
-
-  it("P7: the photo slots are centred (a 2-cut's 4 don't leave a gap on one side)", async () => {
-    await renderShoot(booth({ layout: "2-cut" }));
-    expect(slots()).toHaveLength(4);
-    expect(screen.getByRole("list", { name: "Photos" })).toHaveClass("justify-center");
-  });
-
-  it("P16: the strip/card preview shows Halves (one frame split) or Full (two whole frames)", async () => {
-    const ws = await renderShoot(booth({ layout: "grid" }));
-    const frames = () =>
-      within(
-        within(screen.getByTestId("card-preview")).getAllByTestId("preview-slot")[0]!,
-      ).queryAllByTestId("preview-frame").length;
-    expect(frames()).toBe(1);
-    server(ws, { type: "booth", booth: booth({ layout: "grid" }, { crop: "full" }), by: "host" });
-    expect(frames()).toBe(2);
   });
 
   it("P16: swapped: your half is on the right in the photos taken after the swap", async () => {
@@ -480,7 +432,7 @@ describe("#17 the shoot (Timed)", () => {
 });
 
 describe("#17 P12: 1 by 1", () => {
-  it("Take photo (both), then 3, 2, 1; then waiting for Take photo again", async () => {
+  it("Take photo (both), then 3, 2, 1, with Stop in its place; Take photo is back straight after the photo", async () => {
     const ws = await renderShoot(booth({}, { oneByOne: true, timer: 3, screen: "shooting" }));
     fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
     expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "4-cut" });
@@ -497,22 +449,30 @@ describe("#17 P12: 1 by 1", () => {
       ),
       by: "guest",
     });
+    // The button never leaves: during the countdown it's Stop.
     expect(screen.queryByRole("button", { name: "Take photo" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
     await later(2_000);
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1
     expect(captures).toHaveLength(0);
     await later(1_000);
     expect(captures).toHaveLength(1);
+    // Straight after the photo (no message from the room yet): Take photo again.
+    await later(1_000);
+    expect(screen.getByRole("button", { name: "Take photo" })).toBeInTheDocument();
   });
 });
 
 describe("#17 P17: after the last photo", () => {
-  it("'All 6 photos taken'; reviewing comes next", async () => {
-    await renderShoot(
+  it("'All 6 photos taken'; Ready (both) moves on to Pick (no retakes: the extras are the retakes)", async () => {
+    const ws = await renderShoot(
       booth({}, { screen: "done", photos: ["host", "host", "host", "host", "host", "host"] }),
     );
     expect(screen.getByRole("heading", { name: "All 6 photos taken" })).toBeInTheDocument();
-    expect(screen.getByText(/Reviewing and retaking them is coming next/)).toBeInTheDocument();
+    expect(screen.queryByText(/retak/i)).not.toBeInTheDocument();
     expect(slots()).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
+    expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "4-cut" });
   });
 });

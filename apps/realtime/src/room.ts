@@ -5,7 +5,6 @@ import {
   LIMITS,
   STEPS,
   type BoothState,
-  canChooseCrop,
   canSwap,
   cleanDisplayName,
   recordSides,
@@ -244,7 +243,6 @@ export class Room extends DurableObject<Env> {
                   ...b,
                   layout: msg.layout,
                   ready: NOBODY_READY,
-                  shoot: canChooseCrop(msg.layout) ? b.shoot : { ...b.shoot, crop: "halves" },
                 }
               : b,
           { gap: "layout" },
@@ -295,8 +293,6 @@ export class Room extends DurableObject<Env> {
                     ...b.shoot,
                     timer: msg.timer,
                     oneByOne: msg.oneByOne,
-                    // Strips are always Halves (#17 P3).
-                    crop: canChooseCrop(b.layout) ? msg.crop : "halves",
                   },
                 }
               : b,
@@ -316,16 +312,11 @@ export class Room extends DurableObject<Env> {
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
             if (b.step === "shoot") {
-              // I'm ready / Continue / Take photo: not while a run is going, nor once all are taken (#19 next).
-              if (b.shoot.run || b.shoot.screen === "done") return b;
+              // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
+              if (b.shoot.run) return b;
               // …and only for the settings you saw.
               const s = msg.shoot;
-              const same =
-                s &&
-                s.timer === b.shoot.timer &&
-                s.oneByOne === b.shoot.oneByOne &&
-                s.crop === b.shoot.crop;
-              if (!same) return b;
+              if (!s || s.timer !== b.shoot.timer || s.oneByOne !== b.shoot.oneByOne) return b;
             } else if (b.step !== "layout") {
               return b;
             }
@@ -335,6 +326,8 @@ export class Room extends DurableObject<Env> {
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
+            // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
+            if (b.shoot.screen === "done") return { ...b, step: "pick", ready: NOBODY_READY };
             // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
             const next: BoothState = { ...b, ready: NOBODY_READY };
             if (b.shoot.screen === "get-ready") {

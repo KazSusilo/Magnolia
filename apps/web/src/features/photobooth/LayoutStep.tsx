@@ -86,7 +86,7 @@ function LayoutSketch({ id }: { id: LayoutId }) {
     sideways: "h-[1.375rem] w-8 min-[1440px]:h-8 min-[1440px]:w-12",
     polaroid: "h-[1.6rem] w-[1.375rem] min-[1440px]:h-[2.4rem] min-[1440px]:w-8",
   }[layout.format === "strip" ? "strip" : layout.orientation];
-  const twoColumns = id === "grid" || id === "grid-vertical";
+  const twoColumns = id === "grid";
   return (
     <span
       aria-hidden
@@ -171,7 +171,7 @@ export function SwapSidesButton({
   );
 }
 
-/** "Sam chose the Grid W" / "You swapped sides": so a group decision never changes silently. */
+/** "Sam chose the Grid" / "You swapped sides": so a group decision never changes silently. */
 export function boothChangeText(
   booth: BoothState,
   by: Role | null,

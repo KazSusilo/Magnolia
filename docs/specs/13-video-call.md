@@ -220,3 +220,5 @@ data; Playwright's Safari has no test camera, and phones need https, so a previe
   Turn camera off / on), instead of a button in the middle of the tile and another under the videos.
 - 2026-12-05 (#17, after trying it): the camera and mic buttons are icons at the bottom right of your tile, the
   same height as your name tag (Mute / Unmute moved there from under the videos).
+- 2026-12-05 (#17, after trying it): on first visit, Turn on camera is back in the middle of your tile (the corner
+  icon only shows your camera is off until then, then it is the toggle).

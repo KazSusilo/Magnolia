@@ -180,3 +180,5 @@ from what we agreed in conversation; specs come first from the next PR on.)
 - 2026-12-05 (#17): the grids are named Grid W (wide, sideways) and Grid L (long, upright), and each option says
   just its photo count ("4 photos", no "Strip"/"Card"), so the list is short.
 - 2026-12-05 (#17): Swap sides is under the cameras on the Shoot step (it was in the panel on the right).
+- 2026-12-05 (#17, after trying it): four layouts: 4-cut, 2-cut, Grid (sideways), Polaroid (the 3-cut and the
+  upright grid dropped, to keep things simple).

@@ -9,18 +9,10 @@ import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
-export type Fit = "cover" | "contain";
-/**
- * How a tile is shaped inside the shoot's photo frame (#17 P4): `fill` the box (a half of the photo, the picture
- * cut to it), or `ownShape` (the border fits the camera's own picture, e.g. 16:9, for Full photos).
- */
+/** How a tile is shaped inside the shoot's photo frame (#17 P4): it fills its half, the picture cut to it. */
 export interface TileShape {
-  fill?: boolean;
-  ownShape?: boolean;
-  fit: Fit;
+  fill: true;
 }
-/** A camera's shape until it tells us its own (720p cameras are 16:9). */
-const DEFAULT_CAMERA_ASPECT = 16 / 9;
 
 /** Until a person's colour is known: neutral ink (never someone else's colour). */
 const NO_COLOR = "var(--color-ink)";
@@ -42,14 +34,11 @@ function Tile({
   testId,
   rename,
   fill = false,
-  aspect,
   buttons,
   children,
 }: {
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
-  /** This exact shape (width ÷ height), e.g. the camera's own (Full photos, #17 P4). */
-  aspect?: number;
   accent: Accent;
   /** The person's colour (any CSS colour): the tile's border and speaking glow. */
   color: string;
@@ -75,9 +64,8 @@ function Tile({
       data-testid={testId}
       data-role={role}
       data-speaking={String(speaking)}
-      data-aspect={aspect === undefined ? undefined : String(aspect)}
-      style={{ "--person-color": color, aspectRatio: aspect } as CSSProperties}
-      className={`relative grid ${fill ? "h-full w-full" : aspect ? "w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
+      style={{ "--person-color": color } as CSSProperties}
+      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
       <div
@@ -218,15 +206,9 @@ function Video({
   self,
   hidden,
   testId,
-  fit = "cover",
-  onAspect,
 }: {
   stream: MediaStream;
   self?: boolean;
-  /** Told the picture's own shape once it's known (and when it changes, e.g. a phone turned sideways). */
-  onAspect?: (aspect: number) => void;
-  /** "cover": cut to fill the box; "contain": the whole picture (Full photos, #17 P3). */
-  fit?: Fit;
   /** Keep playing (for sound) but don't show the picture (their camera is off). */
   hidden?: boolean;
   testId: string;
@@ -256,9 +238,7 @@ function Video({
         autoPlay
         playsInline
         muted={self}
-        onLoadedMetadata={(e) => reportAspect(e.currentTarget, onAspect)}
-        onResize={(e) => reportAspect(e.currentTarget, onAspect)}
-        className={`absolute inset-0 size-full ${fit === "contain" ? "object-contain" : "object-cover"} -scale-x-100 ${hidden ? "invisible" : ""}`}
+        className={`absolute inset-0 size-full object-cover -scale-x-100 ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
         <button
@@ -304,8 +284,9 @@ function MicButton({ call, controller }: { call: CallState; controller: CallCont
 }
 
 /**
- * Your camera button: an icon at the bottom right of your tile (#17). Before your camera is on, it's Turn on camera (the
- * browser asks for the camera; nothing happens before this click, #13 P1); then it turns it off and on.
+ * Your camera button: an icon at the bottom right of your tile (#17). Before your camera is first on, it only shows
+ * that it's off (Turn on camera is the big button in the middle: nothing happens before that click, #13 P1); then it
+ * turns your camera off and on.
  */
 function CameraButton({
   call,
@@ -316,19 +297,10 @@ function CameraButton({
 }) {
   const cls = ICON_BUTTON;
   if (!call.local) {
-    const name = call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera";
     return (
-      <button
-        type="button"
-        aria-label={name}
-        title={name}
-        className={cls}
-        disabled={call.starting || !controller}
-        onClick={() => void controller?.turnOnCamera()}
-      >
-        {/* Off until you turn it on: the icon says so. */}
-        <CameraOff aria-hidden className="size-3.5" />
-      </button>
+      <span aria-hidden title="Your camera is off" className={cls}>
+        <CameraOff className="size-3.5" />
+      </span>
     );
   }
   const name = call.camera ? "Turn camera off" : "Turn camera on";
@@ -352,11 +324,6 @@ function CameraButton({
   );
 }
 
-function reportAspect(video: HTMLVideoElement, onAspect?: (aspect: number) => void) {
-  if (onAspect && video.videoWidth && video.videoHeight)
-    onAspect(video.videoWidth / video.videoHeight);
-}
-
 function Message({ children }: { children: ReactNode }) {
   return (
     <div className="relative z-10 flex max-w-[90%] flex-col items-center gap-2 text-center">
@@ -375,13 +342,9 @@ export function SelfTile({
   role,
   rename,
   fill,
-  ownShape,
-  fit,
 }: {
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
-  ownShape?: boolean;
-  fit?: Fit;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -395,7 +358,6 @@ export function SelfTile({
   /** Edit your name from your tag. */
   rename?: { name: string; onSave: (name: string) => void };
 }) {
-  const [cameraAspect, setCameraAspect] = useState(DEFAULT_CAMERA_ASPECT);
   return (
     <Tile
       accent={accent}
@@ -407,7 +369,6 @@ export function SelfTile({
       testId="self-tile"
       rename={rename}
       fill={fill}
-      aspect={ownShape ? cameraAspect : undefined}
       buttons={
         <>
           <CameraButton call={call} controller={controller} />
@@ -417,14 +378,7 @@ export function SelfTile({
     >
       {call.local ? (
         <>
-          <Video
-            stream={call.local}
-            self
-            hidden={!call.camera}
-            testId="self-video"
-            fit={fit}
-            onAspect={setCameraAspect}
-          />
+          <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
           {!call.camera && (
             <Message>
               <span className="font-hand text-xl text-ink-soft">camera off</span>
@@ -444,11 +398,16 @@ export function SelfTile({
               {MEDIA_PROBLEM_MESSAGES[call.problem]}
             </p>
           )}
-          {!call.problem && call.notice !== "new-person" && (
-            <span className="font-hand text-xl text-ink-soft">
-              {call.starting ? "Starting your camera…" : "Your camera is off"}
-            </span>
-          )}
+          {/* The first time, a big button so it's obvious (then the icon in the corner is the toggle). */}
+          <button
+            type="button"
+            className={button.primary}
+            disabled={call.starting || !controller}
+            onClick={() => void controller?.turnOnCamera()}
+          >
+            <Camera className="size-4" />
+            {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
+          </button>
         </Message>
       )}
     </Tile>
@@ -465,12 +424,9 @@ export function PartnerTile({
   speaking = false,
   role,
   fill,
-  ownShape,
-  fit,
 }: {
+  /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
-  ownShape?: boolean;
-  fit?: Fit;
   call: CallState;
   controller: CallController | null;
   accent: Accent;
@@ -483,7 +439,6 @@ export function PartnerTile({
   /** Their seat (see Tile). */
   role?: Role;
 }) {
-  const [cameraAspect, setCameraAspect] = useState(DEFAULT_CAMERA_ASPECT);
   // The name tag says "Waiting…" until they join, then their name.
   const label = present ? partnerName || "Partner" : "Waiting…";
   if (!present) {
@@ -496,7 +451,6 @@ export function PartnerTile({
         role={role}
         testId="partner-tile"
         fill={fill}
-        aspect={ownShape ? DEFAULT_CAMERA_ASPECT : undefined}
       />
     );
   }
@@ -512,17 +466,8 @@ export function PartnerTile({
       role={role}
       testId="partner-tile"
       fill={fill}
-      aspect={ownShape ? cameraAspect : undefined}
     >
-      {call.remote && (
-        <Video
-          stream={call.remote}
-          hidden={!theirCameraOn}
-          testId="partner-video"
-          fit={fit}
-          onAspect={setCameraAspect}
-        />
-      )}
+      {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className="text-xs font-medium text-pink-ink">

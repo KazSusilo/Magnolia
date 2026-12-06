@@ -75,7 +75,6 @@ describe("parseServerMessage", () => {
         shoot: {
           timer: 3,
           oneByOne: true,
-          crop: "halves",
           screen: "get-ready",
           photos: [],
           run: null,

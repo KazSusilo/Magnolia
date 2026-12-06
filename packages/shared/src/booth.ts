@@ -9,8 +9,7 @@ import { z } from "zod";
  * a 4×6 sheet); a **card** is a full 4×6 in, so its photos are bigger.
  */
 export const LAYOUTS = [
-  // Most photos are one camera's shape (16:9): in Halves, each of you is an almost-square 8:9 half (the user).
-  // `crop`: "choice" means Halves or Full on Get ready; "halves" means always Halves (#17 P3).
+  // Every photo is one camera's shape (16:9), always in Halves: each of you is an almost-square 8:9 half (#17).
   {
     id: "4-cut",
     name: "4-cut",
@@ -18,16 +17,6 @@ export const LAYOUTS = [
     format: "strip",
     orientation: "upright",
     photoAspect: 16 / 9,
-    crop: "halves",
-  },
-  {
-    id: "3-cut",
-    name: "3-cut",
-    shots: 3,
-    format: "strip",
-    orientation: "upright",
-    photoAspect: 16 / 9,
-    crop: "halves",
   },
   {
     id: "2-cut",
@@ -36,37 +25,24 @@ export const LAYOUTS = [
     format: "card",
     orientation: "upright",
     photoAspect: 16 / 9,
-    crop: "choice",
   },
   // Sideways (6×4 in), so each photo is wide enough for two people side by side.
   {
     id: "grid",
-    name: "Grid W", // (wide)
+    name: "Grid",
     shots: 4,
     format: "card",
     orientation: "sideways",
     photoAspect: 16 / 9,
-    crop: "choice",
   },
-  // Upright (4×6 in), 2×2 square photos with room for the date; always Halves (#17, the user).
-  {
-    id: "grid-vertical",
-    name: "Grid L", // (long)
-    shots: 4,
-    format: "card",
-    orientation: "upright",
-    photoAspect: 1,
-    crop: "halves",
-  },
-  // A real Polaroid's shape: one square photo, a thick bottom border; always Halves (#17, the user).
+  // A real Polaroid's shape: one photo over a thick bottom border.
   {
     id: "polaroid",
     name: "Polaroid",
     shots: 1,
     format: "card",
     orientation: "polaroid",
-    photoAspect: 1,
-    crop: "halves",
+    photoAspect: 16 / 9,
   },
 ] as const;
 
@@ -101,7 +77,6 @@ export const ShootSettingsSchema = z.object({
   timer: z.union([z.literal(3), z.literal(5), z.literal(10)]),
   /** On (the default): manual, you both press Take photo for each. Off: automatic. */
   oneByOne: z.boolean(),
-  crop: z.enum(["halves", "full"]),
 });
 export type ShootSettings = z.infer<typeof ShootSettingsSchema>;
 
@@ -132,7 +107,6 @@ export type ShootRun = NonNullable<ShootState["run"]>;
 export const DEFAULT_SHOOT: ShootState = {
   timer: 3,
   oneByOne: true,
-  crop: "halves",
   screen: "get-ready",
   photos: [],
   run: null,
@@ -157,11 +131,6 @@ export const DEFAULT_BOOTH: BoothState = {
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
 };
-
-/** Halves or Full is a choice on the 2-cut and the Grid; the rest are always Halves (Full would make you tiny). */
-export function canChooseCrop(id: LayoutId): boolean {
-  return LAYOUTS.find((l) => l.id === id)!.crop === "choice";
-}
 
 export function layoutName(id: LayoutId): string {
   return LAYOUTS.find((l) => l.id === id)!.name;

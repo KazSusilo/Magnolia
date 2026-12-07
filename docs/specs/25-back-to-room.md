@@ -1,6 +1,6 @@
 # #25: Back to the room: Go again or back to the lobby; room links; "room" everywhere; photos only for your partner
 
-**Status:** Draft · **PR:** #25 · **Version:** 0.2.2 · **Tag:** `progress/25-back-to-room`
+**Status:** Approved · **PR:** #25 · **Version:** 0.2.2 · **Tag:** `progress/25-back-to-room`
 
 ## Goal
 
@@ -93,15 +93,15 @@ TODAY                               AFTER
 
 ## Decisions
 
-| Question                                             | Answer (and who decided)                                                                                                                           |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Back to lobby: both of you, or either?               | _Recommended: both, like Go again: going back clears the round's photos, so one press could cost your partner a card they haven't downloaded yet._ |
-| Where the buttons go                                 | Back to lobby on the left, Go again on the right (the user)                                                                                        |
-| Back to lobby alone (your partner left)              | _Recommended: allowed (Go again still waits)._                                                                                                     |
-| Back to the lobby from Layout too (before shooting)? | _Recommended: not now (Back on Layout would be easy to hit by mistake; ask again with the polish pass)._                                           |
-| "Create a room", "Join a room"                       | Yes (the user)                                                                                                                                     |
-| The Photobooth page's address (`/photobooth`)        | _Recommended: keep it (it's the Photobooth's page; only the room moves to `/room/CODE`)._                                                          |
-| Old `/photobooth/CODE` links                         | _Recommended: a permanent redirect to `/room/CODE`, kept indefinitely (links already shared keep working)._                                        |
+| Question                                             | Answer (and who decided)                                                                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Back to lobby: both of you, or either?               | Both, like Go again: going back clears the round's photos, so one press could cost your partner a card they haven't downloaded yet (the user) |
+| Where the buttons go                                 | Back to lobby on the left, Go again on the right (the user)                                                                                   |
+| Back to lobby alone (your partner left)              | Allowed (Go again still waits) (the user)                                                                                                     |
+| Back to the lobby from Layout too (before shooting)? | Not now (Back on Layout would be easy to hit by mistake; ask again with the polish pass) (the user)                                           |
+| "Create a room", "Join a room"                       | Yes (the user)                                                                                                                                |
+| The Photobooth page's address (`/photobooth`)        | Keep it (it's the Photobooth's page; only the room moves to `/room/CODE`) (the user)                                                          |
+| Old `/photobooth/CODE` links                         | A permanent redirect to `/room/CODE`, kept indefinitely (links already shared keep working) (the user)                                        |
 
 ## Cost and abuse (the 5 questions)
 
@@ -128,3 +128,4 @@ TODAY                               AFTER
 - 2026-12-07: drafted.
 - 2026-12-07 (the user): Back to lobby on the left, Go again on the right; the button says "Back to lobby"; Create
   a room and Join a room approved.
+- 2026-12-07 (the user): approved as it stands (Back to lobby needs both of you).

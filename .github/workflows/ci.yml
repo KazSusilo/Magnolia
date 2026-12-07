@@ -21,6 +21,8 @@ jobs:
   checks:
     name: Format, lint, typecheck, unit & integration tests (with coverage)
     runs-on: ubuntu-latest
+    # A stuck step (a hung download) fails within minutes instead of GitHub's default of 6 hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -52,6 +54,7 @@ jobs:
   e2e:
     name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -91,6 +94,7 @@ jobs:
   e2e-media:
     name: End-to-end tests (camera and sound, Chrome and Firefox)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

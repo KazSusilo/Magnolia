@@ -950,4 +950,4 @@ your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20
 7. **Mutation testing found one survivor:** a second "is it your partner's colour?" check in the room that the
    first already covered; the two were merged, which also saved a read.
 
-**Numbers:** NUMBERS
+**Numbers:** shared 184, realtime 384, web 598 unit and integration tests; **294** browser tests (the lobby, layout and rename specs 3× in a row: 183 runs); **44** bugs planted, **44** caught (first pass 35 of 36: the survivor was a duplicate check, merged); 1 independent review: 12 groups of findings, 7 real bugs fixed with a failing test first, 1 that didn't hold up; threat review: no money risk (no storage writes; the cursor never touches the server).

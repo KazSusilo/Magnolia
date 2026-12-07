@@ -714,3 +714,31 @@ describe("#18 P1, P4: the photo channel comes only from the current video connec
     expect(c.getState().photoChannel).toBe(ch);
   });
 });
+
+describe("#20 P19: the cursor channel comes only from the current video connection", () => {
+  const channel = (name: string) => ({ name }) as unknown as RTCDataChannel;
+
+  it("shown once the current link's cursor channel opens; gone when your partner leaves", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin(), "guest");
+    expect(c.getState().cursorChannel).toBeNull();
+    const ch = channel("cursor");
+    links[0]!.opts.onCursorChannel?.(ch);
+    expect(c.getState().cursorChannel).toBe(ch);
+    expect(c.getState().photoChannel).toBeNull();
+    room.emit({ type: "peer-left", role: "guest" });
+    expect(c.getState().cursorChannel).toBeNull();
+  });
+
+  it("an older connection's cursor channel is ignored", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin("theirs0000000001"), "guest");
+    room.signal(theyJoin("theirs0000000002"), "guest");
+    links[0]!.opts.onCursorChannel?.(channel("old"));
+    expect(c.getState().cursorChannel).toBeNull();
+  });
+});

@@ -88,6 +88,31 @@ describe("#19 P2: the frame, drawn", () => {
   });
 });
 
+describe("#20 P15, P17: Gradient is the couple's own colours", () => {
+  it("the host's colour at the top, the guest's at the bottom (Teal and Yellow); the text the more readable ink", () => {
+    const { ctx, calls, stops } = recorder();
+    drawCard(ctx, { ...twoCut("gradient"), colours: { host: "teal", guest: "yellow" } });
+    expect(stops).toEqual([
+      [0, "#14b8a6"],
+      [1, "#facc15"],
+    ]);
+    // White reads at 1.5:1 on the yellow; Teal's ink #0f766e at least 2.2:1 on both.
+    for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#0f766e");
+  });
+
+  it("pink and blue (the starting colours) keep white text", () => {
+    const { ctx, calls } = recorder();
+    drawCard(ctx, { ...twoCut("gradient"), colours: { host: "pink", guest: "blue" } });
+    for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#ffffff");
+  });
+
+  it("always the host's colour on top (whoever downloads it)", () => {
+    const { ctx, stops } = recorder();
+    drawCard(ctx, { ...twoCut("gradient"), colours: { host: "violet", guest: "green" } });
+    expect(stops[0]).toEqual([0, "#a78bfa"]);
+  });
+});
+
 describe("#19 P7: the photos and the band, where the card on screen has them", () => {
   it("each photo's two halves side by side in its slot (2 cut: 1860 × 1046 at 70, 70 and 70, 1186)", () => {
     const { ctx, calls } = recorder();

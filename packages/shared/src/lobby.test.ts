@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_BOOTH } from "./booth";
+import { ROOM_ACTIVITIES } from "./lobby";
+import { parseClientMessage, parseServerMessage } from "./messages";
+
+/** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
+describe("#20 the lobby's messages", () => {
+  it("P2: the room's activities, in the home page's order: only the Photobooth available", () => {
+    expect(ROOM_ACTIVITIES).toEqual([
+      { id: "photobooth", available: true },
+      { id: "draw", available: false },
+      { id: "questions", available: false },
+      { id: "mini-games", available: false },
+    ]);
+  });
+
+  it("P2: choosing an activity names it; only the room's 4 are messages", () => {
+    for (const activity of ["photobooth", "draw", "questions", "mini-games"]) {
+      expect(parseClientMessage(JSON.stringify({ type: "set-activity", activity }))).not.toBeNull();
+    }
+    for (const activity of ["chess", "", "Photobooth", 1]) {
+      expect(parseClientMessage(JSON.stringify({ type: "set-activity", activity }))).toBeNull();
+    }
+  });
+
+  it("P3: Ready in the lobby names the activity you saw", () => {
+    const m = parseClientMessage(
+      JSON.stringify({ type: "set-ready", ready: true, layout: "4-cut", activity: "photobooth" }),
+    );
+    expect(m).toMatchObject({ activity: "photobooth" });
+  });
+
+  it("P12, P16: a colour change, and a remembered colour in the hello: only the 8", () => {
+    expect(parseClientMessage(JSON.stringify({ type: "set-colour", colour: "teal" }))).not.toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: "set-colour", colour: "#14b8a6" }))).toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "violet" })),
+    ).toMatchObject({ colour: "violet" });
+    expect(
+      parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "gold" })),
+    ).toBeNull();
+  });
+
+  it("a booth saved before #20 (no activity, colours or names) still reads, with the defaults", () => {
+    const { activity: _a, colours: _c, names: _n, ...old } = { ...DEFAULT_BOOTH, step: "layout" };
+    const m = parseServerMessage(JSON.stringify({ type: "booth", booth: old, by: "host", at: 1 }));
+    expect(m && m.type === "booth" && m.booth).toMatchObject({
+      step: "layout",
+      activity: "photobooth",
+      colours: { host: null, guest: null },
+      names: { host: null, guest: null },
+    });
+  });
+
+  it("the booth's colours are only the 8 (or not yet set)", () => {
+    const booth = (colours: unknown) =>
+      parseServerMessage(
+        JSON.stringify({ type: "booth", booth: { ...DEFAULT_BOOTH, colours }, by: "host", at: 1 }),
+      );
+    expect(booth({ host: "teal", guest: null })).not.toBeNull();
+    expect(booth({ host: "#ff0000", guest: null })).toBeNull();
+  });
+});

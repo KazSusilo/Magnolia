@@ -25,6 +25,14 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
 const PER_ROW: Record<LayoutId, number> = { "4-cut": 3, "2-cut": 2, grid: 3, polaroid: 3 };
 export const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 const COLUMN_GAP = 24;
+/**
+ * Per layout (#18 P5, #19 P12): the tall 4 cut's Next goes at the bottom of the left column, so the strip can use
+ * the screen's height; the wide Grid's card takes at most this share of the width.
+ */
+const ROOM: Partial<Record<LayoutId, { nextInLeft?: boolean; share?: number }>> = {
+  "4-cut": { nextInLeft: true },
+  grid: { share: 0.55 },
+};
 
 /**
  * The cameras' width on Pick, Style and Done: the same for every layout (#19 P12), about a third of the width,
@@ -45,16 +53,24 @@ export function pickGeometry(layoutId: LayoutId) {
   const down = layout.shots / across;
   const photoWidth = (1 - (across + 1) * border) / across;
   const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
+  const { nextInLeft = false, share } = ROOM[layoutId] ?? {};
+  const bounds = [
+    // The screen's height, less the steps and the title (and Next, when it's below).
+    `calc(100vh - ${nextInLeft ? 12.75 : 18}rem)`,
+    // The width beside the cameras.
+    `calc((100cqw - var(--cam-w) - ${COLUMN_GAP}px) * ${ratio})`,
+    ...(share ? [`calc(100cqw * ${share * ratio})`] : []),
+  ];
   return {
     ratio,
     perRow: PER_ROW[layoutId],
     border,
     band,
     text,
+    nextInLeft,
     vars: {
       ["--cam-w" as string]: SIDE_CAMERAS_WIDTH,
-      // (The screen's height, less the steps, the title and Next; or the width beside the cameras.)
-      ["--hc" as string]: `min(calc(100vh - 18rem), calc((100cqw - var(--cam-w) - ${COLUMN_GAP}px) * ${ratio}))`,
+      ["--hc" as string]: `min(${bounds.join(", ")})`,
       ["--card-w" as string]: `calc(var(--hc) / ${ratio})`,
     },
   };
@@ -271,6 +287,7 @@ export function PickStep({
                 );
               })}
             </ol>
+            {geo.nextInLeft && <div className="mt-auto">{next}</div>}
           </div>
           {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
           <div
@@ -347,7 +364,7 @@ export function PickStep({
           </div>
         </div>
       </div>
-      {next}
+      {!geo.nextInLeft && next}
     </div>
   );
 }

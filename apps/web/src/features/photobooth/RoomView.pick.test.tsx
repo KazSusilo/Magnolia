@@ -382,7 +382,7 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("#19 P12: Next is below everything, on every layout (the 4 cut too)", async () => {
+  it("#19 P12: Next is below everything, except on the 4 cut (at the bottom of the left column, so the strip is tall)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     expect(screen.getByTestId("pick-left")).not.toContainElement(
@@ -393,7 +393,7 @@ describe("#18 P6, P7: putting photos on the card", () => {
     const strip = picking([null, null, null, null], { layout: "4-cut" });
     strip.shoot = { ...strip.shoot, photos: Array(6).fill("host") };
     await renderRoom(strip);
-    expect(screen.getByTestId("pick-left")).not.toContainElement(
+    expect(screen.getByTestId("pick-left")).toContainElement(
       screen.getByRole("button", { name: "Next" }),
     );
   });

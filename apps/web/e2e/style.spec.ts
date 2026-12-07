@@ -63,7 +63,8 @@ async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks 
     await expect(p.getByRole("heading", { name: "Style your card" })).toBeVisible();
   }
   const onStyle = await page.getByRole("region", { name: "Booth" }).boundingBox();
-  return { sam, onPick, onStyle };
+  const card = await page.getByTestId("style-card").boundingBox();
+  return { sam, onPick, onStyle, card };
 }
 
 /** …then Sam chooses Gradient, and both press Done. */
@@ -138,24 +139,40 @@ test.describe("@media style", () => {
     await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
   });
 
-  test("P12: the cameras are the same size on Pick and Style for a 4 cut as for a Polaroid", async ({
+  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width", async ({
     page,
     browser,
   }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(200_000);
     await page.setViewportSize({ width: 1280, height: 800 });
     const strip = await toStyle(page, browser, /4 cut/, [2, 5, 1, 4]);
     await strip.sam.context.close();
-    const other = await page.context().browser()!.newContext();
+    const other = await browser.newContext();
     const page2 = await other.newPage();
     await page2.setViewportSize({ width: 1280, height: 800 });
     const polaroid = await toStyle(page2, browser);
     await polaroid.sam.context.close();
-    for (const box of [strip.onPick, strip.onStyle, polaroid.onPick, polaroid.onStyle]) {
+    const third = await browser.newContext();
+    const page3 = await third.newPage();
+    await page3.setViewportSize({ width: 1280, height: 800 });
+    const grid = await toStyle(page3, browser, /Grid/, [2, 5, 1, 4]);
+    await grid.sam.context.close();
+    // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
+    expect(strip.card!.height).toBeGreaterThan(580);
+    expect(grid.card!.width).toBeLessThan(1280 * 0.5);
+    for (const box of [
+      strip.onPick,
+      strip.onStyle,
+      polaroid.onPick,
+      polaroid.onStyle,
+      grid.onPick,
+      grid.onStyle,
+    ]) {
       expect(box!.width).toBeGreaterThan(300); // (a real size, not collapsed)
       expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
       expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
     }
     await other.close();
+    await third.close();
   });
 });

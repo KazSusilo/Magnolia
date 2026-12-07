@@ -270,6 +270,7 @@ export function StyleStep({
               {cameras}
             </section>
             {middle}
+            {geo.nextInLeft && next}
           </div>
           {/* The card, exactly as it downloads (on a phone, first). */}
           <div
@@ -322,7 +323,7 @@ export function StyleStep({
           </div>
         </div>
       </div>
-      {next}
+      {!geo.nextInLeft && next}
     </div>
   );
 }

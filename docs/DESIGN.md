@@ -208,7 +208,8 @@ realtime server, limits and deploy built for it make every later activity much c
   of 3, 2 cut 2 rows of 2, Polaroid a row of 3; a "Sending…" mark until your partner's half arrives; "This photo
   was lost" if neither browser has a half). Since #19 the cameras are one size on Pick, Style and Done for every layout (`SIDE_CAMERAS_WIDTH`:
   about a third of the width, at most a third of the height tall); the card takes the rest, and the left column
-  is as tall as it (`pickGeometry`); Next is below everything.
+  is as tall as it (`pickGeometry`). Next is at the bottom of that column on the 4 cut (so the strip uses
+  the screen's height) and below everything elsewhere; the Grid's card takes at most about half the width.
 - **The steps bar** is in the top bar (with Leave booth and the booth code) on every step, so the step itself gets
   the height (on a phone it wraps onto its own line). Click a photo: it goes in
   the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a slot; dropping

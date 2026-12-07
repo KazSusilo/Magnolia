@@ -889,11 +889,13 @@ start to finish. Spec: `docs/specs/19-style.md`.
    Then (the user again): sideways scrolling hid the Grid's styles behind the card, so they now scroll up and
    down in the space under the cameras; the cameras are one size on Pick, Style and Done for every layout (they
    had been sized per layout to make the columns end level), measured in a real browser; Go again only appears
-   once you've downloaded; and Pick's card lost its Magnolia and date (they come with the style).
+   once you've downloaded; and Pick's card lost its Magnolia and date (they come with the style). The user
+   then noticed the 4 cut strip had got shorter and the Grid card bigger: moving Next below everything and
+   rebuilding the layout had undone #18's tuning. Both restored, now held by a real-browser measurement.
 7. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
    fading in from "disabled"; it now waits, as the Create pop-up's already did.
 
-**Numbers:** shared 166, realtime 335, web 494 unit and integration tests; **263** browser tests (Style and Pick
-3× in a row); **38** bugs planted, **38** caught (one test sharpened, one test added, one redundant check
+**Numbers:** shared 166, realtime 335, web 495 unit and integration tests; **263** browser tests (Style and Pick
+3× in a row); **39** bugs planted, **39** caught (one test sharpened, one test added, one redundant check
 removed); 1 independent review: **8** findings, 7 fixed (one is your call: Ours's white text contrast); threat
 review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).

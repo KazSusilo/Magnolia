@@ -106,7 +106,9 @@ both press Go again for another round. It finishes the photobooth from start to 
   as for a Polaroid (about a third of the screen's width, never more than half its height tall), so only the
   card changes size between layouts. The card takes the rest of the room (as big as the screen allows). The
   left column is as tall as the card: your cameras on top, and under them the shots (Pick), the styles (Style)
-  or Download (Done), filling the rest; Next, Done and Go again are below everything, on every layout.
+  or Download (Done), filling the rest. Next, Done and Go again are at the bottom of that column on the 4 cut
+  (so the strip can use the screen's height, as in #18), and below everything on the others. The Grid's card
+  takes at most about half the width (as in #18), the rest left empty.
 - **P13. No branding on Pick:** Pick's card has its band at the bottom (so its shape doesn't change), but no
   "Magnolia" and no date: they first appear on Style, with the style.
 
@@ -191,3 +193,7 @@ both press Go again for another round. It finishes the photobooth from start to 
   (sideways, on the Grid, they hid behind the card); the cameras are one size on Pick, Style and Done for every
   layout (P12; Next moves below everything, so the Grid has room); Go again appears once you've downloaded;
   Pick's card has no Magnolia or date (P13).
+- 2026-12-06: the user noticed the 4 cut strip had got shorter (about 607 → 506 px tall at 1280 × 800) and the
+  Grid card bigger (about 542 → 710 px wide) when the cameras became one size: Next had moved below everything
+  and the Grid's half-width cap had been dropped. Both restored (the user): the 4 cut's Next at the bottom of the
+  left column, the Grid's card at most about half the width.

@@ -499,6 +499,21 @@ describe("#19 P10: Go again, together", () => {
 });
 
 describe("#19 P12: the cameras are one size on Style and Done, whatever the layout, and as on Pick", () => {
+  it("Done and Go again: at the bottom of the left column on the 4 cut, below everything on the others", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(styling({ layout: "4-cut", pick: [3, 0, 1, 2] }));
+    expect(screen.getByTestId("style-left")).toContainElement(
+      screen.getByRole("button", { name: "Done" }),
+    );
+    cleanup();
+    FakeSocket.reset();
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(styling());
+    expect(screen.getByTestId("style-left")).not.toContainElement(
+      screen.getByRole("button", { name: "Done" }),
+    );
+  });
+
   it("the left column's width is the same for every layout, on Style and on Done", async () => {
     const widths: string[] = [];
     for (const [layout, pick] of [

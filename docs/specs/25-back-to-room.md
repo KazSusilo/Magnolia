@@ -1,6 +1,6 @@
 # #25: Back to the room: Go again or back to the lobby; room links; "room" everywhere; photos only for your partner
 
-**Status:** Approved · **PR:** #25 · **Version:** 0.2.2 · **Tag:** `progress/25-back-to-room`
+**Status:** Implemented in #25 · **PR:** #25 · **Version:** 0.2.2 · **Tag:** `progress/25-back-to-room`
 
 ## Goal
 
@@ -76,8 +76,11 @@ TODAY                               AFTER
 - **P9. A new person in your partner's seat doesn't get this round's photos:** if someone else takes your partner's
   seat (the room says so: "Someone new took your partner's seat"), your browser sends them none of this round's
   photos, even if you turn your camera on again for them. Your partner coming back on their own device (their
-  seat key) still gets them, as today. A new round (Go again) is a new start: photos taken with the new person are
-  theirs to share.
+  seat key) still gets them, as today. A new round (Go again, or Back to lobby) is a new start: photos taken with
+  the new person are theirs to share.
+  - Attack (review): your browser accepts nothing from that seat this round either, so they can't replace your
+    partner's halves on your card. The room marks the seat (only the room can), so it holds after a reload, for
+    either seat, and mid-shoot.
 
 **Cost**
 
@@ -115,13 +118,18 @@ TODAY                               AFTER
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                                                       |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1–P4   | realtime (Back to lobby needs both; one choice clears the other; alone; refused off the Done screen; lands in the lobby with colours and names); `RoomView.style.test.tsx` (the two buttons, the lines, the photos cleared) |
-| P5–P6   | `RoomView.test.tsx` (Copy link's URL); e2e (an old link lands on `/room/CODE`; a malformed one doesn't redirect)                                                                                                            |
-| P7–P8   | `BoothDialogs.test.tsx`, `RejoinCard.test.tsx`, `RoomView.test.tsx` (the words), e2e (the tab title)                                                                                                                        |
-| P9      | `photoExchange.test.ts`, `RoomView.pick.test.tsx` (after a takeover, nothing of this round is sent; your partner back with their key still gets them)                                                                       |
-| P10     | realtime (no storage writes)                                                                                                                                                                                                |
+| Promise | Tests                                                                                                                                                                                                                                                                                    |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `RoomView.style.test.tsx` "#25 P1-P4" (order, same row, only after Download, straight away if a photo was lost); e2e `style.spec.ts` "#25 P1–P4"                                                                                                                                         |
+| P2      | `backToLobby.test.ts` "#25 P2" (both needed, waits and taken back, one choice clears the other, a take-back for the other choice, both in one message, a plain Ready or a late Done, a silent partner); `RoomView.style.test.tsx` (the message, the lines, Not yet); e2e `style.spec.ts` |
+| P3      | `backToLobby.test.ts` "#25 P3" (alone: Back to lobby on your own, Go again waits); `RoomView.style.test.tsx` (alone)                                                                                                                                                                     |
+| P4      | `backToLobby.test.ts` "#25 P4" (what's kept, Layout from the lobby, refused on Layout, in the lobby and in the shoot; a late Go again on Layout); `RoomView.style.test.tsx` (the lobby, photos cleared from this browser's storage)                                                      |
+| P5      | `RoomView.test.tsx`, `RoomView.lobby.test.tsx` (Copy link), `BoothDialogs.test.tsx`, `RejoinCard.test.tsx` (the links); e2e `rooms.spec.ts` "#25 P5, P6"                                                                                                                                 |
+| P6      | e2e `rooms.spec.ts` (lowercase old link into the room, 308, malformed not redirected, odd-looking ones never anywhere else); `photobooth-lobby.spec.ts` (broken % on both addresses)                                                                                                     |
+| P7      | `BoothDialogs.test.tsx`, `RejoinCard.test.tsx`, `RoomView.test.tsx`, `api.test.ts`, `media.test.ts`, `call.test.ts` (the words); every e2e (the pop-ups' names)                                                                                                                          |
+| P8      | e2e `rooms.spec.ts` "#12 P6 (#25 P8)"                                                                                                                                                                                                                                                    |
+| P9      | `backToLobby.test.ts` "#25 P9" (guest and host seats, mid-shoot, your partner's key, before any photo, cleared by Go again); `photoExchange.test.ts` "#25 P9" (nothing sent, the queue dropped, nothing accepted, a new round); `RoomView.pick.test.tsx` "#25 P9" (also after a reload)  |
+| P10     | `backToLobby.test.ts` "#25 P10" (no storage writes or alarms)                                                                                                                                                                                                                            |
 
 ## Changes
 
@@ -129,3 +137,8 @@ TODAY                               AFTER
 - 2026-12-07 (the user): Back to lobby on the left, Go again on the right; the button says "Back to lobby"; Create
   a room and Join a room approved.
 - 2026-12-07 (the user): approved as it stands (Back to lobby needs both of you).
+- 2026-12-07 (independent review): a new person in your partner's seat can't send you photos either (they could
+  have replaced your partner's halves on your card); photos already on their way out when the mark arrives are
+  dropped; the Rejoin card's words; a late Go again arriving on Layout no longer counts as a Ready there (from
+  #19). Open for the user: when your partner drops out (rather than pressing Leave) on the Done screen, Back to
+  lobby works on your own straight away (P3), which could cost them an undownloaded card if they come back.

@@ -24,7 +24,9 @@ test("P1: the tests' human check is the local stand-in; nothing is fetched from 
 test("P2: a human check that never arrives: after 15 s it says so, and Try again recovers", async ({
   page,
 }) => {
-  test.setTimeout(45_000);
+  // The page's clock is ours (Playwright's clock), so the 15 s wait is skipped, not waited out: the same check,
+  // without 15 real seconds in every browser.
+  await page.clock.install();
   let stall = true;
   // The first load hangs forever (what Safari hit); later ones go through.
   await page.route("http://127.0.0.1:3199/**", async (route) => {
@@ -37,9 +39,12 @@ test("P2: a human check that never arrives: after 15 s it says so, and Try again
   await page.goto("/photobooth?action=create");
   const dialog = page.getByRole("dialog", { name: "Create a booth" });
   await expect(dialog.getByRole("button", { name: "Create booth" })).toBeDisabled();
-  await expect(dialog.getByRole("alert")).toContainText("The human check couldn't load.", {
-    timeout: 20_000,
-  });
+  // Boundary: not yet at 14 s…
+  await page.clock.fastForward(14_000);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  // …and at 15 s it says so.
+  await page.clock.fastForward(1_000);
+  await expect(dialog.getByRole("alert")).toContainText("The human check couldn't load.");
   await dialog.getByRole("button", { name: "Try the check again" }).click();
   await expect(dialog.getByRole("button", { name: "Create booth" })).toBeEnabled();
 });

@@ -1,4 +1,11 @@
-import { cardPlan, formatCardDate, frameLook, type Frame, type LayoutId } from "@magnolia/shared";
+import {
+  cardPlan,
+  formatCardDate,
+  frameLook,
+  type CoupleColours,
+  type Frame,
+  type LayoutId,
+} from "@magnolia/shared";
 
 /**
  * The downloaded card (#19 P6, P7): drawn in your browser from the full-quality photos, exactly the card on screen,
@@ -17,6 +24,8 @@ export interface CardRequest {
   photos: Array<[Blob, Blob]>;
   /** The font the card's text uses on screen. */
   font: string;
+  /** Your two colours, for Gradient (#20 P15); the starting ones if not given. */
+  colours?: CoupleColours;
 }
 
 const JPEG_QUALITY = 0.92;
@@ -27,7 +36,7 @@ export function drawCard(
   card: Omit<CardRequest, "photos"> & { photos: Array<[CardImage, CardImage]> },
 ) {
   const plan = cardPlan(card.layout);
-  const look = frameLook(card.frame);
+  const look = frameLook(card.frame, card.colours);
   if (look.fill.length > 1) {
     const g = ctx.createLinearGradient(0, 0, 0, plan.height);
     look.fill.forEach((c, i) => g.addColorStop(i / (look.fill.length - 1), c));

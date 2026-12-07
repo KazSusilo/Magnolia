@@ -39,8 +39,9 @@ const browserFileDeps: CardFileDeps = { makeCard: makeCardInBrowser, saveFile: s
 const STYLES_PER_ROW = 4;
 
 /** CSS for a frame's fill: one colour, or top to bottom. */
-function fillCss(frame: Frame): string {
-  const { fill } = frameLook(frame);
+function fillCss(frame: Frame, colours: BoothState["colours"]): string {
+  // Gradient is your two colours, the host's at the top (#20 P15).
+  const { fill } = frameLook(frame, colours);
   return fill.length > 1 ? `linear-gradient(to bottom, ${fill.join(", ")})` : fill[0]!;
 }
 
@@ -75,7 +76,7 @@ export function StyleStep({
   const done = booth.step === "done";
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const look = CARD_FRAME[booth.layout];
-  const frame = frameLook(booth.frame);
+  const frame = frameLook(booth.frame, booth.colours);
   const geo = pickGeometry(booth.layout);
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // The host's date (#19 P9); until the room has it, your own.
@@ -120,6 +121,7 @@ export function StyleStep({
         date,
         photos: halves as Array<[Blob, Blob]>,
         font,
+        colours: booth.colours,
       });
       if (file) {
         saveFile(file, cardFileName(booth.layout, date));
@@ -180,7 +182,7 @@ export function StyleStep({
     >
       {FRAMES.map((f) => {
         const chosen = booth.frame === f;
-        const fLook = frameLook(f);
+        const fLook = frameLook(f, booth.colours);
         return (
           <button
             key={f}
@@ -197,7 +199,7 @@ export function StyleStep({
               data-testid="style-preview"
               className="flex flex-col border border-ink/10"
               style={{
-                background: fillCss(f),
+                background: fillCss(f, booth.colours),
                 // (As tall as fits its share of the row, up to 84 px; its width from the card's shape. From the
                 // row's own width, so it's right on a phone too.)
                 height: `max(24px, min(84px, calc((${100 / STYLES_PER_ROW}cqw - ${((STYLES_PER_ROW - 1) * 8) / STYLES_PER_ROW + 18}px) * ${geo.ratio})))`,
@@ -284,7 +286,7 @@ export function StyleStep({
               data-testid="style-card"
               className="rounded-sm border-2 border-ink shadow-[3px_3px_0_0_var(--color-ink)]"
               style={{
-                background: fillCss(booth.frame),
+                background: fillCss(booth.frame, booth.colours),
                 color: frame.text,
                 padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
               }}

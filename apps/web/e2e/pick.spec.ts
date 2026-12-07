@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * #18: sending the photos over the real direct channel between two browsers, and Pick (docs/specs/18-pick.md).
@@ -16,6 +16,7 @@ test.describe("@media pick", () => {
     await page.getByRole("button", { name: "Turn on camera" }).click();
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     await page.getByRole("radio", { name: /Polaroid/ }).click();
     await expect(sam.page.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(

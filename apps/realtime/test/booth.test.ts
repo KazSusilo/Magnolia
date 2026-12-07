@@ -145,12 +145,13 @@ describe("the booth's layout and sides", () => {
   });
 
   it("alone in the booth, your own connection being replaced (a network change, a second tab) keeps the layout", async () => {
-    const hostPerson = person();
-    const { code, hostKey } = await newRoomWithKey(hostPerson);
-    const first = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
-    await first.next("welcome");
+    // (#20: alone on Layout means your partner was here and left: the lobby comes first.)
+    const { code, hostKey, hostPerson, host: first, guest } = await roomWithHost({ guest: true });
+    guest.ws.close(1000, "bye");
+    await guest.waitForClose();
+    await first.next("peer-left");
     first.send({ type: "set-layout", layout: "grid" });
-    await first.next("booth");
+    for (;;) if ((await first.next("booth")).booth.layout === "grid") break;
     // The old connection is still open when the new one says hello.
     const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
     expect((await second.next("welcome")).booth.layout).toBe("grid");
@@ -294,10 +295,11 @@ describe("Ready: you both move on together (tests written before the feature)", 
   });
 
   it("alone, Ready can't move the booth on (you wait for your partner)", async () => {
-    const hostPerson = person();
-    const { code, hostKey } = await newRoomWithKey(hostPerson);
-    const host = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
-    await host.next("welcome");
+    // (#20: alone on Layout means your partner was here and left.)
+    const { host, guest } = await roomWithHost({ guest: true });
+    guest.ws.close(1000, "bye");
+    await guest.waitForClose();
+    await host.next("peer-left");
     host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     expect(await readyOf(host)).toMatchObject({
       step: "layout",
@@ -410,12 +412,13 @@ describe("review fixes for Ready (tests written before the fixes)", () => {
   });
 
   it("after your own connection is replaced, the newest booth state wins (not the old connection's copy)", async () => {
-    const hostPerson = person();
-    const { code, hostKey } = await newRoomWithKey(hostPerson);
-    const first = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
-    await first.next("welcome");
+    // (#20: alone on Layout means your partner was here and left: the lobby comes first.)
+    const { code, hostKey, hostPerson, host: first, guest } = await roomWithHost({ guest: true });
+    guest.ws.close(1000, "bye");
+    await guest.waitForClose();
+    await first.next("peer-left");
     first.send({ type: "set-layout", layout: "grid" });
-    await first.next("booth");
+    for (;;) if ((await first.next("booth")).booth.layout === "grid") break;
     // A second connection (a new network, a second tab) replaces the first, then changes the layout again.
     const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
     await second.next("welcome");

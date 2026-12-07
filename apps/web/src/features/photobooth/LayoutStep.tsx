@@ -16,7 +16,7 @@ import { button } from "@/components/ui/styles";
 const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
 
 /** Each step's name in the steps bar. */
-export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
+export const STEP_LABEL: Record<Exclude<Step, "lobby">, (typeof STEPS)[number]> = {
   layout: "Layout",
   shoot: "Shoot",
   pick: "Pick",
@@ -185,13 +185,14 @@ export function SwapSidesButton({
 export function boothChangeText(
   booth: BoothState,
   by: Role | null,
-  what: "layout" | "sides" | "ready" | "step" | "frame" | null,
+  what: "layout" | "sides" | "ready" | "step" | "back" | "frame" | null,
   you: Role,
   partnerName: string,
 ): string {
   if (!by || !what || what === "ready") return ""; // (Ready shows, and is announced, in the Ready box)
   const who = by === you ? "You" : partnerName || "Your partner";
-  if (what === "step") return booth.step === "layout" ? `${who} went back` : "You're both ready!";
+  if (what === "back") return `${who} went back`;
+  if (what === "step") return "You're both ready!";
   if (what === "frame") return `${who} chose ${FRAME_NAMES[booth.frame]}`;
   return what === "layout"
     ? `${who} chose the ${layoutName(booth.layout)}`

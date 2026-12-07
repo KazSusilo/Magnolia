@@ -244,7 +244,9 @@ test.describe("photobooth lobby", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const code = await createBooth(page, "Alex");
     await page.getByRole("button", { name: "Copy link" }).click();
-    await expect(page.getByRole("button", { name: "Copied!" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Copy link" }).getByTestId("copied-tick"),
+    ).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(new RegExp(`/photobooth/${code.replace("-", "")}$`));
   });

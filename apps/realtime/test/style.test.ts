@@ -327,6 +327,18 @@ describe("#19 P10: Go again, together", () => {
     expect(b.shoot.run).toBeNull();
   });
 
+  it("#20 P22: Go again stays in the photobooth (Layout, not the lobby), keeping your colours and names", async () => {
+    const room = await finished();
+    const before = await roomBooth(room.code);
+    room.host.send(goAgain());
+    room.guest.send(goAgain());
+    const b = await untilBoth(room, (b) => b.step !== "done");
+    expect(b.step).toBe("layout");
+    expect(b.activity).toBe("photobooth");
+    expect(b.colours).toEqual(before.colours);
+    expect(b.names).toEqual(before.names);
+  });
+
   it("one press waits for the other, and can be taken back", async () => {
     const room = await finished();
     room.guest.send(goAgain());

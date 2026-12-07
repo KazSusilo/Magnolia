@@ -37,6 +37,7 @@ function fakeRoom(state: RoomState = { phase: "connecting" }) {
           reconnecting: false,
           notice: null,
           booth: DEFAULT_BOOTH,
+          colourWish: null,
           boothChangedBy: null,
           clockOffset: 0,
           boothChange: null,

@@ -5,14 +5,14 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 
 ## When tests run
 
-| When                  | Who / what                                 | What runs                                                                                        |
-| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                               |
-| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e` |
-| Every PR push         | GitHub Actions                             | The same, on a clean machine, in 4 browsers, plus CodeQL                                         |
-| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                            |
-| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                         |
-| Before merging        | A human                                    | Using the running app: does it look and feel right?                                              |
+| When                  | Who / what                                 | What runs                                                                                                                                                                 |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                        |
+| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                          |
+| Every PR push         | GitHub Actions                             | The same, on clean machines, in 4 browsers, plus CodeQL (the browser tests split over 4 machines side by side: 3 for the everyday tests, 1 for the camera and sound lane) |
+| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                                                                                                     |
+| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                  |
+| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                       |
 
 ## Kinds of tests
 
@@ -154,6 +154,18 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **The human check in tests** is verified by the local stand-in (`/siteverify` on `127.0.0.1:3199`), not Cloudflare
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
+
+### #20 (the lobby)
+
+- **Through the lobby:** a room starts in the lobby, so the realtime helper `roomWithHost({ guest: true })`
+  walks both through its Ready (the real flow) unless `lobby: true`; e2e has `startPhotobooth(page, sam.page)`.
+- **The room's answers:** every refusal says what it was about (`error.about`), and the tests check the
+  browser puts your colour or name back on a refusal with no other message (the review found a silently
+  dropped colour could stay wrong on your own screen for the whole session).
+- **Phone size:** an e2e checks the colour panel isn't cut off at 375 px (it was, by the video's rounded clip).
+- **Known gaps:** the half-second gap between activity choices can't be tested black-box while only the
+  Photobooth is available (a second activity's PR adds it); the ‹ › scroll buttons are tested with measured
+  sizes faked (all 4 cards fit at real sizes); the lobby's camera size is measured at 1280 × 800 only.
 
 ### #19 (Style and Download)
 

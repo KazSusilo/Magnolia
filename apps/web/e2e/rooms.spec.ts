@@ -191,6 +191,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
   test("rename yourself from your tag: your partner sees it at once; Esc cancels; clicking away saves", async ({
     page,
     browser,
+    browserName,
   }) => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
@@ -226,9 +227,14 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.waitForTimeout(1200);
     await ownTag(page, "host").click();
     await page.keyboard.type("Alexa");
-    await page.getByRole("radio", { name: /^Grid/ }).click();
+    // (Names change in the lobby, #20 P10: click away onto the Photobooth card.)
+    const card = page
+      .getByRole("list", { name: "Activities" })
+      .getByRole("button", { name: /Photobooth/ });
+    await card.click();
     await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
-    await expect(page.getByRole("radio", { name: /^Grid/ })).toBeFocused();
+    // (Safari doesn't focus a button you click; elsewhere focus goes where you clicked.)
+    if (browserName !== "webkit") await expect(card).toBeFocused();
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });

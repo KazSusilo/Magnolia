@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * #19: Style and Download in two real browsers (docs/specs/19-style.md): choose the frame together, both press
@@ -31,6 +31,7 @@ async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks 
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await page.getByRole("radio", { name: layout }).click();
   await expect(sam.page.getByRole("radio", { name: layout })).toHaveAttribute(

@@ -10,21 +10,21 @@ spec is the agreement for one PR.
 
 ## Index
 
-| PR                      | Spec                                                                                                | Status                                      |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| #1                      | [The home page](01-home-page.md)                                                                    | Implemented in #1 (written after the fact)  |
-| #2, #4, #5, #7, #9, #10 | [Setup PRs: security checks, releases, alert fixes, test setup, design doc](setup-prs.md)           | Implemented (written after the fact)        |
-| #6                      | [The photobooth lobby](06-photobooth-lobby.md)                                                      | Implemented in #6 (written after the fact)  |
-| #11                     | [Realtime rooms and abuse limits](11-realtime-rooms.md)                                             | Implemented in #11 (written after the fact) |
-| #12                     | [The website joins real rooms](12-web-rooms.md)                                                     | Implemented in #12 (written after the fact) |
-| #13                     | [Live video call](13-video-call.md)                                                                 | Implemented in #13 (written after the fact) |
-| #14                     | [The booth screen and the Layout step](14-booth-layout.md)                                          | Implemented in #14                          |
-| #15                     | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md)                     | Implemented in #15                          |
-| #16                     | [Reliable browser tests, and specs for the earlier PRs](16-test-reliability-and-specs.md)           | Implemented in #16                          |
-| #17                     | [The Shoot step (Get ready, taking photos)](17-shoot.md)                                            | Implemented in #17                          |
-| #18                     | [Pick: your photos sent to your partner, then choosing them](18-pick.md)                            | Implemented in #18                          |
-| #19                     | [Style and Download](19-style.md)                                                                   | Implemented in #19                          |
-| #20                     | [The waiting room: top bar, bigger cameras, your colour, your partner's cursor](20-waiting-room.md) | Draft                                       |
+| PR                      | Spec                                                                                      | Status                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------- |
+| #1                      | [The home page](01-home-page.md)                                                          | Implemented in #1 (written after the fact)  |
+| #2, #4, #5, #7, #9, #10 | [Setup PRs: security checks, releases, alert fixes, test setup, design doc](setup-prs.md) | Implemented (written after the fact)        |
+| #6                      | [The photobooth lobby](06-photobooth-lobby.md)                                            | Implemented in #6 (written after the fact)  |
+| #11                     | [Realtime rooms and abuse limits](11-realtime-rooms.md)                                   | Implemented in #11 (written after the fact) |
+| #12                     | [The website joins real rooms](12-web-rooms.md)                                           | Implemented in #12 (written after the fact) |
+| #13                     | [Live video call](13-video-call.md)                                                       | Implemented in #13 (written after the fact) |
+| #14                     | [The booth screen and the Layout step](14-booth-layout.md)                                | Implemented in #14                          |
+| #15                     | [Booth polish: your name on your tag; Refresh room removed](15-booth-polish.md)           | Implemented in #15                          |
+| #16                     | [Reliable browser tests, and specs for the earlier PRs](16-test-reliability-and-specs.md) | Implemented in #16                          |
+| #17                     | [The Shoot step (Get ready, taking photos)](17-shoot.md)                                  | Implemented in #17                          |
+| #18                     | [Pick: your photos sent to your partner, then choosing them](18-pick.md)                  | Implemented in #18                          |
+| #19                     | [Style and Download](19-style.md)                                                         | Implemented in #19                          |
+| #20                     | [The lobby: your name and colour, choose an activity, ready up; the cursor](20-lobby.md)  | Draft                                       |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

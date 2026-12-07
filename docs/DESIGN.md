@@ -217,6 +217,26 @@ realtime server, limits and deploy built for it make every later activity much c
   yours doesn't count. Every move counts (no half-second gap). Next needs every slot filled and its photos here
   at full quality; both press it (a move clears both); no Back from Pick.
 
+### Style and Done (#19)
+
+- **Style:** "Style your card". Laid out like Pick (the same `pickGeometry`), with the 3 frames in a row where the
+  shots were: **White** (ink text), **Black** (white text), **Ours** (the host's colour at the top fading to the
+  guest's, white text; today pink and blue, from `PARTNER_COLOURS`, so chosen colours slot in later). One shared
+  choice, refereed by the room like the layout (`set-frame`, only on Style, a half-second gap; a new frame clears
+  both Dones). Done needs both, for the frame you saw (`set-ready.frame`); no Back.
+- **Done:** "Your card is ready": the same arrangement, Download where the frames were. Each of you downloads your
+  own copy, drawn in your browser from the full photos (`cardImage.ts`: a canvas, then a JPEG at 0.92), never
+  uploaded; the opened photos are released and the canvas emptied after (phones have little memory). It waits
+  for every photo at full quality ("Getting your photos…"; "A photo was lost…").
+- **The card on screen is the download:** its border, band and text sizes live in one place (`CARD_FRAME` in
+  `packages/shared/src/style.ts`), used by Pick, Style and the download (`cardPlan`). Sizes: 4 cut 1200 × 2836,
+  Grid 3000 × 1890, 2 cut 2000 × 2432, Polaroid 2400 × 1650 (3–5 megapixels). File:
+  `magnolia-<layout>-<date>.jpg`.
+- **The card's date is the host's:** the host's browser sends its own date (YYYY-MM-DD) with each Ready before
+  Style; the room keeps the latest until the shoot starts (the day of the shoot), takes one later only if it has
+  none, and accepts it only from the host and only if it's today somewhere on Earth (within a day of the room's
+  UTC date, and a real date). Both copies match; until the room has one, each screen shows its own date.
+
 ### The website side
 
 - `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
@@ -482,3 +502,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 85  | A received photo's size is read from the JPEG's header before it's opened                                  | Open it, then check its size                                              | A tiny file can claim a huge picture: opening it first could freeze the tab                                                              |
 | 86  | The cameras stay on Pick, small                                                                            | Only the card and the photos                                              | You'd lose your partner's video and sound while choosing                                                                                 |
 | 87  | On Pick the card is drawn from its photos (thin border, a short Magnolia + date band)                      | The print's shape (2×5 in strip, 4×5 / 6×4 cards)                         | The print shapes left big empty bands; real strips have a thin border; print sizes are settled with Style and Download                   |
+| 88  | Three frames: White, Black, Ours (a pink-to-blue blend of your two colours)                                | More frames, stickers; the reference's white card with coloured text      | Basic for now; Ours is the reference's idea taken further, and follows your own colours once you can choose them (the user)              |
+| 89  | Both press Done to lock the frame; then each downloads their own copy                                      | Download straight from Style, no waiting                                  | You agree on the final card first (the user)                                                                                             |
+| 90  | The download is exactly the card on screen (its own proportions), drawn in your browser                    | Print shapes (2:5, 3:2, 4:5, 4:3); drawn on a server                      | What you see is what you get; nothing uploaded, no server cost                                                                           |
+| 91  | The card's date is the host's (the day of the shoot), checked by the room                                  | Each person's own date                                                    | Both copies match across time zones (the user); a host can only choose a date that's today somewhere                                     |

@@ -502,6 +502,7 @@ describe("#18 P8: Next, together", () => {
       ready: true,
       layout: "2-cut",
       pick: [3, 1],
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), // (the host's date: #19 P9)
     });
     server(ws, {
       type: "booth",
@@ -511,13 +512,11 @@ describe("#18 P8: Next, together", () => {
     expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
   });
 
-  it("both pressed Next: on to Style (for now, 'Styling your card is coming next')", async () => {
+  it("both pressed Next: on to Style (#19)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking([3, 1]));
     server(ws, { type: "booth", booth: picking([3, 1], { step: "style" }), by: "guest" });
-    expect(
-      screen.getByRole("heading", { name: "Styling your card is coming next" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style your card" })).toBeInTheDocument();
   });
 });
 

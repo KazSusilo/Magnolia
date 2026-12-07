@@ -2,6 +2,7 @@ export * from "./api";
 export * from "./booth";
 export * from "./shoot";
 export * from "./pick";
+export * from "./style";
 export * from "./photos";
 export * from "./device";
 export * from "./limits";

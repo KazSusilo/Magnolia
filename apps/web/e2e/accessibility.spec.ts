@@ -41,6 +41,10 @@ test.describe("accessibility", () => {
     await dialog.getByLabel("Booth code").fill("ZZZZZZ");
     await dialog.getByRole("button", { name: "Join booth" }).click();
     await dialog.getByText(/No booth with that code/).waitFor();
+    // Scan once Join booth has finished fading back in from "disabled" (mid-fade, it reads as low contrast).
+    const join = dialog.getByRole("button", { name: "Join booth" });
+    await expect(join).toBeEnabled();
+    await expect(join).toHaveCSS("opacity", "1");
     await expectAccessible(page);
   });
 

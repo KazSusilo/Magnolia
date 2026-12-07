@@ -676,7 +676,13 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     expect(ws.messages.slice(-4)).toEqual([
       { type: "set-layout", layout: "2-cut" },
       { type: "swap-sides" },
-      { type: "set-ready", ready: true, layout: "4-cut" }, // (the layout you're looking at)
+      // (the layout you're looking at; from the host, its date: #19 P9)
+      {
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      },
       { type: "step-back" },
     ]);
   });
@@ -685,7 +691,12 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     const conn = connect();
     const ws = await inRoom(conn, { booth: booth({ layout: "polaroid" }) });
     conn.setReady(true);
-    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "polaroid" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-ready",
+      ready: true,
+      layout: "polaroid",
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
   });
 
   it("...but not before you're in the room", async () => {
@@ -727,6 +738,7 @@ describe("#17 the shoot (tests written from docs/specs/17-shoot.md before the co
       ready: true,
       layout: "4-cut",
       shoot: { timer: 10, oneByOne: false },
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
   });
 

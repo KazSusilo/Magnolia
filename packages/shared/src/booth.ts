@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CardDateSchema, FrameSchema } from "./frames";
 
 /**
  * The photobooth's shared state: the layout, who's on the left, which step you're on and who's ready. Group
@@ -143,6 +144,10 @@ export const BoothStateSchema = z.object({
   shoot: ShootStateSchema,
   /** The card on Pick (#18): one entry per slot (empty until the shoot is done). */
   pick: CardSchema.default([]),
+  /** The card's frame on Style (#19 P2). */
+  frame: FrameSchema.default("white"),
+  /** The card's date: the host's, YYYY-MM-DD (#19 P9); null until the host's browser has said. */
+  date: CardDateSchema.nullable().default(null),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -153,6 +158,8 @@ export const DEFAULT_BOOTH: BoothState = {
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
   pick: [],
+  frame: "white",
+  date: null,
 };
 
 export function layoutName(id: LayoutId): string {

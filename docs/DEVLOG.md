@@ -808,7 +808,7 @@ threat review: no new money risk (a shoot is a handful of messages, no storage w
 
 ## 16. Pick: your photos sent to your partner, then choosing them together
 
-**When:** _(merge date)_ · **PR:** #18 · **Tag:** `progress/18-pick` · **Visible?** Yes
+**When:** 2026-12-06 · **PR:** #18 · **Tag:** `progress/18-pick` · **Visible?** Yes
 
 **What:** Each photo now goes straight to your partner's browser as it's taken (the same direct connection as the
 video, nothing through our server), so your partner's blurry preview becomes their real photo. Then **Pick**: your
@@ -854,3 +854,36 @@ the card (or click a photo, then a slot); one card for you both, and both press 
 shoot 3× in a row); **46** bugs planted, **46** caught (two redundant checks removed, three tests sharpened); 1
 independent review: **6** findings (2 high), all fixed with a test first; threat review: no new money risk
 (photos never touch the server; a Pick move is 1/20 of a request).
+
+## 17. Style and Download: choose the frame together, then each keep the card
+
+**When:** _(merge date)_ · **PR:** #19 · **Tag:** `progress/19-style` · **Visible?** Yes
+
+**What:** After Pick, **Style**: your card in one of 3 frames (White, Black, or Ours: a pink-to-blue blend of your
+two colours), chosen together; both press Done. Then **Your card is ready**: each of you downloads your own copy,
+a JPEG drawn in your browser from the full photos, exactly the card on screen. The photobooth now works from start
+to finish. Spec: `docs/specs/19-style.md`.
+
+**Story beats:**
+
+1. **Frames kept basic (the user):** White and Black, plus the reference strip's idea taken further: Ours is the
+   blend of each person's colour (host pink, guest blue today; the colours you choose, later).
+2. **The date is the host's (the user):** so both copies match, even across time zones. The host's browser tells
+   the room its date; the room only takes it from the host, only if it's today somewhere on Earth and a real date.
+3. **Writing the tests caught a promise that couldn't hold:** the print shapes first written into the spec (2:5,
+   3:2…) aren't the cards on screen, which are drawn from their photos. The spec changed: the download is exactly
+   the card you see, so its sizes follow from it (1200 × 2836 for the 4 cut). One set of measurements now draws
+   Pick, Style and the download.
+4. **The independent review:** no blocking bugs; it found that the photos opened to draw the card were never
+   released (a few Downloads could run an iPhone out of picture memory), that Pick's Next after midnight would
+   change the date (now it's the day of the shoot), and that the real-date check had no test the time window
+   couldn't hide (Nov 31 on Nov 30). All fixed with a test first.
+5. **Mutation testing found a weak test:** comparing files with `toEqual` sees any two as equal, so swapped
+   halves passed; now they're compared by identity. And one redundant check removed (a lost photo is never "here").
+6. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
+   fading in from "disabled"; it now waits, as the Create pop-up's already did.
+
+**Numbers:** shared 160, realtime 332, web 483 unit and integration tests; **261** browser tests (Style and Pick
+3× in a row); **25** bugs planted, **25** caught (one test sharpened, one test added, one redundant check
+removed); 1 independent review: **8** findings, 7 fixed (one is your call: Ours's white text contrast); threat
+review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).

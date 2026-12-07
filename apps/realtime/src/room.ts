@@ -8,6 +8,7 @@ import {
   LAYOUTS,
   canSwap,
   cardFull,
+  plausibleCardDate,
   emptyCard,
   placePhoto,
   cleanDisplayName,
@@ -75,7 +76,7 @@ interface Attachment {
 }
 
 /** The kinds of booth change that keep a half-second gap from the last change of the same kind (#14 P16). */
-type GapKind = "layout" | "sides" | "step";
+type GapKind = "layout" | "sides" | "step" | "frame";
 type ChangedAt = Partial<Record<GapKind, number>>;
 
 /** Messages and wake-ups a seat has used this hour. */
@@ -264,6 +265,17 @@ export class Room extends DurableObject<Env> {
           },
           { gap: "sides" },
         );
+      case "set-frame":
+        // Style (#19 P3): either of you, only on Style; a new frame clears both Dones (you agree on the final card).
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "style" && b.frame !== msg.frame
+              ? { ...b, frame: msg.frame, ready: NOBODY_READY }
+              : b,
+          { gap: "frame" },
+        );
       case "set-pick":
         // Pick (#18 P6, P7): one card, either of you; the first to a slot wins (a move names what it saw there).
         // No half-second gap: every move counts (message budgets still apply).
@@ -321,7 +333,22 @@ export class Room extends DurableObject<Env> {
         return this.changeBooth(
           ws,
           me,
-          (b) => {
+          (current) => {
+            // The card's date is the host's own (#19 P9), if it's today somewhere on Earth: the latest until
+            // the shoot starts (the day of the shoot); after that only if there's none yet; never from Style on.
+            const beforeShoot =
+              current.step === "layout" ||
+              (current.step === "shoot" &&
+                current.shoot.screen === "get-ready" &&
+                current.shoot.photos.length === 0);
+            const b =
+              roleOf(me) === "host" &&
+              msg.date !== undefined &&
+              STEPS.indexOf(current.step) < STEPS.indexOf("style") &&
+              (beforeShoot || current.date === null) &&
+              plausibleCardDate(msg.date, Date.now())
+                ? { ...current, date: msg.date }
+                : current;
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
             if (b.step === "shoot") {
@@ -333,6 +360,9 @@ export class Room extends DurableObject<Env> {
             } else if (b.step === "pick") {
               // Next (#18 P8): only on a full card, and only for the card you saw.
               if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
+            } else if (b.step === "style") {
+              // Done (#19 P4): only for the frame you saw.
+              if (msg.frame !== b.frame) return b;
             } else if (b.step !== "layout") {
               return b;
             }
@@ -343,6 +373,7 @@ export class Room extends DurableObject<Env> {
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
+            if (b.step === "style") return { ...b, step: "done", ready: NOBODY_READY };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") {
               return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
@@ -385,7 +416,7 @@ export class Room extends DurableObject<Env> {
     }
     const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
-    return { ...found, booth: withCard(settleShoot(found.booth, Date.now())) };
+    return { ...found, booth: withStyle(withCard(settleShoot(found.booth, Date.now()))) };
   }
 
   /**
@@ -811,6 +842,13 @@ function sameCard(
   card: ReadonlyArray<number | null>,
 ) {
   return !!seen && seen.length === card.length && seen.every((p, i) => p === card[i]);
+}
+
+/** A booth saved before #19 has no frame or date: White, and each screen shows its own date until the host's. */
+function withStyle(b: BoothState): BoothState {
+  return b.frame && b.date !== undefined
+    ? b
+    : { ...b, frame: b.frame ?? "white", date: b.date ?? null };
 }
 
 /**

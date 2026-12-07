@@ -1,8 +1,11 @@
 "use client";
 
 import {
+  CARD_FRAME,
   LAYOUTS,
   cardFull,
+  formatCardDate,
+  localCardDate,
   photoCount,
   type BoothState,
   type LayoutId,
@@ -21,17 +24,13 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
  */
 
 /**
- * How each card is drawn (#18 P5): its border and the gaps between photos (`border`) and the band at the bottom for
- * Magnolia and the date (`band`, its text `text`), as fractions of the card's width, like a real one. And the screen: the shots per
- * row on the left (`perRow`), the left column's height for a card's height (`left`: under 1, the card is taller),
- * and, for a wide card, the most of the width it takes (`share`).
+ * How each card sits on the screen (#18 P5; how the card itself is drawn, its border, band and text, is shared with
+ * the download: `CARD_FRAME`): the shots per row on the left (`perRow`), the left column's height for a card's
+ * height (`left`: under 1, the card is taller), and, for a wide card, the most of the width it takes (`share`).
  */
 const CARD_LOOK: Record<
   LayoutId,
   {
-    border: number;
-    band: number;
-    text: number;
     perRow: number;
     left: number;
     /** The cameras' width, as a share of the left column's (smaller: bigger shots). */
@@ -41,18 +40,10 @@ const CARD_LOOK: Record<
   }
 > = {
   // (The strip is tall: Next goes under the shots, so the strip can use the height Next took below.)
-  "4-cut": {
-    border: 0.035,
-    band: 0.13,
-    text: 0.065,
-    perRow: 3,
-    left: 1,
-    cameras: 0.75,
-    nextInLeft: true,
-  },
-  "2-cut": { border: 0.035, band: 0.1, text: 0.045, perRow: 2, left: 1 },
-  grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, cameras: 0.75, share: 0.55 },
-  polaroid: { border: 0.04, band: 0.13, text: 0.04, perRow: 3, left: 1 },
+  "4-cut": { perRow: 3, left: 1, cameras: 0.75, nextInLeft: true },
+  "2-cut": { perRow: 2, left: 1 },
+  grid: { perRow: 3, left: 1, cameras: 0.75, share: 0.55 },
+  polaroid: { perRow: 3, left: 1 },
 };
 const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 /** The gaps on the left (between the cameras and the shots), and between the two columns (px). */
@@ -67,18 +58,16 @@ const COLUMN_GAP = 24;
  * cameras at 16:9, then the shots at 16:9) is `left` × its height. Everything is linear in the widths:
  * left height = a × left width + b.
  */
-export function pickGeometry(layoutId: LayoutId, photoCount: number) {
+export function pickGeometry(
+  layoutId: LayoutId,
+  photoCount: number,
+  /** (Style: its frames, 3 to a row, in place of the shots.) */
+  options: { perRow?: number } = {},
+) {
   const layout = LAYOUTS.find((l) => l.id === layoutId)!;
-  const {
-    border,
-    band,
-    text,
-    perRow,
-    left,
-    share,
-    cameras = 1,
-    nextInLeft = false,
-  } = CARD_LOOK[layoutId];
+  const { border, band, text } = CARD_FRAME[layoutId];
+  const { left, share, cameras = 1, nextInLeft = false } = CARD_LOOK[layoutId];
+  const perRow = options.perRow ?? CARD_LOOK[layoutId].perRow;
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
   const photoWidth = (1 - (across + 1) * border) / across;
@@ -231,11 +220,8 @@ export function PickStep({
   // The card first, as big as the screen allows; the cameras and the shots beside it (#18 P5).
   const geo = pickGeometry(booth.layout, count);
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
-  const today = new Date().toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  // The card's date: the host's (#19 P9); until the room has it, your own.
+  const today = formatCardDate(booth.date ?? localCardDate(new Date()));
 
   // Next (both of you), and what it's waiting for. In the left column, its line goes above the button, so the
   // button ends level with the card.
@@ -412,10 +398,10 @@ export function PickStep({
               {/* Magnolia bottom left, the date bottom right. */}
               <div
                 data-testid="card-band"
-                className="flex items-center justify-between text-ink"
+                className="flex items-center justify-between font-hand text-ink"
                 style={{ height: cqw(geo.band), lineHeight: 1 }}
               >
-                <span className="font-hand font-bold" style={{ fontSize: cqw(geo.text) }}>
+                <span className="font-bold" style={{ fontSize: cqw(geo.text) }}>
                   Magnolia
                 </span>
                 <span style={{ fontSize: cqw(geo.text * 0.72) }}>{today}</span>

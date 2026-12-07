@@ -1,0 +1,116 @@
+import { LAYOUTS, type LayoutId } from "./booth";
+import { CardDateSchema, type Frame } from "./frames";
+
+export { FRAMES, FrameSchema, CardDateSchema, type Frame } from "./frames";
+
+/**
+ * Style (#19): the card's frame, the same card on screen and in the download, and its date (the host's).
+ */
+
+export const FRAME_NAMES: Record<Frame, string> = { white: "White", black: "Black", ours: "Ours" };
+
+/**
+ * Each of you has a colour: the host pink, the guest blue (the site's two colours; later, ones you choose). One
+ * place, so Ours follows them.
+ */
+export const PARTNER_COLOURS = { host: "#e8579c", guest: "#4a86e8" } as const;
+
+/** A frame's fill (one colour, or top to bottom) and its text colour (#19 P2). */
+export function frameLook(frame: Frame): { fill: string[]; text: string } {
+  if (frame === "black") return { fill: ["#000000"], text: "#ffffff" };
+  if (frame === "ours")
+    return { fill: [PARTNER_COLOURS.host, PARTNER_COLOURS.guest], text: "#ffffff" };
+  return { fill: ["#ffffff"], text: "#1f1b24" };
+}
+
+/**
+ * How each card is drawn (#18 P5, #19 P7): its border and the gaps between photos (`border`), the band at the
+ * bottom for Magnolia and the date (`band`) and its text (`text`), as fractions of the card's width.
+ */
+export const CARD_FRAME: Record<LayoutId, { border: number; band: number; text: number }> = {
+  "4-cut": { border: 0.035, band: 0.13, text: 0.065 },
+  "2-cut": { border: 0.035, band: 0.1, text: 0.045 },
+  grid: { border: 0.025, band: 0.06, text: 0.028 },
+  polaroid: { border: 0.04, band: 0.13, text: 0.04 },
+};
+/** The date's text, as a share of Magnolia's. */
+export const DATE_TEXT = 0.72;
+
+/** The downloaded card's width; its height follows from the card's own proportions (#19 P7). */
+const CARD_WIDTH: Record<LayoutId, number> = {
+  "4-cut": 1200,
+  grid: 3000,
+  "2-cut": 2000,
+  polaroid: 2400,
+};
+
+export interface CardPlan {
+  width: number;
+  height: number;
+  border: number;
+  /** Each slot, in order (left to right, then down). */
+  photos: Array<{ x: number; y: number; w: number; h: number }>;
+  band: { y: number; h: number };
+  /** Magnolia's text size, and the date's. */
+  text: number;
+  dateText: number;
+}
+
+/** Where everything goes on the downloaded card, in pixels (#19 P7): exactly the card on screen. */
+export function cardPlan(layoutId: LayoutId): CardPlan {
+  const layout = LAYOUTS.find((l) => l.id === layoutId)!;
+  const look = CARD_FRAME[layoutId];
+  const width = CARD_WIDTH[layoutId];
+  const across = layout.orientation === "sideways" ? 2 : 1;
+  const down = layout.shots / across;
+  const border = Math.round(look.border * width);
+  const w = (width - (across + 1) * border) / across;
+  const h = Math.round(w / layout.photoAspect);
+  const photos = Array.from({ length: layout.shots }, (_, i) => ({
+    x: border + (i % across) * (w + border),
+    y: border + Math.floor(i / across) * (h + border),
+    w,
+    h,
+  }));
+  const bandY = border + down * h + (down - 1) * border;
+  const band = { y: bandY, h: Math.round(look.band * width) };
+  const text = look.text * width;
+  return { width, height: bandY + band.h, border, photos, band, text, dateText: text * DATE_TEXT };
+}
+
+export const CARD_PIXELS = Object.fromEntries(
+  LAYOUTS.map((l) => {
+    const { width, height } = cardPlan(l.id);
+    return [l.id, { width, height }];
+  }),
+) as Record<LayoutId, { width: number; height: number }>;
+
+const DAY_MS = 86_400_000;
+
+/** Whether `date` is a real date that is today somewhere on Earth: the UTC day before, of, or after `now`. */
+export function plausibleCardDate(date: string, now: number): boolean {
+  if (!CardDateSchema.safeParse(date).success) return false;
+  const at = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== date) return false;
+  const today = Math.floor(now / DAY_MS) * DAY_MS;
+  return Math.abs(at - today) <= DAY_MS;
+}
+
+/** Your own date (local time), as YYYY-MM-DD. */
+export function localCardDate(d: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 6, 2026": as written on the card, the same in every time zone. */
+export function formatCardDate(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return `${MONTHS[m! - 1]} ${d}, ${y}`;
+}
+
+/** magnolia-<layout>-<date>.jpg (#19 P6). */
+export function cardFileName(layout: LayoutId, date: string): string {
+  return `magnolia-${layout}-${date}.jpg`;
+}

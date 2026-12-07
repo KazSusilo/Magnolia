@@ -272,6 +272,7 @@ describe("#17 Get ready", () => {
       ready: true,
       layout: "grid",
       shoot: { timer: 10, oneByOne: false },
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), // (the host's date: #19 P9)
     });
     server(ws, {
       type: "booth",

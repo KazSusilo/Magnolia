@@ -410,7 +410,12 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     const ws = await renderInRoom(host, [guest]);
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     // It says which layout you saw (so it can't land on one your partner just switched to).
-    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: true, layout: "4-cut" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-ready",
+      ready: true,
+      layout: "4-cut",
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), // (the host's date: #19 P9)
+    });
     server(ws, {
       type: "booth",
       booth: booth({ ready: { host: true, guest: false } }),
@@ -419,7 +424,12 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…"); // announced
     // Pressed again: not ready any more.
     fireEvent.click(screen.getByRole("button", { name: "Deselect" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "set-ready", ready: false, layout: "4-cut" });
+    expect(ws.messages.at(-1)).toEqual({
+      type: "set-ready",
+      ready: false,
+      layout: "4-cut",
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
   });
 
   it("your partner is ready first: it says so", async () => {

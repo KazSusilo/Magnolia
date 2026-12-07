@@ -257,6 +257,16 @@ describe("#25 P4: back in the lobby", () => {
     });
   });
 
+  it("(review) a late Go again arriving on Layout (after you both moved on) isn't a Ready there", async () => {
+    const room = await onLayout();
+    for (const who of [room.host, room.guest]) who.send(goAgain());
+    await settle();
+    expect(await roomBooth(room.code)).toMatchObject({
+      step: "layout",
+      ready: { host: false, guest: false },
+    });
+  });
+
   it("attack: Back to lobby in the lobby is refused (it doesn't start the activity)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     for (const who of [room.host, room.guest]) {
@@ -302,6 +312,37 @@ describe("#25 P9: a new person in your partner's seat isn't sent this round's ph
     await joined(room.code, person(), { name: "Stranger" }); // no key: takes the guest seat over
     const b = await until(room.host, (b) => b.newPerson?.guest === true);
     expect(b.newPerson).toEqual({ host: false, guest: true });
+  });
+
+  it("(review) the host's seat too: someone new in it after photos are marked for the guest's browser", async () => {
+    const room = await shot(await onLayout());
+    room.host.ws.close(1001, "gone");
+    await room.guest.next("peer-left");
+    await joined(room.code, person(), { name: "Stranger" }); // no key: the host's seat is the free one
+    const b = await until(room.guest, (b) => b.newPerson?.host === true);
+    expect(b.newPerson).toEqual({ host: true, guest: false });
+  });
+
+  it("(review) mid-shoot: a takeover after the first photo counts marks the seat", async () => {
+    const room = await onLayout();
+    room.host.send(layoutReady());
+    room.guest.send(layoutReady());
+    await untilBoth(room, (b) => b.step === "shoot");
+    const settings = { timer: 10, oneByOne: false } as const;
+    room.host.send({ type: "set-shoot", ...settings });
+    await untilBoth(room, (b) => !b.shoot.oneByOne);
+    later(600);
+    for (const who of [room.host, room.guest]) {
+      who.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
+    }
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000); // (the first photo, and its 1 s)
+    room.guest.ws.close(1001, "gone");
+    await room.host.next("peer-left");
+    await joined(room.code, person(), { name: "Stranger" });
+    const b = await until(room.host, (b) => b.newPerson?.guest === true);
+    expect(b.step).toBe("shoot");
+    expect(b.shoot.photos.length).toBeGreaterThan(0);
   });
 
   it("your partner back with their own key is not a new person", async () => {

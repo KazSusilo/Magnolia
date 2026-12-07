@@ -13,6 +13,10 @@ describe("RejoinCard", () => {
     saveSeatKey("ABCDEF", "k".repeat(43));
     render(<RejoinCard />);
     expect(screen.getByText("ABC-DEF")).toBeInTheDocument();
+    // #25 P7 (review): it says room.
+    expect(screen.getByRole("region", { name: "Rejoin your room" })).toHaveTextContent(
+      "You were just in room ABC-DEF",
+    );
     expect(screen.getByRole("link", { name: "Rejoin" })).toHaveAttribute("href", "/room/ABCDEF");
   });
 

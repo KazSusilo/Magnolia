@@ -382,7 +382,9 @@ export class Room extends DurableObject<Env> {
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
             // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
-            if (msg.lobby && (b.step !== "done" || msg.again)) return b;
+            // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
+            if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again)))
+              return b;
             if (b.step === "lobby") {
               // The lobby (#20 P3): only for the activity you saw.
               if (msg.activity !== b.activity) return b;

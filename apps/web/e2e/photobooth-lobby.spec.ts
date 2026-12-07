@@ -110,7 +110,7 @@ test.describe("photobooth lobby", () => {
     for (const [how, close] of closers) {
       for (const which of ["Create", "Join"] as const) {
         await page.getByRole("button", { name: new RegExp(`^${which}`) }).click();
-        await expect(page.getByRole("dialog", { name: `${which} a booth` }), how).toBeVisible();
+        await expect(page.getByRole("dialog", { name: `${which} a room` }), how).toBeVisible();
         await settled(page);
         await close();
         await expect(dialog, `${how} closes ${which}`).toHaveCount(0);

@@ -18,7 +18,7 @@ export function RejoinCard() {
       className="flex items-center gap-3 rounded-md border-[1.5px] border-dashed border-ink bg-blue-tint/60 px-4 py-3"
     >
       <p className="flex-1 text-sm">
-        You were in booth <span className="font-mono font-bold">{formatRoomCode(code)}</span>
+        You were just in room <span className="font-mono font-bold">{formatRoomCode(code)}</span>
       </p>
       <Link href={roomPath(code)} className={button.secondary}>
         Rejoin

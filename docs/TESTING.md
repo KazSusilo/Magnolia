@@ -155,6 +155,19 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #25 (Back to the lobby, room links)
+
+- **Realtime:** `backToLobby.test.ts` walks a real pair through the shoot, Pick and Style to the Done screen, then
+  checks both choices, one clearing the other, alone, a silent partner, refusals off the Done screen, what's kept
+  in the lobby, no storage writes, and the room's `newPerson` mark (set by a takeover after photos, not by your
+  partner's own key, not before any photo, cleared by Go again).
+- **Web:** the Done screen's two buttons (order, lines, alone, the photos cleared in the lobby), and the photo
+  exchange sending nothing to a marked seat (also after a reload). The existing tests' wording moved to "room".
+- **E2E:** the old links' 308 redirect (and that malformed or odd-looking ones never redirect anywhere else), the
+  tab title, and a real Back to lobby between two people (camera lane).
+- **Known gaps:** the alone rule counts any connection in the seat, so a partner who dropped silently (not yet
+  freed) keeps it "not alone" until their seat is freed; tested only at the room level.
+
 ### #20 (the lobby)
 
 - **Through the lobby:** a room starts in the lobby, so the realtime helper `roomWithHost({ guest: true })`

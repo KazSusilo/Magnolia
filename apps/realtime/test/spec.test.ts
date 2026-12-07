@@ -25,6 +25,9 @@ import {
   type Person,
 } from "./helpers";
 
+/** For the tests that create ~31 rooms (real work, not a hang: ~8 s on CI's slower machines). */
+const HEAVY_MS = 30_000;
+
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 
@@ -99,37 +102,45 @@ const tick = () => new Promise((r) => setTimeout(r, 30));
 
 // ---------------------------------------------------------------------------------------------------------
 describe("creating rooms", () => {
-  it("device limit: the 30th room is allowed, the 31st refused; others on the network unaffected; resets after 24h", async () => {
-    mockTurnstile();
-    const c = clock();
-    const p = person();
-    for (let i = 0; i < LIMITS.roomsCreatedPerDevicePerDay; i++) {
+  it(
+    "device limit: the 30th room is allowed, the 31st refused; others on the network unaffected; resets after 24h",
+    async () => {
+      mockTurnstile();
+      const c = clock();
+      const p = person();
+      for (let i = 0; i < LIMITS.roomsCreatedPerDevicePerDay; i++) {
+        expect((await createRoom(p)).status).toBe(201);
+      }
+      const over = await createRoom(p);
+      expect(over.status).toBe(429);
+      expect((await body(over)).error).toBe("too-many-rooms");
+      // Same network, another device: fine.
+      expect((await createRoom(person(p.ip))).status).toBe(201);
+      c.advance(24 * HOUR + MIN);
       expect((await createRoom(p)).status).toBe(201);
-    }
-    const over = await createRoom(p);
-    expect(over.status).toBe(429);
-    expect((await body(over)).error).toBe("too-many-rooms");
-    // Same network, another device: fine.
-    expect((await createRoom(person(p.ip))).status).toBe(201);
-    c.advance(24 * HOUR + MIN);
-    expect((await createRoom(p)).status).toBe(201);
-  });
+    },
+    HEAVY_MS,
+  );
 
-  it("network backstop: room 2,000 allowed, 2,001 refused, and the refusal doesn't use the device's daily count", async () => {
-    mockTurnstile();
-    const p = person();
-    // 29 rooms from the home network.
-    for (let i = 0; i < 29; i++) expect((await createRoom(p)).status).toBe(201);
-    const busyIp = newIp();
-    await fillIpCounter(busyIp, "rooms", LIMITS.roomsCreatedPerIpPerDay - 1);
-    expect((await createRoom(person(busyIp))).status).toBe(201); // the 2,000th
-    const refused = await createRoom({ ...p, ip: busyIp }); // the 2,001st, by p's device
-    expect(refused.status).toBe(429);
-    expect((await body(refused)).error).toBe("too-many-rooms");
-    // p's 30th room still available at home, then the 31st refused.
-    expect((await createRoom(p)).status).toBe(201);
-    expect((await createRoom(p)).status).toBe(429);
-  });
+  it(
+    "network backstop: room 2,000 allowed, 2,001 refused, and the refusal doesn't use the device's daily count",
+    async () => {
+      mockTurnstile();
+      const p = person();
+      // 29 rooms from the home network.
+      for (let i = 0; i < 29; i++) expect((await createRoom(p)).status).toBe(201);
+      const busyIp = newIp();
+      await fillIpCounter(busyIp, "rooms", LIMITS.roomsCreatedPerIpPerDay - 1);
+      expect((await createRoom(person(busyIp))).status).toBe(201); // the 2,000th
+      const refused = await createRoom({ ...p, ip: busyIp }); // the 2,001st, by p's device
+      expect(refused.status).toBe(429);
+      expect((await body(refused)).error).toBe("too-many-rooms");
+      // p's 30th room still available at home, then the 31st refused.
+      expect((await createRoom(p)).status).toBe(201);
+      expect((await createRoom(p)).status).toBe(429);
+    },
+    HEAVY_MS,
+  );
 
   it("requires a passing human check: missing, empty, and failed tokens are refused", async () => {
     mockTurnstile(false);

@@ -346,20 +346,24 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(within(top).getByTestId("booth-chip")).toBeInTheDocument();
   });
 
-  it("4 cut and Grid: the cameras are three quarters of the column's width (bigger shots); 2 cut: full width", async () => {
-    keptFromTheShoot([0, 1, 2, 3]);
-    await renderRoom(picking());
-    expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
-    cleanup();
-    FakeSocket.reset();
-    for (const layout of ["4-cut", "grid"] as const) {
-      const b = picking([null, null, null, null], { layout });
-      b.shoot = { ...b.shoot, photos: Array(6).fill("host") };
+  it("#19 P12: the cameras are one size whatever the layout (the left column's width doesn't depend on it)", async () => {
+    const widths: string[] = [];
+    for (const [layout, slots, photos] of [
+      ["2-cut", 2, 4],
+      ["4-cut", 4, 6],
+      ["grid", 4, 6],
+      ["polaroid", 1, 3],
+    ] as const) {
+      const b = picking(Array(slots).fill(null), { layout });
+      b.shoot = { ...b.shoot, photos: Array(photos).fill("host") };
       await renderRoom(b);
-      expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "75%" });
+      expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
+      widths.push(screen.getByTestId("pick-left").parentElement!.style.getPropertyValue("--cam-w"));
       cleanup();
       FakeSocket.reset();
     }
+    expect(widths[0]).not.toBe("");
+    expect(new Set(widths).size).toBe(1);
   });
 
   it("the cameras are in the photo's shape, as on the shoot screen (16:9)", async () => {
@@ -378,7 +382,7 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("Next: under the shots for the tall 4 cut strip; below everything for the others", async () => {
+  it("#19 P12: Next is below everything, except on the 4 cut (at the bottom of the left column, so the strip is tall)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     expect(screen.getByTestId("pick-left")).not.toContainElement(
@@ -409,16 +413,16 @@ describe("#18 P6, P7: putting photos on the card", () => {
     }
   });
 
-  it("the card is drawn like a real one: a short band, Magnolia bottom left, the date bottom right", async () => {
+  it("#19 P13: the card has its band (its shape as on Style) but no Magnolia and no date yet", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     const band = screen.getByTestId("card-band");
-    expect(band.firstElementChild).toHaveTextContent("Magnolia");
-    expect(band.lastElementChild).toHaveTextContent(/Dec 31, 1969|Jan 1, 1970/);
-    expect(band).toHaveClass("justify-between");
+    expect(band).toBeEmptyDOMElement();
+    expect(band.style.height).not.toBe("");
+    expect(within(screen.getByTestId("pick-card")).queryByText("Magnolia")).toBeNull();
+    expect(within(screen.getByTestId("pick-card")).queryByText(/1969|1970/)).toBeNull();
     // Plain white with a black outline (the look comes with Style).
     expect(screen.getByTestId("pick-card")).toHaveClass("bg-paper", "border-ink");
-    expect(band).toHaveTextContent(/Dec 31, 1969|Jan 1, 1970/); // (the clock is faked to 1970 UTC)
   });
 
   it("drag a photo into a slot", async () => {
@@ -502,6 +506,7 @@ describe("#18 P8: Next, together", () => {
       ready: true,
       layout: "2-cut",
       pick: [3, 1],
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), // (the host's date: #19 P9)
     });
     server(ws, {
       type: "booth",
@@ -511,13 +516,11 @@ describe("#18 P8: Next, together", () => {
     expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
   });
 
-  it("both pressed Next: on to Style (for now, 'Styling your card is coming next')", async () => {
+  it("both pressed Next: on to Style (#19)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking([3, 1]));
     server(ws, { type: "booth", booth: picking([3, 1], { step: "style" }), by: "guest" });
-    expect(
-      screen.getByRole("heading", { name: "Styling your card is coming next" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style your card" })).toBeInTheDocument();
   });
 });
 

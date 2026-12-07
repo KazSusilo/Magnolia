@@ -1,9 +1,12 @@
 import {
   CLOSE_CODES,
   LIMITS,
+  STEPS,
+  localCardDate,
   parseServerMessage,
   type BoothState,
   type ClientMessage,
+  type Frame,
   type LayoutId,
   type Peer,
   type Role,
@@ -48,7 +51,7 @@ export type RoomState =
       booth: BoothState;
       /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
       boothChangedBy: Role | null;
-      boothChange: "layout" | "sides" | "ready" | "step" | null;
+      boothChange: "layout" | "sides" | "ready" | "step" | "frame" | null;
       /**
        * How far the room's clock is ahead of this browser's (ms), from its last message: the shoot's countdown
        * runs on the room's clock, so both screens count together (#17 P13).
@@ -311,13 +314,27 @@ export class RoomConnection {
     if (s.phase !== "in-room") return;
     // On the Shoot step, also the settings you saw (a Ready can't land on ones your partner just changed).
     const { timer, oneByOne } = s.booth.shoot;
+    const beforeStyle = STEPS.indexOf(s.booth.step) < STEPS.indexOf("style");
     this.send({
       type: "set-ready",
       ready,
       layout: s.booth.layout,
       ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
       ...(card ? { pick: card } : {}),
+      // On Style, the frame you saw (#19 P4).
+      ...(s.booth.step === "style" ? { frame: s.booth.frame } : {}),
+      // On the Done screen: Go again (#19 P10).
+      ...(s.booth.step === "done" ? { again: true as const } : {}),
+      // The host's own date, for the card (#19 P9).
+      ...(s.you.role === "host" && beforeStyle
+        ? { date: localCardDate(new Date(this.deps.now())) }
+        : {}),
     });
+  }
+
+  /** Style (#19): choose the card's frame (either of you; shown once the room answers). */
+  setFrame(frame: Frame): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-frame", frame });
   }
 
   /** The Get ready settings (either of you; shown once the room answers). */
@@ -480,7 +497,9 @@ export class RoomConnection {
                 ? "layout"
                 : msg.booth.left !== s.booth.left
                   ? "sides"
-                  : "ready",
+                  : msg.booth.frame !== s.booth.frame
+                    ? "frame"
+                    : "ready",
         });
         return;
       case "peer-left":

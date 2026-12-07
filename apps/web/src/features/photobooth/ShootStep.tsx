@@ -34,6 +34,7 @@ import {
 } from "./photoExchange";
 import { browserPhotoStore, type PhotoStore } from "./photoStore";
 import { ReadyBox } from "./LayoutStep";
+import type { CardFileDeps } from "./StyleStep";
 
 /**
  * The Shoot step (#17): Get ready (settings, I'm ready), then the shoot itself (the countdown over the centred
@@ -55,6 +56,9 @@ export interface ShootDeps {
   store: PhotoStore;
   /** A received photo's size in pixels, or null if it doesn't open (#18 P4). */
   decode: (photo: Blob) => Promise<{ width: number; height: number } | null>;
+  /** The Done screen (#19 P6): draws the card as a JPEG, and saves it (the browser's own if not given). */
+  makeCard?: CardFileDeps["makeCard"];
+  saveFile?: CardFileDeps["saveFile"];
 }
 
 const defaultDeps: ShootDeps = {

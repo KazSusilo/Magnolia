@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  FRAME_NAMES,
   LAYOUTS,
   layoutName,
   type BoothState,
@@ -184,13 +185,14 @@ export function SwapSidesButton({
 export function boothChangeText(
   booth: BoothState,
   by: Role | null,
-  what: "layout" | "sides" | "ready" | "step" | null,
+  what: "layout" | "sides" | "ready" | "step" | "frame" | null,
   you: Role,
   partnerName: string,
 ): string {
   if (!by || !what || what === "ready") return ""; // (Ready shows, and is announced, in the Ready box)
   const who = by === you ? "You" : partnerName || "Your partner";
   if (what === "step") return booth.step === "layout" ? `${who} went back` : "You're both ready!";
+  if (what === "frame") return `${who} chose ${FRAME_NAMES[booth.frame]}`;
   return what === "layout"
     ? `${who} chose the ${layoutName(booth.layout)}`
     : `${who} swapped sides`;

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
+import { CardDateSchema, FrameSchema } from "./frames";
 import {
   BoothStateSchema,
   CardSchema,
@@ -134,7 +135,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     shoot: ShootSettingsSchema.optional(),
     /** On Pick: the card you saw (a Next for a card your partner just changed doesn't count). */
     pick: CardSchema.optional(),
+    /** On Style: the frame you saw (#19 P4). */
+    frame: FrameSchema.optional(),
+    /** From the host, before Style: its own date, for the card (#19 P9). */
+    date: CardDateSchema.optional(),
+    /** On the Done screen: Go again (#19 P10). Its own marker, so a late Done from Style can't count as it. */
+    again: z.literal(true).optional(),
   }),
+  /** Style (#19): choose the card's frame (either of you; both see it). */
+  z.object({ type: z.literal("set-frame"), frame: FrameSchema }),
   /**
    * Pick (#18): put a photo in a slot (null: take it off), naming what you saw there, so if your partner got
    * there first, yours doesn't count.

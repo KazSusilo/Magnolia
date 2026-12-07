@@ -517,3 +517,82 @@ describe("#18 P1 (review): sent once, even while it's still being opened", () =>
     expect(ca.texts.filter((t) => t.t === "photo")).toHaveLength(4);
   });
 });
+
+describe("#19 P10 (review): Go again, round after round on one connection", () => {
+  /** Round `n`: photo 0, each side's own half, `size` bytes; both browsers starting over first. */
+  async function round(a: ReturnType<typeof browser>, b: ReturnType<typeof browser>, size: number) {
+    a.ex.reset();
+    b.ex.reset();
+    a.ex.update(state());
+    b.ex.update(state());
+    await flush();
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(size)]]) }));
+    await flush();
+  }
+
+  it("the new round's photo 0 is sent and arrives (what each held last round is forgotten)", async () => {
+    const { a, b, ca, connect } = pair();
+    connect();
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(30_000)]]) }));
+    await flush();
+    expect(got(b)).toEqual([30_000]);
+    await round(a, b, 31_000);
+    expect(got(b)).toEqual([30_000, 31_000]);
+    expect(ca.readyState).toBe("open");
+  });
+
+  /** This browser, with photo 0 counting, on a channel the test plays Sam's end of. */
+  async function me() {
+    const b = browser();
+    exchanges.push(b.ex);
+    const ch = new FakeDataChannel();
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    b.ex.attach(ch);
+    await flush();
+    return { ...b, ch };
+  }
+
+  it("a photo still arriving when you go again is let through and dropped, not taken for an attack", async () => {
+    const { ex, ch, got } = await me();
+    const photo = await fakeJpeg(40_000).arrayBuffer();
+    ch.receive(JSON.stringify({ t: "photo", i: 0, whose: "sender", size: photo.byteLength }));
+    ch.receive(photo.slice(0, 16 * 1024));
+    // Go again, mid-photo: the rest of it still arrives.
+    ex.reset();
+    ex.update(state());
+    for (let at = 16 * 1024; at < photo.byteLength; at += 16 * 1024)
+      ch.receive(photo.slice(at, at + 16 * 1024));
+    await flush();
+    expect(ch.readyState).toBe("open");
+    expect(got).toEqual([]); // (the old round's photo isn't kept)
+    // The new round's photo 0 is accepted.
+    ex.update(state({ taken: 1, counting: 1 }));
+    const next = await fakeJpeg(41_000).arrayBuffer();
+    ch.receive(JSON.stringify({ t: "photo", i: 0, whose: "sender", size: next.byteLength }));
+    for (let at = 0; at < next.byteLength; at += 16 * 1024)
+      ch.receive(next.slice(at, at + 16 * 1024));
+    await flush();
+    expect(got.map((g) => g.size)).toEqual([41_000]);
+  });
+
+  it("the 'have' cap is per round: 80 in each of two rounds on one connection is fine", async () => {
+    const { ex, ch } = await me();
+    for (let n = 0; n < 80; n++) ch.receive(JSON.stringify({ t: "have", mine: [], theirs: [] }));
+    await flush();
+    ex.reset();
+    ex.update(state());
+    for (let n = 0; n < 80; n++) ch.receive(JSON.stringify({ t: "have", mine: [], theirs: [] }));
+    await flush();
+    expect(ch.readyState).toBe("open");
+  });
+
+  it("ten rounds on one connection: every round's photo arrives, the channel stays open", async () => {
+    const { a, b, ca, connect } = pair();
+    connect();
+    for (let n = 0; n < 10; n++) await round(a, b, 20_000 + n);
+    expect(got(b)).toEqual(Array.from({ length: 10 }, (_, n) => 20_000 + n));
+    expect(ca.readyState).toBe("open");
+  });
+});

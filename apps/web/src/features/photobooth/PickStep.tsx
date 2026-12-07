@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CARD_FRAME,
   LAYOUTS,
   cardFull,
   photoCount,
@@ -20,94 +21,58 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
  * Both press Next when every slot is filled and its photos have arrived at full quality.
  */
 
-/**
- * How each card is drawn (#18 P5): its border and the gaps between photos (`border`) and the band at the bottom for
- * Magnolia and the date (`band`, its text `text`), as fractions of the card's width, like a real one. And the screen: the shots per
- * row on the left (`perRow`), the left column's height for a card's height (`left`: under 1, the card is taller),
- * and, for a wide card, the most of the width it takes (`share`).
- */
-const CARD_LOOK: Record<
-  LayoutId,
-  {
-    border: number;
-    band: number;
-    text: number;
-    perRow: number;
-    left: number;
-    /** The cameras' width, as a share of the left column's (smaller: bigger shots). */
-    cameras?: number;
-    share?: number;
-    nextInLeft?: boolean;
-  }
-> = {
-  // (The strip is tall: Next goes under the shots, so the strip can use the height Next took below.)
-  "4-cut": {
-    border: 0.035,
-    band: 0.13,
-    text: 0.065,
-    perRow: 3,
-    left: 1,
-    cameras: 0.75,
-    nextInLeft: true,
-  },
-  "2-cut": { border: 0.035, band: 0.1, text: 0.045, perRow: 2, left: 1 },
-  grid: { border: 0.025, band: 0.06, text: 0.028, perRow: 3, left: 1, cameras: 0.75, share: 0.55 },
-  polaroid: { border: 0.04, band: 0.13, text: 0.04, perRow: 3, left: 1 },
-};
-const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
-/** The gaps on the left (between the cameras and the shots), and between the two columns (px). */
-const GAP = 12;
-/** Next and its line under it, at the bottom of the left column (px). */
-const NEXT_HEIGHT = 88;
+/** The shots per row on Pick's left column (#18 P5). */
+const PER_ROW: Record<LayoutId, number> = { "4-cut": 3, "2-cut": 2, grid: 3, polaroid: 3 };
+export const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 const COLUMN_GAP = 24;
+/**
+ * Per layout (#18 P5, #19 P12): the tall 4 cut's Next goes at the bottom of the left column, so the strip can use
+ * the screen's height; the wide Grid's card takes at most this share of the width.
+ */
+const ROOM: Partial<Record<LayoutId, { nextInLeft?: boolean; share?: number }>> = {
+  "4-cut": { nextInLeft: true },
+  grid: { share: 0.55 },
+};
 
 /**
- * The screen's geometry (#18 P5): the card's height ÷ width, and CSS for the card's height (`--hc`) and the two
- * columns' widths. The card is sized first, as big as the screen's height and width allow; the left column (the
- * cameras at 16:9, then the shots at 16:9) is `left` × its height. Everything is linear in the widths:
- * left height = a × left width + b.
+ * The cameras' width on Pick, Style and Done: the same for every layout (#19 P12), about a third of the width,
+ * and at most a third of the screen's height tall.
  */
-export function pickGeometry(layoutId: LayoutId, photoCount: number) {
+export const SIDE_CAMERAS_WIDTH = "min(34cqw, calc(33vh * 16 / 9))";
+
+/**
+ * The screen's geometry on Pick, Style and Done (#18 P5, #19 P12): the card's height ÷ width, and CSS for the
+ * cameras' width (`--cam-w`, the same for every layout), the card's height (`--hc`: as big as the screen's
+ * height and the width left beside the cameras allow) and the card's width (`--card-w`). The left column is as
+ * tall as the card: the cameras, then the shots, styles or Download filling the rest.
+ */
+export function pickGeometry(layoutId: LayoutId) {
   const layout = LAYOUTS.find((l) => l.id === layoutId)!;
-  const {
-    border,
-    band,
-    text,
-    perRow,
-    left,
-    share,
-    cameras = 1,
-    nextInLeft = false,
-  } = CARD_LOOK[layoutId];
+  const { border, band, text } = CARD_FRAME[layoutId];
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
   const photoWidth = (1 - (across + 1) * border) / across;
   const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
-  const rows = Math.ceil(photoCount / perRow);
-  const a = (cameras * 9) / 16 + (9 * rows) / (16 * perRow);
-  const b =
-    GAP +
-    (rows - 1) * GAP -
-    (9 * rows * (perRow - 1) * GAP) / (16 * perRow) +
-    (nextInLeft ? GAP + NEXT_HEIGHT : 0);
+  const { nextInLeft = false, share } = ROOM[layoutId] ?? {};
   const bounds = [
-    // The screen's height (the steps, the title and Next above and below).
-    `calc((100vh - ${nextInLeft ? 10.5 : 13.5}rem) / ${Math.max(1, left)})`,
-    // The width: left column + gap + card.
-    `calc((100cqw - ${COLUMN_GAP}px + ${b / a}px) / ${left / a + 1 / ratio})`,
-    ...(share ? [`calc(${share * ratio} * 100cqw)`] : []),
+    // The screen's height, less the steps and the title (and Next, when it's below).
+    `calc(100vh - ${nextInLeft ? 12.75 : 18}rem)`,
+    // The width beside the cameras.
+    `calc((100cqw - var(--cam-w) - ${COLUMN_GAP}px) * ${ratio})`,
+    ...(share ? [`calc(100cqw * ${share * ratio})`] : []),
   ];
   return {
     ratio,
-    perRow,
+    perRow: PER_ROW[layoutId],
     border,
     band,
     text,
-    cameras,
     nextInLeft,
-    cardHeight: `min(${bounds.join(", ")})`,
-    leftWidth: `calc((${left} * var(--hc) - ${b}px) / ${a})`,
-    cardWidth: `calc(var(--hc) / ${ratio})`,
+    vars: {
+      ["--cam-w" as string]: SIDE_CAMERAS_WIDTH,
+      ["--hc" as string]: `min(${bounds.join(", ")})`,
+      ["--card-w" as string]: `calc(var(--hc) / ${ratio})`,
+    },
   };
 }
 
@@ -229,24 +194,11 @@ export function PickStep({
   const full = cardFull(booth);
 
   // The card first, as big as the screen allows; the cameras and the shots beside it (#18 P5).
-  const geo = pickGeometry(booth.layout, count);
+  const geo = pickGeometry(booth.layout);
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
-  const today = new Date().toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-
-  // Next (both of you), and what it's waiting for. In the left column, its line goes above the button, so the
-  // button ends level with the card.
-  const next = (inLeft: boolean) => (
-    <div
-      className={`flex items-center gap-1 ${
-        inLeft
-          ? "flex-col-reverse justify-start lg:h-[88px] [&>div]:flex-col-reverse"
-          : "mt-4 flex-col"
-      }`}
-    >
+  // Next (both of you), and what it's waiting for: below everything (#19 P12).
+  const next = (
+    <div className="mt-4 flex flex-col items-center gap-1">
       <ReadyBox
         you={you}
         ready={booth.ready}
@@ -271,19 +223,16 @@ export function PickStep({
       {changes}
       <div className="mt-3 [container-type:inline-size]">
         <div
-          className="grid gap-6 lg:grid-cols-[var(--left-w)_var(--card-w)] lg:items-center lg:justify-center"
-          style={{
-            ["--hc" as string]: geo.cardHeight,
-            ["--left-w" as string]: geo.leftWidth,
-            ["--card-w" as string]: geo.cardWidth,
-          }}
+          className="grid gap-6 lg:grid-cols-[var(--cam-w)_var(--card-w)] lg:items-start lg:justify-center"
+          style={geo.vars}
         >
-          <div data-testid="pick-left" className="flex flex-col gap-3">
+          {/* As tall as the card: the cameras, then the shots (scrolling if a small screen can't fit them). */}
+          <div data-testid="pick-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
             {/* In the photo's shape, the halves joined, as on the shoot screen. */}
             <section
               aria-label="Booth"
-              className="relative mx-auto grid grid-cols-2 overflow-hidden rounded-md"
-              style={{ aspectRatio: "16 / 9", width: `${geo.cameras * 100}%` }}
+              className="relative mx-auto grid w-full shrink-0 grid-cols-2 overflow-hidden rounded-md"
+              style={{ aspectRatio: "16 / 9", width: "100%" }}
             >
               {cameras}
             </section>
@@ -292,7 +241,7 @@ export function PickStep({
               aria-label="Your photos"
               onDragOver={allowDrop}
               onDrop={dropOnPhotos}
-              className={`grid gap-3 ${PER_ROW_CLASS[geo.perRow]}`}
+              className={`grid min-h-0 content-start gap-3 overflow-y-auto ${PER_ROW_CLASS[geo.perRow]}`}
             >
               {Array.from({ length: count }, (_, i) => {
                 const s = status(i);
@@ -338,7 +287,7 @@ export function PickStep({
                 );
               })}
             </ol>
-            {geo.nextInLeft && next(true)}
+            {geo.nextInLeft && <div className="mt-auto">{next}</div>}
           </div>
           {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
           <div
@@ -409,22 +358,13 @@ export function PickStep({
                   </li>
                 ))}
               </ol>
-              {/* Magnolia bottom left, the date bottom right. */}
-              <div
-                data-testid="card-band"
-                className="flex items-center justify-between text-ink"
-                style={{ height: cqw(geo.band), lineHeight: 1 }}
-              >
-                <span className="font-hand font-bold" style={{ fontSize: cqw(geo.text) }}>
-                  Magnolia
-                </span>
-                <span style={{ fontSize: cqw(geo.text * 0.72) }}>{today}</span>
-              </div>
+              {/* The band, empty: Magnolia and the date first appear on Style (#19 P13). */}
+              <div data-testid="card-band" style={{ height: cqw(geo.band) }} />
             </div>
           </div>
         </div>
       </div>
-      {!geo.nextInLeft && next(false)}
+      {!geo.nextInLeft && next}
     </div>
   );
 }

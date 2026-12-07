@@ -60,9 +60,7 @@ test.describe("@media pick", () => {
     }
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Next" }).click();
     for (const p of [page, sam.page]) {
-      await expect(
-        p.getByRole("heading", { name: "Styling your card is coming next" }),
-      ).toBeVisible();
+      await expect(p.getByRole("heading", { name: "Style your card" })).toBeVisible();
     }
     await sam.context.close();
   });

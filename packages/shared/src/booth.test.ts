@@ -43,6 +43,9 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       },
       // #18 P5: no card until the shoot is done.
       pick: [],
+      // #19 P2, P9: White, and no date until the host says.
+      frame: "white",
+      date: null,
     });
   });
 
@@ -91,6 +94,8 @@ describe("booth messages", () => {
     ready: { host: true, guest: false },
     shoot,
     pick: [],
+    frame: "white",
+    date: null,
   };
 
   it.each(["4-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {

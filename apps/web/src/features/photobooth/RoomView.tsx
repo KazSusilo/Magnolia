@@ -4,6 +4,7 @@ import {
   canSwap,
   formatRoomCode,
   photoCount,
+  type Frame,
   type LayoutId,
   type Peer,
   type Role,
@@ -25,6 +26,7 @@ import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
+import { StyleStep } from "./StyleStep";
 import type { PhotoChannelLike } from "./photoExchange";
 import {
   LayoutPicker,
@@ -102,6 +104,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
+          onFrame={(frame) => connection.setFrame(frame)}
           onStepBack={() => connection.stepBack()}
           onSetShoot={(s) => connection.setShoot(s)}
           onStopShoot={(why) => connection.stopShoot(why)}
@@ -288,6 +291,7 @@ function InRoom({
   onSwapSides,
   onReady,
   onMovePhoto,
+  onFrame,
   onStepBack,
   onSetShoot,
   onStopShoot,
@@ -304,6 +308,7 @@ function InRoom({
   /** On Pick, with the card you saw (#18 P8). */
   onReady: (ready: boolean, card?: Array<number | null>) => void;
   onMovePhoto: (slot: number, photo: number | null, was: number | null) => void;
+  onFrame: (frame: Frame) => void;
   onStepBack: () => void;
   onSetShoot: (settings: ShootSettings) => void;
   onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
@@ -321,6 +326,7 @@ function InRoom({
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
   const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
   if (partner && partner.name !== lastPartnerName) setLastPartnerName(partner.name);
+  const partnerName = partner?.name ?? lastPartnerName;
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
@@ -499,16 +505,34 @@ function InRoom({
           </p>
         )}
 
-        {partner ? (
-          // Both here: a small code chip; the videos on the left, the steps on the right (stacked on a phone).
+        {partner || shown.step === "done" ? (
+          // Both here (or the Done screen, which stays yours if your partner leaves: #19 P11): a small code chip; the videos on the left, the steps on the right (stacked on a phone).
           <>
             <h1 className="sr-only">Your photobooth</h1>
-            {shown.step === "pick" ? (
+            {shown.step === "style" || shown.step === "done" ? (
+              <StyleStep
+                booth={shown}
+                photos={shoot.photos}
+                you={state.you.role}
+                partnerName={partner?.name ?? lastPartnerName}
+                partnerHas={shoot.partnerHas}
+                headingRef={stepHeading}
+                onFrame={onFrame}
+                alone={!partner}
+                onReady={onReady}
+                changes={changes}
+                cameras={tiles({ fill: true })}
+                fileDeps={{
+                  ...(shootDeps?.makeCard ? { makeCard: shootDeps.makeCard } : {}),
+                  ...(shootDeps?.saveFile ? { saveFile: shootDeps.saveFile } : {}),
+                }}
+              />
+            ) : shown.step === "pick" ? (
               <PickStep
                 booth={shown}
                 photos={shoot.photos}
                 you={state.you.role}
-                partnerName={partner.name}
+                partnerName={partnerName}
                 partnerHas={shoot.partnerHas}
                 headingRef={stepHeading}
                 onMove={onMovePhoto}
@@ -525,7 +549,7 @@ function InRoom({
                 headingRef={stepHeading}
                 controls={null}
                 cameraOn={call.camera}
-                partnerName={partner.name}
+                partnerName={partnerName}
                 onSwapSides={onSwapSides}
                 onReady={onReady}
                 onStop={() => onStopShoot("stop")}
@@ -555,7 +579,7 @@ function InRoom({
                       booth={shown}
                       photos={shoot.photos}
                       you={state.you.role}
-                      partnerName={partner.name}
+                      partnerName={partnerName}
                     />
                   </div>
                 </section>
@@ -566,7 +590,7 @@ function InRoom({
                   <GetReadyPanel
                     booth={shown}
                     you={state.you.role}
-                    partnerName={partner.name}
+                    partnerName={partnerName}
                     cameraOn={call.camera}
                     headingRef={stepHeading}
                     onChange={onSetShoot}
@@ -599,24 +623,14 @@ function InRoom({
                         <ReadyBox
                           you={state.you.role}
                           ready={state.booth.ready}
-                          partnerName={partner.name}
+                          partnerName={partnerName}
                           onReady={onReady}
                           label="Select"
                           pressedLabel="Deselect"
                         />
                       </div>
                     </>
-                  ) : (
-                    <div className="flex flex-col items-center gap-4 text-center">
-                      <h2
-                        ref={stepHeading}
-                        tabIndex={-1}
-                        className="font-hand text-2xl outline-none"
-                      >
-                        Styling your card is coming next
-                      </h2>
-                    </div>
-                  )}
+                  ) : null}
                 </section>
               </div>
             )}

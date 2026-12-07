@@ -240,8 +240,9 @@ describe("#17 the shoot (Timed)", () => {
     later(31_000); // 10, 20, 30 s: the last one 1 s old
     expect((await roomBooth(room.code)).shoot.run).not.toBeNull(); // (nobody asked yet: no timer, no wake-up)
     // Anyone arriving (here: a name change, then a reload) sees it done.
+    // (#20 P10: a name change in an activity is refused, but it still reaches the room.)
     room.host.send({ type: "set-name", name: "Alex!" });
-    await room.guest.next("peer-updated");
+    await room.host.next("error");
     room.guest.ws.close(1000, "reload");
     await room.host.next("peer-left");
     const again = await joined(room.code, room.guestPerson, {
@@ -261,8 +262,9 @@ describe("#17 the shoot (Timed)", () => {
     await untilBoth(room, (b) => b.shoot.run !== null);
     later(31_000); // 10, 20, 30 s: the last one 1 s old
     expect((await roomBooth(room.code)).step).toBe("shoot"); // (no timer: worked out when asked)
+    // (#20 P10: a name change in an activity is refused, but it still reaches the room.)
     room.host.send({ type: "set-name", name: "Alex!" });
-    await room.guest.next("peer-updated");
+    await room.host.next("error");
     room.guest.ws.close(1000, "reload");
     await room.host.next("peer-left");
     const again = await joined(room.code, room.guestPerson, {
@@ -274,7 +276,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(booth.shoot.photos).toHaveLength(3);
   });
 
-  it("P22: during the shoot, the settings, the layout, Back and Ready are refused; names still change", async () => {
+  it("P22: during the shoot, the settings, the layout, Back and Ready are refused (and, since #20 P10, names)", async () => {
     const room = await atGetReady();
     await bothReady(room);
     const started = await untilBoth(room, (b) => b.shoot.run !== null);
@@ -287,7 +289,8 @@ describe("#17 the shoot (Timed)", () => {
     later(600);
     room.guest.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: SETTINGS });
     room.guest.send({ type: "set-name", name: "Sammy" });
-    expect((await room.host.next("peer-updated")).peer.name).toBe("Sammy");
+    expect((await room.guest.next("error")).code).toBe("not-allowed");
+    expect(room.host.messages.filter((m) => m.type === "peer-updated")).toEqual([]);
     const b = await roomBooth(room.code);
     expect(b).toEqual(started);
   });

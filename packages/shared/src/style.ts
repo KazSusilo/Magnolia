@@ -1,5 +1,6 @@
 import { LAYOUTS, type LayoutId } from "./booth";
 import { CardDateSchema, type Frame } from "./frames";
+import { colourOf, gradientText, type ColourId } from "./colours";
 
 export { FRAMES, FrameSchema, CardDateSchema, type Frame } from "./frames";
 
@@ -29,16 +30,22 @@ const PLAIN: Record<Exclude<Frame, "gradient">, { fill: string; text: string }> 
   slate: { fill: "#5b5e63", text: "#ffffff" },
 };
 
-/**
- * Each of you has a colour: the host pink, the guest blue (the site's two colours; later, ones you choose). One
- * place, so Gradient follows them.
- */
-export const PARTNER_COLOURS = { host: "#e8579c", guest: "#4a86e8" } as const;
+/** Each of you, in your own colour (#20 P13; null: not chosen yet, so the seat's starting one). */
+export type CoupleColours = { host: ColourId | null; guest: ColourId | null };
+const STARTING_COLOURS: CoupleColours = { host: null, guest: null };
 
-/** A frame's fill (one colour, or top to bottom) and its text colour (#19 P2). */
-export function frameLook(frame: Frame): { fill: string[]; text: string } {
+/**
+ * A frame's fill (one colour, or top to bottom) and its text colour (#19 P2). Gradient is the couple's own colours
+ * (#20 P15), the host's at the top, with whichever text reads better against both (P17).
+ */
+export function frameLook(
+  frame: Frame,
+  colours: CoupleColours = STARTING_COLOURS,
+): { fill: string[]; text: string } {
   if (frame === "gradient") {
-    return { fill: [PARTNER_COLOURS.host, PARTNER_COLOURS.guest], text: "#ffffff" };
+    const host = colourOf(colours.host, "host");
+    const guest = colourOf(colours.guest, "guest");
+    return { fill: [host.colour, guest.colour], text: gradientText(host.id, guest.id) };
   }
   const { fill, text } = PLAIN[frame];
   return { fill: [fill], text };

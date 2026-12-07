@@ -80,6 +80,8 @@ export const LIMITS = {
   retiredCodeTtlMs: 24 * 60 * 60 * 1000,
   /** Minimum time between name changes (stops a partner's screen being spammed). */
   nameChangeIntervalMs: 1000,
+  /** Minimum time between one person's colour changes (#20 P21: the panel sends the last one clicked). */
+  colourChangeGapMs: 250,
 
   // --- Bot checks ---
   /** Failed Turnstile checks one IP may make per window before we stop even calling Turnstile. */

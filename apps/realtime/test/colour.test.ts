@@ -112,9 +112,12 @@ describe("#20 P12: choosing a colour in the lobby", () => {
   it("either of you changes your own; both see it, with who changed it", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.guest.send(colour("teal"));
-    const msg = await room.host.next("booth");
+    let msg = await room.host.next("booth");
+    while (msg.booth.colours.guest !== "teal") msg = await room.host.next("booth");
     expect(msg).toMatchObject({ by: "guest", booth: { colours: { host: "pink", guest: "teal" } } });
-    expect((await room.guest.next("booth")).booth.colours.guest).toBe("teal");
+    let own = await room.guest.next("booth");
+    while (own.booth.colours.guest !== "teal") own = await room.guest.next("booth");
+    expect(own.by).toBe("guest");
   });
 
   it("choosing your own colour again changes nothing (no message)", async () => {

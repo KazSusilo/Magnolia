@@ -93,6 +93,9 @@ describe("booth messages", () => {
     stopped: null,
   };
   const booth = {
+    activity: "photobooth",
+    colours: { host: "pink", guest: "teal" },
+    names: { host: "Alex", guest: null },
     layout: "grid",
     left: "guest",
     step: "layout",

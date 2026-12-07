@@ -2,6 +2,8 @@ import { z } from "zod";
 import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
 import { CardDateSchema, FrameSchema } from "./frames";
+import { ColourIdSchema } from "./colours";
+import { ActivityIdSchema } from "./lobby";
 import {
   BoothStateSchema,
   CardSchema,
@@ -114,8 +116,19 @@ const NameSchema = z.string().max(200); // cleaned and capped on the server; thi
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
   /** Must be the first message after connecting. Include `seatKey` if you have one for this room. */
-  z.object({ type: z.literal("hello"), name: NameSchema, seatKey: SeatKeySchema.optional() }),
+  z.object({
+    type: z.literal("hello"),
+    name: NameSchema,
+    seatKey: SeatKeySchema.optional(),
+    /** The colour this browser remembers (#20 P16); the room may give you another if it's taken (P14). */
+    colour: ColourIdSchema.optional(),
+  }),
+  /** Your name (#20 P10: only in the lobby). */
   z.object({ type: z.literal("set-name"), name: NameSchema }),
+  /** Your colour (#20 P12: only your own, only in the lobby, never your partner's). */
+  z.object({ type: z.literal("set-colour"), colour: ColourIdSchema }),
+  /** The lobby (#20 P2): choose what to do together (either of you; both see it). */
+  z.object({ type: z.literal("set-activity"), activity: ActivityIdSchema }),
   /** A video setup message for your partner (only sent on if you're seated and they are too). */
   z.object({ type: z.literal("signal"), signal: SignalSchema }),
   z.object({ type: z.literal("leave") }),
@@ -131,6 +144,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("set-ready"),
     ready: z.boolean(),
     layout: LayoutIdSchema,
+    /** In the lobby (#20 P3): the activity you saw (a Ready for one your partner switched away from doesn't count). */
+    activity: ActivityIdSchema.optional(),
     /** On the Shoot step: the settings you saw (a Ready for settings your partner just changed doesn't count). */
     shoot: ShootSettingsSchema.optional(),
     /** On Pick: the card you saw (a Next for a card your partner just changed doesn't count). */

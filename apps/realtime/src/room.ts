@@ -6,6 +6,8 @@ import {
   STEPS,
   type BoothState,
   LAYOUTS,
+  activityAvailable,
+  arrivalColour,
   canSwap,
   cardFull,
   plausibleCardDate,
@@ -18,6 +20,7 @@ import {
   stopShoot,
   parseClientMessage,
   type ClientMessage,
+  type ColourId,
   type Peer,
   type Role,
   type ServerMessage,
@@ -75,8 +78,11 @@ interface Attachment {
   boothChangedAt?: ChangedAt;
 }
 
-/** The kinds of booth change that keep a half-second gap from the last change of the same kind (#14 P16). */
-type GapKind = "layout" | "sides" | "step" | "frame";
+/**
+ * The kinds of booth change that keep a gap from the last change of the same kind: half a second (#14 P16), or for
+ * a colour 250 ms, each person's own (#20 P21).
+ */
+type GapKind = "layout" | "sides" | "step" | "frame" | "activity" | "colour-host" | "colour-guest";
 type ChangedAt = Partial<Record<GapKind, number>>;
 
 /** Messages and wake-ups a seat has used this hour. */
@@ -234,6 +240,24 @@ export class Room extends DurableObject<Env> {
         return;
       case "set-name":
         return this.setName(ws, me, msg.name);
+      case "set-colour":
+        return this.setColour(ws, me, msg.colour);
+      case "set-activity": {
+        // The lobby (#20 P2): only there, only an available activity; a new choice clears both Readys.
+        const current = (await this.currentBooth()).booth;
+        if (current.step !== "lobby" || !activityAvailable(msg.activity)) {
+          return refuse(ws, "That activity can't be chosen.");
+        }
+        return this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "lobby" && b.activity !== msg.activity
+              ? { ...b, activity: msg.activity, ready: NOBODY_READY }
+              : b,
+          { gap: "activity" },
+        );
+      }
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
       case "set-layout":
@@ -296,8 +320,9 @@ export class Room extends DurableObject<Env> {
               return b;
             }
             // Never back from Pick or later: no reshoot, no new layout (#18 P9; starting over goes on Done).
-            if (STEPS.indexOf(b.step) >= STEPS.indexOf("pick")) return b;
-            const i = STEPS.indexOf(b.step);
+            if (stepIndex(b.step) >= stepIndex("pick")) return b;
+            // (Not into the lobby: going back to it is #21's Back to room; the lobby has no Back.)
+            const i = stepIndex(b.step);
             return i > 0 ? { ...b, step: STEPS[i - 1]!, ready: NOBODY_READY } : b;
           },
           { gap: "step" },
@@ -344,14 +369,17 @@ export class Room extends DurableObject<Env> {
             const b =
               roleOf(me) === "host" &&
               msg.date !== undefined &&
-              STEPS.indexOf(current.step) < STEPS.indexOf("style") &&
+              stepIndex(current.step) < stepIndex("style") &&
               (beforeShoot || current.date === null) &&
               plausibleCardDate(msg.date, Date.now())
                 ? { ...current, date: msg.date }
                 : current;
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
-            if (b.step === "shoot") {
+            if (b.step === "lobby") {
+              // The lobby (#20 P3): only for the activity you saw.
+              if (msg.activity !== b.activity) return b;
+            } else if (b.step === "shoot") {
               // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
               if (b.shoot.run) return b;
               // …and only for the settings you saw.
@@ -374,11 +402,24 @@ export class Room extends DurableObject<Env> {
             const now = Date.now();
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+            // From the lobby into the activity: the Photobooth's first step (#20 P3).
+            if (b.step === "lobby") return { ...b, step: "layout", ready: NOBODY_READY };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             if (b.step === "style") return { ...b, step: "done", ready: NOBODY_READY };
-            // Go again (#19 P10): a new photobooth, with the layout and sides you had.
-            if (b.step === "done") return { ...DEFAULT_BOOTH, layout: b.layout, left: b.left };
+            // Go again (#19 P10): a new photobooth, with the layout and sides you had; it stays in the photobooth
+            // (its Layout, not the lobby: #20 P22), and you keep your colours and names.
+            if (b.step === "done") {
+              return {
+                ...DEFAULT_BOOTH,
+                activity: b.activity,
+                colours: b.colours,
+                names: b.names,
+                layout: b.layout,
+                left: b.left,
+                step: "layout",
+              };
+            }
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") {
               return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
@@ -421,7 +462,10 @@ export class Room extends DurableObject<Env> {
     }
     const found = latest ?? { booth: DEFAULT_BOOTH, version: 0, changedAt: {} };
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
-    return { ...found, booth: withStyle(withCard(settleShoot(found.booth, Date.now()))) };
+    return {
+      ...found,
+      booth: withLobby(withStyle(withCard(settleShoot(found.booth, Date.now())))),
+    };
   }
 
   /**
@@ -439,7 +483,8 @@ export class Room extends DurableObject<Env> {
   ) {
     const now = Date.now();
     const current = await this.currentBooth();
-    if (gap && now - (current.changedAt[gap] ?? 0) < LIMITS.boothChangeGapMs) return;
+    const gapMs = gap && gap.startsWith("colour") ? LIMITS.colourChangeGapMs : LIMITS.boothChangeGapMs;
+    if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return;
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;
     const changedAt = gap ? { ...current.changedAt, [gap]: now } : current.changedAt;
@@ -597,7 +642,7 @@ export class Room extends DurableObject<Env> {
           other.serializeAttachment({ ...attachment(other), state: "closed" });
           other.close(CLOSE_CODES.replaced, "Joined elsewhere");
         }
-        return this.seatAs(ws, me, meta, seat);
+        return this.seatAs(ws, me, meta, seat, hello.colour);
       }
     }
 
@@ -616,7 +661,7 @@ export class Room extends DurableObject<Env> {
     // Someone else held this seat (with a key we're now revoking): their partner should know it's a new person.
     const takeover = meta.seats[seat]!.keyHash !== null;
     meta.seats[seat] = { keyHash: newKeyHash };
-    return this.seatAs(ws, me, meta, seat, newKey, takeover);
+    return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover);
   }
 
   private async seatAs(
@@ -624,6 +669,7 @@ export class Room extends DurableObject<Env> {
     me: Attachment,
     meta: RoomMeta,
     seat: number,
+    wantedColour: ColourId | undefined,
     newKey?: string,
     takeover = false,
   ) {
@@ -639,10 +685,35 @@ export class Room extends DurableObject<Env> {
       .map((o) => attachment(o).budget);
     me.budget = strictest([saved?.[seat], ...previous], Date.now());
     let current = await this.currentBooth(ws);
-    if (current.booth.shoot.run) {
+    let booth = current.booth;
+    if (booth.shoot.run) {
       // Back (or in a new tab) mid-shoot: the old tab's camera is gone, so the shoot stops (#17 P23).
-      const booth = stopShoot(current.booth, Date.now(), roleOf(me), "connection");
-      this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      booth = stopShoot(booth, Date.now(), roleOf(me), "connection");
+    }
+    // Your name and colour (#20 P10, P14, P16). Back with your own key in an activity: the room's stand (a
+    // different name or colour in this browser doesn't change them). Otherwise (the lobby, a first arrival, or
+    // someone new in the seat): the name you came with, and your colour as you arrive: the one this browser
+    // remembers (or the seat's), unless it's your partner's.
+    const role = roleOf(me);
+    const partner: Role = role === "host" ? "guest" : "host";
+    const returning = !newKey && booth.names[role] !== null;
+    const kept = returning && booth.step !== "lobby";
+    if (kept) me.name = booth.names[role]!;
+    const colour =
+      kept && booth.colours[role] !== null
+        ? booth.colours[role]
+        : arrivalColour(
+            role,
+            wantedColour ?? (newKey && takeover ? null : booth.colours[role]),
+            booth.colours[partner],
+          );
+    booth = {
+      ...booth,
+      colours: { ...booth.colours, [role]: colour },
+      names: { ...booth.names, [role]: me.name },
+    };
+    if (JSON.stringify(booth) !== JSON.stringify(current.booth)) {
+      this.shareBooth(booth, current.version + 1, current.changedAt, role);
       current = { ...current, booth, version: current.version + 1 };
     }
     me.booth = current.booth;
@@ -684,8 +755,12 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  private setName(ws: WebSocket, me: Attachment, raw: string) {
+  private async setName(ws: WebSocket, me: Attachment, raw: string) {
     const now = Date.now();
+    // Only in the lobby (#20 P10): in an activity your name is set (so a modified browser can't either).
+    if ((await this.currentBooth()).booth.step !== "lobby") {
+      return refuse(ws, "Names can only be changed in the lobby.");
+    }
     if (now - me.lastNameAt < LIMITS.nameChangeIntervalMs) {
       send(ws, { type: "error", code: "rate-limited", message: "Changing names too quickly." });
       return;
@@ -694,6 +769,32 @@ export class Room extends DurableObject<Env> {
     me.lastNameAt = now;
     ws.serializeAttachment(me);
     for (const other of this.seated(ws)) send(other, { type: "peer-updated", peer: peerOf(me) });
+    // The room keeps it with the booth too, for a reconnect (one small message; no storage write).
+    const role = roleOf(me);
+    const name = me.name;
+    await this.changeBooth(ws, me, (b) => ({ ...b, names: { ...b.names, [role]: name } }));
+  }
+
+  /**
+   * Your colour (#20 P12, P14, P21): only your own, only from the list (the schema), only in the lobby, never your
+   * partner's (both clicking the same one at the same instant: the first wins, the second is refused), at most
+   * one per 250 ms each. No storage write.
+   */
+  private async setColour(ws: WebSocket, me: Attachment, colour: ColourId) {
+    const role = roleOf(me);
+    const partner: Role = role === "host" ? "guest" : "host";
+    const b = (await this.currentBooth()).booth;
+    if (b.step !== "lobby") return refuse(ws, "Colours can only be changed in the lobby.");
+    if (b.colours[partner] === colour) return refuse(ws, "That's your partner's colour.");
+    return this.changeBooth(
+      ws,
+      me,
+      (b) =>
+        b.step === "lobby" && b.colours[partner] !== colour
+          ? { ...b, colours: { ...b.colours, [role]: colour } }
+          : b,
+      { gap: role === "host" ? "colour-host" : "colour-guest" },
+    );
   }
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
@@ -728,7 +829,13 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put<RoomMeta>("meta", {
         ...meta,
         emptySince: Date.now(),
-        ...(me.booth ? { booth: me.booth, boothVersion: me.boothVersion ?? 0 } : {}),
+        // Never names in storage (#11 P30): they're only kept while someone's here.
+        ...(me.booth
+          ? {
+              booth: { ...me.booth, names: { host: null, guest: null } },
+              boothVersion: me.boothVersion ?? 0,
+            }
+          : {}),
       });
     }
     await this.scheduleAlarm();
@@ -841,6 +948,28 @@ function byteLength(message: string | ArrayBuffer): number {
     : message.byteLength;
 }
 
+/** Refuses something the room doesn't allow (now, or for you). */
+function refuse(ws: WebSocket, message: string): void {
+  send(ws, { type: "error", code: "not-allowed", message });
+}
+
+/** Where a step is: the lobby is before the Photobooth's steps (-1). */
+function stepIndex(step: BoothState["step"]): number {
+  return (STEPS as readonly string[]).indexOf(step);
+}
+
+/** A booth saved before #20 has no activity, colours or names: the Photobooth, and none yet. */
+function withLobby(b: BoothState): BoothState {
+  return b.activity && b.colours && b.names
+    ? b
+    : {
+        ...b,
+        activity: b.activity ?? "photobooth",
+        colours: b.colours ?? { host: null, guest: null },
+        names: b.names ?? { host: null, guest: null },
+      };
+}
+
 /** The card you saw is the room's card. */
 function sameCard(
   seen: ReadonlyArray<number | null> | undefined,
@@ -863,6 +992,6 @@ function withStyle(b: BoothState): BoothState {
 function withCard(b: BoothState): BoothState {
   const shots = LAYOUTS.find((l) => l.id === b.layout)!.shots;
   const pick = b.pick ?? [];
-  if (STEPS.indexOf(b.step) < STEPS.indexOf("pick")) return b.pick ? b : { ...b, pick };
+  if (stepIndex(b.step) < stepIndex("pick")) return b.pick ? b : { ...b, pick };
   return pick.length === shots ? (b.pick ? b : { ...b, pick }) : { ...b, pick: emptyCard(shots) };
 }

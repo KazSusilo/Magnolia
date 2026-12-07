@@ -454,9 +454,10 @@ describe("seats", () => {
   });
 
   it("renaming right after joining works; a second rename within 1 s is refused; after 1 s allowed", async () => {
+    // (#20 P10: names change only in the lobby.)
     mockTurnstile();
     const c = clock();
-    const r = await roomWithHost({ guest: true });
+    const r = await roomWithHost({ guest: true, lobby: true });
     r.guest.send({ type: "set-name", name: "Sammy" });
     expect((await r.host.next("peer-updated")).peer.name).toBe("Sammy");
     r.guest.send({ type: "set-name", name: "Spam" });
@@ -737,7 +738,7 @@ describe("#11 extra boundaries (literal numbers from the spec)", () => {
   it("#11 P22: a burst of 50: hello plus 49 messages at one instant stays connected; one more gets 4029", async () => {
     mockTurnstile();
     clock(); // time stands still, so the burst allowance doesn't refill
-    const r = await roomWithHost({ guest: true }); // the host's hello was message 1
+    const r = await roomWithHost({ guest: true, lobby: true }); // the host's hello was message 1
     for (let i = 0; i < 49; i++) r.host.send("{}");
     for (let i = 0; i < 49; i++) await r.host.next("error"); // each one was handled…
     await tick();
@@ -777,7 +778,7 @@ describe("budgets", () => {
     async () => {
       mockTurnstile();
       const c = clock();
-      const r = await roomWithHost({ guest: true });
+      const r = await roomWithHost({ guest: true, lobby: true });
       await sendPaced(c, r.host, r.guest, 600);
       // Reconnect the host seat with its key: budget carries over.
       r.host.ws.close(1000);

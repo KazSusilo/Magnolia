@@ -59,7 +59,7 @@ async function roomBooth(code: string): Promise<Booth> {
   });
 }
 
-const ready = (r = true, activity: string | undefined = "photobooth") =>
+const ready = (r = true, activity: string | null = "photobooth") =>
   ({
     type: "set-ready",
     ready: r,
@@ -155,8 +155,8 @@ describe("#20 P3: ready up together", () => {
 
   it("a Ready that doesn't name the activity doesn't count", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(ready(true, undefined));
-    room.guest.send(ready(true, undefined));
+    room.host.send(ready(true, null));
+    room.guest.send(ready(true, null));
     await settle();
     expect((await roomBooth(room.code)).step).toBe("lobby");
   });

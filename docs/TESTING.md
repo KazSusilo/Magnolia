@@ -5,14 +5,14 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 
 ## When tests run
 
-| When                  | Who / what                                 | What runs                                                                                        |
-| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                               |
-| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e` |
-| Every PR push         | GitHub Actions                             | The same, on a clean machine, in 4 browsers, plus CodeQL                                         |
-| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                            |
-| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                         |
-| Before merging        | A human                                    | Using the running app: does it look and feel right?                                              |
+| When                  | Who / what                                 | What runs                                                                                                                                                                 |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                        |
+| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                          |
+| Every PR push         | GitHub Actions                             | The same, on clean machines, in 4 browsers, plus CodeQL (the browser tests split over 4 machines side by side: 3 for the everyday tests, 1 for the camera and sound lane) |
+| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                                                                                                     |
+| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                  |
+| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                       |
 
 ## Kinds of tests
 

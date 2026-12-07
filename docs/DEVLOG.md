@@ -910,7 +910,7 @@ review: no new money risk (the card never touches the server; a frame change is 
 
 ## 18. The lobby: meet, choose, ready up; your own colour
 
-**When:** _(merge date)_ · **PR:** #20 · **Tag:** `progress/20-lobby` · **Visible?** Yes · **Version:** 0.2.1
+**When:** 2026-12-07 · **PR:** #20 · **Tag:** `progress/20-lobby` · **Visible?** Yes · **Version:** 0.2.1
 
 **What:** A room now starts in the **lobby**: your cameras, big; "What shall we do?" with the activities as
 cards (the Photobooth, and three marked Coming soon); both press Ready to start. One top bar on every room
@@ -953,3 +953,27 @@ Gradient card. If your partner drops out mid-activity you stay where you are. Sp
    first already covered; the two were merged, which also saved a read.
 
 **Numbers:** shared 184, realtime 384, web 565 unit and integration tests (after taking the cursors out); **292** browser tests (the lobby, layout and rename specs 3× in a row: 183 runs); **44** bugs planted, **44** caught (first pass 35 of 36: the survivor was a duplicate check, merged), then **5 of 5** for the last changes (no Share, the tick, the colour order); 1 independent review: 12 groups of findings, 7 real bugs fixed with a failing test first, 1 that didn't hold up; threat review: no money risk (no storage writes; the cursor never touches the server).
+
+## 19. Faster, steadier CI (housekeeping)
+
+**When:** _(merge date)_ · **PR:** #24 · **Visible?** No (nothing changes in the app; no new version)
+
+**What:** The browser tests now run on four GitHub machines side by side instead of one: three share the
+everyday tests (every test still runs once in each of its browsers), and the camera and sound lane gets its own
+(it runs one test at a time on purpose). The downloaded browsers are kept between runs. The one test that waited
+15 real seconds now moves the page's clock forward instead (and checks 14 s too). The realtime tests get a 15 s
+limit instead of 5, and Dependabot stops proposing major `@types/node` updates.
+
+**Story beats:**
+
+1. **Two bots opened PRs after #20:** Release Please's 0.2.1 release (merged), and Dependabot's weekly updates.
+   One update failed CI, but not because of the update: a test making ~50 requests took 6.1 s on GitHub's
+   machine (1.5 s on a laptop) against a 5 s limit. The other (`@types/node` 26) was closed: we run Node 24.
+2. **Where CI's 12 minutes went:** 8 of them were the browser tests queuing on one small machine (four browsers,
+   about two tests at a time), of which the camera lane, one test at a time, was about 3 and a single 15 s wait
+   (in four browsers) about 1; nearly another minute was downloading browsers. Nothing needed deleting.
+3. **Faking the clock kept the test honest:** planting a 10 s or a 20 s wait instead of 15 s, the faster test
+   still fails both.
+
+**Numbers:** CI browser tests from about 12 minutes to about 4–5 (estimate; see this PR's run); the 15 s test
+from about 15.5 s to under 1 s in each browser; 2 planted bugs, 2 caught.

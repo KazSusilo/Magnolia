@@ -66,3 +66,24 @@ describe("#20 the lobby's messages", () => {
     expect(booth({ host: "#ff0000", guest: null })).toBeNull();
   });
 });
+
+describe("#20 review: names count emoji as one character (as the name box does)", () => {
+  const welcome = (name: string, booth = DEFAULT_BOOTH) =>
+    parseServerMessage(
+      JSON.stringify({
+        type: "welcome",
+        you: { role: "guest", name },
+        peers: [],
+        maxParticipants: 2,
+        booth: { ...booth, names: { host: null, guest: name } },
+        at: 1,
+      }),
+    );
+
+  it("boundary: 24 emoji (48 code units) is a name the room can send back; 25 isn't", () => {
+    expect(welcome("💕".repeat(24))).not.toBeNull();
+    expect(welcome("💕".repeat(25))).toBeNull();
+    expect(welcome("a".repeat(24))).not.toBeNull();
+    expect(welcome("a".repeat(25))).toBeNull();
+  });
+});

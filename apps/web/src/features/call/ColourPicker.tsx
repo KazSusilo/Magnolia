@@ -79,6 +79,13 @@ export function ColourBrush({
           role="dialog"
           aria-label="Your colour"
           onKeyDown={onKeyDown}
+          // Tab out of it (focus leaving for anything that isn't the panel or the brush) closes it.
+          onBlur={(e) => {
+            const to = e.relatedTarget as Node | null;
+            if (to && !panel.current?.contains(to) && !brush.current?.contains(to)) {
+              onOpenChange(false);
+            }
+          }}
           className="absolute right-0 bottom-8 z-20 w-max rounded-md border-[1.5px] border-ink bg-paper p-2 shadow-[3px_3px_0_0_var(--color-ink)]"
         >
           <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -87,7 +94,7 @@ export function ColourBrush({
               type="button"
               aria-label="Close"
               onClick={() => close(true)}
-              className="grid size-5 place-items-center rounded-sm hover:bg-ink/10"
+              className="grid size-6 place-items-center rounded-sm hover:bg-ink/10"
             >
               <X aria-hidden className="size-3.5" />
             </button>
@@ -103,10 +110,11 @@ export function ColourBrush({
                   aria-label={theirs ? `${c.name}, ${who}'s colour` : c.name}
                   title={theirs ? `${who}'s colour` : c.name}
                   aria-pressed={mine}
-                  disabled={theirs}
+                  // Not clickable, but reachable with Tab so it's heard as "Sam's colour".
+                  aria-disabled={theirs || undefined}
                   onClick={() => !theirs && onChoose(c.id)}
                   style={{ background: c.colour }}
-                  className={`relative grid size-7 place-items-center rounded-full border-[1.5px] border-ink focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40 ${mine ? "ring-2 ring-ink ring-offset-1" : ""}`}
+                  className={`relative grid size-7 place-items-center rounded-full border-[1.5px] border-ink focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 ${mine ? "ring-2 ring-ink ring-offset-1" : ""}`}
                 >
                   {mine && <Check aria-hidden className="size-4 text-white drop-shadow" />}
                   {theirs && (

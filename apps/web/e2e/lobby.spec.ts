@@ -139,6 +139,28 @@ test.describe("#20 the lobby", () => {
   });
 });
 
+test.describe("#20 review: on a phone-sized screen", () => {
+  test.use({ viewport: { width: 375, height: 700 } });
+
+  test("P12: the colour panel shows whole (its ✕ and every colour can be clicked, nothing cut off)", async ({
+    page,
+  }) => {
+    await createBooth(page, "Alex");
+    await page.getByRole("button", { name: "Change your colour" }).click();
+    const panel = page.getByRole("dialog", { name: "Your colour" });
+    for (const name of ["Close", "Blue", "Teal"]) {
+      const target = panel.getByRole("button", { name, exact: true });
+      // What's really on screen at the button's middle is the button (not clipped by the video's edge).
+      const onTop = await target.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!at && (at === el || el.contains(at));
+      });
+      expect(onTop, name).toBe(true);
+    }
+  });
+});
+
 test.describe("#20 the cursors", { tag: "@media" }, () => {
   test("P19: with both cameras on, Alex's pointer moving shows as an arrow on Sam's screen", async ({
     page,

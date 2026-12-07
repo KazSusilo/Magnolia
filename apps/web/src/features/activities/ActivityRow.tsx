@@ -74,7 +74,8 @@ export function ActivityRow({
               <button
                 type="button"
                 aria-pressed={soon ? undefined : isChosen}
-                disabled={soon}
+                // Not clickable, but reachable with Tab (so it's heard as "Coming soon").
+                aria-disabled={soon || undefined}
                 onClick={() => !soon && !isChosen && onChoose(a.id as ActivityId)}
                 className={`relative flex h-full w-full items-center gap-2 rounded-md border-[1.5px] p-3 text-left ${
                   soon

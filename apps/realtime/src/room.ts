@@ -244,19 +244,23 @@ export class Room extends DurableObject<Env> {
         return this.setColour(ws, me, msg.colour);
       case "set-activity": {
         // The lobby (#20 P2): only there, only an available activity; a new choice clears both Readys.
-        const current = (await this.currentBooth()).booth;
-        if (current.step !== "lobby" || !activityAvailable(msg.activity)) {
-          return refuse(ws, "That activity can't be chosen.");
-        }
-        return this.changeBooth(
+        let refused = false;
+        await this.changeBooth(
           ws,
           me,
-          (b) =>
-            b.step === "lobby" && b.activity !== msg.activity
+          (b) => {
+            if (b.step !== "lobby" || !activityAvailable(msg.activity)) {
+              refused = true;
+              return b;
+            }
+            return b.activity !== msg.activity
               ? { ...b, activity: msg.activity, ready: NOBODY_READY }
-              : b,
+              : b;
+          },
           { gap: "activity" },
         );
+        if (refused) refuse(ws, "That activity can't be chosen.", "activity");
+        return;
       }
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
@@ -283,7 +287,8 @@ export class Room extends DurableObject<Env> {
           me,
           (b) => {
             const now = Date.now();
-            if (!canSwap(b, now)) return b;
+            // (Not in the lobby: the sides are the Photobooth's.)
+            if (b.step === "lobby" || !canSwap(b, now)) return b;
             const kept = recordSides(b, now);
             return { ...kept, left: kept.left === "host" ? "guest" : "host" };
           },
@@ -479,17 +484,28 @@ export class Room extends DurableObject<Env> {
     ws: WebSocket,
     me: Attachment,
     change: (b: BoothState) => BoothState,
+    opts: { gap?: GapKind | false } = {},
+  ): Promise<void> {
+    await this.tryChangeBooth(ws, me, change, opts);
+  }
+
+  /** The same, saying what happened: inside the gap, nothing to change, or changed. */
+  private async tryChangeBooth(
+    ws: WebSocket,
+    me: Attachment,
+    change: (b: BoothState) => BoothState,
     { gap = false }: { gap?: GapKind | false } = {},
-  ) {
+  ): Promise<"gap" | "same" | "changed"> {
     const now = Date.now();
     const current = await this.currentBooth();
     const gapMs =
       gap && gap.startsWith("colour") ? LIMITS.colourChangeGapMs : LIMITS.boothChangeGapMs;
-    if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return;
+    if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return "gap";
     const booth = change(current.booth);
-    if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;
+    if (JSON.stringify(booth) === JSON.stringify(current.booth)) return "same";
     const changedAt = gap ? { ...current.changedAt, [gap]: now } : current.changedAt;
     this.shareBooth(booth, current.version + 1, changedAt, roleOf(me), ws, me);
+    return "changed";
   }
 
   /** Gives every seated connection the same copy of the booth, and tells them. */
@@ -700,8 +716,10 @@ export class Room extends DurableObject<Env> {
     const returning = !newKey && booth.names[role] !== null;
     const kept = returning && booth.step !== "lobby";
     if (kept) me.name = booth.names[role]!;
+    // In an activity the seat's colour stays, whoever sits in it and whatever they remember (review: a takeover,
+    // or coming back after you've both left, can't bring a new one).
     const colour =
-      kept && booth.colours[role] !== null
+      booth.step !== "lobby" && booth.colours[role] !== null
         ? booth.colours[role]
         : arrivalColour(
             role,
@@ -760,7 +778,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     // Only in the lobby (#20 P10): in an activity your name is set (so a modified browser can't either).
     if ((await this.currentBooth()).booth.step !== "lobby") {
-      return refuse(ws, "Names can only be changed in the lobby.");
+      return refuse(ws, "Names can only be changed in the lobby.", "name");
     }
     if (now - me.lastNameAt < LIMITS.nameChangeIntervalMs) {
       send(ws, { type: "error", code: "rate-limited", message: "Changing names too quickly." });
@@ -784,18 +802,20 @@ export class Room extends DurableObject<Env> {
   private async setColour(ws: WebSocket, me: Attachment, colour: ColourId) {
     const role = roleOf(me);
     const partner: Role = role === "host" ? "guest" : "host";
-    const b = (await this.currentBooth()).booth;
-    if (b.step !== "lobby") return refuse(ws, "Colours can only be changed in the lobby.");
-    if (b.colours[partner] === colour) return refuse(ws, "That's your partner's colour.");
-    return this.changeBooth(
+    let refused: string | null = null;
+    const result = await this.tryChangeBooth(
       ws,
       me,
-      (b) =>
-        b.step === "lobby" && b.colours[partner] !== colour
-          ? { ...b, colours: { ...b.colours, [role]: colour } }
-          : b,
+      (b) => {
+        if (b.step !== "lobby") refused = "Colours can only be changed in the lobby.";
+        else if (b.colours[partner] === colour) refused = "That's your partner's colour.";
+        return refused ? b : { ...b, colours: { ...b.colours, [role]: colour } };
+      },
       { gap: role === "host" ? "colour-host" : "colour-guest" },
     );
+    // Always an answer, so your screen never keeps a colour the room didn't take (review).
+    if (refused) return refuse(ws, refused, "colour");
+    if (result === "gap") refuse(ws, "Changing colours too quickly.", "colour", "rate-limited");
   }
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
@@ -950,8 +970,13 @@ function byteLength(message: string | ArrayBuffer): number {
 }
 
 /** Refuses something the room doesn't allow (now, or for you). */
-function refuse(ws: WebSocket, message: string): void {
-  send(ws, { type: "error", code: "not-allowed", message });
+function refuse(
+  ws: WebSocket,
+  message: string,
+  about?: "colour" | "name" | "activity",
+  code: "not-allowed" | "rate-limited" = "not-allowed",
+): void {
+  send(ws, { type: "error", code, message, ...(about ? { about } : {}) });
 }
 
 /** Where a step is: the lobby is before the Photobooth's steps (-1). */

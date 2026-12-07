@@ -59,7 +59,8 @@ export type RoomState =
       colourWish: ColourId | null;
       /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
       boothChangedBy: Role | null;
-      boothChange: "layout" | "sides" | "ready" | "step" | "frame" | null;
+      /** ("step": on to the next step; "back": back to an earlier one.) */
+      boothChange: "layout" | "sides" | "ready" | "step" | "back" | "frame" | null;
       /**
        * How far the room's clock is ahead of this browser's (ms), from its last message: the shoot's countdown
        * runs on the room's clock, so both screens count together (#17 P13).
@@ -185,6 +186,8 @@ export class RoomConnection {
   /** Colour changes (#20 P21): when the last one left, the one waiting for its turn, and its timer. */
   private colourSentAt = -Infinity;
   private pendingColour: ColourId | null = null;
+  /** The name the room gave you when you came in (if it refuses a change before keeping one). */
+  private welcomeName = "";
   private colourTimer: unknown = null;
   /** A name change is waiting in the message queue (it hasn't left yet). */
   private nameQueued = false;
@@ -344,6 +347,18 @@ export class RoomConnection {
     this.set({ ...s, colourWish: null });
     const mine = s.booth.colours[s.you.role];
     if (mine) this.deps.saveColour(mine);
+  }
+
+  /** The room refused your name (#20 P10): show the one it has for you; nothing more is sent. */
+  private dropRefusedName() {
+    if (this.nameTimer !== null) this.deps.clearTimer(this.nameTimer);
+    this.nameTimer = null;
+    this.pendingName = null;
+    const s = this.state;
+    if (s.phase !== "in-room") return;
+    const name = s.booth.names[s.you.role] ?? this.welcomeName;
+    this.roomName = name;
+    if (s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
   }
 
   /** The lobby (#20 P2): choose what to do together. Shown once the room answers. */
@@ -531,6 +546,7 @@ export class RoomConnection {
         this.everJoined = true;
         this.attempt = 0;
         this.roomName = msg.you.name; // the name the room has for you
+        this.welcomeName = msg.you.name;
         this.set({
           phase: "in-room",
           you: msg.you,
@@ -572,7 +588,9 @@ export class RoomConnection {
           boothChangedBy: msg.by,
           boothChange:
             msg.booth.step !== s.booth.step
-              ? "step"
+              ? goesBack(s.booth.step, msg.booth.step)
+                ? "back"
+                : "step"
               : msg.booth.layout !== s.booth.layout
                 ? "layout"
                 : msg.booth.left !== s.booth.left
@@ -593,8 +611,10 @@ export class RoomConnection {
         if (s.phase === "in-room") this.signalListeners.forEach((fn) => fn(msg.signal, msg.from));
         return;
       case "error":
-        // A colour the room refused (your partner's, or not in the lobby): back to the room's (#20 P14).
-        if (msg.code === "not-allowed" && this.pendingColour === null) this.dropColourWish();
+        // A colour the room didn't take (your partner's, too quick, or not in the lobby): back to the room's
+        // (#20 P14). A name it refused (the activity started first): back to the room's name (P10).
+        if (msg.about === "colour" && this.pendingColour === null) this.dropColourWish();
+        if (msg.about === "name") this.dropRefusedName();
         if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
         return;
     }
@@ -794,4 +814,11 @@ export class RoomConnection {
     this.state = next;
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/** Back to an earlier step (Go again, from Done to Layout, is a new round: moving on). */
+function goesBack(from: BoothState["step"], to: BoothState["step"]): boolean {
+  if (from === "done") return false;
+  const order = ["lobby", ...STEPS] as readonly string[];
+  return order.indexOf(to) < order.indexOf(from);
 }

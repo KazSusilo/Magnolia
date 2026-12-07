@@ -108,6 +108,8 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("error"),
     code: z.enum(["bad-message", "rate-limited", "not-allowed"]),
     message: z.string(),
+    /** What was refused (#20), so the browser can put it back: your colour, your name, the activity. */
+    about: z.enum(["colour", "name", "activity"]).optional(),
   }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;

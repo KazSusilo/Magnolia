@@ -113,7 +113,9 @@ describe("#20 P12: the panel", () => {
     ]);
     expect(swatch("Pink")).toHaveAttribute("aria-pressed", "true");
     expect(swatch("Red")).toHaveAttribute("aria-pressed", "false");
-    expect(swatch("Blue, Sam's colour")).toBeDisabled();
+    // (Not clickable, but reachable with Tab, so a keyboard user hears "Sam's colour": review.)
+    expect(swatch("Blue, Sam's colour")).toHaveAttribute("aria-disabled", "true");
+    expect(swatch("Blue, Sam's colour")).not.toBeDisabled();
   });
 
   it("choosing one tells the room and changes it at once on your screen (your outline)", async () => {
@@ -204,9 +206,22 @@ describe("#20 P14: the room's answer wins", () => {
       booth: lobby({ colours: { host: "pink", guest: "teal" } }),
       by: "guest",
     });
-    server(ws, { type: "error", code: "not-allowed", message: "That's your partner's colour." });
+    server(ws, {
+      type: "error",
+      code: "not-allowed",
+      message: "That's your partner's colour.",
+      about: "colour",
+    });
     expect(personColour(selfTile())).toBe("#e8579c");
-    expect(swatch("Teal, Sam's colour")).toBeDisabled();
+    expect(swatch("Teal, Sam's colour")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("(review) refused with no booth message at all: yours still goes back to the room's", async () => {
+    const ws = await renderRoom();
+    fireEvent.click(brush());
+    fireEvent.click(swatch("Teal"));
+    server(ws, { type: "error", code: "not-allowed", message: "No.", about: "colour" });
+    expect(personColour(selfTile())).toBe("#e8579c");
   });
 
   it("your partner's change shows on their outline", async () => {
@@ -268,6 +283,32 @@ describe("#20 P15: where your colour shows", () => {
     const host = Math.max(bg.indexOf("#14b8a6"), bg.indexOf("rgb(20, 184, 166)"));
     const guestAt = Math.max(bg.indexOf("#facc15"), bg.indexOf("rgb(250, 204, 21)"));
     expect(host).toBeLessThan(guestAt);
+  });
+});
+
+describe("#20 review: the panel and the keyboard", () => {
+  it("Tab out of the panel closes it", async () => {
+    await renderRoom();
+    fireEvent.click(brush());
+    fireEvent.blur(swatch("Pink"), {
+      relatedTarget: screen.getByRole("button", { name: "Ready" }),
+    });
+    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+  });
+
+  it("moving between its own buttons keeps it open", async () => {
+    await renderRoom();
+    fireEvent.click(brush());
+    fireEvent.blur(swatch("Pink"), { relatedTarget: swatch("Teal") });
+    expect(panel()).toBeInTheDocument();
+  });
+});
+
+describe("#20 review: before your partner arrives", () => {
+  it("their empty tile isn't in your colour (you chose Blue: theirs shows the next free one)", async () => {
+    await renderRoom(lobby({ colours: { host: "blue", guest: null } }), { alone: true });
+    expect(personColour(selfTile())).toBe("#4a86e8");
+    expect(personColour(partnerTile())).not.toBe("#4a86e8");
   });
 });
 

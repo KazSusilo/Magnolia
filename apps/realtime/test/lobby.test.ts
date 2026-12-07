@@ -86,15 +86,17 @@ describe("#20 P1: you start in the lobby", () => {
     expect((await guest.next("welcome")).booth.step).toBe("lobby");
   });
 
-  it("nothing of the Photobooth changes in the lobby (no layout or frame; Back does nothing)", async () => {
+  it("nothing of the Photobooth changes in the lobby (no layout, frame or sides; Back does nothing)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-layout", layout: "grid" });
     room.guest.send({ type: "set-frame", frame: "black" });
     room.host.send({ type: "step-back" });
+    room.guest.send({ type: "swap-sides" }); // (review: the sides are the Photobooth's too)
     await settle();
     expect(await roomBooth(room.code)).toMatchObject({
       step: "lobby",
       layout: "4-cut",
+      left: "host",
       frame: "white",
     });
   });

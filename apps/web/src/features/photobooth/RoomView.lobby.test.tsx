@@ -111,7 +111,8 @@ describe("#20 P1, P2: the lobby", () => {
     expect(names[3]).toMatch(/Mini-games.*Coming soon/);
     expect(card(/Photobooth/)).toHaveAttribute("aria-pressed", "true");
     for (const soon of [/Draw Together/, /Questions/, /Mini-games/]) {
-      expect(card(soon)).toBeDisabled();
+      // (Not clickable, but reachable with Tab: review.)
+      expect(card(soon)).toHaveAttribute("aria-disabled", "true");
       fireEvent.click(card(soon));
     }
     expect(sent(ws, "set-activity")).toEqual([]);
@@ -193,6 +194,10 @@ describe("#20 P3: ready up together", () => {
     const ws = await renderRoom(lobby());
     server(ws, { type: "booth", booth: lobby({ step: "layout" }), by: "guest" });
     expect(screen.getByRole("heading", { name: "Choose layout" })).toBeInTheDocument();
+    // (review: told to screen readers as moving on, not "Sam went back")
+    expect(screen.getByRole("status", { name: "Booth changes" })).toHaveTextContent(
+      "You're both ready!",
+    );
     expect(screen.queryByRole("heading", { name: "What shall we do?" })).not.toBeInTheDocument();
   });
 
@@ -208,9 +213,18 @@ describe("#20 P3: ready up together", () => {
 describe("#20 P4: the cameras in the lobby", () => {
   it("the same cameras alone and together (nothing jumps when your partner joins)", async () => {
     const ws = await renderRoom(lobby(), { alone: true });
-    const before = screen.getByRole("region", { name: "Booth" }).className;
+    // (Their size comes from the lobby's camera box: review.)
+    const box = () => screen.getByTestId("lobby-cameras");
+    const before = [
+      box().getAttribute("style"),
+      screen.getByRole("region", { name: "Booth" }).className,
+    ];
+    expect(before[0]).toMatch(/max-width/);
     server(ws, { type: "peer-joined", peer: guest });
-    expect(screen.getByRole("region", { name: "Booth" }).className).toBe(before);
+    expect([
+      box().getAttribute("style"),
+      screen.getByRole("region", { name: "Booth" }).className,
+    ]).toEqual(before);
   });
 });
 

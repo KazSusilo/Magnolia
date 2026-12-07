@@ -1178,3 +1178,70 @@ describe("#12 P10, P11: the documented numbers (literal values, not the code's c
     expect((await retrySchedule(1)).waits).toEqual(schedule.map((ms) => Math.round(ms * 1.3)));
   });
 });
+
+describe("#20 review: what the room refuses is put back on your screen", () => {
+  const lobby = { ...DEFAULT_BOOTH, colours: { host: "pink" as const, guest: "blue" as const } };
+  const inLobby = async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { you: host, peers: [guest], booth: lobby });
+    return { conn, ws };
+  };
+  const stateOf = (conn: RoomConnection) => {
+    const s = conn.getState();
+    if (s.phase !== "in-room") throw new Error("not in the room");
+    return s;
+  };
+
+  it("a colour the room didn't take (inside its 250 ms gap): your screen goes back to the room's", async () => {
+    const { conn, ws } = await inLobby();
+    conn.setColour("teal");
+    expect(stateOf(conn).colourWish).toBe("teal");
+    ws.serverSend({ type: "error", code: "rate-limited", message: "Too quick.", about: "colour" });
+    expect(stateOf(conn).colourWish).toBeNull();
+  });
+
+  it("a colour refused (your partner's): back to the room's, with no booth message needed", async () => {
+    const { conn, ws } = await inLobby();
+    conn.setColour("teal");
+    ws.serverSend({ type: "error", code: "not-allowed", message: "Taken.", about: "colour" });
+    expect(stateOf(conn).colourWish).toBeNull();
+  });
+
+  it("a refusal about something else (an activity) doesn't touch your colour", async () => {
+    const { conn, ws } = await inLobby();
+    conn.setColour("teal");
+    ws.serverSend({ type: "error", code: "not-allowed", message: "No.", about: "activity" });
+    expect(stateOf(conn).colourWish).toBe("teal");
+  });
+
+  it("a name refused (the activity started before it arrived): your tag goes back to the room's name", async () => {
+    const { conn, ws } = await inLobby();
+    conn.setName("Lex");
+    expect(stateOf(conn).you.name).toBe("Lex");
+    ws.serverSend({ type: "booth", booth: { ...lobby, step: "layout" }, by: "guest" });
+    ws.serverSend({
+      type: "error",
+      code: "not-allowed",
+      message: "Names can only be changed in the lobby.",
+      about: "name",
+    });
+    expect(stateOf(conn).you.name).toBe("Alex");
+  });
+});
+
+describe("#20 review: the step change is told the right way round", () => {
+  it("lobby → Layout and Done → Layout (Go again) are moving on; Shoot → Layout is going back", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, { peers: [guest] });
+    const change = () => (conn.getState() as { boothChange: string }).boothChange;
+    ws.serverSend({ type: "booth", booth: { ...DEFAULT_BOOTH, step: "layout" }, by: "guest" });
+    expect(change()).toBe("step");
+    ws.serverSend({ type: "booth", booth: { ...DEFAULT_BOOTH, step: "shoot" }, by: "guest" });
+    expect(change()).toBe("step");
+    ws.serverSend({ type: "booth", booth: { ...DEFAULT_BOOTH, step: "layout" }, by: "guest" });
+    expect(change()).toBe("back");
+    ws.serverSend({ type: "booth", booth: { ...DEFAULT_BOOTH, step: "done" }, by: "guest" });
+    ws.serverSend({ type: "booth", booth: { ...DEFAULT_BOOTH, step: "layout" }, by: "guest" });
+    expect(change()).toBe("step");
+  });
+});

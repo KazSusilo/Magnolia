@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  arrivalColour,
   canSwap,
   colourOf,
   formatRoomCode,
@@ -393,7 +394,10 @@ function InRoom({
     state.colourWish ?? colourOf(state.booth.colours[state.you.role], state.you.role).id;
   const partnerColour = state.booth.colours[partnerRole];
   const myPalette: Palette = colourOf(myColour);
-  const partnerPalette: Palette = colourOf(partnerColour, partnerRole);
+  // (Before they've arrived: never shown in your colour, review.)
+  const partnerPalette: Palette = colourOf(
+    partnerColour ?? arrivalColour(partnerRole, undefined, myColour),
+  );
   const [colourOpen, setColourOpen] = useState(false);
   if (colourOpen && !inLobby) setColourOpen(false); // (the activity started: no more colour changes)
   const ready = (r: boolean, card?: Array<number | null>) => {
@@ -746,7 +750,10 @@ function InRoom({
         )}
       </main>
       {partner && cursor.partnerAt && (
-        <PartnerCursor at={cursor.partnerAt} colour={partnerPalette.colour} />
+        // (Clipped to the page, so an arrow at its very edge can't make it scroll.)
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+          <PartnerCursor at={cursor.partnerAt} colour={partnerPalette.colour} />
+        </div>
       )}
     </div>
   );
@@ -841,7 +848,8 @@ function Lobby({
       <div
         data-testid="lobby-cameras"
         className="w-full"
-        style={{ maxWidth: `calc(${camerasHeight} * 8 / 3 + 1rem)` }}
+        // (Never smaller than today's cameras on a short screen: review.)
+        style={{ maxWidth: `max(calc(${camerasHeight} * 8 / 3 + 1rem), 47rem)` }}
       >
         {booth}
       </div>

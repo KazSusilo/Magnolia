@@ -79,9 +79,12 @@ function Tile({
       data-role={role}
       data-speaking={String(speaking)}
       style={{ "--person-color": palette?.colour ?? color } as CSSProperties}
-      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
+      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
-      {children}
+      {/* The picture is cut to the tile's rounded shape; the colour panel (#20) can reach outside it. */}
+      <div className="absolute inset-0 grid place-items-center overflow-hidden rounded-[4px]">
+        {children}
+      </div>
       <div
         data-testid="tile-corner"
         className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1"

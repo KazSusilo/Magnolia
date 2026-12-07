@@ -443,6 +443,25 @@ describe("#19 P10: Go again, together", () => {
     expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
   });
 
+  it("(review) a photo was lost (the card can't be downloaded): Go again straight away, so you're not stuck", async () => {
+    keptFromTheShoot([3]);
+    const ws = await renderRoom(finished());
+    await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] }); // (Sam no longer has their half of photo 1)
+    expect(screen.getByRole("button", { name: "Download" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+  });
+
+  it("(review) the status lines are read aloud (in the status area)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(finished({ ready: { host: false, guest: true } }));
+    const status = screen.getByText("Sam is ready to go again").closest("[role=status]");
+    expect(status).not.toBeNull();
+    server(ws, { type: "peer-left", role: "guest" });
+    expect(
+      screen.getByText("Sam left. You can still download your card.").closest("[role=status]"),
+    ).not.toBeNull();
+  });
+
   it("negative: a download that failed doesn't count", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     makeFails = true;
@@ -471,10 +490,11 @@ describe("#19 P10: Go again, together", () => {
       screen.getByText("Download first: your photos are cleared when you go again."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Go again" }));
-    expect(sent(ws, "set-ready").at(-1)).toMatchObject({
+    expect(sent(ws, "set-ready").at(-1)).toEqual({
       type: "set-ready",
       ready: true,
       layout: "2-cut",
+      again: true, // (its own message: a late Done can't count as it; and no style)
     });
     server(ws, {
       type: "booth",

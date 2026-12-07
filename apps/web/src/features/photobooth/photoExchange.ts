@@ -124,7 +124,12 @@ export class PhotoExchange {
   /** Starting over (a new shoot reuses the photo numbers): forget what was received and sent. */
   reset() {
     this.forgetFrom(0);
-    this.incoming = null;
+    // A photo still arriving is let through and dropped (the partner is honest: it was sent last round).
+    if (this.incoming) this.incoming.keep = false;
+    // What they said they held was last round's; and the "have" cap is per round (#19 P10).
+    this.partner = null;
+    this.haves = 0;
+    this.opts.onPartnerHas?.(null);
   }
 
   /** The channel to your partner (a new one after a reconnect), or null. */
@@ -158,6 +163,8 @@ export class PhotoExchange {
     for (const k of [...this.arrivals.keys()]) if (later(k)) this.arrivals.delete(k);
     for (const k of [...this.sent]) if (later(k)) this.sent.delete(k);
     for (const k of [...this.tries.keys()]) if (later(k)) this.tries.delete(k);
+    for (const k of [...this.sentAs.keys()]) if (later(k)) this.sentAs.delete(k);
+    for (const k of [...this.inFlight]) if (later(k)) this.inFlight.delete(k);
     this.queue = this.queue.filter((q) => q.i < from);
   }
 

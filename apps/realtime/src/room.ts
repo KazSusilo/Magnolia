@@ -361,9 +361,12 @@ export class Room extends DurableObject<Env> {
               // Next (#18 P8): only on a full card, and only for the card you saw.
               if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
             } else if (b.step === "style") {
-              // Done (#19 P4): only for the frame you saw.
-              if (msg.frame !== b.frame) return b;
-            } else if (b.step !== "layout" && b.step !== "done") {
+              // Done (#19 P4): only for the frame you saw (and not a Go again).
+              if (msg.frame !== b.frame || msg.again) return b;
+            } else if (b.step === "done") {
+              // Go again (#19 P10): only when it says so (a late Done from Style, naming a frame, doesn't count).
+              if (!msg.again || msg.frame !== undefined) return b;
+            } else if (b.step !== "layout") {
               return b;
             }
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };

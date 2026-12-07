@@ -175,4 +175,21 @@ test.describe("@media style", () => {
     await other.close();
     await third.close();
   });
+
+  test("(review) on a phone, the style previews are a real size (not shrunk to nothing)", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { sam } = await toStyle(page, browser, /4 cut/, [2, 5, 1, 4]);
+    const previews = page.getByTestId("style-preview");
+    await expect(previews).toHaveCount(8);
+    for (const n of [0, 7]) {
+      const box = await previews.nth(n).boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(40);
+      expect(box!.width).toBeGreaterThanOrEqual(15);
+    }
+    await sam.context.close();
+  });
 });

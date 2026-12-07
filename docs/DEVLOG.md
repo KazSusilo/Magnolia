@@ -892,10 +892,18 @@ start to finish. Spec: `docs/specs/19-style.md`.
    once you've downloaded; and Pick's card lost its Magnolia and date (they come with the style). The user
    then noticed the 4 cut strip had got shorter and the Grid card bigger: moving Next below everything and
    rebuilding the layout had undone #18's tuning. Both restored, now held by a real-browser measurement.
-7. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
+7. **A second independent review** of everything after the first: three real bugs. A double-clicked Done
+   could land on the Done screen and count as Go again (then your partner could start a new round before
+   you'd downloaded): Go again is now its own message. A lost photo left you both stuck on Done (no Download,
+   so no Go again): it now shows straight away. And Go again was the first time the photo exchange started
+   over after photos had been sent: a photo still arriving got an honest partner cut off, and after 5–7
+   rounds the message cap would have too; now it's let through and dropped, and the cap is per round. Also
+   the style previews shrank to almost nothing on phones, and two status lines weren't read aloud. All fixed
+   with a failing test first.
+8. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
    fading in from "disabled"; it now waits, as the Create pop-up's already did.
 
-**Numbers:** shared 166, realtime 335, web 495 unit and integration tests; **263** browser tests (Style and Pick
-3× in a row); **39** bugs planted, **39** caught (one test sharpened, one test added, one redundant check
-removed); 1 independent review: **8** findings, 7 fixed (one is your call: Ours's white text contrast); threat
+**Numbers:** shared 167, realtime 338, web 501 unit and integration tests; **264** browser tests (Style and Pick
+3× in a row); **45** bugs planted, **45** caught (one test sharpened, one test added, one redundant check
+removed); 2 independent reviews: **8** findings, 7 fixed (one is your call: Gradient's white text contrast); then **7** more (3 bugs), all fixed; threat
 review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).

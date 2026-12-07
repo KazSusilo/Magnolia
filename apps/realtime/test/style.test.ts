@@ -156,7 +156,7 @@ describe("#19 P3: one shared frame", () => {
     expect((await roomBooth(finished.code)).frame).toBe("white");
   });
 
-  it("attack: a frame that isn't one of the 3 is rejected as a bad message", async () => {
+  it("attack: a style that isn't one of the 8 is rejected as a bad message", async () => {
     const room = await styling();
     room.host.send(frame("gold"));
     expect((await room.host.next("error")).code).toBe("bad-message");
@@ -276,7 +276,37 @@ describe("#19 P10: Go again, together", () => {
     await untilBoth(room, (b) => b.step === "done");
     return room;
   }
-  const goAgain = (ready = true) => ({ type: "set-ready", ready, layout: "2-cut" }) as never;
+  const goAgain = (ready = true) =>
+    ({ type: "set-ready", ready, layout: "2-cut", again: true }) as never;
+
+  it("(review) a late Done from Style (a double click) on the Done screen doesn't count as Go again", async () => {
+    const room = await finished();
+    room.host.send(done("2-cut", "gradient")); // (the second click of a double click, arriving late)
+    room.guest.send(goAgain());
+    await untilBoth(room, (b) => b.ready.guest);
+    await settle();
+    const b = await roomBooth(room.code);
+    expect(b.step).toBe("done");
+    expect(b.ready.host).toBe(false);
+  });
+
+  it("(review) Go again without saying so (a plain Ready) doesn't count either", async () => {
+    const room = await finished();
+    for (const who of [room.host, room.guest]) {
+      who.send({ type: "set-ready", ready: true, layout: "2-cut" });
+    }
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
+  it("(review) Go again isn't Done: on Style it doesn't count", async () => {
+    const room = await styling();
+    for (const who of [room.host, room.guest]) {
+      who.send({ type: "set-ready", ready: true, layout: "2-cut", frame: "white", again: true });
+    }
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("style");
+  });
 
   it("both press Go again: back on Layout, the same layout and sides, everything else new", async () => {
     const room = await finished();

@@ -157,6 +157,9 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 ### #19 (Style and Download)
 
+- **Many rounds on one connection:** `photoExchange.test.ts` plays ten rounds of Go again on one channel, and
+  a partner whose photo is half-way across when you go again (it must be let through, not cut off).
+
 - **Drawing the card without a browser:** `cardImage.test.ts` draws on a pretend canvas that records every call,
   so the frame's colours, where each half lands, the cut-to-fit, the text and the JPEG settings are checked
   exactly; the screen tests use a pretend "make the card" and "save the file".
@@ -164,7 +167,9 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   both press Done, and each downloads the card: the file is read back and its JPEG header must say 2400 × 1650,
   with the same name (the host's date) on both; then both press Go again. A second test closes Sam's browser on
   the Done screen and Alex still downloads. A third measures the cameras in Chrome on Pick and Style for a 4
-  cut and a Polaroid: the same size (jsdom can't measure, so the unit tests only check it's one setting).
+  cut, a Polaroid and the Grid: the same size (jsdom can't measure, so the unit tests only check it's one
+  setting), the strip tall and the Grid at most half the width; and one at phone size checks the style
+  previews are a real size.
 - **Known gaps:** drawing on a real iPhone (memory, the download prompt) is untested until the deploy PR's
   hand-testing; the fonts on the downloaded card are checked by eye in the screenshots
   (`docs/progress/19-style/download-*.jpg`).

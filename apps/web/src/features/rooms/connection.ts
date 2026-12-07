@@ -323,6 +323,8 @@ export class RoomConnection {
       ...(card ? { pick: card } : {}),
       // On Style, the frame you saw (#19 P4).
       ...(s.booth.step === "style" ? { frame: s.booth.frame } : {}),
+      // On the Done screen: Go again (#19 P10).
+      ...(s.booth.step === "done" ? { again: true as const } : {}),
       // The host's own date, for the card (#19 P9).
       ...(s.you.role === "host" && beforeStyle
         ? { date: localCardDate(new Date(this.deps.now())) }

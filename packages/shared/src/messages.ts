@@ -139,6 +139,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     frame: FrameSchema.optional(),
     /** From the host, before Style: its own date, for the card (#19 P9). */
     date: CardDateSchema.optional(),
+    /** On the Done screen: Go again (#19 P10). Its own marker, so a late Done from Style can't count as it. */
+    again: z.literal(true).optional(),
   }),
   /** Style (#19): choose the card's frame (either of you; both see it). */
   z.object({ type: z.literal("set-frame"), frame: FrameSchema }),

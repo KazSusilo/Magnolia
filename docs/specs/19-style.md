@@ -88,12 +88,17 @@ both press Go again for another round. It finishes the photobooth from start to 
 
 - **P10. Go again, together:** under Download, **Go again** appears once you've downloaded your card (so
   nobody starts a new round before keeping this one; if your partner presses it first, a line says "Sam is
-  ready to go again" until you've downloaded). Both press it (it
+  ready to go again" until you've downloaded), or straight away if the card can't be downloaded (a lost photo),
+  so you're never stuck. Go again is its own message: a Done from Style that arrives late (a double click) is
+  ignored on the Done screen, so it can't count as Go again. Both press it (it
   shows "Waiting for Sam…", and you can take it back); then you're both back on Layout for a new photobooth:
   the same layout and sides chosen, everything else new (a new shoot, an empty card, White, a new date). Your
   photos from this round are cleared from this browser (as when starting over, #17 P23), so a line under it
   says "Download first: your photos are cleared when you go again." Each press is one small message.
   - Boundary: it needs both of you here (a partner who has left or gone silent can't be waited on).
+  - The new round's photos are sent between your browsers as reliably as the first round's, however many rounds
+    you do on one connection: a photo still arriving when you go again is let through and dropped (not taken
+    for an attack), and what each browser said it held in the last round is forgotten.
 - **P11. The Done screen is yours, even alone:** if your partner leaves (or their connection drops) on the Done
   screen, you stay on it, not on the "invite your partner" screen: the card, Download and your camera. A line
   says "Sam left. You can still download your card." and Go again waits until they're back. Reloading the page
@@ -197,3 +202,8 @@ both press Go again for another round. It finishes the photobooth from start to 
   Grid card bigger (about 542 → 710 px wide) when the cameras became one size: Next had moved below everything
   and the Grid's half-width cap had been dropped. Both restored (the user): the 4 cut's Next at the bottom of the
   left column, the Grid's card at most about half the width.
+- 2026-12-06: after a second independent review: Go again is its own message (a late Done from Style can't count
+  as it); Go again shows straight away if a photo was lost (you'd have been stuck); the photo exchange resets
+  properly between rounds (a photo mid-way no longer gets an honest partner cut off, and many rounds don't hit
+  the message cap); the style previews size from their own row (they shrank to nothing on phones); the status
+  lines are read aloud.

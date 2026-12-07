@@ -187,6 +187,12 @@ describe("#19 the booth and the messages", () => {
     expect(parseClientMessage(JSON.stringify(m))).toBeNull();
   });
 
+  it("P10: Go again is a Ready that says so", () => {
+    const m = { type: "set-ready", ready: true, layout: "4-cut", again: true };
+    expect(parseClientMessage(JSON.stringify(m))).toEqual(m);
+    expect(parseClientMessage(JSON.stringify({ ...m, again: "yes" }))).toBeNull();
+  });
+
   it("P4, P9: a Ready names the frame you saw, and can carry your date", () => {
     const m = {
       type: "set-ready",

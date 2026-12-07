@@ -103,6 +103,8 @@ export function StyleStep({
   });
   // (A lost photo is never here at full quality, so this covers it too; `lost` only picks the message.)
   const ready = halves.every((h) => h !== null);
+  // Go again: once you've downloaded, or straight away if the card can't be (you'd be stuck: #19 P10).
+  const goAgainShown = downloaded || lost;
 
   const download = async () => {
     if (!ready || making) return;
@@ -143,34 +145,34 @@ export function StyleStep({
       >
         Download
       </button>
-      <p role="status" className="min-h-5 text-center text-sm text-ink-soft">
-        {lost
-          ? "A photo was lost, so this card can't be downloaded"
-          : !ready
-            ? "Getting your photos…"
-            : making
-              ? "Making your card…"
-              : failed
-                ? "Couldn't make your card. Try again."
-                : ""}
-      </p>
-      {alone && (
-        <p className="text-center text-sm text-ink-soft">
-          {partnerName || "Your partner"} left. You can still download your card.
+      {/* (All read aloud: #19 review.) */}
+      <div
+        role="status"
+        className="flex min-h-5 flex-col items-center text-center text-sm text-ink-soft"
+      >
+        <p>
+          {lost
+            ? "A photo was lost, so this card can't be downloaded"
+            : !ready
+              ? "Getting your photos…"
+              : making
+                ? "Making your card…"
+                : failed
+                  ? "Couldn't make your card. Try again."
+                  : ""}
         </p>
-      )}
-      {!alone && !downloaded && booth.ready[partner] && (
-        <p className="text-center text-sm text-ink-soft">
-          {partnerName || "Your partner"} is ready to go again
-        </p>
-      )}
+        {alone && <p>{partnerName || "Your partner"} left. You can still download your card.</p>}
+        {!alone && !goAgainShown && booth.ready[partner] && (
+          <p>{partnerName || "Your partner"} is ready to go again</p>
+        )}
+      </div>
     </div>
   ) : (
     // The styles (#19 P1): small cards previewing your card in each, scrolling up and down.
     <div
       role="group"
       aria-label="Styles"
-      className="grid min-h-0 flex-1 content-start gap-2 pr-1"
+      className="grid min-h-0 flex-1 content-start gap-2 pr-1 [container-type:inline-size]"
       style={{
         overflowY: "auto",
         gridTemplateColumns: `repeat(${STYLES_PER_ROW}, minmax(0, 1fr))`,
@@ -185,7 +187,7 @@ export function StyleStep({
             type="button"
             aria-pressed={chosen}
             onClick={() => !chosen && onFrame(f)}
-            className={`flex flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink ${
+            className={`flex flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:outline-none ${
               chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
             }`}
           >
@@ -196,8 +198,9 @@ export function StyleStep({
               className="flex flex-col border border-ink/10"
               style={{
                 background: fillCss(f),
-                // (As tall as fits its share of the row, up to 84 px; its width from the card's shape.)
-                height: `min(84px, calc(((var(--cam-w) - ${(STYLES_PER_ROW - 1) * 8}px) / ${STYLES_PER_ROW} - 18px) * ${geo.ratio}))`,
+                // (As tall as fits its share of the row, up to 84 px; its width from the card's shape. From the
+                // row's own width, so it's right on a phone too.)
+                height: `max(24px, min(84px, calc((${100 / STYLES_PER_ROW}cqw - ${((STYLES_PER_ROW - 1) * 8) / STYLES_PER_ROW + 18}px) * ${geo.ratio})))`,
                 aspectRatio: String(1 / geo.ratio),
                 padding: `${look.border * 100}%`,
                 gap: `${look.border * 100}%`,
@@ -230,7 +233,7 @@ export function StyleStep({
 
   // Done (Style), or Go again (the Done screen, once you've downloaded: #19 P10), both of you; below everything.
   const next =
-    done && !downloaded ? null : (
+    done && !goAgainShown ? null : (
       <div className="mt-4 flex flex-col items-center gap-1">
         <ReadyBox
           you={you}

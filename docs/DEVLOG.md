@@ -908,7 +908,7 @@ start to finish. Spec: `docs/specs/19-style.md`.
 removed); 2 independent reviews: **8** findings, 7 fixed (one is your call: Gradient's white text contrast); then **7** more (3 bugs), all fixed; threat
 review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).
 
-## 18. The lobby: meet, choose, ready up; your own colour; your partner's cursor
+## 18. The lobby: meet, choose, ready up; your own colour
 
 **When:** _(merge date)_ · **PR:** #20 · **Tag:** `progress/20-lobby` · **Visible?** Yes · **Version:** 0.2.1
 
@@ -916,8 +916,7 @@ review: no new money risk (the card never touches the server; a frame change is 
 cards (the Photobooth, and three marked Coming soon); both press Ready to start. One top bar on every room
 screen (Leave room, the steps, the room's code, which you click to copy). You each choose your own colour from
 8 (never the same), only in the lobby, with the 🖌 on your video; it shows on your tag, your outline, the
-Gradient card and your cursor. On a computer you see your partner's pointer as an arrow in their colour. If
-your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20-lobby.md`.
+Gradient card. If your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20-lobby.md`.
 
 **Story beats:**
 
@@ -928,9 +927,11 @@ your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20
 2. **Writing the tests found a wrong example in the spec:** Gradient's text "would be ink for pink and blue".
    Working out the contrast, white reads at about 3.6–3.9:1 on them and pink's ink at 1.7:1, so the user's
    rule ("whichever reads better") keeps white; light pairs like Yellow and Teal get the ink.
-3. **The cursor needed its own channel:** the photo channel closes on anything it doesn't expect (that's how it
-   stays safe), so the cursor got a second pre-agreed channel on the same direct connection, unordered and
-   never resent, because an old position is useless.
+3. **The cursors were built, then removed:** your partner's pointer needed its own channel (the photo channel
+   closes on anything it doesn't expect, which is how it stays safe), so it got a second pre-agreed one on the
+   same direct connection, unordered and never resent. It worked in two real browsers, but after trying it the
+   user didn't like seeing the other person's cursor, or a custom one of their own: both came out of the PR,
+   with their tests.
 4. **A privacy promise caught a bug before it shipped:** keeping names with the booth state (so a reconnect
    mid-activity keeps your name) would have written them to storage when the last person left, against #11's
    "no names stored". The saved copy now has its names removed.
@@ -950,4 +951,4 @@ your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20
 7. **Mutation testing found one survivor:** a second "is it your partner's colour?" check in the room that the
    first already covered; the two were merged, which also saved a read.
 
-**Numbers:** shared 184, realtime 384, web 598 unit and integration tests; **294** browser tests (the lobby, layout and rename specs 3× in a row: 183 runs); **44** bugs planted, **44** caught (first pass 35 of 36: the survivor was a duplicate check, merged); 1 independent review: 12 groups of findings, 7 real bugs fixed with a failing test first, 1 that didn't hold up; threat review: no money risk (no storage writes; the cursor never touches the server).
+**Numbers:** shared 184, realtime 384, web 565 unit and integration tests (after taking the cursors out); **292** browser tests (the lobby, layout and rename specs 3× in a row: 183 runs); **44** bugs planted, **44** caught (first pass 35 of 36: the survivor was a duplicate check, merged); 1 independent review: 12 groups of findings, 7 real bugs fixed with a failing test first, 1 that didn't hold up; threat review: no money risk (no storage writes; the cursor never touches the server).

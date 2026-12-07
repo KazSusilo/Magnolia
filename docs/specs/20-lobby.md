@@ -1,4 +1,4 @@
-# #20: The lobby: meet, set your name and colour, choose an activity and ready up together; your partner's cursor
+# #20: The lobby: meet, set your name and colour, choose an activity and ready up together
 
 **Status:** Implemented in #20 · **PR:** #20 · **Version:** 0.2.1 · **Tag:** `progress/20-lobby`
 
@@ -7,8 +7,7 @@
 Today, the moment your partner joins you're both thrown into the photobooth. This PR adds the **lobby**: the
 room's own space where you meet first (alone or together), each set your name and your own colour, choose what
 to do together, and both press Ready to start it. Every room screen gets the same top bar (Leave room on the
-left, the room code on the right), the lobby gets bigger cameras, you see your partner's cursor so you can point
-at things, and if your partner drops out mid-activity you stay where you are. It's the first step towards the
+left, the room code on the right), the lobby gets bigger cameras, and if your partner drops out mid-activity you stay where you are. It's the first step towards the
 room being the hub for a whole date (#21 adds coming back to the lobby after an activity).
 
 (Words: the **lobby** is this in-room space. The `/photobooth` page with the Create and Join pop-ups, called the
@@ -87,16 +86,6 @@ your partner's), so you see your outline change as you try them.
  │                  └─────────────────────┘ │   (yours ticked; your partner's crossed out, "Sam's colour";
  │ [You (Alex) ✏]               🖌  🎙  📷  │    it stays open while you try them; Esc, ✕ or a click
  └──────────────────────────────────────────┘    outside closes it)
-```
-
-**6. The cursors.** On a computer, over the room page, your own pointer is an arrow in your colour; your
-partner's moves on your screen as an arrow in theirs (no name).
-
-```
-     ┌───────────────┐
-     │  4-cut        │       ➤  (Sam's, in Sam's colour)
-     │  4 photos     │                         ➤  (yours, in your colour)
-     └───────────────┘
 ```
 
 ## Promises
@@ -183,7 +172,7 @@ partner's moves on your screen as an arrow in theirs (no name).
   keeps the first; the other's click is refused and their panel shows it as taken.
 - **P15. Where your colour shows:** your tag (tint, with the ink for its text), your camera's outline and its
   speaking glow, the Gradient style (the host's at the top, the guest's at the bottom, on screen and in the
-  download), and your cursor (P18). Every screen, for both of you.
+  download). Every screen, for both of you.
 - **P16. Kept:** the room keeps each person's colour (a reload, a new device with your seat, your partner
   joining later: all see it), and this browser remembers your last colour for the next room you're in (like
   your name).
@@ -191,23 +180,8 @@ partner's moves on your screen as an arrow in theirs (no name).
   against both of its colours. (Pink and blue keep white: it reads better on both than either ink. Light pairs, like
   Yellow and Teal, get the ink.)
 
-**The cursors**
-
-- **P18. Your own cursor, in your colour:** on a computer, over the room page, your pointer is an arrow in your
-  colour (a hand in your colour over buttons; the normal text cursor in text boxes). Outside the page, your
-  usual cursor. (It's the page's own cursor, nothing on your computer changes.)
-- **P19. Your partner's cursor:** while you're both here, on a computer (mouse or trackpad), your pointer's
-  position is sent straight to your partner over the direct connection the photos use, on its own channel so
-  cursors and photos never mix (nothing through our server, free). Like the photos, it works once you've both
-  turned your cameras on. They see an arrow in your colour (no name), moving smoothly; it fades out 3 s after you stop
-  moving or when your pointer leaves the page, and comes back when you move. In the lobby and the activity
-  alike.
-  - Positions are shares of the room page's width and height (0 to 1), so different window sizes land in about
-    the same place. (Different layouts, like a phone's, won't line up exactly: it's a pointer, not a mirror.)
-  - Touch screens send nothing (a finger isn't a pointer); your partner's still shows on yours.
-- **P20. Light and safe:** at most 30 positions a second, only while you move. A browser shows a position only if
-  it's two numbers from 0 to 1; more than 60 a second are dropped (not shown, no error). The arrow's colour is
-  the one the room has for your partner, never something in the message.
+**The cursors: removed** (the user, after trying it: P18–P20 are no longer in this PR; numbers kept so the
+others don't change).
 
 **Cost, and Go again**
 
@@ -224,39 +198,38 @@ partner's moves on your screen as an arrow in theirs (no name).
   (#21).
 - A second real activity (they're "Coming soon" cards for now).
 - The polish pass (#22), screenshot tests (#23), the relay (#24), deploy (#25).
-- Cursors on phones (taps), drawing or pointing tools, a switch to hide your cursor (not now, the user).
+- Cursors (your partner's pointer, a coloured pointer of your own): tried in this PR and removed (the user).
 
 ## Decisions
 
-| Question                            | Answer (and who decided)                                                                                 |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Joining                             | Into the lobby, where you choose an activity and both ready up (the user)                                |
-| The activity cards                  | In this PR; one row under the cameras, scrolling sideways once there are more (the user)                 |
-| The top bar                         | The booth's, on every screen; the code itself copies; Copy link only in the lobby (the user)             |
-| Your partner drops out mid-activity | You stay on the same screen; they come back to the same step (the user)                                  |
-| The cluster on your video           | 🖌 🎙 📷, in that order; the 🖌 only in the lobby (the user)                                                |
-| The 8 colours and their order       | Blue, Red, Green, Yellow, Orange, Pink, Violet (a lighter purple), Teal (the user)                       |
-| Can you both pick the same colour?  | No (the user): your partner's is crossed out; a clash on arriving gives you the next free one            |
-| Gradient's text                     | Whichever of white or ink reads better against both colours (the user)                                   |
-| "Leave booth"                       | "Leave room" (the user)                                                                                  |
-| Name and colour                     | Only in the lobby; in an activity no ✏ or 🖌, and the room refuses changes (the user)                     |
-| The colour panel                    | Small, over the corner of your own video (the user, on the recommendation)                               |
-| The cursors                         | Your partner's: an arrow in their colour, no name; yours: an arrow in your colour on the page (the user) |
-| Go again                            | Stays in the photobooth (back to Layout); coming back to the lobby is #21 (recommended)                  |
-| Words                               | "The lobby" is the in-room space; the `/photobooth` page is "the Photobooth page" (the user)             |
+| Question                            | Answer (and who decided)                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| Joining                             | Into the lobby, where you choose an activity and both ready up (the user)                     |
+| The activity cards                  | In this PR; one row under the cameras, scrolling sideways once there are more (the user)      |
+| The top bar                         | The booth's, on every screen; the code itself copies; Copy link only in the lobby (the user)  |
+| Your partner drops out mid-activity | You stay on the same screen; they come back to the same step (the user)                       |
+| The cluster on your video           | 🖌 🎙 📷, in that order; the 🖌 only in the lobby (the user)                                     |
+| The 8 colours and their order       | Blue, Red, Green, Yellow, Orange, Pink, Violet (a lighter purple), Teal (the user)            |
+| Can you both pick the same colour?  | No (the user): your partner's is crossed out; a clash on arriving gives you the next free one |
+| Gradient's text                     | Whichever of white or ink reads better against both colours (the user)                        |
+| "Leave booth"                       | "Leave room" (the user)                                                                       |
+| Name and colour                     | Only in the lobby; in an activity no ✏ or 🖌, and the room refuses changes (the user)          |
+| The colour panel                    | Small, over the corner of your own video (the user, on the recommendation)                    |
+| The cursors                         | Not now: tried and removed after trying it (the user)                                         |
+| Go again                            | Stays in the photobooth (back to Layout); coming back to the lobby is #21 (recommended)       |
+| Words                               | "The lobby" is the in-room space; the `/photobooth` page is "the Photobooth page" (the user)  |
 
 ## Cost and abuse (the 5 questions)
 
 - **Cost:** a colour change is one small message, capped at 4 a second; choosing an activity and Ready one each;
-  against the usual budgets; no storage writes, no timers. The cursor never touches the server. Staying on an
+  against the usual budgets; no storage writes, no timers. Staying on an
   activity screen after your partner drops is the same open connection as waiting alone in the lobby. Nothing
   can bill.
 - **Finding things:** nothing new to find; the colour and activity lists are fixed.
 - **Bothering the partner:** a partner can flick through colours (4 a second at most, only in the lobby) or
-  activities (the half-second gap), take back Ready, or wave their cursor around (at most 60 a second shown);
-  they can't take your colour, change yours, start an activity without you, pick one that isn't available, or
-  send anything but two numbers through the cursor.
-- **Growth:** nothing grows on the server; a cursor is ~30 tiny messages a second between two browsers.
+  activities (the half-second gap), or take back Ready; they can't take your colour,
+  change yours, start an activity without you, or pick one that isn't available.
+- **Growth:** nothing grows on the server.
 - **Many at once:** both choosing the same free colour at the same instant: the room keeps the first (P14). Both
   choosing different activities at once: the room keeps one, both see it, Readys cleared. Both pressing Ready at
   the same instant: both count. Two tabs: the same seat, the latest wins (as names do).
@@ -274,7 +247,6 @@ partner's moves on your screen as an arrow in theirs (no name).
 | P13, P15, P17 | shared `colours.test.ts` (the 8 written out, the more readable Gradient text for every pair); `RoomView.colour.test.tsx` (tag, outline, glow); `cardImage.test.ts` (Gradient from the chosen colours)                                                                                                                                                     |
 | P14           | realtime `colour.test.ts` (your partner's refused, a clash on arriving, the same-instant race); `RoomView.colour.test.tsx` (crossed out, not clickable)                                                                                                                                                                                                   |
 | P16           | realtime `colour.test.ts` (kept on reload, a new device, a late partner); `RoomView.colour.test.tsx` (remembered in this browser)                                                                                                                                                                                                                         |
-| P18–P20       | `cursor.test.ts` (your own arrow's colour, sending at most 30/s, only on a mouse, positions 0–1, dropping bad or flooding messages, the fade); `RoomView.cursor.test.tsx` (the arrow in your partner's colour); e2e (two browsers: a move on one shows on the other)                                                                                      |
 | P21           | realtime `colour.test.ts` (a made-up colour, the 250 ms gap, no storage writes)                                                                                                                                                                                                                                                                           |
 | P22           | realtime `style.test.ts` (Go again still goes to Layout)                                                                                                                                                                                                                                                                                                  |
 
@@ -309,3 +281,5 @@ partner's moves on your screen as an arrow in theirs (no name).
   reachable with Tab (not clickable); the panel closes when you Tab out; the lobby cameras are never smaller
   than before on a short screen; an empty partner tile is never in your colour. In the older name test, your
   partner arriving while you type no longer saves it for you: the lobby doesn't change, so you keep typing.
+- 2026-12-07 (the user, after trying it): the cursors removed (P18–P20): no partner's pointer and no coloured
+  pointer of your own, for now. The second data channel, its tests and the e2e go with them.

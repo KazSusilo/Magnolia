@@ -160,23 +160,3 @@ test.describe("#20 review: on a phone-sized screen", () => {
     }
   });
 });
-
-test.describe("#20 the cursors", { tag: "@media" }, () => {
-  test("P19: with both cameras on, Alex's pointer moving shows as an arrow on Sam's screen", async ({
-    page,
-    browser,
-    browserName,
-  }) => {
-    test.skip(browserName !== "chromium" && browserName !== "firefox", "needs a fake camera");
-    const { sam } = await together(page, browser);
-    for (const p of [page, sam.page]) {
-      await p.getByRole("button", { name: "Turn on camera" }).click();
-    }
-    // Once the direct connection is up, a move on Alex's page arrives on Sam's.
-    await expect(async () => {
-      await page.mouse.move(300 + Math.random() * 50, 300);
-      await expect(sam.page.getByTestId("partner-cursor")).toBeVisible({ timeout: 500 });
-    }).toPass({ timeout: 30_000 });
-    await sam.context.close();
-  });
-});

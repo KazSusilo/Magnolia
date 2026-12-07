@@ -395,8 +395,7 @@ describe("#18 P1: the photo channel", () => {
   it("both sides make the same pre-agreed channel (id 0) at the start, so it's in the first setup", () => {
     for (const polite of [false, true]) {
       link(polite);
-      // (#20 adds a second one, for the cursors.)
-      expect(FakePc.last.channels.map((c) => c.label)).toEqual(["photos", "cursor"]);
+      expect(FakePc.last.channels).toHaveLength(1);
       expect(FakePc.last.channels[0]!.init).toMatchObject({
         negotiated: true,
         id: 0,
@@ -422,47 +421,6 @@ describe("#18 P1: the photo channel", () => {
     expect(got).toEqual([]);
     ch.onopen?.();
     expect(got).toEqual([ch]);
-    ch.onclose?.();
-    expect(got).toEqual([ch, null]);
-    ch.onopen?.();
-    l.close();
-    expect(got.at(-1)).toBeNull();
-    expect(ch.closed).toBe(true);
-  });
-});
-
-describe("#20 P19: the cursor channel", () => {
-  it("its own pre-agreed channel (id 1) on the same direct connection: unordered, never resent (old positions are useless)", () => {
-    for (const polite of [false, true]) {
-      link(polite);
-      const cursor = FakePc.last.channels.find((c) => c.label === "cursor")!;
-      expect(cursor.init).toMatchObject({
-        negotiated: true,
-        id: 1,
-        ordered: false,
-        maxRetransmits: 0,
-      });
-    }
-  });
-
-  it("handed over once it opens (separately from the photos'), and taken back when it closes or the link closes", () => {
-    const got: unknown[] = [];
-    const photos: unknown[] = [];
-    const l = new PeerLink({
-      polite: false,
-      send: () => {},
-      onRemoteStream: () => {},
-      onState: () => {},
-      onChannel: (c) => photos.push(c),
-      onCursorChannel: (c) => got.push(c),
-      createPeerConnection: (c) => new FakePc(c) as unknown as RTCPeerConnection,
-      session: "mySession000001",
-      remoteSession: "theirSession0001",
-    });
-    const ch = FakePc.last.channels.find((c) => c.label === "cursor")!;
-    ch.onopen?.();
-    expect(got).toEqual([ch]);
-    expect(photos).toEqual([]);
     ch.onclose?.();
     expect(got).toEqual([ch, null]);
     ch.onopen?.();

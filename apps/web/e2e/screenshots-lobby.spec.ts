@@ -35,16 +35,9 @@ test("the lobby", async ({ page, browser, browserName }) => {
   });
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: "Ready" }).click();
-  // Alex's pointer over the Photobooth card, seen on Sam's screen.
-  const card = page
-    .getByRole("list", { name: "Activities" })
-    .getByRole("button", { name: /Photobooth/ });
-  const box = (await card.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-  await expect(sam.page.getByTestId("partner-cursor")).toBeVisible({ timeout: 10_000 });
+  await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
   await shot(page, "2-lobby-together");
-  await shot(sam.page, "6-partner-cursor");
 
   await sam.page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();

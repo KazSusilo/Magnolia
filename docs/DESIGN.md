@@ -279,13 +279,10 @@ realtime server, limits and deploy built for it make every later activity much c
   and always answers (taken, or "too quickly").
 - **Where your colour shows:** your tag (tint and ink), your camera's outline and glow, the Gradient style (the
   host's at the top; its text white or the darker ink, whichever reads better against both: pink and blue keep
-  white), and your cursor.
-- **The cursors:** on a computer your pointer on the room page is an arrow in your colour (a hand over buttons;
-  a data-URI SVG cursor). Your pointer's position goes straight to your partner on its own WebRTC data channel
-  (id 1, pre-agreed, unordered, never resent; the photos' channel would close on it), as shares of the page
-  (0 to 1), at most 30 a second, only while a mouse or trackpad moves; theirs shows as an arrow in the colour
-  the room has for them, fading 3 s after they stop. What arrives must be exactly two numbers from 0 to 1;
-  more than 60 a second are dropped. Like the photos, it works once you've both turned your camera on.
+  white).
+- **No cursors (for now):** your partner's pointer (and a coloured pointer of your own) were built in #20 and
+  removed after trying them (the user). If they come back: their own pre-agreed data channel (the photos'
+  closes on anything unexpected), two numbers from 0 to 1, about 30 a second.
 
 ### The website side
 
@@ -565,4 +562,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 98  | One top bar everywhere; the code is the copy button; Copy link only in the lobby                                                  | The big code block while alone; separate Copy code                        | Less on screen; you invite your partner from the lobby (the user)                                                                        |
 | 99  | Your partner dropping out mid-activity leaves you where you are                                                                   | Back to the invite screen                                                 | They can rejoin with the code to the same step (the user)                                                                                |
 | 100 | 8 colours each, never the same, set only in the lobby; the room referees and always answers                                       | Pink and blue fixed; colours changeable anywhere                          | Your own colour, without clashing; nothing changes under you mid-activity (the user)                                                     |
-| 101 | Your partner's cursor over WebRTC on its own channel, two numbers, ≤ 30/s sent, > 60/s dropped                                    | Through the room; on the photo channel                                    | Free and private (never touches our server); kept apart from the photos, whose channel closes on anything unexpected                     |
+| 101 | No cursors for now (your partner's pointer, a coloured pointer of your own)                                                       | Both, built and tested in #20                                             | Tried them and didn't like seeing them (the user); easy to bring back                                                                    |

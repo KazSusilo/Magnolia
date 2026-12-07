@@ -17,27 +17,12 @@ import {
 import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
-import {
-  connectCursors,
-  ownCursor,
-  toShare,
-  type CursorChannelLike,
-  type CursorSender,
-  type Position,
-} from "@/features/rooms/cursor";
 import { ActivityRow } from "@/features/activities/ActivityRow";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
@@ -405,7 +390,6 @@ function InRoom({
     onReady(r, card);
   };
   const who = (partner?.name ?? lastPartnerName) || "Your partner";
-  const cursor = useCursors(call.cursorChannel);
 
   const selfTile = (shape?: TileShape) => (
     <SelfTile
@@ -523,19 +507,7 @@ function InRoom({
   );
 
   return (
-    <div
-      data-testid="room-page"
-      className="relative flex flex-1 flex-col"
-      // Your own pointer, in your colour (#20 P18): an arrow, a hand over buttons (see globals.css).
-      style={
-        {
-          cursor: ownCursor(myPalette.colour, "arrow"),
-          "--hand-cursor": ownCursor(myPalette.colour, "hand"),
-        } as React.CSSProperties
-      }
-      onPointerMove={(e) => cursor.move(e)}
-      onPointerLeave={(e) => cursor.leave(e)}
-    >
+    <div data-testid="room-page" className="relative flex flex-1 flex-col">
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
       <header className="flex flex-wrap items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {leaveButton}
@@ -749,68 +721,6 @@ function InRoom({
           </p>
         )}
       </main>
-      {partner && cursor.partnerAt && (
-        // (Clipped to the page, so an arrow at its very edge can't make it scroll.)
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <PartnerCursor at={cursor.partnerAt} colour={partnerPalette.colour} />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * The cursors (#20 P19, P20) over the direct connection's cursor channel: your moves go to your partner (at most 30
- * a second, only a mouse or trackpad), and theirs come back as `partnerAt` (null: hidden).
- */
-function useCursors(channel: RTCDataChannel | null) {
-  const [partnerAt, setPartnerAt] = useState<Position | null>(null);
-  const sender = useRef<CursorSender | null>(null);
-  useEffect(() => {
-    if (!channel) return;
-    const cursors = connectCursors(channel as unknown as CursorChannelLike, setPartnerAt);
-    sender.current = cursors.sender;
-    return () => {
-      cursors.stop();
-      sender.current = null;
-      setPartnerAt(null);
-    };
-  }, [channel]);
-  return {
-    partnerAt: channel ? partnerAt : null,
-    move(e: ReactPointerEvent<HTMLElement>) {
-      const r = e.currentTarget.getBoundingClientRect();
-      sender.current?.move({ ...toShare(e.clientX, e.clientY, r), pointerType: e.pointerType });
-    },
-    leave(e: ReactPointerEvent<HTMLElement>) {
-      if (e.pointerType === "mouse") sender.current?.out();
-    },
-  };
-}
-
-/** Your partner's pointer: an arrow in their colour (the room's), no name, moving smoothly (#20 P19). */
-function PartnerCursor({ at, colour }: { at: Position; colour: string }) {
-  return (
-    <div
-      data-testid="partner-cursor"
-      aria-hidden="true"
-      className="pointer-events-none absolute z-50 transition-[left,top] duration-75 ease-linear"
-      style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
-    >
-      <svg
-        width="22"
-        height="22"
-        viewBox="0 0 24 24"
-        className="-translate-x-[3px] -translate-y-[2px]"
-      >
-        <path
-          d="M3 2l7 19 2.6-7.4L20 11z"
-          fill={colour}
-          stroke="#1f1b24"
-          strokeWidth="1.5"
-          strokeLinejoin="round"
-        />
-      </svg>
     </div>
   );
 }

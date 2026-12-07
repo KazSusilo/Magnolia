@@ -24,8 +24,6 @@ export interface CallState {
   link: LinkState | "idle";
   /** The direct channel to your partner's browser, for the photos (#18); null until it opens. */
   photoChannel: RTCDataChannel | null;
-  /** The direct channel for the cursors (#20 P19); null until it opens. */
-  cursorChannel: RTCDataChannel | null;
   /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
   notice: "new-person" | null;
 }
@@ -42,7 +40,6 @@ export const INITIAL: CallState = {
   partnerMedia: null,
   link: "idle",
   photoChannel: null,
-  cursorChannel: null,
   notice: null,
 };
 
@@ -289,9 +286,6 @@ export class CallController {
         onChannel: (channel) => {
           if (isCurrent()) this.set({ photoChannel: channel });
         },
-        onCursorChannel: (channel) => {
-          if (isCurrent()) this.set({ cursorChannel: channel });
-        },
       });
     } catch {
       // No video support in this browser (or it refused): say so instead of breaking the room.
@@ -335,7 +329,7 @@ export class CallController {
     const link = this.link;
     this.link = null;
     link?.close();
-    this.set({ remote: null, link: "idle", photoChannel: null, cursorChannel: null });
+    this.set({ remote: null, link: "idle", photoChannel: null });
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

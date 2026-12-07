@@ -162,14 +162,10 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **The room's answers:** every refusal says what it was about (`error.about`), and the tests check the
   browser puts your colour or name back on a refusal with no other message (the review found a silently
   dropped colour could stay wrong on your own screen for the whole session).
-- **The cursors:** unit tests with a faked clock for the 30/s sending, the 60/s dropping, the 3 s fade and
-  every bad message; a real two-browser e2e (`@media`) moves Alex's mouse and waits for the arrow on Sam's
-  screen.
 - **Phone size:** an e2e checks the colour panel isn't cut off at 375 px (it was, by the video's rounded clip).
 - **Known gaps:** the half-second gap between activity choices can't be tested black-box while only the
   Photobooth is available (a second activity's PR adds it); the ‹ › scroll buttons are tested with measured
-  sizes faked (all 4 cards fit at real sizes); cursors line up only roughly between different layouts (a
-  pointer, not a mirror; by eye); the lobby's camera size is measured at 1280 × 800 only.
+  sizes faked (all 4 cards fit at real sizes); the lobby's camera size is measured at 1280 × 800 only.
 
 ### #19 (Style and Download)
 

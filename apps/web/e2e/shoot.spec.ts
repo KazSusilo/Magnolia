@@ -121,7 +121,7 @@ test.describe("@media the shoot", () => {
 
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
-    await page.goto(`/photobooth/${code}`);
+    await page.goto(`/room/${code}`);
     await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible({
       timeout: 10_000,
     });

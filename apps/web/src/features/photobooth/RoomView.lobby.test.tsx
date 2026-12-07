@@ -296,7 +296,7 @@ describe("#20 P5, P6: the top bar", () => {
     await act(async () => {
       fireEvent.click(button);
     });
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/photobooth/ABCDEF`);
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
     expect(within(button).getByTestId("copied-tick")).toBeInTheDocument();
     expect(button).toHaveTextContent(/^Copy link$/);
     expect(screen.queryByText("Copied!")).not.toBeInTheDocument();

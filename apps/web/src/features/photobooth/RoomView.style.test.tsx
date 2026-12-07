@@ -487,7 +487,9 @@ describe("#19 P10: Go again, together", () => {
     });
     expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
     expect(
-      screen.getByText("Download first: your photos are cleared when you go again."),
+      screen.getByText(
+        "Download first: your photos are cleared when you go again or back to the lobby.",
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Go again" }));
     expect(sent(ws, "set-ready").at(-1)).toEqual({
@@ -565,7 +567,7 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
     const ws = await renderRoom(finished());
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByRole("heading", { name: "Your card is ready" })).toBeInTheDocument();
-    expect(screen.queryByText("Your booth code")).toBeNull();
+    expect(screen.queryByText("Your room code")).toBeNull();
     expect(screen.getByText("Sam left. You can still download your card.")).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
@@ -627,5 +629,115 @@ describe("#19 P9: the card's date is the host's", () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
     expect(savedFiles[0]!.name).toBe(`magnolia-2-cut-${today}.jpg`);
+  });
+});
+
+describe("#25 P1-P4: Back to lobby, next to Go again", () => {
+  const lobbyButton = () => screen.getByRole("button", { name: "Back to lobby" });
+  const downloaded = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+  };
+  const choosing = (over: Partial<BoothState> & { choice?: "again" | "lobby" | null }) =>
+    finished(over as Partial<BoothState>);
+
+  it("P1: once you've downloaded, Back to lobby on the left and Go again on the right (neither before)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished());
+    expect(screen.queryByRole("button", { name: "Back to lobby" })).toBeNull();
+    await downloaded();
+    const back = lobbyButton();
+    const again = screen.getByRole("button", { name: "Go again" });
+    expect(back).toBeEnabled();
+    // Side by side, Back to lobby first (on the left).
+    expect(back.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(back.parentElement!.parentElement).toBe(again.parentElement!.parentElement);
+  });
+
+  it("P1: a photo was lost: both straight away, so you're not stuck", async () => {
+    keptFromTheShoot([3]);
+    const ws = await renderRoom(finished());
+    await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] });
+    expect(lobbyButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+  });
+
+  it("P2: Back to lobby sends its own Ready (saying so); then it waits for Sam, and can be taken back", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(finished());
+    await downloaded();
+    fireEvent.click(lobbyButton());
+    expect(sent(ws, "set-ready").at(-1)).toEqual({
+      type: "set-ready",
+      ready: true,
+      layout: "2-cut",
+      lobby: true,
+    });
+    server(ws, {
+      type: "booth",
+      booth: choosing({ ready: { host: true, guest: false }, choice: "lobby" }),
+      by: "host",
+    });
+    expect(screen.getByText("Waiting for Sam…").closest("[role=status]")).not.toBeNull();
+    // Pressed, it says "Not yet"; pressing it takes it back.
+    fireEvent.click(screen.getByRole("button", { name: "Not yet" }));
+    expect(sent(ws, "set-ready").at(-1)).toEqual({
+      type: "set-ready",
+      ready: false,
+      layout: "2-cut",
+      lobby: true,
+    });
+  });
+
+  it("P2: Sam chose Back to lobby: a line says so (read aloud), not 'ready to go again'", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(choosing({ ready: { host: false, guest: true }, choice: "lobby" }));
+    const line = screen.getByText("Sam wants to go back to the lobby");
+    expect(line.closest("[role=status]")).not.toBeNull();
+    expect(screen.queryByText("Sam is ready to go again")).toBeNull();
+  });
+
+  it("P2: Sam chose Go again: that line, not the lobby one", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(choosing({ ready: { host: false, guest: true }, choice: "again" }));
+    expect(screen.getByText("Sam is ready to go again")).toBeInTheDocument();
+    expect(screen.queryByText("Sam wants to go back to the lobby")).toBeNull();
+  });
+
+  it("P2: you pressed Go again: Go again says Not yet, Back to lobby can still be pressed (it changes your choice)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(finished());
+    await downloaded();
+    server(ws, {
+      type: "booth",
+      booth: choosing({ ready: { host: true, guest: false }, choice: "again" }),
+      by: "host",
+    });
+    expect(screen.getByRole("button", { name: "Not yet" })).toBeInTheDocument();
+    fireEvent.click(lobbyButton());
+    expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, lobby: true });
+  });
+
+  it("P3: alone (Sam left): Back to lobby works on your own; Go again waits", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(finished());
+    server(ws, { type: "peer-left", role: "guest" });
+    await downloaded();
+    expect(lobbyButton()).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
+  });
+
+  it("P4: both pressed it: the lobby, and this round's photos are cleared from this browser", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(finished());
+    server(ws, {
+      type: "booth",
+      booth: { ...DEFAULT_BOOTH, layout: "2-cut", step: "lobby" },
+      by: "guest",
+    });
+    expect(screen.getByRole("heading", { name: "What shall we do?" })).toBeInTheDocument();
+    await flush();
+    expect(saved.get("ABCDEF")).toBeUndefined();
   });
 });

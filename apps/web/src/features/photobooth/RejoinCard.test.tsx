@@ -13,10 +13,7 @@ describe("RejoinCard", () => {
     saveSeatKey("ABCDEF", "k".repeat(43));
     render(<RejoinCard />);
     expect(screen.getByText("ABC-DEF")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Rejoin" })).toHaveAttribute(
-      "href",
-      "/photobooth/ABCDEF",
-    );
+    expect(screen.getByRole("link", { name: "Rejoin" })).toHaveAttribute("href", "/room/ABCDEF");
   });
 
   it("can be dismissed (your seat key is kept)", () => {

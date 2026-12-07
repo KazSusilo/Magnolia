@@ -15,10 +15,10 @@ export default async function globalSetup(config: FullConfig) {
     const context = await browser.newContext({ baseURL });
     const page = await context.newPage();
     await page.goto("/photobooth?action=create");
-    const dialog = page.getByRole("dialog", { name: "Create a booth" });
+    const dialog = page.getByRole("dialog", { name: "Create a room" });
     await dialog.getByLabel(/your name/i).fill("Warm-up");
-    await dialog.getByRole("button", { name: "Create booth" }).click({ timeout: 60_000 });
-    await page.waitForURL(/\/photobooth\/[A-Z0-9]{6}$/, { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Create room" }).click({ timeout: 60_000 });
+    await page.waitForURL(/\/room\/[A-Z0-9]{6}$/, { timeout: 60_000 });
     await page.getByTestId("room-code").waitFor({ timeout: 60_000 });
   } finally {
     await browser.close();

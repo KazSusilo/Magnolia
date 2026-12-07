@@ -41,7 +41,7 @@ const passHumanCheck = () =>
   fireEvent.click(screen.getByRole("button", { name: "pass human check" }));
 
 describe("CreateBoothDialog", () => {
-  const create = () => screen.getByRole("button", { name: /create booth|creating/i });
+  const create = () => screen.getByRole("button", { name: /create room|creating/i });
 
   it("waits for the human check before you can create", () => {
     render(<CreateBoothDialog open onClose={() => {}} />);
@@ -61,7 +61,7 @@ describe("CreateBoothDialog", () => {
     expect(createRoom).toHaveBeenCalledWith("token-0");
     expect(getSeatKey("ABCDEF")).toBe("k".repeat(43));
     expect(localStorage.getItem(DISPLAY_NAME_KEY)).toBe("Alex");
-    expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
+    expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
   it("explains a refusal and gets a fresh human check for the next try", async () => {
@@ -71,7 +71,7 @@ describe("CreateBoothDialog", () => {
     await act(async () => fireEvent.click(create()));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "You've made a lot of booths today. Try again in 2 hours.",
+      "You've made a lot of rooms today. Try again in 2 hours.",
     );
     expect(resets).toBe(1);
     expect(create()).toBeDisabled(); // the used token was thrown away
@@ -86,14 +86,14 @@ describe("CreateBoothDialog", () => {
 
   it("renders nothing inside when closed", () => {
     render(<CreateBoothDialog open={false} onClose={() => {}} />);
-    expect(screen.queryByRole("button", { name: "Create booth" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create room" })).not.toBeInTheDocument();
   });
 });
 
 describe("JoinBoothDialog", () => {
-  const codeInput = () => screen.getByLabelText("Booth code");
+  const codeInput = () => screen.getByLabelText("Room code");
   const join = () =>
-    act(async () => fireEvent.click(screen.getByRole("button", { name: /join booth|checking/i })));
+    act(async () => fireEvent.click(screen.getByRole("button", { name: /join room|checking/i })));
 
   it("#06 P7: the Create pop-up's focus starts on the name field (not the Close button)", () => {
     render(<CreateBoothDialog open onClose={() => {}} />);
@@ -128,7 +128,7 @@ describe("JoinBoothDialog", () => {
     fireEvent.change(codeInput(), { target: { value: " abc-def " } });
     await join();
     expect(checkRoom).toHaveBeenCalledWith("ABCDEF", undefined);
-    expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
+    expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
   it("a wrong code stays in the pop-up with the attempts left", async () => {
@@ -137,7 +137,7 @@ describe("JoinBoothDialog", () => {
     fireEvent.change(codeInput(), { target: { value: "ZZZZZZ" } });
     await join();
     expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText(/No booth with that code.*2 attempts left/)).toBeInTheDocument();
+    expect(screen.getByText(/No room with that code.*2 attempts left/)).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
 
     fireEvent.change(codeInput(), { target: { value: "ZZZZZY" } }); // typing clears the message
@@ -153,7 +153,7 @@ describe("JoinBoothDialog", () => {
     expect(screen.getByText(/confirm you're a person/)).toBeInTheDocument();
     await act(async () => passHumanCheck());
     expect(checkRoom).toHaveBeenLastCalledWith("ABCDEF", "token-0");
-    expect(push).toHaveBeenCalledWith("/photobooth/ABCDEF");
+    expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
   it("explains short codes only after trying to join (without asking the server)", async () => {

@@ -124,6 +124,28 @@ test.describe("@media style", () => {
     await sam.context.close();
   });
 
+  test("#25 P1–P4: Back to lobby, both of you: one waits (Sam sees why), then you're both in the lobby with your names", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const sam = await toDone(page, browser);
+    for (const p of [page, sam.page]) await download(p);
+    await page.getByRole("button", { name: "Back to lobby" }).click();
+    await expect(page.getByText("Waiting for Sam…")).toBeVisible();
+    await expect(sam.page.getByText("Alex wants to go back to the lobby")).toBeVisible();
+    // (Still on the Done screen until Sam agrees.)
+    await expect(sam.page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
+    await sam.page.getByRole("button", { name: "Back to lobby" }).click();
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("heading", { name: "What shall we do?" })).toBeVisible();
+      await expect(p.getByTestId("room-status")).toHaveText(/is here!/);
+    }
+    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+    await sam.context.close();
+  });
+
   test("P11: Sam leaves on the Done screen; Alex keeps the card and can still download it", async ({
     page,
     browser,

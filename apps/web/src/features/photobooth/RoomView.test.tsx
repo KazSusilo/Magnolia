@@ -88,7 +88,7 @@ describe("RoomView: in the room", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     });
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/photobooth/ABCDEF`);
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
     // (#20 P6: a ✓ in place of the icon, not a "Copied!" label.)
     expect(
       within(screen.getByRole("button", { name: "Copy link" })).getByTestId("copied-tick"),
@@ -260,22 +260,22 @@ describe("RoomView: in the room", () => {
 describe("RoomView: before and after", () => {
   it("shows a loading state while opening", () => {
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Opening the booth…");
+    expect(screen.getByRole("status")).toHaveTextContent("Opening the room…");
   });
 
   it("a booth that doesn't exist says so, with ways forward", async () => {
     check.mockResolvedValue({ ok: false, problem: "room-not-found" });
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
     await act(async () => {});
-    expect(screen.getByRole("heading", { name: "No booth here" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No room here" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Enter a code" })).toHaveAttribute(
       "href",
       "/photobooth?action=join",
     );
-    expect(screen.getByRole("link", { name: "Create a new booth" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create a new room" })).toBeInTheDocument();
   });
 
-  for (const [problem, heading] of [["room-ended", "This booth has ended"]] as const) {
+  for (const [problem, heading] of [["room-ended", "This room has ended"]] as const) {
     it(`an old link (${problem}) gets "${heading}"`, async () => {
       check.mockResolvedValue({ ok: false, problem });
       render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
@@ -289,7 +289,7 @@ describe("RoomView: before and after", () => {
     render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
     await act(async () => {});
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "This booth is already full. Just switched devices? Wait a minute, then try again.",
+      "This room is already full. Just switched devices? Wait a minute, then try again.",
     );
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     expect(FakeSocket.all).toHaveLength(1);
@@ -307,7 +307,7 @@ describe("RoomView: before and after", () => {
   });
 
   const endings: Array<[number, string]> = [
-    [CLOSE_CODES.sessionEnded, "This booth has ended"],
+    [CLOSE_CODES.sessionEnded, "This room has ended"],
     [CLOSE_CODES.replaced, "Open somewhere else"],
     [CLOSE_CODES.roomFull, "Your seat was taken"],
     [CLOSE_CODES.tooManyMessages, "Too much activity"],
@@ -596,7 +596,7 @@ describe("#12 P15: the Lost connection screen", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     expect(FakeSocket.all.length).toBe(before + 1); // a new connection
     expect(screen.queryByRole("heading", { name: "Lost connection" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Opening the booth…"); // shows progress
+    expect(screen.getByRole("status")).toHaveTextContent("Opening the room…"); // shows progress
     ws = FakeSocket.latest();
     letIn();
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!"); // back in the booth

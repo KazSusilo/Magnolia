@@ -34,7 +34,7 @@ test.describe("being in a booth together", () => {
   test("the partner can join straight from the shared link", async ({ page, browser }) => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
-    await sam.page.goto(`/photobooth/${code.replace("-", "")}`);
+    await sam.page.goto(`/room/${code.replace("-", "")}`);
     await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
     await sam.context.close();
   });
@@ -62,7 +62,7 @@ test.describe("being in a booth together", () => {
     const again = await sam.context.newPage();
     await again.goto("/photobooth");
     await again
-      .getByRole("region", { name: "Rejoin your booth" })
+      .getByRole("region", { name: "Rejoin your room" })
       .getByRole("link", { name: "Rejoin" })
       .click();
     await expect(again.getByTestId("room-status")).toHaveText("Alex is here!");
@@ -82,7 +82,7 @@ test.describe("being in a booth together", () => {
     await leaveBooth(sam.page);
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByRole("region", { name: "Rejoin your booth" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Rejoin your room" })).toHaveCount(0);
 
     // The host comes back first, by typing the code…
     await joinBooth(page, code, "Alex");
@@ -164,7 +164,7 @@ test.describe("being in a booth together", () => {
     const third = await newPerson(browser);
     await joinBooth(third.page, code, "Extra");
     await expect(
-      third.page.getByRole("dialog").getByText("This booth is already full."),
+      third.page.getByRole("dialog").getByText("This room is already full."),
     ).toBeVisible();
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
     await sam.context.close();
@@ -177,7 +177,7 @@ test.describe("being in a booth together", () => {
   }) => {
     const code = await createBooth(page, "Alex");
     const second = await context.newPage();
-    await second.goto(`/photobooth/${code.replace("-", "")}`);
+    await second.goto(`/room/${code.replace("-", "")}`);
     await expect(second.getByTestId("room-status")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Open somewhere else" })).toBeVisible();
 
@@ -251,7 +251,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.goto("/photobooth?action=create");
     await expect(
-      page.getByRole("dialog", { name: "Create a booth" }).getByLabel(/your name/i),
+      page.getByRole("dialog", { name: "Create a room" }).getByLabel(/your name/i),
     ).toHaveValue("Lex");
   });
 });
@@ -285,15 +285,15 @@ test.describe("wrong codes", () => {
     const realCode = await createBooth(host.page, "Alex");
 
     await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    const box = dialog.getByLabel("Booth code");
-    const join = dialog.getByRole("button", { name: "Join booth" });
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
+    const box = dialog.getByLabel("Room code");
+    const join = dialog.getByRole("button", { name: "Join room" });
     const wrong = ["ZZZZZZ", "ZZZZZY", "ZZZZZX", "ZZZZZW", "ZZZZZV"];
 
     await box.fill(wrong[0]!);
     await join.click();
     await expect(
-      dialog.getByText("No booth with that code. Check it with your partner.", { exact: true }),
+      dialog.getByText("No room with that code. Check it with your partner.", { exact: true }),
     ).toBeVisible();
     for (const [i, left] of ["3 attempts left", "2 attempts left", "1 attempt left"].entries()) {
       await box.fill(wrong[i + 1]!);
@@ -350,20 +350,20 @@ test("P1: at rest your tag fits your name (no empty space); on hover it widens t
 });
 
 test.describe("privacy and names on screen", () => {
-  test('#12 P6: in a booth the tab title is exactly "Photobooth · Magnolia" and never shows the code', async ({
+  test('#12 P6 (#25 P8): in a room the tab title is exactly "Room · Magnolia" and never shows the code', async ({
     page,
     browser,
   }) => {
     const code = await createBooth(page, "Alex");
     const bare = code.replace("-", "");
-    await expect(page).toHaveTitle("Photobooth · Magnolia");
+    await expect(page).toHaveTitle("Room · Magnolia");
 
     // Still generic once the partner is in (nothing rewrites it later), on both screens.
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
     for (const p of [page, sam.page]) {
-      await expect(p).toHaveTitle("Photobooth · Magnolia");
+      await expect(p).toHaveTitle("Room · Magnolia");
       const title = await p.title();
       expect(title).not.toContain(code);
       expect(title).not.toContain(bare);
@@ -392,5 +392,63 @@ test.describe("privacy and names on screen", () => {
       expect(await p.evaluate(() => (window as unknown as { _x?: unknown })._x)).toBeUndefined();
     }
     await sam.context.close();
+  });
+});
+
+test.describe("#25 P5, P6: room links", () => {
+  test("P5: a new room's page is /room/CODE", async ({ page }) => {
+    await createBooth(page, "Alex"); // (checks the address is /room/CODE)
+    await expect(page).toHaveURL(/\/room\/[A-Z0-9]{6}$/);
+  });
+
+  test("P6: an old /photobooth/CODE link (lowercase, with the dash) takes you to /room/CODE, into the room", async ({
+    page,
+    browser,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await sam.page.goto(`/photobooth/${code.toLowerCase()}`);
+    await expect(sam.page).toHaveURL(new RegExp(`/room/${code.replace("-", "")}$`));
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+    await sam.context.close();
+  });
+
+  test("P6: the old link's redirect is permanent (308), straight to /room/CODE", async ({
+    request,
+  }) => {
+    const res = await request.get("/photobooth/abc-def", { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/room/ABCDEF");
+  });
+
+  test("P6 (negative): a malformed old link isn't redirected: the 'doesn't look right' page, at the address you opened", async ({
+    page,
+    request,
+  }) => {
+    const res = await request.get("/photobooth/nope", { maxRedirects: 0 });
+    expect(res.status()).toBe(200);
+    await page.goto("/photobooth/nope");
+    await expect(
+      page.getByRole("heading", { name: "Hmm, that code doesn't look right" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Room codes are 6 characters, like ABC-DEF.", { exact: false }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/photobooth\/nope$/);
+  });
+
+  test("P6 (attack): an old link can't send you anywhere else (only ever to /room/ on this site)", async ({
+    request,
+  }) => {
+    for (const path of [
+      "/photobooth/%2F%2Fevil.example",
+      "/photobooth/..%2F..%2Fx",
+      "/photobooth/ABCDEF%3Fx=1",
+    ]) {
+      const res = await request.get(path, { maxRedirects: 0 });
+      const to = res.headers()["location"];
+      if (to) expect(new URL(to, "http://x").pathname).toMatch(/^\/room\/[A-Z0-9]{6}$/);
+      else expect(res.status()).toBe(200);
+    }
   });
 });

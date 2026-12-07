@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots of the booth screen and the Layout step (Chrome only: it has a test camera). Not a test:
@@ -20,6 +20,7 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
 
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {

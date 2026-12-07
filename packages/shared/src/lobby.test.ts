@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_BOOTH } from "./booth";
+import { ROOM_ACTIVITIES } from "./lobby";
+import { parseClientMessage, parseServerMessage } from "./messages";
+
+/** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
+describe("#20 the lobby's messages", () => {
+  it("P2: the room's activities, in the home page's order: only the Photobooth available", () => {
+    expect(ROOM_ACTIVITIES).toEqual([
+      { id: "photobooth", available: true },
+      { id: "draw", available: false },
+      { id: "questions", available: false },
+      { id: "mini-games", available: false },
+    ]);
+  });
+
+  it("P2: choosing an activity names it; only the room's 4 are messages", () => {
+    for (const activity of ["photobooth", "draw", "questions", "mini-games"]) {
+      expect(parseClientMessage(JSON.stringify({ type: "set-activity", activity }))).not.toBeNull();
+    }
+    for (const activity of ["chess", "", "Photobooth", 1]) {
+      expect(parseClientMessage(JSON.stringify({ type: "set-activity", activity }))).toBeNull();
+    }
+  });
+
+  it("P3: Ready in the lobby names the activity you saw", () => {
+    const m = parseClientMessage(
+      JSON.stringify({ type: "set-ready", ready: true, layout: "4-cut", activity: "photobooth" }),
+    );
+    expect(m).toMatchObject({ activity: "photobooth" });
+  });
+
+  it("P12, P16: a colour change, and a remembered colour in the hello: only the 8", () => {
+    expect(
+      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "teal" })),
+    ).not.toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "#14b8a6" })),
+    ).toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "violet" })),
+    ).toMatchObject({ colour: "violet" });
+    expect(
+      parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "gold" })),
+    ).toBeNull();
+  });
+
+  it("a booth saved before #20 (no activity, colours or names) still reads, with the defaults", () => {
+    const old: Record<string, unknown> = { ...DEFAULT_BOOTH, step: "layout" };
+    for (const k of ["activity", "colours", "names"]) delete old[k];
+    const m = parseServerMessage(JSON.stringify({ type: "booth", booth: old, by: "host", at: 1 }));
+    expect(m && m.type === "booth" && m.booth).toMatchObject({
+      step: "layout",
+      activity: "photobooth",
+      colours: { host: null, guest: null },
+      names: { host: null, guest: null },
+    });
+  });
+
+  it("the booth's colours are only the 8 (or not yet set)", () => {
+    const booth = (colours: unknown) =>
+      parseServerMessage(
+        JSON.stringify({ type: "booth", booth: { ...DEFAULT_BOOTH, colours }, by: "host", at: 1 }),
+      );
+    expect(booth({ host: "teal", guest: null })).not.toBeNull();
+    expect(booth({ host: "#ff0000", guest: null })).toBeNull();
+  });
+});
+
+describe("#20 review: names count emoji as one character (as the name box does)", () => {
+  const welcome = (name: string, booth = DEFAULT_BOOTH) =>
+    parseServerMessage(
+      JSON.stringify({
+        type: "welcome",
+        you: { role: "guest", name },
+        peers: [],
+        maxParticipants: 2,
+        booth: { ...booth, names: { host: null, guest: name } },
+        at: 1,
+      }),
+    );
+
+  it("boundary: 24 emoji (48 code units) is a name the room can send back; 25 isn't", () => {
+    expect(welcome("💕".repeat(24))).not.toBeNull();
+    expect(welcome("💕".repeat(25))).toBeNull();
+    expect(welcome("a".repeat(24))).not.toBeNull();
+    expect(welcome("a".repeat(25))).toBeNull();
+  });
+});

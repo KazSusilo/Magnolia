@@ -33,6 +33,7 @@ describe("limits", () => {
       helloTimeoutMs: 10_000, // 10 s
       retiredCodeTtlMs: 86_400_000, // 24 h
       nameChangeIntervalMs: 1000,
+      colourChangeGapMs: 250, // #20 P21: at most one colour change per 250 ms each
       // Bot checks
       failedBotChecksPerIp: 20,
       failedBotCheckWindowMs: 600_000, // 10 min

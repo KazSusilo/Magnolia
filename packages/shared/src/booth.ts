@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { CardDateSchema, FrameSchema } from "./frames";
+import { ColourIdSchema } from "./colours";
+import { ActivityIdSchema } from "./lobby";
+import { MAX_NAME_LENGTH } from "./names";
 
 /**
  * The photobooth's shared state: the layout, who's on the left, which step you're on and who's ready. Group
@@ -63,7 +66,8 @@ export const LayoutIdSchema = z.enum(LAYOUTS.map((l) => l.id) as [LayoutId, ...L
 
 /** The steps of the photobooth, in order. */
 export const STEPS = ["layout", "shoot", "pick", "style", "done"] as const;
-export type Step = (typeof STEPS)[number];
+/** Where the room is: the lobby (#20), or a step of the activity. */
+export type Step = "lobby" | (typeof STEPS)[number];
 
 /** Photos taken beyond the layout's, so the Pick step has a choice. */
 export const EXTRA_PHOTOS = 2;
@@ -134,11 +138,20 @@ export const DEFAULT_SHOOT: ShootState = {
   stopped: null,
 };
 
+/** One thing per seat (#20): the host's and the guest's. */
+const perSeat = <T extends z.ZodTypeAny>(t: T) => z.object({ host: t, guest: t });
+
 export const BoothStateSchema = z.object({
+  /** The activity chosen in the lobby (#20 P2): the Photobooth, the only one so far. */
+  activity: ActivityIdSchema.default("photobooth"),
+  /** Each person's colour (#20 P13): null until they first arrive. */
+  colours: perSeat(ColourIdSchema.nullable()).default({ host: null, guest: null }),
+  /** Each person's name as the room keeps it (#20 P10: a reconnect in an activity keeps it); null until they arrive. */
+  names: perSeat(z.string().max(MAX_NAME_LENGTH).nullable()).default({ host: null, guest: null }),
   layout: LayoutIdSchema,
   /** Who's on the left on BOTH screens (Swap sides flips it). */
   left: z.enum(["host", "guest"]),
-  step: z.enum(STEPS),
+  step: z.enum(["lobby", ...STEPS]),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
   shoot: ShootStateSchema,
@@ -152,9 +165,13 @@ export const BoothStateSchema = z.object({
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
 export const DEFAULT_BOOTH: BoothState = {
+  activity: "photobooth",
+  colours: { host: null, guest: null },
+  names: { host: null, guest: null },
   layout: "4-cut",
   left: "host",
-  step: "layout",
+  // #20 P1: a new room starts in the lobby.
+  step: "lobby",
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
   pick: [],

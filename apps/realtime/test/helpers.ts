@@ -96,7 +96,7 @@ export function check(code: string, who: Person, turnstileToken?: string) {
 interface JoinOptions {
   origin?: string | null;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
-  hello?: { name?: string; seatKey?: string } | false;
+  hello?: { name?: string; seatKey?: string; colour?: string } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
@@ -169,6 +169,7 @@ export async function join(code: string, who: Person, opts: JoinOptions = {}) {
       type: "hello",
       name: hello.name ?? "",
       ...(hello.seatKey ? { seatKey: hello.seatKey } : {}),
+      ...(hello.colour ? { colour: hello.colour } : {}),
     });
   }
   return { res, socket };
@@ -196,11 +197,18 @@ export interface PairRoom extends HostRoom {
   guest: Socket;
 }
 
-/** Creates a room and seats its host (with the key) and optionally a guest. */
-export async function roomWithHost(opts: { guest: true; hostName?: string }): Promise<PairRoom>;
+/**
+ * Creates a room and seats its host (with the key) and optionally a guest. A pair then both press Ready in the
+ * lobby for the Photobooth (#20 P3), so they're on its Layout step, unless `lobby: true` (they stay in the lobby).
+ */
+export async function roomWithHost(opts: {
+  guest: true;
+  hostName?: string;
+  lobby?: boolean;
+}): Promise<PairRoom>;
 export async function roomWithHost(opts?: { guest?: false; hostName?: string }): Promise<HostRoom>;
 export async function roomWithHost(
-  opts: { guest?: boolean; hostName?: string } = {},
+  opts: { guest?: boolean; hostName?: string; lobby?: boolean } = {},
 ): Promise<HostRoom | PairRoom> {
   const hostPerson = person();
   const { code, hostKey } = await newRoomWithKey(hostPerson);
@@ -212,5 +220,17 @@ export async function roomWithHost(
   const welcome = await guest.next("welcome");
   expect(welcome.you.role).toBe("guest");
   await host.next("peer-joined");
-  return { code, hostKey, hostPerson, host, guestKey: welcome.seatKey!, guestPerson, guest };
+  const room = { code, hostKey, hostPerson, host, guestKey: welcome.seatKey!, guestPerson, guest };
+  if (!opts.lobby) await startPhotobooth(room);
+  return room;
+}
+
+/** Both press Ready in the lobby for the Photobooth (#20 P3); resolves once both are on its Layout step. */
+export async function startPhotobooth(room: Pick<PairRoom, "host" | "guest">) {
+  for (const who of [room.host, room.guest]) {
+    who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "photobooth" });
+  }
+  for (const who of [room.host, room.guest]) {
+    for (;;) if ((await who.next("booth")).booth.step === "layout") break;
+  }
 }

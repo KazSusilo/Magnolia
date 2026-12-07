@@ -246,6 +246,44 @@ realtime server, limits and deploy built for it make every later activity much c
   none, and accepts it only from the host and only if it's today somewhere on Earth (within a day of the room's
   UTC date, and a real date). Both copies match; until the room has one, each screen shows its own date.
 
+### The lobby (#20)
+
+- **The room's own space:** a new room, and anyone joining it, starts in the **lobby** (a `"lobby"` step before
+  the Photobooth's steps), not on Layout. Your cameras, big (as big as fits under the top bar with the cards
+  and Ready under them, never smaller than before; the same alone and together); "What shall we do?" and the
+  home page's activities as one row of cards that scrolls sideways once there are more than fit (‹ ›, a soft
+  fade); Ready (together) or "Send your partner the code or the link (top right) to start" (alone).
+- **One shared choice:** the activity (`set-activity`, only in the lobby, only an available one, a half-second
+  gap, a new choice clears both Readys); Ready names the activity you saw (`set-ready.activity`); both Ready →
+  the activity's first step (the Photobooth's Layout). Nothing of the Photobooth changes in the lobby (layout,
+  frame, sides, Back). Only the Photobooth is available; the rest are "Coming soon".
+- **One top bar on every room screen:** "← Leave room" on the left; the steps in the middle in an activity;
+  "Room" and the code on the right. The code is the copy button ("Copy code HEP-EQS"; its icon is a ✓ for 2 s, no
+  "Copied!" text); Copy link only in the lobby; no Share button. The big code block, its Copy code button and the printed link
+  are gone. "Leave the room?" asks first.
+- **Your partner drops out mid-activity:** you stay on the same screen (their tile: "Sam left. They can rejoin
+  with the code."); they come back to the same step (the room keeps it). Anything that needs both waits; a
+  shoot still stops (#17).
+- **Your name and colour, set in the lobby:** the ✏ on your tag and the 🖌 (first in the cluster on your own
+  video: 🖌 🎙 📷) exist only there; the room refuses `set-name` and `set-colour` anywhere else, answering
+  with what it refused (`error.about`), so your screen goes back to the room's. In an activity a seat's colour
+  stays whoever sits in it; a reconnect with your key keeps the room's name for your seat while someone's in
+  the room (names are never stored: #11 P30).
+- **The 8 colours** (`packages/shared/src/colours.ts`, the user's order): Blue, Pink, Yellow, Green, Violet,
+  Red, Teal, Orange, each with an ink (text) and a tint (tag). Host starts Pink, guest Blue. Never the same:
+  your partner's is crossed out (reachable with Tab, not clickable); arriving with a taken colour gives the
+  first free one from your starting colour; both clicking one at the same instant, the room keeps the first.
+  The room keeps each seat's colour in the booth state (`colours`, null until you arrive); this browser
+  remembers your last (`magnolia:colour`) and sends it in the hello. A click shows at once (`colourWish`);
+  the browser sends at most one per 250 ms (the last you clicked), and the room keeps a 250 ms gap per person
+  and always answers (taken, or "too quickly").
+- **Where your colour shows:** your tag (tint and ink), your camera's outline and glow, the Gradient style (the
+  host's at the top; its text white or the darker ink, whichever reads better against both: pink and blue keep
+  white).
+- **No cursors (for now):** your partner's pointer (and a coloured pointer of your own) were built in #20 and
+  removed after trying them (the user). If they come back: their own pre-agreed data channel (the photos'
+  closes on anything unexpected), two numbers from 0 to 1, about 30 a second.
+
 ### The website side
 
 - `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
@@ -519,3 +557,9 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 93  | Your partner leaving on Done doesn't take the Done screen away                                                                    | Back to the invite screen, as on every other step                         | The card is already yours, in your browser (the user); costs nothing, opens nothing new                                                  |
 | 94  | The cameras are one size on Pick, Style and Done, whatever the layout; the card takes the rest                                    | Cameras sized per layout so the columns end level                         | The camera jumping in size between layouts felt off (the user); the card still fills the screen                                          |
 | 95  | Go again only after you've downloaded; no branding on Pick                                                                        | Go again from the start; Magnolia and the date on Pick                    | Nobody starts a new round before keeping this one; the branding comes with the style (the user)                                          |
+| 96  | A lobby: you meet, choose an activity and both press Ready; the room starts there                                                 | Straight into the Photobooth when your partner joins                      | The room becomes the hub for a date with more than one activity (the user)                                                               |
+| 97  | The activities as a row of cards under big cameras, scrolling sideways                                                            | A panel on the right scrolling up and down, like Layout                   | Tried both; few activities so far, and bigger cameras matter more (the user)                                                             |
+| 98  | One top bar everywhere; the code is the copy button; Copy link only in the lobby                                                  | The big code block while alone; separate Copy code                        | Less on screen; you invite your partner from the lobby (the user)                                                                        |
+| 99  | Your partner dropping out mid-activity leaves you where you are                                                                   | Back to the invite screen                                                 | They can rejoin with the code to the same step (the user)                                                                                |
+| 100 | 8 colours each, never the same, set only in the lobby; the room referees and always answers                                       | Pink and blue fixed; colours changeable anywhere                          | Your own colour, without clashing; nothing changes under you mid-activity (the user)                                                     |
+| 101 | No cursors for now (your partner's pointer, a coloured pointer of your own)                                                       | Both, built and tested in #20                                             | Tried them and didn't like seeing them (the user); easy to bring back                                                                    |

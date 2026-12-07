@@ -26,11 +26,16 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     expect(STEPS).toEqual(["layout", "shoot", "pick", "style", "done"]);
   });
 
-  it("a new booth: the 4-cut, the host on the left, on the Layout step, nobody ready", () => {
+  it("a new booth (#20 P1): in the lobby with the Photobooth chosen; the 4-cut, the host on the left, nobody ready", () => {
     expect(DEFAULT_BOOTH).toEqual({
+      // #20 P1, P2: a new room starts in the lobby, the Photobooth chosen; no colours or names yet (each
+      // person's is set when they arrive, P14).
+      activity: "photobooth",
+      colours: { host: null, guest: null },
+      names: { host: null, guest: null },
       layout: "4-cut",
       left: "host",
-      step: "layout",
+      step: "lobby",
       ready: { host: false, guest: false },
       // #17 P6: the Get ready settings start on 1 by 1 with a 3 s timer, Halves; no photos yet.
       shoot: {
@@ -88,6 +93,9 @@ describe("booth messages", () => {
     stopped: null,
   };
   const booth = {
+    activity: "photobooth",
+    colours: { host: "pink", guest: "teal" },
+    names: { host: "Alex", guest: null },
     layout: "grid",
     left: "guest",
     step: "layout",

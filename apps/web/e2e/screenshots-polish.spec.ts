@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots for #15 (your name on your tag; bigger cards on big screens). Chrome only (a test camera).
@@ -32,6 +32,8 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
   await page.keyboard.type("Lex");
   await shot("name-tag-editing");
   await page.keyboard.press("Enter");
+  // (Names change in the lobby since #20: then on to Layout.)
+  await startPhotobooth(page, sam.page);
   await page.getByRole("heading", { name: "Choose layout" }).click(); // focus off the tag: at rest
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500);

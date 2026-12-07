@@ -155,6 +155,18 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #20 (the lobby)
+
+- **Through the lobby:** a room starts in the lobby, so the realtime helper `roomWithHost({ guest: true })`
+  walks both through its Ready (the real flow) unless `lobby: true`; e2e has `startPhotobooth(page, sam.page)`.
+- **The room's answers:** every refusal says what it was about (`error.about`), and the tests check the
+  browser puts your colour or name back on a refusal with no other message (the review found a silently
+  dropped colour could stay wrong on your own screen for the whole session).
+- **Phone size:** an e2e checks the colour panel isn't cut off at 375 px (it was, by the video's rounded clip).
+- **Known gaps:** the half-second gap between activity choices can't be tested black-box while only the
+  Photobooth is available (a second activity's PR adds it); the ‹ › scroll buttons are tested with measured
+  sizes faked (all 4 cards fit at real sizes); the lobby's camera size is measured at 1280 × 800 only.
+
 ### #19 (Style and Download)
 
 - **Many rounds on one connection:** `photoExchange.test.ts` plays ten rounds of Go again on one channel, and

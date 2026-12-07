@@ -857,7 +857,7 @@ independent review: **6** findings (2 high), all fixed with a test first; threat
 
 ## 17. Style and Download: choose the frame together, then each keep the card
 
-**When:** _(merge date)_ · **PR:** #19 · **Tag:** `progress/19-style` · **Visible?** Yes
+**When:** 2026-12-06 · **PR:** #19 · **Tag:** `progress/19-style` · **Visible?** Yes
 
 **What:** After Pick, **Style**: your card in one of 8 styles (plain colours, or Gradient: a pink-to-blue blend
 of your two colours), chosen together from a row of preview cards; both press Done. Then **Your card is ready**:
@@ -907,3 +907,49 @@ start to finish. Spec: `docs/specs/19-style.md`.
 3× in a row); **45** bugs planted, **45** caught (one test sharpened, one test added, one redundant check
 removed); 2 independent reviews: **8** findings, 7 fixed (one is your call: Gradient's white text contrast); then **7** more (3 bugs), all fixed; threat
 review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).
+
+## 18. The lobby: meet, choose, ready up; your own colour
+
+**When:** _(merge date)_ · **PR:** #20 · **Tag:** `progress/20-lobby` · **Visible?** Yes · **Version:** 0.2.1
+
+**What:** A room now starts in the **lobby**: your cameras, big; "What shall we do?" with the activities as
+cards (the Photobooth, and three marked Coming soon); both press Ready to start. One top bar on every room
+screen (Leave room, the steps, the room's code, which you click to copy). You each choose your own colour from
+8 (never the same), only in the lobby, with the 🖌 on your video; it shows on your tag, your outline, the
+Gradient card. If your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20-lobby.md`.
+
+**Story beats:**
+
+1. **The spec took the most rounds yet, with sketches for the first time:** a waiting room became the lobby;
+   the activities went from a row under the cameras, to a panel on the right like Layout, and back to the
+   row (bigger cameras matter more while there are only four activities); the code itself became the copy
+   button; and your partner dropping out stopped sending you back to the invite screen.
+2. **Writing the tests found a wrong example in the spec:** Gradient's text "would be ink for pink and blue".
+   Working out the contrast, white reads at about 3.6–3.9:1 on them and pink's ink at 1.7:1, so the user's
+   rule ("whichever reads better") keeps white; light pairs like Yellow and Teal get the ink.
+3. **The cursors were built, then removed:** your partner's pointer needed its own channel (the photo channel
+   closes on anything it doesn't expect, which is how it stays safe), so it got a second pre-agreed one on the
+   same direct connection, unordered and never resent. It worked in two real browsers, but after trying it the
+   user didn't like seeing the other person's cursor, or a custom one of their own: both came out of the PR,
+   with their tests. Also after trying it: no Share button in the lobby, and copying shows just a ✓ in place
+   of the copy icon (no "Copied!" text).
+4. **A privacy promise caught a bug before it shipped:** keeping names with the booth state (so a reconnect
+   mid-activity keeps your name) would have written them to storage when the last person left, against #11's
+   "no names stored". The saved copy now has its names removed.
+5. **Older tests changed because the spec did,** each noted in its Changes log: renaming mid-shoot (now
+   refused), the alone screen (you now stay on your step), the big code, Copy code and Leave booth.
+6. **The independent review** found real bugs, all fixed with a failing test first:
+   - a colour click the room dropped (inside its 250 ms gap, by network timing) stayed wrong on your own screen
+     for the whole session: the room now always answers, saying what it refused;
+   - a name still waiting to be sent when the activity started was refused but stayed on your tag;
+   - rejoining without your key mid-activity could bring a new colour;
+   - Swap sides worked in the lobby;
+   - the colour panel was cut off by the video's rounded clip on phones (a phone-size test now looks);
+   - screen readers heard "Sam went back" when you both started the Photobooth;
+   - the lobby cameras could shrink to nothing on a short screen.
+     One finding didn't hold up: zod already counts an emoji as one character, so 24-emoji names were fine (the
+     test stays as a guard).
+7. **Mutation testing found one survivor:** a second "is it your partner's colour?" check in the room that the
+   first already covered; the two were merged, which also saved a read.
+
+**Numbers:** shared 184, realtime 384, web 565 unit and integration tests (after taking the cursors out); **292** browser tests (the lobby, layout and rename specs 3× in a row: 183 runs); **44** bugs planted, **44** caught (first pass 35 of 36: the survivor was a duplicate check, merged), then **5 of 5** for the last changes (no Share, the tick, the colour order); 1 independent review: 12 groups of findings, 7 real bugs fixed with a failing test first, 1 that didn't hold up; threat review: no money risk (no storage writes; the cursor never touches the server).

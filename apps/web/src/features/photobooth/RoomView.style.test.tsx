@@ -509,7 +509,8 @@ describe("#19 P10: Go again, together", () => {
     const ws = await renderRoom(finished());
     server(ws, {
       type: "booth",
-      booth: { ...DEFAULT_BOOTH, layout: "2-cut" },
+      // (Go again stays in the photobooth: its Layout, #20 P22.)
+      booth: { ...DEFAULT_BOOTH, layout: "2-cut", step: "layout" },
       by: "guest",
     });
     expect(screen.getByRole("heading", { name: "Choose layout" })).toBeInTheDocument();
@@ -581,11 +582,14 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
     expect(screen.getByText(/You can still download your card/)).toBeInTheDocument();
   });
 
-  it("negative: alone on any other step, it's still the 'invite your partner' screen", async () => {
+  it("#20 P9 (it was: alone on any other step, the 'invite your partner' screen): alone on Style, you stay on Style", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling(), host, { alone: true });
-    expect(screen.queryByRole("heading", { name: "Style your card" })).toBeNull();
-    expect(screen.getByText("Your booth code")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Style your card" })).toBeInTheDocument();
+    // (This browser never saw their name: "Your partner".)
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(
+      "Your partner left. They can rejoin with the code.",
+    );
   });
 });
 
@@ -599,12 +603,12 @@ describe("#19 P9: the card's date is the host's", () => {
   it("the host's Ready tells the room its own date; the guest's doesn't", async () => {
     const at = new Date(Date.now());
     const today = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
-    const ws = await renderRoom({ ...DEFAULT_BOOTH });
+    const ws = await renderRoom({ ...DEFAULT_BOOTH, step: "layout" });
     fireEvent.click(screen.getByRole("button", { name: "Select" })); // (Ready, on Layout)
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ date: today });
     cleanup();
     FakeSocket.reset();
-    const ws2 = await renderRoom({ ...DEFAULT_BOOTH }, guest);
+    const ws2 = await renderRoom({ ...DEFAULT_BOOTH, step: "layout" }, guest);
     fireEvent.click(screen.getByRole("button", { name: "Select" })); // (Ready, on Layout)
     expect(sent(ws2, "set-ready").at(-1)).not.toHaveProperty("date");
   });

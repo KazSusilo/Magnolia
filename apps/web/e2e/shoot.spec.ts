@@ -1,5 +1,13 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  newPerson,
+  test,
+  leaveBooth,
+  startPhotobooth,
+} from "./fixtures";
 
 /**
  * #17: the Shoot step in real browsers, with the fake camera (docs/specs/17-shoot.md). Chrome only for now (Safari
@@ -14,6 +22,7 @@ test.describe("@media the shoot", () => {
     await page.getByRole("button", { name: "Turn on camera" }).click();
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     if (layout) {
       await page.getByRole("radio", { name: layout }).click();
@@ -99,6 +108,7 @@ test.describe("@media the shoot", () => {
     await page.getByRole("button", { name: "Turn on camera" }).click();
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();

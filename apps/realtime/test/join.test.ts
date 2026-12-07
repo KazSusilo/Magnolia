@@ -48,7 +48,7 @@ describe("joining a room", () => {
   });
 
   it("name changes reach the partner (even right after joining), at most one per second", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
+    const { host, guest } = await roomWithHost({ guest: true, lobby: true });
     guest.send({ type: "set-name", name: "Sammy" });
     expect(await host.next("peer-updated")).toMatchObject({
       peer: { role: "guest", name: "Sammy" },

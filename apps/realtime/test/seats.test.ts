@@ -375,7 +375,7 @@ describe("Refresh room is gone (P6, P8)", () => {
   }
 
   it("P6: a refresh-room message is answered as unrecognized and changes nothing: same code, both still here, no new room", async () => {
-    const { code, host, guest, hostPerson } = await roomWithHost({ guest: true });
+    const { code, host, guest, hostPerson } = await roomWithHost({ guest: true, lobby: true });
     const before = await roomsUsed(hostPerson.deviceId);
     host.send({ type: "refresh-room" });
     expect(await host.next("error")).toMatchObject({
@@ -392,7 +392,7 @@ describe("Refresh room is gone (P6, P8)", () => {
   });
 
   it("#15 P2: the server cleans names too: invisible characters are removed, and an all-invisible name is empty", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
+    const { host, guest } = await roomWithHost({ guest: true, lobby: true });
     host.send({ type: "set-name", name: "\u202EAl\u200Bex" });
     expect(await guest.next("peer-updated")).toMatchObject({ peer: { name: "Alex" } });
     await new Promise((r) => setTimeout(r, 1100)); // the room's one-a-second limit

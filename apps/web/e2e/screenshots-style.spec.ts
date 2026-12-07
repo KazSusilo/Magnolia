@@ -42,6 +42,14 @@ for (const [layout, name, picks] of [
     for (const photo of picks) {
       await page.getByRole("button", { name: new RegExp(`^Photo ${photo}\\b`) }).click();
     }
+    await expect(page.getByRole("list", { name: "Your photos" }).getByText("Sending…")).toHaveCount(
+      0,
+      {
+        timeout: 20_000,
+      },
+    );
+    await page.mouse.move(0, 0);
+    await shot("pick");
     for (const p of [page, sam.page]) {
       await p.getByRole("button", { name: "Next" }).click({ timeout: 30_000 });
     }

@@ -203,12 +203,12 @@ realtime server, limits and deploy built for it make every later activity much c
   rules is cut off.
 - **The screen:** "Pick your photos". The card is the main thing, on the right, sized first (as big as the
   screen's height and width allow; the Grid's at most half the width): drawn at its real proportions with a thin
-  border and gaps, plain white with a black outline, "Magnolia" bottom left and the date bottom right. On the
-  left, the cameras in the photo's shape (as on the shoot screen) and the shots under them (4 cut and Grid 2 rows
+  border and gaps, plain white with a black outline, and an empty band (Magnolia and the date first appear on
+  Style: #19 P13). On the left, the cameras in the photo's shape (as on the shoot screen) and the shots under them (4 cut and Grid 2 rows
   of 3, 2 cut 2 rows of 2, Polaroid a row of 3; a "Sending…" mark until your partner's half arrives; "This photo
-  was lost" if neither browser has a half). Both columns are the same height (`pickGeometry` solves the widths);
-  the 4 cut's Next is under the shots so the strip can be taller; elsewhere Next is below. On the 4 cut and the
-  Grid the cameras are three quarters of the column's width, so the shots are bigger.
+  was lost" if neither browser has a half). Since #19 the cameras are one size on Pick, Style and Done for every layout (`SIDE_CAMERAS_WIDTH`:
+  about a third of the width, at most a third of the height tall); the card takes the rest, and the left column
+  is as tall as it (`pickGeometry`); Next is below everything.
 - **The steps bar** is in the top bar (with Leave booth and the booth code) on every step, so the step itself gets
   the height (on a phone it wraps onto its own line). Click a photo: it goes in
   the earliest empty slot (a full card: select it, then the slot it replaces); or drag it onto a slot; dropping
@@ -220,8 +220,8 @@ realtime server, limits and deploy built for it make every later activity much c
 ### Style and Done (#19)
 
 - **Style:** "Style your card". Laid out like Pick (the same `pickGeometry`), with the styles where the shots
-  were: a row of small cards that scrolls sideways (from the user's reference), each previewing your card's shape
-  in its colours with its name under it. 8 to start: Black, White (the default), Cream, Pink, Blue, Mint, Slate
+  were: small cards, 4 to a row, filling the space under the cameras and scrolling up and down (from the user's
+  reference), each previewing your card's shape in its colours with its name under it. 8 to start: Black, White (the default), Cream, Pink, Blue, Mint, Slate
   (each with a text colour that reads on it) and **Gradient** (the host's colour at the top fading to the
   guest's; today pink and blue, from `PARTNER_COLOURS`, so chosen colours slot in later). One shared choice,
   refereed by the room like the layout (`set-frame`, only on Style, a half-second gap; a new style clears both
@@ -230,7 +230,7 @@ realtime server, limits and deploy built for it make every later activity much c
   own copy, drawn in your browser from the full photos (`cardImage.ts`: a canvas, then a JPEG at 0.92), never
   uploaded; the opened photos are released and the canvas emptied after (phones have little memory). It waits
   for every photo at full quality ("Getting your photos…"; "A photo was lost…").
-- **Go again:** both press it on the Done screen (a Ready there); the room starts a new booth on Layout with the
+- **Go again:** it appears once you've downloaded; both press it on the Done screen (a Ready there); the room starts a new booth on Layout with the
   same layout and sides, and the browsers clear the round's photos (the usual "starting over" rule), so it says
   "Download first".
 - **The Done screen is yours:** if your partner leaves on Done, you stay on it (not the invite screen) and can
@@ -516,3 +516,5 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 91  | The card's date is the host's (the day of the shoot), checked by the room                                                         | Each person's own date                                                    | Both copies match across time zones (the user); a host can only choose a date that's today somewhere                                     |
 | 92  | Go again: both press it; a new booth with the same layout and sides                                                               | Back to the lobby; a fresh booth with the defaults                        | Another round together without re-choosing (the user); the extras clear as when starting over                                            |
 | 93  | Your partner leaving on Done doesn't take the Done screen away                                                                    | Back to the invite screen, as on every other step                         | The card is already yours, in your browser (the user); costs nothing, opens nothing new                                                  |
+| 94  | The cameras are one size on Pick, Style and Done, whatever the layout; the card takes the rest                                    | Cameras sized per layout so the columns end level                         | The camera jumping in size between layouts felt off (the user); the card still fills the screen                                          |
+| 95  | Go again only after you've downloaded; no branding on Pick                                                                        | Go again from the start; Magnolia and the date on Pick                    | Nobody starts a new round before keeping this one; the branding comes with the style (the user)                                          |

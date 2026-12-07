@@ -16,8 +16,8 @@ both press Go again for another round. It finishes the photobooth from start to 
 - **P1. The screen:** "Style your card". Laid out like Pick: the card is the main thing on the right, at the
   same size; on the left, your cameras and, in place of the shots, the **styles** to choose from, then **Done**.
   Each style is a small card, like a real one: a preview of your card's shape (the layout's slots and band) in
-  that style's colours, with its name under it. They sit in one row that scrolls sideways (there will be more
-  styles later), the chosen one outlined. The card shows the photos you picked, in their slots, in the chosen
+  that style's colours, with its name under it. They fill the space under your cameras, a few to a row, and
+  scroll up and down when there are more than fit (there will be more styles later); the chosen one outlined. The card shows the photos you picked, in their slots, in the chosen
   frame, with "Magnolia" bottom left and the date bottom right, exactly as it will download.
 - **P2. The 8 styles**, in this order (from the user's reference, plus Gradient):
 
@@ -86,7 +86,9 @@ both press Go again for another round. It finishes the photobooth from start to 
     own UTC date), or isn't a real date, is ignored. (So a host can't put an arbitrary date on the card.)
   - Boundary: until the room has the host's date (an older booth), each screen shows its own date.
 
-- **P10. Go again, together:** under Download, **Go again** ("Take another set of photos"). Both press it (it
+- **P10. Go again, together:** under Download, **Go again** appears once you've downloaded your card (so
+  nobody starts a new round before keeping this one; if your partner presses it first, a line says "Sam is
+  ready to go again" until you've downloaded). Both press it (it
   shows "Waiting for Sam…", and you can take it back); then you're both back on Layout for a new photobooth:
   the same layout and sides chosen, everything else new (a new shoot, an empty card, White, a new date). Your
   photos from this round are cleared from this browser (as when starting over, #17 P23), so a line under it
@@ -98,6 +100,16 @@ both press Go again for another round. It finishes the photobooth from start to 
   alone on Done shows it too (the photos are in this browser). Nothing new is asked of the server: the card is
   already in your browser.
 
+**Pick, Style and Done together**
+
+- **P12. The cameras are one size on Pick, Style and Done, whatever the layout:** the same width for a 4 cut
+  as for a Polaroid (about a third of the screen's width, never more than half its height tall), so only the
+  card changes size between layouts. The card takes the rest of the room (as big as the screen allows). The
+  left column is as tall as the card: your cameras on top, and under them the shots (Pick), the styles (Style)
+  or Download (Done), filling the rest; Next, Done and Go again are below everything, on every layout.
+- **P13. No branding on Pick:** Pick's card has its band at the bottom (so its shape doesn't change), but no
+  "Magnolia" and no date: they first appear on Style, with the style.
+
 ## Not in scope
 
 - More frames, stickers, frame art, your own colours (Ours uses pink and blue until colours can be chosen).
@@ -107,17 +119,21 @@ both press Go again for another round. It finishes the photobooth from start to 
 
 ## Decisions
 
-| Question                       | Answer (and who decided)                                                                                                                                      |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which frames                   | White, Black, Ours: the frame filled pink to blue, white text (the user); then 8 styles from the user's reference, Ours renamed Gradient (the user)           |
-| How styles are shown           | Small cards previewing your card in each style, in a row that scrolls sideways (the user's reference; the user's other idea, colour circles, is the fallback) |
-| After Done                     | Go again, both pressing it, back to Layout (the user); the same layout and sides kept (recommended)                                                           |
-| Your partner leaves on Done    | You stay on the Done screen and can still download (the user)                                                                                                 |
-| Who chooses                    | One shared choice, like Layout and Pick (the user)                                                                                                            |
-| Download, and what comes after | Both press Done to lock the frame; the Done screen has Download for each of you (the user)                                                                    |
-| Ours's colours                 | The host's colour at the top, the guest's at the bottom; later, the colours you each choose                                                                   |
-| Sizes and format               | P7's sizes, JPEG 0.92 (recommended: exactly the card on screen, near full photo detail)                                                                       |
-| The date                       | The host's date, the day of the shoot, on both copies and in the file name (the user)                                                                         |
+| Question                       | Answer (and who decided)                                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which frames                   | White, Black, Ours: the frame filled pink to blue, white text (the user); then 8 styles from the user's reference, Ours renamed Gradient (the user) |
+| How styles are shown           | Small cards previewing your card in each style (the user's reference; the user's other idea, colour circles, is the fallback)                       |
+| After Done                     | Go again, both pressing it, back to Layout (the user); the same layout and sides kept (recommended)                                                 |
+| Your partner leaves on Done    | You stay on the Done screen and can still download (the user)                                                                                       |
+| Styles scrolling               | Up and down, filling the space under the cameras, not sideways (the user)                                                                           |
+| Camera size                    | One size per stage whatever the layout (the user): on Pick, Style and Done a fixed share of the screen                                              |
+| Go again                       | Only appears once you've downloaded (the user)                                                                                                      |
+| Branding on Pick               | None: Magnolia and the date first appear on Style (the user)                                                                                        |
+| Who chooses                    | One shared choice, like Layout and Pick (the user)                                                                                                  |
+| Download, and what comes after | Both press Done to lock the frame; the Done screen has Download for each of you (the user)                                                          |
+| Ours's colours                 | The host's colour at the top, the guest's at the bottom; later, the colours you each choose                                                         |
+| Sizes and format               | P7's sizes, JPEG 0.92 (recommended: exactly the card on screen, near full photo detail)                                                             |
+| The date                       | The host's date, the day of the shoot, on both copies and in the file name (the user)                                                               |
 
 ## Cost and abuse (the 5 questions)
 
@@ -150,6 +166,8 @@ both press Go again for another round. It finishes the photobooth from start to 
 | P7      | `cardImage.test.ts` (each layout's size, each photo's slot, the halves and their sides)                                                                                                                                |
 | P8      | `RoomView.style.test.tsx` (still arriving, lost)                                                                                                                                                                       |
 | P10     | realtime `style.test.ts` (both Go again, a fresh booth with the layout and sides kept, the photos and card gone, a silent partner); `RoomView.style.test.tsx` (the button, the warning, waiting)                       |
+| P12     | `RoomView.style.test.tsx`, `RoomView.pick.test.tsx` (the cameras' width is the same for every layout); e2e `style.spec.ts` (measured in Chrome: the same size for a 4 cut and a Polaroid)                              |
+| P13     | `RoomView.pick.test.tsx` (the band is there, empty)                                                                                                                                                                    |
 | P11     | `RoomView.style.test.tsx` (your partner leaves on Done: still the card and Download; Go again waits; alone after a reload)                                                                                             |
 | P9      | shared `style.test.ts` (a plausible date); realtime `style.test.ts` (the host's date kept, the guest's and made-up ones ignored, frozen from Style); `RoomView.style.test.tsx` (the card's date, the file name's date) |
 
@@ -169,3 +187,7 @@ both press Go again for another round. It finishes the photobooth from start to 
 - 2026-12-06: after trying it (the user): 8 styles from the user's reference (Black, White, Cream, Pink, Blue,
   Mint, Slate) plus Gradient (Ours renamed), shown as small preview cards in a row that scrolls sideways; Go
   again on the Done screen, both pressing it (P10); and the Done screen stays yours if your partner leaves (P11).
+- 2026-12-06: after trying it again (the user): the styles scroll up and down in the space under the cameras
+  (sideways, on the Grid, they hid behind the card); the cameras are one size on Pick, Style and Done for every
+  layout (P12; Next moves below everything, so the Grid has room); Go again appears once you've downloaded;
+  Pick's card has no Magnolia or date (P13).

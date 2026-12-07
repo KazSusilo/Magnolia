@@ -25,15 +25,15 @@ function jpegSize(bytes: Buffer): { width: number; height: number } | null {
 type Page = import("@playwright/test").Page;
 type Browser = import("@playwright/test").Browser;
 
-/** Two people through a Polaroid shoot and Pick to Style; Sam chooses Gradient; both Done. */
-async function toDone(page: Page, browser: Browser) {
+/** Two people through a shoot (a Polaroid, or `layout` with `picks`) and Pick to Style. */
+async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks = [2]) {
   const code = await createBooth(page, "Alex");
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
-  await page.getByRole("radio", { name: /Polaroid/ }).click();
-  await expect(sam.page.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
+  await page.getByRole("radio", { name: layout }).click();
+  await expect(sam.page.getByRole("radio", { name: layout })).toHaveAttribute(
     "aria-checked",
     "true",
   );
@@ -49,19 +49,28 @@ async function toDone(page: Page, browser: Browser) {
       timeout: 20_000,
     });
   }
-  await page.getByRole("button", { name: /^Photo 2\b/ }).click();
-  for (const p of [page, sam.page]) {
-    await expect(p.getByRole("button", { name: "Slot 1: photo 2" })).toBeVisible();
+  // (The cameras' size on Pick, for P12.)
+  const onPick = await page.getByRole("region", { name: "Booth" }).boundingBox();
+  for (const [n, photo] of picks.entries()) {
+    await page.getByRole("button", { name: new RegExp(`^Photo ${photo}\\b`) }).click();
+    await expect(page.getByRole("button", { name: `Slot ${n + 1}: photo ${photo}` })).toBeVisible();
   }
   // Next waits for the photos at full quality, so both have them when Style opens.
   for (const p of [page, sam.page]) {
     await p.getByRole("button", { name: "Next" }).click({ timeout: 20_000 });
   }
-
-  // Style: Sam chooses Gradient; Alex sees it.
   for (const p of [page, sam.page]) {
     await expect(p.getByRole("heading", { name: "Style your card" })).toBeVisible();
   }
+  const onStyle = await page.getByRole("region", { name: "Booth" }).boundingBox();
+  return { sam, onPick, onStyle };
+}
+
+/** …then Sam chooses Gradient, and both press Done. */
+async function toDone(page: Page, browser: Browser) {
+  const { sam } = await toStyle(page, browser);
+
+  // Style: Sam chooses Gradient; Alex sees it.
   const styles = (p: Page) => p.getByRole("group", { name: "Styles" });
   await styles(sam.page).getByRole("button", { name: "Gradient" }).click();
   await expect(styles(page).getByRole("button", { name: "Gradient" })).toHaveAttribute(
@@ -101,7 +110,7 @@ test.describe("@media style", () => {
     expect(alex.name).toMatch(/^magnolia-polaroid-\d{4}-\d{2}-\d{2}\.jpg$/);
     expect(sams).toEqual(alex);
 
-    // Go again, both: a new photobooth, the Polaroid still chosen.
+    // Go again (there once you've downloaded), both: a new photobooth, the Polaroid still chosen.
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Go again" }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
@@ -124,7 +133,29 @@ test.describe("@media style", () => {
       timeout: 15_000,
     });
     await expect(page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
     expect((await download(page)).size).toEqual({ width: 2400, height: 1650 });
+    // (Go again appears once you've downloaded, but waits for Sam to come back.)
+    await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
+  });
+
+  test("P12: the cameras are the same size on Pick and Style for a 4 cut as for a Polaroid", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const strip = await toStyle(page, browser, /4 cut/, [2, 5, 1, 4]);
+    await strip.sam.context.close();
+    const other = await page.context().browser()!.newContext();
+    const page2 = await other.newPage();
+    await page2.setViewportSize({ width: 1280, height: 800 });
+    const polaroid = await toStyle(page2, browser);
+    await polaroid.sam.context.close();
+    for (const box of [strip.onPick, strip.onStyle, polaroid.onPick, polaroid.onStyle]) {
+      expect(box!.width).toBeGreaterThan(300); // (a real size, not collapsed)
+      expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
+      expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
+    }
+    await other.close();
   });
 });

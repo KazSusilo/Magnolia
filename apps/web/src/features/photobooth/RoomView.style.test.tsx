@@ -215,10 +215,10 @@ const styleCard = () => screen.getByTestId("style-card");
 const keptHalf = (i: number, who: "you" | "partner") => saved.get("ABCDEF")!.get(i)![who]!;
 
 describe("#19 P1: the Style screen", () => {
-  it("the styles: one small card each, previewing your card's shape (2 cut: 2 slots) in its colours, in a row that scrolls sideways", async () => {
+  it("the styles: one small card each, previewing your card's shape (2 cut: 2 slots) in its colours, scrolling up and down", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling({ layout: "2-cut" }));
-    expect(frames()).toHaveStyle({ overflowX: "auto" });
+    expect(frames()).toHaveStyle({ overflowY: "auto" });
     const pink = frameButton("Pink");
     const preview = within(pink).getByTestId("style-preview");
     expect(preview).toHaveStyle({ background: "#fbd3e1" });
@@ -433,9 +433,39 @@ describe("#19 P8: only when the photos are all here", () => {
 });
 
 describe("#19 P10: Go again, together", () => {
-  it("under Download: Go again, with the warning to download first; it sends a Ready for the Done screen", async () => {
+  it("Go again appears once you've downloaded (not before)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished());
+    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+  });
+
+  it("negative: a download that failed doesn't count", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    makeFails = true;
+    await renderRoom(finished());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+  });
+
+  it("Sam pressed it before you downloaded: a line says so, and Go again still waits for your download", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished({ ready: { host: false, guest: true } }));
+    expect(screen.getByText("Sam is ready to go again")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+  });
+
+  it("after downloading: Go again, with the warning to download first; it sends a Ready for the Done screen", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
     expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
     expect(
       screen.getByText("Download first: your photos are cleared when you go again."),
@@ -468,6 +498,31 @@ describe("#19 P10: Go again, together", () => {
   });
 });
 
+describe("#19 P12: the cameras are one size on Style and Done, whatever the layout, and as on Pick", () => {
+  it("the left column's width is the same for every layout, on Style and on Done", async () => {
+    const widths: string[] = [];
+    for (const [layout, pick] of [
+      ["2-cut", [3, 0]],
+      ["4-cut", [3, 0, 1, 2]],
+      ["grid", [3, 0, 1, 2]],
+      ["polaroid", [3]],
+    ] as const) {
+      for (const step of ["style", "done"] as const) {
+        keptFromTheShoot([0, 1, 2, 3]);
+        await renderRoom(styling({ layout, pick: [...pick], step }));
+        expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
+        widths.push(
+          screen.getByTestId("style-left").parentElement!.style.getPropertyValue("--cam-w"),
+        );
+        cleanup();
+        FakeSocket.reset();
+      }
+    }
+    expect(widths[0]).not.toBe("");
+    expect(new Set(widths).size).toBe(1);
+  });
+});
+
 describe("#19 P11: the Done screen is yours, even alone", () => {
   it("Sam leaves on the Done screen: you keep the card and Download; Go again waits", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
@@ -476,11 +531,11 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
     expect(screen.getByRole("heading", { name: "Your card is ready" })).toBeInTheDocument();
     expect(screen.queryByText("Your booth code")).toBeNull();
     expect(screen.getByText("Sam left. You can still download your card.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
     expect(savedFiles.map((f) => f.name)).toEqual(["magnolia-2-cut-2026-12-06.jpg"]);
+    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
   });
 
   it("alone after a reload on the Done screen: the card and Download, from this browser's photos", async () => {

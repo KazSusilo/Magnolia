@@ -35,8 +35,8 @@ export interface CardFileDeps {
 }
 const browserFileDeps: CardFileDeps = { makeCard: makeCardInBrowser, saveFile: saveFileInBrowser };
 
-/** The frames sit in one row of 3, each in the photo's shape (so the columns end level, as on Pick). */
-const FRAMES_PER_ROW = 3;
+/** The styles, 4 to a row (#19 P1). */
+const STYLES_PER_ROW = 4;
 
 /** CSS for a frame's fill: one colour, or top to bottom. */
 function fillCss(frame: Frame): string {
@@ -76,13 +76,16 @@ export function StyleStep({
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const look = CARD_FRAME[booth.layout];
   const frame = frameLook(booth.frame);
-  const geo = pickGeometry(booth.layout, FRAMES_PER_ROW, { perRow: FRAMES_PER_ROW });
+  const geo = pickGeometry(booth.layout);
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // The host's date (#19 P9); until the room has it, your own.
   const date = booth.date ?? localCardDate(new Date());
   const band = useRef<HTMLDivElement>(null);
   const [making, setMaking] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Go again appears once you've downloaded (#19 P10).
+  const [downloaded, setDownloaded] = useState(false);
+  const partner = you === "host" ? "guest" : "host";
 
   // Download needs every photo on the card here at full quality (#19 P8).
   const sideOf = (p: number) => booth.shoot.photos[p] ?? booth.left;
@@ -116,8 +119,12 @@ export function StyleStep({
         photos: halves as Array<[Blob, Blob]>,
         font,
       });
-      if (file) saveFile(file, cardFileName(booth.layout, date));
-      else setFailed(true);
+      if (file) {
+        saveFile(file, cardFileName(booth.layout, date));
+        setDownloaded(true);
+      } else {
+        setFailed(true);
+      }
     } catch {
       setFailed(true);
     } finally {
@@ -125,125 +132,122 @@ export function StyleStep({
     }
   };
 
-  // Where the shots were on Pick: the frames (Style), or Download (Done). One row of the photo's shape tall.
-  const row = done ? (
-    <div className="grid grid-cols-3">
-      <div aria-hidden className="invisible col-start-1 row-start-1 aspect-video" />
-      <div className="col-span-3 row-start-1 flex flex-col items-center justify-center gap-1">
-        <button
-          type="button"
-          className={`${button.primary} h-11 min-w-32 justify-center`}
-          disabled={!ready || making}
-          onClick={download}
-        >
-          Download
-        </button>
-        <p role="status" className="min-h-5 text-center text-sm text-ink-soft">
-          {lost
-            ? "A photo was lost, so this card can't be downloaded"
-            : !ready
-              ? "Getting your photos…"
-              : making
-                ? "Making your card…"
-                : failed
-                  ? "Couldn't make your card. Try again."
-                  : ""}
-        </p>
-        {alone && (
-          <p className="text-center text-sm text-ink-soft">
-            {partnerName || "Your partner"} left. You can still download your card.
-          </p>
-        )}
-      </div>
-    </div>
-  ) : (
-    // The styles (#19 P1): small cards previewing your card in each, in one row that scrolls sideways.
-    <div className="relative grid grid-cols-3">
-      <div aria-hidden className="invisible col-start-1 row-start-1 aspect-video" />
-      <div
-        role="group"
-        aria-label="Styles"
-        className="absolute inset-0 flex gap-2 overflow-y-hidden pb-1"
-        style={{ overflowX: "auto" }}
+  // Under the cameras, filling the rest of the column: Download (Done), or the styles (Style).
+  const middle = done ? (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
+      <button
+        type="button"
+        className={`${button.primary} h-11 min-w-32 justify-center`}
+        disabled={!ready || making}
+        onClick={download}
       >
-        {FRAMES.map((f) => {
-          const chosen = booth.frame === f;
-          const fLook = frameLook(f);
-          return (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={chosen}
-              onClick={() => !chosen && onFrame(f)}
-              className={`flex h-full shrink-0 flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink ${
-                chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
-              }`}
-            >
-              {/* The card's shape (its slots and band), in this style's colours. */}
-              <span
-                aria-hidden
-                data-testid="style-preview"
-                className="flex shrink-0 flex-col border border-ink/10"
-                style={{
-                  background: fillCss(f),
-                  // (Its height from the row, its width from the card's shape.)
-                  height: "calc(100% - 1.5rem)",
-                  aspectRatio: String(1 / geo.ratio),
-                  padding: `${look.border * 100}%`,
-                  gap: `${look.border * 100}%`,
-                }}
-              >
-                <span
-                  className={`grid min-h-0 flex-1 ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                  style={{ gap: "inherit" }}
-                >
-                  {Array.from({ length: layout.shots }, (_, i) => (
-                    <span
-                      key={i}
-                      data-testid="style-preview-slot"
-                      className="min-h-0"
-                      style={{ background: fLook.text, opacity: 0.18 }}
-                    />
-                  ))}
-                </span>
-                <span
-                  className="mx-auto block h-px w-4/5"
-                  style={{ background: fLook.text, opacity: 0.6 }}
-                />
-              </span>
-              <span>{FRAME_NAMES[f]}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-
-  // Done (Style), or Go again (the Done screen: #19 P10), both of you.
-  const next = (inLeft: boolean) => (
-    <div
-      className={`flex items-center gap-1 ${
-        inLeft
-          ? "flex-col-reverse justify-start lg:h-[88px] [&>div]:flex-col-reverse"
-          : "mt-4 flex-col"
-      }`}
-    >
-      <ReadyBox
-        you={you}
-        ready={booth.ready}
-        partnerName={partnerName}
-        onReady={onReady}
-        label={done ? "Go again" : "Done"}
-        pressedLabel={done ? "Not yet" : "Not done"}
-        disabled={done && alone}
-      />
-      {done && (
-        <p className="text-center text-xs text-ink-soft">
-          Download first: your photos are cleared when you go again.
+        Download
+      </button>
+      <p role="status" className="min-h-5 text-center text-sm text-ink-soft">
+        {lost
+          ? "A photo was lost, so this card can't be downloaded"
+          : !ready
+            ? "Getting your photos…"
+            : making
+              ? "Making your card…"
+              : failed
+                ? "Couldn't make your card. Try again."
+                : ""}
+      </p>
+      {alone && (
+        <p className="text-center text-sm text-ink-soft">
+          {partnerName || "Your partner"} left. You can still download your card.
+        </p>
+      )}
+      {!alone && !downloaded && booth.ready[partner] && (
+        <p className="text-center text-sm text-ink-soft">
+          {partnerName || "Your partner"} is ready to go again
         </p>
       )}
     </div>
+  ) : (
+    // The styles (#19 P1): small cards previewing your card in each, scrolling up and down.
+    <div
+      role="group"
+      aria-label="Styles"
+      className="grid min-h-0 flex-1 content-start gap-2 pr-1"
+      style={{
+        overflowY: "auto",
+        gridTemplateColumns: `repeat(${STYLES_PER_ROW}, minmax(0, 1fr))`,
+      }}
+    >
+      {FRAMES.map((f) => {
+        const chosen = booth.frame === f;
+        const fLook = frameLook(f);
+        return (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={chosen}
+            onClick={() => !chosen && onFrame(f)}
+            className={`flex flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink ${
+              chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
+            }`}
+          >
+            {/* The card's shape (its slots and band), in this style's colours. */}
+            <span
+              aria-hidden
+              data-testid="style-preview"
+              className="flex flex-col border border-ink/10"
+              style={{
+                background: fillCss(f),
+                // (As tall as fits its share of the row, up to 84 px; its width from the card's shape.)
+                height: `min(84px, calc(((var(--cam-w) - ${(STYLES_PER_ROW - 1) * 8}px) / ${STYLES_PER_ROW} - 18px) * ${geo.ratio}))`,
+                aspectRatio: String(1 / geo.ratio),
+                padding: `${look.border * 100}%`,
+                gap: `${look.border * 100}%`,
+              }}
+            >
+              <span
+                className={`grid min-h-0 flex-1 ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+                style={{ gap: "inherit" }}
+              >
+                {Array.from({ length: layout.shots }, (_, i) => (
+                  <span
+                    key={i}
+                    data-testid="style-preview-slot"
+                    className="min-h-0"
+                    style={{ background: fLook.text, opacity: 0.18 }}
+                  />
+                ))}
+              </span>
+              <span
+                className="mx-auto block h-px w-4/5"
+                style={{ background: fLook.text, opacity: 0.6 }}
+              />
+            </span>
+            <span>{FRAME_NAMES[f]}</span>
+          </button>
+        );
+      })}
+    </div>
   );
+
+  // Done (Style), or Go again (the Done screen, once you've downloaded: #19 P10), both of you; below everything.
+  const next =
+    done && !downloaded ? null : (
+      <div className="mt-4 flex flex-col items-center gap-1">
+        <ReadyBox
+          you={you}
+          ready={booth.ready}
+          partnerName={partnerName}
+          onReady={onReady}
+          label={done ? "Go again" : "Done"}
+          pressedLabel={done ? "Not yet" : "Not done"}
+          disabled={done && alone}
+        />
+        {done && (
+          <p className="text-center text-xs text-ink-soft">
+            Download first: your photos are cleared when you go again.
+          </p>
+        )}
+      </div>
+    );
 
   return (
     <div className="mt-4">
@@ -253,23 +257,19 @@ export function StyleStep({
       {changes}
       <div className="mt-3 [container-type:inline-size]">
         <div
-          className="grid gap-6 lg:grid-cols-[var(--left-w)_var(--card-w)] lg:items-center lg:justify-center"
-          style={{
-            ["--hc" as string]: geo.cardHeight,
-            ["--left-w" as string]: geo.leftWidth,
-            ["--card-w" as string]: geo.cardWidth,
-          }}
+          className="grid gap-6 lg:grid-cols-[var(--cam-w)_var(--card-w)] lg:items-start lg:justify-center"
+          style={geo.vars}
         >
-          <div className="flex flex-col gap-3">
+          {/* As tall as the card: the cameras (the same size for every layout: #19 P12), then the rest. */}
+          <div data-testid="style-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
             <section
               aria-label="Booth"
-              className="relative mx-auto grid grid-cols-2 overflow-hidden rounded-md"
-              style={{ aspectRatio: "16 / 9", width: `${geo.cameras * 100}%` }}
+              className="relative mx-auto grid shrink-0 grid-cols-2 overflow-hidden rounded-md"
+              style={{ aspectRatio: "16 / 9", width: "100%" }}
             >
               {cameras}
             </section>
-            {row}
-            {geo.nextInLeft && next(true)}
+            {middle}
           </div>
           {/* The card, exactly as it downloads (on a phone, first). */}
           <div
@@ -322,7 +322,7 @@ export function StyleStep({
           </div>
         </div>
       </div>
-      {!geo.nextInLeft && next(false)}
+      {next}
     </div>
   );
 }

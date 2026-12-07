@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/KazSusilo/Magnolia/compare/v0.2.0...v0.2.1) (2026-12-07)
+
+
+### Features
+
+* the lobby: meet, choose an activity, ready up; your own colour ([#20](https://github.com/KazSusilo/Magnolia/issues/20)) ([0c38bd4](https://github.com/KazSusilo/Magnolia/commit/0c38bd4553ad160f5c3b374ccdb3143a2ff20ff7))
+
 ## [0.2.0](https://github.com/KazSusilo/Magnolia/compare/v0.1.0...v0.2.0) (2026-12-07)
 
 

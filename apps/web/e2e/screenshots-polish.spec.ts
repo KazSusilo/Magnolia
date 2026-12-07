@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots for #15 (your name on your tag; bigger cards on big screens). Chrome only (a test camera).
@@ -19,6 +19,7 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
 
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
     timeout: 20_000,

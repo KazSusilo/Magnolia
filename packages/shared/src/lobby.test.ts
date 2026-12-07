@@ -31,8 +31,12 @@ describe("#20 the lobby's messages", () => {
   });
 
   it("P12, P16: a colour change, and a remembered colour in the hello: only the 8", () => {
-    expect(parseClientMessage(JSON.stringify({ type: "set-colour", colour: "teal" }))).not.toBeNull();
-    expect(parseClientMessage(JSON.stringify({ type: "set-colour", colour: "#14b8a6" }))).toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "teal" })),
+    ).not.toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "#14b8a6" })),
+    ).toBeNull();
     expect(
       parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "violet" })),
     ).toMatchObject({ colour: "violet" });
@@ -42,7 +46,8 @@ describe("#20 the lobby's messages", () => {
   });
 
   it("a booth saved before #20 (no activity, colours or names) still reads, with the defaults", () => {
-    const { activity: _a, colours: _c, names: _n, ...old } = { ...DEFAULT_BOOTH, step: "layout" };
+    const old: Record<string, unknown> = { ...DEFAULT_BOOTH, step: "layout" };
+    for (const k of ["activity", "colours", "names"]) delete old[k];
     const m = parseServerMessage(JSON.stringify({ type: "booth", booth: old, by: "host", at: 1 }));
     expect(m && m.type === "booth" && m.booth).toMatchObject({
       step: "layout",

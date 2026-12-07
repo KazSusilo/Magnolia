@@ -35,14 +35,18 @@ beforeEach(() => {
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 
-/** Renders the room and plays the server letting you in. */
-async function renderInRoom(you: Peer = host, peers: Peer[] = []) {
+/** Renders the room and plays the server letting you in (in the lobby, unless `booth` says otherwise). */
+async function renderInRoom(
+  you: Peer = host,
+  peers: Peer[] = [],
+  booth: BoothState = DEFAULT_BOOTH,
+) {
   render(<RoomView code="ABCDEF" connectionDeps={deps()} />);
   await act(async () => {});
   const ws = FakeSocket.latest();
   act(() => {
     ws.serverOpen();
-    ws.serverSend({ type: "welcome", you, peers, maxParticipants: 2, booth: DEFAULT_BOOTH });
+    ws.serverSend({ type: "welcome", you, peers, maxParticipants: 2, booth });
   });
   return ws;
 }
@@ -50,10 +54,10 @@ async function renderInRoom(you: Peer = host, peers: Peer[] = []) {
 const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.serverSend(msg));
 
 describe("RoomView: in the room", () => {
-  it("shows the code, the share link, and that you're waiting", async () => {
+  it("shows the code (in the top bar since #20 P5) and that you're waiting", async () => {
     await renderInRoom();
+    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("room-code"));
     expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
-    expect(screen.getByText(`${window.location.origin}/photobooth/ABCDEF`)).toBeInTheDocument();
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting for your partner/i);
     // P1: told to screen readers only; on screen, your partner's empty tile says it on its name tag.
     expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
@@ -168,11 +172,13 @@ describe("RoomView: in the room", () => {
       expect(sentNames(ws)).toEqual(["😀".repeat(24)]);
     });
 
-    it("P2: your partner arriving while you type saves what you typed (as if you'd clicked away)", async () => {
+    it("P2 (#20 P4: the lobby doesn't change when your partner arrives): what you're typing isn't lost; Enter saves it", async () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "Lex" } });
-      server(ws, { type: "peer-joined", peer: guest }); // the screen changes to the together layout
+      server(ws, { type: "peer-joined", peer: guest });
+      expect(box()).toHaveValue("Lex");
+      fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual(["Lex"]);
       expect(yourTag()).toHaveTextContent("You (Lex)");
     });
@@ -228,18 +234,18 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!");
   });
 
-  it("#17 P25: Leave booth asks first; Stay keeps you in (nothing sent); Leave tells the room and goes to the lobby", async () => {
+  it("#17 P25 (#20 P8: Leave room): asks first; Stay keeps you in (nothing sent); Leave tells the room and goes to the Photobooth page", async () => {
     const ws = await renderInRoom(host, [guest]);
-    fireEvent.click(screen.getByRole("button", { name: "Leave booth" }));
-    const ask = screen.getByRole("dialog", { name: "Leave the booth?" });
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    const ask = screen.getByRole("dialog", { name: "Leave the room?" });
     expect(within(ask).getByRole("button", { name: "Stay" })).toHaveFocus();
     fireEvent.click(within(ask).getByRole("button", { name: "Stay" }));
     expect(ws.messages.filter((m) => m.type === "leave")).toEqual([]);
     expect(push).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog", { name: "Leave the booth?" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Leave booth" }));
+    expect(screen.queryByRole("dialog", { name: "Leave the room?" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Leave the booth?" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Leave the room?" })).getByRole("button", {
         name: "Leave",
       }),
     );
@@ -322,28 +328,30 @@ describe("RoomView: before and after", () => {
 });
 
 describe("RoomView: the booth screen and the Layout step (tests written before the feature)", () => {
-  const booth = (over: Partial<BoothState> = {}): BoothState => ({ ...DEFAULT_BOOTH, ...over });
+  // (On the Photobooth's Layout step: a new room starts in the lobby since #20.)
+  const booth = (over: Partial<BoothState> = {}): BoothState => ({
+    ...DEFAULT_BOOTH,
+    step: "layout",
+    ...over,
+  });
   const order = () =>
     [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map(
       (t) => t.dataset.role,
     );
 
-  it("alone: the big code to invite your partner, your camera in the middle, no steps yet", async () => {
+  it("#20 (was: the big code): alone in the lobby: the code in the top bar, no steps yet, no Swap sides", async () => {
     await renderInRoom();
-    expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
-    expect(screen.queryByTestId("booth-chip")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
+    expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("room-code"));
+    expect(screen.queryByRole("list", { name: "Photobooth steps" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // nobody to swap with
   });
 
-  it("P2: once you're both here: Leave and the code chip in one top row, the steps bar under it above both columns, videos left, steps right", async () => {
-    const ws = await renderInRoom();
-    server(ws, { type: "peer-joined", peer: guest });
+  it("P2: on Layout together: Leave and the code chip in one top row, the steps bar under it above both columns, videos left, steps right", async () => {
+    await renderInRoom(host, [guest], booth());
     const top = screen.getByRole("banner");
-    expect(top).toContainElement(screen.getByRole("button", { name: "Leave booth" }));
+    expect(top).toContainElement(screen.getByRole("button", { name: "Leave room" }));
     expect(top).toContainElement(screen.getByTestId("booth-chip"));
     expect(screen.getByTestId("booth-chip")).toHaveTextContent("ABC-DEF");
-    expect(screen.queryByTestId("room-code")).not.toBeInTheDocument(); // the big one is gone
     const stepsBar = screen.getByRole("list", { name: "Photobooth steps" });
     expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Style.*Done/); // (#17: Frame → Style)
     // Above both columns: in neither the videos nor the panel.
@@ -353,7 +361,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("four layouts to choose from (#17), in order, the 4-cut chosen to start; each says just its photo count", async () => {
-    await renderInRoom(host, [guest]);
+    await renderInRoom(host, [guest], booth());
     const options = [
       ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
     ];
@@ -367,7 +375,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("choosing one asks the room; the room's answer is what shows", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     fireEvent.click(screen.getByRole("radio", { name: /^Grid/ }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
     expect(screen.getByRole("radio", { name: /4 cut/ })).toHaveAttribute("aria-checked", "true");
@@ -376,7 +384,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     server(ws, { type: "booth", booth: booth({ layout: "polaroid" }), by: "guest" });
     expect(screen.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute("aria-checked", "true");
     const said = screen.getByRole("status", { name: "Booth changes" });
@@ -385,7 +393,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("P8: Swap sides appears only on the Shoot step, under the cameras (#17; it was in the panel); it asks the room and the tiles follow", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // not on Layout
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(order()).toEqual(["host", "guest"]);
@@ -402,12 +410,12 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("a guest sees the same order as the host (the room's), not 'me first'", async () => {
-    await renderInRoom(guest, [host]);
+    await renderInRoom(guest, [host], booth());
     expect(order()).toEqual(["host", "guest"]);
   });
 
   it("Ready: you press it, the room confirms, and you wait for your partner", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     // It says which layout you saw (so it can't land on one your partner just switched to).
     expect(ws.messages.at(-1)).toEqual({
@@ -433,7 +441,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("your partner is ready first: it says so", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     server(ws, {
       type: "booth",
       booth: booth({ ready: { host: false, guest: true } }),
@@ -443,7 +451,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("both ready: the Shoot step (Get ready, #17), with Back to the layout", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("radiogroup", { name: "Layout" })).not.toBeInTheDocument();
@@ -453,7 +461,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("moving to a new step: it's announced, and the keyboard focus goes to the new step's heading", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     screen.getByRole("button", { name: "Select" }).focus();
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Get ready" }));
@@ -472,7 +480,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
   });
 
   it("the layouts work like a standard radio group with the keyboard: one Tab stop, arrows move between them", async () => {
-    const ws = await renderInRoom(host, [guest]);
+    const ws = await renderInRoom(host, [guest], booth());
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
     radios[0]!.focus();
@@ -595,22 +603,22 @@ describe("#12 P15: the Lost connection screen", () => {
 describe("#06 P9: Copy code and Share while you wait alone", () => {
   const link = () => `${window.location.origin}/photobooth/ABCDEF`;
 
-  it("#06 P9: Copy code copies ABC-DEF (with the dash); the button says Copied! for 2 s, then goes back", async () => {
+  it("#06 P9 (#20 P6: the code itself copies): clicking it copies ABC-DEF (with the dash); Copied! for 2 s, then goes back", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+        fireEvent.click(screen.getByRole("button", { name: "Copy code ABC-DEF" }));
       });
       expect(writeText).toHaveBeenCalledWith("ABC-DEF");
-      expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+      expect(screen.getByText("Copied!")).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(1999));
-      expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+      expect(screen.getByText("Copied!")).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.queryByRole("button", { name: "Copied!" })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
+      expect(screen.queryByText("Copied!")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Copy code ABC-DEF" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

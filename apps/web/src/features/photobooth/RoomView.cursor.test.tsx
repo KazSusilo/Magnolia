@@ -41,7 +41,12 @@ const callDeps = {
   openCamera: async () => ({ ok: true as const, stream: asStream(new FakeStream()), hasMic: true }),
   createLink: (opts: PeerLinkOptions) => {
     links.push(opts);
-    return { session: opts.session, setLocalStream: () => {}, handle: async () => {}, close: () => {} };
+    return {
+      session: opts.session,
+      setLocalStream: () => {},
+      handle: async () => {},
+      close: () => {},
+    };
   },
 };
 const booth = (over: Partial<BoothState> = {}): BoothState => ({
@@ -85,7 +90,11 @@ describe("#20 P18: your own cursor, in your colour", () => {
   it("it follows your colour when you change it", async () => {
     const { ws } = await connected();
     act(() =>
-      ws.serverSend({ type: "booth", booth: booth({ colours: { host: "red", guest: "teal" } }), by: "host" }),
+      ws.serverSend({
+        type: "booth",
+        booth: booth({ colours: { host: "red", guest: "teal" } }),
+        by: "host",
+      }),
     );
     expect(decodeURIComponent(page().style.cursor)).toContain("#ef4444");
   });

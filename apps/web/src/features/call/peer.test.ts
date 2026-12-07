@@ -436,7 +436,12 @@ describe("#20 P19: the cursor channel", () => {
     for (const polite of [false, true]) {
       link(polite);
       const cursor = FakePc.last.channels.find((c) => c.label === "cursor")!;
-      expect(cursor.init).toMatchObject({ negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
+      expect(cursor.init).toMatchObject({
+        negotiated: true,
+        id: 1,
+        ordered: false,
+        maxRetransmits: 0,
+      });
     }
   });
 

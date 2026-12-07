@@ -278,7 +278,10 @@ describe("#20 P10: name and colour only in the lobby", () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.guest.ws.close(1000, "reload");
     await room.guest.waitForClose();
-    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sammy" });
+    const back = await joined(room.code, room.guestPerson, {
+      seatKey: room.guestKey,
+      name: "Sammy",
+    });
     expect((await back.next("welcome")).you.name).toBe("Sammy");
   });
 });

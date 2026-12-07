@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots of Style and Done (#19; Chrome only: it has a test camera). Not a test: skipped unless asked.
@@ -23,6 +23,7 @@ for (const [layout, name, picks] of [
     await page.getByRole("button", { name: "Turn on camera" }).click();
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     await page.getByRole("radio", { name: layout }).click();
     await expect(sam.page.getByRole("radio", { name: layout })).toHaveAttribute(

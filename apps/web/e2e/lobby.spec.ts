@@ -75,14 +75,19 @@ test.describe("#20 the lobby", () => {
     const teal = "rgb(20, 184, 166)";
     const { sam } = await together(page, browser);
     await page.getByRole("button", { name: "Change your colour" }).click();
-    await page.getByRole("dialog", { name: "Your colour" }).getByRole("button", { name: "Teal" }).click();
+    await page
+      .getByRole("dialog", { name: "Your colour" })
+      .getByRole("button", { name: "Teal" })
+      .click();
     const border = (p: Page, id: string) =>
       p.getByTestId(id).evaluate((el) => getComputedStyle(el).borderTopColor);
     await expect.poll(() => border(page, "self-tile")).toBe(teal);
     await expect.poll(() => border(sam.page, "partner-tile")).toBe(teal);
     await sam.page.getByRole("button", { name: "Change your colour" }).click();
     await expect(
-      sam.page.getByRole("dialog", { name: "Your colour" }).getByRole("button", { name: "Teal, Alex's colour" }),
+      sam.page
+        .getByRole("dialog", { name: "Your colour" })
+        .getByRole("button", { name: "Teal, Alex's colour" }),
     ).toBeDisabled();
     await sam.context.close();
   });
@@ -107,7 +112,9 @@ test.describe("#20 the lobby", () => {
     await sam.page.reload();
     await expect(sam.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
     await expect
-      .poll(() => sam.page.getByTestId("self-tile").evaluate((el) => getComputedStyle(el).borderTopColor))
+      .poll(() =>
+        sam.page.getByTestId("self-tile").evaluate((el) => getComputedStyle(el).borderTopColor),
+      )
       .toBe(violet);
     await sam.context.close();
   });

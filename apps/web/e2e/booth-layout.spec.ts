@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  newPerson,
+  test,
+  leaveBooth,
+  startPhotobooth,
+} from "./fixtures";
 
 /** The tiles' order on screen, left to right ("host" / "guest"). */
 const order = (page: Page) =>
@@ -20,6 +28,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     for (const p of [page, sam.page]) {
       await chosen(p, /4 cut/);
       expect(await order(p)).toEqual(["host", "guest"]);
@@ -34,6 +43,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await sam.page.getByRole("radio", { name: /^Grid/ }).click();
     await chosen(page, /^Grid/);
     await chosen(sam.page, /^Grid/);
@@ -52,6 +62,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     // Swap sides is on the Shoot step: get there together first.
     await page.getByRole("button", { name: "Select" }).click();
     await sam.page.getByRole("button", { name: "Select" }).click();
@@ -82,6 +93,7 @@ test.describe("Ready: moving on together", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await page.getByRole("button", { name: "Select" }).click();
     await expect(sam.page.getByText("Alex is ready")).toBeVisible();
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
@@ -100,6 +112,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   const before = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
   await page.getByRole("button", { name: "Select" }).click();
   const status = page.getByRole("status", { name: "Ready" });
@@ -148,6 +161,7 @@ test.describe("P2: the steps panel next to the videos", () => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
     await expect(page.getByRole("region", { name: "Steps" })).toBeVisible();
     await page.evaluate(() => document.fonts.ready); // measure the real fonts, not the stand-ins
 
@@ -225,6 +239,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   const alexColor = await settledColor(page, "host");
   const samColor = await settledColor(page, "guest");
   expect(alexColor).not.toBe(samColor);
@@ -243,6 +258,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
 
   // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   for (const p of [page, sam.page]) {
     await expect(p.getByRole("heading", { name: "Get ready" })).toBeVisible();
     await expect.poll(() => order(p)).toEqual(["guest", "host"]);
@@ -268,6 +284,7 @@ test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger;
   const code = await createBooth(page, "Alex");
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   await expect(page.getByRole("radio", { name: /4 cut/ })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const measure = async (width: number) => {

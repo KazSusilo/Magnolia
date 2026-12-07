@@ -16,7 +16,7 @@ import { button } from "@/components/ui/styles";
 const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
 
 /** Each step's name in the steps bar. */
-export const STEP_LABEL: Record<Step, (typeof STEPS)[number]> = {
+export const STEP_LABEL: Record<Exclude<Step, "lobby">, (typeof STEPS)[number]> = {
   layout: "Layout",
   shoot: "Shoot",
   pick: "Pick",

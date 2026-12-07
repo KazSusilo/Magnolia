@@ -5,10 +5,18 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { button } from "@/components/ui/styles";
 import { MAX_NAME_LENGTH, type Role } from "@magnolia/shared";
 import type { CallState } from "./call";
+import { ColourBrush, type ColourPickerProps } from "./ColourPicker";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
 
 type Accent = "pink" | "blue";
+/** A person's colour (#20 P15): the outline and glow, and the tag's pale tint with the darker ink for its text. */
+export interface Palette {
+  colour: string;
+  ink: string;
+  tint: string;
+}
+
 /** How a tile is shaped inside the shoot's photo frame (#17 P4): it fills its half, the picture cut to it. */
 export interface TileShape {
   fill: true;
@@ -26,6 +34,7 @@ const TAG: Record<Accent, string> = {
 function Tile({
   accent,
   color,
+  palette,
   label,
   muted,
   dashed,
@@ -42,6 +51,8 @@ function Tile({
   accent: Accent;
   /** The person's colour (any CSS colour): the tile's border and speaking glow. */
   color: string;
+  /** Their chosen colour (#20): overrides `accent` and `color`. */
+  palette?: Palette;
   label: string;
   /** Show a "muted" icon next to the name. */
   muted?: boolean;
@@ -58,13 +69,16 @@ function Tile({
   children?: ReactNode;
 }) {
   // The name tag and the camera / mic buttons are all one height (h-6, 24 px: still easy to tap).
-  const tagClass = `flex h-6 min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 text-xs font-semibold ${TAG[accent]}`;
+  const tagClass = `flex h-6 min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 text-xs font-semibold ${palette ? "" : TAG[accent]}`;
+  const tagStyle: CSSProperties | undefined = palette
+    ? { backgroundColor: palette.tint, color: palette.ink }
+    : undefined;
   return (
     <div
       data-testid={testId}
       data-role={role}
       data-speaking={String(speaking)}
-      style={{ "--person-color": color } as CSSProperties}
+      style={{ "--person-color": palette?.colour ?? color } as CSSProperties}
       className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center overflow-hidden rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
     >
       {children}
@@ -73,9 +87,9 @@ function Tile({
         className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1"
       >
         {rename ? (
-          <NameTag className={tagClass} label={label} muted={muted} {...rename} />
+          <NameTag className={tagClass} style={tagStyle} label={label} muted={muted} {...rename} />
         ) : (
-          <span data-name-tag="" className={tagClass}>
+          <span data-name-tag="" className={tagClass} style={tagStyle}>
             {muted && <MicOff aria-label="muted" className="size-3" />}
             {label}
           </span>
@@ -97,12 +111,14 @@ function Tile({
  */
 function NameTag({
   className,
+  style,
   label,
   muted,
   name,
   onSave,
 }: {
   className: string;
+  style?: CSSProperties;
   label: string;
   muted?: boolean;
   name: string;
@@ -152,6 +168,7 @@ function NameTag({
         ref={box}
         aria-label="Your name"
         className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
+        style={style ? { ...style, backgroundColor: undefined } : undefined}
         value={draft}
         autoComplete="nickname"
         placeholder="Your name"
@@ -179,6 +196,7 @@ function NameTag({
       type="button"
       aria-label={`${label}${muted ? ", muted" : ""}, edit your name`}
       className={`${className} group cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue`}
+      style={style}
       onClick={() => {
         setDraft(name);
         finished.current = false;
@@ -337,10 +355,12 @@ export function SelfTile({
   controller,
   accent,
   color = NO_COLOR,
+  palette,
   label,
   speaking = false,
   role,
   rename,
+  colourPicker,
   fill,
 }: {
   /** See TileShape: shown in the photo's shape (#17). */
@@ -350,7 +370,10 @@ export function SelfTile({
   accent: Accent;
   /** Your colour (see Tile). */
   color?: string;
+  palette?: Palette;
   label: string;
+  /** In the lobby (#20 P11): the brush, first in the cluster, and its colour panel. */
+  colourPicker?: ColourPickerProps;
   /** Your mic is picking you up right now. */
   speaking?: boolean;
   /** Your seat (see Tile). */
@@ -362,6 +385,7 @@ export function SelfTile({
     <Tile
       accent={accent}
       color={color}
+      palette={palette}
       label={label}
       muted={!!call.local && call.hasMic && !call.mic}
       speaking={speaking && !!call.local}
@@ -370,9 +394,11 @@ export function SelfTile({
       rename={rename}
       fill={fill}
       buttons={
+        // 🖌 🎙 📷, in that order (#20 P7; the brush only in the lobby).
         <>
-          <CameraButton call={call} controller={controller} />
+          {colourPicker && <ColourBrush {...colourPicker} />}
           <MicButton call={call} controller={controller} />
+          <CameraButton call={call} controller={controller} />
         </>
       }
     >
@@ -419,6 +445,8 @@ export function PartnerTile({
   controller,
   accent,
   color = NO_COLOR,
+  palette,
+  leftMessage,
   partnerName,
   present,
   speaking = false,
@@ -432,6 +460,9 @@ export function PartnerTile({
   accent: Accent;
   /** Your partner's colour (see Tile). */
   color?: string;
+  palette?: Palette;
+  /** Shown while they're away mid-activity (#20 P9): "Sam left. They can rejoin with the code." */
+  leftMessage?: string;
   partnerName: string | null;
   present: boolean;
   /** Sound from your partner is arriving right now. */
@@ -446,12 +477,19 @@ export function PartnerTile({
       <Tile
         accent={accent}
         color={color}
+        palette={palette}
         label={label}
         dashed
         role={role}
         testId="partner-tile"
         fill={fill}
-      />
+      >
+        {leftMessage && (
+          <Message>
+            <span className="font-hand text-xl text-ink-soft">{leftMessage}</span>
+          </Message>
+        )}
+      </Tile>
     );
   }
   const theirCameraOn = call.partnerMedia?.camera ?? false;
@@ -460,6 +498,7 @@ export function PartnerTile({
     <Tile
       accent={accent}
       color={color}
+      palette={palette}
       label={label}
       muted={!!call.partnerMedia && call.partnerMedia.hasMic !== false && !call.partnerMedia.mic}
       speaking={speaking}

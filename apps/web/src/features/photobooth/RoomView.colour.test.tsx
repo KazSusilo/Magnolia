@@ -199,7 +199,11 @@ describe("#20 P14: the room's answer wins", () => {
     const ws = await renderRoom();
     fireEvent.click(brush());
     fireEvent.click(swatch("Teal"));
-    server(ws, { type: "booth", booth: lobby({ colours: { host: "pink", guest: "teal" } }), by: "guest" });
+    server(ws, {
+      type: "booth",
+      booth: lobby({ colours: { host: "pink", guest: "teal" } }),
+      by: "guest",
+    });
     server(ws, { type: "error", code: "not-allowed", message: "That's your partner's colour." });
     expect(personColour(selfTile())).toBe("#e8579c");
     expect(swatch("Teal, Sam's colour")).toBeDisabled();
@@ -207,7 +211,11 @@ describe("#20 P14: the room's answer wins", () => {
 
   it("your partner's change shows on their outline", async () => {
     const ws = await renderRoom();
-    server(ws, { type: "booth", booth: lobby({ colours: { host: "pink", guest: "violet" } }), by: "guest" });
+    server(ws, {
+      type: "booth",
+      booth: lobby({ colours: { host: "pink", guest: "violet" } }),
+      by: "guest",
+    });
     expect(personColour(partnerTile())).toBe("#a78bfa");
   });
 });

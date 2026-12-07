@@ -55,3 +55,12 @@
     opacity: 0;
   }
 }
+
+/* #20 P18: on the room page your pointer is in your colour: a hand over buttons and links, the usual text cursor in
+   text boxes. (--hand-cursor is set on the page; outside it, your usual cursor.) */
+[data-testid="room-page"] :is(button, a, [role="button"], label[for]):not(:disabled) {
+  cursor: var(--hand-cursor);
+}
+[data-testid="room-page"] :is(input, textarea) {
+  cursor: text;
+}

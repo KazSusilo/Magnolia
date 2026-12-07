@@ -4,8 +4,10 @@ import {
   STEPS,
   localCardDate,
   parseServerMessage,
+  type ActivityId,
   type BoothState,
   type ClientMessage,
+  type ColourId,
   type Frame,
   type LayoutId,
   type Peer,
@@ -15,6 +17,7 @@ import {
 } from "@magnolia/shared";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
+import { rememberColour, rememberedColour } from "./colourMemory";
 import {
   dismissRecentRoom,
   forgetRoom,
@@ -49,6 +52,11 @@ export type RoomState =
       notice: string | null;
       /** The booth's layout and sides: the room's answer, the same on both screens. */
       booth: BoothState;
+      /**
+       * The colour you just clicked (#20 P12), shown on your screen at once until the room answers (then the
+       * room's is what shows: yours, or, if it was refused, the one you had).
+       */
+      colourWish: ColourId | null;
       /** Who made the last booth change, and what it was (null: nothing changed since you joined). */
       boothChangedBy: Role | null;
       boothChange: "layout" | "sides" | "ready" | "step" | "frame" | null;
@@ -71,6 +79,10 @@ export interface ConnectionDeps {
   takeJoinPass: (code: string) => boolean;
   createSocket: (url: string) => WebSocket;
   getName: () => string;
+  /** The colour this browser remembers (#20 P16), sent in the hello. */
+  getColour: () => ColourId | undefined;
+  /** Remember your colour for next time (what you clicked, and what the room gives you). */
+  saveColour: (colour: ColourId) => void;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
   /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
@@ -88,6 +100,8 @@ const defaultDeps: ConnectionDeps = {
   takeJoinPass: (code) => takeJoinPass(code),
   createSocket: (url) => new WebSocket(url),
   getName: () => "",
+  getColour: rememberedColour,
+  saveColour: rememberColour,
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
@@ -168,6 +182,10 @@ export class RoomConnection {
   private nameSentAt = -Infinity;
   private pendingName: string | null = null;
   private nameTimer: unknown = null;
+  /** Colour changes (#20 P21): when the last one left, the one waiting for its turn, and its timer. */
+  private colourSentAt = -Infinity;
+  private pendingColour: ColourId | null = null;
+  private colourTimer: unknown = null;
   /** A name change is waiting in the message queue (it hasn't left yet). */
   private nameQueued = false;
   private missedPongs = 0;
@@ -292,6 +310,50 @@ export class RoomConnection {
     if (this.pendingName !== null && this.nameTimer === null) this.waitForNameGap(NAME_GAP_MS);
   }
 
+  /**
+   * Your colour (#20 P12, P21): it shows on your screen at once; the room gets at most one change per 250 ms, the
+   * last one you clicked. Remembered in this browser for next time (P16).
+   */
+  setColour(colour: ColourId): void {
+    const s = this.state;
+    if (s.phase !== "in-room") return;
+    this.set({ ...s, colourWish: colour });
+    this.deps.saveColour(colour);
+    this.pendingColour = colour;
+    if (this.colourTimer !== null) return; // the last one goes when it's its turn
+    const wait = this.colourSentAt + LIMITS.colourChangeGapMs - this.deps.now();
+    if (wait <= 0) return this.sendPendingColour();
+    this.colourTimer = this.deps.setTimer(() => {
+      this.colourTimer = null;
+      this.sendPendingColour();
+    }, wait);
+  }
+
+  private sendPendingColour() {
+    const colour = this.pendingColour;
+    this.pendingColour = null;
+    if (colour === null) return;
+    this.colourSentAt = this.deps.now();
+    if (!this.send({ type: "set-colour", colour })) this.dropColourWish();
+  }
+
+  /** The room said no (or we're not connected): back to the room's colour. */
+  private dropColourWish() {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.colourWish === null) return;
+    this.set({ ...s, colourWish: null });
+    const mine = s.booth.colours[s.you.role];
+    if (mine) this.deps.saveColour(mine);
+  }
+
+  /** The lobby (#20 P2): choose what to do together. Shown once the room answers. */
+  setActivity(activity: ActivityId): void {
+    const s = this.state;
+    if (s.phase === "in-room" && s.booth.activity !== activity) {
+      this.send({ type: "set-activity", activity });
+    }
+  }
+
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
   setLayout(layout: LayoutId): void {
     if (this.state.phase === "in-room") this.send({ type: "set-layout", layout });
@@ -314,11 +376,13 @@ export class RoomConnection {
     if (s.phase !== "in-room") return;
     // On the Shoot step, also the settings you saw (a Ready can't land on ones your partner just changed).
     const { timer, oneByOne } = s.booth.shoot;
-    const beforeStyle = STEPS.indexOf(s.booth.step) < STEPS.indexOf("style");
+    const beforeStyle = (STEPS as readonly string[]).indexOf(s.booth.step) < STEPS.indexOf("style");
     this.send({
       type: "set-ready",
       ready,
       layout: s.booth.layout,
+      // In the lobby, the activity you saw (#20 P3).
+      ...(s.booth.step === "lobby" ? { activity: s.booth.activity } : {}),
       ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
       ...(card ? { pick: card } : {}),
       // On Style, the frame you saw (#19 P4).
@@ -433,7 +497,13 @@ export class RoomConnection {
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
       const seatKey = getSeatKey(this.code);
-      this.send({ type: "hello", name: this.deps.getName(), ...(seatKey ? { seatKey } : {}) });
+      const colour = this.deps.getColour();
+      this.send({
+        type: "hello",
+        name: this.deps.getName(),
+        ...(seatKey ? { seatKey } : {}),
+        ...(colour ? { colour } : {}),
+      });
       this.startPings();
     });
     socket.addEventListener("message", (event) => {
@@ -468,10 +538,12 @@ export class RoomConnection {
           reconnecting: false,
           notice: null,
           booth: msg.booth,
+          colourWish: null,
           boothChangedBy: null,
           boothChange: null,
           clockOffset: msg.at - this.deps.now(),
         });
+        this.rememberRoomColour(msg.booth, msg.you.role);
         this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
         return;
       case "peer-joined":
@@ -482,11 +554,19 @@ export class RoomConnection {
           this.emit({ type: "peer-joined", peer: msg.peer, takeover: msg.takeover === true });
         }
         return;
-      case "booth":
+      case "booth": {
         if (s.phase !== "in-room") return;
+        // Your clicked colour stays until the room has it (or your partner has it: then it's not yours).
+        const mine = msg.booth.colours[s.you.role];
+        const partner = msg.booth.colours[s.you.role === "host" ? "guest" : "host"];
+        const wishDone =
+          s.colourWish !== null &&
+          this.pendingColour === null &&
+          (mine === s.colourWish || partner === s.colourWish);
         this.set({
           ...s,
           booth: msg.booth,
+          colourWish: wishDone ? null : s.colourWish,
           // The least-delayed message tells the clock best: a late one can't shift the countdown (#17 P13).
           clockOffset: Math.max(s.clockOffset, msg.at - this.deps.now()),
           boothChangedBy: msg.by,
@@ -501,7 +581,9 @@ export class RoomConnection {
                     ? "frame"
                     : "ready",
         });
+        if (this.pendingColour === null) this.rememberRoomColour(msg.booth, s.you.role);
         return;
+      }
       case "peer-left":
         if (s.phase !== "in-room") return;
         this.set({ ...s, peers: s.peers.filter((p) => p.role !== msg.role) });
@@ -511,6 +593,8 @@ export class RoomConnection {
         if (s.phase === "in-room") this.signalListeners.forEach((fn) => fn(msg.signal, msg.from));
         return;
       case "error":
+        // A colour the room refused (your partner's, or not in the lobby): back to the room's (#20 P14).
+        if (msg.code === "not-allowed" && this.pendingColour === null) this.dropColourWish();
         if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
         return;
     }
@@ -677,14 +761,29 @@ export class RoomConnection {
   }
 
   private clearTimers() {
-    for (const t of [this.retryTimer, this.noticeTimer, this.welcomeTimer, this.nameTimer]) {
+    for (const t of [
+      this.retryTimer,
+      this.noticeTimer,
+      this.welcomeTimer,
+      this.nameTimer,
+      this.colourTimer,
+    ]) {
       if (t !== null) this.deps.clearTimer(t);
     }
     this.retryTimer = null;
     this.noticeTimer = null;
     this.welcomeTimer = null;
     this.nameTimer = null;
+    this.colourTimer = null;
+    this.pendingColour = null;
     this.stopPings();
+  }
+
+  /** The colour the room gives you is the one to remember (#20 P16), unless you've just clicked another. */
+  private rememberRoomColour(booth: BoothState, role: Role) {
+    const s = this.state;
+    const mine = booth.colours[role];
+    if (mine && !(s.phase === "in-room" && s.colourWish)) this.deps.saveColour(mine);
   }
 
   private emit(event: RoomEvent) {

@@ -483,7 +483,8 @@ export class Room extends DurableObject<Env> {
   ) {
     const now = Date.now();
     const current = await this.currentBooth();
-    const gapMs = gap && gap.startsWith("colour") ? LIMITS.colourChangeGapMs : LIMITS.boothChangeGapMs;
+    const gapMs =
+      gap && gap.startsWith("colour") ? LIMITS.colourChangeGapMs : LIMITS.boothChangeGapMs;
     if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return;
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return;

@@ -337,12 +337,12 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 1, photo: 0, was: null }]);
   });
 
-  it("the steps bar is in the top bar, with Leave booth and the booth code", async () => {
+  it("the steps bar is in the top bar, with Leave room and the room code (#20 P5)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
     const top = screen.getByRole("banner");
     expect(within(top).getByRole("list", { name: "Photobooth steps" })).toBeInTheDocument();
-    expect(within(top).getByRole("button", { name: "Leave booth" })).toBeInTheDocument();
+    expect(within(top).getByRole("button", { name: "Leave room" })).toBeInTheDocument();
     expect(within(top).getByTestId("booth-chip")).toBeInTheDocument();
   });
 

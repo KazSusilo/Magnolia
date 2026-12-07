@@ -622,7 +622,12 @@ describe("actions", () => {
 });
 
 describe("the booth's shared choices (tests written before the feature)", () => {
-  const booth = (over: Record<string, unknown> = {}) => ({ ...DEFAULT_BOOTH, ...over });
+  // (On the Photobooth's Layout step: a new room starts in the lobby since #20.)
+  const booth = (over: Record<string, unknown> = {}) => ({
+    ...DEFAULT_BOOTH,
+    step: "layout" as const,
+    ...over,
+  });
 
   it("the welcome's booth state is part of the room state, and updates replace it", async () => {
     const conn = connect();
@@ -640,7 +645,7 @@ describe("the booth's shared choices (tests written before the feature)", () => 
 
   it("knows what changed: the layout, the sides, someone's Ready, or the step", async () => {
     const conn = connect();
-    const ws = await inRoom(conn);
+    const ws = await inRoom(conn, { booth: booth() });
     ws.serverSend({ type: "booth", booth: booth({ layout: "grid" }), by: "guest" });
     expect(conn.getState()).toMatchObject({ boothChange: "layout" });
     ws.serverSend({ type: "booth", booth: booth({ layout: "grid", left: "guest" }), by: "guest" });
@@ -668,7 +673,7 @@ describe("the booth's shared choices (tests written before the feature)", () => 
 
   it("setLayout, swapSides, setReady and stepBack send their messages", async () => {
     const conn = connect();
-    const ws = await inRoom(conn);
+    const ws = await inRoom(conn, { booth: booth() });
     conn.setLayout("2-cut");
     conn.swapSides();
     conn.setReady(true);
@@ -697,6 +702,24 @@ describe("the booth's shared choices (tests written before the feature)", () => 
       layout: "polaroid",
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
+  });
+
+  it("#20 P3: in the lobby, Ready names the activity you're looking at", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.setReady(true);
+    expect(ws.messages.at(-1)).toMatchObject({
+      type: "set-ready",
+      ready: true,
+      activity: "photobooth",
+    });
+  });
+
+  it("#20 P2: choosing the activity that's already chosen sends nothing", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.setActivity("photobooth");
+    expect(ws.messages.filter((m) => m.type === "set-activity")).toEqual([]);
   });
 
   it("...but not before you're in the room", async () => {

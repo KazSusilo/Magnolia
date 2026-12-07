@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots of the Shoot step (#17; Chrome only: it has a test camera). Not a test: skipped unless asked.
@@ -17,6 +17,7 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
+  await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
     timeout: 20_000,

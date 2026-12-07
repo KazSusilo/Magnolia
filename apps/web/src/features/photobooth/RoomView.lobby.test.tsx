@@ -130,7 +130,9 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("button", { name: "More activities" })).not.toBeInTheDocument();
     // The cameras come before the cards on the page.
     const cameras = screen.getByRole("region", { name: "Booth" });
-    expect(cameras.compareDocumentPosition(activities()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      cameras.compareDocumentPosition(activities()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("P2: when the row overflows, › and ‹ scroll it", async () => {
@@ -167,7 +169,11 @@ describe("#20 P3: ready up together", () => {
     const ws = await renderRoom(lobby());
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, activity: "photobooth" });
-    server(ws, { type: "booth", booth: lobby({ ready: { host: true, guest: false } }), by: "host" });
+    server(ws, {
+      type: "booth",
+      booth: lobby({ ready: { host: true, guest: false } }),
+      by: "host",
+    });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: false, activity: "photobooth" });
@@ -175,7 +181,11 @@ describe("#20 P3: ready up together", () => {
 
   it("your partner ready first: 'Sam is ready'", async () => {
     const ws = await renderRoom(lobby());
-    server(ws, { type: "booth", booth: lobby({ ready: { host: false, guest: true } }), by: "guest" });
+    server(ws, {
+      type: "booth",
+      booth: lobby({ ready: { host: false, guest: true } }),
+      by: "guest",
+    });
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready");
   });
 
@@ -278,10 +288,8 @@ describe("#20 P7: your controls on your video", () => {
     const names = within(mine)
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(["Change your colour", "Mute", "Turn camera off"]);
+    expect(names).toEqual(["Change your colour", "Unmute", "Turn camera off"]);
     expect(within(screen.getByTestId("partner-tile")).queryByTestId("tile-buttons")).toBeNull();
-    // The old buttons under the cameras are gone.
-    expect(screen.queryByRole("button", { name: /^Unmute$|^Camera off$/ })).toBeNull();
   });
 
   it("in an activity: just 🎙 📷 (no 🖌)", async () => {
@@ -291,7 +299,7 @@ describe("#20 P7: your controls on your video", () => {
       within(mine)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Mute", "Turn camera off"]);
+    ).toEqual(["Unmute", "Turn camera off"]);
   });
 });
 

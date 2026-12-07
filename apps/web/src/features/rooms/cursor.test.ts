@@ -59,7 +59,9 @@ describe("#20 P19, P20: sending your pointer", () => {
     vi.advanceTimersByTime(1_000);
     // In every 1-second window: at most 30.
     for (const first of sent) {
-      expect(sent.filter((m) => m.at >= first.at && m.at < first.at + 1000).length).toBeLessThanOrEqual(30);
+      expect(
+        sent.filter((m) => m.at >= first.at && m.at < first.at + 1000).length,
+      ).toBeLessThanOrEqual(30);
     }
     expect(sent.length).toBeGreaterThanOrEqual(50); // ~30 a second over 2 s
   });

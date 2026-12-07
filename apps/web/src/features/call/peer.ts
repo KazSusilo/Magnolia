@@ -23,6 +23,8 @@ export interface PeerLinkOptions {
   onState: (state: LinkState) => void;
   /** The photo channel (#18), once it opens; null when it closes. */
   onChannel?: (channel: RTCDataChannel | null) => void;
+  /** The cursor channel (#20 P19), once it opens; null when it closes. */
+  onCursorChannel?: (channel: RTCDataChannel | null) => void;
   iceServers?: RTCIceServer[];
   createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
   now?: () => number;
@@ -48,6 +50,7 @@ export class PeerLink {
   readonly remoteSession: string;
   private readonly pc: RTCPeerConnection;
   private readonly channel: RTCDataChannel | null = null;
+  private readonly cursorChannel: RTCDataChannel | null = null;
   private readonly opts: PeerLinkOptions;
   private readonly isOfferer: boolean;
   private local: MediaStream | null = null;
@@ -127,8 +130,21 @@ export class PeerLink {
       };
       channel.onclose = () => this.opts.onChannel?.(null);
       this.channel = channel;
+      // The cursors (#20 P19): their own channel, so they never mix with the photos. Unordered and never resent:
+      // a late or lost position is useless (the next one is on its way).
+      const cursor = this.pc.createDataChannel("cursor", {
+        negotiated: true,
+        id: 1,
+        ordered: false,
+        maxRetransmits: 0,
+      });
+      cursor.onopen = () => {
+        if (!this.closed) this.opts.onCursorChannel?.(cursor);
+      };
+      cursor.onclose = () => this.opts.onCursorChannel?.(null);
+      this.cursorChannel = cursor;
     } catch {
-      // No data channels in this browser: the call still works; photos stay previews.
+      // No data channels in this browser: the call still works; photos stay previews, no cursors.
     }
   }
 
@@ -183,12 +199,14 @@ export class PeerLink {
     this.pc.onicecandidate = null;
     this.pc.ontrack = null;
     this.pc.onconnectionstatechange = null;
-    if (this.channel) {
-      this.channel.onopen = null;
-      this.channel.onclose = null;
-      this.channel.close();
+    for (const channel of [this.channel, this.cursorChannel]) {
+      if (!channel) continue;
+      channel.onopen = null;
+      channel.onclose = null;
+      channel.close();
     }
     this.opts.onChannel?.(null);
+    this.opts.onCursorChannel?.(null);
     this.pc.close();
     this.opts.onRemoteStream(null);
     this.opts.onState("closed");

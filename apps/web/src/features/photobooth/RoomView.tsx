@@ -2,8 +2,11 @@
 
 import {
   canSwap,
+  colourOf,
   formatRoomCode,
   photoCount,
+  type ActivityId,
+  type ColourId,
   type Frame,
   type LayoutId,
   type Peer,
@@ -13,15 +16,31 @@ import {
 import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
+import {
+  connectCursors,
+  ownCursor,
+  toShare,
+  type CursorChannelLike,
+  type CursorSender,
+  type Position,
+} from "@/features/rooms/cursor";
+import { ActivityRow } from "@/features/activities/ActivityRow";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
-import { PartnerTile, SelfTile, type TileShape } from "@/features/call/CallTiles";
+import { PartnerTile, SelfTile, type Palette, type TileShape } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
@@ -100,6 +119,8 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           code={code}
           state={state}
           onRename={(next) => connection.setName(saveDisplayName(next))}
+          onColour={(colour) => connection.setColour(colour)}
+          onActivity={(activity) => connection.setActivity(activity)}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
@@ -276,17 +297,17 @@ const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
 const GET_READY_CAMERAS_HEIGHT = "52vh";
 const SHOOT_CAMERAS_HEIGHT = "44vh";
 /**
- * Each person's colour: their tile's border and speaking glow. For now the host is pink and the guest blue;
- * when people can pick their own colour, this becomes the colour they picked.
+ * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
+ * and no wider than the page. The same alone and together.
  */
-export function personColor(role: Role): string {
-  return role === "host" ? "var(--color-pink)" : "var(--color-blue)";
-}
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 25rem)";
 
 function InRoom({
   code,
   state,
   onRename,
+  onColour,
+  onActivity,
   onChooseLayout,
   onSwapSides,
   onReady,
@@ -303,6 +324,8 @@ function InRoom({
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
   onRename: (name: string) => void;
+  onColour: (colour: ColourId) => void;
+  onActivity: (activity: ActivityId) => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
   /** On Pick, with the card you saw (#18 P8). */
@@ -363,17 +386,47 @@ function InRoom({
     if (running && call.link === "failed") onStopShoot("connection");
   }, [running, call.link, onStopShoot]);
 
+  // The lobby (#20): where you meet, set your name and colour, and choose what to do.
+  const inLobby = shown.step === "lobby";
+  // Each person's colour (#20 P15): yours as you just clicked it (until the room answers), else the room's.
+  const myColour: ColourId =
+    state.colourWish ?? colourOf(state.booth.colours[state.you.role], state.you.role).id;
+  const partnerColour = state.booth.colours[partnerRole];
+  const myPalette: Palette = colourOf(myColour);
+  const partnerPalette: Palette = colourOf(partnerColour, partnerRole);
+  const [colourOpen, setColourOpen] = useState(false);
+  if (colourOpen && !inLobby) setColourOpen(false); // (the activity started: no more colour changes)
+  const ready = (r: boolean, card?: Array<number | null>) => {
+    setColourOpen(false); // Ready closes the colour panel (#20 P12)
+    onReady(r, card);
+  };
+  const who = (partner?.name ?? lastPartnerName) || "Your partner";
+  const cursor = useCursors(call.cursorChannel);
+
   const selfTile = (shape?: TileShape) => (
     <SelfTile
       {...shape}
       call={call}
       controller={callController}
       accent={ACCENT[state.you.role]}
-      color={personColor(state.you.role)}
+      palette={myPalette}
       label={state.you.name ? `You (${state.you.name})` : "You"}
       speaking={youSpeaking}
       role={state.you.role}
-      rename={{ name: state.you.name, onSave: onRename }}
+      // Your name and colour are set in the lobby only (#20 P10).
+      rename={inLobby ? { name: state.you.name, onSave: onRename } : undefined}
+      colourPicker={
+        inLobby
+          ? {
+              current: myColour,
+              partner: partnerColour,
+              partnerName: partner?.name ?? lastPartnerName,
+              open: colourOpen,
+              onOpenChange: setColourOpen,
+              onChoose: onColour,
+            }
+          : undefined
+      }
     />
   );
   const partnerTile = (shape?: TileShape) => (
@@ -382,9 +435,11 @@ function InRoom({
       call={call}
       controller={callController}
       accent={ACCENT[partnerRole]}
-      color={personColor(partnerRole)}
+      palette={partnerPalette}
       partnerName={partner ? partner.name : null}
       present={!!partner}
+      // Gone mid-activity (#20 P9): you stay where you are; they can come back with the code.
+      leftMessage={!inLobby ? `${who} left. They can rejoin with the code.` : undefined}
       speaking={!!partner && partnerSpeaking}
       role={partnerRole}
     />
@@ -436,15 +491,15 @@ function InRoom({
     </section>
   );
 
-  // Leave booth asks first, so a stray click can't take you out (#17 P25).
+  // Leave room asks first, so a stray click can't take you out (#17 P25, #20 P8).
   const leaveButton = (
     <>
       <button type="button" onClick={() => setAskLeave(true)} className={`${button.ghost} -ml-2`}>
-        <ArrowLeft className="size-4" /> Leave booth
+        <ArrowLeft className="size-4" /> Leave room
       </button>
-      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the booth?">
+      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
         <p className="text-sm text-ink-soft">
-          You can come back with the code while the booth is open; your photos stay in this browser.
+          You can come back with the code while the room is open; your photos stay in this browser.
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button
@@ -464,14 +519,26 @@ function InRoom({
   );
 
   return (
-    <>
-      {/* The top bar: Leave booth, the steps (once you're both here), the booth code. */}
+    <div
+      data-testid="room-page"
+      className="relative flex flex-1 flex-col"
+      // Your own pointer, in your colour (#20 P18): an arrow, a hand over buttons (see globals.css).
+      style={
+        {
+          cursor: ownCursor(myPalette.colour, "arrow"),
+          "--hand-cursor": ownCursor(myPalette.colour, "hand"),
+        } as React.CSSProperties
+      }
+      onPointerMove={(e) => cursor.move(e)}
+      onPointerLeave={(e) => cursor.leave(e)}
+    >
+      {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
       <header className="flex flex-wrap items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {leaveButton}
-        {partner && (
+        {!inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
-              current={STEP_LABEL[shown.step]}
+              current={STEP_LABEL[shown.step as Exclude<typeof shown.step, "lobby">]}
               onBack={
                 // Back only from Get ready before any photo (never from Pick or later: #18 P9).
                 shown.step === "shoot" &&
@@ -482,18 +549,29 @@ function InRoom({
               }
             />
           </div>
+        ) : (
+          <span className="hidden lg:block" />
         )}
-        {partner && (
-          <div
-            data-testid="booth-chip"
-            className="flex flex-wrap items-center gap-2 text-sm lg:justify-self-end"
-          >
-            <span className="font-semibold text-ink-soft">Booth</span>
-            <span className="font-mono font-bold tracking-widest">{formatRoomCode(code)}</span>
-            <CopyButton text={formatRoomCode(code)} label="Copy code" small />
-            <CopyButton text={shareUrl} label="Copy link" small />
-          </div>
-        )}
+        <div
+          data-testid="booth-chip"
+          className="flex flex-wrap items-center gap-2 text-sm lg:justify-self-end"
+        >
+          <span className="font-semibold text-ink-soft">Room</span>
+          <CodeButton code={formatRoomCode(code)} />
+          {/* Copy link only in the lobby: that's where you invite your partner (#20 P5). */}
+          {inLobby && <CopyButton text={shareUrl} label="Copy link" small />}
+          {inLobby && canShare && (
+            <button
+              type="button"
+              className={`${button.ghost} px-2 py-1 text-xs`}
+              onClick={() => {
+                navigator.share({ title: "Join my Magnolia room", url: shareUrl }).catch(() => {}); // user closed the share sheet
+              }}
+            >
+              <Share2 className="size-4" /> Share
+            </button>
+          )}
+        </div>
       </header>
       <main className="flex flex-col">
         {state.reconnecting && (
@@ -505,8 +583,22 @@ function InRoom({
           </p>
         )}
 
-        {partner || shown.step === "done" ? (
-          // Both here (or the Done screen, which stays yours if your partner leaves: #19 P11): a small code chip; the videos on the left, the steps on the right (stacked on a phone).
+        {inLobby ? (
+          <Lobby
+            booth={booth}
+            camerasHeight={LOBBY_CAMERAS_HEIGHT}
+            chosen={shown.activity}
+            onChoose={onActivity}
+            together={!!partner}
+            you={state.you.role}
+            ready={shown.ready}
+            partnerName={partnerName}
+            onReady={(r) => ready(r)}
+            headingRef={stepHeading}
+          />
+        ) : (
+          // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
+          // left, the steps on the right (stacked on a phone).
           <>
             <h1 className="sr-only">Your photobooth</h1>
             {shown.step === "style" || shown.step === "done" ? (
@@ -635,39 +727,6 @@ function InRoom({
               </div>
             )}
           </>
-        ) : (
-          // Alone: invite your partner (the big code), your camera in the middle.
-          <div className="mx-auto w-full max-w-3xl">
-            <section className="mt-6 text-center">
-              <h1 className="text-sm font-semibold text-ink-soft">Your booth code</h1>
-              <p
-                className="mt-2 inline-block rounded-md border-[1.5px] border-ink bg-paper px-6 py-3 font-mono text-4xl font-bold tracking-[0.25em] shadow-[4px_4px_0_0_var(--color-ink)] sm:text-5xl"
-                data-testid="room-code"
-              >
-                {formatRoomCode(code)}
-              </p>
-
-              <div className="mt-6 flex flex-wrap justify-center gap-3">
-                <CopyButton text={formatRoomCode(code)} label="Copy code" />
-                <CopyButton text={shareUrl} label="Copy link" />
-                {canShare && (
-                  <button
-                    type="button"
-                    className={button.secondary}
-                    onClick={() => {
-                      navigator
-                        .share({ title: "Join my Magnolia photobooth", url: shareUrl })
-                        .catch(() => {}); // user closed the share sheet
-                    }}
-                  >
-                    <Share2 className="size-4" /> Share
-                  </button>
-                )}
-              </div>
-              <p className="mt-3 text-sm break-all text-ink-soft">{shareUrl}</p>
-            </section>
-            <div className="mt-10">{booth}</div>
-          </div>
         )}
 
         {/* Joined / left: obvious on screen (the partner's name tag), so only read aloud (screen readers). */}
@@ -677,7 +736,8 @@ function InRoom({
             : "Waiting for your partner to join…"}
         </p>
 
-        {!partner && stoppedLine}
+        {/* (The shoot screen shows it itself.) */}
+        {!partner && !(shown.step === "shoot" && shown.shoot.screen !== "get-ready") && stoppedLine}
 
         {state.notice && (
           <p role="alert" className="mt-4 text-center text-sm font-medium text-pink-ink">
@@ -685,6 +745,162 @@ function InRoom({
           </p>
         )}
       </main>
+      {partner && cursor.partnerAt && (
+        <PartnerCursor at={cursor.partnerAt} colour={partnerPalette.colour} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The cursors (#20 P19, P20) over the direct connection's cursor channel: your moves go to your partner (at most 30
+ * a second, only a mouse or trackpad), and theirs come back as `partnerAt` (null: hidden).
+ */
+function useCursors(channel: RTCDataChannel | null) {
+  const [partnerAt, setPartnerAt] = useState<Position | null>(null);
+  const sender = useRef<CursorSender | null>(null);
+  useEffect(() => {
+    if (!channel) return;
+    const cursors = connectCursors(channel as unknown as CursorChannelLike, setPartnerAt);
+    sender.current = cursors.sender;
+    return () => {
+      cursors.stop();
+      sender.current = null;
+      setPartnerAt(null);
+    };
+  }, [channel]);
+  return {
+    partnerAt: channel ? partnerAt : null,
+    move(e: ReactPointerEvent<HTMLElement>) {
+      const r = e.currentTarget.getBoundingClientRect();
+      sender.current?.move({ ...toShare(e.clientX, e.clientY, r), pointerType: e.pointerType });
+    },
+    leave(e: ReactPointerEvent<HTMLElement>) {
+      if (e.pointerType === "mouse") sender.current?.out();
+    },
+  };
+}
+
+/** Your partner's pointer: an arrow in their colour (the room's), no name, moving smoothly (#20 P19). */
+function PartnerCursor({ at, colour }: { at: Position; colour: string }) {
+  return (
+    <div
+      data-testid="partner-cursor"
+      aria-hidden="true"
+      className="pointer-events-none absolute z-50 transition-[left,top] duration-75 ease-linear"
+      style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
+    >
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        className="-translate-x-[3px] -translate-y-[2px]"
+      >
+        <path
+          d="M3 2l7 19 2.6-7.4L20 11z"
+          fill={colour}
+          stroke="#1f1b24"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * The lobby (#20 P1–P4): your cameras, big; "What shall we do?" and the activities in a row under them; Ready
+ * (together), or the line about inviting your partner (alone).
+ */
+function Lobby({
+  booth,
+  camerasHeight,
+  chosen,
+  onChoose,
+  together,
+  you,
+  ready,
+  partnerName,
+  onReady,
+  headingRef,
+}: {
+  booth: ReactNode;
+  camerasHeight: string;
+  chosen: ActivityId;
+  onChoose: (id: ActivityId) => void;
+  together: boolean;
+  you: Role;
+  ready: { host: boolean; guest: boolean };
+  partnerName: string;
+  onReady: (ready: boolean) => void;
+  headingRef: React.Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <div className="mx-auto mt-5 flex w-full flex-col items-center">
+      <h1 className="sr-only">Your room</h1>
+      <div
+        data-testid="lobby-cameras"
+        className="w-full"
+        style={{ maxWidth: `calc(${camerasHeight} * 8 / 3 + 1rem)` }}
+      >
+        {booth}
+      </div>
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="mt-4 text-center font-hand text-2xl outline-none"
+      >
+        What shall we do?
+      </h2>
+      <div className="w-full max-w-3xl">
+        <ActivityRow chosen={chosen} onChoose={onChoose} />
+      </div>
+      {together ? (
+        <ReadyBox you={you} ready={ready} partnerName={partnerName} onReady={onReady} />
+      ) : (
+        <p className="mt-1 text-sm text-ink-soft">
+          Send your partner the code or the link (top right) to start.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The room's code, which is also how you copy it (#20 P6): click it and it says "Copied!" for 2 s. Its name for
+ * screen readers is "Copy code HEP-EQS".
+ */
+function CodeButton({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Copy code ${code}`}
+        title="Copy code"
+        className={`${button.ghost} gap-1.5 px-2 py-1`}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          } catch {
+            // Clipboard blocked; the code is on screen to copy by hand.
+          }
+        }}
+      >
+        <span data-testid="room-code" className="font-mono font-bold tracking-widest">
+          {code}
+        </span>
+        {copied ? (
+          <Check aria-hidden className="size-4" />
+        ) : (
+          <Copy aria-hidden className="size-4" />
+        )}
+      </button>
+      <span aria-live="polite" className="text-xs font-semibold text-ink-soft">
+        {copied ? "Copied!" : ""}
+      </span>
     </>
   );
 }

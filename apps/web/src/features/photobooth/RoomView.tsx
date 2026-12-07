@@ -14,7 +14,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Check, Copy, Share2 } from "lucide-react";
+import { ArrowLeft, Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -330,7 +330,6 @@ function InRoom({
   const shareUrl = isBrowser
     ? `${window.location.origin}/photobooth/${code}`
     : `/photobooth/${code}`;
-  const canShare = isBrowser && typeof navigator.share === "function";
   const partner: Peer | undefined = state.peers[0];
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
   const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
@@ -536,17 +535,6 @@ function InRoom({
           <CodeButton code={formatRoomCode(code)} />
           {/* Copy link only in the lobby: that's where you invite your partner (#20 P5). */}
           {inLobby && <CopyButton text={shareUrl} label="Copy link" small />}
-          {inLobby && canShare && (
-            <button
-              type="button"
-              className={`${button.ghost} px-2 py-1 text-xs`}
-              onClick={() => {
-                navigator.share({ title: "Join my Magnolia room", url: shareUrl }).catch(() => {}); // user closed the share sheet
-              }}
-            >
-              <Share2 className="size-4" /> Share
-            </button>
-          )}
         </div>
       </header>
       <main className="flex flex-col">
@@ -784,12 +772,43 @@ function Lobby({
   );
 }
 
-/**
- * The room's code, which is also how you copy it (#20 P6): click it and it says "Copied!" for 2 s. Its name for
- * screen readers is "Copy code HEP-EQS".
- */
-function CodeButton({ code }: { code: string }) {
+/** Copies `text`; for 2 s the copy icon is a ✓ (#20 P6: no "Copied!" text on screen; read aloud as "Copied"). */
+function useCopy(text: string) {
   const [copied, setCopied] = useState(false);
+  return {
+    copied,
+    async copy() {
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      } catch {
+        // Clipboard blocked; the code and link are on screen to copy by hand.
+      }
+    },
+  };
+}
+
+function CopyIcon({ copied }: { copied: boolean }) {
+  return copied ? (
+    <Check aria-hidden data-testid="copied-tick" className="size-4 text-green-700" />
+  ) : (
+    <Copy aria-hidden className="size-4" />
+  );
+}
+
+/** Told to screen readers only: the ✓ is what you see. */
+function CopiedStatus({ copied }: { copied: boolean }) {
+  return (
+    <span role="status" className="sr-only">
+      {copied ? "Copied" : ""}
+    </span>
+  );
+}
+
+/** The room's code, which is also how you copy it (#20 P6). Its name for screen readers is "Copy code HEP-EQS". */
+function CodeButton({ code }: { code: string }) {
+  const { copied, copy } = useCopy(code);
   return (
     <>
       <button
@@ -797,51 +816,32 @@ function CodeButton({ code }: { code: string }) {
         aria-label={`Copy code ${code}`}
         title="Copy code"
         className={`${button.ghost} gap-1.5 px-2 py-1`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(code);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          } catch {
-            // Clipboard blocked; the code is on screen to copy by hand.
-          }
-        }}
+        onClick={copy}
       >
         <span data-testid="room-code" className="font-mono font-bold tracking-widest">
           {code}
         </span>
-        {copied ? (
-          <Check aria-hidden className="size-4" />
-        ) : (
-          <Copy aria-hidden className="size-4" />
-        )}
+        <CopyIcon copied={copied} />
       </button>
-      <span aria-live="polite" className="text-xs font-semibold text-ink-soft">
-        {copied ? "Copied!" : ""}
-      </span>
+      <CopiedStatus copied={copied} />
     </>
   );
 }
 
 function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy(text);
   return (
-    <button
-      type="button"
-      className={small ? `${button.ghost} px-2 py-1 text-xs` : button.secondary}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        } catch {
-          // Clipboard blocked; the code/link are visible on screen to copy by hand.
-        }
-      }}
-    >
-      {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      <span aria-live="polite">{copied ? "Copied!" : label}</span>
-    </button>
+    <>
+      <button
+        type="button"
+        className={small ? `${button.ghost} px-2 py-1 text-xs` : button.secondary}
+        onClick={copy}
+      >
+        <CopyIcon copied={copied} />
+        {label}
+      </button>
+      <CopiedStatus copied={copied} />
+    </>
   );
 }
 

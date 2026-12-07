@@ -88,15 +88,15 @@ describe("#20 P13, P14: your colour when you arrive", () => {
 
   it("P14: a clash on arriving gives the next free one (the guest remembering the host's colour)", async () => {
     const { code } = await hostAlone("blue");
-    // The guest's remembered Blue is taken: from their starting Blue on, Red is the first free.
+    // The guest's remembered Blue is taken: from their starting Blue on, Pink is the first free.
     const guest = await joined(code, person(), { name: "Sam", colour: "blue" });
-    expect((await guest.next("welcome")).booth.colours).toEqual({ host: "blue", guest: "red" });
+    expect((await guest.next("welcome")).booth.colours).toEqual({ host: "blue", guest: "pink" });
   });
 
-  it("P14: a guest with nothing remembered whose starting Blue is taken gets Red", async () => {
+  it("P14: a guest with nothing remembered whose starting Blue is taken gets Pink (the next in the list)", async () => {
     const { code } = await hostAlone("blue");
     const guest = await joined(code, person(), { name: "Sam" });
-    expect((await guest.next("welcome")).booth.colours.guest).toBe("red");
+    expect((await guest.next("welcome")).booth.colours.guest).toBe("pink");
   });
 
   it("P16: a late partner sees the colour you picked while alone", async () => {

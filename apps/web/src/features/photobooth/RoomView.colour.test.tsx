@@ -103,13 +103,13 @@ describe("#20 P12: the panel", () => {
       .map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([
       "Blue, Sam's colour",
-      "Red",
-      "Green",
-      "Yellow",
-      "Orange",
       "Pink",
+      "Yellow",
+      "Green",
       "Violet",
+      "Red",
       "Teal",
+      "Orange",
     ]);
     expect(swatch("Pink")).toHaveAttribute("aria-pressed", "true");
     expect(swatch("Red")).toHaveAttribute("aria-pressed", "false");

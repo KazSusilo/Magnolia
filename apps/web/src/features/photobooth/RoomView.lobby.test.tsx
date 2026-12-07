@@ -270,7 +270,7 @@ describe("#20 P5, P6: the top bar", () => {
     }
   });
 
-  it("P6: clicking the code copies it (with the dash) and says Copied! for 2 s", async () => {
+  it("P6: clicking the code copies it (with the dash); its icon turns into a ✓ for 2 s, no Copied! text (read aloud as Copied)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await renderRoom(lobby({ step: "layout" }));
     const code = screen.getByRole("button", { name: "Copy code ABC-DEF" });
@@ -279,19 +279,37 @@ describe("#20 P5, P6: the top bar", () => {
       fireEvent.click(code);
     });
     expect(writeText).toHaveBeenCalledWith("ABC-DEF");
-    expect(within(topBar()).getByText("Copied!")).toBeInTheDocument();
+    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(within(topBar()).queryByText("Copied!")).not.toBeInTheDocument(); // (nothing to read on screen)
+    expect(within(topBar()).getByText("Copied")).toHaveClass("sr-only"); // (said to screen readers)
+    expect(code).toHaveAccessibleName("Copy code ABC-DEF"); // (the button doesn't change)
     act(() => vi.advanceTimersByTime(1_900));
-    expect(within(topBar()).getByText("Copied!")).toBeInTheDocument();
+    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(200));
-    expect(within(topBar()).queryByText("Copied!")).not.toBeInTheDocument();
+    expect(within(code).queryByTestId("copied-tick")).not.toBeInTheDocument();
+    expect(within(topBar()).queryByText("Copied")).not.toBeInTheDocument();
   });
 
-  it("P5: Copy link copies the room's link", async () => {
+  it("P5: Copy link copies the room's link; the same ✓ in place of its icon, no Copied! text", async () => {
     await renderRoom(lobby(), { alone: true });
+    const button = screen.getByRole("button", { name: "Copy link" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+      fireEvent.click(button);
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/photobooth/ABCDEF`);
+    expect(within(button).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(button).toHaveTextContent(/^Copy link$/);
+    expect(screen.queryByText("Copied!")).not.toBeInTheDocument();
+  });
+
+  it("P5: no Share button, even on a phone with a share sheet", async () => {
+    Object.defineProperty(navigator, "share", { value: vi.fn(), configurable: true });
+    try {
+      await renderRoom(lobby(), { alone: true });
+      expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    } finally {
+      delete (navigator as { share?: unknown }).share;
+    }
   });
 });
 

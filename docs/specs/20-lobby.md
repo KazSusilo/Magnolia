@@ -115,13 +115,13 @@ your partner's), so you see your outline change as you try them.
 **The top bar**
 
 - **P5. One top bar on every room screen:** "← Leave room" on the left; on the right "Room" and the code. In the
-  lobby also **Copy link** (that's where you invite your partner), and **Share** on a phone with a share sheet (as
-  today); in an activity just the code (you're both
+  lobby also **Copy link** (that's where you invite your partner; no Share button); in an activity just the code (you're both
   here; it's the room's ID, for your partner to rejoin with). In the activity the steps bar is in the middle, as
   today. Phones: the top bar wraps as it does today.
 - **P6. Click the code to copy it:** the code is a button ("Copy code HEP-EQS" for screen readers) with a small
-  copy icon; clicking it copies the code and it says "Copied!" for 2 s. There's no separate Copy code button any
-  more, anywhere.
+  copy icon; clicking it copies the code and the icon turns into a ✓ for 2 s (no "Copied!" text on screen;
+  screen readers hear "Copied"). Copy link does the same. There's no separate Copy code button any more,
+  anywhere.
 - **P7. Your controls on your video, everywhere:** your mic and camera are icons in the bottom right of your own
   video in the lobby too (as on every booth step since #13); in the lobby the 🖌 comes first: 🖌 🎙 📷.
 - **P8. "Leave room":** the button, its question ("Leave the room?") and its line ("You can come back with the
@@ -156,13 +156,13 @@ your partner's), so you see your outline change as you try them.
   | Colour | Colour    | Ink       | Tint      |
   | ------ | --------- | --------- | --------- |
   | Blue   | `#4a86e8` | `#2a5fc0` | `#e3edfc` |
-  | Red    | `#ef4444` | `#b91c1c` | `#fee2e2` |
-  | Green  | `#22c55e` | `#15803d` | `#dcfce7` |
-  | Yellow | `#facc15` | `#a16207` | `#fef9c3` |
-  | Orange | `#f97316` | `#c2410c` | `#ffedd5` |
   | Pink   | `#e8579c` | `#b3264f` | `#ffe3ee` |
+  | Yellow | `#facc15` | `#a16207` | `#fef9c3` |
+  | Green  | `#22c55e` | `#15803d` | `#dcfce7` |
   | Violet | `#a78bfa` | `#6d28d9` | `#ede9fe` |
+  | Red    | `#ef4444` | `#b91c1c` | `#fee2e2` |
   | Teal   | `#14b8a6` | `#0f766e` | `#ccfbf1` |
+  | Orange | `#f97316` | `#c2410c` | `#ffedd5` |
 
   To start: the host Pink and the guest Blue (as today).
 
@@ -209,7 +209,7 @@ others don't change).
 | The top bar                         | The booth's, on every screen; the code itself copies; Copy link only in the lobby (the user)  |
 | Your partner drops out mid-activity | You stay on the same screen; they come back to the same step (the user)                       |
 | The cluster on your video           | 🖌 🎙 📷, in that order; the 🖌 only in the lobby (the user)                                     |
-| The 8 colours and their order       | Blue, Red, Green, Yellow, Orange, Pink, Violet (a lighter purple), Teal (the user)            |
+| The 8 colours and their order       | Blue, Pink, Yellow, Green, Violet (a lighter purple), Red, Teal, Orange (the user)            |
 | Can you both pick the same colour?  | No (the user): your partner's is crossed out; a clash on arriving gives you the next free one |
 | Gradient's text                     | Whichever of white or ink reads better against both colours (the user)                        |
 | "Leave booth"                       | "Leave room" (the user)                                                                       |
@@ -240,7 +240,7 @@ others don't change).
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1–P3         | realtime `lobby.test.ts` (a new room and a join start in the lobby; choosing an activity, the gap, a coming-soon or made-up one refused; both Ready → Layout; a Ready for the old choice; a silent or leaving partner; take it back; older booths); `RoomView.lobby.test.tsx` (the cards, Coming soon not clickable, the row scrolling, Ready, the lines) |
 | P4            | e2e (the cameras' size in the lobby at 1280 × 800: bigger than today's, the same alone and together, the page not scrolling)                                                                                                                                                                                                                              |
-| P5–P8         | `RoomView.lobby.test.tsx` (the top bar in the lobby and an activity, Copy link only in the lobby, the code copies and says Copied!, the cluster, the alone line, the wording, the dialog)                                                                                                                                                                 |
+| P5–P8         | `RoomView.lobby.test.tsx` (the top bar in the lobby and an activity, Copy link only in the lobby, the code copies and its icon ticks for 2 s, no Share, the cluster, the alone line, the wording, the dialog)                                                                                                                                             |
 | P9            | `RoomView.lobby.test.tsx` (your partner leaves on Pick and Style: you stay, "Sam left…"); realtime (they rejoin onto the same step)                                                                                                                                                                                                                       |
 | P10           | realtime `colour.test.ts` (name and colour refused in an activity, a reconnect keeps them); `RoomView.colour.test.tsx` (no ✏ or 🖌 in an activity)                                                                                                                                                                                                         |
 | P11–P12       | `RoomView.colour.test.tsx` (the brush only on your video and first, the panel, choosing, Esc/✕/outside, focus back, keyboard, Ready closes it)                                                                                                                                                                                                            |
@@ -283,3 +283,8 @@ others don't change).
   partner arriving while you type no longer saves it for you: the lobby doesn't change, so you keep typing.
 - 2026-12-07 (the user, after trying it): the cursors removed (P18–P20): no partner's pointer and no coloured
   pointer of your own, for now. The second data channel, its tests and the e2e go with them.
+- 2026-12-07 (the user, after trying it): no Share button in the lobby; copying the code (or the link) shows just a
+  ✓ in place of the copy icon for 2 s, no "Copied!" text (read aloud as "Copied").
+- 2026-12-07 (the user): the colours' order is now Blue, Pink, Yellow, Green, Violet, Red, Teal, Orange (the panel's
+  order, and the order a clash on arriving counts through: a guest whose Blue is taken now gets Pink; a host whose
+  Pink is taken, Yellow).

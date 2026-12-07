@@ -65,7 +65,9 @@ test.describe("#20 the lobby", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     const code = await createBooth(page, "Alex");
     await page.getByRole("button", { name: `Copy code ${code}` }).click();
-    await expect(page.getByRole("banner")).toContainText("Copied!");
+    await expect(
+      page.getByRole("button", { name: `Copy code ${code}` }).getByTestId("copied-tick"),
+    ).toBeVisible();
   });
 
   test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam", async ({

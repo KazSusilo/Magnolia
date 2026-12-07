@@ -11,13 +11,13 @@ import {
 /** #20 P13, P14, P17: the 8 colours, written out from the spec (not read from the code). */
 const SPEC = [
   { name: "Blue", colour: "#4a86e8", ink: "#2a5fc0", tint: "#e3edfc" },
-  { name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
-  { name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
-  { name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
-  { name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
   { name: "Pink", colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" },
+  { name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
+  { name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
   { name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
+  { name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
   { name: "Teal", colour: "#14b8a6", ink: "#0f766e", tint: "#ccfbf1" },
+  { name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
 ];
 const id = (name: string) => name.toLowerCase();
 
@@ -75,17 +75,17 @@ describe("#20 P14 never the same colour, on arriving", () => {
   it("a clash gives the first free colour in the list, starting from your starting colour", () => {
     // Guest remembers Pink, the host is Pink: the guest's starting colour, Blue, is free.
     expect(arrivalColour("guest", "pink", "pink")).toBe("blue");
-    // Guest with nothing remembered, the host is Blue: from Blue on, the next free is Red.
-    expect(arrivalColour("guest", undefined, "blue")).toBe("red");
+    // Guest with nothing remembered, the host is Blue: from Blue on, the next free is Pink.
+    expect(arrivalColour("guest", undefined, "blue")).toBe("pink");
     // Host remembers Teal, the guest is Teal: the host's Pink is free.
     expect(arrivalColour("host", "teal", "teal")).toBe("pink");
-    // Host with nothing remembered, the guest is Pink: from Pink on, the next is Violet.
-    expect(arrivalColour("host", undefined, "pink")).toBe("violet");
+    // Host with nothing remembered, the guest is Pink: from Pink on, the next is Yellow.
+    expect(arrivalColour("host", undefined, "pink")).toBe("yellow");
   });
 
-  it("boundary: wrapping round the end of the list (from Teal, the next free is Blue)", () => {
-    // A guest whose start is taken… the host's start is Pink: Pink, Violet, Teal, then Blue.
-    expect(arrivalColour("host", "pink", "pink")).toBe("violet");
+  it("boundary: the colour right after yours in the list, and never your partner's in any case", () => {
+    // The host remembers Pink, the guest is Pink: from Pink on, the next is Yellow.
+    expect(arrivalColour("host", "pink", "pink")).toBe("yellow");
     // Every result is never the partner's, for every combination.
     for (const role of ["host", "guest"] as const) {
       for (const mine of [undefined, ...SPEC.map((s) => id(s.name))]) {

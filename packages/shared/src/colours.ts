@@ -7,13 +7,13 @@ import { z } from "zod";
  */
 export const COLOURS = [
   { id: "blue", name: "Blue", colour: "#4a86e8", ink: "#2a5fc0", tint: "#e3edfc" },
-  { id: "red", name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
-  { id: "green", name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
-  { id: "yellow", name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
-  { id: "orange", name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
   { id: "pink", name: "Pink", colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" },
+  { id: "yellow", name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
+  { id: "green", name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
   { id: "violet", name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
+  { id: "red", name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
   { id: "teal", name: "Teal", colour: "#14b8a6", ink: "#0f766e", tint: "#ccfbf1" },
+  { id: "orange", name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
 ] as const;
 
 export type ColourId = (typeof COLOURS)[number]["id"];

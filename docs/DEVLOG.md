@@ -931,7 +931,8 @@ Gradient card. If your partner drops out mid-activity you stay where you are. Sp
    closes on anything it doesn't expect, which is how it stays safe), so it got a second pre-agreed one on the
    same direct connection, unordered and never resent. It worked in two real browsers, but after trying it the
    user didn't like seeing the other person's cursor, or a custom one of their own: both came out of the PR,
-   with their tests.
+   with their tests. Also after trying it: no Share button in the lobby, and copying shows just a ✓ in place
+   of the copy icon (no "Copied!" text).
 4. **A privacy promise caught a bug before it shipped:** keeping names with the booth state (so a reconnect
    mid-activity keeps your name) would have written them to storage when the last person left, against #11's
    "no names stored". The saved copy now has its names removed.

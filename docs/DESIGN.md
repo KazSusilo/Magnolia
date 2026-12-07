@@ -258,8 +258,8 @@ realtime server, limits and deploy built for it make every later activity much c
   the activity's first step (the Photobooth's Layout). Nothing of the Photobooth changes in the lobby (layout,
   frame, sides, Back). Only the Photobooth is available; the rest are "Coming soon".
 - **One top bar on every room screen:** "← Leave room" on the left; the steps in the middle in an activity;
-  "Room" and the code on the right. The code is the copy button ("Copy code HEP-EQS", "Copied!" for 2 s); Copy
-  link (and Share on phones) only in the lobby. The big code block, its Copy code button and the printed link
+  "Room" and the code on the right. The code is the copy button ("Copy code HEP-EQS"; its icon is a ✓ for 2 s, no
+  "Copied!" text); Copy link only in the lobby; no Share button. The big code block, its Copy code button and the printed link
   are gone. "Leave the room?" asks first.
 - **Your partner drops out mid-activity:** you stay on the same screen (their tile: "Sam left. They can rejoin
   with the code."); they come back to the same step (the room keeps it). Anything that needs both waits; a
@@ -269,8 +269,8 @@ realtime server, limits and deploy built for it make every later activity much c
   with what it refused (`error.about`), so your screen goes back to the room's. In an activity a seat's colour
   stays whoever sits in it; a reconnect with your key keeps the room's name for your seat while someone's in
   the room (names are never stored: #11 P30).
-- **The 8 colours** (`packages/shared/src/colours.ts`, the user's order): Blue, Red, Green, Yellow, Orange,
-  Pink, Violet, Teal, each with an ink (text) and a tint (tag). Host starts Pink, guest Blue. Never the same:
+- **The 8 colours** (`packages/shared/src/colours.ts`, the user's order): Blue, Pink, Yellow, Green, Violet,
+  Red, Teal, Orange, each with an ink (text) and a tint (tag). Host starts Pink, guest Blue. Never the same:
   your partner's is crossed out (reachable with Tab, not clickable); arriving with a taken colour gives the
   first free one from your starting colour; both clicking one at the same instant, the room keeps the first.
   The room keeps each seat's colour in the booth state (`colours`, null until you arrive); this browser

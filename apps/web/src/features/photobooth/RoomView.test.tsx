@@ -89,7 +89,10 @@ describe("RoomView: in the room", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/photobooth/ABCDEF`);
-    expect(screen.getByRole("button", { name: "Copied!" })).toBeInTheDocument();
+    // (#20 P6: a ✓ in place of the icon, not a "Copied!" label.)
+    expect(
+      within(screen.getByRole("button", { name: "Copy link" })).getByTestId("copied-tick"),
+    ).toBeInTheDocument();
   });
 
   describe("P1–P5: your name, on your name tag", () => {
@@ -601,9 +604,7 @@ describe("#12 P15: the Lost connection screen", () => {
 });
 
 describe("#06 P9: Copy code and Share while you wait alone", () => {
-  const link = () => `${window.location.origin}/photobooth/ABCDEF`;
-
-  it("#06 P9 (#20 P6: the code itself copies): clicking it copies ABC-DEF (with the dash); Copied! for 2 s, then goes back", async () => {
+  it("#06 P9 (#20 P6: the code itself copies): clicking it copies ABC-DEF (with the dash); a ✓ for 2 s, then goes back", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
@@ -613,27 +614,22 @@ describe("#06 P9: Copy code and Share while you wait alone", () => {
         fireEvent.click(screen.getByRole("button", { name: "Copy code ABC-DEF" }));
       });
       expect(writeText).toHaveBeenCalledWith("ABC-DEF");
-      expect(screen.getByText("Copied!")).toBeInTheDocument();
+      expect(screen.getByTestId("copied-tick")).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(1999));
-      expect(screen.getByText("Copied!")).toBeInTheDocument();
+      expect(screen.getByTestId("copied-tick")).toBeInTheDocument();
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.queryByText("Copied!")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("copied-tick")).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Copy code ABC-DEF" })).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("#06 P9: on a device with a share sheet, Share appears and shares the booth link only", async () => {
-    const share = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "share", { value: share, configurable: true });
+  it("#20 P5 (it was #06 P9's Share): no Share button, even on a device with a share sheet", async () => {
+    Object.defineProperty(navigator, "share", { value: vi.fn(), configurable: true });
     try {
       await renderInRoom();
-      fireEvent.click(screen.getByRole("button", { name: "Share" }));
-      expect(share).toHaveBeenCalledOnce();
-      const shared = share.mock.calls[0]![0] as Record<string, unknown>;
-      expect(shared.url).toBe(link());
-      expect(Object.keys(shared).filter((k) => k !== "title")).toEqual(["url"]); // nothing else
+      expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
     } finally {
       delete (navigator as { share?: unknown }).share;
     }

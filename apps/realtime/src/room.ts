@@ -363,7 +363,7 @@ export class Room extends DurableObject<Env> {
             } else if (b.step === "style") {
               // Done (#19 P4): only for the frame you saw.
               if (msg.frame !== b.frame) return b;
-            } else if (b.step !== "layout") {
+            } else if (b.step !== "layout" && b.step !== "done") {
               return b;
             }
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };
@@ -374,6 +374,8 @@ export class Room extends DurableObject<Env> {
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             if (b.step === "style") return { ...b, step: "done", ready: NOBODY_READY };
+            // Go again (#19 P10): a new photobooth, with the layout and sides you had.
+            if (b.step === "done") return { ...DEFAULT_BOOTH, layout: b.layout, left: b.left };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") {
               return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });

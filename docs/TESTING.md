@@ -162,7 +162,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   exactly; the screen tests use a pretend "make the card" and "save the file".
 - **The real thing:** `e2e/style.spec.ts` takes two real Chrome browsers through a Polaroid shoot, Pick and Style,
   both press Done, and each downloads the card: the file is read back and its JPEG header must say 2400 × 1650,
-  with the same name (the host's date) on both.
+  with the same name (the host's date) on both; then both press Go again. A second test closes Sam's browser on
+  the Done screen and Alex still downloads.
 - **Known gaps:** drawing on a real iPhone (memory, the download prompt) is untested until the deploy PR's
   hand-testing; the fonts on the downloaded card are checked by eye in the screenshots
   (`docs/progress/19-style/download-*.jpg`).

@@ -42,7 +42,7 @@ function recorder() {
 const half = (name: string): CardImage =>
   ({ name, width: 960, height: 1080 }) as unknown as CardImage;
 
-const twoCut = (frame: "white" | "black" | "ours") => ({
+const twoCut = (frame: "white" | "black" | "gradient" | "pink") => ({
   layout: "2-cut" as const,
   frame,
   date: "2026-12-06",
@@ -64,13 +64,20 @@ describe("#19 P2: the frame, drawn", () => {
   it("Black: the whole card black, white text", () => {
     const { ctx, calls } = recorder();
     drawCard(ctx, twoCut("black"));
-    expect(calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 2000, 2432], fill: "#000000" });
+    expect(calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 2000, 2432], fill: "#1b1c1f" });
     for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#ffffff");
   });
 
-  it("Ours: top to bottom, the host's pink to the guest's blue; white text", () => {
+  it("Pink (a plain colour): the card pink, its own darker text", () => {
+    const { ctx, calls } = recorder();
+    drawCard(ctx, twoCut("pink"));
+    expect(calls[0]).toMatchObject({ op: "fillRect", fill: "#fbd3e1" });
+    for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#8a2c4f");
+  });
+
+  it("Gradient: top to bottom, the host's pink to the guest's blue; white text", () => {
     const { ctx, calls, stops } = recorder();
-    drawCard(ctx, twoCut("ours"));
+    drawCard(ctx, twoCut("gradient"));
     const fill = calls[0]!.fill as { gradient: number[] };
     expect(fill.gradient).toEqual([0, 0, 0, 2432]);
     expect(stops).toEqual([
@@ -129,7 +136,7 @@ describe("#19 P7: the photos and the band, where the card on screen has them", (
 
   it("the photos are drawn after the frame (over it), the text last", () => {
     const { ctx, calls } = recorder();
-    drawCard(ctx, twoCut("ours"));
+    drawCard(ctx, twoCut("gradient"));
     expect(calls.map((c) => c.op)).toEqual([
       "fillRect",
       "drawImage",

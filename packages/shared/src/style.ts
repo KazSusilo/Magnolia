@@ -7,20 +7,41 @@ export { FRAMES, FrameSchema, CardDateSchema, type Frame } from "./frames";
  * Style (#19): the card's frame, the same card on screen and in the download, and its date (the host's).
  */
 
-export const FRAME_NAMES: Record<Frame, string> = { white: "White", black: "Black", ours: "Ours" };
+export const FRAME_NAMES: Record<Frame, string> = {
+  black: "Black",
+  white: "White",
+  cream: "Cream",
+  pink: "Pink",
+  blue: "Blue",
+  mint: "Mint",
+  slate: "Slate",
+  gradient: "Gradient",
+};
+
+/** The plain styles: the frame's colour, and a text colour that reads on it (#19 P2). */
+const PLAIN: Record<Exclude<Frame, "gradient">, { fill: string; text: string }> = {
+  black: { fill: "#1b1c1f", text: "#ffffff" },
+  white: { fill: "#ffffff", text: "#1f1b24" },
+  cream: { fill: "#f3e6d3", text: "#5c4a32" },
+  pink: { fill: "#fbd3e1", text: "#8a2c4f" },
+  blue: { fill: "#d4e3fb", text: "#2a4f8a" },
+  mint: { fill: "#d6efe2", text: "#2f5e45" },
+  slate: { fill: "#5b5e63", text: "#ffffff" },
+};
 
 /**
  * Each of you has a colour: the host pink, the guest blue (the site's two colours; later, ones you choose). One
- * place, so Ours follows them.
+ * place, so Gradient follows them.
  */
 export const PARTNER_COLOURS = { host: "#e8579c", guest: "#4a86e8" } as const;
 
 /** A frame's fill (one colour, or top to bottom) and its text colour (#19 P2). */
 export function frameLook(frame: Frame): { fill: string[]; text: string } {
-  if (frame === "black") return { fill: ["#000000"], text: "#ffffff" };
-  if (frame === "ours")
+  if (frame === "gradient") {
     return { fill: [PARTNER_COLOURS.host, PARTNER_COLOURS.guest], text: "#ffffff" };
-  return { fill: ["#ffffff"], text: "#1f1b24" };
+  }
+  const { fill, text } = PLAIN[frame];
+  return { fill: [fill], text };
 }
 
 /**

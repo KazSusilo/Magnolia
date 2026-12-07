@@ -4,6 +4,7 @@ import { parseClientMessage } from "./messages";
 import {
   CARD_PIXELS,
   FRAMES,
+  FRAME_NAMES,
   cardFileName,
   cardPlan,
   formatCardDate,
@@ -14,22 +15,45 @@ import {
 
 /** #19's Style rules (docs/specs/19-style.md). Numbers and colours are the spec's, written out. */
 
-describe("#19 P2: the 3 frames", () => {
-  it("White, Black and Ours, in that order; White by default", () => {
-    expect(FRAMES).toEqual(["white", "black", "ours"]);
+describe("#19 P2: the 8 styles", () => {
+  it("Black, White, Cream, Pink, Blue, Mint, Slate, Gradient, in that order; White by default", () => {
+    expect(FRAMES).toEqual([
+      "black",
+      "white",
+      "cream",
+      "pink",
+      "blue",
+      "mint",
+      "slate",
+      "gradient",
+    ]);
+    expect(FRAMES.map((f) => FRAME_NAMES[f])).toEqual([
+      "Black",
+      "White",
+      "Cream",
+      "Pink",
+      "Blue",
+      "Mint",
+      "Slate",
+      "Gradient",
+    ]);
     expect(DEFAULT_BOOTH.frame).toBe("white");
   });
 
-  it("White: a white frame with dark ink text", () => {
-    expect(frameLook("white")).toEqual({ fill: ["#ffffff"], text: "#1f1b24" });
+  it.each([
+    ["black", "#1b1c1f", "#ffffff"],
+    ["white", "#ffffff", "#1f1b24"],
+    ["cream", "#f3e6d3", "#5c4a32"],
+    ["pink", "#fbd3e1", "#8a2c4f"],
+    ["blue", "#d4e3fb", "#2a4f8a"],
+    ["mint", "#d6efe2", "#2f5e45"],
+    ["slate", "#5b5e63", "#ffffff"],
+  ] as const)("%s: a %s frame, %s text", (frame, fill, text) => {
+    expect(frameLook(frame)).toEqual({ fill: [fill], text });
   });
 
-  it("Black: a black frame with white text", () => {
-    expect(frameLook("black")).toEqual({ fill: ["#000000"], text: "#ffffff" });
-  });
-
-  it("Ours: the host's colour at the top fading to the guest's (pink to blue today), white text", () => {
-    expect(frameLook("ours")).toEqual({ fill: ["#e8579c", "#4a86e8"], text: "#ffffff" });
+  it("Gradient: the host's colour at the top fading to the guest's (pink to blue today), white text", () => {
+    expect(frameLook("gradient")).toEqual({ fill: ["#e8579c", "#4a86e8"], text: "#ffffff" });
   });
 });
 
@@ -146,8 +170,8 @@ describe("#19 the booth and the messages", () => {
     expect(BoothStateSchema.safeParse({ ...DEFAULT_BOOTH, date: "<b>hi</b>" }).success).toBe(false);
   });
 
-  it("P3: choose a frame: one of the 3", () => {
-    for (const frame of ["white", "black", "ours"]) {
+  it("P3: choose a style: one of the 8", () => {
+    for (const frame of ["black", "white", "cream", "pink", "blue", "mint", "slate", "gradient"]) {
       const m = { type: "set-frame", frame };
       expect(parseClientMessage(JSON.stringify(m))).toEqual(m);
     }
@@ -155,6 +179,7 @@ describe("#19 the booth and the messages", () => {
 
   it.each([
     { type: "set-frame", frame: "gold" },
+    { type: "set-frame", frame: "ours" }, // (renamed Gradient)
     { type: "set-frame", frame: "" },
     { type: "set-frame", frame: 1 },
     { type: "set-frame" },
@@ -167,7 +192,7 @@ describe("#19 the booth and the messages", () => {
       type: "set-ready",
       ready: true,
       layout: "4-cut",
-      frame: "ours",
+      frame: "gradient",
       date: "2026-12-06",
     };
     expect(parseClientMessage(JSON.stringify(m))).toEqual(m);

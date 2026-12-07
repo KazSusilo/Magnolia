@@ -55,6 +55,7 @@ export function StyleStep({
   onReady,
   changes,
   cameras,
+  alone = false,
   fileDeps = browserFileDeps,
 }: {
   booth: BoothState;
@@ -67,6 +68,8 @@ export function StyleStep({
   onReady: (ready: boolean) => void;
   changes: ReactNode;
   cameras: ReactNode;
+  /** Your partner has left (the Done screen stays yours: #19 P11). */
+  alone?: boolean;
   fileDeps?: Partial<CardFileDeps>;
 }) {
   const done = booth.step === "done";
@@ -146,49 +149,101 @@ export function StyleStep({
                   ? "Couldn't make your card. Try again."
                   : ""}
         </p>
+        {alone && (
+          <p className="text-center text-sm text-ink-soft">
+            {partnerName || "Your partner"} left. You can still download your card.
+          </p>
+        )}
       </div>
     </div>
   ) : (
-    <div role="group" aria-label="Frames" className="grid grid-cols-3 gap-3">
-      {FRAMES.map((f) => {
-        const chosen = booth.frame === f;
-        return (
-          <button
-            key={f}
-            type="button"
-            aria-pressed={chosen}
-            onClick={() => !chosen && onFrame(f)}
-            className={`grid aspect-video place-items-center rounded-md border-2 font-hand text-lg font-bold ${
-              chosen ? "border-blue outline-2 outline-offset-2 outline-blue" : "border-ink"
-            }`}
-            style={{ background: fillCss(f), color: frameLook(f).text }}
-          >
-            {FRAME_NAMES[f]}
-          </button>
-        );
-      })}
+    // The styles (#19 P1): small cards previewing your card in each, in one row that scrolls sideways.
+    <div className="relative grid grid-cols-3">
+      <div aria-hidden className="invisible col-start-1 row-start-1 aspect-video" />
+      <div
+        role="group"
+        aria-label="Styles"
+        className="absolute inset-0 flex gap-2 overflow-y-hidden pb-1"
+        style={{ overflowX: "auto" }}
+      >
+        {FRAMES.map((f) => {
+          const chosen = booth.frame === f;
+          const fLook = frameLook(f);
+          return (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={chosen}
+              onClick={() => !chosen && onFrame(f)}
+              className={`flex h-full shrink-0 flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink ${
+                chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
+              }`}
+            >
+              {/* The card's shape (its slots and band), in this style's colours. */}
+              <span
+                aria-hidden
+                data-testid="style-preview"
+                className="flex shrink-0 flex-col border border-ink/10"
+                style={{
+                  background: fillCss(f),
+                  // (Its height from the row, its width from the card's shape.)
+                  height: "calc(100% - 1.5rem)",
+                  aspectRatio: String(1 / geo.ratio),
+                  padding: `${look.border * 100}%`,
+                  gap: `${look.border * 100}%`,
+                }}
+              >
+                <span
+                  className={`grid min-h-0 flex-1 ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+                  style={{ gap: "inherit" }}
+                >
+                  {Array.from({ length: layout.shots }, (_, i) => (
+                    <span
+                      key={i}
+                      data-testid="style-preview-slot"
+                      className="min-h-0"
+                      style={{ background: fLook.text, opacity: 0.18 }}
+                    />
+                  ))}
+                </span>
+                <span
+                  className="mx-auto block h-px w-4/5"
+                  style={{ background: fLook.text, opacity: 0.6 }}
+                />
+              </span>
+              <span>{FRAME_NAMES[f]}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 
-  const next = (inLeft: boolean) =>
-    done ? null : (
-      <div
-        className={`flex items-center gap-1 ${
-          inLeft
-            ? "flex-col-reverse justify-start lg:h-[88px] [&>div]:flex-col-reverse"
-            : "mt-4 flex-col"
-        }`}
-      >
-        <ReadyBox
-          you={you}
-          ready={booth.ready}
-          partnerName={partnerName}
-          onReady={onReady}
-          label="Done"
-          pressedLabel="Not done"
-        />
-      </div>
-    );
+  // Done (Style), or Go again (the Done screen: #19 P10), both of you.
+  const next = (inLeft: boolean) => (
+    <div
+      className={`flex items-center gap-1 ${
+        inLeft
+          ? "flex-col-reverse justify-start lg:h-[88px] [&>div]:flex-col-reverse"
+          : "mt-4 flex-col"
+      }`}
+    >
+      <ReadyBox
+        you={you}
+        ready={booth.ready}
+        partnerName={partnerName}
+        onReady={onReady}
+        label={done ? "Go again" : "Done"}
+        pressedLabel={done ? "Not yet" : "Not done"}
+        disabled={done && alone}
+      />
+      {done && (
+        <p className="text-center text-xs text-ink-soft">
+          Download first: your photos are cleared when you go again.
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className="mt-4">

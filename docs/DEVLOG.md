@@ -859,10 +859,11 @@ independent review: **6** findings (2 high), all fixed with a test first; threat
 
 **When:** _(merge date)_ · **PR:** #19 · **Tag:** `progress/19-style` · **Visible?** Yes
 
-**What:** After Pick, **Style**: your card in one of 3 frames (White, Black, or Ours: a pink-to-blue blend of your
-two colours), chosen together; both press Done. Then **Your card is ready**: each of you downloads your own copy,
-a JPEG drawn in your browser from the full photos, exactly the card on screen. The photobooth now works from start
-to finish. Spec: `docs/specs/19-style.md`.
+**What:** After Pick, **Style**: your card in one of 8 styles (plain colours, or Gradient: a pink-to-blue blend
+of your two colours), chosen together from a row of preview cards; both press Done. Then **Your card is ready**:
+each of you downloads your own copy, a JPEG drawn in your browser from the full photos, exactly the card on
+screen, even if your partner has left; and both press Go again for another round. The photobooth now works from
+start to finish. Spec: `docs/specs/19-style.md`.
 
 **Story beats:**
 
@@ -880,10 +881,15 @@ to finish. Spec: `docs/specs/19-style.md`.
    couldn't hide (Nov 31 on Nov 30). All fixed with a test first.
 5. **Mutation testing found a weak test:** comparing files with `toEqual` sees any two as equal, so swapped
    halves passed; now they're compared by identity. And one redundant check removed (a lost photo is never "here").
-6. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
+6. **After trying it (the user):** Ours became Gradient, and the 3 swatches became 8 styles shown like the user's
+   reference: small cards previewing your card in each style, in a row that scrolls sideways. Go again on the
+   Done screen (both of you, back to Layout with the same layout). And the Done screen stays yours if your
+   partner leaves: you could only ever be sent back to "invite your partner" before, but the card is already in
+   your browser. The screenshots caught the Grid's wide previews spilling out of their cards.
+7. **A flaky accessibility scan fixed at its cause:** the Join pop-up was scanned while its button was still
    fading in from "disabled"; it now waits, as the Create pop-up's already did.
 
-**Numbers:** shared 160, realtime 332, web 483 unit and integration tests; **261** browser tests (Style and Pick
-3× in a row); **25** bugs planted, **25** caught (one test sharpened, one test added, one redundant check
+**Numbers:** shared 166, realtime 335, web 490 unit and integration tests; **262** browser tests (Style and Pick
+3× in a row); **32** bugs planted, **32** caught (one test sharpened, one test added, one redundant check
 removed); 1 independent review: **8** findings, 7 fixed (one is your call: Ours's white text contrast); threat
 review: no new money risk (the card never touches the server; a frame change is 1/20 of a request).

@@ -123,20 +123,20 @@ describe("#19 P3: one shared frame", () => {
     const room = await styling();
     room.host.send(frame("black"));
     await untilBoth(room, (b) => b.frame === "black");
-    room.guest.send(frame("ours"));
+    room.guest.send(frame("gradient"));
     await settle();
     expect((await roomBooth(room.code)).frame).toBe("black");
     later(500);
-    room.guest.send(frame("ours"));
-    expect((await untilBoth(room, (b) => b.frame === "ours")).frame).toBe("ours");
+    room.guest.send(frame("gradient"));
+    expect((await untilBoth(room, (b) => b.frame === "gradient")).frame).toBe("gradient");
   });
 
   it("changing the frame clears both Dones", async () => {
     const room = await styling();
     room.host.send(done("2-cut", "white"));
     await untilBoth(room, (b) => b.ready.host);
-    room.guest.send(frame("ours"));
-    const b = await untilBoth(room, (b) => b.frame === "ours");
+    room.guest.send(frame("gradient"));
+    const b = await untilBoth(room, (b) => b.frame === "gradient");
     expect(b.ready).toEqual({ host: false, guest: false });
   });
 
@@ -151,7 +151,7 @@ describe("#19 P3: one shared frame", () => {
     finished.guest.send(done("2-cut", "white"));
     await untilBoth(finished, (b) => b.step === "done");
     later(600);
-    finished.host.send(frame("ours"));
+    finished.host.send(frame("gradient"));
     await settle();
     expect((await roomBooth(finished.code)).frame).toBe("white");
   });
@@ -167,14 +167,14 @@ describe("#19 P3: one shared frame", () => {
 describe("#19 P4: Done, together", () => {
   it("both press Done for the frame you saw: on to the Done screen, Readys cleared, frame and card kept", async () => {
     const room = await styling();
-    room.host.send(frame("ours"));
-    await untilBoth(room, (b) => b.frame === "ours");
-    room.host.send(done("2-cut", "ours"));
+    room.host.send(frame("gradient"));
+    await untilBoth(room, (b) => b.frame === "gradient");
+    room.host.send(done("2-cut", "gradient"));
     await untilBoth(room, (b) => b.ready.host);
-    room.guest.send(done("2-cut", "ours"));
+    room.guest.send(done("2-cut", "gradient"));
     const b = await untilBoth(room, (b) => b.step === "done");
     expect(b.ready).toEqual({ host: false, guest: false });
-    expect(b.frame).toBe("ours");
+    expect(b.frame).toBe("gradient");
     expect(b.pick).toEqual([3, 0]);
   });
 
@@ -243,19 +243,6 @@ describe("#19 P4: Done, together", () => {
     expect((await roomBooth(room.code)).step).toBe("style");
   });
 
-  it("on the Done screen, Ready does nothing (nothing comes after Done yet)", async () => {
-    const room = await styling();
-    room.host.send(done("2-cut", "white"));
-    room.guest.send(done("2-cut", "white"));
-    await untilBoth(room, (b) => b.step === "done");
-    room.host.send(done("2-cut", "white"));
-    room.guest.send(done("2-cut", "white"));
-    await settle();
-    const b = await roomBooth(room.code);
-    expect(b.step).toBe("done");
-    expect(b.ready).toEqual({ host: false, guest: false });
-  });
-
   it("frames and Dones write nothing to storage and set no alarms", async () => {
     const room = await styling();
     const writes: string[] = [];
@@ -269,12 +256,75 @@ describe("#19 P4: Done, together", () => {
         }) as never);
       }
     });
-    room.guest.send(frame("ours"));
-    await untilBoth(room, (b) => b.frame === "ours");
-    room.host.send(done("2-cut", "ours"));
-    room.guest.send(done("2-cut", "ours"));
+    room.guest.send(frame("gradient"));
+    await untilBoth(room, (b) => b.frame === "gradient");
+    room.host.send(done("2-cut", "gradient"));
+    room.guest.send(done("2-cut", "gradient"));
     await untilBoth(room, (b) => b.step === "done");
     expect(writes).toEqual([]);
+  });
+});
+
+describe("#19 P10: Go again, together", () => {
+  /** Through Style (in Gradient) to the Done screen. */
+  async function finished() {
+    const room = await styling(utcDay());
+    room.host.send(frame("gradient"));
+    await untilBoth(room, (b) => b.frame === "gradient");
+    room.host.send(done("2-cut", "gradient"));
+    room.guest.send(done("2-cut", "gradient"));
+    await untilBoth(room, (b) => b.step === "done");
+    return room;
+  }
+  const goAgain = (ready = true) => ({ type: "set-ready", ready, layout: "2-cut" }) as never;
+
+  it("both press Go again: back on Layout, the same layout and sides, everything else new", async () => {
+    const room = await finished();
+    room.host.send(goAgain());
+    await untilBoth(room, (b) => b.ready.host);
+    room.guest.send(goAgain());
+    const b = await untilBoth(room, (b) => b.step === "layout");
+    expect(b).toMatchObject({
+      layout: "2-cut",
+      left: "host",
+      step: "layout",
+      ready: { host: false, guest: false },
+      pick: [],
+      frame: "white",
+      date: null,
+    });
+    expect(b.shoot.photos).toEqual([]);
+    expect(b.shoot.run).toBeNull();
+  });
+
+  it("one press waits for the other, and can be taken back", async () => {
+    const room = await finished();
+    room.guest.send(goAgain());
+    await untilBoth(room, (b) => b.ready.guest);
+    room.guest.send(goAgain(false));
+    const b = await untilBoth(room, (b) => !b.ready.guest);
+    expect(b.step).toBe("done");
+  });
+
+  it("boundary: a partner who has gone silent (90 s) can't be waited on", async () => {
+    const room = await finished();
+    room.guest.send(goAgain());
+    await untilBoth(room, (b) => b.ready.guest);
+    later(120_000);
+    room.host.send(goAgain());
+    await room.host.next("booth");
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
+  it("a new round's sides are the ones you had (Swap sides on the Done screen counts)", async () => {
+    const room = await finished();
+    later(600);
+    room.host.send({ type: "swap-sides" });
+    await untilBoth(room, (b) => b.left === "guest");
+    room.host.send(goAgain());
+    room.guest.send(goAgain());
+    expect((await untilBoth(room, (b) => b.step === "layout")).left).toBe("guest");
   });
 });
 

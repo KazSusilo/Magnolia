@@ -326,6 +326,7 @@ function InRoom({
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
   const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
   if (partner && partner.name !== lastPartnerName) setLastPartnerName(partner.name);
+  const partnerName = partner?.name ?? lastPartnerName;
   const partnerRole: Role = state.you.role === "host" ? "guest" : "host";
   const youSpeaking = useSpeaking(call.local, call.audio);
   // A new step: keyboard focus goes to its heading (the button you pressed is gone).
@@ -504,8 +505,8 @@ function InRoom({
           </p>
         )}
 
-        {partner ? (
-          // Both here: a small code chip; the videos on the left, the steps on the right (stacked on a phone).
+        {partner || shown.step === "done" ? (
+          // Both here (or the Done screen, which stays yours if your partner leaves: #19 P11): a small code chip; the videos on the left, the steps on the right (stacked on a phone).
           <>
             <h1 className="sr-only">Your photobooth</h1>
             {shown.step === "style" || shown.step === "done" ? (
@@ -513,10 +514,11 @@ function InRoom({
                 booth={shown}
                 photos={shoot.photos}
                 you={state.you.role}
-                partnerName={partner.name}
+                partnerName={partner?.name ?? lastPartnerName}
                 partnerHas={shoot.partnerHas}
                 headingRef={stepHeading}
                 onFrame={onFrame}
+                alone={!partner}
                 onReady={onReady}
                 changes={changes}
                 cameras={tiles({ fill: true })}
@@ -530,7 +532,7 @@ function InRoom({
                 booth={shown}
                 photos={shoot.photos}
                 you={state.you.role}
-                partnerName={partner.name}
+                partnerName={partnerName}
                 partnerHas={shoot.partnerHas}
                 headingRef={stepHeading}
                 onMove={onMovePhoto}
@@ -547,7 +549,7 @@ function InRoom({
                 headingRef={stepHeading}
                 controls={null}
                 cameraOn={call.camera}
-                partnerName={partner.name}
+                partnerName={partnerName}
                 onSwapSides={onSwapSides}
                 onReady={onReady}
                 onStop={() => onStopShoot("stop")}
@@ -577,7 +579,7 @@ function InRoom({
                       booth={shown}
                       photos={shoot.photos}
                       you={state.you.role}
-                      partnerName={partner.name}
+                      partnerName={partnerName}
                     />
                   </div>
                 </section>
@@ -588,7 +590,7 @@ function InRoom({
                   <GetReadyPanel
                     booth={shown}
                     you={state.you.role}
-                    partnerName={partner.name}
+                    partnerName={partnerName}
                     cameraOn={call.camera}
                     headingRef={stepHeading}
                     onChange={onSetShoot}
@@ -621,7 +623,7 @@ function InRoom({
                         <ReadyBox
                           you={state.you.role}
                           ready={state.booth.ready}
-                          partnerName={partner.name}
+                          partnerName={partnerName}
                           onReady={onReady}
                           label="Select"
                           pressedLabel="Deselect"

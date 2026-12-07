@@ -1,10 +1,19 @@
 import { z } from "zod";
 
 /**
- * Style (#19): the frames, in the order they're offered (White is the default), and the card's date. Kept apart
+ * Style (#19): the styles, in the order they're offered (White is the default), and the card's date. Kept apart
  * from style.ts so the booth can use them.
  */
-export const FRAMES = ["white", "black", "ours"] as const;
+export const FRAMES = [
+  "black",
+  "white",
+  "cream",
+  "pink",
+  "blue",
+  "mint",
+  "slate",
+  "gradient",
+] as const;
 export type Frame = (typeof FRAMES)[number];
 export const FrameSchema = z.enum(FRAMES);
 

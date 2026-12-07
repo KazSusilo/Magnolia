@@ -4,30 +4,42 @@
 
 ## Goal
 
-After Pick you have the card's photos but nothing to keep. This PR lets you choose the card's frame together
-(White, Black, or Ours: a blend of your two colours), both press Done, and then each download the finished card
-as an image, made in your own browser at full quality. It finishes the photobooth from start to end.
+After Pick you have the card's photos but nothing to keep. This PR lets you choose the card's style together
+(8 to start: plain colours and Gradient, a blend of your two colours), both press Done, and then each download
+the finished card as an image, made in your own browser at full quality, even if your partner has left. Then
+both press Go again for another round. It finishes the photobooth from start to end.
 
 ## Promises
 
 **Style** (the step after Pick)
 
 - **P1. The screen:** "Style your card". Laid out like Pick: the card is the main thing on the right, at the
-  same size; on the left, your cameras and, in place of the shots, the **3 frames** to choose from (each a small
-  swatch with its name), then **Done**. The card shows the photos you picked, in their slots, in the chosen
+  same size; on the left, your cameras and, in place of the shots, the **styles** to choose from, then **Done**.
+  Each style is a small card, like a real one: a preview of your card's shape (the layout's slots and band) in
+  that style's colours, with its name under it. They sit in one row that scrolls sideways (there will be more
+  styles later), the chosen one outlined. The card shows the photos you picked, in their slots, in the chosen
   frame, with "Magnolia" bottom left and the date bottom right, exactly as it will download.
-- **P2. The 3 frames:**
-  - **White:** a white frame, dark ink text (`#1f1b24`). The default.
-  - **Black:** a black frame (`#000000`), white text.
-  - **Ours:** the frame filled with a blend of your two colours, the host's at the top fading to the guest's at
-    the bottom (today the site's pink `#e8579c` and blue `#4a86e8`), white text. The colours come from one
-    place, so when you can choose your own colours later, Ours uses them.
-  - The frame's border, gaps and band are the same sizes as on Pick (only the colours change).
+- **P2. The 8 styles**, in this order (from the user's reference, plus Gradient):
+
+  | Style    | Frame                                                                                        | Text      |
+  | -------- | -------------------------------------------------------------------------------------------- | --------- |
+  | Black    | `#1b1c1f`                                                                                    | `#ffffff` |
+  | White    | `#ffffff` (the default)                                                                      | `#1f1b24` |
+  | Cream    | `#f3e6d3`                                                                                    | `#5c4a32` |
+  | Pink     | `#fbd3e1`                                                                                    | `#8a2c4f` |
+  | Blue     | `#d4e3fb`                                                                                    | `#2a4f8a` |
+  | Mint     | `#d6efe2`                                                                                    | `#2f5e45` |
+  | Slate    | `#5b5e63`                                                                                    | `#ffffff` |
+  | Gradient | the host's colour at the top fading to the guest's (today pink `#e8579c` and blue `#4a86e8`) | `#ffffff` |
+
+  Gradient's colours come from one place, so when you can choose your own colours later, it uses them. The
+  frame's border, gaps and band are the same sizes as on Pick (only the colours change).
+
 - **P3. One shared choice:** either of you clicks a frame; both see it straight away and the room keeps the
   order (as with Layout). The chosen frame is highlighted for both, and screen readers hear who chose it, as on
   Layout ("Alex chose Black", "You chose Ours"). Changing it clears both Dones (you agree on the final card). Changes keep the same half-second gap
   as Layout's (a burst of clicks counts the first, then one every 0.5 s).
-  - Attack: a frame name that isn't one of the 3, or a frame change outside Style, is ignored by the room.
+  - Attack: a style that isn't one of the 8 is refused as a bad message; a change outside Style is ignored.
 - **P4. Done, together:** Done needs both of you pressing it for the frame you saw (a Done for a frame your
   partner just switched away from doesn't count, as with Layout's Ready). It shows "Waiting for Alex…" until
   your partner presses it, and you can take it back. When both have, you both go to the Done screen. No Back
@@ -37,8 +49,8 @@ as an image, made in your own browser at full quality. It finishes the photoboot
 **The Done screen**
 
 - **P5. The screen:** "Your card is ready". The same arrangement as Style, so nothing jumps: the finished card
-  on the right in the frame you chose; on the left your cameras and, in place of the frames, **Download**. The
-  steps bar shows Done.
+  on the right in the style you chose; on the left your cameras and, in place of the styles, **Download** and
+  **Go again**. The steps bar shows Done.
 - **P6. Download:** each of you downloads your own copy whenever you like; your partner doesn't need to do
   anything and isn't told. It's made in your browser from the full-quality photos (never sent anywhere, never
   uploaded), and saved as a JPEG named `magnolia-<layout>-<the card's date>.jpg` (e.g. `magnolia-4-cut-2026-12-06.jpg`).
@@ -74,6 +86,18 @@ as an image, made in your own browser at full quality. It finishes the photoboot
     own UTC date), or isn't a real date, is ignored. (So a host can't put an arbitrary date on the card.)
   - Boundary: until the room has the host's date (an older booth), each screen shows its own date.
 
+- **P10. Go again, together:** under Download, **Go again** ("Take another set of photos"). Both press it (it
+  shows "Waiting for Sam…", and you can take it back); then you're both back on Layout for a new photobooth:
+  the same layout and sides chosen, everything else new (a new shoot, an empty card, White, a new date). Your
+  photos from this round are cleared from this browser (as when starting over, #17 P23), so a line under it
+  says "Download first: your photos are cleared when you go again." Each press is one small message.
+  - Boundary: it needs both of you here (a partner who has left or gone silent can't be waited on).
+- **P11. The Done screen is yours, even alone:** if your partner leaves (or their connection drops) on the Done
+  screen, you stay on it, not on the "invite your partner" screen: the card, Download and your camera. A line
+  says "Sam left. You can still download your card." and Go again waits until they're back. Reloading the page
+  alone on Done shows it too (the photos are in this browser). Nothing new is asked of the server: the card is
+  already in your browser.
+
 ## Not in scope
 
 - More frames, stickers, frame art, your own colours (Ours uses pink and blue until colours can be chosen).
@@ -83,14 +107,17 @@ as an image, made in your own browser at full quality. It finishes the photoboot
 
 ## Decisions
 
-| Question                       | Answer (and who decided)                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------------------------- |
-| Which frames                   | White, Black, Ours: the frame filled pink to blue, white text (the user)                    |
-| Who chooses                    | One shared choice, like Layout and Pick (the user)                                          |
-| Download, and what comes after | Both press Done to lock the frame; the Done screen has Download for each of you (the user)  |
-| Ours's colours                 | The host's colour at the top, the guest's at the bottom; later, the colours you each choose |
-| Sizes and format               | P7's sizes, JPEG 0.92 (recommended: exactly the card on screen, near full photo detail)     |
-| The date                       | The host's date, the day of the shoot, on both copies and in the file name (the user)       |
+| Question                       | Answer (and who decided)                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which frames                   | White, Black, Ours: the frame filled pink to blue, white text (the user); then 8 styles from the user's reference, Ours renamed Gradient (the user)           |
+| How styles are shown           | Small cards previewing your card in each style, in a row that scrolls sideways (the user's reference; the user's other idea, colour circles, is the fallback) |
+| After Done                     | Go again, both pressing it, back to Layout (the user); the same layout and sides kept (recommended)                                                           |
+| Your partner leaves on Done    | You stay on the Done screen and can still download (the user)                                                                                                 |
+| Who chooses                    | One shared choice, like Layout and Pick (the user)                                                                                                            |
+| Download, and what comes after | Both press Done to lock the frame; the Done screen has Download for each of you (the user)                                                                    |
+| Ours's colours                 | The host's colour at the top, the guest's at the bottom; later, the colours you each choose                                                                   |
+| Sizes and format               | P7's sizes, JPEG 0.92 (recommended: exactly the card on screen, near full photo detail)                                                                       |
+| The date                       | The host's date, the day of the shoot, on both copies and in the file name (the user)                                                                         |
 
 ## Cost and abuse (the 5 questions)
 
@@ -98,6 +125,10 @@ as an image, made in your own browser at full quality. It finishes the photoboot
   and message budgets); Done is one message each. No storage writes, no timers. The card is drawn and saved in
   your browser: no server time, no bandwidth, nothing uploaded. Nothing can bill.
 - **Finding things:** nothing new to find; the card never leaves your browser, so there's nothing to leak.
+- **Leaving on Done (P11):** the remaining person's page just stays where it is: the same open connection as
+  waiting alone in a booth today (its keep-alives are free, the room's usual 10-minute empty and 8-hour limits
+  apply), and Download never touches the server. Go again is one message each, against the usual budgets, and
+  can't start a round without both of you. Nothing new to attack.
 - **Bothering the partner:** a partner can flip the frame (half-second gap, message budgets) or take back Done;
   the same as Layout. They can't see or stop your download. Frame names are a fixed list (a made-up one is
   ignored), so a partner can't put text or colours of their own on your card.
@@ -118,6 +149,8 @@ as an image, made in your own browser at full quality. It finishes the photoboot
 | P5–P6   | `RoomView.style.test.tsx` (the screen, Download, the file name); e2e `style.spec.ts` (choose together, both Done, the downloaded file opens as a JPEG at the right size)                                               |
 | P7      | `cardImage.test.ts` (each layout's size, each photo's slot, the halves and their sides)                                                                                                                                |
 | P8      | `RoomView.style.test.tsx` (still arriving, lost)                                                                                                                                                                       |
+| P10     | realtime `style.test.ts` (both Go again, a fresh booth with the layout and sides kept, the photos and card gone, a silent partner); `RoomView.style.test.tsx` (the button, the warning, waiting)                       |
+| P11     | `RoomView.style.test.tsx` (your partner leaves on Done: still the card and Download; Go again waits; alone after a reload)                                                                                             |
 | P9      | shared `style.test.ts` (a plausible date); realtime `style.test.ts` (the host's date kept, the guest's and made-up ones ignored, frozen from Style); `RoomView.style.test.tsx` (the card's date, the file name's date) |
 
 ## Changes
@@ -132,3 +165,7 @@ as an image, made in your own browser at full quality. It finishes the photoboot
 - 2026-12-06: after the independent review: the date stops following the host's clock once the shoot starts (so
   it's the shoot's day, not Pick's); the photos opened for the download are released after drawing; Done at the
   same instant and a silent partner's Done got their own tests; a real-date test that the window check can't hide.
+
+- 2026-12-06: after trying it (the user): 8 styles from the user's reference (Black, White, Cream, Pink, Blue,
+  Mint, Slate) plus Gradient (Ours renamed), shown as small preview cards in a row that scrolls sideways; Go
+  again on the Done screen, both pressing it (P10); and the Done screen stays yours if your partner leaves (P11).

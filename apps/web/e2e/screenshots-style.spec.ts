@@ -46,10 +46,10 @@ for (const [layout, name, picks] of [
       await p.getByRole("button", { name: "Next" }).click({ timeout: 30_000 });
     }
     await expect(page.getByRole("heading", { name: "Style your card" })).toBeVisible();
-    const frames = page.getByRole("group", { name: "Frames" });
+    const frames = page.getByRole("group", { name: "Styles" });
     await page.mouse.move(0, 0);
     await shot("white");
-    for (const frame of ["Black", "Ours"]) {
+    for (const frame of ["Pink", "Gradient"]) {
       await page.waitForTimeout(600); // (the half-second gap between frame changes)
       await frames.getByRole("button", { name: frame }).click();
       await expect(frames.getByRole("button", { name: frame })).toHaveAttribute(

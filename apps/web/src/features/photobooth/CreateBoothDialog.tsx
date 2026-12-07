@@ -9,6 +9,7 @@ import { saveSeatKey } from "@/features/rooms/storage";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { NameField } from "./NameField";
+import { roomPath } from "@/features/rooms/roomLinks";
 
 interface Props {
   open: boolean;
@@ -20,7 +21,7 @@ export function CreateBoothDialog({ open, onClose }: Props) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Create a booth"
+      title="Create a room"
       description="You'll get a code and a link to send your partner."
     >
       <CreateForm />
@@ -49,7 +50,7 @@ function CreateForm() {
         const result = await createRoom(token);
         if (result.ok) {
           saveSeatKey(result.code, result.seatKey);
-          router.push(`/photobooth/${result.code}`);
+          router.push(roomPath(result.code));
           return;
         }
         setBusy(false);
@@ -71,7 +72,7 @@ function CreateForm() {
         disabled={!token || busy}
         aria-describedby={!token ? "create-wait" : undefined}
       >
-        {busy ? "Creating…" : "Create booth"}
+        {busy ? "Creating…" : "Create room"}
       </button>
       {!token && !busy && (
         <p id="create-wait" className="-mt-3 text-center text-xs text-ink-soft">

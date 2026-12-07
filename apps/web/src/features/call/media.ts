@@ -108,7 +108,7 @@ export function stopStream(stream: MediaStream | null) {
 export const MEDIA_PROBLEM_MESSAGES: Record<MediaProblem, string> = {
   denied:
     "Camera access is blocked. Allow the camera for this site in your browser's address bar, then try again.",
-  "no-camera": "We couldn't find a camera. Plug one in, or open this booth on your phone.",
+  "no-camera": "We couldn't find a camera. Plug one in, or open this room on your phone.",
   "in-use":
     "Your camera is busy. Close other apps using it (like Zoom or FaceTime), then try again.",
   insecure: "Cameras only work on secure (https) pages.",

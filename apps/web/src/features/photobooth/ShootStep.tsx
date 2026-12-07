@@ -115,6 +115,7 @@ function usePrefersReducedMotion(): boolean {
 export function useShoot({
   code,
   booth,
+  you,
   clockOffset,
   canTake,
   channel = null,
@@ -123,6 +124,8 @@ export function useShoot({
   /** The booth's code (whose photos this browser keeps). */
   code: string;
   booth: BoothState;
+  /** Your seat (so the photos aren't sent to someone new in your partner's: #25 P9). */
+  you: Role;
   /** How far the room's clock is ahead of this browser's. */
   clockOffset: number;
   /** Your camera is on and you're connected (else no photo is taken). */
@@ -132,6 +135,7 @@ export function useShoot({
   deps?: ShootDeps;
 }) {
   const [now, setNow] = useState(() => Date.now() + clockOffset);
+  const partnerIsNew = booth.newPerson[you === "host" ? "guest" : "host"];
   const [photos, setPhotos] = useState<Map<number, LocalPhoto>>(() => new Map());
   // The photos as of right now (not the last render): changes go through here, so two arriving before a
   // re-render each see the other (and release the image they replace).
@@ -314,9 +318,10 @@ export function useShoot({
     for (const i of extra) void live.current.deps.store.remove(live.current.code, i);
   }, [photos, counted, changePhotos]);
 
-  // Starting over (back on Layout, or an empty Get ready): a clean slate, here and in this browser's storage.
-  // Never on Pick or later: Pick needs the photos (#17 P23).
+  // Starting over (back in the lobby (#25 P4), on Layout, or an empty Get ready): a clean slate, here and in this
+  // browser's storage. Never on Pick or later: Pick needs the photos (#17 P23).
   const startingOver =
+    booth.step === "lobby" ||
     booth.step === "layout" ||
     (booth.step === "shoot" &&
       booth.shoot.screen === "get-ready" &&
@@ -348,8 +353,8 @@ export function useShoot({
       if (p.you) mine.set(i, p.you);
       if (p.partnerFull && p.partner) theirs.set(i, p.partner);
     }
-    exchange.current?.update({ taken, counting: counted, mine, theirs });
-  }, [photos, taken, counted]);
+    exchange.current?.update({ taken, counting: counted, mine, theirs, withhold: partnerIsNew });
+  }, [photos, taken, counted, partnerIsNew]);
   useEffect(() => {
     exchange.current?.attach(channel);
   }, [channel, code]);

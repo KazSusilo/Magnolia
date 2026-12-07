@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
  * What this browser remembers about rooms (localStorage only, never sent anywhere except as noted):
  * - a random device ID, used by the server only to count limits per device (it identifies nothing else);
  * - each room's seat key, sent only in that room's `hello` so you get your own seat back after a drop;
- * - the most recent room, for the "Rejoin your booth" card.
+ * - the most recent room, for the "Rejoin your room" card.
  * Seat keys are forgotten after 30 minutes away from the room (renewed while you're in it).
  */
 const DEVICE_KEY = "magnolia:deviceId";

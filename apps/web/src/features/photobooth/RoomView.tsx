@@ -52,6 +52,7 @@ import {
   useShoot,
   type ShootDeps,
 } from "./ShootStep";
+import { roomPath } from "@/features/rooms/roomLinks";
 
 const noop = () => () => {};
 
@@ -110,6 +111,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
+          onLobby={(ready) => connection.backToLobby(ready)}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onFrame={(frame) => connection.setFrame(frame)}
           onStepBack={() => connection.stepBack()}
@@ -146,7 +148,7 @@ function RoomStatus({
     return (
       <Centered>
         <p role="status" className="font-hand text-3xl">
-          Opening the booth…
+          Opening the room…
         </p>
       </Centered>
     );
@@ -168,8 +170,8 @@ function RoomStatus({
 }
 
 const FAILED_TITLES: Partial<Record<string, string>> = {
-  "room-not-found": "No booth here",
-  "room-ended": "This booth has ended",
+  "room-not-found": "No room here",
+  "room-ended": "This room has ended",
 };
 
 function Ended({
@@ -186,7 +188,7 @@ function Ended({
   );
   const createNew = (
     <Link href="/photobooth?action=create" className={button.primary}>
-      Create a new booth
+      Create a new room
     </Link>
   );
   const tryAgain = (
@@ -198,7 +200,7 @@ function Ended({
   const content: Record<typeof state.reason, { title: string; text: string; actions: ReactNode }> =
     {
       failed: {
-        title: FAILED_TITLES[state.failure?.problem ?? ""] ?? "Can't join this booth",
+        title: FAILED_TITLES[state.failure?.problem ?? ""] ?? "Can't join this room",
         text: !state.failure
           ? ""
           : state.failure.problem === "room-full"
@@ -220,7 +222,7 @@ function Ended({
       },
       "seat-taken": {
         title: "Your seat was taken",
-        text: "Someone joined this booth from another device while you were away.",
+        text: "Someone joined this room from another device while you were away.",
         actions: (
           <>
             {createNew}
@@ -229,28 +231,28 @@ function Ended({
         ),
       },
       "session-ended": {
-        title: "This booth has ended",
+        title: "This room has ended",
         text: "Start a new one to keep going.",
         actions: createNew,
       },
       replaced: {
         title: "Open somewhere else",
-        text: "You opened this booth in another tab or on another device.",
+        text: "You opened this room in another tab or on another device.",
         actions: (
           <button type="button" onClick={onRetry} className={button.primary}>
             Use it here instead
           </button>
         ),
       },
-      left: { title: "You left the booth", text: "", actions: createNew },
+      left: { title: "You left the room", text: "", actions: createNew },
       "too-busy": {
         title: "Too much activity",
-        text: "This booth received more messages than it allows. Wait a little, then try again.",
+        text: "This room received more messages than it allows. Wait a little, then try again.",
         actions: tryAgain,
       },
       unreachable: {
         title: "Lost connection",
-        text: "We couldn't reconnect to the booth. Check your internet and try again.",
+        text: "We couldn't reconnect to the room. Check your internet and try again.",
         actions: tryAgain,
       },
     };
@@ -297,6 +299,7 @@ function InRoom({
   onChooseLayout,
   onSwapSides,
   onReady,
+  onLobby,
   onMovePhoto,
   onFrame,
   onStepBack,
@@ -316,6 +319,8 @@ function InRoom({
   onSwapSides: () => void;
   /** On Pick, with the card you saw (#18 P8). */
   onReady: (ready: boolean, card?: Array<number | null>) => void;
+  /** The Done screen's Back to lobby (#25 P2). */
+  onLobby: (ready: boolean) => void;
   onMovePhoto: (slot: number, photo: number | null, was: number | null) => void;
   onFrame: (frame: Frame) => void;
   onStepBack: () => void;
@@ -327,9 +332,7 @@ function InRoom({
   shootDeps?: ShootDeps;
 }) {
   const isBrowser = useIsBrowser();
-  const shareUrl = isBrowser
-    ? `${window.location.origin}/photobooth/${code}`
-    : `/photobooth/${code}`;
+  const shareUrl = isBrowser ? `${window.location.origin}${roomPath(code)}` : roomPath(code);
   const partner: Peer | undefined = state.peers[0];
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
   const [lastPartnerName, setLastPartnerName] = useState(partner?.name ?? "");
@@ -344,6 +347,7 @@ function InRoom({
   const shoot = useShoot({
     code,
     booth: state.booth,
+    you: state.you.role,
     clockOffset: state.clockOffset,
     // (Not paused while reconnecting: the room decides which photos count, for both of you; #17 P23.)
     canTake: call.camera,
@@ -576,6 +580,7 @@ function InRoom({
                 onFrame={onFrame}
                 alone={!partner}
                 onReady={onReady}
+                onLobby={onLobby}
                 changes={changes}
                 cameras={tiles({ fill: true })}
                 fileDeps={{

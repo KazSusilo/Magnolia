@@ -54,6 +54,7 @@ export function StyleStep({
   headingRef,
   onFrame,
   onReady,
+  onLobby,
   changes,
   cameras,
   alone = false,
@@ -67,6 +68,8 @@ export function StyleStep({
   headingRef: Ref<HTMLHeadingElement>;
   onFrame: (frame: Frame) => void;
   onReady: (ready: boolean) => void;
+  /** On the Done screen: Back to lobby, or take it back (#25 P2). */
+  onLobby: (ready: boolean) => void;
   changes: ReactNode;
   cameras: ReactNode;
   /** Your partner has left (the Done screen stays yours: #19 P11). */
@@ -165,7 +168,7 @@ export function StyleStep({
         </p>
         {alone && <p>{partnerName || "Your partner"} left. You can still download your card.</p>}
         {!alone && !goAgainShown && booth.ready[partner] && (
-          <p>{partnerName || "Your partner"} is ready to go again</p>
+          <p>{partnerLine(partnerName, booth.choice)}</p>
         )}
       </div>
     </div>
@@ -233,22 +236,33 @@ export function StyleStep({
     </div>
   );
 
-  // Done (Style), or Go again (the Done screen, once you've downloaded: #19 P10), both of you; below everything.
+  // Done (Style), or the Done screen's two choices once you've downloaded (#19 P10, #25 P1): Back to lobby and Go
+  // again, both of you; below everything.
   const next =
     done && !goAgainShown ? null : (
       <div className="mt-4 flex flex-col items-center gap-1">
-        <ReadyBox
-          you={you}
-          ready={booth.ready}
-          partnerName={partnerName}
-          onReady={onReady}
-          label={done ? "Go again" : "Done"}
-          pressedLabel={done ? "Not yet" : "Not done"}
-          disabled={done && alone}
-        />
+        {done ? (
+          <DoneChoices
+            booth={booth}
+            you={you}
+            partnerName={partnerName}
+            alone={alone}
+            onAgain={onReady}
+            onLobby={onLobby}
+          />
+        ) : (
+          <ReadyBox
+            you={you}
+            ready={booth.ready}
+            partnerName={partnerName}
+            onReady={onReady}
+            label="Done"
+            pressedLabel="Not done"
+          />
+        )}
         {done && (
           <p className="text-center text-xs text-ink-soft">
-            Download first: your photos are cleared when you go again.
+            Download first: your photos are cleared when you go again or back to the lobby.
           </p>
         )}
       </div>
@@ -329,6 +343,72 @@ export function StyleStep({
         </div>
       </div>
       {!geo.nextInLeft && next}
+    </div>
+  );
+}
+
+/** What your partner chose on the Done screen (a Ready from before #25 said nothing: a Go again). */
+function partnerLine(partnerName: string, choice: BoothState["choice"]): string {
+  const who = partnerName || "Your partner";
+  return choice === "lobby"
+    ? `${who} wants to go back to the lobby`
+    : `${who} is ready to go again`;
+}
+
+/**
+ * The Done screen's two choices (#25 P1-P3): Back to lobby on the left, Go again on the right. Each needs both of
+ * you; pressing one takes back the other (the room keeps it straight). Alone, Back to lobby works on your own; Go
+ * again waits for your partner.
+ */
+function DoneChoices({
+  booth,
+  you,
+  partnerName,
+  alone,
+  onAgain,
+  onLobby,
+}: {
+  booth: BoothState;
+  you: Role;
+  partnerName: string;
+  alone: boolean;
+  onAgain: (ready: boolean) => void;
+  onLobby: (ready: boolean) => void;
+}) {
+  const partner: Role = you === "host" ? "guest" : "host";
+  const who = partnerName || "Your partner";
+  const choice = booth.choice ?? "again";
+  const mine = booth.ready[you] ? choice : null;
+  const theirs = !alone && booth.ready[partner] ? choice : null;
+  const choiceButton = (
+    which: "lobby" | "again",
+    label: string,
+    onPress: (ready: boolean) => void,
+    disabled: boolean,
+  ) => {
+    const pressed = mine === which;
+    return (
+      // The same size either way ("Go again" / "Not yet"), so nothing moves when pressed.
+      <button
+        type="button"
+        className={`${pressed ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        disabled={disabled && !pressed}
+        onClick={() => onPress(!pressed)}
+      >
+        {pressed ? "Not yet" : label}
+      </button>
+    );
+  };
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div className="flex flex-wrap justify-center gap-3">
+        {choiceButton("lobby", "Back to lobby", onLobby, false)}
+        {choiceButton("again", "Go again", onAgain, alone)}
+      </div>
+      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
+        {mine && !theirs && !alone ? `Waiting for ${who}…` : ""}
+        {!mine && theirs ? partnerLine(partnerName, choice) : ""}
+      </p>
     </div>
   );
 }

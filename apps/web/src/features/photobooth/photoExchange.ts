@@ -40,6 +40,11 @@ export interface ExchangeState {
   mine: ReadonlyMap<number, Blob>;
   /** Your partner's real halves (not the previews) this browser holds. */
   theirs: ReadonlyMap<number, Blob>;
+  /**
+   * Someone new took your partner's seat this round (#25 P9, the room says so): send them nothing of it (not
+   * your halves, not copies of your partner's). Receiving is unchanged.
+   */
+  withhold?: boolean;
 }
 
 /** What your partner's browser said it holds. */
@@ -115,6 +120,11 @@ export class PhotoExchange {
     if (this.destroyed) return;
     // Photos the room dropped (a Stop right after them) will be taken again under the same numbers: forget them.
     if (state.counting < this.state.counting) this.forgetFrom(state.counting);
+    // Someone new in your partner's seat (#25 P9): nothing waiting to be sent goes to them.
+    if (state.withhold && !this.state.withhold) {
+      for (const q of this.queue) this.inFlight.delete(`${q.i}:${q.whose}`);
+      this.queue = [];
+    }
     this.state = state;
     // Holding something new (a photo taken, or loaded from this browser): tell the partner, so they don't send it.
     if (this.haveKey() !== this.saidHave) this.sayHave();
@@ -232,7 +242,7 @@ export class PhotoExchange {
 
   /** Queues what the partner is missing, then sends it. */
   private pump() {
-    if (!this.ch || !this.partner) return;
+    if (!this.ch || !this.partner || this.state.withhold) return;
     const mine = new Map([...this.state.mine, ...this.got.mine]);
     const theirs = new Map([...this.state.theirs, ...this.got.theirs]);
     for (let i = 0; i < this.state.taken; i++) {
@@ -260,7 +270,7 @@ export class PhotoExchange {
     if (!ch) return;
     this.sending = true;
     try {
-      while (this.ch === ch && this.queue.length > 0) {
+      while (this.ch === ch && this.queue.length > 0 && !this.state.withhold) {
         const item = this.queue[0]!;
         const { i, whose, photo } = item;
         const bytes = await photo.arrayBuffer();

@@ -411,6 +411,13 @@ export class RoomConnection {
     });
   }
 
+  /** On the Done screen: Back to lobby, or take it back (#25 P2). Its own Ready, saying so. */
+  backToLobby(ready: boolean): void {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "done") return;
+    this.send({ type: "set-ready", ready, layout: s.booth.layout, lobby: true });
+  }
+
   /** Style (#19): choose the card's frame (either of you; shown once the room answers). */
   setFrame(frame: Frame): void {
     if (this.state.phase === "in-room") this.send({ type: "set-frame", frame });
@@ -503,7 +510,7 @@ export class RoomConnection {
     }
     this.socket = socket;
     this.missedPongs = 0;
-    // A connection that never opens or never lets us in would otherwise leave "Opening the booth…" forever.
+    // A connection that never opens or never lets us in would otherwise leave "Opening the room…" forever.
     this.welcomeTimer = this.deps.setTimer(() => {
       this.welcomeTimer = null;
       if (this.socket === socket) this.drop();

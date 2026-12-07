@@ -46,8 +46,50 @@ jobs:
             packages/*/coverage
           retention-days: 14
 
+  # The browser tests, split so they run side by side instead of one after another (the repo is public, so
+  # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
+  # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone)
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/3
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Browsers (kept between runs, per Playwright version)
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox webkit
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium firefox webkit
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/3
+          --project=chromium --project=firefox --project=webkit --project=iphone
+      # Always keep the report (with traces of any retried test), not only when the run fails: a test that passed
+      # on its retry is still a problem to diagnose.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-${{ matrix.shard }}
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  # The camera and sound tests (@media): their own machine, one test at a time on purpose (sound measurement is
+  # sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
+  e2e-media:
+    name: End-to-end tests (camera and sound, Chrome and Firefox)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,7 +99,16 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox webkit
+      - name: Browsers (kept between runs, per Playwright version)
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-media-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium firefox
       # GitHub's Linux machines have no sound device (every real computer does). Without one, Firefox never runs
       # its sound processing, so the tests that check sound arriving can't hear anything. A silent virtual one.
       - name: Start a virtual sound device
@@ -66,12 +117,10 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=virtual
           pactl set-default-sink virtual
-      - run: pnpm test:e2e
-      # Always keep the report (with traces of any retried test), not only when the run fails: a test that passed
-      # on its retry is still a problem to diagnose.
+      - run: pnpm --filter @magnolia/web exec playwright test --project=chromium-media --project=firefox-media
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-media
           path: apps/web/playwright-report
           retention-days: 7

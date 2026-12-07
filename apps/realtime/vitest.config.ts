@@ -18,6 +18,9 @@ export default defineConfig({
   ],
   test: {
     include: ["test/**/*.test.ts"],
+    // CI's machines run these about 4× slower than a laptop: a test making ~50 requests took 6 s there (1.5 s
+    // here) against the 5 s default. 15 s still catches a real hang; the very heaviest tests set 30 s themselves.
+    testTimeout: 15_000,
     coverage: {
       // The Workers runtime doesn't support V8 coverage, so this package uses Istanbul.
       provider: "istanbul",

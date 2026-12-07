@@ -50,7 +50,8 @@ neither.
  │   ┌──────────────────────┐   │      Your colour            ✕
  │   │  ●  ●  ●  ●          │   │      ● Pink   ● Blue   ● Purple  ● Teal
  │   │  ●  ●  ●  ●          │   │      ● Green  ● Orange ● Red     ● Gold
- │   └──────────────────────┘   │      (yours has a tick; the panel stays open while you try them;
+ │   └──────────────────────┘   │      (yours has a tick; your partner's is crossed out: "Sam's colour";
+ │       the panel stays open while you try them;
  │ [You (Alex) ✏ 🖌]             │       Esc, ✕ or a click outside closes it)
  └──────────────────────────────┘
 ```
@@ -88,7 +89,7 @@ leaves the page.
 - **P4. The brush:** on your own tag only, next to the pencil. On a computer it's faint until you hover or focus
   the tag; on a touch screen it's always shown. It's a real button ("Change your colour"), reachable with Tab.
 - **P5. The panel:** under your tag, over your camera: "Your colour", the 8 colours as circles in 2 rows of 4,
-  each with its name for screen readers, yours ticked. Choosing one changes it at once (on your screen as soon
+  each with its name for screen readers, yours ticked, and your partner's crossed out and not clickable (its name says \"Sam's colour\"). Choosing one changes it at once (on your screen as soon
   as you click; your partner's as soon as the room passes it on). It stays open while you try them; Esc, ✕ or a
   click outside closes it, and focus goes back to the brush.
 - **P6. The 8 colours** (each with a darker "ink" for text and a pale "tint" for the tag):
@@ -106,6 +107,11 @@ leaves the page.
 
   To start: the host Pink and the guest Blue (as today).
 
+- **P6b. Never the same colour:** you can't pick your partner's colour. If the colour you'd have (your
+  remembered one, or your starting one) is your partner's when you arrive, you get the first free colour in
+  the list instead, starting from your starting colour. Both clicking the same free colour at the same
+  instant: the room keeps the first; the other's click is refused and their panel shows it as taken.
+
 - **P7. Where your colour shows:** your tag (tint, with the ink for its text), your camera's outline and its
   speaking glow, the Gradient style (the host's at the top, the guest's at the bottom, on screen and in the
   download), and your cursor. Every screen, for both of you.
@@ -115,7 +121,7 @@ leaves the page.
 - **P9. Gradient's text stays readable:** its text is white or ink, whichever reads better against both of its
   colours (for pink and blue that's ink, a change from today's white).
 - **P10. Only real colours, only your own:** the room accepts a colour only from the list, only for your own
-  seat, and at most one change per 250 ms (the panel sends the last one you clicked). Anything else is refused.
+  seat, never your partner's (P6b), and at most one change per 250 ms (the panel sends the last one you clicked). Anything else is refused.
   - Cost: one small message per change, against the usual budgets; no storage writes.
 
 **Your partner's cursor**
@@ -136,7 +142,7 @@ leaves the page.
 - The activity picker in the waiting room, "Back to room", `/room/CODE` links, and renaming the lobby's
   booth wording (#21).
 - The polish pass (#22), screenshot tests (#23), the relay (#24), deploy (#25).
-- Cursors on phones (taps), drawing or pointing tools, hiding your cursor (see Decisions).
+- Cursors on phones (taps), drawing or pointing tools, a switch to hide your cursor (not now, the user).
 
 ## Decisions
 
@@ -147,9 +153,8 @@ leaves the page.
 | The 8 colours                      | P6 (proposed; the user asked for a proposal)                                                                  |
 | "Leave booth"                      | "Leave room" (the user)                                                                                       |
 | The cursor in this PR              | Yes, grouped with the waiting room (the user)                                                                 |
-| Can you both pick the same colour? | _Recommended: yes (Gradient is then one colour); to confirm_                                                  |
-| Gradient's text                    | _Recommended: whichever of white or ink reads better (ink for pink and blue); to confirm_                     |
-| A "hide my cursor" switch          | _Recommended: not yet (only your partner sees it); to confirm_                                                |
+| Can you both pick the same colour? | No (the user): your partner's is crossed out, and a clash on arriving gives you the next free one             |
+| Gradient's text                    | Whichever of white or ink reads better against both colours (the user)                                        |
 
 ## Cost and abuse (the 5 questions)
 
@@ -160,7 +165,7 @@ leaves the page.
   (at most 60 a second shown); they can't change your colour, put text on your screen (the arrow's name is the
   room's), or send anything but two numbers through the cursor.
 - **Growth:** nothing grows on the server; a cursor is ~30 tiny messages a second between two browsers.
-- **Many at once:** two colour changes at once: each is your own seat, so there's no conflict. Two tabs: the
+- **Many at once:** both choosing the same free colour at the same instant: the room keeps the first (P6b). Two tabs: the
   same seat, the latest wins (as names do).
 
 ## Test plan
@@ -172,9 +177,12 @@ leaves the page.
 | P6–P7   | shared `colours.test.ts` (the 8, written out); `RoomView.colour.test.tsx` (tag, outline, glow); `cardImage.test.ts` (Gradient from the chosen colours)                                                                                             |
 | P8      | realtime `colour.test.ts` (kept on reload, a new device, a late partner); `RoomView.colour.test.tsx` (remembered in this browser)                                                                                                                  |
 | P9      | shared `colours.test.ts` (the more readable text for every pair)                                                                                                                                                                                   |
+| P6b     | realtime `colour.test.ts` (your partner's refused, a clash on arriving, the same-instant race); `RoomView.colour.test.tsx` (crossed out, not clickable)                                                                                            |
 | P10     | realtime `colour.test.ts` (a made-up colour, the 250 ms gap, only your seat, no storage writes)                                                                                                                                                    |
 | P11–P12 | `cursor.test.ts` (sending at most 30/s, only on a mouse, positions 0–1, dropping bad or flooding messages, the fade); `RoomView.cursor.test.tsx` (the arrow, its colour and the room's name); e2e (two browsers: a move on one shows on the other) |
 
 ## Changes
 
 - 2026-12-07: drafted from the user's notes, with sketches (the first spec to have them).
+- 2026-12-07: the user's answers: never the same colour (P6b); Gradient's text white or ink, whichever reads
+  better; no cursor switch for now.

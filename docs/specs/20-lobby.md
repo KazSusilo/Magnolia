@@ -126,7 +126,8 @@ partner's moves on your screen as an arrow in theirs (no name).
 **The top bar**
 
 - **P5. One top bar on every room screen:** "← Leave room" on the left; on the right "Room" and the code. In the
-  lobby also **Copy link** (that's where you invite your partner); in an activity just the code (you're both
+  lobby also **Copy link** (that's where you invite your partner), and **Share** on a phone with a share sheet (as
+  today); in an activity just the code (you're both
   here; it's the room's ID, for your partner to rejoin with). In the activity the steps bar is in the middle, as
   today. Phones: the top bar wraps as it does today.
 - **P6. Click the code to copy it:** the code is a button ("Copy code HEP-EQS" for screen readers) with a small
@@ -151,7 +152,8 @@ partner's moves on your screen as an arrow in theirs (no name).
 - **P10. Only in the lobby:** your name (the ✏ on your tag) and your colour (the 🖌) can be changed only in the
   lobby. In an activity the ✏ and 🖌 aren't there, and the room refuses a name or colour change (so a modified
   browser can't either). A reconnect in an activity keeps the name and colour the room already has for your
-  seat (a different name in the reconnecting browser doesn't change it).
+  seat (a different name in the reconnecting browser doesn't change it). The room never stores names (#11 P30):
+  it keeps them only while someone's here, so after you've both left, you come back with the name you bring.
 - **P11. The brush:** a button ("Change your colour"), first in the cluster on your own video only, in the lobby;
   reachable with Tab.
 - **P12. The panel:** just above the brush, over the bottom-right corner of your own video (never your
@@ -185,8 +187,9 @@ partner's moves on your screen as an arrow in theirs (no name).
 - **P16. Kept:** the room keeps each person's colour (a reload, a new device with your seat, your partner
   joining later: all see it), and this browser remembers your last colour for the next room you're in (like
   your name).
-- **P17. Gradient's text stays readable:** its text is white or ink, whichever reads better against both of its
-  colours (for pink and blue that's ink, a change from today's white).
+- **P17. Gradient's text stays readable:** its text is white or the darker of the two inks, whichever reads better
+  against both of its colours. (Pink and blue keep white: it reads better on both than either ink. Light pairs, like
+  Yellow and Teal, get the ink.)
 
 **The cursors**
 
@@ -194,8 +197,9 @@ partner's moves on your screen as an arrow in theirs (no name).
   colour (a hand in your colour over buttons; the normal text cursor in text boxes). Outside the page, your
   usual cursor. (It's the page's own cursor, nothing on your computer changes.)
 - **P19. Your partner's cursor:** while you're both here, on a computer (mouse or trackpad), your pointer's
-  position is sent straight to your partner over the direct connection the photos use (nothing through our
-  server, free). They see an arrow in your colour (no name), moving smoothly; it fades out 3 s after you stop
+  position is sent straight to your partner over the direct connection the photos use, on its own channel so
+  cursors and photos never mix (nothing through our server, free). Like the photos, it works once you've both
+  turned your cameras on. They see an arrow in your colour (no name), moving smoothly; it fades out 3 s after you stop
   moving or when your pointer leaves the page, and comes back when you move. In the lobby and the activity
   alike.
   - Positions are shares of the room page's width and height (0 to 1), so different window sizes land in about
@@ -291,3 +295,10 @@ partner's moves on your screen as an arrow in theirs (no name).
 - 2026-12-07: tried the activities in a side panel scrolling up and down (like Layout); back to the cards under
   the cameras, scrolling sideways, for bigger cameras (few activities, so it hardly scrolls yet; the user). The
   colour panel as recommended; the cursor stays in this PR (the user).
+- 2026-12-07 (while building): Gradient's text for pink and blue is white, not ink (worked out: white reads at about
+  3.6–3.9:1 on them, pink's ink at about 1.7:1), so P17's example was wrong; the rule (whichever reads better) is
+  the user's and stands. The cursor has its own channel on the direct connection (the photo channel closes on
+  anything it doesn't expect). Share stays on phones in the lobby. Names are never stored, so P10's reconnect
+  keeps them only while someone's in the room. Earlier tests changed by this spec: renaming in an activity (#17
+  P22 "names still change" is now refused), the alone screen (#19 P11's negative: you now stay on your step), the
+  big code, Copy code and Leave booth (P5, P6, P8).

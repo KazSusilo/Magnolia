@@ -252,13 +252,15 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
   await leaveBooth(sam.page);
   await expect(sam.page).toHaveURL(/\/photobooth$/);
-  await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
+  // (#20 P9: you stay on the step; their tile says so.)
+  await expect(page.getByTestId("partner-tile")).toContainText(
+    "Sam left. They can rejoin with the code.",
+  );
   expect(await order(page)).toEqual(["guest", "host"]);
   await expectColor(page, "host", alexColor);
 
   // Sam comes back: straight to Shoot, still swapped, on both screens; nobody is marked ready.
   await joinBooth(sam.page, code, "Sam");
-  await startPhotobooth(page, sam.page);
   for (const p of [page, sam.page]) {
     await expect(p.getByRole("heading", { name: "Get ready" })).toBeVisible();
     await expect.poll(() => order(p)).toEqual(["guest", "host"]);

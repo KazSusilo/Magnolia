@@ -15,10 +15,10 @@
     "@magnolia/shared": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.10.1",
-    "@cloudflare/workers-types": "^5.20261129.1",
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@vitest/coverage-istanbul": "5.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.171.0"
   }
 }

@@ -17,45 +17,59 @@ room being the hub for a whole date (#21 adds coming back to the lobby after an 
 ## Sketches
 
 **1. The lobby, alone (before your partner joins).** Today the big code sits in the middle and pushes the cameras
-down, with the mic and camera buttons under them. After: the code is in the top bar (click it to copy it), your
-colour, mic and camera buttons are on your own video (as on every booth step), and the cameras take the
-freed-up space.
+down, with the mic and camera buttons under them. After: the lobby is laid out like the Layout step (cameras on
+the left, a panel on the right), the code is in the top bar (click it to copy it), and your colour, mic and
+camera buttons are on your own video (as on every booth step).
 
 ```
-TODAY                                          AFTER
- ← Leave booth                                  ← Leave room                 Room [HEP-EQS ⧉]  [⧉ Copy link]
-            Your booth code                     ┌──────────────────────────┐ ┌┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┐
-          ┌───────────────┐                     │                          │ ┊                          ┊
-          │   HEP-EQS     │                     │                          │ ┊    Waiting for your      ┊
-          └───────────────┘                     │                          │ ┊    partner…              ┊
-        [⧉ Copy code] [⧉ Copy link]             │                          │ ┊                          ┊
-     http://…/photobooth/HEPEQS                 │ [You (Alex) ✏]   🖌 🎙 📷 │ ┊ [Waiting…]               ┊
-   ┌─────────────┐ ┊┈┈┈┈┈┈┈┈┈┈┈┈┈┊              └──────────────────────────┘ └┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┘
-   │ [You (Alex)]│ ┊ [Waiting…]  ┊                                What shall we do?
-   └─────────────┘ ┊┈┈┈┈┈┈┈┈┈┈┈┈┈┊              ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌────────────┐
-     [🎙 Unmute] [📷 Camera off]                │📸Photobooth│ │✏ Draw      │ │💬 Questions│ │🎲 Mini-    │
-                                                │     ✓      │ │ Coming soon│ │ Coming soon│ │ games, soon│
-                                                └────────────┘ └────────────┘ └────────────┘ └────────────┘
-                                                Send your partner the code or the link (top right) to start.
+TODAY
+ ← Leave booth
+            Your booth code
+          ┌───────────────┐
+          │   HEP-EQS     │
+          └───────────────┘
+        [⧉ Copy code] [⧉ Copy link]
+     http://…/photobooth/HEPEQS
+   ┌─────────────┐ ┊┈┈┈┈┈┈┈┈┈┈┈┈┈┊
+   │ [You (Alex)]│ ┊ [Waiting…]  ┊
+   └─────────────┘ ┊┈┈┈┈┈┈┈┈┈┈┈┈┈┊
+     [🎙 Unmute] [📷 Camera off]
+
+AFTER
+ ← Leave room                                                     Room [HEP-EQS ⧉]  [⧉ Copy link]
+ ┌───────────────────────┐ ┌┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┐   ┌──────────────────────────┐
+ │                       │ ┊                       ┊   │    What shall we do?     │
+ │                       │ ┊   Waiting for your    ┊   │ ┌──────────────────────┐ │
+ │                       │ ┊   partner…            ┊   │ │ 📸 Photobooth      ✓ │ │
+ │                       │ ┊                       ┊   │ └──────────────────────┘ │
+ │ [You (Alex) ✏] 🖌 🎙 📷│ ┊ [Waiting…]            ┊   │ ┌──────────────────────┐ │
+ └───────────────────────┘ └┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┘   │ │ ✏ Draw · Coming soon │ │  ↕ scrolls up
+                                                       │ └──────────────────────┘ │    and down
+                                                       │ ┌──────────────────────┐ │
+                                                       │ │ 💬 Questions · soon  │ │
+                                                       │ └──────────────────────┘ │
+                                                       │  Send your partner the   │
+                                                       │  code or the link (top   │
+                                                       │  right) to start.        │
+                                                       └──────────────────────────┘
 ```
 
-**2. The lobby, together (new: today you'd already be on Layout).** The same cameras and cards, both of you;
-Ready under them.
+**2. The lobby, together (new: today you'd already be on Layout).** The same, with both of you, and Ready at the
+bottom of the panel (where Layout's Ready is).
 
 ```
- ← Leave room                                                           Room [HEP-EQS ⧉]  [⧉ Copy link]
- ┌──────────────────────────┐ ┌──────────────────────────┐
- │                          │ │                          │
- │                          │ │                          │
- │ [You (Alex) ✏]   🖌 🎙 📷 │ │ [Sam]                    │
- └──────────────────────────┘ └──────────────────────────┘
-                          What shall we do?
- ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌────────────┐
- │📸Photobooth│ │✏ Draw      │ │💬 Questions│ │🎲 Mini-    │   ‹ › and a soft fade at the edge
- │     ✓      │ │ Coming soon│ │ Coming soon│ │ games, soon│       once there are more than fit
- └────────────┘ └────────────┘ └────────────┘ └────────────┘
-                             [ Ready ]
-                  "Waiting for Sam…" / "Sam is ready"
+ ← Leave room                                                     Room [HEP-EQS ⧉]  [⧉ Copy link]
+ ┌───────────────────────┐ ┌───────────────────────┐   ┌──────────────────────────┐
+ │                       │ │                       │   │    What shall we do?     │
+ │                       │ │                       │   │ ┌──────────────────────┐ │
+ │                       │ │                       │   │ │ 📸 Photobooth      ✓ │ │
+ │                       │ │                       │   │ └──────────────────────┘ │
+ │ [You (Alex) ✏] 🖌 🎙 📷│ │ [Sam]                 │   │ ┌──────────────────────┐ │
+ └───────────────────────┘ └───────────────────────┘   │ │ ✏ Draw · Coming soon │ │
+                                                       │ └──────────────────────┘ │
+                                                       │         [ Ready ]        │
+                                                       │  "Waiting for Sam…"      │
+                                                       └──────────────────────────┘
 ```
 
 **3. In the activity (Layout, Shoot, Pick, Style, Done).** The same top bar, with "Room" and "Leave room" in place
@@ -104,24 +118,25 @@ partner's moves on your screen as an arrow in theirs (no name).
 **The lobby**
 
 - **P1. You start in the lobby:** a new room, and anyone joining it, starts in the lobby, not on Layout. Alone
-  it's sketch 1; together, sketch 2.
+  it's sketch 1; together, sketch 2. It's laid out like the Layout step: the cameras on the left, a panel on the
+  right (on a phone, the panel under the cameras, as Layout's is).
 - **P2. Choose what to do:** "What shall we do?" and the activities as cards, the same list as the home page:
   **Photobooth** (chosen to start), and Draw Together, Questions and Mini-games marked "Coming soon" (shown, not
-  clickable). One row under the cameras, so you always see each other; once there are more than fit, the row
-  scrolls sideways, with ‹ › buttons and a soft fade at the edge. One shared choice: either of you clicks a
+  clickable), in a list in the panel (one card per line) that scrolls up and down inside the panel when there
+  are more than fit (the cameras are never covered), with a soft fade at its bottom edge to show there's more. One shared choice: either of you clicks a
   card, both see it (the room keeps the order, with the half-second gap, as with Layout), and a new choice clears
   both Readys.
   - Attack: an activity that isn't on the list, or isn't available yet, is refused by the room.
-- **P3. Ready up together:** under the cards, **Ready**. You both press it, for the activity you saw (a Ready for
+- **P3. Ready up together:** at the bottom of the panel (where Layout's is), **Ready**. You both press it, for the activity you saw (a Ready for
   one your partner just switched away from doesn't count), to start it together (for the Photobooth: its Layout
   step). It shows "Waiting for Sam…" until your partner does, and you can take it back ("Not ready"). Alone
   there's no Ready, just "Send your partner the code or the link (top right) to start."
   - Boundary: a partner who has left or gone silent doesn't count (as on every step); a partner leaving clears
     both Readys.
-- **P4. Bigger cameras in the lobby:** the cameras take the space the code block and the buttons used: as big as
-  fits under the top bar with the cards and Ready under them, and no more than the page is wide. At 1280 × 800
-  that's about 480 × 360 each instead of today's 375 × 280 (about 1.3×; an estimate, measured when it's built).
-  The same size alone and together (nothing jumps when your partner joins).
+- **P4. The cameras in the lobby:** the same size as on the Layout step, alone and together, so nothing jumps
+  when your partner joins or when you start the Photobooth. (At 1280 × 800 that's about today's size, since the
+  panel takes the width; on wider screens they're bigger, as on Layout. The space the code block used goes to
+  the panel.)
 
 **The top bar**
 
@@ -224,22 +239,22 @@ partner's moves on your screen as an arrow in theirs (no name).
 
 ## Decisions
 
-| Question                            | Answer (and who decided)                                                                                                |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Joining                             | Into the lobby, where you choose an activity and both ready up (the user)                                               |
-| The activity cards                  | In this PR; one row under the cameras, scrolling sideways once there are more (the user)                                |
-| The top bar                         | The booth's, on every screen; the code itself copies; Copy link only in the lobby (the user)                            |
-| Your partner drops out mid-activity | You stay on the same screen; they come back to the same step (the user)                                                 |
-| The cluster on your video           | 🖌 🎙 📷, in that order; the 🖌 only in the lobby (the user)                                                               |
-| The 8 colours and their order       | Blue, Red, Green, Yellow, Orange, Pink, Violet (a lighter purple), Teal (the user)                                      |
-| Can you both pick the same colour?  | No (the user): your partner's is crossed out; a clash on arriving gives you the next free one                           |
-| Gradient's text                     | Whichever of white or ink reads better against both colours (the user)                                                  |
-| "Leave booth"                       | "Leave room" (the user)                                                                                                 |
-| Name and colour                     | Only in the lobby; in an activity no ✏ or 🖌, and the room refuses changes (the user)                                    |
-| The panel                           | _Recommended: small, over the corner of your own video (alternative: below the video, pushing things down); to confirm_ |
-| The cursors                         | Your partner's: an arrow in their colour, no name; yours: an arrow in your colour on the page (the user)                |
-| Go again                            | Stays in the photobooth (back to Layout); coming back to the lobby is #21 (recommended)                                 |
-| Words                               | "The lobby" is the in-room space; the `/photobooth` page is "the Photobooth page" (the user)                            |
+| Question                            | Answer (and who decided)                                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Joining                             | Into the lobby, where you choose an activity and both ready up (the user)                                         |
+| The activity cards                  | In this PR; in a panel on the right (like Layout's), scrolling up and down, never covering the cameras (the user) |
+| The top bar                         | The booth's, on every screen; the code itself copies; Copy link only in the lobby (the user)                      |
+| Your partner drops out mid-activity | You stay on the same screen; they come back to the same step (the user)                                           |
+| The cluster on your video           | 🖌 🎙 📷, in that order; the 🖌 only in the lobby (the user)                                                         |
+| The 8 colours and their order       | Blue, Red, Green, Yellow, Orange, Pink, Violet (a lighter purple), Teal (the user)                                |
+| Can you both pick the same colour?  | No (the user): your partner's is crossed out; a clash on arriving gives you the next free one                     |
+| Gradient's text                     | Whichever of white or ink reads better against both colours (the user)                                            |
+| "Leave booth"                       | "Leave room" (the user)                                                                                           |
+| Name and colour                     | Only in the lobby; in an activity no ✏ or 🖌, and the room refuses changes (the user)                              |
+| The colour panel                    | Small, over the corner of your own video (the user, on the recommendation)                                        |
+| The cursors                         | Your partner's: an arrow in their colour, no name; yours: an arrow in your colour on the page (the user)          |
+| Go again                            | Stays in the photobooth (back to Layout); coming back to the lobby is #21 (recommended)                           |
+| Words                               | "The lobby" is the in-room space; the `/photobooth` page is "the Photobooth page" (the user)                      |
 
 ## Cost and abuse (the 5 questions)
 
@@ -259,20 +274,20 @@ partner's moves on your screen as an arrow in theirs (no name).
 
 ## Test plan
 
-| Promise       | Tests                                                                                                                                                                                                                                                                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1–P3         | realtime `lobby.test.ts` (a new room and a join start in the lobby; choosing an activity, the gap, a coming-soon or made-up one refused; both Ready → Layout; a Ready for the old choice; a silent or leaving partner; take it back; older booths); `RoomView.lobby.test.tsx` (the cards, Coming soon not clickable, the row scrolling, Ready, the lines) |
-| P4            | e2e (the cameras' size in the lobby at 1280 × 800: bigger than today's, the same alone and together, the page not scrolling)                                                                                                                                                                                                                              |
-| P5–P8         | `RoomView.lobby.test.tsx` (the top bar in the lobby and an activity, Copy link only in the lobby, the code copies and says Copied!, the cluster, the alone line, the wording, the dialog)                                                                                                                                                                 |
-| P9            | `RoomView.lobby.test.tsx` (your partner leaves on Pick and Style: you stay, "Sam left…"); realtime (they rejoin onto the same step)                                                                                                                                                                                                                       |
-| P10           | realtime `colour.test.ts` (name and colour refused in an activity, a reconnect keeps them); `RoomView.colour.test.tsx` (no ✏ or 🖌 in an activity)                                                                                                                                                                                                         |
-| P11–P12       | `RoomView.colour.test.tsx` (the brush only on your video and first, the panel, choosing, Esc/✕/outside, focus back, keyboard, Ready closes it)                                                                                                                                                                                                            |
-| P13, P15, P17 | shared `colours.test.ts` (the 8 written out, the more readable Gradient text for every pair); `RoomView.colour.test.tsx` (tag, outline, glow); `cardImage.test.ts` (Gradient from the chosen colours)                                                                                                                                                     |
-| P14           | realtime `colour.test.ts` (your partner's refused, a clash on arriving, the same-instant race); `RoomView.colour.test.tsx` (crossed out, not clickable)                                                                                                                                                                                                   |
-| P16           | realtime `colour.test.ts` (kept on reload, a new device, a late partner); `RoomView.colour.test.tsx` (remembered in this browser)                                                                                                                                                                                                                         |
-| P18–P20       | `cursor.test.ts` (your own arrow's colour, sending at most 30/s, only on a mouse, positions 0–1, dropping bad or flooding messages, the fade); `RoomView.cursor.test.tsx` (the arrow in your partner's colour); e2e (two browsers: a move on one shows on the other)                                                                                      |
-| P21           | realtime `colour.test.ts` (a made-up colour, the 250 ms gap, no storage writes)                                                                                                                                                                                                                                                                           |
-| P22           | realtime `style.test.ts` (Go again still goes to Layout)                                                                                                                                                                                                                                                                                                  |
+| Promise       | Tests                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1–P3         | realtime `lobby.test.ts` (a new room and a join start in the lobby; choosing an activity, the gap, a coming-soon or made-up one refused; both Ready → Layout; a Ready for the old choice; a silent or leaving partner; take it back; older booths); `RoomView.lobby.test.tsx` (the cards in the panel, Coming soon not clickable, the list scrolling up and down, Ready, the lines) |
+| P4            | e2e (the cameras' size in the lobby equals the Layout step's, alone and together; the page not scrolling at 1280 × 800)                                                                                                                                                                                                                                                             |
+| P5–P8         | `RoomView.lobby.test.tsx` (the top bar in the lobby and an activity, Copy link only in the lobby, the code copies and says Copied!, the cluster, the alone line, the wording, the dialog)                                                                                                                                                                                           |
+| P9            | `RoomView.lobby.test.tsx` (your partner leaves on Pick and Style: you stay, "Sam left…"); realtime (they rejoin onto the same step)                                                                                                                                                                                                                                                 |
+| P10           | realtime `colour.test.ts` (name and colour refused in an activity, a reconnect keeps them); `RoomView.colour.test.tsx` (no ✏ or 🖌 in an activity)                                                                                                                                                                                                                                   |
+| P11–P12       | `RoomView.colour.test.tsx` (the brush only on your video and first, the panel, choosing, Esc/✕/outside, focus back, keyboard, Ready closes it)                                                                                                                                                                                                                                      |
+| P13, P15, P17 | shared `colours.test.ts` (the 8 written out, the more readable Gradient text for every pair); `RoomView.colour.test.tsx` (tag, outline, glow); `cardImage.test.ts` (Gradient from the chosen colours)                                                                                                                                                                               |
+| P14           | realtime `colour.test.ts` (your partner's refused, a clash on arriving, the same-instant race); `RoomView.colour.test.tsx` (crossed out, not clickable)                                                                                                                                                                                                                             |
+| P16           | realtime `colour.test.ts` (kept on reload, a new device, a late partner); `RoomView.colour.test.tsx` (remembered in this browser)                                                                                                                                                                                                                                                   |
+| P18–P20       | `cursor.test.ts` (your own arrow's colour, sending at most 30/s, only on a mouse, positions 0–1, dropping bad or flooding messages, the fade); `RoomView.cursor.test.tsx` (the arrow in your partner's colour); e2e (two browsers: a move on one shows on the other)                                                                                                                |
+| P21           | realtime `colour.test.ts` (a made-up colour, the 250 ms gap, no storage writes)                                                                                                                                                                                                                                                                                                     |
+| P22           | realtime `style.test.ts` (Go again still goes to Layout)                                                                                                                                                                                                                                                                                                                            |
 
 ## Changes
 
@@ -288,3 +303,6 @@ partner's moves on your screen as an arrow in theirs (no name).
 - 2026-12-07: and again: it's called the lobby; the activity cards come into this PR too (one row, scrolling
   sideways once there are more); the code itself copies, everywhere, and Copy link is only in the lobby; your
   partner dropping out mid-activity leaves you where you are.
+- 2026-12-07: the activities in a panel on the right that scrolls up and down (the user didn't like sideways),
+  laid out like the Layout step; so the cameras are Layout's size (at 1280 × 800 about today's), not bigger; the
+  colour panel as recommended; the cursor stays in this PR (the user).

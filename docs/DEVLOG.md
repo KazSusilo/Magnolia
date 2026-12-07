@@ -945,8 +945,8 @@ your partner drops out mid-activity you stay where you are. Spec: `docs/specs/20
    - the colour panel was cut off by the video's rounded clip on phones (a phone-size test now looks);
    - screen readers heard "Sam went back" when you both started the Photobooth;
    - the lobby cameras could shrink to nothing on a short screen.
-   One finding didn't hold up: zod already counts an emoji as one character, so 24-emoji names were fine (the
-   test stays as a guard).
+     One finding didn't hold up: zod already counts an emoji as one character, so 24-emoji names were fine (the
+     test stays as a guard).
 7. **Mutation testing found one survivor:** a second "is it your partner's colour?" check in the room that the
    first already covered; the two were merged, which also saved a read.
 

@@ -1,6 +1,6 @@
 # #20: The lobby: meet, set your name and colour, choose an activity and ready up together; your partner's cursor
 
-**Status:** Draft · **PR:** #20 · **Version:** 0.2.1 · **Tag:** `progress/20-lobby`
+**Status:** Implemented in #20 · **PR:** #20 · **Version:** 0.2.1 · **Tag:** `progress/20-lobby`
 
 ## Goal
 
@@ -302,3 +302,10 @@ partner's moves on your screen as an arrow in theirs (no name).
   keeps them only while someone's in the room. Earlier tests changed by this spec: renaming in an activity (#17
   P22 "names still change" is now refused), the alone screen (#19 P11's negative: you now stay on your step), the
   big code, Copy code and Leave booth (P5, P6, P8).
+- 2026-12-07 (the independent review): the room always answers a colour change (taken, or too quick) and says
+  what it refused (`error.about`), so your screen goes back to the room's colour or name; in an activity a
+  seat's colour stays whoever sits in it (a takeover, or coming back after you've both left, can't bring a
+  new one); no Swap sides in the lobby; the partner's crossed-out colour and the Coming soon cards are
+  reachable with Tab (not clickable); the panel closes when you Tab out; the lobby cameras are never smaller
+  than before on a short screen; an empty partner tile is never in your colour. In the older name test, your
+  partner arriving while you type no longer saves it for you: the lobby doesn't change, so you keep typing.

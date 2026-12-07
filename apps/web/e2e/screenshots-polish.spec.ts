@@ -19,7 +19,6 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
 
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
-  await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await expect(page.getByTestId("partner-tile").getByText("Connecting video…")).toHaveCount(0, {
     timeout: 20_000,
@@ -33,6 +32,8 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
   await page.keyboard.type("Lex");
   await shot("name-tag-editing");
   await page.keyboard.press("Enter");
+  // (Names change in the lobby since #20: then on to Layout.)
+  await startPhotobooth(page, sam.page);
   await page.getByRole("heading", { name: "Choose layout" }).click(); // focus off the tag: at rest
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500);

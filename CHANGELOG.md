@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/KazSusilo/Magnolia/compare/v0.2.1...v0.2.2) (2026-12-08)
+
+
+### Features
+
+* Back to lobby from the Done screen; rooms at /room/CODE; room wording; photos only for your partner ([#25](https://github.com/KazSusilo/Magnolia/issues/25)) ([985314f](https://github.com/KazSusilo/Magnolia/commit/985314ff28fefedc315e411f662b0e5532608db8))
+
 ## [0.2.1](https://github.com/KazSusilo/Magnolia/compare/v0.2.0...v0.2.1) (2026-12-07)
 
 

@@ -8,3 +8,6 @@ CHANGELOG.md
 **/playwright-report/
 **/test-results/
 apps/realtime/worker-configuration.d.ts
+
+# Third-party skills, vendored unchanged (.claude/skills/README.md)
+.claude/skills/

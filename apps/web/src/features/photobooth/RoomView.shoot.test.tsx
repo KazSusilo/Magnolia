@@ -705,6 +705,30 @@ describe("#27 P1: 1080p only on the Shoot step", () => {
     expect(cameraSize()).toBe("1280x720");
   });
 
+  it("in the lobby: 720p", async () => {
+    await renderShoot(booth({ step: "lobby" }));
+    await later(0);
+    expect(cameraSize()).toBe("1280x720");
+  });
+
+  it("after the shoot, on Style and on Done: 720p", async () => {
+    const ws = await renderShoot();
+    await later(0);
+    const done = {
+      screen: "done" as const,
+      photos: ["host", "host", "host", "host", "host", "host"] as const,
+    };
+    for (const step of ["style", "done"] as const) {
+      server(ws, {
+        type: "booth",
+        booth: booth({ step, pick: [0, 1, 2, 3] }, { ...done, photos: [...done.photos] }),
+        by: "guest",
+      });
+      await later(0);
+      expect(cameraSize()).toBe("1280x720");
+    }
+  });
+
   it("Back to Layout: back to 720p", async () => {
     const ws = await renderShoot();
     await later(0);

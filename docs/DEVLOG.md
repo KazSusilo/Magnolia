@@ -1039,7 +1039,11 @@ still sent at 720p with the same cap, and the camera goes back to 720p as soon a
    than your partner's browser accepts: the photos would never have arrived. Every half is now shrunk to fit
    960 × 1080. It also found the call could keep a stale size on a browser that reports the new one late (now
    checked again 1 s later), and a switch that never finishes could block the next (now given up after 3 s).
+7. **"How can I tell it's actually better?"** The user asked for a real test, not just sizes. Chrome can play a
+   video file as its camera, so the test makes one: stripes exactly 1 dot wide at 1080p, and the same scene as a
+   720p camera sees it. The detail kept on the downloaded Polaroid: **32.1 at 720p, 253.7 at 1080p** (of 255,
+   about 8×). The first bar ("at least twice") let a card drawn 1% smaller pass, so it's now at least 200 and 4×.
 
-**Numbers:** shared 186, web 610, realtime 406 tests; e2e 318 passed (camera, shoot, video and Pick tests 3×: 180
-runs, no retries); mutation testing: 18 planted, 18 caught (two needed a sharper test first); 1 independent review
+**Numbers:** shared 186, web 612, realtime 406 tests; e2e 319 passed (camera, shoot, video and Pick tests 3×: 180
+runs, no retries); mutation testing: 19 planted, 19 caught (three needed a sharper test first); sharpness 32.1 → 253.7; 1 independent review
 (6 findings: 5 fixed, 1 judged harmless).

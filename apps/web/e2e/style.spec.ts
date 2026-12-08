@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /**
@@ -198,6 +200,136 @@ test.describe("@media style", () => {
     });
     await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1280x720");
     await samBrowser.close();
+  });
+
+  test("#27 P8: measurably sharper: a 1080p test pattern keeps its 1-dot stripes on the card; at 720p (the old way) they blur", async ({
+    playwright,
+  }) => {
+    test.setTimeout(240_000);
+    // The scene: vertical stripes exactly 1 dot wide at 1080p (black, white, black…). Two cameras of it, as video
+    // files Chrome plays as its camera (made here, a few MB, not kept in the repo): a 1080p one, and a 720p one
+    // (the same scene shrunk to 1280 × 720, each dot the average of what it covers, as a 720p camera sees it).
+    const dir = join(tmpdir(), "magnolia-e2e");
+    await mkdir(dir, { recursive: true });
+    const scene = (x: number) => (x % 2 ? 235 : 16);
+    async function camera(name: string, w: number, h: number) {
+      const y = Buffer.alloc(w * h);
+      const k = 1920 / w; // (how many dots of the scene each camera dot covers)
+      for (let x = 0; x < w; x++) {
+        let sum = 0;
+        for (let from = x * k; from < (x + 1) * k - 1e-9;) {
+          const to = Math.min((x + 1) * k, Math.floor(from) + 1);
+          sum += scene(Math.floor(from)) * (to - from);
+          from = to;
+        }
+        const v = Math.round(sum / k);
+        for (let row = 0; row < h; row++) y[row * w + x] = v;
+      }
+      const frame = Buffer.concat([
+        Buffer.from("FRAME\n"),
+        y,
+        Buffer.alloc((w / 2) * (h / 2) * 2, 128),
+      ]);
+      const file = join(dir, name);
+      await writeFile(
+        file,
+        Buffer.concat([
+          Buffer.from(`YUV4MPEG2 W${w} H${h} F30:1 Ip A1:1 C420jpeg\n`),
+          frame,
+          frame,
+        ]),
+      );
+      return file;
+    }
+    const cam1080 = await camera("stripes-1080p.y4m", 1920, 1080);
+    const cam720 = await camera("stripes-720p.y4m", 1280, 720);
+    const use = test.info().project.use;
+    const launch = (file: string) =>
+      playwright.chromium.launch({
+        ...use.launchOptions,
+        args: [...(use.launchOptions?.args ?? []), `--use-file-for-fake-video-capture=${file}`],
+      });
+    const person = async (browser: Awaited<ReturnType<typeof launch>>) => {
+      const context = await browser.newContext({
+        baseURL: use.baseURL,
+        permissions: ["camera", "microphone"],
+      });
+      return { context, page: await context.newPage() };
+    };
+
+    /** A Polaroid shot together, downloaded by Alex: how much detail Alex's half keeps (0–255). */
+    async function detail(alex: Page, sam: Page) {
+      const code = await createBooth(alex, "Alex");
+      await alex.getByRole("button", { name: "Turn on camera" }).click();
+      await joinBooth(sam, code, "Sam");
+      await startPhotobooth(alex, sam);
+      await sam.getByRole("button", { name: "Turn on camera" }).click();
+      await alex.getByRole("radio", { name: /Polaroid/ }).click();
+      await expect(sam.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      for (const p of [alex, sam]) await p.getByRole("button", { name: "Select" }).click();
+      await alex.waitForTimeout(2_000); // (the camera settles at its Shoot-step size)
+      await alex.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
+      await expect(sam.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+      for (const p of [alex, sam]) await p.getByRole("button", { name: "Ready" }).click();
+      await expect(alex.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+        timeout: 20_000,
+      });
+      await alex.getByRole("button", { name: /^Photo 1\b/ }).click();
+      for (const p of [alex, sam])
+        await p.getByRole("button", { name: "Next" }).click({ timeout: 20_000 });
+      for (const p of [alex, sam]) await p.getByRole("button", { name: "Done" }).click();
+      await expect(alex.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
+      const saving = alex.waitForEvent("download");
+      await alex.getByRole("button", { name: "Download" }).click();
+      const bytes = await readFile((await (await saving).path())!);
+      expect(jpegSize(bytes)).toEqual({ width: 2086, height: 1434 });
+      // The middle of Alex's half (the left one; the photo's space is 1920 × 1080 at 83, 83): the average
+      // difference between each dot and the one to its right. Crisp 1-dot stripes: large; blurred: near 0.
+      return alex.evaluate(async (b64) => {
+        const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], {
+          type: "image/jpeg",
+        });
+        const img = await createImageBitmap(blob);
+        const canvas = new OffscreenCanvas(img.width, img.height);
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(img, 0, 0);
+        const box = { x: 283, y: 323, w: 560, h: 600 };
+        const { data } = ctx.getImageData(box.x, box.y, box.w, box.h);
+        const lum = (i: number) => 0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!;
+        let sum = 0;
+        let n = 0;
+        for (let row = 0; row < box.h; row++) {
+          for (let x = 0; x < box.w - 1; x++) {
+            const i = (row * box.w + x) * 4;
+            sum += Math.abs(lum(i) - lum(i + 4));
+            n++;
+          }
+        }
+        return sum / n;
+      }, bytes.toString("base64"));
+    }
+
+    // Each person in a browser (a camera) of their own: first 720p cameras (the old quality), then 1080p ones.
+    async function round(file: string) {
+      const browsers = [await launch(file), await launch(file)];
+      try {
+        return await detail((await person(browsers[0]!)).page, (await person(browsers[1]!)).page);
+      } finally {
+        for (const b of browsers) await b.close();
+      }
+    }
+    const at720 = await round(cam720);
+    const at1080 = await round(cam1080);
+    console.log(`#27 P8 detail: 720p ${at720.toFixed(1)}, 1080p ${at1080.toFixed(1)} (of 255)`);
+    // Dot for dot keeps nearly every stripe (a resample, even by 1%, blurs them); and far more than at 720p.
+    expect(at1080).toBeGreaterThanOrEqual(200);
+    expect(at1080).toBeGreaterThanOrEqual(4 * at720);
   });
 
   test("P11: Sam leaves on the Done screen; Alex keeps the card and can still download it", async ({

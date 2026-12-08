@@ -164,6 +164,12 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   Sam receives is at most 720 tall. Sam runs in a browser of their own: two pages of one browser share one camera,
   which can't change size for one of them (so on one laptop with two windows, both stay at 720p). Chrome's test
   camera runs at 30 frames a second (`fps=30`; its default 20 is, rightly, too choppy for 1080p).
+- **Sharpness, measured (P8):** Chrome plays a video file as its camera: a 1080p picture of stripes exactly 1 dot
+  wide, and the same scene as a 720p camera sees it. Two people shoot a Polaroid with each; the test reads the
+  downloaded card and measures the detail kept in Alex's half (the average difference between neighbouring dots,
+  0–255): 32.1 at 720p, 253.7 at 1080p. It must be at least 200 and at least 4× the 720p figure (a card drawing
+  its photos just 1% smaller fails it). A video-file camera always plays at its own size, so this test can't see
+  the camera's switch: the other #27 e2e does.
 - **Known gaps:** Safari and iPhone (no test camera): how fast their cameras switch, whether they report the new
   size at once, battery and heat: hand-testing in the deploy PR. `getSettings().frameRate` is the rate the camera
   was set to, not what it delivers in a dim room.

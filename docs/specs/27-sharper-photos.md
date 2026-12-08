@@ -105,6 +105,15 @@ Each width is the smallest one where the photo space comes out at exactly 1920: 
 the rounding of the border would make the photo space 1919 or 1921, and the halves would be squeezed or stretched
 by a fraction of a dot.
 
+**Measured, not assumed**
+
+- **P8. The cards are measurably sharper:** with a camera showing a test pattern (stripes exactly 1 dot wide,
+  1080p), the downloaded card keeps the stripes: the photo's detail (the average difference between neighbouring
+  dots, 0–255) is **at least 200** (nearly every stripe intact: dot for dot) and **at least 4×** what the same
+  card gets from a 720p camera of the same scene (the old quality:
+  the stripes shrunk to 1280 × 720, as a 720p camera sees them), measured in the same test. Each person has a
+  camera of their own (a video file Chrome plays as its camera).
+
 **Cost**
 
 - **P7. No server cost:** photos still go straight between your browsers. About 1 MB more per round (estimate),
@@ -139,16 +148,17 @@ by a fraction of a dot.
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                                                                                      |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | `media.test.ts` (what's asked of the camera); `RoomView.shoot.test.tsx` (1080p on entering the Shoot step, 720p on leaving it, kept on Stop, the right size when the camera is turned on on each step); e2e (the camera's size on Layout, Get ready, Pick) |
-| P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                                                                                                                                                          |
-| P2      | `call.test.ts` "#27" (fitted after a switch, again 1 s later, a hung switch given up after 3 s); `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size)                             |
-| P3      | `photo.test.ts` (1080p, 4K, 720p, an upright phone; every half at most 960 × 1080)                                                                                                                                                                         |
-| P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)                                                                                                                                           |
-| P5      | `photoExchange.test.ts` (a 960 × 1080 half accepted; the caps unchanged)                                                                                                                                                                                   |
-| P6      | `style.test.ts` (every card under 16.7 megapixels)                                                                                                                                                                                                         |
-| P7      | (nothing on the server: the realtime tests stay as they are)                                                                                                                                                                                               |
+| Promise | Tests                                                                                                                                                                                                                                                                                            |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1      | `media.test.ts` (what's asked of the camera); `RoomView.shoot.test.tsx` (720p in the lobby, on Style and Done; 1080p on entering the Shoot step, 720p on leaving it, kept on Stop, the right size when the camera is turned on on each step); e2e (the camera's size on Layout, Get ready, Pick) |
+| P8      | e2e `style.spec.ts` "#27 P8" (a 1080p test-pattern camera; the same Polaroid at 720p and at 1080p; the detail measured in the downloads)                                                                                                                                                         |
+| P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                                                                                                                                                                                                |
+| P2      | `call.test.ts` "#27" (fitted after a switch, again 1 s later, a hung switch given up after 3 s); `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size)                                                                   |
+| P3      | `photo.test.ts` (1080p, 4K, 720p, an upright phone; every half at most 960 × 1080)                                                                                                                                                                                                               |
+| P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)                                                                                                                                                                                 |
+| P5      | `photoExchange.test.ts` (a 960 × 1080 half accepted; the caps unchanged)                                                                                                                                                                                                                         |
+| P6      | `style.test.ts` (every card under 16.7 megapixels)                                                                                                                                                                                                                                               |
+| P7      | (nothing on the server: the realtime tests stay as they are)                                                                                                                                                                                                                                     |
 
 ## Changes
 
@@ -164,3 +174,11 @@ by a fraction of a dot.
   20 was, rightly, too choppy for P2b).
 - 2026-12-07 (independent review): an upright phone's half shrunk to 960 × 1080 (it would have been 1080 × 1215,
   refused by your partner's browser); the call fitted again 1 s after a switch; a hung switch given up after 3 s.
+- 2026-12-08 (the user): P8, a real sharpness test (a test-pattern camera; the detail in the downloaded card
+  measured at 720p and at 1080p); and the camera's size checked in the lobby and on Style and Done too.
+- 2026-12-08 (P8, measured): the detail kept in Alex's half of a Polaroid: **32.1 at 720p, 253.7 at 1080p** (of
+  255; about 8×). (Two windows sharing one camera couldn't be the "before": a video-file camera always plays at
+  its own size, so the 720p camera is its own file.)
+- 2026-12-08 (mutation testing P8): "at least twice" was too loose: a card drawing its photos just 1% smaller
+  (resampled) still passed (124 vs 31). Now at least 200 of 255 and at least 4× the 720p camera; that planted bug
+  fails it.

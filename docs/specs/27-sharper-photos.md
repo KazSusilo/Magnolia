@@ -45,6 +45,9 @@ today they throw detail away.)
     it happens on arriving at Get ready, before any countdown, so no photo catches it. It's on your device only:
     your internet doesn't change how long it takes.
   - (To try: if the switch feels clunky, the fallback is 1080p for the whole room, as first drafted.)
+  - Found while building it: one camera shared by two pages of the same browser (two windows on one laptop) can't
+    change size for one of them, so there both stay at 720p (the photos as today; nothing breaks). Real couples
+    each have their own camera.
 
 **The call stays the same**
 
@@ -150,3 +153,7 @@ by a fraction of a dot.
 - 2026-12-07 (the user): 1080p only on the Shoot step (from leaving Layout until Pick or Back), to try whether
   the switch is clunky; 720p everywhere else. The photos stay exact (the band's rounding is under 1 dot); compare
   today's and the new downloads side by side in the dev.
+- 2026-12-07 (while building): the switch follows the step on your screen (after the last photo your screen shows
+  Pick before the room's next message says so; the e2e found the camera staying at 1080p on Pick); a shared camera
+  (two windows of one browser) stays at 720p; the e2e's test camera runs at 30 frames a second (Chrome's default
+  20 was, rightly, too choppy for P2b).

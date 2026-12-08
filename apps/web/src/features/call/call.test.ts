@@ -2,7 +2,7 @@ import { DEFAULT_BOOTH, LIMITS, type Peer, type Role, type Signal } from "@magno
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomEvent, RoomState } from "@/features/rooms/connection";
-import { FakeStream, asStream } from "@/test/fakeMedia";
+import { FakeStream, FakeTrack, asStream } from "@/test/fakeMedia";
 import { CallController, type CallDeps } from "./call";
 import type { OpenResult } from "./media";
 import type { PeerLinkOptions } from "./peer";
@@ -57,6 +57,8 @@ interface FakeLink {
   streams: Array<MediaStream | null>;
   handled: Signal[];
   closed: boolean;
+  /** Times it was told the camera's size changed (#27). */
+  fits: number;
 }
 
 let links: FakeLink[];
@@ -69,7 +71,7 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
     openCamera: extra.openCamera ?? (() => Promise.resolve(cameraResult)),
     newSession: () => `mine${String(++sessions).padStart(12, "0")}`,
     createLink: (opts) => {
-      const l: FakeLink = { opts, streams: [], handled: [], closed: false };
+      const l: FakeLink = { opts, streams: [], handled: [], closed: false, fits: 0 };
       links.push(l);
       opts.onState("connecting");
       return {
@@ -80,6 +82,9 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
         },
         close: () => {
           l.closed = true;
+        },
+        fitVideo: () => {
+          l.fits++;
         },
       };
     },
@@ -506,7 +511,7 @@ describe("audit fixes (tests written before the fix)", () => {
       openCamera: () => new Promise((r) => (answer = r)),
       newSession: () => `mine${String(++sessions).padStart(12, "0")}`,
       createLink: (opts) => {
-        links.push({ opts, streams: [], handled: [], closed: false });
+        links.push({ opts, streams: [], handled: [], closed: false, fits: 0 });
         return {
           session: opts.session,
           setLocalStream: () => {},
@@ -713,5 +718,63 @@ describe("#18 P1, P4: the photo channel comes only from the current video connec
     const ch = channel("new");
     links[1]!.opts.onChannel?.(ch);
     expect(c.getState().photoChannel).toBe(ch);
+  });
+});
+
+describe("#27 P1, P2 (review): switching the camera's size during a call", () => {
+  /** In a call with Sam; returns the camera's video track. */
+  async function inCall() {
+    const camera = new FakeStream();
+    cameraResult = { ok: true, stream: asStream(camera), hasMic: true };
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin(), "guest");
+    return { c, track: camera.getVideoTracks()[0] as FakeTrack };
+  }
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+
+  it("after a switch, the call is shrunk to fit again (told once the camera has its new size)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, track } = await inCall();
+      c.setCameraSize("photo");
+      await settle();
+      expect(track.getSettings().height).toBe(1080);
+      expect(links[0]!.fits).toBeGreaterThanOrEqual(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("…and once more 1 s later (a browser that reports the new size a moment late)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c } = await inCall();
+      c.setCameraSize("photo");
+      await settle();
+      const first = links[0]!.fits;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+      expect(links[0]!.fits).toBe(first + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a switch that never finishes (a backgrounded phone) doesn't block the next one: given up after 3 s", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, track } = await inCall();
+      const original = track.applyConstraints.bind(track);
+      track.applyConstraints = () => new Promise<void>(() => {}); // (hangs)
+      c.setCameraSize("photo");
+      await settle();
+      track.applyConstraints = original;
+      c.setCameraSize("call");
+      await act(async () => void (await vi.advanceTimersByTimeAsync(3_000)));
+      expect(track.asked.at(-1)).toMatchObject({ height: { ideal: 720 } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

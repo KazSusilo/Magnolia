@@ -122,3 +122,26 @@ describe("#27 P3: each half of a 16:9 photo", () => {
     expect(cropFor(1280, 720, 16 / 9)).toMatchObject({ outW: 640, outH: 720 });
   });
 });
+
+describe("#27 P3 (review): a phone held upright at 1080p", () => {
+  it("1080 × 1920: the half is 960 × 1080, not 1080 × 1215 (your partner's browser refuses anything over 1080 tall)", () => {
+    const c = cropFor(1080, 1920, 16 / 9);
+    expect({ outW: c.outW, outH: c.outH }).toEqual({ outW: 960, outH: 1080 });
+    expect({ sw: c.sw, sh: c.sh }).toEqual({ sw: 1080, sh: 1215 }); // (the middle of the picture, as before)
+  });
+  it("every half fits what your partner accepts (at most 960 × 1080), whatever the camera", () => {
+    for (const [w, h] of [
+      [1920, 1080],
+      [1080, 1920],
+      [3840, 2160],
+      [2160, 3840],
+      [1280, 720],
+      [720, 1280],
+      [1440, 1080],
+    ]) {
+      const c = cropFor(w!, h!, 16 / 9);
+      expect(c.outH).toBeLessThanOrEqual(1080);
+      expect(c.outW).toBeLessThanOrEqual(960);
+    }
+  });
+});

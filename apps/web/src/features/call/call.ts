@@ -50,6 +50,10 @@ export const INITIAL: CallState = {
   notice: null,
 };
 
+/** A camera size switch is given up after this; the call is fitted again this long after each switch (#27). */
+const SWITCH_GIVE_UP_MS = 3_000;
+const REFIT_AFTER_MS = 1_000;
+
 export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
   Partial<Pick<PeerLink, "fitVideo">>;
 
@@ -189,8 +193,17 @@ export class CallController {
     this.sizing = this.sizing.then(async () => {
       const track = this.state.local?.getVideoTracks()[0];
       if (!track || this.destroyed) return;
-      await setCameraSize(track, this.cameraSize);
+      // (A switch that never finishes, e.g. on a backgrounded phone, is given up after 3 s: #27 review.)
+      await Promise.race([
+        setCameraSize(track, this.cameraSize),
+        new Promise((r) => setTimeout(r, SWITCH_GIVE_UP_MS)),
+      ]);
+      if (this.destroyed) return;
       this.link?.fitVideo?.();
+      // Once more a moment later: some browsers report the camera's new size late (#27 review).
+      setTimeout(() => {
+        if (!this.destroyed) this.link?.fitVideo?.();
+      }, REFIT_AFTER_MS);
     });
   }
 

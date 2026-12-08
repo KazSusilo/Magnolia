@@ -6,7 +6,7 @@
 
 Your photos are taken from your own camera's picture, which today we ask for at 720p, so each half of a photo
 is 640 × 720 and the downloaded cards stretch it (the Polaroid 1.73×, the 2 cut 1.45×): they look soft. This PR
-asks the camera for 1080p, so each half is 960 × 1080, and sizes every card so each half lands on it dot for
+asks the camera for 1080p during the Shoot step only, so each half is 960 × 1080, and sizes every card so each half lands on it dot for
 dot. The video call stays exactly as today (720p, 1.5 Mbit/s): only the photos get sharper.
 
 ## Sketches
@@ -15,7 +15,8 @@ Nothing on screen changes. What changes is the size of the picture at each stage
 
 ```
 TODAY                                          AFTER
- camera: 1280 × 720                             camera: 1920 × 1080 (if it can)
+ camera: 1280 × 720                             camera: 1920 × 1080 on the Shoot step (if it can),
+                                                         1280 × 720 everywhere else
    ├─ call to your partner: 1280 × 720            ├─ call: shrunk to 1280 × 720 (as today)
    └─ your half of a photo: 640 × 720             └─ your half of a photo: 960 × 1080
  the card stretches each half:                  the card places each half dot for dot:
@@ -32,8 +33,18 @@ today they throw detail away.)
 
 **The camera**
 
-- **P1. The camera is asked for 1080p** (1920 × 1080, front camera, as an "ideal": the browser gives the closest
-  it can). A camera that can only do 720p (many laptop webcams) works exactly as today.
+- **P1. 1080p only on the Shoot step:** when you both leave Layout for the Shoot step (Get ready: 1 by 1, the
+  timer, Ready), the camera is asked for 1080p (1920 × 1080, as an "ideal": the browser gives the closest it can);
+  when you leave the Shoot step (on to Pick, or Back to Layout), it's asked for 720p again. Everywhere else (the
+  lobby, Layout, Pick, Style, Done) it's 720p, as today, so the camera works harder only for the shoot's minute or
+  so. A camera that can only do 720p works exactly as today.
+  - Boundary: Stop mid-shoot keeps 1080p (you're still on the Shoot step); turning your camera on (or coming back)
+    on the Shoot step starts at 1080p; turning it on anywhere else starts at 720p.
+  - The switch: the same camera, the call carries on (no reconnect, no "Turn on camera" again). It can freeze or
+    flicker for a moment while the camera readjusts (about 0.1–0.5 s, estimate; up to about 1 s on an old webcam);
+    it happens on arriving at Get ready, before any countdown, so no photo catches it. It's on your device only:
+    your internet doesn't change how long it takes.
+  - (To try: if the switch feels clunky, the fallback is 1080p for the whole room, as first drafted.)
 
 **The call stays the same**
 
@@ -45,8 +56,8 @@ today they throw detail away.)
     frame, estimate), and a picture shrunk from 1080p looks the same or slightly sharper than one taken at 720p.
     The real cost is the camera itself working at 1080p: a little more battery and heat on phones, and some
     cheap laptop webcams can only give 1080p at a lower frame rate (choppier video).
-- **P2b. Smooth video first:** the camera is also asked for 30 frames a second (as an "ideal"). If it gives
-  1080p at fewer than 24 frames a second, we ask it for 720p instead (photos as today, the call smooth). Boundary:
+- **P2b. Smooth video first:** on the Shoot step the camera is also asked for 30 frames a second (as an
+  "ideal"). If it gives 1080p at fewer than 24 frames a second, we ask it for 720p instead (photos as today, the call smooth). Boundary:
   exactly 24: kept at 1080p; 23: back to 720p.
 
 **The photos**
@@ -61,7 +72,10 @@ today they throw detail away.)
   proportions (as since #19); the card on screen and the download still match. With 640 × 720 halves the card is
   the same size, the halves stretched to fit (as today).
 - **P5. Sending them to your partner works as today:** the same checks (at most 2 MB and 1920 × 1080 each); a
-  960 × 1080 half is about 0.2–0.4 MB (estimate), well under the cap.
+  960 × 1080 half is about 0.2–0.4 MB (estimate), well under the cap. On a slow connection they take longer to
+  arrive (estimates: a 4 cut's 6 photos about 1 s longer on 10 Mbit/s upload, about 10 s on 1 Mbit/s, about 20 s
+  on 0.5 Mbit/s); most of it is hidden behind the countdowns, the rest is the "Sending…" / "Getting your
+  photos…" you already see.
 - **P6. Phones can draw them:** the biggest card (Grid, 10.9 megapixels) is under the iPhone's canvas limit
   (16.7 megapixels), and the memory is released after each download (as today).
 
@@ -117,19 +131,22 @@ by a fraction of a dot.
 
 ## Test plan
 
-| Promise | Tests                                                                                                                         |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| P1      | `media.test.ts` (what's asked of the camera)                                                                                  |
-| P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                             |
-| P2      | `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size) |
-| P3      | `photo.test.ts` (1080p, 4K, 720p)                                                                                             |
-| P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)              |
-| P5      | `photoExchange.test.ts` (a 960 × 1080 half accepted; the caps unchanged)                                                      |
-| P6      | `style.test.ts` (every card under 16.7 megapixels)                                                                            |
-| P7      | (nothing on the server: the realtime tests stay as they are)                                                                  |
+| Promise | Tests                                                                                                                                                                                                                                                      |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `media.test.ts` (what's asked of the camera); `RoomView.shoot.test.tsx` (1080p on entering the Shoot step, 720p on leaving it, kept on Stop, the right size when the camera is turned on on each step); e2e (the camera's size on Layout, Get ready, Pick) |
+| P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                                                                                                                                                          |
+| P2      | `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size)                                                                                                                              |
+| P3      | `photo.test.ts` (1080p, 4K, 720p)                                                                                                                                                                                                                          |
+| P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)                                                                                                                                           |
+| P5      | `photoExchange.test.ts` (a 960 × 1080 half accepted; the caps unchanged)                                                                                                                                                                                   |
+| P6      | `style.test.ts` (every card under 16.7 megapixels)                                                                                                                                                                                                         |
+| P7      | (nothing on the server: the realtime tests stay as they are)                                                                                                                                                                                               |
 
 ## Changes
 
 - 2026-12-07: drafted.
 - 2026-12-07 (the user's questions): the math table; the frame and band rounded down (the Grid becomes
   4149 × 2614); what shrinking the call costs, and P2b (smooth video first).
+- 2026-12-07 (the user): 1080p only on the Shoot step (from leaving Layout until Pick or Back), to try whether
+  the switch is clunky; 720p everywhere else. The photos stay exact (the band's rounding is under 1 dot); compare
+  today's and the new downloads side by side in the dev.

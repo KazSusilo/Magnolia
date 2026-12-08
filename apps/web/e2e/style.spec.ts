@@ -148,9 +148,19 @@ test.describe("@media style", () => {
 
   test("#27 P1, P2: the camera is 1080p only on the Shoot step; what Sam receives stays at most 720p", async ({
     page,
-    browser,
+    playwright,
   }) => {
     test.setTimeout(120_000);
+    // Sam in a browser of their own: two pages of one browser share its one camera, and a shared camera can't
+    // change size for one of them (found while building #27; as on one laptop with two windows). Real couples each
+    // have their own camera.
+    const use = test.info().project.use;
+    const samBrowser = await playwright.chromium.launch(use.launchOptions);
+    const samContext = await samBrowser.newContext({
+      baseURL: use.baseURL,
+      permissions: ["camera", "microphone"],
+    });
+    const sam = { context: samContext, page: await samContext.newPage() };
     /** The size of a video on the page (your own camera, or what arrives from your partner). */
     const size = (p: Page, id: "self-video" | "partner-video") =>
       p.evaluate((testId) => {
@@ -159,7 +169,6 @@ test.describe("@media style", () => {
       }, id);
     const code = await createBooth(page, "Alex");
     await page.getByRole("button", { name: "Turn on camera" }).click();
-    const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
@@ -188,7 +197,7 @@ test.describe("@media style", () => {
       timeout: 20_000,
     });
     await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1280x720");
-    await sam.context.close();
+    await samBrowser.close();
   });
 
   test("P11: Sam leaves on the Done screen; Alex keeps the card and can still download it", async ({

@@ -686,6 +686,25 @@ describe("#27 P1: 1080p only on the Shoot step", () => {
     expect(cameraSize()).toBe("1280x720");
   });
 
+  it("(found by the e2e) the last photo taken: on to Pick on your screen, back to 720p (before the room says so)", async () => {
+    // The last of the 6 photos, 10 s from now; the room's next message would come later.
+    await renderShoot(
+      booth(
+        {},
+        {
+          screen: "shooting",
+          photos: ["host", "host", "host", "host", "host"],
+          run: { startedAt: Date.now(), count: 1, sides: [] },
+        },
+      ),
+    );
+    await later(0);
+    expect(cameraSize()).toBe("1920x1080");
+    await later(11_000); // (the photo, and its 1 s)
+    expect(screen.getByRole("heading", { name: "Pick your photos" })).toBeInTheDocument();
+    expect(cameraSize()).toBe("1280x720");
+  });
+
   it("Back to Layout: back to 720p", async () => {
     const ws = await renderShoot();
     await later(0);

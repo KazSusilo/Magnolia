@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeStream, asStream } from "@/test/fakeMedia";
-import { MEDIA_PROBLEM_MESSAGES, openCamera, problemFor, stopStream } from "./media";
+import { FakeTrack } from "@/test/fakeMedia";
+import {
+  MEDIA_CONSTRAINTS,
+  MEDIA_PROBLEM_MESSAGES,
+  openCamera,
+  problemFor,
+  setCameraSize,
+  stopStream,
+} from "./media";
 
 const fail = (name: string) => () => Promise.reject(new DOMException("x", name));
 /** You already allowed the mic for this site (in the browser's settings). */
@@ -161,4 +169,71 @@ it("stopStream turns every track off (the camera light goes out)", () => {
   stopStream(asStream(stream));
   expect(stream.tracks.every((t) => t.readyState === "ended")).toBe(true);
   stopStream(null); // nothing to stop: fine
+});
+
+describe("#27 P1, P2b: the camera's size (1080p only for the shoot)", () => {
+  const track = () => new FakeTrack("video");
+  const asTrack = (t: FakeTrack) => t as unknown as MediaStreamTrack;
+
+  it("P1: the camera opens at 720p (everywhere but the shoot), 30 frames a second, the front camera", () => {
+    expect(MEDIA_CONSTRAINTS.video).toEqual({
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30 },
+      facingMode: "user",
+    });
+  });
+
+  it("P1: for the shoot: 1920 × 1080, 30 frames a second, still the front camera", async () => {
+    const t = track();
+    expect(await setCameraSize(asTrack(t), "photo")).toBe("photo");
+    expect(t.asked).toEqual([
+      {
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 },
+        facingMode: "user",
+      },
+    ]);
+  });
+
+  it("P1: after the shoot: back to 1280 × 720", async () => {
+    const t = track();
+    await setCameraSize(asTrack(t), "photo");
+    expect(await setCameraSize(asTrack(t), "call")).toBe("call");
+    expect(t.asked.at(-1)).toEqual({
+      width: { ideal: 1280 },
+      height: { ideal: 720 },
+      frameRate: { ideal: 30 },
+      facingMode: "user",
+    });
+  });
+
+  it("P2b boundary: 1080p at exactly 24 frames a second is kept", async () => {
+    const t = track();
+    t.fpsAt1080 = 24;
+    expect(await setCameraSize(asTrack(t), "photo")).toBe("photo");
+    expect(t.getSettings().height).toBe(1080);
+  });
+
+  it("P2b: 1080p at 23 frames a second (a cheap webcam): back to 720p, smooth video first", async () => {
+    const t = track();
+    t.fpsAt1080 = 23;
+    expect(await setCameraSize(asTrack(t), "photo")).toBe("call");
+    expect(t.getSettings()).toMatchObject({ height: 720, frameRate: 30 });
+  });
+
+  it("P1: a camera that can only do 720p (it stays 720p when asked for 1080p): fine, as today", async () => {
+    const t = track();
+    t.applyConstraints = async (c) => void t.asked.push(c); // (it ignores the bigger size)
+    expect(await setCameraSize(asTrack(t), "photo")).toBe("call");
+    expect(t.getSettings()).toMatchObject({ width: 1280, height: 720 });
+  });
+
+  it("negative: a browser that refuses the change: no error, the camera as it was", async () => {
+    const t = track();
+    t.refuses = true;
+    expect(await setCameraSize(asTrack(t), "photo")).toBe("call");
+    expect(t.getSettings()).toMatchObject({ height: 720 });
+  });
 });

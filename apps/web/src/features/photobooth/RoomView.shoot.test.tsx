@@ -21,6 +21,8 @@ let captures: Array<{ aspect: number }>;
 let partnerCaptures: Array<{ aspect: number }>;
 const urls = new WeakMap<Blob, string>();
 let reducedMotion: boolean;
+/** The pretend cameras opened (the last is the one in use). */
+let cameras: FakeStream[];
 
 beforeEach(() => {
   FakeSocket.reset();
@@ -29,6 +31,7 @@ beforeEach(() => {
   saved = new Map();
   revoked = [];
   reducedMotion = false;
+  cameras = [];
   vi.useFakeTimers({ now: 1_000_000 });
   // (jsdom has no video playback)
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
@@ -106,7 +109,11 @@ async function renderShoot(b: BoothState = booth(), you: Peer = host) {
       code="ABCDEF"
       connectionDeps={deps()}
       callDeps={{
-        openCamera: async () => ({ ok: true, stream: asStream(new FakeStream()), hasMic: true }),
+        openCamera: async () => {
+          const camera = new FakeStream();
+          cameras.push(camera);
+          return { ok: true, stream: asStream(camera), hasMic: true };
+        },
       }}
       shootDeps={shootDeps}
     />,
@@ -626,5 +633,64 @@ describe("#17 P17: after the last photo", () => {
     await later(1_000); // the last photo counts: on to Pick, on this screen, before the room says so
     expect(screen.getByRole("heading", { name: /Pick your photos/ })).toBeInTheDocument();
     expect(screen.queryByText(/retak/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("#27 P1: 1080p only on the Shoot step", () => {
+  const cameraSize = () => {
+    const s = cameras.at(-1)!.getVideoTracks()[0]!.getSettings();
+    return `${s.width}x${s.height}`;
+  };
+
+  it("turned on on the Shoot step (Get ready): 1080p", async () => {
+    await renderShoot();
+    await later(0);
+    expect(cameraSize()).toBe("1920x1080");
+  });
+
+  it("turned on on Layout: 720p; then both leave Layout for the Shoot step: 1080p", async () => {
+    const ws = await renderShoot(booth({ step: "layout" }));
+    await later(0);
+    expect(cameraSize()).toBe("1280x720");
+    server(ws, { type: "booth", booth: booth(), by: "guest" });
+    await later(0);
+    expect(cameraSize()).toBe("1920x1080");
+  });
+
+  it("Stop mid-shoot keeps 1080p (still the Shoot step)", async () => {
+    const ws = await renderShoot();
+    server(ws, {
+      type: "booth",
+      booth: booth(
+        {},
+        { screen: "shooting", photos: ["host"], stopped: { by: "guest", reason: "stop" } },
+      ),
+      by: "guest",
+    });
+    await later(0);
+    expect(cameraSize()).toBe("1920x1080");
+  });
+
+  it("on to Pick: back to 720p", async () => {
+    const ws = await renderShoot();
+    await later(0);
+    server(ws, {
+      type: "booth",
+      booth: booth(
+        { step: "pick", pick: [null, null, null, null] },
+        { screen: "done", photos: ["host", "host", "host", "host", "host", "host"] },
+      ),
+      by: "guest",
+    });
+    await later(0);
+    expect(cameraSize()).toBe("1280x720");
+  });
+
+  it("Back to Layout: back to 720p", async () => {
+    const ws = await renderShoot();
+    await later(0);
+    server(ws, { type: "booth", booth: booth({ step: "layout" }), by: "guest" });
+    await later(0);
+    expect(cameraSize()).toBe("1280x720");
   });
 });

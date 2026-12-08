@@ -98,3 +98,27 @@ describe("#17 P15: taking the photo", () => {
     expect(await capturePhoto(empty, 4 / 3, () => canvas as never)).toBeNull();
   });
 });
+
+describe("#27 P3: each half of a 16:9 photo", () => {
+  it("a 1080p camera: 960 × 1080, from the middle", () => {
+    expect(cropFor(1920, 1080, 16 / 9)).toEqual({
+      sx: 480,
+      sy: 0,
+      sw: 960,
+      sh: 1080,
+      outW: 960,
+      outH: 1080,
+    });
+  });
+  it("boundary: a 4K camera is scaled down to 1080 tall: 960 × 1080", () => {
+    expect(cropFor(3840, 2160, 16 / 9)).toMatchObject({
+      sw: 1920,
+      sh: 2160,
+      outW: 960,
+      outH: 1080,
+    });
+  });
+  it("boundary: a 720p camera keeps its own size (never scaled up): 640 × 720", () => {
+    expect(cropFor(1280, 720, 16 / 9)).toMatchObject({ outW: 640, outH: 720 });
+  });
+});

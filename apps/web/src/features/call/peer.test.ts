@@ -18,7 +18,9 @@ class FakePc {
   candidates: unknown[] = [];
   restarts = 0;
   closed = false;
-  params: { encodings: Array<{ maxBitrate?: number }> } = { encodings: [] };
+  params: { encodings: Array<{ maxBitrate?: number; scaleResolutionDownBy?: number }> } = {
+    encodings: [],
+  };
   added: Array<{ kind: string }> = [];
   constructor(readonly config: RTCConfiguration) {
     FakePc.last = this;
@@ -427,5 +429,55 @@ describe("#18 P1: the photo channel", () => {
     l.close();
     expect(got.at(-1)).toBeNull();
     expect(ch.closed).toBe(true);
+  });
+});
+
+describe("#27 P2: the call is sent at 720p at most, whatever the camera gives", () => {
+  const camera = (width: number, height: number) => {
+    const s = new FakeStream(["video"]);
+    s.tracks[0]!.settings = { width, height, frameRate: 30 };
+    return s;
+  };
+  const sent = () => FakePc.last.params.encodings[0]!;
+
+  it("a 1080p camera is sent at 2/3 size (1280 × 720), with the same 1.5 Mbit/s cap", async () => {
+    link().setLocalStream(asStream(camera(1920, 1080)));
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1.5);
+    expect(sent().maxBitrate).toBe(1_500_000);
+  });
+
+  it("boundary: a 720p camera is sent as is", async () => {
+    link().setLocalStream(asStream(camera(1280, 720)));
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1);
+  });
+
+  it("boundary: a smaller camera (640 × 480) is never made bigger", async () => {
+    link().setLocalStream(asStream(camera(640, 480)));
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1);
+  });
+
+  it("a phone held upright (1080 × 1920): the short side counts, still 720", async () => {
+    link().setLocalStream(asStream(camera(1080, 1920)));
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1.5);
+  });
+
+  it("the camera's size changes mid-call (1080p for the shoot, then back): shrunk again to fit", async () => {
+    const l = link();
+    const s = camera(1280, 720);
+    l.setLocalStream(asStream(s));
+    await flush();
+    s.tracks[0]!.settings = { width: 1920, height: 1080, frameRate: 30 };
+    l.fitVideo();
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1.5);
+    s.tracks[0]!.settings = { width: 1280, height: 720, frameRate: 30 };
+    l.fitVideo();
+    await flush();
+    expect(sent().scaleResolutionDownBy).toBe(1);
+    expect(sent().maxBitrate).toBe(1_500_000);
   });
 });

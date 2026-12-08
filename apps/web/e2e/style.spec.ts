@@ -99,7 +99,7 @@ async function download(p: Page) {
 test.describe("@media style", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
 
-  test("P3–P10: a Polaroid in Gradient; each downloads the same 2400 × 1650 JPEG; both Go again", async ({
+  test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1434 JPEG (#27); both Go again", async ({
     page,
     browser,
   }) => {
@@ -108,7 +108,7 @@ test.describe("@media style", () => {
     // Each downloads their own copy: the same date (the host's) in both names, a real JPEG at the card's size.
     const alex = await download(page);
     const sams = await download(sam.page);
-    expect(alex.size).toEqual({ width: 2400, height: 1650 });
+    expect(alex.size).toEqual({ width: 2086, height: 1434 });
     expect(alex.name).toMatch(/^magnolia-polaroid-\d{4}-\d{2}-\d{2}\.jpg$/);
     expect(sams).toEqual(alex);
 
@@ -146,6 +146,51 @@ test.describe("@media style", () => {
     await sam.context.close();
   });
 
+  test("#27 P1, P2: the camera is 1080p only on the Shoot step; what Sam receives stays at most 720p", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    /** The size of a video on the page (your own camera, or what arrives from your partner). */
+    const size = (p: Page, id: "self-video" | "partner-video") =>
+      p.evaluate((testId) => {
+        const v = document.querySelector<HTMLVideoElement>(`[data-testid="${testId}"]`);
+        return v ? `${v.videoWidth}x${v.videoHeight}` : "none";
+      }, id);
+    const code = await createBooth(page, "Alex");
+    await page.getByRole("button", { name: "Turn on camera" }).click();
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    await startPhotobooth(page, sam.page);
+    await sam.page.getByRole("button", { name: "Turn on camera" }).click();
+    // Layout: 720p.
+    await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1280x720");
+    await page.getByRole("radio", { name: /Polaroid/ }).click();
+    await expect(sam.page.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
+    // The Shoot step (Get ready): 1080p, and what Sam receives is still at most 720 tall.
+    await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1920x1080");
+    await page.waitForTimeout(3_000); // (the call settles at its new size)
+    const received = await size(sam.page, "partner-video");
+    expect(Number(received.split("x")[1])).toBeLessThanOrEqual(720);
+    expect(Number(received.split("x")[1])).toBeGreaterThan(0);
+    // The shoot, then Pick: back to 720p.
+    await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
+    await expect(sam.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
+    await expect(page.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1280x720");
+    await sam.context.close();
+  });
+
   test("P11: Sam leaves on the Done screen; Alex keeps the card and can still download it", async ({
     page,
     browser,
@@ -157,7 +202,7 @@ test.describe("@media style", () => {
       timeout: 15_000,
     });
     await expect(page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
-    expect((await download(page)).size).toEqual({ width: 2400, height: 1650 });
+    expect((await download(page)).size).toEqual({ width: 2086, height: 1434 });
     // (Go again appears once you've downloaded, but waits for Sam to come back.)
     await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
   });

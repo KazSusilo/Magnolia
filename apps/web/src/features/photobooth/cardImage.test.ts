@@ -57,14 +57,14 @@ describe("#19 P2: the frame, drawn", () => {
   it("White: the whole card white, then dark ink text", () => {
     const { ctx, calls } = recorder();
     drawCard(ctx, twoCut("white"));
-    expect(calls[0]).toEqual({ op: "fillRect", args: [0, 0, 2000, 2432], fill: "#ffffff" });
+    expect(calls[0]).toEqual({ op: "fillRect", args: [0, 0, 2064, 2510], fill: "#ffffff" });
     for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#1f1b24");
   });
 
   it("Black: the whole card black, white text", () => {
     const { ctx, calls } = recorder();
     drawCard(ctx, twoCut("black"));
-    expect(calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 2000, 2432], fill: "#1b1c1f" });
+    expect(calls[0]).toMatchObject({ op: "fillRect", args: [0, 0, 2064, 2510], fill: "#1b1c1f" });
     for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#ffffff");
   });
 
@@ -79,7 +79,7 @@ describe("#19 P2: the frame, drawn", () => {
     const { ctx, calls, stops } = recorder();
     drawCard(ctx, twoCut("gradient"));
     const fill = calls[0]!.fill as { gradient: number[] };
-    expect(fill.gradient).toEqual([0, 0, 0, 2432]);
+    expect(fill.gradient).toEqual([0, 0, 0, 2510]);
     expect(stops).toEqual([
       [0, "#e8579c"],
       [1, "#4a86e8"],
@@ -114,18 +114,27 @@ describe("#20 P15, P17: Gradient is the couple's own colours", () => {
 });
 
 describe("#19 P7: the photos and the band, where the card on screen has them", () => {
-  it("each photo's two halves side by side in its slot (2 cut: 1860 × 1046 at 70, 70 and 70, 1186)", () => {
+  it("each photo's two halves side by side in its slot (2 cut: 1920 × 1080 at 72, 72 and 72, 1224)", () => {
     const { ctx, calls } = recorder();
     drawCard(ctx, twoCut("white"));
     const drawn = calls
       .filter((c) => c.op === "drawImage")
       .map((c) => [(c.args[0] as { name: string }).name, ...c.args.slice(5)]);
     expect(drawn).toEqual([
-      ["1-left", 70, 70, 930, 1046],
-      ["1-right", 1000, 70, 930, 1046],
-      ["2-left", 70, 1186, 930, 1046],
-      ["2-right", 1000, 1186, 930, 1046],
+      ["1-left", 72, 72, 960, 1080],
+      ["1-right", 1032, 72, 960, 1080],
+      ["2-left", 72, 1224, 960, 1080],
+      ["2-right", 1032, 1224, 960, 1080],
     ]);
+  });
+
+  it("#27 P4: a 960 × 1080 half is drawn dot for dot: the whole photo, at its own size", () => {
+    const { ctx, calls } = recorder();
+    drawCard(ctx, twoCut("white"));
+    for (const c of calls.filter((c) => c.op === "drawImage")) {
+      expect(c.args.slice(1, 5)).toEqual([0, 0, 960, 1080]);
+      expect(c.args.slice(7, 9)).toEqual([960, 1080]);
+    }
   });
 
   it("each half fills its place without stretching (cut to its shape from the middle)", () => {
@@ -151,12 +160,12 @@ describe("#19 P7: the photos and the band, where the card on screen has them", (
       ["Dec 6, 2026", "right"],
     ]);
     const [magnolia, date] = texts;
-    expect(magnolia!.args[1]).toBe(70); // (the border)
-    expect(date!.args[1]).toBe(2000 - 70);
-    // In the middle of the band (2232 to 2432).
-    expect(magnolia!.args[2]).toBe(2332);
-    expect(magnolia!.font).toBe("bold 90px Caveat");
-    expect(date!.font).toBe(`${90 * 0.72}px Caveat`);
+    expect(magnolia!.args[1]).toBe(72); // (the border)
+    expect(date!.args[1]).toBe(2064 - 72);
+    // In the middle of the band (2304 to 2510).
+    expect(magnolia!.args[2]).toBe(2407);
+    expect(parseFloat(magnolia!.font!.replace("bold ", ""))).toBeCloseTo(2064 * 0.045, 6);
+    expect(parseFloat(date!.font!)).toBeCloseTo(2064 * 0.045 * 0.72, 6);
   });
 
   it("the photos are drawn after the frame (over it), the text last", () => {
@@ -202,7 +211,7 @@ describe("#19 P6: the file", () => {
       },
     );
     // (The size it was drawn at; emptied afterwards.)
-    expect(await blob!.text()).toBe("image/jpeg 0.92 2000x2432");
+    expect(await blob!.text()).toBe("image/jpeg 0.92 2064x2510");
     expect(blob?.type).toBe("image/jpeg");
 
     expect(loaded).toHaveLength(4);

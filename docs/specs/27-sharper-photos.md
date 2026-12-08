@@ -21,7 +21,7 @@ TODAY                                          AFTER
  the card stretches each half:                  the card places each half dot for dot:
    Polaroid 2400 × 1650 (1.73×)                   Polaroid 2086 × 1434 (1×)
    2 cut    2000 × 2432 (1.45×)                   2 cut    2064 × 2510 (1×)
-   Grid     3000 × 1890 (1.08×)                   Grid     4152 × 2617 (1×)
+   Grid     3000 × 1890 (1.08×)                   Grid     4149 × 2614 (1×)
    4 cut    1200 × 2836 (0.87×: shrunk)           4 cut    2064 × 4876 (1×)
 ```
 
@@ -40,6 +40,14 @@ today they throw detail away.)
 - **P2. The call sends at most 1280 × 720,** shrunk from the camera's picture (1080p is sent at 2/3 size), with
   the same 1.5 Mbit/s cap. Boundary: a 720p camera is sent as is (never made bigger); a camera giving 1080p is
   shrunk to 720p; if the camera's size changes mid-call (a phone turned), the call is shrunk again to fit.
+  - What the extra step costs (honestly): the shrink is done by the browser's video encoder, frame by frame, as
+    part of the work it already does to send the video; it adds no noticeable delay (well under a millisecond a
+    frame, estimate), and a picture shrunk from 1080p looks the same or slightly sharper than one taken at 720p.
+    The real cost is the camera itself working at 1080p: a little more battery and heat on phones, and some
+    cheap laptop webcams can only give 1080p at a lower frame rate (choppier video).
+- **P2b. Smooth video first:** the camera is also asked for 30 frames a second (as an "ideal"). If it gives
+  1080p at fewer than 24 frames a second, we ask it for 720p instead (photos as today, the call smooth). Boundary:
+  exactly 24: kept at 1080p; 23: back to 720p.
 
 **The photos**
 
@@ -47,13 +55,33 @@ today they throw detail away.)
   shape (as today). Boundary: a camera giving more (e.g. 4K) is scaled down to 1080 tall; a camera giving less
   keeps its own size (never scaled up: 720p gives 640 × 720, as today).
 - **P4. Every card places each half dot for dot** (when the halves are 960 × 1080): the downloads are 4 cut
-  2064 × 4876, Grid 4152 × 2617, 2 cut 2064 × 2510, Polaroid 2086 × 1434. The border, band and text keep their
+  2064 × 4876, Grid 4149 × 2614, 2 cut 2064 × 2510, Polaroid 2086 × 1434 (the math is below). Each photo's
+  space on the card is exactly 1920 × 1080 (two halves of 960 × 1080); nothing about a photo is rounded. Only the
+  frame's thickness and the band are rounded, always **down** (to a whole dot). The border, band and text keep their
   proportions (as since #19); the card on screen and the download still match. With 640 × 720 halves the card is
   the same size, the halves stretched to fit (as today).
 - **P5. Sending them to your partner works as today:** the same checks (at most 2 MB and 1920 × 1080 each); a
   960 × 1080 half is about 0.2–0.4 MB (estimate), well under the cap.
 - **P6. Phones can draw them:** the biggest card (Grid, 10.9 megapixels) is under the iPhone's canvas limit
   (16.7 megapixels), and the memory is released after each download (as today).
+
+**The math** (every number from the card's own proportions, the same rule the card on screen uses since #19:
+the border is a share of the card's width, the photo space is what's left, its height is 9/16 of its width, the
+band is a share of the width):
+
+| Card     | Width | Border (rounded down)   | Photo space: width              | Photo space: height | Each half  | Band (rounded down)    | Height                                    |
+| -------- | ----- | ----------------------- | ------------------------------- | ------------------- | ---------- | ---------------------- | ----------------------------------------- |
+| 4 cut    | 2064  | 3.5% = 72.24 → **72**   | 2064 − 2 × 72 = **1920**        | 1920 × 9/16 = 1080  | 960 × 1080 | 13% = 268.32 → **268** | 72 + 4 × 1080 + 3 × 72 + 268 = **4876**   |
+| Grid     | 4149  | 2.5% = 103.73 → **103** | (4149 − 3 × 103) ÷ 2 = **1920** | 1080                | 960 × 1080 | 6% = 248.94 → **248**  | 103 + 2 × 1080 + 1 × 103 + 248 = **2614** |
+| 2 cut    | 2064  | 3.5% = 72.24 → **72**   | 2064 − 2 × 72 = **1920**        | 1080                | 960 × 1080 | 10% = 206.4 → **206**  | 72 + 2 × 1080 + 1 × 72 + 206 = **2510**   |
+| Polaroid | 2086  | 4% = 83.44 → **83**     | 2086 − 2 × 83 = **1920**        | 1080                | 960 × 1080 | 13% = 271.18 → **271** | 83 + 1080 + 271 = **1434**                |
+
+For comparison, today: 4 cut halves 558 × 628 (shrunk from 640 × 720), Grid 693.75 × 780 (stretched 1.08×, and
+not even a whole number of dots wide), 2 cut 930 × 1046 (1.45×), Polaroid 1104 × 1242 (1.73×).
+
+Each width is the smallest one where the photo space comes out at exactly 1920: with any other width nearby,
+the rounding of the border would make the photo space 1919 or 1921, and the halves would be squeezed or stretched
+by a fraction of a dot.
 
 **Cost**
 
@@ -68,12 +96,14 @@ today they throw detail away.)
 
 ## Decisions
 
-| Question                                        | Answer (and who decided)                                                                                                      |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Sharper call too?                               | No: the call stays 720p @ 1.5 Mbit/s (the user, after the A/B test)                                                           |
-| Which cards change size                         | _Recommended: all four, each half exactly 960 × 1080 (your last direction: "each half 1080p", exact, heights not rounded)_    |
-| A camera that only gives 720p                   | _Recommended: the same card sizes, the halves stretched as today (one size per layout; simpler, and the card looks the same)_ |
-| Card sizes not round numbers (e.g. 2086 × 1434) | _Recommended: fine: exact is what makes it dot for dot_                                                                       |
+| Question                                           | Answer (and who decided)                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Sharper call too?                                  | No: the call stays 720p @ 1.5 Mbit/s (the user, after the A/B test)                                                           |
+| Which cards change size                            | _Recommended: all four, each half exactly 960 × 1080 (your last direction: "each half 1080p", exact, heights not rounded)_    |
+| A camera that only gives 720p                      | _Recommended: the same card sizes, the halves stretched as today (one size per layout; simpler, and the card looks the same)_ |
+| Card sizes not round numbers (e.g. 2086 × 1434)    | _Recommended: fine: exact is what makes it dot for dot_                                                                       |
+| Rounding the frame and band                        | Down, never up (the user)                                                                                                     |
+| A webcam that gives 1080p only at a low frame rate | _Recommended: under 24 frames a second, back to 720p (smooth video matters more than sharper photos)_                         |
 
 ## Cost and abuse (the 5 questions)
 
@@ -90,6 +120,7 @@ today they throw detail away.)
 | Promise | Tests                                                                                                                         |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | P1      | `media.test.ts` (what's asked of the camera)                                                                                  |
+| P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                             |
 | P2      | `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size) |
 | P3      | `photo.test.ts` (1080p, 4K, 720p)                                                                                             |
 | P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)              |
@@ -100,3 +131,5 @@ today they throw detail away.)
 ## Changes
 
 - 2026-12-07: drafted.
+- 2026-12-07 (the user's questions): the math table; the frame and band rounded down (the Grid becomes
+  4149 × 2614); what shrinking the call costs, and P2b (smooth video first).

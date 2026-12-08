@@ -980,7 +980,7 @@ from about 15.5 s to under 1 s in each browser; 2 planted bugs, 2 caught.
 
 ## 20. Back to the lobby; rooms at /room/CODE
 
-**When:** _(merge date)_ · **PR:** #25 · **Tag:** `progress/25-back-to-room` · **Version:** 0.2.2
+**When:** 2026-12-07 · **PR:** #25 · **Tag:** `progress/25-back-to-room` · **Version:** 0.2.2
 
 **What:** After a photobooth round, the Done screen now has **Back to lobby** (left) next to **Go again**
 (right). Both need the two of you: one press says "Waiting for Sam…", and Sam sees "Alex wants to go back to the

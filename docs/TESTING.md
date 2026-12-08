@@ -165,7 +165,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   exchange sending nothing to a marked seat (also after a reload). The existing tests' wording moved to "room".
 - **E2E:** the old links' 308 redirect (and that malformed or odd-looking ones never redirect anywhere else), the
   tab title, and a real Back to lobby between two people (camera lane).
-- **Known gaps:** the alone rule counts any connection in the seat, so a partner who dropped silently (not yet
+- **Known gaps:** a partner whose connection drops on the Done screen counts as gone at once, so Back to lobby
+  works for you alone straight away (left as is by the user; their undownloaded card could be lost). The alone rule counts any connection in the seat, so a partner who dropped silently (not yet
   freed) keeps it "not alone" until their seat is freed; tested only at the room level.
 
 ### #20 (the lobby)

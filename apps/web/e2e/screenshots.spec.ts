@@ -29,7 +29,7 @@ test("booth screens", async ({ page, browser }, info) => {
     .getByRole("dialog")
     .getByLabel(/your name/i)
     .fill("Alex");
-  const createButton = page.getByRole("dialog").getByRole("button", { name: "Create booth" });
+  const createButton = page.getByRole("dialog").getByRole("button", { name: "Create room" });
   await expect(createButton).toBeEnabled();
   await expect(createButton).toHaveCSS("opacity", "1");
   await shot(page, "create");
@@ -46,18 +46,18 @@ test("booth screens", async ({ page, browser }, info) => {
   await sam.page.goto("/photobooth?action=join");
   const dialog = sam.page.getByRole("dialog");
   for (const wrong of ["ZZZZZZ", "ZZZZZY"]) {
-    await dialog.getByLabel("Booth code").fill(wrong);
-    await dialog.getByRole("button", { name: "Join booth" }).click();
+    await dialog.getByLabel("Room code").fill(wrong);
+    await dialog.getByRole("button", { name: "Join room" }).click();
   }
   await expect(dialog.getByText(/3 attempts left/)).toBeVisible();
   await shot(sam.page, "join-attempts-left");
 
   await page.goto("/photobooth");
-  await page.getByRole("region", { name: "Rejoin your booth" }).waitFor();
+  await page.getByRole("region", { name: "Rejoin your room" }).waitFor();
   await shot(page, "lobby-rejoin");
 
-  await sam.page.goto("/photobooth/ABCDEF");
-  await sam.page.getByRole("heading", { name: "No booth here" }).waitFor();
+  await sam.page.goto("/room/ABCDEF");
+  await sam.page.getByRole("heading", { name: "No room here" }).waitFor();
   await shot(sam.page, "no-booth");
   await sam.context.close();
 });

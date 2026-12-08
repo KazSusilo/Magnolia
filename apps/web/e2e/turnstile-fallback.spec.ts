@@ -9,8 +9,8 @@ test("P1: the tests' human check is the local stand-in; nothing is fetched from 
     if (new URL(r.url()).hostname === "challenges.cloudflare.com") toCloudflare.push(r.url());
   });
   await page.goto("/photobooth?action=create");
-  const dialog = page.getByRole("dialog", { name: "Create a booth" });
-  await expect(dialog.getByRole("button", { name: "Create booth" })).toBeEnabled();
+  const dialog = page.getByRole("dialog", { name: "Create a room" });
+  await expect(dialog.getByRole("button", { name: "Create room" })).toBeEnabled();
   expect(
     await page.evaluate(() =>
       [...document.querySelectorAll("script[src]")].some((s) =>
@@ -37,8 +37,8 @@ test("P2: a human check that never arrives: after 15 s it says so, and Try again
     await route.continue();
   });
   await page.goto("/photobooth?action=create");
-  const dialog = page.getByRole("dialog", { name: "Create a booth" });
-  await expect(dialog.getByRole("button", { name: "Create booth" })).toBeDisabled();
+  const dialog = page.getByRole("dialog", { name: "Create a room" });
+  await expect(dialog.getByRole("button", { name: "Create room" })).toBeDisabled();
   // Boundary: not yet at 14 s…
   await page.clock.fastForward(14_000);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
@@ -46,5 +46,5 @@ test("P2: a human check that never arrives: after 15 s it says so, and Try again
   await page.clock.fastForward(1_000);
   await expect(dialog.getByRole("alert")).toContainText("The human check couldn't load.");
   await dialog.getByRole("button", { name: "Try the check again" }).click();
-  await expect(dialog.getByRole("button", { name: "Create booth" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Create room" })).toBeEnabled();
 });

@@ -596,3 +596,62 @@ describe("#19 P10 (review): Go again, round after round on one connection", () =
     expect(ca.readyState).toBe("open");
   });
 });
+
+describe("#25 P9: someone new in your partner's seat (withhold)", () => {
+  it("nothing is sent to them: not your halves, not copies of your partner's", async () => {
+    const { a, b, connect } = pair();
+    connect();
+    b.ex.update(state({ taken: 2, counting: 2 }));
+    a.ex.update(
+      state({
+        taken: 2,
+        counting: 2,
+        mine: new Map([[0, fakeJpeg()]]),
+        theirs: new Map([[1, fakeJpeg(2000)]]),
+        withhold: true,
+      }),
+    );
+    await flush();
+    expect(b.got).toEqual([]);
+  });
+
+  it("(review) the mark arriving while photos are queued or being sent: none of them goes", async () => {
+    const { a, b, connect } = pair();
+    connect();
+    b.ex.update(state({ taken: 4, counting: 4 }));
+    await flush();
+    const mine = new Map([0, 1, 2, 3].map((i) => [i, fakeJpeg(40_000 + i)] as const));
+    a.ex.update(state({ taken: 4, counting: 4, mine }));
+    // (At once, before the first photo's bytes have been read: it's already on its way out of the queue.)
+    a.ex.update(state({ taken: 4, counting: 4, mine, withhold: true }));
+    await flush();
+    expect(b.got).toEqual([]);
+  });
+
+  it("(review) nothing is accepted from them either: they can't replace your partner's halves on your card", async () => {
+    const me = browser();
+    exchanges.push(me.ex);
+    const ch = new FakeDataChannel();
+    me.ex.update(state({ taken: 2, counting: 2, withhold: true }));
+    me.ex.attach(ch);
+    await flush();
+    ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "sender", size: 1000 }));
+    ch.receive(await fakeJpeg().arrayBuffer());
+    ch.receive(JSON.stringify({ t: "photo", i: 0, whose: "receiver", size: 1000 }));
+    ch.receive(await fakeJpeg().arrayBuffer());
+    await flush();
+    expect(me.got).toEqual([]);
+  });
+
+  it("a new round (reset, the mark cleared): photos go to whoever is there now", async () => {
+    const { a, b, connect } = pair();
+    connect();
+    a.ex.update(state({ withhold: true }));
+    a.ex.reset();
+    b.ex.reset();
+    b.ex.update(state({ taken: 1, counting: 1 }));
+    a.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg()]]) }));
+    await flush();
+    expect(b.got).toHaveLength(1);
+  });
+});

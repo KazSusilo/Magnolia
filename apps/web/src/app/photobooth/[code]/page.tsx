@@ -1,46 +1,21 @@
-import { isValidRoomCode, normalizeRoomCode } from "@magnolia/shared";
+import { isValidRoomCode } from "@magnolia/shared";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { button } from "@/components/ui/styles";
-import { RoomView } from "@/features/photobooth/RoomView";
+import { permanentRedirect } from "next/navigation";
+import { BadCodePage, parseCodeParam, roomPath } from "@/features/rooms/roomLinks";
 
 interface Props {
   params: Promise<{ code: string }>;
 }
 
-function parse(raw: string): string {
-  try {
-    return normalizeRoomCode(decodeURIComponent(raw));
-  } catch {
-    return ""; // malformed %-encoding
-  }
-}
+export const metadata: Metadata = { title: "Room · Magnolia" };
 
-// A generic title on purpose: the code isn't shown in tab titles, bookmarks' names or window lists.
-// (It's still in the URL, which is how sharing the link works.)
-export const metadata: Metadata = { title: "Photobooth · Magnolia" };
-
-export default async function RoomPage({ params }: Props) {
-  const raw = (await params).code;
-  const code = parse(raw);
-
-  if (!isValidRoomCode(code)) {
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 px-5 text-center">
-        <h1 className="font-hand text-6xl font-bold">Hmm, that code doesn&apos;t look right</h1>
-        <p className="text-ink-soft">
-          Booth codes are 6 characters, like ABC-DEF. Ask your partner to send it again.
-        </p>
-        <Link href="/photobooth?action=join" className={button.primary}>
-          Enter a code
-        </Link>
-      </main>
-    );
-  }
-
-  // Shared links may be lowercase or include the dash; send everyone to the same canonical URL.
-  if (raw !== code) redirect(`/photobooth/${code}`);
-
-  return <RoomView code={code} />;
+/**
+ * Old room links (#25 P6): /photobooth/CODE, from before rooms moved to /room/CODE. A permanent redirect there,
+ * after the same code check: only ever to /room/<a valid code> on this site. A malformed code gets the "doesn't
+ * look right" page, at the address you opened.
+ */
+export default async function OldRoomLink({ params }: Props) {
+  const code = parseCodeParam((await params).code);
+  if (!isValidRoomCode(code)) return <BadCodePage />;
+  permanentRedirect(roomPath(code));
 }

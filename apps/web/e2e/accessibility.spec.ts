@@ -18,13 +18,13 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
     await createBooth(page, "Alex");
     await page.goto("/photobooth");
-    await page.getByRole("region", { name: "Rejoin your booth" }).waitFor();
+    await page.getByRole("region", { name: "Rejoin your room" }).waitFor();
     await expectAccessible(page);
   });
 
   test("create pop-up", async ({ page }) => {
     await page.goto("/photobooth?action=create");
-    const create = page.getByRole("dialog").getByRole("button", { name: "Create booth" });
+    const create = page.getByRole("dialog").getByRole("button", { name: "Create room" });
     // Scan once the human check has passed and the button has finished fading in from "disabled".
     await expect(create).toBeEnabled();
     await expect(create).toHaveCSS("opacity", "1");
@@ -34,15 +34,15 @@ test.describe("accessibility", () => {
   test("join pop-up, including the error states", async ({ page }) => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Booth code").fill("ab0");
+    await dialog.getByLabel("Room code").fill("ab0");
     await dialog.getByText(/never use 0, O, 1 or I/).waitFor();
     await expectAccessible(page);
 
-    await dialog.getByLabel("Booth code").fill("ZZZZZZ");
-    await dialog.getByRole("button", { name: "Join booth" }).click();
-    await dialog.getByText(/No booth with that code/).waitFor();
-    // Scan once Join booth has finished fading back in from "disabled" (mid-fade, it reads as low contrast).
-    const join = dialog.getByRole("button", { name: "Join booth" });
+    await dialog.getByLabel("Room code").fill("ZZZZZZ");
+    await dialog.getByRole("button", { name: "Join room" }).click();
+    await dialog.getByText(/No room with that code/).waitFor();
+    // Scan once Join room has finished fading back in from "disabled" (mid-fade, it reads as low contrast).
+    const join = dialog.getByRole("button", { name: "Join room" });
     await expect(join).toBeEnabled();
     await expect(join).toHaveCSS("opacity", "1");
     await expectAccessible(page);
@@ -91,8 +91,8 @@ test.describe("accessibility", () => {
   );
 
   test("room page when the booth doesn't exist", async ({ page }) => {
-    await page.goto("/photobooth/ABCDEF");
-    await page.getByRole("heading", { name: "No booth here" }).waitFor();
+    await page.goto("/room/ABCDEF");
+    await page.getByRole("heading", { name: "No room here" }).waitFor();
     await expectAccessible(page);
   });
 
@@ -102,7 +102,7 @@ test.describe("accessibility", () => {
   }) => {
     const code = await createBooth(page, "Alex");
     const second = await context.newPage();
-    await second.goto(`/photobooth/${code.replace("-", "")}`);
+    await second.goto(`/room/${code.replace("-", "")}`);
     await expect(second.getByTestId("room-status")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Open somewhere else" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Use it here instead" })).toBeVisible();
@@ -119,8 +119,8 @@ test.describe("accessibility", () => {
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
     const third = await newPerson(browser);
-    await third.page.goto(`/photobooth/${code.replace("-", "")}`);
-    await expect(third.page.getByRole("heading", { name: "Can't join this booth" })).toBeVisible();
+    await third.page.goto(`/room/${code.replace("-", "")}`);
+    await expect(third.page.getByRole("heading", { name: "Can't join this room" })).toBeVisible();
     await expectAccessible(third.page);
     await sam.context.close();
     await third.context.close();

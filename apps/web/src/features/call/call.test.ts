@@ -467,14 +467,14 @@ describe("the review's privacy and cost fixes", () => {
     expect(room.sent.at(-1)).toMatchObject({ kind: "media", camera: true });
   });
 
-  it("#13 P9: the booth ending (session over, opened elsewhere, seat taken, Too much activity, Lost connection, No booth here) turns the camera off", async () => {
+  it("#13 P9: the booth ending (session over, opened elsewhere, seat taken, Too much activity, Lost connection, No room here) turns the camera off", async () => {
     for (const ended of [
       { phase: "ended", reason: "session-ended" },
       { phase: "ended", reason: "replaced" },
       { phase: "ended", reason: "seat-taken" },
       { phase: "ended", reason: "too-busy" }, // "Too much activity"
       { phase: "ended", reason: "unreachable" }, // "Lost connection"
-      { phase: "ended", reason: "failed", failure: { ok: false, problem: "room-not-found" } }, // "No booth here"
+      { phase: "ended", reason: "failed", failure: { ok: false, problem: "room-not-found" } }, // "No room here"
     ] as RoomState[]) {
       const stream = new FakeStream();
       cameraResult = { ok: true, stream: asStream(stream), hasMic: true };

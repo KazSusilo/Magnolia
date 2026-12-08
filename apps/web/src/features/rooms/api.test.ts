@@ -90,13 +90,13 @@ describe("problemMessage: plain-English reasons", () => {
   it("counts down wrong codes from 3", () => {
     const msg = (attemptsLeft: number) =>
       problemMessage({ problem: "room-not-found", attemptsLeft });
-    expect(msg(4)).toBe("No booth with that code. Check it with your partner.");
+    expect(msg(4)).toBe("No room with that code. Check it with your partner.");
     expect(msg(3)).toMatch(/3 attempts left\.$/);
     expect(msg(1)).toMatch(/1 attempt left\.$/);
   });
 
   it("old links to an ended booth explain what happened (no attempts mentioned)", () => {
-    expect(problemMessage({ problem: "room-ended" })).toMatch(/^This booth has ended/);
+    expect(problemMessage({ problem: "room-ended" })).toMatch(/^This room has ended/);
     expect(problemMessage({ problem: "room-ended" })).not.toMatch(/attempt/);
   });
 

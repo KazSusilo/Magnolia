@@ -956,7 +956,7 @@ Gradient card. If your partner drops out mid-activity you stay where you are. Sp
 
 ## 19. Faster, steadier CI (housekeeping)
 
-**When:** _(merge date)_ · **PR:** #24 · **Visible?** No (nothing changes in the app; no new version)
+**When:** 2026-12-07 · **PR:** #24 · **Visible?** No (nothing changes in the app; no new version)
 
 **What:** The browser tests now run on four GitHub machines side by side instead of one: three share the
 everyday tests (every test still runs once in each of its browsers), and the camera and sound lane gets its own
@@ -977,3 +977,37 @@ limit instead of 5, and Dependabot stops proposing major `@types/node` updates.
 
 **Numbers:** CI browser tests from about 12 minutes to about 4–5 (estimate; see this PR's run); the 15 s test
 from about 15.5 s to under 1 s in each browser; 2 planted bugs, 2 caught.
+
+## 20. Back to the lobby; rooms at /room/CODE
+
+**When:** _(merge date)_ · **PR:** #25 · **Tag:** `progress/25-back-to-room` · **Version:** 0.2.2
+
+**What:** After a photobooth round, the Done screen now has **Back to lobby** (left) next to **Go again**
+(right). Both need the two of you: one press says "Waiting for Sam…", and Sam sees "Alex wants to go back to the
+lobby". Alone, Back to lobby works on your own. In the lobby your names and colours are as they were and the
+round's photos are gone. Rooms live at `/room/CODE` now (old `/photobooth/CODE` links still work, with a
+permanent redirect), and the words say "room" wherever they mean the room. And a privacy gap from #19 is closed:
+if someone new takes your partner's seat mid-round, your browser sends them none of that round's photos, and
+accepts none from them.
+
+**Story beats:**
+
+1. **Both, or either?** The user asked whether Back to lobby should just go back at once. We kept "both of you":
+   going back clears the round's photos, so one press could cost your partner a card they haven't downloaded.
+2. **The room keeps one choice on the table.** A Ready on the Done screen now says which (Go again or Back to
+   lobby), and pressing the other one resets it: so Alex's Go again and Sam's Back to lobby can't add up to a
+   move.
+3. **The new-person mark lives in the room, not the browser.** The browser already knew about a takeover (the
+   call stops), but a reload would forget it. The room marks the seat in its state, so it holds after a reload;
+   only the room can set it, and a new round clears it.
+4. **Implementing found a gap the tests caught:** going back to the lobby didn't clear the round's photos from
+   your browser (only Layout counted as "starting over").
+5. **The independent review found four more,** all fixed with a failing test first: a stranger in your partner's
+   seat could still _send_ you photos (replacing your partner's halves on your card); a photo already on its way
+   out when the mark arrived was still sent; the Rejoin card still said "booth"; and a late Go again arriving on
+   Layout counted as a Ready there (since #19). It also raised one product question for the user: a partner
+   whose connection drops on the Done screen counts as "left" at once, so you could go back to the lobby alone
+   and cost them their card.
+
+**Numbers:** shared 184, web 582, realtime 406 tests; e2e 317 passed (touched tests 3×: 471 runs, no retries);
+mutation testing: 25 planted, 24 caught (the survivor is a backup check two others duplicate; all three removed together: caught); 1 independent review (5 findings, 4 fixed, 1 for the user).

@@ -112,16 +112,16 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
         f.attemptsLeft !== undefined && f.attemptsLeft <= 3
           ? ` ${f.attemptsLeft} ${f.attemptsLeft === 1 ? "attempt" : "attempts"} left.`
           : "";
-      return `No booth with that code. Check it with your partner.${left}`;
+      return `No room with that code. Check it with your partner.${left}`;
     }
     case "room-ended":
-      return "This booth has ended. Start a new one to keep going.";
+      return "This room has ended. Start a new one to keep going.";
     case "room-full":
-      return "This booth is already full.";
+      return "This room is already full.";
     case "too-many-attempts":
       return `Too many tries.${wait || " Try again later."}`;
     case "too-many-rooms":
-      return `You've made a lot of booths today.${wait || " Try again later."}`;
+      return `You've made a lot of rooms today.${wait || " Try again later."}`;
     case "too-many-connections":
       return `Too many connection attempts.${wait || " Please wait a moment."}`;
     case "bot-check-failed":
@@ -131,7 +131,7 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
     case "unreachable":
       return "Can't reach Magnolia right now. Check your connection and try again.";
     case "not-configured":
-      return "Booths aren't set up on this site yet.";
+      return "Rooms aren't set up on this site yet.";
     default:
       return "Something went wrong. Please try again.";
   }

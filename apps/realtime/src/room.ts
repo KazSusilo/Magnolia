@@ -381,6 +381,10 @@ export class Room extends DurableObject<Env> {
                 : current;
             // A Ready for a layout your partner just switched away from doesn't count.
             if (msg.layout !== b.layout) return b;
+            // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
+            // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
+            if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again)))
+              return b;
             if (b.step === "lobby") {
               // The lobby (#20 P3): only for the activity you saw.
               if (msg.activity !== b.activity) return b;
@@ -397,34 +401,25 @@ export class Room extends DurableObject<Env> {
               // Done (#19 P4): only for the frame you saw (and not a Go again).
               if (msg.frame !== b.frame || msg.again) return b;
             } else if (b.step === "done") {
-              // Go again (#19 P10): only when it says so (a late Done from Style, naming a frame, doesn't count).
-              if (!msg.again || msg.frame !== undefined) return b;
+              // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
+              // naming a frame, doesn't count).
+              if (!(msg.again || msg.lobby) || msg.frame !== undefined) return b;
             } else if (b.step !== "layout") {
               return b;
             }
+            const now = Date.now();
+            if (b.step === "done")
+              return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };
             // Both of you here (a connection gone silent doesn't count) and ready: move on together.
-            const now = Date.now();
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             // From the lobby into the activity: the Photobooth's first step (#20 P3).
             if (b.step === "lobby") return { ...b, step: "layout", ready: NOBODY_READY };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
-            if (b.step === "style") return { ...b, step: "done", ready: NOBODY_READY };
-            // Go again (#19 P10): a new photobooth, with the layout and sides you had; it stays in the photobooth
-            // (its Layout, not the lobby: #20 P22), and you keep your colours and names.
-            if (b.step === "done") {
-              return {
-                ...DEFAULT_BOOTH,
-                activity: b.activity,
-                colours: b.colours,
-                names: b.names,
-                layout: b.layout,
-                left: b.left,
-                step: "layout",
-              };
-            }
+            if (b.step === "style")
+              return { ...b, step: "done", ready: NOBODY_READY, choice: null };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") {
               return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
@@ -440,6 +435,46 @@ export class Room extends DurableObject<Env> {
           { gap: false },
         );
     }
+  }
+
+  /**
+   * The Done screen's two choices (#25 P1-P3): Go again (#19 P10) or Back to lobby, each needing both of you.
+   * Choosing one clears a Ready for the other; taking back a choice that isn't on the table changes nothing.
+   * Alone (nobody else in the room, not even a silent connection), Back to lobby works on your own; Go again waits.
+   */
+  private doneChoice(
+    b: BoothState,
+    me: Attachment,
+    choice: "again" | "lobby",
+    pressed: boolean,
+    now: number,
+  ): BoothState {
+    const role = roleOf(me);
+    const same = b.choice === choice;
+    if (!pressed && !same) return b;
+    const ready =
+      pressed && !same ? { ...NOBODY_READY, [role]: true } : { ...b.ready, [role]: pressed };
+    const next: BoothState = {
+      ...b,
+      ready,
+      choice: ready.host || ready.guest ? choice : null,
+    };
+    const here = this.seated();
+    const bothHere = here.filter((w) => !this.isStale(w, now)).length >= 2;
+    const alone = here.length < 2;
+    const agreed = ready.host && ready.guest && bothHere;
+    if (!agreed && !(choice === "lobby" && alone && ready[role])) return next;
+    // A new round: the layout and sides you had, your colours and names; the round's card and photos are gone.
+    const round: BoothState = {
+      ...DEFAULT_BOOTH,
+      activity: b.activity,
+      colours: b.colours,
+      names: b.names,
+      layout: b.layout,
+      left: b.left,
+    };
+    // Go again stays in the photobooth (its Layout, not the lobby: #20 P22); Back to lobby goes to the lobby.
+    return { ...round, step: choice === "again" ? "layout" : "lobby" };
   }
 
   /**
@@ -730,6 +765,11 @@ export class Room extends DurableObject<Env> {
       ...booth,
       colours: { ...booth.colours, [role]: colour },
       names: { ...booth.names, [role]: me.name },
+      // Someone new in this seat after this round's photos were taken (#25 P9): they aren't theirs. (Your partner
+      // back with their own key isn't new; a new round clears it.)
+      ...(takeover && booth.shoot.photos.length > 0
+        ? { newPerson: { ...booth.newPerson, [role]: true } }
+        : {}),
     };
     if (JSON.stringify(booth) !== JSON.stringify(current.booth)) {
       this.shareBooth(booth, current.version + 1, current.changedAt, role);

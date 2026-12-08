@@ -87,7 +87,7 @@ test.describe("home page", () => {
     await page.getByRole("button", { name: /^create/i }).click();
     // Wait for the (stand-in) human check, so its requests are recorded too.
     await expect(
-      page.getByRole("dialog").getByRole("button", { name: "Create booth" }),
+      page.getByRole("dialog").getByRole("button", { name: "Create room" }),
     ).toBeEnabled();
     await page.waitForLoadState("networkidle");
 

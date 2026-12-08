@@ -15,6 +15,7 @@ import {
 } from "./codeInput";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { NameField } from "./NameField";
+import { roomPath } from "@/features/rooms/roomLinks";
 
 interface Props {
   open: boolean;
@@ -26,7 +27,7 @@ export function JoinBoothDialog({ open, onClose }: Props) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Join a booth"
+      title="Join a room"
       description="Enter the code your partner sent you."
     >
       <JoinForm />
@@ -57,7 +58,7 @@ function JoinForm() {
     saveDisplayName(name ?? remembered);
     const result = await checkRoom(code, turnstileToken);
     if (result.ok) {
-      router.push(`/photobooth/${code}`);
+      router.push(roomPath(code));
       return;
     }
     setBusy(false);
@@ -84,7 +85,7 @@ function JoinForm() {
       <NameField value={name ?? remembered} onChange={setName} />
       <div>
         <label htmlFor={codeId} className={label}>
-          Booth code
+          Room code
         </label>
         <input
           id={codeId}
@@ -124,7 +125,7 @@ function JoinForm() {
         />
       )}
       <button type="submit" className={`${button.primary} w-full`} disabled={busy}>
-        {busy ? "Checking…" : "Join booth"}
+        {busy ? "Checking…" : "Join room"}
       </button>
     </form>
   );

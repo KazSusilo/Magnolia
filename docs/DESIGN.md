@@ -234,6 +234,16 @@ realtime server, limits and deploy built for it make every later activity much c
 - **Go again:** it appears once you've downloaded; both press it on the Done screen (a Ready there); the room starts a new booth on Layout with the
   same layout and sides, and the browsers clear the round's photos (the usual "starting over" rule), so it says
   "Download first".
+- **Back to lobby (#25):** next to Go again (Back to lobby on the left, Go again on the right), once you've
+  downloaded. Like Go again it needs both of you ("Waiting for Sam…" / "Sam wants to go back to the lobby"); the
+  room keeps one choice on the table (`choice`), so pressing the other one isn't agreeing. Alone (nobody else in
+  the room, not even a silent connection) it works on your own; Go again waits. In the lobby: the activity,
+  colours, names, layout and sides as they were; the round's card and photos are gone (here and in this browser's
+  storage), nobody Ready. Off the Done screen the room refuses it.
+- **A new person in your partner's seat (#25):** if someone takes your partner's seat without its key after this
+  round's photos were taken, the room marks that seat (`newPerson`) and your browser sends them nothing of this
+  round (not your halves, not copies of your partner's), even after a reload or if you turn your camera on again
+  for them. Your partner back with their own key still gets them; a new round clears the mark.
 - **The Done screen is yours:** if your partner leaves on Done, you stay on it (not the invite screen) and can
   still download; Go again waits for them. The card is already in your browser, so nothing new is asked of the
   server.
@@ -289,6 +299,12 @@ realtime server, limits and deploy built for it make every later activity much c
 - `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
   device ID, seat keys per room, the "Rejoin" offer), the live connection (`connection.ts`), its React hook, and
   the Turnstile widget. The photobooth screens build on it; later activities reuse it unchanged.
+- **Room links (#25):** a room is at `/room/CODE` (Copy link, Rejoin, Create and Join all use `roomPath`); the
+  Photobooth page stays `/photobooth`. Old `/photobooth/CODE` links get a permanent (308) redirect to `/room/CODE`,
+  after the same code check, so it can only ever go to `/room/<a valid code>`; a malformed one gets the "doesn't
+  look right" page at the address you opened. The tab title is "Room · Magnolia" (never the code). The words say
+  "room" wherever they mean the room (Create a room, Join a room, Room code, the end screens); the activity is
+  still the Photobooth.
 - **Joining:** the Join pop-up checks the code (so typos and "3 attempts left" stay in the pop-up) and the room
   page then connects using the server's 2-minute join pass, so a busy network isn't asked for a human check twice.
   Creating a room gives the creator a pass too. Opening a shared link checks first, then connects.
@@ -563,3 +579,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 99  | Your partner dropping out mid-activity leaves you where you are                                                                   | Back to the invite screen                                                 | They can rejoin with the code to the same step (the user)                                                                                |
 | 100 | 8 colours each, never the same, set only in the lobby; the room referees and always answers                                       | Pink and blue fixed; colours changeable anywhere                          | Your own colour, without clashing; nothing changes under you mid-activity (the user)                                                     |
 | 101 | No cursors for now (your partner's pointer, a coloured pointer of your own)                                                       | Both, built and tested in #20                                             | Tried them and didn't like seeing them (the user); easy to bring back                                                                    |
+| 102 | Back to lobby needs both of you (alone: on your own); Back to lobby on the left, Go again on the right                            | Whoever presses it goes back alone                                        | Going back clears the round's photos: one press could cost your partner a card they haven't downloaded (the user)                        |
+| 103 | Rooms at `/room/CODE`; old `/photobooth/CODE` links redirect permanently; "room" in the words                                     | Keep `/photobooth/CODE`                                                   | A room isn't only the Photobooth now there's a lobby; links already shared keep working (the user)                                       |
+| 104 | The room marks a seat taken by someone new mid-round; the other browser withholds that round's photos                             | Only the call stopping on a takeover (#19's known gap)                    | The mark survives a reload; the photos are yours and your partner's, not a stranger's                                                    |

@@ -555,3 +555,37 @@ describe("#18 (review): images are released from memory", () => {
     expect(revoked).toEqual([]);
   });
 });
+
+describe("#25 P9: a new person in your partner's seat isn't sent this round's photos", () => {
+  const marked = (newPerson: { host: boolean; guest: boolean }) =>
+    picking([null, null], { newPerson } as Partial<BoothState>);
+
+  it("the room says someone new took Sam's seat: when they connect, none of this round's photos are sent", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    server(ws, { type: "booth", booth: marked({ host: false, guest: true }), by: "guest" });
+    await samConnects(ws, 4, { samHasYours: [] });
+    expect(partnerGot).toEqual([]);
+  });
+
+  it("after a reload too (the room's state says so): nothing is sent", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(marked({ host: false, guest: true }));
+    await samConnects(ws, 4, { samHasYours: [] });
+    expect(partnerGot).toEqual([]);
+  });
+
+  it("negative: Sam back with their own key (no new person): they still get them", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(marked({ host: false, guest: false }));
+    await samConnects(ws, 4, { samHasYours: [] });
+    expect(partnerGot.filter((p) => p.whose === "partner")).toHaveLength(4);
+  });
+
+  it("only your partner's seat counts: your own seat marked doesn't stop you sending to Sam", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(marked({ host: true, guest: false }));
+    await samConnects(ws, 4, { samHasYours: [] });
+    expect(partnerGot.filter((p) => p.whose === "partner")).toHaveLength(4);
+  });
+});

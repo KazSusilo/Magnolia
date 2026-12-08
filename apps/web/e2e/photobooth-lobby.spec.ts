@@ -8,7 +8,7 @@ import { createBooth, expect, test } from "./fixtures";
  */
 async function settled(page: Page) {
   const dialog = page.getByRole("dialog");
-  const create = dialog.getByRole("button", { name: "Create booth" });
+  const create = dialog.getByRole("button", { name: "Create room" });
   if (await create.count()) await expect(create).toBeEnabled();
   await expect(async () => {
     const before = await dialog.boundingBox();
@@ -28,13 +28,13 @@ test.describe("photobooth lobby", () => {
   test("create a booth: name is remembered and you land in your new room", async ({ page }) => {
     await page.goto("/photobooth");
     await page.getByRole("button", { name: /^create/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Create a booth" });
+    const dialog = page.getByRole("dialog", { name: "Create a room" });
     await expect(dialog).toBeVisible();
 
     await dialog.getByLabel(/your name/i).fill("Alex");
-    await dialog.getByRole("button", { name: "Create booth" }).click();
+    await dialog.getByRole("button", { name: "Create room" }).click();
 
-    await expect(page).toHaveURL(/\/photobooth\/[A-Z0-9]{6}$/);
+    await expect(page).toHaveURL(/\/room\/[A-Z0-9]{6}$/);
     await expect(page.getByTestId("room-code")).toHaveText(/^[A-Z0-9]{3}-[A-Z0-9]{3}$/);
     await expect(page.getByText("You (Alex)")).toBeVisible();
     await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
@@ -49,21 +49,21 @@ test.describe("photobooth lobby", () => {
   }) => {
     await page.goto("/photobooth");
     await page.getByRole("button", { name: /^join/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
 
-    await dialog.getByLabel("Booth code").fill("hhh ggg");
-    await expect(dialog.getByLabel("Booth code")).toHaveValue("HHH-GGG");
-    await dialog.getByRole("button", { name: "Join booth" }).click();
+    await dialog.getByLabel("Room code").fill("hhh ggg");
+    await expect(dialog.getByLabel("Room code")).toHaveValue("HHH-GGG");
+    await dialog.getByRole("button", { name: "Join room" }).click();
 
-    await expect(dialog.getByText("No booth with that code.", { exact: false })).toBeVisible();
+    await expect(dialog.getByText("No room with that code.", { exact: false })).toBeVisible();
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
 
   test("join explains a bad code instead of navigating", async ({ page }) => {
     await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    await dialog.getByLabel("Booth code").fill("abc");
-    await dialog.getByRole("button", { name: "Join booth" }).click();
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
+    await dialog.getByLabel("Room code").fill("abc");
+    await dialog.getByRole("button", { name: "Join room" }).click();
     await expect(dialog.getByText(/6 characters, like ABC-DEF/)).toBeVisible();
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
@@ -85,12 +85,12 @@ test.describe("photobooth lobby", () => {
 
   test("shared links are normalised and bad ones explained", async ({ page }) => {
     const code = await createBooth(page, "Alex");
-    await page.goto(`/photobooth/${code.toLowerCase()}`); // e.g. "abc-def"
-    await expect(page).toHaveURL(new RegExp(`/photobooth/${code.replace("-", "")}$`));
+    await page.goto(`/room/${code.toLowerCase()}`); // e.g. "abc-def"
+    await expect(page).toHaveURL(new RegExp(`/room/${code.replace("-", "")}$`));
     await expect(page.getByTestId("room-code")).toHaveText(code);
 
-    await page.goto("/photobooth/ABCDEF"); // well-formed but no such booth
-    await expect(page.getByRole("heading", { name: "No booth here" })).toBeVisible();
+    await page.goto("/room/ABCDEF"); // well-formed but no such booth
+    await expect(page.getByRole("heading", { name: "No room here" })).toBeVisible();
 
     await page.goto("/photobooth/nope");
     await expect(page.getByRole("heading", { name: /doesn't look right/i })).toBeVisible();
@@ -110,7 +110,7 @@ test.describe("photobooth lobby", () => {
     for (const [how, close] of closers) {
       for (const which of ["Create", "Join"] as const) {
         await page.getByRole("button", { name: new RegExp(`^${which}`) }).click();
-        await expect(page.getByRole("dialog", { name: `${which} a booth` }), how).toBeVisible();
+        await expect(page.getByRole("dialog", { name: `${which} a room` }), how).toBeVisible();
         await settled(page);
         await close();
         await expect(dialog, `${how} closes ${which}`).toHaveCount(0);
@@ -121,8 +121,8 @@ test.describe("photobooth lobby", () => {
 
   test("#06 P3: clicking inside the pop-up card doesn't close it", async ({ page }) => {
     await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    await dialog.getByRole("heading", { name: "Join a booth" }).click();
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
+    await dialog.getByRole("heading", { name: "Join a room" }).click();
     await expect(dialog).toBeVisible();
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
@@ -153,8 +153,8 @@ test.describe("photobooth lobby", () => {
     page,
   }) => {
     await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    await expect(dialog.getByLabel("Booth code")).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
+    await expect(dialog.getByLabel("Room code")).toBeVisible();
     await dialog.getByLabel(/your name/i).focus();
 
     /** Where focus is: inside the pop-up, on the page behind it, or outside the page (the browser's own UI). */
@@ -179,7 +179,7 @@ test.describe("photobooth lobby", () => {
     }
   });
 
-  for (const path of ["/photobooth/%E0%A4%A", "/photobooth/AB%ZZ"]) {
+  for (const path of ["/photobooth/%E0%A4%A", "/photobooth/AB%ZZ", "/room/AB%ZZ"]) {
     test(`#06 P10: a link with a broken % (${path}) shows "doesn't look right", and Enter a code opens Join`, async ({
       page,
     }) => {
@@ -188,7 +188,7 @@ test.describe("photobooth lobby", () => {
         page.getByRole("heading", { name: "Hmm, that code doesn't look right" }),
       ).toBeVisible();
       await page.getByRole("link", { name: "Enter a code" }).click();
-      await expect(page.getByRole("dialog", { name: "Join a booth" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Join a room" })).toBeVisible();
       await expect(page).toHaveURL(/\/photobooth\?action=join$/);
     });
   }
@@ -204,7 +204,7 @@ test.describe("photobooth lobby", () => {
     expect(strips!.y).toBeGreaterThanOrEqual(join!.y + join!.height); // below the buttons
 
     await page.getByRole("button", { name: /^join/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
     await expect(dialog).toBeVisible();
     // It slides up: wait for it to settle, then it touches the bottom edge and spans the width.
     await expect(async () => {
@@ -229,7 +229,7 @@ test.describe("photobooth lobby", () => {
     expect(strips!.y + strips!.height).toBeGreaterThan(create!.y);
 
     await page.getByRole("button", { name: /^join/i }).click();
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
     await expect(dialog).toBeVisible();
     await expect(async () => {
       const card = (await dialog.boundingBox())!;
@@ -248,25 +248,25 @@ test.describe("photobooth lobby", () => {
       page.getByRole("button", { name: "Copy link" }).getByTestId("copied-tick"),
     ).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    expect(copied).toMatch(new RegExp(`/photobooth/${code.replace("-", "")}$`));
+    expect(copied).toMatch(new RegExp(`/room/${code.replace("-", "")}$`));
   });
 });
 
 test.describe("#06 P7: where keyboard focus starts in the pop-ups (real browsers)", () => {
   test("Create: on the name field", async ({ page }) => {
     await page.goto("/photobooth?action=create");
-    const dialog = page.getByRole("dialog", { name: "Create a booth" });
+    const dialog = page.getByRole("dialog", { name: "Create a room" });
     await expect(dialog.getByLabel(/your name/i)).toBeFocused();
   });
 
   test("Join: on the code box, with or without a remembered name", async ({ page }) => {
     await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a booth" });
-    await expect(dialog.getByLabel("Booth code")).toBeFocused();
+    const dialog = page.getByRole("dialog", { name: "Join a room" });
+    await expect(dialog.getByLabel("Room code")).toBeFocused();
     await page.evaluate(() => localStorage.setItem("magnolia:displayName", "Sam"));
     await page.reload();
     await expect(
-      page.getByRole("dialog", { name: "Join a booth" }).getByLabel("Booth code"),
+      page.getByRole("dialog", { name: "Join a room" }).getByLabel("Room code"),
     ).toBeFocused();
   });
 });

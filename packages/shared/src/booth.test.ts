@@ -51,6 +51,9 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       // #19 P2, P9: White, and no date until the host says.
       frame: "white",
       date: null,
+      // #25 P2, P9: no choice on the Done screen yet; nobody new in a seat.
+      choice: null,
+      newPerson: { host: false, guest: false },
     });
   });
 
@@ -104,6 +107,8 @@ describe("booth messages", () => {
     pick: [],
     frame: "white",
     date: null,
+    choice: null,
+    newPerson: { host: false, guest: false },
   };
 
   it.each(["4-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {

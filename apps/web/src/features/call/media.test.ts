@@ -150,7 +150,7 @@ describe("problemFor: each browser error gets the right message", () => {
       "Camera access is blocked. Allow the camera for this site in your browser's address bar, then try again.",
     );
     expect(MEDIA_PROBLEM_MESSAGES["no-camera"]).toBe(
-      "We couldn't find a camera. Plug one in, or open this booth on your phone.",
+      "We couldn't find a camera. Plug one in, or open this room on your phone.",
     );
     for (const m of Object.values(MEDIA_PROBLEM_MESSAGES)) expect(m.length).toBeGreaterThan(10);
   });

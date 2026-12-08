@@ -161,6 +161,16 @@ export const BoothStateSchema = z.object({
   frame: FrameSchema.default("white"),
   /** The card's date: the host's, YYYY-MM-DD (#19 P9); null until the host's browser has said. */
   date: CardDateSchema.nullable().default(null),
+  /**
+   * On the Done screen (#25 P2): what the Readys are for, Go again or Back to lobby (one choice clears the other);
+   * null until someone chooses.
+   */
+  choice: z.enum(["again", "lobby"]).nullable().default(null),
+  /**
+   * Someone new took this seat during this round (#25 P9): this round's photos aren't theirs, so the browser in
+   * the other seat doesn't send them any. Cleared by a new round.
+   */
+  newPerson: perSeat(z.boolean()).default({ host: false, guest: false }),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -177,6 +187,8 @@ export const DEFAULT_BOOTH: BoothState = {
   pick: [],
   frame: "white",
   date: null,
+  choice: null,
+  newPerson: { host: false, guest: false },
 };
 
 export function layoutName(id: LayoutId): string {

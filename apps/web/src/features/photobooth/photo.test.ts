@@ -98,3 +98,56 @@ describe("#17 P15: taking the photo", () => {
     expect(await capturePhoto(empty, 4 / 3, () => canvas as never)).toBeNull();
   });
 });
+
+describe("#27 P3: each half of a 16:9 photo", () => {
+  it("a 1080p camera: 960 × 1080, from the middle", () => {
+    expect(cropFor(1920, 1080, 16 / 9)).toEqual({
+      sx: 480,
+      sy: 0,
+      sw: 960,
+      sh: 1080,
+      outW: 960,
+      outH: 1080,
+    });
+  });
+  it("boundary: a 4K camera is scaled down to 1080 tall: 960 × 1080", () => {
+    expect(cropFor(3840, 2160, 16 / 9)).toMatchObject({
+      sw: 1920,
+      sh: 2160,
+      outW: 960,
+      outH: 1080,
+    });
+  });
+  it("boundary: a 720p camera keeps its own size (never scaled up): 640 × 720", () => {
+    expect(cropFor(1280, 720, 16 / 9)).toMatchObject({ outW: 640, outH: 720 });
+  });
+});
+
+describe("#27 P3 (review): a phone held upright at 1080p", () => {
+  it("1080 × 1920: the half is 960 × 1080, not 1080 × 1215 (your partner's browser refuses anything over 1080 tall)", () => {
+    const c = cropFor(1080, 1920, 16 / 9);
+    expect({ outW: c.outW, outH: c.outH }).toEqual({ outW: 960, outH: 1080 });
+    expect({ sw: c.sw, sh: c.sh }).toEqual({ sw: 1080, sh: 1215 }); // (the middle of the picture, as before)
+  });
+  it("every half fits what your partner accepts (at most 960 × 1080), whatever the camera", () => {
+    for (const [w, h] of [
+      [1920, 1080],
+      [1080, 1920],
+      [3840, 2160],
+      [2160, 3840],
+      [1280, 720],
+      [720, 1280],
+      [1440, 1080],
+    ]) {
+      const c = cropFor(w!, h!, 16 / 9);
+      expect(c.outH).toBeLessThanOrEqual(1080);
+      expect(c.outW).toBeLessThanOrEqual(960);
+    }
+  });
+});
+
+describe("#27 P3 (mutation testing): the height limit holds for any photo shape", () => {
+  it("a 4:3 photo (a 2:3 half) from a phone held upright at 1080p: 720 × 1080, not 960 × 1440", () => {
+    expect(cropFor(1080, 1920, 4 / 3)).toMatchObject({ outW: 720, outH: 1080 });
+  });
+});

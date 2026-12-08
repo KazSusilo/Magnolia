@@ -26,6 +26,7 @@ spec is the agreement for one PR.
 | #19                     | [Style and Download](19-style.md)                                                                   | Implemented in #19                          |
 | #20                     | [The lobby: your name and colour, choose an activity, ready up](20-lobby.md)                        | Implemented in #20                          |
 | #25                     | [Back to the room; room links; "room" everywhere; photos only for your partner](25-back-to-room.md) | Implemented in #25                          |
+| #27                     | [Sharper photos: a 1080p camera for the photos](27-sharper-photos.md)                               | Implemented in #27                          |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

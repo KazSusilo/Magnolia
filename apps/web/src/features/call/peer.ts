@@ -139,6 +139,12 @@ export class PeerLink {
     this.attachToTransceivers();
   }
 
+  /** The camera's size changed (#27: 1080p on the Shoot step): send it at 720p at most again. */
+  fitVideo() {
+    const video = this.senders.get("video");
+    if (!this.closed && video) void capBitrate(video, this.attached.get("video"));
+  }
+
   /** A setup message from the partner (already checked by the room and our schemas). */
   async handle(signal: Signal): Promise<void> {
     if (this.closed || signal.kind === "media") return;
@@ -208,7 +214,7 @@ export class PeerLink {
       this.attached.set(track.kind, track);
       void t.sender.replaceTrack(track);
       this.senders.set(track.kind, t.sender);
-      if (track.kind === "video") void capBitrate(t.sender);
+      if (track.kind === "video") void capBitrate(t.sender, track);
     }
   }
 
@@ -239,7 +245,7 @@ export class PeerLink {
     if (state === "connected") {
       // Some browsers only accept the quality cap once connected: apply it (again) now.
       const video = this.senders.get("video");
-      if (video) void capBitrate(video);
+      if (video) void capBitrate(video, this.attached.get("video"));
       return this.opts.onState("connected");
     }
     if (state === "failed") {
@@ -258,12 +264,28 @@ export class PeerLink {
   }
 }
 
-/** Caps video quality so a call never uses more than ~1.5 Mbit/s (and, later, relay data). */
-async function capBitrate(sender: RTCRtpSender) {
+/** The call's own size: at most 720 on the short side (#27 P2: the camera may be at 1080p for the photos). */
+const CALL_SHORT_SIDE = 720;
+
+/** How much to shrink a camera picture for the call: 1 (as is) up to 720p, never made bigger. */
+export function callScale(track: MediaStreamTrack | undefined): number {
+  const s = track?.getSettings?.() ?? {};
+  const short = Math.min(s.width ?? 0, s.height ?? 0);
+  return short > CALL_SHORT_SIDE ? short / CALL_SHORT_SIDE : 1;
+}
+
+/**
+ * Caps video quality so a call never uses more than ~1.5 Mbit/s (and, later, relay data), and sends it at 720p
+ * at most, whatever size the camera is at (#27 P2).
+ */
+async function capBitrate(sender: RTCRtpSender, track?: MediaStreamTrack) {
   try {
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
-    for (const e of params.encodings) e.maxBitrate = LIMITS.videoMaxBitrate;
+    for (const e of params.encodings) {
+      e.maxBitrate = LIMITS.videoMaxBitrate;
+      e.scaleResolutionDownBy = callScale(track);
+    }
     await sender.setParameters(params);
   } catch {
     // Some browsers only allow this after the call connects; the browser's own default still applies.

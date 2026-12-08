@@ -1,6 +1,12 @@
 /** Photos are kept at the camera's own resolution, up to this (a 4K camera is scaled down). */
 const MAX_LONG_SIDE = 1920;
 const MAX_SHORT_SIDE = 1080;
+/**
+ * A half's largest size (#27 review): what your partner's browser accepts (LIMITS.maxPhotoHeight) and what a card
+ * places dot for dot. A phone held upright at 1080p gives a 1080 × 1215 cut-out: shrunk to 960 × 1080.
+ */
+const MAX_HALF_WIDTH = 960;
+const MAX_HALF_HEIGHT = 1080;
 const JPEG_QUALITY = 0.92;
 
 export interface Crop {
@@ -28,6 +34,8 @@ export function cropFor(videoW: number, videoH: number, photoAspect: number): Cr
     1,
     MAX_LONG_SIDE / Math.max(videoW, videoH),
     MAX_SHORT_SIDE / Math.min(videoW, videoH),
+    MAX_HALF_WIDTH / sw,
+    MAX_HALF_HEIGHT / sh,
   );
   return {
     sx: Math.round((videoW - sw) / 2),

@@ -13,9 +13,31 @@ export type MediaProblem =
 export type OpenResult =
   { ok: true; stream: MediaStream; hasMic: boolean } | { ok: false; problem: MediaProblem };
 
+/**
+ * The camera's two sizes (#27 P1): 720p for the call (everywhere), 1080p on the Shoot step (sharper photos; the
+ * call is still sent at 720p: peer.ts). Both at 30 frames a second, from the front camera.
+ */
+export type CameraSize = "call" | "photo";
+const CAMERA: Record<CameraSize, MediaTrackConstraints> = {
+  call: {
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30 },
+    facingMode: "user",
+  },
+  photo: {
+    width: { ideal: 1920 },
+    height: { ideal: 1080 },
+    frameRate: { ideal: 30 },
+    facingMode: "user",
+  },
+};
+/** Below this at 1080p (a cheap webcam), smooth video wins: back to 720p (#27 P2b). */
+const MIN_PHOTO_FPS = 24;
+
 /** What we ask for: 720p from the front camera, and a cleaned-up mic. */
 export const MEDIA_CONSTRAINTS: MediaStreamConstraints = {
-  video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+  video: CAMERA.call,
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
 
@@ -115,3 +137,25 @@ export const MEDIA_PROBLEM_MESSAGES: Record<MediaProblem, string> = {
   unsupported: "This browser can't use a camera. Try a recent Chrome, Safari, Firefox or Edge.",
   unknown: "Something went wrong starting your camera. Please try again.",
 };
+
+/**
+ * Asks the camera for a size (#27 P1): "photo" (1080p) or "call" (720p). Says which it ended up at: "photo" only
+ * if it really gives 1080p at 24 frames a second or more (#27 P2b); a camera that can't, or a browser that
+ * refuses the change, stays at (or goes back to) 720p. Never throws.
+ */
+export async function setCameraSize(
+  track: MediaStreamTrack,
+  size: CameraSize,
+): Promise<CameraSize> {
+  try {
+    await track.applyConstraints(CAMERA[size]);
+    if (size === "call") return "call";
+    const got = track.getSettings();
+    const height = Math.min(got.width ?? 0, got.height ?? 0);
+    if (height >= 1080 && (got.frameRate ?? 30) >= MIN_PHOTO_FPS) return "photo";
+    if (height >= 1080) await track.applyConstraints(CAMERA.call);
+    return "call";
+  } catch {
+    return "call";
+  }
+}

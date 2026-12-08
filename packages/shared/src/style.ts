@@ -64,12 +64,16 @@ export const CARD_FRAME: Record<LayoutId, { border: number; band: number; text: 
 /** The date's text, as a share of Magnolia's. */
 export const DATE_TEXT = 0.72;
 
-/** The downloaded card's width; its height follows from the card's own proportions (#19 P7). */
+/**
+ * The downloaded card's width; its height follows from the card's own proportions (#19 P7). Each is the smallest
+ * width where a photo's space comes out at exactly 1920 × 1080, so a 960 × 1080 half lands on it dot for dot
+ * (#27 P4; the math is in docs/specs/27-sharper-photos.md).
+ */
 const CARD_WIDTH: Record<LayoutId, number> = {
-  "4-cut": 1200,
-  grid: 3000,
-  "2-cut": 2000,
-  polaroid: 2400,
+  "4-cut": 2064,
+  grid: 4149,
+  "2-cut": 2064,
+  polaroid: 2086,
 };
 
 export interface CardPlan {
@@ -91,7 +95,8 @@ export function cardPlan(layoutId: LayoutId): CardPlan {
   const width = CARD_WIDTH[layoutId];
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
-  const border = Math.round(look.border * width);
+  // The frame and the band are rounded down to whole dots, never up (#27 P4); the photos are never rounded.
+  const border = Math.floor(look.border * width);
   const w = (width - (across + 1) * border) / across;
   const h = Math.round(w / layout.photoAspect);
   const photos = Array.from({ length: layout.shots }, (_, i) => ({
@@ -101,7 +106,7 @@ export function cardPlan(layoutId: LayoutId): CardPlan {
     h,
   }));
   const bandY = border + down * h + (down - 1) * border;
-  const band = { y: bandY, h: Math.round(look.band * width) };
+  const band = { y: bandY, h: Math.floor(look.band * width) };
   const text = look.text * width;
   return { width, height: bandY + band.h, border, photos, band, text, dateText: text * DATE_TEXT };
 }

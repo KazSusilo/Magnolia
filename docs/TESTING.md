@@ -155,6 +155,25 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #27 (sharper photos)
+
+- **The camera's size:** a pretend camera (`FakeTrack`) that has a size and a frame rate and obeys
+  `applyConstraints`; unit tests check what's asked on each step, the 24 fps boundary, the call's shrink
+  (`scaleResolutionDownBy`) for 720p, 1080p, smaller and upright cameras, the refit 1 s later and a hung switch.
+- **The real thing:** `e2e/style.spec.ts` checks the camera's size on Layout, Get ready and Pick, and that what
+  Sam receives is at most 720 tall. Sam runs in a browser of their own: two pages of one browser share one camera,
+  which can't change size for one of them (so on one laptop with two windows, both stay at 720p). Chrome's test
+  camera runs at 30 frames a second (`fps=30`; its default 20 is, rightly, too choppy for 1080p).
+- **Sharpness, measured (P8):** Chrome plays a video file as its camera: a 1080p picture of stripes exactly 1 dot
+  wide, and the same scene as a 720p camera sees it. Two people shoot a Polaroid with each; the test reads the
+  downloaded card and measures the detail kept in Alex's half (the average difference between neighbouring dots,
+  0–255): 32.1 at 720p, 253.7 at 1080p. It must be at least 200 and at least 4× the 720p figure (a card drawing
+  its photos just 1% smaller fails it). A video-file camera always plays at its own size, so this test can't see
+  the camera's switch: the other #27 e2e does.
+- **Known gaps:** Safari and iPhone (no test camera): how fast their cameras switch, whether they report the new
+  size at once, battery and heat: hand-testing in the deploy PR. `getSettings().frameRate` is the rate the camera
+  was set to, not what it delivers in a dim room.
+
 ### #25 (Back to the lobby, room links)
 
 - **Realtime:** `backToLobby.test.ts` walks a real pair through the shoot, Pick and Style to the Done screen, then
@@ -165,7 +184,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   exchange sending nothing to a marked seat (also after a reload). The existing tests' wording moved to "room".
 - **E2E:** the old links' 308 redirect (and that malformed or odd-looking ones never redirect anywhere else), the
   tab title, and a real Back to lobby between two people (camera lane).
-- **Known gaps:** the alone rule counts any connection in the seat, so a partner who dropped silently (not yet
+- **Known gaps:** a partner whose connection drops on the Done screen counts as gone at once, so Back to lobby
+  works for you alone straight away (left as is by the user; their undownloaded card could be lost). The alone rule counts any connection in the seat, so a partner who dropped silently (not yet
   freed) keeps it "not alone" until their seat is freed; tested only at the room level.
 
 ### #20 (the lobby)
@@ -189,7 +209,7 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   so the frame's colours, where each half lands, the cut-to-fit, the text and the JPEG settings are checked
   exactly; the screen tests use a pretend "make the card" and "save the file".
 - **The real thing:** `e2e/style.spec.ts` takes two real Chrome browsers through a Polaroid shoot, Pick and Style,
-  both press Done, and each downloads the card: the file is read back and its JPEG header must say 2400 × 1650,
+  both press Done, and each downloads the card: the file is read back and its JPEG header must say 2086 × 1434 (#27; 2400 × 1650 before),
   with the same name (the host's date) on both; then both press Go again. A second test closes Sam's browser on
   the Done screen and Alex still downloads. A third measures the cameras in Chrome on Pick and Style for a 4
   cut, a Polaroid and the Grid: the same size (jsdom can't measure, so the unit tests only check it's one

@@ -356,6 +356,12 @@ function InRoom({
     ...(shootDeps ? { deps: shootDeps } : {}),
   });
   const shown = shoot.shown;
+  // 1080p only on the Shoot step (#27 P1): sharper photos, the camera working harder only for the shoot.
+  // (The step on your screen: after the last photo it shows Pick before the room's next message says so.)
+  const onShootStep = shown.step === "shoot";
+  useEffect(() => {
+    callController?.setCameraSize(onShootStep ? "photo" : "call");
+  }, [callController, onShootStep]);
   const screenKey = `${shown.step}:${shown.step === "shoot" ? shown.shoot.screen : ""}`;
   const shownScreen = useRef(screenKey);
   useEffect(() => {

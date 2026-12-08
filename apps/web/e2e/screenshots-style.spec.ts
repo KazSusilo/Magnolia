@@ -1,4 +1,4 @@
-import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
+import { createBooth, expect, joinBooth, test, startPhotobooth } from "./fixtures";
 
 /**
  * Progress screenshots of Style and Done (#19; Chrome only: it has a test camera). Not a test: skipped unless asked.
@@ -13,7 +13,7 @@ for (const [layout, name, picks] of [
   [/2 cut/, "2-cut", [3, 1]],
   [/Polaroid/, "polaroid", [2]],
 ] as const) {
-  test(`style: ${name}`, async ({ page, browser, browserName }) => {
+  test(`style: ${name}`, async ({ page, playwright, browserName }) => {
     test.skip(browserName !== "chromium", "Needs a fake camera: Chrome only");
     test.setTimeout(150_000);
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -21,7 +21,15 @@ for (const [layout, name, picks] of [
       page.screenshot({ path: `${dir}/desktop-${name}-${n}.png`, fullPage: true });
     const code = await createBooth(page, "Alex");
     await page.getByRole("button", { name: "Turn on camera" }).click();
-    const sam = await newPerson(browser);
+    // Sam in a browser of their own (#27): one camera shared by two pages stays at 720p, so the photos (and the
+    // download) wouldn't be the 1080p ones a real couple gets.
+    const use = test.info().project.use;
+    const samBrowser = await playwright.chromium.launch(use.launchOptions);
+    const samContext = await samBrowser.newContext({
+      baseURL: use.baseURL,
+      permissions: ["camera", "microphone"],
+    });
+    const sam = { context: samContext, page: await samContext.newPage() };
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
@@ -75,6 +83,6 @@ for (const [layout, name, picks] of [
     const saving = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download" }).click();
     await (await saving).saveAs(`${dir}/download-${name}.jpg`);
-    await sam.context.close();
+    await samBrowser.close();
   });
 }

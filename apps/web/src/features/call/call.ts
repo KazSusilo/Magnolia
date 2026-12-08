@@ -1,6 +1,13 @@
 import { LIMITS, type Role, type Signal } from "@magnolia/shared";
 import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
-import { openCamera, stopStream, type MediaProblem, type OpenResult } from "./media";
+import {
+  openCamera,
+  setCameraSize,
+  stopStream,
+  type CameraSize,
+  type MediaProblem,
+  type OpenResult,
+} from "./media";
 import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
 
 export interface CallState {
@@ -43,7 +50,12 @@ export const INITIAL: CallState = {
   notice: null,
 };
 
-export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close">;
+/** A camera size switch is given up after this; the call is fitted again this long after each switch (#27). */
+const SWITCH_GIVE_UP_MS = 3_000;
+const REFIT_AFTER_MS = 1_000;
+
+export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
+  Partial<Pick<PeerLink, "fitVideo">>;
 
 export interface CallDeps {
   openCamera: () => Promise<OpenResult>;
@@ -87,6 +99,10 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
+  /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
+  private cameraSize: CameraSize = "call";
+  /** Camera size changes, one at a time, the latest wins. */
+  private sizing: Promise<void> = Promise.resolve();
   private myRole: Role | null = null;
   /** Our current session, once we've joined the call. */
   private mySession: string | null = null;
@@ -159,6 +175,36 @@ export class CallController {
     this.mySession = this.deps.newSession();
     this.announce();
     this.connectIfBothIn();
+    // Turned on on the Shoot step: straight to 1080p (#27 P1).
+    if (this.cameraSize === "photo") this.applyCameraSize();
+  }
+
+  /**
+   * The camera's size for the step you're on (#27 P1): "photo" (1080p) on the Shoot step, "call" (720p) elsewhere.
+   * The same camera, the call carries on; what's sent stays at 720p at most.
+   */
+  setCameraSize(size: CameraSize) {
+    if (this.cameraSize === size) return;
+    this.cameraSize = size;
+    if (this.state.local) this.applyCameraSize();
+  }
+
+  private applyCameraSize() {
+    this.sizing = this.sizing.then(async () => {
+      const track = this.state.local?.getVideoTracks()[0];
+      if (!track || this.destroyed) return;
+      // (A switch that never finishes, e.g. on a backgrounded phone, is given up after 3 s: #27 review.)
+      await Promise.race([
+        setCameraSize(track, this.cameraSize),
+        new Promise((r) => setTimeout(r, SWITCH_GIVE_UP_MS)),
+      ]);
+      if (this.destroyed) return;
+      this.link?.fitVideo?.();
+      // Once more a moment later: some browsers report the camera's new size late (#27 review).
+      setTimeout(() => {
+        if (!this.destroyed) this.link?.fitVideo?.();
+      }, REFIT_AFTER_MS);
+    });
   }
 
   setMic(on: boolean) {

@@ -140,5 +140,5 @@ TODAY                               AFTER
 - 2026-12-07 (independent review): a new person in your partner's seat can't send you photos either (they could
   have replaced your partner's halves on your card); photos already on their way out when the mark arrives are
   dropped; the Rejoin card's words; a late Go again arriving on Layout no longer counts as a Ready there (from
-  #19). Open for the user: when your partner drops out (rather than pressing Leave) on the Done screen, Back to
+  #19). Left as is (the user, 2026-12-07; a known gap for later): when your partner drops out (rather than pressing Leave) on the Done screen, Back to
   lobby works on your own straight away (P3), which could cost them an undownloaded card if they come back.

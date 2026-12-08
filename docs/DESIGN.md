@@ -187,8 +187,15 @@ realtime server, limits and deploy built for it make every later activity much c
   only if it came at least 1 s after it (so both screens agree); Swap sides is refused in the last second before a
   photo; each photo keeps the sides it was taken with. A dropout, your camera going off, or the video connection
   failing stops it (photos kept); coming back mid-shoot stops it too.
-- **Photos never leave your device:** each of you takes your own photo from your own camera (full resolution, up
-  to 1920×1080, mirrored as you see yourself), and your partner's half is, until #19, a preview from their video
+- **Sharper photos, the same call (#27):** the camera is asked for 1080p (1920 × 1080, 30 frames a second) only on
+  the Shoot step, from leaving Layout until Pick or Back, following the step on your screen; everywhere else
+  720p, so the camera works harder only for the shoot. The call is still sent at 720p at most
+  (`scaleResolutionDownBy`, refitted after each switch and once more 1 s later) with the same 1.5 Mbit/s cap. A
+  camera that gives 1080p at under 24 frames a second goes back to 720p (smooth video first); a switch that
+  hangs is given up after 3 s. Each half is at most 960 × 1080 (a phone held upright is shrunk to fit too). One
+  camera shared by two windows of one browser can't change size for one of them: both stay at 720p.
+- **Photos never leave your device:** each of you takes your own photo from your own camera (full resolution, each
+  half at most 960 × 1080, mirrored as you see yourself), and your partner's half is, until #19, a preview from their video
   on your screen. Both are saved in this browser (IndexedDB), so leaving and coming back keeps them; cleared when
   you start over, and after the booth's 8 hours.
 
@@ -248,8 +255,10 @@ realtime server, limits and deploy built for it make every later activity much c
   still download; Go again waits for them. The card is already in your browser, so nothing new is asked of the
   server.
 - **The card on screen is the download:** its border, band and text sizes live in one place (`CARD_FRAME` in
-  `packages/shared/src/style.ts`), used by Pick, Style and the download (`cardPlan`). Sizes: 4 cut 1200 × 2836,
-  Grid 3000 × 1890, 2 cut 2000 × 2432, Polaroid 2400 × 1650 (3–5 megapixels). File:
+  `packages/shared/src/style.ts`), used by Pick, Style and the download (`cardPlan`). Sizes (#27): 4 cut 2064 × 4876,
+  Grid 4149 × 2614, 2 cut 2064 × 2510, Polaroid 2086 × 1434 (3–11 megapixels): each the smallest width where a
+  photo's space is exactly 1920 × 1080, so a 960 × 1080 half lands dot for dot; the frame and band are rounded
+  down, the photos never. File:
   `magnolia-<layout>-<date>.jpg`.
 - **The card's date is the host's:** the host's browser sends its own date (YYYY-MM-DD) with each Ready before
   Style; the room keeps the latest until the shoot starts (the day of the shoot), takes one later only if it has
@@ -582,3 +591,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 102 | Back to lobby needs both of you (alone: on your own); Back to lobby on the left, Go again on the right                            | Whoever presses it goes back alone                                        | Going back clears the round's photos: one press could cost your partner a card they haven't downloaded (the user)                        |
 | 103 | Rooms at `/room/CODE`; old `/photobooth/CODE` links redirect permanently; "room" in the words                                     | Keep `/photobooth/CODE`                                                   | A room isn't only the Photobooth now there's a lobby; links already shared keep working (the user)                                       |
 | 104 | The room marks a seat taken by someone new mid-round; the other browser withholds that round's photos                             | Only the call stopping on a takeover (#19's known gap)                    | The mark survives a reload; the photos are yours and your partner's, not a stranger's                                                    |
+| 105 | 1080p only on the Shoot step; the call still sent at 720p                                                                         | 1080p for the whole room; a sharper call                                  | Sharper photos with the camera working harder only for the shoot (the user); the call looked the same in the A/B test                    |
+| 106 | Cards sized so each half is 960 × 1080 dot for dot; frame and band rounded down                                                   | Round card sizes; shrink the photo 1–2% to keep the band exact            | Nothing in a photo is resampled; the band moves by under 1 dot (the user)                                                                |
+| 107 | Under 24 frames a second at 1080p, back to 720p                                                                                   | Keep 1080p whatever the frame rate                                        | Smooth video matters more than sharper photos                                                                                            |

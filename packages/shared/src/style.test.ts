@@ -57,46 +57,60 @@ describe("#19 P2: the 8 styles", () => {
   });
 });
 
-describe("#19 P7: the download sizes, exactly the card on screen", () => {
+describe("#19 P7 (#27 P4): the download sizes, exactly the card on screen", () => {
   it.each([
-    ["4-cut", 1200, 2836, 1116, 628],
-    ["grid", 3000, 1890, 1387.5, 780],
-    ["2-cut", 2000, 2432, 1860, 1046],
-    ["polaroid", 2400, 1650, 2208, 1242],
+    ["4-cut", 2064, 4876, 1920, 1080],
+    ["grid", 4149, 2614, 1920, 1080],
+    ["2-cut", 2064, 2510, 1920, 1080],
+    ["polaroid", 2086, 1434, 1920, 1080],
   ] as const)("%s: %i × %i, each photo %d × %d", (layout, w, h, pw, ph) => {
     const plan = cardPlan(layout);
     expect({ width: plan.width, height: plan.height }).toEqual({ width: w, height: h });
     for (const p of plan.photos) expect({ w: p.w, h: p.h }).toEqual({ w: pw, h: ph });
   });
 
-  it("4 cut: 4 photos down one column, the border and gaps 42 px, the band 156 px at the bottom", () => {
+  it("4 cut: 4 photos down one column, the border and gaps 72 px (72.24 rounded down), the band 268 px", () => {
     const plan = cardPlan("4-cut");
     expect(plan.photos.map((p) => [p.x, p.y])).toEqual([
-      [42, 42],
-      [42, 712],
-      [42, 1382],
-      [42, 2052],
+      [72, 72],
+      [72, 1224],
+      [72, 2376],
+      [72, 3528],
     ]);
-    expect(plan.band).toEqual({ y: 2680, h: 156 });
+    expect(plan.band).toEqual({ y: 4608, h: 268 });
   });
 
-  it("Grid: 2 × 2, left to right then down (slots 1 2 / 3 4), gaps 75 px", () => {
+  it("Grid: 2 × 2, left to right then down (slots 1 2 / 3 4), gaps 103 px (103.73 rounded down), band 248", () => {
     const plan = cardPlan("grid");
     expect(plan.photos.map((p) => [p.x, p.y])).toEqual([
-      [75, 75],
-      [1537.5, 75],
-      [75, 930],
-      [1537.5, 930],
+      [103, 103],
+      [2126, 103],
+      [103, 1286],
+      [2126, 1286],
     ]);
-    expect(plan.band).toEqual({ y: 1710, h: 180 });
+    expect(plan.band).toEqual({ y: 2366, h: 248 });
+  });
+
+  it("2 cut and Polaroid: the border and band rounded down (72 / 206; 83 / 271)", () => {
+    expect(cardPlan("2-cut")).toMatchObject({ border: 72, band: { y: 2304, h: 206 } });
+    expect(cardPlan("polaroid")).toMatchObject({ border: 83, band: { y: 1163, h: 271 } });
   });
 
   it("the text is the card's width × 0.065 / 0.028 / 0.045 / 0.04 (the date 0.72 of it), as on Pick", () => {
-    expect(cardPlan("4-cut").text).toBeCloseTo(78);
-    expect(cardPlan("grid").text).toBeCloseTo(84);
-    expect(cardPlan("2-cut").text).toBeCloseTo(90);
-    expect(cardPlan("polaroid").text).toBeCloseTo(96);
-    expect(cardPlan("4-cut").dateText).toBeCloseTo(78 * 0.72);
+    expect(cardPlan("4-cut").text).toBeCloseTo(2064 * 0.065);
+    expect(cardPlan("grid").text).toBeCloseTo(4149 * 0.028);
+    expect(cardPlan("2-cut").text).toBeCloseTo(2064 * 0.045);
+    expect(cardPlan("polaroid").text).toBeCloseTo(2086 * 0.04);
+    expect(cardPlan("4-cut").dateText).toBeCloseTo(2064 * 0.065 * 0.72);
+  });
+
+  it("#27 P4: every photo's space is exactly 1920 × 1080, on whole dots (each half 960 × 1080, dot for dot)", () => {
+    for (const layout of ["4-cut", "grid", "2-cut", "polaroid"] as const) {
+      for (const p of cardPlan(layout).photos) {
+        expect({ w: p.w, h: p.h }).toEqual({ w: 1920, h: 1080 });
+        expect(Number.isInteger(p.x) && Number.isInteger(p.y)).toBe(true);
+      }
+    }
   });
 
   it("every size is under the 16.7 megapixels an iPhone allows a drawing canvas", () => {

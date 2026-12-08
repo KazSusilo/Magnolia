@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/KazSusilo/Magnolia/compare/v0.2.2...v0.2.3) (2026-12-08)
+
+
+### Features
+
+* sharper photos: a 1080p camera on the Shoot step (the call kept at 720p), cards sized dot for dot ([#27](https://github.com/KazSusilo/Magnolia/issues/27)) ([e6ace19](https://github.com/KazSusilo/Magnolia/commit/e6ace198dbfdf0a978c284069e7d3e21f45b867d))
+
 ## [0.2.2](https://github.com/KazSusilo/Magnolia/compare/v0.2.1...v0.2.2) (2026-12-08)
 
 

@@ -40,7 +40,9 @@ const chrome = {
   ...devices["Desktop Chrome"],
   permissions: ["camera", "microphone"],
   launchOptions: {
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+    // (fps=30: a real camera's rate; the fake one defaults to 20, which #27's "smooth video first" rule treats as too
+    // choppy for 1080p.)
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
   },
 };
 const firefox = {

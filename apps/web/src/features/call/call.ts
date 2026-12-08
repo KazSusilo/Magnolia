@@ -1,6 +1,13 @@
 import { LIMITS, type Role, type Signal } from "@magnolia/shared";
 import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
-import { openCamera, stopStream, type MediaProblem, type OpenResult } from "./media";
+import {
+  openCamera,
+  setCameraSize,
+  stopStream,
+  type CameraSize,
+  type MediaProblem,
+  type OpenResult,
+} from "./media";
 import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
 
 export interface CallState {
@@ -43,7 +50,8 @@ export const INITIAL: CallState = {
   notice: null,
 };
 
-export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close">;
+export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
+  Partial<Pick<PeerLink, "fitVideo">>;
 
 export interface CallDeps {
   openCamera: () => Promise<OpenResult>;
@@ -87,6 +95,10 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
+  /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
+  private cameraSize: CameraSize = "call";
+  /** Camera size changes, one at a time, the latest wins. */
+  private sizing: Promise<void> = Promise.resolve();
   private myRole: Role | null = null;
   /** Our current session, once we've joined the call. */
   private mySession: string | null = null;
@@ -159,6 +171,27 @@ export class CallController {
     this.mySession = this.deps.newSession();
     this.announce();
     this.connectIfBothIn();
+    // Turned on on the Shoot step: straight to 1080p (#27 P1).
+    if (this.cameraSize === "photo") this.applyCameraSize();
+  }
+
+  /**
+   * The camera's size for the step you're on (#27 P1): "photo" (1080p) on the Shoot step, "call" (720p) elsewhere.
+   * The same camera, the call carries on; what's sent stays at 720p at most.
+   */
+  setCameraSize(size: CameraSize) {
+    if (this.cameraSize === size) return;
+    this.cameraSize = size;
+    if (this.state.local) this.applyCameraSize();
+  }
+
+  private applyCameraSize() {
+    this.sizing = this.sizing.then(async () => {
+      const track = this.state.local?.getVideoTracks()[0];
+      if (!track || this.destroyed) return;
+      await setCameraSize(track, this.cameraSize);
+      this.link?.fitVideo?.();
+    });
   }
 
   setMic(on: boolean) {

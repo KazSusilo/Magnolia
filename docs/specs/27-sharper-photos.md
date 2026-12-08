@@ -1,6 +1,6 @@
 # #27: Sharper photos: a 1080p camera for the photos, the call unchanged
 
-**Status:** Draft · **PR:** #27 · **Version:** 0.2.3 · **Tag:** `progress/27-sharper-photos`
+**Status:** Approved · **PR:** #27 · **Version:** 0.2.3 · **Tag:** `progress/27-sharper-photos`
 
 ## Goal
 
@@ -110,14 +110,14 @@ by a fraction of a dot.
 
 ## Decisions
 
-| Question                                           | Answer (and who decided)                                                                                                      |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Sharper call too?                                  | No: the call stays 720p @ 1.5 Mbit/s (the user, after the A/B test)                                                           |
-| Which cards change size                            | _Recommended: all four, each half exactly 960 × 1080 (your last direction: "each half 1080p", exact, heights not rounded)_    |
-| A camera that only gives 720p                      | _Recommended: the same card sizes, the halves stretched as today (one size per layout; simpler, and the card looks the same)_ |
-| Card sizes not round numbers (e.g. 2086 × 1434)    | _Recommended: fine: exact is what makes it dot for dot_                                                                       |
-| Rounding the frame and band                        | Down, never up (the user)                                                                                                     |
-| A webcam that gives 1080p only at a low frame rate | _Recommended: under 24 frames a second, back to 720p (smooth video matters more than sharper photos)_                         |
+| Question                                           | Answer (and who decided)                                                                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sharper call too?                                  | No: the call stays 720p @ 1.5 Mbit/s (the user, after the A/B test)                                                                         |
+| Which cards change size                            | all four, each half exactly 960 × 1080 (your last direction: "each half 1080p", exact, heights not rounded) (the user: "let's try that")    |
+| A camera that only gives 720p                      | the same card sizes, the halves stretched as today (one size per layout; simpler, and the card looks the same) (the user: "let's try that") |
+| Card sizes not round numbers (e.g. 2086 × 1434)    | fine: exact is what makes it dot for dot (the user: "let's try that")                                                                       |
+| Rounding the frame and band                        | Down, never up (the user)                                                                                                                   |
+| A webcam that gives 1080p only at a low frame rate | under 24 frames a second, back to 720p (smooth video matters more than sharper photos) (the user: "let's try that")                         |
 
 ## Cost and abuse (the 5 questions)
 

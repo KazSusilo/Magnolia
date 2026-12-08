@@ -1014,7 +1014,7 @@ mutation testing: 25 planted, 24 caught (the survivor is a backup check two othe
 
 ## 21. Sharper photos: a 1080p camera for the shoot
 
-**When:** _(merge date)_ · **PR:** #27 · **Tag:** `progress/27-sharper-photos` · **Version:** 0.2.3
+**When:** 2026-12-08 · **PR:** #27 · **Tag:** `progress/27-sharper-photos` · **Version:** 0.2.3
 
 **What:** On the Shoot step the camera is asked for 1080p instead of 720p, so each half of a photo is 960 × 1080
 (was 640 × 720), and every card is sized so each half lands on it dot for dot: 4 cut 2064 × 4876, Grid
@@ -1047,3 +1047,30 @@ still sent at 720p with the same cap, and the camera goes back to 720p as soon a
 **Numbers:** shared 186, web 612, realtime 406 tests; e2e 319 passed (camera, shoot, video and Pick tests 3×: 180
 runs, no retries); mutation testing: 19 planted, 19 caught (three needed a sharper test first); sharpness 32.1 → 253.7; 1 independent review
 (6 findings: 5 fixed, 1 judged harmless).
+
+## 22. Design skills, and the design workflow (housekeeping)
+
+**When:** _(merge date)_ · **PR:** #29 · **Visible?** No (no new version)
+
+**What:** Before the UI revamp, five third-party Claude Code skills are copied into `.claude/skills/`, each pinned
+to a commit and unchanged, with its licence: Anthropic's frontend-design, the official shadcn skill, Vercel's
+web-design-guidelines and react-best-practices, and UI/UX Pro Max. `docs/DESIGN-WORKFLOW.md` says what each is for
+and the steps every UI PR follows (brief → explore → mockups → spec → build → review → lock in).
+
+**Story beats:**
+
+1. **The user asked whether shadcn alone would make it look polished.** It won't: shadcn gives consistent,
+   accessible building blocks, not a design. So the order is: a design direction first (3 clickable mockups to
+   choose from), then shadcn to build it.
+2. **Researching the popular skills, three rounds** (including ones the user found: UI/UX Pro Max, Taste,
+   GSAP/Motion, Impeccable, and a Medium article's list), every skill's files read at the source: what it
+   instructs, what its scripts do, its licence. Kept the five above; skipped Taste (landing pages, its own design
+   system, a blocking hook), Impeccable (a prebuilt binary run by hooks on every edit), GSAP (not open source; not
+   needed), Motion's AI Kit (remotely served guidance) and webapp-testing (we have Playwright).
+3. **Copied, not installed:** no installer ran; each folder was downloaded at a fixed commit, its scripts read
+   (UI/UX Pro Max's search is offline Python; shadcn's one script makes no network calls), then placed in the repo
+   so it's project-only, pinned, and reviewed in this PR. Vercel's repo has no licence file but declares MIT in its
+   README: noted beside each copy.
+4. **The article's claims, checked:** web-design-guidelines no longer fetches its rules on each run (it's pinned),
+   and Taste Skill's "dials" moved; the dial idea (variance, motion, density) was kept as a way to steer the
+   mockups.

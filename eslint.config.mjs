@@ -12,6 +12,8 @@ export default tseslint.config(
       "**/.next-e2e/**",
       "**/coverage/**",
       "apps/web/**",
+      // Third-party skills, vendored unchanged (.claude/skills/README.md).
+      ".claude/**",
     ],
   },
   js.configs.recommended,

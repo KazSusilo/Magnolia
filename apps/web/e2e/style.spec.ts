@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
@@ -209,8 +209,8 @@ test.describe("@media style", () => {
     // The scene: vertical stripes exactly 1 dot wide at 1080p (black, white, black…). Two cameras of it, as video
     // files Chrome plays as its camera (made here, a few MB, not kept in the repo): a 1080p one, and a 720p one
     // (the same scene shrunk to 1280 × 720, each dot the average of what it covers, as a 720p camera sees it).
-    const dir = join(tmpdir(), "magnolia-e2e");
-    await mkdir(dir, { recursive: true });
+    // (In a fresh folder only this run can use, removed at the end: CodeQL js/insecure-temporary-file.)
+    const dir = await mkdtemp(join(tmpdir(), "magnolia-e2e-"));
     const scene = (x: number) => (x % 2 ? 235 : 16);
     async function camera(name: string, w: number, h: number) {
       const y = Buffer.alloc(w * h);
@@ -326,6 +326,7 @@ test.describe("@media style", () => {
     }
     const at720 = await round(cam720);
     const at1080 = await round(cam1080);
+    await rm(dir, { recursive: true, force: true });
     console.log(`#27 P8 detail: 720p ${at720.toFixed(1)}, 1080p ${at1080.toFixed(1)} (of 255)`);
     // Dot for dot keeps nearly every stripe (a resample, even by 1%, blurs them); and far more than at 720p.
     expect(at1080).toBeGreaterThanOrEqual(200);

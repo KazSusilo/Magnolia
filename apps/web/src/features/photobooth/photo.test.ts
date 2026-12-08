@@ -145,3 +145,9 @@ describe("#27 P3 (review): a phone held upright at 1080p", () => {
     }
   });
 });
+
+describe("#27 P3 (mutation testing): the height limit holds for any photo shape", () => {
+  it("a 4:3 photo (a 2:3 half) from a phone held upright at 1080p: 720 × 1080, not 960 × 1440", () => {
+    expect(cropFor(1080, 1920, 4 / 3)).toMatchObject({ outW: 720, outH: 1080 });
+  });
+});

@@ -155,6 +155,19 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #27 (sharper photos)
+
+- **The camera's size:** a pretend camera (`FakeTrack`) that has a size and a frame rate and obeys
+  `applyConstraints`; unit tests check what's asked on each step, the 24 fps boundary, the call's shrink
+  (`scaleResolutionDownBy`) for 720p, 1080p, smaller and upright cameras, the refit 1 s later and a hung switch.
+- **The real thing:** `e2e/style.spec.ts` checks the camera's size on Layout, Get ready and Pick, and that what
+  Sam receives is at most 720 tall. Sam runs in a browser of their own: two pages of one browser share one camera,
+  which can't change size for one of them (so on one laptop with two windows, both stay at 720p). Chrome's test
+  camera runs at 30 frames a second (`fps=30`; its default 20 is, rightly, too choppy for 1080p).
+- **Known gaps:** Safari and iPhone (no test camera): how fast their cameras switch, whether they report the new
+  size at once, battery and heat: hand-testing in the deploy PR. `getSettings().frameRate` is the rate the camera
+  was set to, not what it delivers in a dim room.
+
 ### #25 (Back to the lobby, room links)
 
 - **Realtime:** `backToLobby.test.ts` walks a real pair through the shoot, Pick and Style to the Done screen, then
@@ -190,7 +203,7 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   so the frame's colours, where each half lands, the cut-to-fit, the text and the JPEG settings are checked
   exactly; the screen tests use a pretend "make the card" and "save the file".
 - **The real thing:** `e2e/style.spec.ts` takes two real Chrome browsers through a Polaroid shoot, Pick and Style,
-  both press Done, and each downloads the card: the file is read back and its JPEG header must say 2400 × 1650,
+  both press Done, and each downloads the card: the file is read back and its JPEG header must say 2086 × 1434 (#27; 2400 × 1650 before),
   with the same name (the host's date) on both; then both press Go again. A second test closes Sam's browser on
   the Done screen and Alex still downloads. A third measures the cameras in Chrome on Pick and Style for a 4
   cut, a Polaroid and the Grid: the same size (jsdom can't measure, so the unit tests only check it's one

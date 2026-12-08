@@ -1011,3 +1011,35 @@ accepts none from them.
 
 **Numbers:** shared 184, web 582, realtime 406 tests; e2e 317 passed (touched tests 3×: 471 runs, no retries);
 mutation testing: 25 planted, 24 caught (the survivor is a backup check two others duplicate; all three removed together: caught); 1 independent review (5 findings, 4 fixed, 1 for the user).
+
+## 21. Sharper photos: a 1080p camera for the shoot
+
+**When:** _(merge date)_ · **PR:** #27 · **Tag:** `progress/27-sharper-photos` · **Version:** 0.2.3
+
+**What:** On the Shoot step the camera is asked for 1080p instead of 720p, so each half of a photo is 960 × 1080
+(was 640 × 720), and every card is sized so each half lands on it dot for dot: 4 cut 2064 × 4876, Grid
+4149 × 2614, 2 cut 2064 × 2510, Polaroid 2086 × 1434 (the Polaroid was stretching each half 1.73×). The call is
+still sent at 720p with the same cap, and the camera goes back to 720p as soon as you're on Pick.
+
+**Story beats:**
+
+1. **Only for the shoot.** The first draft used 1080p for the whole room; the user asked whether it could be
+   just for the shoot, so the camera works harder only for that minute. Switching the camera's size can make it
+   freeze for a moment, so it happens on arriving at Get ready, before any countdown.
+2. **The math, shown.** The user asked whether the cards were really exact or off by half a dot. A table in the
+   spec shows each width is the smallest where a photo's space comes out at exactly 1920 × 1080; only the frame
+   and the band are rounded, and now always down (the Grid moved from 4152 to 4149 wide).
+3. **Chrome's test camera runs at 20 frames a second,** so "smooth video first" (under 24 fps at 1080p, back to
+   720p) kept it at 720p: the rule working. The test camera now runs at 30.
+4. **A shared camera can't change size.** Two pages of one browser share its one camera, and neither could switch
+   it: so the e2e's partner now runs in a browser of their own (and two windows on one laptop stay at 720p).
+5. **The e2e found a real bug:** after the last photo your screen shows Pick before the room's next message says
+   so, and the camera stayed at 1080p on Pick. It now follows the step on your screen.
+6. **The independent review found a worse one:** a phone held upright at 1080p gives a 1080 × 1215 half, taller
+   than your partner's browser accepts: the photos would never have arrived. Every half is now shrunk to fit
+   960 × 1080. It also found the call could keep a stale size on a browser that reports the new one late (now
+   checked again 1 s later), and a switch that never finishes could block the next (now given up after 3 s).
+
+**Numbers:** shared 186, web 610, realtime 406 tests; e2e 318 passed (camera, shoot, video and Pick tests 3×: 180
+runs, no retries); mutation testing: 18 planted, 18 caught (two needed a sharper test first); 1 independent review
+(6 findings: 5 fixed, 1 judged harmless).

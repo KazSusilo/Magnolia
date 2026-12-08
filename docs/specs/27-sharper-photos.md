@@ -1,6 +1,6 @@
 # #27: Sharper photos: a 1080p camera for the photos, the call unchanged
 
-**Status:** Approved · **PR:** #27 · **Version:** 0.2.3 · **Tag:** `progress/27-sharper-photos`
+**Status:** Implemented in #27 · **PR:** #27 · **Version:** 0.2.3 · **Tag:** `progress/27-sharper-photos`
 
 ## Goal
 
@@ -54,6 +54,9 @@ today they throw detail away.)
 - **P2. The call sends at most 1280 × 720,** shrunk from the camera's picture (1080p is sent at 2/3 size), with
   the same 1.5 Mbit/s cap. Boundary: a 720p camera is sent as is (never made bigger); a camera giving 1080p is
   shrunk to 720p; if the camera's size changes mid-call (a phone turned), the call is shrunk again to fit.
+  - (Review) after each switch the call is fitted again, and once more 1 s later (some browsers report the
+    camera's new size a moment late); a switch that never finishes (a backgrounded phone) is given up after 3 s,
+    so the next one still happens.
   - What the extra step costs (honestly): the shrink is done by the browser's video encoder, frame by frame, as
     part of the work it already does to send the video; it adds no noticeable delay (well under a millisecond a
     frame, estimate), and a picture shrunk from 1080p looks the same or slightly sharper than one taken at 720p.
@@ -68,6 +71,8 @@ today they throw detail away.)
 - **P3. Each half is 960 × 1080** when your camera gives 1080p: the middle of your picture, cut to the half's
   shape (as today). Boundary: a camera giving more (e.g. 4K) is scaled down to 1080 tall; a camera giving less
   keeps its own size (never scaled up: 720p gives 640 × 720, as today).
+  - (Review) a phone held upright at 1080p (1080 × 1920): its cut-out is 1080 × 1215, shrunk to 960 × 1080, so
+    every half fits what your partner's browser accepts (at most 1080 tall).
 - **P4. Every card places each half dot for dot** (when the halves are 960 × 1080): the downloads are 4 cut
   2064 × 4876, Grid 4149 × 2614, 2 cut 2064 × 2510, Polaroid 2086 × 1434 (the math is below). Each photo's
   space on the card is exactly 1920 × 1080 (two halves of 960 × 1080); nothing about a photo is rounded. Only the
@@ -138,8 +143,8 @@ by a fraction of a dot.
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1      | `media.test.ts` (what's asked of the camera); `RoomView.shoot.test.tsx` (1080p on entering the Shoot step, 720p on leaving it, kept on Stop, the right size when the camera is turned on on each step); e2e (the camera's size on Layout, Get ready, Pick) |
 | P2b     | `media.test.ts` (30 frames asked; at 24 kept, at 23 back to 720p)                                                                                                                                                                                          |
-| P2      | `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size)                                                                                                                              |
-| P3      | `photo.test.ts` (1080p, 4K, 720p)                                                                                                                                                                                                                          |
+| P2      | `call.test.ts` "#27" (fitted after a switch, again 1 s later, a hung switch given up after 3 s); `peer.test.ts` (shrunk to 720p from 1080p, as is from 720p, again when the size changes; the 1.5 Mbit/s cap); e2e (sent size)                             |
+| P3      | `photo.test.ts` (1080p, 4K, 720p, an upright phone; every half at most 960 × 1080)                                                                                                                                                                         |
 | P4      | `style.test.ts` (the four sizes, each slot exactly 1920 × 1080); `cardImage.test.ts`; e2e (the downloaded sizes)                                                                                                                                           |
 | P5      | `photoExchange.test.ts` (a 960 × 1080 half accepted; the caps unchanged)                                                                                                                                                                                   |
 | P6      | `style.test.ts` (every card under 16.7 megapixels)                                                                                                                                                                                                         |
@@ -157,3 +162,5 @@ by a fraction of a dot.
   Pick before the room's next message says so; the e2e found the camera staying at 1080p on Pick); a shared camera
   (two windows of one browser) stays at 720p; the e2e's test camera runs at 30 frames a second (Chrome's default
   20 was, rightly, too choppy for P2b).
+- 2026-12-07 (independent review): an upright phone's half shrunk to 960 × 1080 (it would have been 1080 × 1215,
+  refused by your partner's browser); the call fitted again 1 s after a switch; a hung switch given up after 3 s.

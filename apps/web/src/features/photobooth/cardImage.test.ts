@@ -290,3 +290,13 @@ describe("#19 P6: the file", () => {
     expect(blob).toBeNull();
   });
 });
+
+describe("#30 P29: the date in Gaegu, the logo still Caveat", () => {
+  it("draws Magnolia in the card's font and the date in the date font", () => {
+    const { ctx, calls } = recorder();
+    drawCard(ctx, { ...twoCut("white"), dateFont: "Gaegu" });
+    const [magnolia, date] = calls.filter((c) => c.op === "fillText");
+    expect(magnolia!.font).toMatch(/Caveat$/);
+    expect(date!.font).toMatch(/Gaegu$/);
+  });
+});

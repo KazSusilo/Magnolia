@@ -8,6 +8,7 @@ import { ActivityPicker, TABS_FROM, type PickerActivity } from "@/features/lobby
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { readTheme, THEME_KEY, ThemeToggle, themeScript } from "@/features/theme/theme";
 import { doneHeading, styleHeading } from "@/features/photobooth/StyleStep";
+import { CountdownOverlay } from "@/features/photobooth/ShootStep";
 
 /** #30 the new look (tests written from docs/specs/30-ui-revamp.md before the code). */
 
@@ -415,8 +416,8 @@ describe("P14, P15: the list and the panel", () => {
     expect(p.onReady).toHaveBeenCalledWith(false);
   });
 
-  it("clicking another pill picks it", () => {
-    const p = picker();
+  it("clicking another pill picks it (changed by #30 P22: an available one)", () => {
+    const p = picker({ activities: ACTS.map((a) => ({ ...a, available: true })) });
     fireEvent.click(screen.getByRole("radio", { name: /^Questions/ }));
     expect(p.onPick).toHaveBeenCalledWith("questions");
   });
@@ -557,8 +558,8 @@ describe("#30 review: the roll and the picker", () => {
     expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("keyboard: the list is one Tab stop; arrow keys move to (and pick) the next one", () => {
-    const p = picker();
+  it("keyboard: the list is one Tab stop; arrow keys move to (and pick) the next one (changed by #30 P22: an available one)", () => {
+    const p = picker({ activities: ACTS.map((a) => (a.id === "draw" ? { ...a, available: true } : a)) });
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
     fireEvent.keyDown(radios[0]!, { key: "ArrowDown" });
@@ -631,5 +632,49 @@ describe("#30 review: the colours are one Tab stop with arrow keys", () => {
     expect(swatches.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" }); // Blue, then Pink is Sam's, so Yellow
     expect(onColour).toHaveBeenCalledWith("yellow");
+  });
+});
+
+describe("#30 P22: Coming soon is shown, not clickable", () => {
+  it("greyed, 'Soon', not pickable, out of the Tab order; arrow keys skip it", () => {
+    const p = picker();
+    const draw = screen.getByRole("radio", { name: /^Draw Together, coming soon/ });
+    expect(draw).toHaveAttribute("aria-disabled", "true");
+    expect(draw).toHaveAttribute("tabIndex", "-1");
+    fireEvent.click(draw);
+    fireEvent.keyDown(screen.getByRole("radio", { name: /^Photobooth/ }), { key: "ArrowDown" });
+    expect(p.onPick).not.toHaveBeenCalled();
+  });
+});
+
+describe("#30 P27: flat buttons on the video", () => {
+  it("your mic and camera buttons have no lip (no press shadow)", () => {
+    render(
+      <SelfTile
+        call={{ ...call, local: {} as MediaStream, camera: true, mic: true, hasMic: true }}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="You (Alex)"
+      />,
+    );
+    for (const b of [screen.getByTestId("mic-toggle"), screen.getByTestId("camera-toggle")]) {
+      expect(b.className).not.toMatch(/\bpress\b/);
+    }
+  });
+});
+
+describe("#30 P26: the countdown doesn't hide you", () => {
+  it("a see-through number (an outline, not a solid block) and a draining bar along the top", () => {
+    render(<CountdownOverlay secondsLeft={3} flash={null} />);
+    const n = screen.getByTestId("countdown");
+    expect(n).toHaveTextContent("3");
+    expect(n).toHaveClass("countdown-ghost");
+    expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
+  });
+
+  it("no bar and no number when nothing is counting", () => {
+    render(<CountdownOverlay secondsLeft={null} flash={null} />);
+    expect(screen.queryByTestId("countdown-bar")).not.toBeInTheDocument();
   });
 });

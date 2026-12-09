@@ -61,17 +61,15 @@ const pretendAvailable = (ids: string[]) =>
   vi.spyOn(activityRules, "availableIds").mockReturnValue(ids as never);
 
 describe("#30 P15: each of you picks", () => {
+  // (Picking needs more than one available activity: pretend they all are, as they will be. P22 is below.)
+  beforeEach(() => {
+    pretendAvailable(["photobooth", "draw", "questions", "mini-games"]);
+  });
   it("your pick is yours: your partner's stays where it was", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.guest.send(pick("questions"));
     const b = await until(room.host, (b) => b.picks.guest === "questions");
     expect(b.picks.host).toBe("photobooth");
-  });
-
-  it("you can pick a Coming soon one (to read about it)", async () => {
-    const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(pick("draw"));
-    expect((await until(room.guest, (b) => b.picks.host === "draw")).picks.host).toBe("draw");
   });
 
   it("attack: one that isn't on the list isn't a message at all", async () => {
@@ -109,21 +107,6 @@ describe("#30 P15: each of you picks", () => {
     later(1000);
     room.host.send(ready("photobooth"));
     room.guest.send(ready("questions"));
-    await settle();
-    expect(await roomBooth(room.code)).toMatchObject({
-      step: "lobby",
-      ready: { host: false, guest: false },
-    });
-  });
-
-  it("attack: agreed on one that isn't available: Ready is refused", async () => {
-    const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(pick("draw"));
-    room.guest.send(pick("draw"));
-    await until(room.host, (b) => b.picks.host === "draw" && b.picks.guest === "draw");
-    later(1000);
-    room.host.send(ready("draw"));
-    room.guest.send(ready("draw"));
     await settle();
     expect(await roomBooth(room.code)).toMatchObject({
       step: "lobby",
@@ -179,6 +162,24 @@ describe("#30 P15: each of you picks", () => {
     const room = await roomWithHost({ guest: true });
     room.host.send(pick("questions"));
     expect((await room.host.next("error")).code).toBe("not-allowed");
+  });
+});
+
+describe("#30 P22: Coming soon can't be picked", () => {
+  it("attack: picking one that isn't available is refused; your pick stays", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    room.host.send(pick("draw"));
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    await settle();
+    expect((await roomBooth(room.code)).picks.host).toBe("photobooth");
+  });
+
+  it("…and nothing unavailable can ever start (Ready names only your own, available, pick)", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    room.host.send(ready("draw"));
+    room.guest.send(ready("draw"));
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("lobby");
   });
 });
 

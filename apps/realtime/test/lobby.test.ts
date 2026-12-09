@@ -103,18 +103,13 @@ describe("#20 P1: you start in the lobby", () => {
 });
 
 describe("#20 P2: choose what to do", () => {
-  // Changed by #30 P15: a Coming soon activity can be picked (to read about it), but never started.
-  it("attack: an activity that isn't available yet can be picked but never started", async () => {
+  // #30 P22 (round 2): back to #20's rule: a Coming soon activity can't be picked; the room refuses it.
+  it("attack: an activity that isn't available yet is refused by the room", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.guest.send({ type: "set-activity", activity: "draw" });
-    room.host.send({ type: "set-activity", activity: "draw" });
+    expect((await room.guest.next("error")).code).toBe("not-allowed");
     await settle();
-    expect((await roomBooth(room.code)).picks).toEqual({ host: "draw", guest: "draw" });
-    later(1000);
-    room.host.send(ready(true, "draw"));
-    room.guest.send(ready(true, "draw"));
-    await settle();
-    expect(await roomBooth(room.code)).toMatchObject({ step: "lobby", activity: "photobooth" });
+    expect((await roomBooth(room.code)).picks).toEqual({ host: "photobooth", guest: "photobooth" });
   });
 
   it("attack: one that isn't on the list isn't a message at all", async () => {

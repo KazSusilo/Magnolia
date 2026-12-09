@@ -198,7 +198,8 @@ function Tile({
       {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
       <div
         data-testid="tile-corner"
-        className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5"
+        // (Never under your mic and camera buttons: the tag shortens instead.)
+        className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "sm:max-w-[calc(100%-6.5rem)]" : ""}`}
       >
         {menu ? (
           <TagMenu
@@ -291,7 +292,7 @@ function Video({
 
 /** The camera and mic buttons on your tile (laptops): 36 px, like the tag (#30). */
 const ICON_BUTTON =
-  "press grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
+  "grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition active:brightness-75 outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
 const OFF_BUTTON = "bg-white! text-destructive!";
 /** The same in the tag menu on phones (#30 P12). */
 const MENU_BUTTON =

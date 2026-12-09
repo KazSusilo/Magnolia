@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Atkinson_Hyperlegible, Caveat, Nunito } from "next/font/google";
+import { Atkinson_Hyperlegible, Caveat, Gaegu, Nunito } from "next/font/google";
 import { themeScript } from "@/features/theme/theme";
 import "./globals.css";
 
@@ -12,6 +12,8 @@ const handWritten = Caveat({
   variable: "--font-hand-written",
   display: "swap",
 });
+// #30 P29: the card's date, in a playful handwriting (not the logo's).
+const dateFace = Gaegu({ subsets: ["latin"], weight: ["400"], variable: "--font-date-face", display: "swap" });
 const legible = Atkinson_Hyperlegible({
   subsets: ["latin"],
   weight: ["400", "700"],
@@ -38,7 +40,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${body.variable} ${handWritten.variable} ${legible.variable}`}
+      className={`${body.variable} ${handWritten.variable} ${legible.variable} ${dateFace.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

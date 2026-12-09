@@ -235,7 +235,7 @@ export function PickStep({
             {/* In the photo's shape, the halves joined, as on the shoot screen. */}
             <section
               aria-label="Booth"
-              className="relative mx-auto grid w-full shrink-0 grid-cols-2 overflow-hidden rounded-md"
+              className="relative mx-auto grid w-full shrink-0 grid-cols-2 gap-[10px] p-[5px]"
               style={{ aspectRatio: "16 / 9", width: "100%" }}
             >
               {cameras}
@@ -329,9 +329,10 @@ export function PickStep({
                       onDrop={(e) => dropOnSlot(e, slot)}
                       onClick={() => onSlot(slot)}
                       className={`block size-full overflow-hidden ${
+                        // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
                         photo === null
-                          ? "grid place-items-center bg-ink/8 text-sm text-ink-soft"
-                          : "bg-ink/8"
+                          ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600"
+                          : "bg-neutral-200"
                       } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-blue" : ""}`}
                     >
                       {photo === null ? (

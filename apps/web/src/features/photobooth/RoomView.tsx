@@ -38,7 +38,7 @@ import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
 import type { PhotoChannelLike } from "./photoExchange";
 import {
-  LayoutPicker,
+  LayoutChooser,
   ReadyBox,
   STEP_LABEL,
   StepsBar,
@@ -47,7 +47,7 @@ import {
 } from "./LayoutStep";
 import {
   CountdownOverlay,
-  GetReadyPanel,
+  ShootSettingsBar,
   PhotoFrame,
   PhotoSlots,
   BigPhoto,
@@ -440,7 +440,8 @@ function InRoom({
             }
           : undefined
       }
-      offset={state.booth.times[state.you.role]}
+      // Your local time only in the lobby (#30 P30: it distracts while you pose).
+      offset={inLobby ? state.booth.times[state.you.role] : null}
     />
   );
   const partnerTile = (shape?: TileShape) => (
@@ -456,7 +457,7 @@ function InRoom({
       leftMessage={!inLobby ? `${who} left. They can rejoin with the code.` : undefined}
       speaking={!!partner && partnerSpeaking}
       role={partnerRole}
-      offset={state.booth.times[partnerRole]}
+      offset={inLobby ? state.booth.times[partnerRole] : null}
     />
   );
 
@@ -653,81 +654,101 @@ function InRoom({
                 stoppedLine={stoppedLine}
               />
             ) : shown.step === "shoot" ? (
-              // Get ready: Back above the cameras (top left), the photo slots under them, all in one column
-              // (the panel on the right can't push them down; it keeps its own height).
-              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-                <section
-                  aria-label="Booth"
-                  data-testid="get-ready-cameras"
-                  className="flex flex-col"
-                >
-                  <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
-                  {/* Under the cameras, where it is during the shoot too. */}
-                  <div className="mt-3 flex justify-center">
-                    <SwapSidesButton onSwap={onSwapSides} />
+              // Get ready (#30 P25): the title over the cameras; the cameras centred on the page; one row of controls
+              // under them (the settings, Ready in the middle, Swap sides); the photos in a column on the right.
+              <section aria-label="Booth" data-testid="get-ready-cameras" className="mt-4 w-full">
+                <div data-testid="panel-title-row" className="grid grid-cols-[1fr_auto_1fr] items-center">
+                  <div>
+                    {shown.shoot.photos.length === 0 && (
+                      <button type="button" className={`${button.ghost} -ml-1`} onClick={onStepBack}>
+                        <ArrowLeft className="size-4" /> Back
+                      </button>
+                    )}
                   </div>
-                  <div
-                    data-testid="get-ready-photos"
-                    className="mx-auto w-full"
-                    style={{ width: frameWidth(shown, GET_READY_CAMERAS_HEIGHT) }}
+                  <h2
+                    ref={stepHeading}
+                    tabIndex={-1}
+                    className="text-center text-2xl font-black tracking-tight outline-none"
                   >
-                    <PhotoSlots
-                      booth={shown}
-                      photos={shoot.photos}
-                      you={state.you.role}
-                      partnerName={partnerName}
+                    Get ready
+                  </h2>
+                  <div />
+                </div>
+                <p className="mt-1 text-center text-sm text-ink-soft">
+                  {photoCount(shown.layout)} photos,{" "}
+                  {shown.shoot.oneByOne
+                    ? "each when you both press Take photo"
+                    : `one every ${shown.shoot.timer} seconds`}
+                </p>
+                <ShootColumns
+                  booth={shown}
+                  maxHeight={GET_READY_CAMERAS_HEIGHT}
+                  cameras={<PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />}
+                  controls={
+                    <ControlsRow
+                      left={<ShootSettingsBar booth={shown} onChange={onSetShoot} />}
+                      middle={
+                        <>
+                          <ReadyBox
+                            you={state.you.role}
+                            ready={shown.ready}
+                            partnerName={partnerName}
+                            onReady={onReady}
+                            label="Ready"
+                            disabled={!call.camera}
+                          />
+                          {!call.camera && (
+                            <p className="text-center text-sm text-pink-ink">
+                              Turn on your camera to take photos
+                            </p>
+                          )}
+                        </>
+                      }
+                      right={<SwapSidesButton onSwap={onSwapSides} />}
                     />
-                  </div>
-                </section>
-                <section
-                  aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-4 xl:mt-2 xl:max-w-none xl:self-start"
-                >
-                  <GetReadyPanel
-                    booth={shown}
-                    you={state.you.role}
-                    partnerName={partnerName}
-                    cameraOn={call.camera}
-                    headingRef={stepHeading}
-                    onChange={onSetShoot}
-                    onReady={onReady}
-                    onBack={shown.shoot.photos.length === 0 ? onStepBack : undefined}
-                    changes={changes}
-                  />
-                </section>
-              </div>
+                  }
+                  photos={
+                    <div data-testid="get-ready-photos">
+                      <PhotoSlots
+                        booth={shown}
+                        photos={shoot.photos}
+                        you={state.you.role}
+                        partnerName={partnerName}
+                        column
+                      />
+                    </div>
+                  }
+                  below={changes}
+                />
+              </section>
             ) : (
-              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-                {booth}
-                <section
-                  aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-4 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
+              // Layout (#30 P24), like the lobby: the cameras on top, the chooser under them.
+              <div className="mx-auto mt-6 flex w-full flex-col items-center">
+                <div
+                  data-testid="layout-cameras"
+                  className="w-full"
+                  style={{ maxWidth: `max(calc(${LOBBY_CAMERAS_HEIGHT} * 8 / 3 + 1rem), 47rem)` }}
                 >
-                  {state.booth.step === "layout" ? (
-                    <>
-                      <h2
-                        ref={stepHeading}
-                        tabIndex={-1}
-                        className="text-center text-lg font-black outline-none"
-                      >
-                        Choose layout
-                      </h2>
-                      <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
-                      {changes}
-                      {/* Ready sits at the bottom, level with the video buttons. */}
-                      <div className="mt-auto">
-                        <ReadyBox
-                          you={state.you.role}
-                          ready={state.booth.ready}
-                          partnerName={partnerName}
-                          onReady={onReady}
-                          label="Select"
-                          pressedLabel="Deselect"
-                        />
-                      </div>
-                    </>
-                  ) : null}
-                </section>
+                  {booth}
+                </div>
+                <div className="w-full max-w-5xl">
+                  <LayoutChooser
+                    booth={state.booth}
+                    onChoose={onChooseLayout}
+                    headingRef={stepHeading}
+                    changes={changes}
+                    ready={
+                      <ReadyBox
+                        you={state.you.role}
+                        ready={state.booth.ready}
+                        partnerName={partnerName}
+                        onReady={onReady}
+                        label="Select"
+                        pressedLabel="Deselect"
+                      />
+                    }
+                  />
+                </div>
               </div>
             )}
           </>
@@ -834,73 +855,88 @@ function TheShoot({
       >
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
-      {/* The cameras centred (#17 P10); no card preview (Pick shows the card). */}
-      <div data-testid="shoot-stage" className="relative mx-auto mt-3" style={width}>
-        <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
-          <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
-        </PhotoFrame>
-      </div>
-      <p className="mt-1 min-h-6 text-center text-ink-soft">
-        {run && shoot.secondsLeft !== null && !countingDown
-          ? `Next photo in ${shoot.secondsLeft}`
-          : ""}
-      </p>
-      <div
-        role="group"
-        aria-label="Shoot controls"
-        className="flex flex-wrap items-start justify-center gap-3"
-      >
-        <SwapSidesButton
-          onSwap={onSwapSides}
-          // From the "1" (the room refuses a swap in the last second before a photo).
-          disabled={
-            !!run &&
-            ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) || !canSwap(shown, shoot.now))
-          }
-        />
-        {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
-        {run && shoot.secondsLeft === null ? (
-          // In the second after the last photo of a run (until it counts): greyed, never Stop (that would drop it).
-          <ReadyBox
+      {/* The cameras centred (#17 P10, #30 P25); the controls under them; the photos on their right. */}
+      <ShootColumns
+        booth={shown}
+        maxHeight={SHOOT_CAMERAS_HEIGHT}
+        cameras={
+          <div data-testid="shoot-stage" className="relative">
+            <PhotoFrame booth={shown} tiles={tiles} maxHeight={SHOOT_CAMERAS_HEIGHT}>
+              <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
+            </PhotoFrame>
+          </div>
+        }
+        controls={
+          <>
+            <p className="mt-2 min-h-6 text-center text-ink-soft">
+              {run && shoot.secondsLeft !== null && !countingDown
+                ? `Next photo in ${shoot.secondsLeft}`
+                : ""}
+            </p>
+            <div role="group" aria-label="Shoot controls">
+              <ControlsRow
+                left={null}
+                middle={
+                  // The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue /
+                  // Ready.
+                  run && shoot.secondsLeft === null ? (
+                    // In the second after the last photo of a run (until it counts): greyed, never Stop.
+                    <ReadyBox
+                      you={state.you.role}
+                      ready={shown.ready}
+                      partnerName={partnerName}
+                      onReady={onReady}
+                      label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      disabled
+                    />
+                  ) : run ? (
+                    <button
+                      type="button"
+                      className={`${button.secondary} h-11 min-w-32 justify-center`}
+                      onClick={onStop}
+                    >
+                      Stop
+                    </button>
+                  ) : (
+                    <ReadyBox
+                      you={state.you.role}
+                      ready={shown.ready}
+                      partnerName={partnerName}
+                      onReady={onReady}
+                      label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      disabled={!done && !cameraOn}
+                    />
+                  )
+                }
+                right={
+                  <SwapSidesButton
+                    onSwap={onSwapSides}
+                    // From the "1" (the room refuses a swap in the last second before a photo).
+                    disabled={
+                      !!run &&
+                      ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) ||
+                        !canSwap(shown, shoot.now))
+                    }
+                  />
+                }
+              />
+              {controls}
+            </div>
+            {stoppedLine}
+          </>
+        }
+        photos={
+          <PhotoSlots
+            booth={shown}
+            photos={shoot.photos}
             you={state.you.role}
-            ready={shown.ready}
             partnerName={partnerName}
-            onReady={onReady}
-            label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
-            disabled
+            selected={big}
+            onSelect={(i) => setBig((b) => (b === i ? null : i))}
+            column
           />
-        ) : run ? (
-          <button
-            type="button"
-            className={`${button.secondary} h-11 min-w-32 justify-center`}
-            onClick={onStop}
-          >
-            Stop
-          </button>
-        ) : (
-          <ReadyBox
-            you={state.you.role}
-            ready={shown.ready}
-            partnerName={partnerName}
-            onReady={onReady}
-            label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
-            disabled={!done && !cameraOn}
-          />
-        )}
-        {controls}
-      </div>
-      {stoppedLine}
-      {/* The photos, all in one row, under the cameras. */}
-      <div className="mx-auto" style={width}>
-        <PhotoSlots
-          booth={shown}
-          photos={shoot.photos}
-          you={state.you.role}
-          partnerName={partnerName}
-          selected={big}
-          onSelect={(i) => setBig((b) => (b === i ? null : i))}
-        />
-      </div>
+        }
+      />
       {big !== null && (
         // The photo you clicked, as big as the cameras (scroll down to it).
         <BigPhoto
@@ -917,5 +953,56 @@ function TheShoot({
         {said}
       </p>
     </section>
+  );
+}
+
+/**
+ * The shoot's layout (#30 P25): the cameras in the middle column (so they're centred on the page), the controls
+ * under them, the photos in the right-hand column; on a phone, all stacked.
+ */
+function ShootColumns({
+  booth,
+  maxHeight,
+  cameras,
+  controls,
+  photos,
+  below,
+}: {
+  booth: Extract<RoomState, { phase: "in-room" }>["booth"];
+  maxHeight: string;
+  cameras: ReactNode;
+  controls: ReactNode;
+  photos: ReactNode;
+  below?: ReactNode;
+}) {
+  // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
+  const width = `min(${frameWidth(booth, maxHeight).replace(/^min\(100%, /, "").replace(/\)$/, "")}, calc(100vw - 26rem))`;
+  return (
+    <div
+      className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
+      style={{ ["--cams" as string]: width }}
+    >
+      <div className="hidden lg:block" />
+      <div className="min-w-0">
+        {cameras}
+        {controls}
+        {below}
+      </div>
+      <div className="min-w-0">{photos}</div>
+    </div>
+  );
+}
+
+/**
+ * A row of controls under the cameras (#30 P25): three columns, the main button exactly in the middle (under the
+ * cameras' centre), the others on either side of it.
+ */
+function ControlsRow({ left, middle, right }: { left: ReactNode; middle: ReactNode; right: ReactNode }) {
+  return (
+    <div data-testid="shoot-controls" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3">
+      <div className="flex justify-end">{left}</div>
+      <div className="flex flex-col items-center gap-1">{middle}</div>
+      <div className="flex justify-start">{right}</div>
+    </div>
   );
 }

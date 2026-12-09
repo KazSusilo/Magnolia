@@ -10,7 +10,7 @@ import {
   type Step,
 } from "@magnolia/shared";
 import { ArrowLeftRight } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 
 const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
@@ -75,45 +75,81 @@ export function StepsBar({
   );
 }
 
+/** Each layout's traditional shape (the user's reference), in rem at "1×": the frame and its photo grid. */
+const SHAPES: Record<LayoutId, { w: number; h: number; cols: number; rows: number; band: number }> = {
+  "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, band: 0.06 },
+  grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, band: 0.1 },
+  "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, band: 0.08 },
+  polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, band: 0.22 },
+};
+
 /**
- * A drawing of a layout in its traditional shape (the user's reference): a pink-to-blue frame with white photo
- * boxes. The general look to expect, not the exact print (the real photos are 16:9).
+ * A drawing of a layout (#30 P24): neutral (an ink outline, light grey photo slots), fitted inside a square of
+ * `box` rem so every drawing in a list is the same size. Big ones (the preview) get the band's "Magnolia" and a
+ * date, like the real card.
  */
-function LayoutSketch({ id }: { id: LayoutId }) {
-  // Each: the frame's size, the photo grid, and the photos' shape (width ÷ height), in rem.
-  const shape = {
-    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, pad: "p-[2px]" },
-    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, pad: "p-[2px]" },
-    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, pad: "p-[2px]" },
-    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, pad: "p-[2px] pb-[0.45rem]" },
-  }[id];
+export function LayoutSketch({ id, box, big = false }: { id: LayoutId; box: number; big?: boolean }) {
+  const s = SHAPES[id];
+  const k = box / Math.max(s.w, s.h);
+  const w = s.w * k;
+  const h = s.h * k;
+  const pad = big ? 0.045 * w : 0.06 * w;
   return (
     <span
       aria-hidden
-      style={{
-        // ×1.6 from 1440px wide (#15 P9: bigger layout cards on big screens).
-        width: `calc(${shape.w}rem * var(--sketch-scale))`,
-        height: `calc(${shape.h}rem * var(--sketch-scale))`,
-        gridTemplateColumns: `repeat(${shape.cols}, minmax(0, 1fr))`,
-        gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
-        backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
-      }}
-      className={`grid gap-[2px] rounded-[2px] [--sketch-scale:1] min-[1440px]:[--sketch-scale:1.6] ${shape.pad}`}
+      className="grid place-items-center"
+      style={{ width: `${box}rem`, height: `${box}rem` }}
     >
-      {Array.from({ length: shape.cols * shape.rows }, (_, i) => (
-        <span key={i} className="block bg-paper" />
-      ))}
+      <span
+        className={`flex flex-col bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "rounded-[2px] ring-[1.5px] ring-foreground/70"}`}
+        style={{ width: `${w}rem`, height: `${h}rem`, padding: `${pad}rem ${pad}rem 0` }}
+      >
+        <span
+          className="grid min-h-0 flex-1"
+          style={{
+            gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${s.rows}, minmax(0, 1fr))`,
+            gap: `${pad}rem`,
+          }}
+        >
+          {Array.from({ length: s.cols * s.rows }, (_, i) => (
+            <span key={i} className="block rounded-[1px] bg-neutral-300" />
+          ))}
+        </span>
+        <span
+          className="flex items-center justify-between text-neutral-800"
+          style={{ height: `${Math.max(pad * 1.6, s.band * h)}rem`, fontSize: `${Math.max(0.5, w * 0.075)}rem` }}
+        >
+          {big && (
+            <>
+              <span className="font-hand font-bold">Magnolia</span>
+              <span className="font-date opacity-80">2026.12.08</span>
+            </>
+          )}
+        </span>
+      </span>
     </span>
   );
 }
 
-/** The layout, chosen together: whatever the room says is what's shown as chosen. */
-export function LayoutPicker({
+/**
+ * Layout (#30 P24), like the lobby: the layouts in a list on the left (a small drawing, the name and its line),
+ * and on the right a panel with a big preview of the chosen one and Select. Chosen together: whatever the room says
+ * is what's shown as chosen.
+ */
+export function LayoutChooser({
   booth,
   onChoose,
+  ready,
+  headingRef,
+  changes,
 }: {
   booth: BoothState;
   onChoose: (layout: LayoutId) => void;
+  /** Select / Deselect and its status. */
+  ready: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+  changes?: ReactNode;
 }) {
   const group = useRef<HTMLDivElement>(null);
   // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
@@ -124,38 +160,66 @@ export function LayoutPicker({
     const radios = group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
+  const chosen = LAYOUTS.find((l) => l.id === booth.layout)!;
   return (
-    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-4 gap-1.5">
-      {LAYOUTS.map((l, index) => {
-        const checked = booth.layout === l.id;
-        return (
-          <button
-            key={l.id}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            onClick={() => onChoose(l.id)}
-            // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
-            // never cut off.
-            className={`press flex min-w-0 flex-col items-center justify-start gap-1 rounded-2xl px-1.5 pt-2 pb-1.5 text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring min-[1440px]:text-base ${
-              checked
-                ? "press-primary bg-primary text-primary-foreground"
-                : "bg-card hover:bg-secondary"
-            }`}
+    <section aria-labelledby="choose-layout" className="mt-6 w-full">
+      <h2 id="choose-layout" ref={headingRef} tabIndex={-1} className="sr-only">
+        Choose layout
+      </h2>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
+        <div
+          data-testid="layout-list"
+          className="rounded-[24px] bg-muted p-3 shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)]"
+        >
+          <div
+            ref={group}
+            role="radiogroup"
+            aria-label="Layout"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-1"
           >
-            <span className="flex h-[3rem] items-center justify-center min-[1440px]:h-[4.75rem]">
-              <LayoutSketch id={l.id} />
-            </span>
-            <span className="leading-tight font-bold break-words">{l.name}</span>
-            <span className="text-xs leading-tight break-words text-ink-soft min-[1440px]:text-sm">
-              {l.line}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+            {LAYOUTS.map((l, index) => {
+              const checked = booth.layout === l.id;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  tabIndex={checked ? 0 : -1}
+                  onKeyDown={(event) => onKeyDown(event, index)}
+                  onClick={() => onChoose(l.id)}
+                  className={`press flex items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    checked ? "press-primary bg-primary text-primary-foreground" : "bg-card"
+                  }`}
+                >
+                  <LayoutSketch id={l.id} box={2.5} />
+                  <span className="min-w-0">
+                    <span className="block text-sm leading-tight font-extrabold">{l.name}</span>
+                    <span className={`block text-xs ${checked ? "" : "text-muted-foreground"}`}>
+                      {l.line}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div
+          data-testid="layout-panel"
+          className="flex flex-col items-center gap-3 rounded-[28px] bg-card p-5 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] sm:flex-row sm:items-center sm:gap-8"
+        >
+          <span data-testid="layout-preview" data-layout={chosen.id} className="shrink-0">
+            <LayoutSketch id={chosen.id} box={13} big />
+          </span>
+          <div className="flex flex-1 flex-col items-center gap-3 sm:items-start">
+            <p className="text-2xl font-black">{chosen.name}</p>
+            <p className="text-muted-foreground">{chosen.line}</p>
+            {changes}
+            {ready}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 

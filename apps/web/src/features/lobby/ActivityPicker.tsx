@@ -231,7 +231,7 @@ export function ActivityPicker({
       <p role="status" aria-label="Random" className="sr-only">
         {landed}
       </p>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:gap-6">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
         {/* The list, in the lilac well (the same height as the panel). */}
         <div
           data-testid="pick-list"
@@ -241,7 +241,7 @@ export function ActivityPicker({
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 ${list.length > 4 ? "sm:grid-cols-2" : ""}`}
+            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
@@ -255,27 +255,28 @@ export function ActivityPicker({
                   role="radio"
                   aria-checked={isMine}
                   // One Tab stop for the group (your pick, else the first); arrow keys move between them.
-                  tabIndex={isMine || (!list.some((y) => y.id === mine) && index === 0) ? 0 : -1}
+                  tabIndex={
+                    x.available && (isMine || (!list.some((y) => y.id === mine) && index === 0)) ? 0 : -1
+                  }
                   onKeyDown={(e) => {
                     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-                    const to =
-                      e.key === "Home"
-                        ? 0
-                        : e.key === "End"
-                          ? list.length - 1
-                          : step === undefined
-                            ? null
-                            : (index + step + list.length) % list.length;
-                    if (to === null || rolling) return;
+                    if (step === undefined || rolling) return;
                     e.preventDefault();
-                    onPick(list[to]!.id);
-                    listRef.current
-                      ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-                      [to]?.focus();
+                    // To the next one you can pick (Coming soon ones are skipped, #30 P22).
+                    for (let i = 1; i < list.length; i++) {
+                      const to = (((index + step * i) % list.length) + list.length) % list.length;
+                      if (!list[to]!.available) continue;
+                      onPick(list[to]!.id);
+                      listRef.current
+                        ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+                        [to]?.focus();
+                      return;
+                    }
                   }}
                   aria-label={`${x.name}${isTheirs ? `, ${Who}'s pick` : ""}${!x.available ? ", coming soon" : ""}`}
-                  aria-disabled={rolling || undefined}
-                  onClick={() => !rolling && onPick(x.id)}
+                  // Coming soon: shown, not pickable (#30 P22).
+                  aria-disabled={rolling || !x.available || undefined}
+                  onClick={() => !rolling && x.available && onPick(x.id)}
                   className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}

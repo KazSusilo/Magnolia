@@ -119,12 +119,15 @@ export function StyleStep({
     setFailed(false);
     try {
       const font = (band.current && getComputedStyle(band.current).fontFamily) || "cursive";
+      const dateEl = band.current?.querySelector<HTMLElement>("[data-card-date]");
+      const dateFont = (dateEl && getComputedStyle(dateEl).fontFamily) || font;
       const file = await makeCard({
         layout: booth.layout,
         frame: booth.frame,
         date,
         photos: halves as Array<[Blob, Blob]>,
         font,
+        dateFont,
         colours: booth.colours,
       });
       if (file) {
@@ -263,7 +266,100 @@ export function StyleStep({
             pressedLabel="Not done"
           />
         )}
-        {done && <p className="text-center text-sm text-ink-soft">Download before you leave</p>}
+      </div>
+    );
+
+  // The card, exactly as it downloads (on a phone, first).
+  const card = (
+    <div
+      className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
+      style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
+    >
+      <div
+        data-testid="style-card"
+        className="shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]"
+        style={{
+          background: fillCss(booth.frame, booth.colours),
+          color: frame.text,
+          padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
+        }}
+      >
+        <ol
+          aria-label="Your card"
+          className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+          style={{ gap: cqw(look.border) }}
+        >
+          {booth.pick.map((p, slot) => (
+            <li
+              key={slot}
+              className="relative overflow-hidden"
+              style={{ aspectRatio: String(layout.photoAspect) }}
+            >
+              {p !== null && (
+                <PhotoPair
+                  photo={photos.get(p)}
+                  left={sideOf(p)}
+                  you={you}
+                  index={p}
+                  partnerName={partnerName}
+                />
+              )}
+            </li>
+          ))}
+        </ol>
+        <div
+          ref={band}
+          className="flex items-center justify-between font-hand"
+          style={{ height: cqw(look.band), lineHeight: 1 }}
+        >
+          <span className="font-bold" style={{ fontSize: cqw(look.text) }}>
+            Magnolia
+          </span>
+          <span data-card-date="" className="font-date" style={{ fontSize: cqw(look.text * 0.72) }}>
+            {formatCardDate(date)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  // Done (#30 P31, as in the mockup): your videos stacked on the left, the card in the middle in a lilac panel, and
+  // on the right the heading, Download, Lobby and Again. Phones: the card, the actions, then the videos.
+  if (done)
+    return (
+      <div className="mt-4 [container-type:inline-size]">
+        {changes}
+        <div
+          data-testid="done-layout"
+          className="grid items-start gap-6 lg:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_minmax(0,15rem)] lg:gap-7"
+          style={geo.vars}
+        >
+          <section
+            aria-label="Booth"
+            data-testid="done-cameras"
+            className="order-3 grid grid-cols-2 gap-[10px] p-[5px] lg:order-1 lg:grid-cols-1 lg:gap-5 [&>*]:aspect-video"
+          >
+            {cameras}
+          </section>
+          <div className="order-1 rounded-[30px] bg-secondary p-5 shadow-[inset_0_0_0_2px_var(--border)] sm:p-7 lg:order-2">
+            {/* No taller than the screen allows (a strip is tall and thin). */}
+            <div className="mx-auto" style={{ maxWidth: `min(100%, calc(72vh / ${geo.ratio}))` }}>
+              {card}
+            </div>
+          </div>
+          <div data-testid="done-actions" className="order-2 flex flex-col gap-4 lg:order-3">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-[28px] leading-tight font-black tracking-tight outline-none sm:text-[32px]"
+            >
+              {doneHeading(booth.layout)}
+            </h2>
+            {middle}
+            {next}
+            <p className="text-sm text-ink-soft">Download before you leave</p>
+          </div>
+        </div>
       </div>
     );
 
@@ -286,7 +382,7 @@ export function StyleStep({
           <div data-testid="style-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
             <section
               aria-label="Booth"
-              className="relative mx-auto grid shrink-0 grid-cols-2 overflow-hidden rounded-md"
+              className="relative mx-auto grid shrink-0 grid-cols-2 gap-[10px] p-[5px]"
               style={{ aspectRatio: "16 / 9", width: "100%" }}
             >
               {cameras}
@@ -294,55 +390,7 @@ export function StyleStep({
             {middle}
             {geo.nextInLeft && next}
           </div>
-          {/* The card, exactly as it downloads (on a phone, first). */}
-          <div
-            className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
-            style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
-          >
-            <div
-              data-testid="style-card"
-              className="shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]"
-              style={{
-                background: fillCss(booth.frame, booth.colours),
-                color: frame.text,
-                padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
-              }}
-            >
-              <ol
-                aria-label="Your card"
-                className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                style={{ gap: cqw(look.border) }}
-              >
-                {booth.pick.map((p, slot) => (
-                  <li
-                    key={slot}
-                    className="relative overflow-hidden"
-                    style={{ aspectRatio: String(layout.photoAspect) }}
-                  >
-                    {p !== null && (
-                      <PhotoPair
-                        photo={photos.get(p)}
-                        left={sideOf(p)}
-                        you={you}
-                        index={p}
-                        partnerName={partnerName}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ol>
-              <div
-                ref={band}
-                className="flex items-center justify-between font-hand"
-                style={{ height: cqw(look.band), lineHeight: 1 }}
-              >
-                <span className="font-bold" style={{ fontSize: cqw(look.text) }}>
-                  Magnolia
-                </span>
-                <span style={{ fontSize: cqw(look.text * 0.72) }}>{formatCardDate(date)}</span>
-              </div>
-            </div>
-          </div>
+          {card}
         </div>
       </div>
       {!geo.nextInLeft && next}

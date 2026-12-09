@@ -87,6 +87,7 @@
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-hand: var(--font-hand-written), "Comic Sans MS", cursive;
   --font-code: var(--font-legible), ui-monospace, monospace;
+  --font-date: var(--font-date-face), "Comic Sans MS", cursive;
   --font-heading: var(--font-body), ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
@@ -285,6 +286,28 @@
     from {
       transform: translateY(6px);
       opacity: 0;
+    }
+  }
+}
+
+/* The countdown (#30 P26): a see-through number (an outline), a third of the photo's height; the bar drains. */
+.countdown-ghost {
+  font-size: min(9rem, 30cqh);
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.9);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .countdown-drain {
+    animation: countdown-drain 1s linear both;
+  }
+  @keyframes countdown-drain {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
     }
   }
 }

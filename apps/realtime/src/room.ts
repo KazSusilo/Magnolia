@@ -266,7 +266,8 @@ export class Room extends DurableObject<Env> {
           ws,
           me,
           (b) => {
-            if (b.step !== "lobby") {
+            // Only in the lobby, and only an available activity (#30 P22: Coming soon is shown, not pickable).
+            if (b.step !== "lobby" || !activityAvailable(msg.activity)) {
               refused = true;
               return b;
             }
@@ -275,7 +276,7 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "pick-host" : "pick-guest" },
         );
-        if (refused) refuse(ws, "Activities can only be picked in the lobby.", "activity");
+        if (refused) refuse(ws, "That activity can't be picked.", "activity");
         else if (result === "gap") refuse(ws, "Picking too quickly.", "activity", "rate-limited");
         return;
       }
@@ -532,6 +533,9 @@ export class Room extends DurableObject<Env> {
       names: b.names,
       layout: b.layout,
       left: b.left,
+      // (#30 P32) your local times stay; you're both on the activity you just did.
+      times: b.times,
+      picks: { host: b.activity, guest: b.activity },
     };
     // Go again stays in the photobooth (its Layout, not the lobby: #20 P22); Back to lobby goes to the lobby.
     return { ...round, step: choice === "again" ? "layout" : "lobby" };

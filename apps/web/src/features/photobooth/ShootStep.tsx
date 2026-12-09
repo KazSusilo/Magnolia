@@ -13,8 +13,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Hand, Timer } from "lucide-react";
-import { button } from "@/components/ui/styles";
+import { Hand, Timer } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -22,7 +21,6 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
-  type Ref,
 } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
 import { capturePhoto } from "./photo";
@@ -33,7 +31,6 @@ import {
   type PhotoChannelLike,
 } from "./photoExchange";
 import { browserPhotoStore, type PhotoStore } from "./photoStore";
-import { ReadyBox } from "./LayoutStep";
 import type { CardFileDeps } from "./StyleStep";
 
 /**
@@ -410,7 +407,8 @@ export function PhotoFrame({
       data-testid="photo-frame"
       data-aspect={String(aspect)}
       style={{ aspectRatio: String(aspect), width: frameWidth(booth, maxHeight) }}
-      className="relative mx-auto grid grid-cols-2"
+      // (A 10 px gap: each half's 5 px halo side by side, touching, never overlapping: #30 P25.)
+      className="relative mx-auto grid grid-cols-2 gap-[10px]"
     >
       {tiles({ fill: true })}
       {children}
@@ -476,11 +474,14 @@ export function PhotoSlots({
   partnerName = "",
   selected = null,
   onSelect,
+  column = false,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
   you: Role;
   partnerName?: string;
+  /** A column (beside the cameras, #30 P25) from 1024 px wide; a row under them below that. */
+  column?: boolean;
   /** The photo shown big (click a photo to see it; again to close it). */
   selected?: number | null;
   onSelect?: (index: number) => void;
@@ -488,7 +489,10 @@ export function PhotoSlots({
   const count = photoCount(booth.layout);
   const aspect = LAYOUTS.find((l) => l.id === booth.layout)!.photoAspect;
   return (
-    <ol aria-label="Photos" className="mt-3 flex flex-nowrap justify-center gap-2">
+    <ol
+      aria-label="Photos"
+      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[17rem] lg:grid-cols-2" : "lg:w-[9rem] lg:grid-cols-1"}` : ""}`}
+    >
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
         const left = booth.shoot.photos[i] ?? mine?.left;
@@ -497,7 +501,7 @@ export function PhotoSlots({
             key={i}
             style={{ aspectRatio: String(aspect) }}
             // Shares the row (6 photos still fit in one), up to a comfortable size.
-            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-xl ${
+            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-xl ${column ? "lg:w-full lg:max-w-none" : ""} ${
               left
                 ? "shadow-[0_0_0_2px_var(--border)]"
                 : "grid place-items-center border-2 border-dashed border-edge bg-muted text-sm text-ink-soft"
@@ -629,73 +633,6 @@ export function ShootSettingsBar({
   );
 }
 
-/** The right-hand panel on Get ready (Back is at the top left of the cameras instead). */
-export function GetReadyPanel({
-  booth,
-  you,
-  partnerName,
-  cameraOn,
-  headingRef,
-  onChange,
-  onReady,
-  onBack,
-  changes,
-}: {
-  booth: BoothState;
-  you: Role;
-  partnerName: string;
-  cameraOn: boolean;
-  headingRef: Ref<HTMLHeadingElement>;
-  onChange: (s: ShootSettings) => void;
-  onReady: (ready: boolean) => void;
-  /** Back to Layout (only before any photo is taken). */
-  onBack?: () => void;
-  changes: ReactNode;
-}) {
-  const count = photoCount(booth.layout);
-  return (
-    <>
-      {/* Back at the top left, on the title's line (the title stays centred). */}
-      <div data-testid="panel-title-row" className="grid grid-cols-[1fr_auto_1fr] items-center">
-        <div>
-          {onBack && (
-            <button type="button" className={`${button.ghost} -ml-1`} onClick={onBack}>
-              <ArrowLeft className="size-4" /> Back
-            </button>
-          )}
-        </div>
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-center text-2xl font-black tracking-tight outline-none"
-        >
-          Get ready
-        </h2>
-        <div />
-      </div>
-      <p className="text-center text-sm text-ink-soft">
-        {count} photos,{" "}
-        {booth.shoot.oneByOne
-          ? "each when you both press Take photo"
-          : `one every ${booth.shoot.timer} seconds`}
-      </p>
-      <ShootSettingsBar booth={booth} onChange={onChange} />
-      {changes}
-      <div className="mt-auto flex flex-col items-center gap-2">
-        <ReadyBox
-          you={you}
-          ready={booth.ready}
-          partnerName={partnerName}
-          onReady={onReady}
-          label="Ready"
-          disabled={!cameraOn}
-        />
-        {!cameraOn && <p className="text-sm text-pink-ink">Turn on your camera to take photos</p>}
-      </div>
-    </>
-  );
-}
-
 /** Over the cameras: the 3 / 2 / 1, and the flash (#17 P11, P14). */
 export function CountdownOverlay({
   secondsLeft,
@@ -707,11 +644,22 @@ export function CountdownOverlay({
   const reduced = usePrefersReducedMotion();
   return (
     <>
+      {secondsLeft !== null && secondsLeft > 0 && (
+        // A yellow bar along the top that drains each second (#30 P26); with reduced motion it just steps.
+        <div
+          data-testid="countdown-bar"
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -top-3.5 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
+        >
+          <div key={secondsLeft} className={`h-full origin-left bg-primary ${reduced ? "" : "countdown-drain"}`} />
+        </div>
+      )}
       {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (
+        // A medium, see-through number: an outline, so you still see yourselves (#30 P26).
         <div
           data-testid="countdown"
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-20 grid place-items-center text-[8rem] font-black text-paper [text-shadow:0_4px_16px_rgb(0_0_0/0.5)]"
+          className="countdown-ghost pointer-events-none absolute inset-0 z-20 grid place-items-center font-black"
         >
           {secondsLeft}
         </div>

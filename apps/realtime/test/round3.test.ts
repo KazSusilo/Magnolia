@@ -157,9 +157,16 @@ describe("#30 P35: who placed each photo", () => {
     b = await until(room.guest, (b) => b.pick[1] === 2);
     expect(b.pick).toEqual([0, 2]);
     expect(b.pickBy).toEqual(["guest", "host"]);
-    room.guest.send({ type: "set-pick", slot: 0, photo: null, was: 0 });
+    // Sam moves Alex's photo 2 back to slot 0: it stays Alex's (the placer, not the mover).
+    room.guest.send({ type: "set-pick", slot: 0, photo: 2, was: 0 });
+    b = await until(room.host, (b) => b.pick[0] === 2);
+    expect(b.pickBy).toEqual(["host", "guest"]);
+    room.guest.send({ type: "set-pick", slot: 1, photo: null, was: 0 });
+    b = await until(room.host, (b) => b.pick[1] === null);
+    expect(b.pickBy).toEqual(["host", null]);
+    room.guest.send({ type: "set-pick", slot: 0, photo: null, was: 2 });
     b = await until(room.host, (b) => b.pick[0] === null);
-    expect(b.pickBy).toEqual([null, "host"]);
+    expect(b.pickBy).toEqual([null, null]);
   });
 });
 

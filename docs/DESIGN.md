@@ -303,6 +303,49 @@ realtime server, limits and deploy built for it make every later activity much c
   removed after trying them (the user). If they come back: their own pre-agreed data channel (the photos'
   closes on anything unexpected), two numbers from 0 to 1, about 30 a second.
 
+### The look (#30, "Fusion")
+
+Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, never merged; screenshots in
+`docs/specs/30-ui-revamp/`). Soft lilac surfaces on the graph paper, yellow pressable buttons, rounded pills.
+- **Tokens only:** every colour is a named token in `apps/web/src/app/globals.css` (shadcn's names plus `edge`,
+  `primary-edge` and the graph paper's two lines), with a light and a dark value; components never use raw
+  colours (a unit test checks). The older names (`paper`, `ink`, `ink-soft`…) point at the tokens.
+- **Type:** Nunito for everything; Caveat only for the "Magnolia" logo (and the card's); Atkinson Hyperlegible
+  for the room code (0/O, 1/I/l can't be confused). All bundled at build time (no requests to Google).
+- **Press:** pressable things have a lip under them and sink by it (`.press`); with reduced motion they darken
+  instead of moving.
+- **Dark mode:** follows the device until you choose (☾/☀ in the top bar, the home and the Photobooth page),
+  remembered as `magnolia:theme`; a tiny inline script sets the class before the page paints (no flash). A card
+  and the Pick card stay white paper in dark mode.
+- **The top bar:** frosted glass, sticky, about 64 px tall: the logo; the steps (in an activity); Leave room; the
+  room chip ("Room XAP-62S 🔗": pressing it copies the room link and the chip says "✓ Link copied" for 1.6 s); the
+  theme switch.
+- **Videos:** a 5 px halo in the person's colour, pale when quiet, full and pulsing while they talk (steady with
+  reduced motion); camera off is the person's outline in a tint of their colour with a "Camera off" badge; your
+  tag (lobby only) lifts and shows its ✎ on hover (always on touch) and opens your **tag menu**: your name (saves
+  as you type, 24 characters, an emoji is one), your colour (your partner's crossed out), "Show my local time",
+  and on phones your mic and camera. Its name starts with what it shows ("You (Alex), edit your name and
+  colour…", for voice control).
+- **Local time:** each video shows that person's local time (top right, laptops only), from their UTC offset in
+  minutes (`set-time`, also in the hello): -720…+840, at most one change per 250 ms, null when switched off;
+  each browser runs its own clock. Never saved (removed with the names when the room is stored).
+- **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
+  your video (or tap your tag) for the tag menu.
+
+### The lobby, since #30
+
+- **Each of you picks** (`booth.picks`, `set-activity` is now *your* pick, any listed activity, at most one per
+  250 ms each): your dot and your partner's on the pills; agreed, the pill is yellow with both dots. Someone
+  arriving starts on the pick of whoever is already there. The panel always describes your pick (two lines, who,
+  how long) with Ready when you agree (on an available one), else "Go to Sam's pick: X →" and "Pick the same
+  activity to start". Ready names your own pick; the room starts it only when both picks are the same available
+  activity. Changing your pick clears both Readys. "What shall we do?" is a heading for screen readers only.
+- **Built, hidden until useful:** the group tabs (All, Make, Play, Spend time) appear at 7 activities
+  (`TABS_FROM`); **Random** at 2 available (`RANDOM_FROM`). Random is chosen by the room (`roll`, secure random,
+  never the one you're both on when there's another, once per room every 3 s), sets both picks and clears the
+  Readys; both screens play the same roll (a highlight running through the list, slowing down, about 2.5 s), and
+  picks and Ready wait for it. It never starts anything.
+
 ### The website side
 
 - `apps/web/src/features/rooms/` is activity-agnostic: the API client (`api.ts`), browser storage (`storage.ts`:
@@ -594,3 +637,11 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 105 | 1080p only on the Shoot step; the call still sent at 720p                                                                         | 1080p for the whole room; a sharper call                                  | Sharper photos with the camera working harder only for the shoot (the user); the call looked the same in the A/B test                    |
 | 106 | Cards sized so each half is 960 × 1080 dot for dot; frame and band rounded down                                                   | Round card sizes; shrink the photo 1–2% to keep the band exact            | Nothing in a photo is resampled; the band moves by under 1 dot (the user)                                                                |
 | 107 | Under 24 frames a second at 1080p, back to 720p                                                                                   | Keep 1080p whatever the frame rate                                        | Smooth video matters more than sharper photos                                                                                            |
+| 108 | The "Fusion" look, with tokens for light and dark | A clean neutral theme (Atelier); a playful one (Town, Vending) | Chosen by the user over 9 rounds of mockups; tokens make dark mode a second set of values |
+| 109 | Dark mode in the revamp, following the device until you choose | A later PR; light only | The user folded it in for 1.0; the tokens were designed with both |
+| 110 | The room code is the copy button, and it copies the link | Copy code and Copy link buttons | One control; the link has the code and opens straight into the room |
+| 111 | Name, colour and local time in one tag menu | The inline name box and the brush panel | One place to edit yourself; the ✎ says it's editable |
+| 112 | Each of you picks; start when you agree | One shared choice either of you changes | You see where your partner is without being moved; needed for the dots and Random |
+| 113 | Tabs and Random built now, hidden until useful | Build them with the second activity | The user: built while the design is fresh, so it isn't forgotten or redesigned |
+| 114 | Local time as an offset only, on by default | A city or time-zone name; off by default | The charm of 'their morning' with the least information; one tap to hide |
+| 115 | Only shadcn's Popover; our own buttons, inputs and dialog kept | Every shadcn component | Ours already pass the accessibility checks with tests; the Popover added what we lacked |

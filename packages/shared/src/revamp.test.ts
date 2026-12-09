@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BoothStateSchema, DEFAULT_BOOTH } from "./booth";
 import { LIMITS } from "./limits";
-import { ROLL_MS, rollActivity } from "./lobby";
+import { ROLL_MS, activityAvailable, activityRules, rollActivity } from "./lobby";
 import { parseClientMessage } from "./messages";
 
 /** #30 the new look: the room's new messages (tests written from docs/specs/30-ui-revamp.md before the code). */
@@ -107,5 +107,14 @@ describe("#30 P17: Random", () => {
 
   it("the room has no roll to start with", () => {
     expect(DEFAULT_BOOTH.roll).toBeNull();
+  });
+});
+
+describe("#30 P17: what's available (Random's choices; today only the Photobooth)", () => {
+  it("only the Photobooth can be started today", () => {
+    expect(activityRules.availableIds()).toEqual(["photobooth"]);
+    expect(activityAvailable("photobooth")).toBe(true);
+    for (const id of ["draw", "questions", "mini-games"] as const)
+      expect(activityAvailable(id)).toBe(false);
   });
 });

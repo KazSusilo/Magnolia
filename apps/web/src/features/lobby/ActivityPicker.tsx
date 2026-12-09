@@ -78,7 +78,9 @@ function useRoll(
   const at = roll?.at ?? null;
   const activity = roll?.activity ?? null;
   const start = useRef(onStart);
-  start.current = onStart;
+  useEffect(() => {
+    start.current = onStart;
+  });
   useEffect(() => {
     if (at === null || activity === null) return;
     const left = ROLL_MS - (Date.now() + clockOffset - at);

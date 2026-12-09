@@ -365,12 +365,42 @@ export class RoomConnection {
     if (s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
   }
 
-  /** The lobby (#30 P15): your own pick. Shown once the room answers. */
+  /**
+   * The lobby (#30 P15): your own pick. Shown once the room answers. The room takes one per 250 ms each, so a quick
+   * second pick waits its turn (the last one always goes) instead of being dropped.
+   */
   setActivity(activity: ActivityId): void {
     const s = this.state;
-    if (s.phase === "in-room" && s.booth.picks[s.you.role] !== activity) {
-      this.send({ type: "set-activity", activity });
-    }
+    if (s.phase !== "in-room") return;
+    if (this.paced.pick.pending === null && s.booth.picks[s.you.role] === activity) return;
+    this.sendPaced("pick", { type: "set-activity", activity }, LIMITS.pickChangeGapMs);
+  }
+
+  /** Messages the room takes at most one per gap: the latest waits its turn (never dropped, never sent early). */
+  private paced: Record<"pick" | "time", { sentAt: number; timer: unknown; pending: ClientMessage | null }> = {
+    pick: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+    time: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+  };
+
+  private sendPaced(kind: "pick" | "time", msg: ClientMessage, gapMs: number) {
+    const p = this.paced[kind];
+    p.pending = msg;
+    if (p.timer !== null) return; // the last one goes when it's its turn
+    const wait = p.sentAt + gapMs - this.deps.now();
+    if (wait <= 0) return this.flushPaced(kind);
+    p.timer = this.deps.setTimer(() => {
+      p.timer = null;
+      this.flushPaced(kind);
+    }, wait);
+  }
+
+  private flushPaced(kind: "pick" | "time") {
+    const p = this.paced[kind];
+    const msg = p.pending;
+    p.pending = null;
+    if (msg === null || this.state.phase !== "in-room") return;
+    p.sentAt = this.deps.now();
+    this.send(msg);
   }
 
   /** Random (#30 P17): the room chooses for you both, and both screens play the roll. */
@@ -380,7 +410,8 @@ export class RoomConnection {
 
   /** Your local time (#30 P11): your offset, or null to stop showing it (on both screens). */
   setTime(offset: number | null): void {
-    if (this.state.phase === "in-room") this.send({ type: "set-time", offset });
+    if (this.state.phase === "in-room")
+      this.sendPaced("time", { type: "set-time", offset }, LIMITS.timeChangeGapMs);
   }
 
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */

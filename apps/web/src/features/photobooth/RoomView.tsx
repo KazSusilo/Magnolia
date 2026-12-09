@@ -593,6 +593,7 @@ function InRoom({
                 ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
                 onReady={(r) => ready(r)}
                 roll={shown.roll}
+                clockOffset={state.clockOffset}
                 onRandom={onRandom}
                 headingRef={stepHeading}
               />

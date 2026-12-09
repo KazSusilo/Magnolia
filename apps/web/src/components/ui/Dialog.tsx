@@ -43,7 +43,7 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-card p-0 text-card-foreground shadow-[0_0_0_2px_var(--border),0_24px_48px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 backdrop:backdrop-blur-[3px] max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-card p-0 text-card-foreground shadow-[0_0_0_2px_var(--border),0_24px_48px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 backdrop:backdrop-blur-[3px] max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)] overscroll-contain"
     >
       {open && (
         <div className="p-6">

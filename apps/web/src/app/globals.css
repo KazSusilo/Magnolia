@@ -44,6 +44,7 @@
   /* On the camera picture (always dark-ish), the tags and buttons are light. */
   --on-video: rgb(255 255 255 / 0.92);
   --on-video-foreground: #2a2340;
+  --on-video-alert: #b3264f;
   --radius: 1rem;
   color-scheme: light;
 }
@@ -110,6 +111,7 @@
   --color-edge: var(--edge);
   --color-on-video: var(--on-video);
   --color-on-video-foreground: var(--on-video-foreground);
+  --color-on-video-alert: var(--on-video-alert);
 
   /* The older names, now following the theme. */
   --color-paper: var(--background);
@@ -151,6 +153,8 @@
   }
   html {
     @apply font-sans;
+    /* The sticky top bar: something you Tab to never ends up hidden under it. */
+    scroll-padding-top: 6rem;
   }
 }
 

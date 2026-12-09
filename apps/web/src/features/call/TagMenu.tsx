@@ -110,15 +110,33 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
           Your colour <span className="font-normal text-muted-foreground">({chosen?.name})</span>
         </span>
         <div role="radiogroup" aria-labelledby="my-colour" className="grid grid-cols-8 gap-1.5">
-          {COLOURS.map((c) => {
+          {COLOURS.map((c, index) => {
             const mine = c.id === menu.colour;
             const theirs = c.id === menu.partnerColour;
+            const move = (step: number) => {
+              for (let i = 1; i < COLOURS.length; i++) {
+                const to = (index + step * i + COLOURS.length) % COLOURS.length;
+                if (COLOURS[to]!.id !== menu.partnerColour) {
+                  menu.onColour(COLOURS[to]!.id);
+                  document.getElementById(`colour-${COLOURS[to]!.id}`)?.focus();
+                  return;
+                }
+              }
+            };
             return (
               <button
                 key={c.id}
                 type="button"
                 role="radio"
+                id={`colour-${c.id}`}
                 aria-checked={mine}
+                tabIndex={mine ? 0 : -1}
+                onKeyDown={(e) => {
+                  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+                  if (step === undefined) return;
+                  e.preventDefault();
+                  move(step);
+                }}
                 aria-label={theirs ? `${c.name}, ${who}'s colour` : c.name}
                 title={theirs ? `${who}'s colour` : c.name}
                 aria-disabled={theirs || undefined}
@@ -126,8 +144,8 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
                 className={`grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover ${theirs ? "cursor-not-allowed opacity-45" : ""}`}
                 style={{ background: c.colour }}
               >
-                {mine && <Check aria-hidden className="size-4 text-white" />}
-                {theirs && <X aria-hidden className="size-4 text-white" />}
+                {mine && <Check aria-hidden className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`} />}
+                {theirs && <X aria-hidden className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`} />}
               </button>
             );
           })}

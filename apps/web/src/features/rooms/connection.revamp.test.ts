@@ -93,12 +93,16 @@ describe("#30 P11: your local time", () => {
     expect(ws.messages.find((m) => m.type === "hello")).toMatchObject({ offset: null });
   });
 
-  it("switching it off or on tells the room", async () => {
-    const conn = connect();
+  it("switching it off or on tells the room (a second change within 250 ms waits its turn)", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
     const ws = await inRoom(conn);
     conn.setTime(null);
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: null });
     conn.setTime(-300);
+    expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: null });
+    t = 250;
+    timers.run(250);
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: -300 });
   });
 });

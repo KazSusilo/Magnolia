@@ -45,10 +45,10 @@ function Dots({
   return (
     <span aria-hidden className="flex -space-x-1.5">
       {mine && (
-        <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: me }} />
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: me }} />
       )}
       {theirs && (
-        <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: them }} />
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: them }} />
       )}
     </span>
   );
@@ -63,30 +63,55 @@ function reducedMotion(): boolean {
 
 /**
  * Random's roll (#30 P17): a highlight runs through the list, fast then slowing down, landing on the room's choice
- * at about ROLL_MS after the roll started. Returns the id lit now (null when not rolling).
+ * ROLL_MS after the roll started by the room's clock (`clockOffset`: the room's time minus this computer's). Keyed
+ * on the roll's start, so another room update mid-roll (a new copy of the same roll) doesn't restart or freeze it.
+ * Returns the id lit now (null when not rolling) and the id it landed on, if this screen watched it land.
  */
-function useRoll(order: string[], roll: { activity: string; at: number } | null): string | null {
+function useRoll(
+  order: string[],
+  roll: { activity: string; at: number } | null,
+  clockOffset: number,
+  onStart: () => void,
+): { lit: string | null; landed: string | null } {
   const [lit, setLit] = useState<string | null>(null);
-  const seen = useRef<number | null>(null);
+  const [landed, setLanded] = useState<string | null>(null);
+  const at = roll?.at ?? null;
+  const activity = roll?.activity ?? null;
+  const start = useRef(onStart);
+  start.current = onStart;
   useEffect(() => {
-    if (!roll || seen.current === roll.at) return;
-    seen.current = roll.at;
-    const left = ROLL_MS - (Date.now() - roll.at);
-    if (left <= 100 || reducedMotion() || order.length === 0) return;
-    const target = Math.max(0, order.indexOf(roll.activity));
+    if (at === null || activity === null) return;
+    const left = ROLL_MS - (Date.now() + clockOffset - at);
+    if (left <= 100) return; // an old roll (back in the lobby later): nothing to play or announce
+    start.current();
+    if (reducedMotion() || order.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLanded(activity);
+      return;
+    }
+    const target = Math.max(0, order.indexOf(activity));
     const steps = order.length * 2 + target + 1;
     const raw = Array.from({ length: steps }, (_, i) => 45 + 260 * ((i + 1) / steps) ** 3);
     const scale = (left - 80) / raw.reduce((a, b) => a + b, 0);
     const timers: Array<ReturnType<typeof setTimeout>> = [];
-    let at = 0;
+    let t = 0;
     raw.forEach((d, i) => {
-      at += d * scale;
-      timers.push(setTimeout(() => setLit(order[i % order.length]!), at - d * scale));
+      timers.push(setTimeout(() => setLit(order[i % order.length]!), t));
+      t += d * scale;
     });
-    timers.push(setTimeout(() => setLit(null), left));
-    return () => timers.forEach(clearTimeout);
-  }, [roll, order]);
-  return lit;
+    timers.push(
+      setTimeout(() => {
+        setLit(null);
+        setLanded(activity);
+      }, left),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      setLit(null);
+    };
+    // (Keyed on the roll itself, its start and where it lands: not on the object, which every update replaces.)
+  }, [at, activity, clockOffset, order]);
+  return { lit, landed };
 }
 
 /**
@@ -106,6 +131,7 @@ export function ActivityPicker({
   onReady,
   roll,
   onRandom,
+  clockOffset = 0,
   headingRef,
 }: {
   activities: PickerActivity[];
@@ -120,22 +146,21 @@ export function ActivityPicker({
   onReady: (ready: boolean) => void;
   roll: { activity: string; at: number } | null;
   onRandom: () => void;
+  /** The room's clock minus this computer's (ms), so the roll plays on the room's time. */
+  clockOffset?: number;
   headingRef?: React.Ref<HTMLHeadingElement>;
 }) {
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
   const tabs = activities.length >= TABS_FROM;
   const random = activities.filter((a) => a.available).length >= RANDOM_FROM;
   const order = useMemo(() => activities.map((a) => a.id), [activities]);
-  const lit = useRoll(order, roll);
+  // A roll brings both screens to All (and you stay there once it lands).
+  const { lit, landed: landedId } = useRoll(order, roll, clockOffset, () => setTab("all"));
   const rolling = lit !== null;
-  const [landed, setLanded] = useState("");
+  const landedName = landedId ? activities.find((x) => x.id === landedId)?.name : undefined;
+  const landed = landedName ? `Random picked ${landedName} for you both` : "";
   const shownTab = rolling || !tabs ? "all" : tab;
-  useEffect(() => {
-    if (!roll || rolling) return;
-    const a = activities.find((x) => x.id === roll.activity);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (a) setLanded(`Random picked ${a.name} for you both`);
-  }, [roll, rolling, activities]);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const byId = (id: string) => activities.find((a) => a.id === id) ?? activities[0]!;
   const a = byId(mine);
@@ -191,8 +216,8 @@ export function ActivityPicker({
             <button
               type="button"
               aria-label="Random"
-              onClick={onRandom}
-              disabled={rolling}
+              onClick={() => !rolling && onRandom()}
+              aria-disabled={rolling || undefined}
               className={`${button.secondary} ml-auto h-10 shrink-0`}
             >
               <Shuffle aria-hidden className="size-4" />{" "}
@@ -211,11 +236,12 @@ export function ActivityPicker({
           className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
         >
           <div
+            ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
             className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 ${list.length > 4 ? "sm:grid-cols-2" : ""}`}
           >
-            {list.map((x) => {
+            {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
               const isTheirs = !rolling && !alone && theirs === x.id;
               const both = isMine && isTheirs;
@@ -226,15 +252,26 @@ export function ActivityPicker({
                   type="button"
                   role="radio"
                   aria-checked={isMine}
+                  // One Tab stop for the group (your pick, else the first); arrow keys move between them.
+                  tabIndex={isMine || (!list.some((y) => y.id === mine) && index === 0) ? 0 : -1}
+                  onKeyDown={(e) => {
+                    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+                    const to =
+                      e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : step === undefined ? null : (index + step + list.length) % list.length;
+                    if (to === null || rolling) return;
+                    e.preventDefault();
+                    onPick(list[to]!.id);
+                    listRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus();
+                  }}
                   aria-label={`${x.name}${isTheirs ? `, ${Who}'s pick` : ""}${!x.available ? ", coming soon" : ""}`}
-                  disabled={rolling}
-                  onClick={() => onPick(x.id)}
-                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "opacity-60" : ""}`}
+                  aria-disabled={rolling || undefined}
+                  onClick={() => !rolling && onPick(x.id)}
+                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>
                   {!x.available && !isMine && !isTheirs && (
-                    <span className="text-[11px] font-bold opacity-70">Soon</span>
+                    <span className="text-[11px] font-bold text-muted-foreground">Soon</span>
                   )}
                   <Dots mine={isMine} theirs={isTheirs} me={myColour} them={partnerColour} />
                 </button>
@@ -244,11 +281,7 @@ export function ActivityPicker({
         </div>
 
         {/* Your pick, always described; then Ready, or Go to their pick. */}
-        <div
-          key={`${mine}-${agree}`}
-          data-testid="pick-panel"
-          className={`rise flex flex-col p-5 ${panel}`}
-        >
+        <div data-testid="pick-panel" className={`flex flex-col p-5 ${panel}`}>
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
             <Dots mine theirs={agree} me={myColour} them={partnerColour} size="size-3.5" />
             {agree ? "You both picked" : "You picked"}

@@ -67,7 +67,7 @@ function TimePill({ offset, whose }: { offset: number; whose: string }) {
   return (
     <span
       title={`${whose} local time`}
-      className="absolute top-2.5 right-2.5 z-10 hidden h-9 items-center gap-1.5 rounded-full bg-black/40 px-3 text-xs font-bold text-white tabular-nums backdrop-blur-md sm:inline-flex"
+      className="absolute top-2.5 right-2.5 z-10 hidden h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-bold text-white tabular-nums backdrop-blur-md sm:inline-flex"
     >
       <Icon aria-hidden className="size-3.5 opacity-80" />
       <span className="sr-only">{whose} local time, </span>
@@ -188,6 +188,8 @@ function Tile({
       }
       onPointerUp={() => hold.current && clearTimeout(hold.current)}
       onPointerLeave={() => hold.current && clearTimeout(hold.current)}
+      // A touch that turns into a scroll is cancelled, not lifted: no menu then (review).
+      onPointerCancel={() => hold.current && clearTimeout(hold.current)}
     >
       {/* The picture is cut to the tile's rounded shape. */}
       <div className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]">
@@ -280,7 +282,7 @@ function Video({
             void ref.current?.play().then(() => setNeedsTap(false));
           }}
         >
-          <Volume2 className="size-4" /> Tap to hear
+          <Volume2 aria-hidden className="size-4" /> Tap to hear
         </button>
       )}
     </>
@@ -289,7 +291,7 @@ function Video({
 
 /** The camera and mic buttons on your tile (laptops): 36 px, like the tag (#30). */
 const ICON_BUTTON =
-  "press grid size-9 shrink-0 place-items-center rounded-full bg-black/40 text-white backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
+  "press grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
 const OFF_BUTTON = "bg-white! text-destructive!";
 /** The same in the tag menu on phones (#30 P12). */
 const MENU_BUTTON =
@@ -453,13 +455,13 @@ export function SelfTile({
       ) : (
         <Message>
           {call.notice === "new-person" && (
-            <p role="alert" className={`${NOTE} text-xs text-pink-ink`}>
+            <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
               Someone new took your partner&apos;s seat, so your camera turned off. Turn it on again
               if it&apos;s them.
             </p>
           )}
           {call.problem && (
-            <p role="alert" className={`${NOTE} text-xs text-pink-ink`}>
+            <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
               {MEDIA_PROBLEM_MESSAGES[call.problem]}
             </p>
           )}
@@ -470,7 +472,7 @@ export function SelfTile({
             disabled={call.starting || !controller}
             onClick={() => void controller?.turnOnCamera()}
           >
-            <Camera className="size-4" />
+            <Camera aria-hidden className="size-4" />
             {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
           </button>
         </Message>
@@ -554,7 +556,7 @@ export function PartnerTile({
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
         <Message>
-          <p role="alert" className={`${NOTE} text-xs text-pink-ink`}>
+          <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
             Couldn&apos;t connect video. Some networks block it.
           </p>
           <button type="button" className={button.secondary} onClick={() => controller?.retry()}>

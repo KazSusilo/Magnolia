@@ -576,3 +576,24 @@ describe("#30 review: press and hold", () => {
     expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
   });
 });
+
+describe("#30 review: the colours are one Tab stop with arrow keys", () => {
+  it("P10: only your colour is in the Tab order; arrows pick the next one, skipping your partner's", () => {
+    const onColour = vi.fn();
+    render(
+      <SelfTile
+        call={call}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="You (Alex)"
+        menu={{ name: "Alex", onRename: vi.fn(), colour: "blue", partnerColour: "pink", partnerName: "Sam", onColour, showTime: true, onShowTime: vi.fn() }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /edit your name and colour/ }));
+    const swatches = within(screen.getByRole("radiogroup", { name: /Your colour/ })).getAllByRole("radio");
+    expect(swatches.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
+    fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" }); // Blue, then Pink is Sam's, so Yellow
+    expect(onColour).toHaveBeenCalledWith("yellow");
+  });
+});

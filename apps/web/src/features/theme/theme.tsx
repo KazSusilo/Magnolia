@@ -51,7 +51,9 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       onClick={flip}
       className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
     >
-      {dark ? <Sun aria-hidden className="size-4" /> : <Moon aria-hidden className="size-4" />}
+      {/* The icon follows the page (CSS), so it is right before React loads too. */}
+      <Sun aria-hidden className="hidden size-4 dark:block" />
+      <Moon aria-hidden className="size-4 dark:hidden" />
     </button>
   );
 }

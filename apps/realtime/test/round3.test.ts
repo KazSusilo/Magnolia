@@ -1,6 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, newRoomWithKey, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  joined,
+  mockTurnstile,
+  newRoomWithKey,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #30 round 3: Layout and Style picked like the lobby (P33, P38), and who placed each photo on Pick (P35), with the
@@ -63,7 +70,10 @@ describe("#30 P33: each of you picks a layout", () => {
     room.host.send(select("grid"));
     room.guest.send(select("4-cut"));
     await settle();
-    expect(await roomBooth(room.code)).toMatchObject({ step: "layout", ready: { host: false, guest: false } });
+    expect(await roomBooth(room.code)).toMatchObject({
+      step: "layout",
+      ready: { host: false, guest: false },
+    });
     room.guest.send(layout("grid"));
     await until(room.host, (b) => b.layouts.guest === "grid");
     room.host.send(select("grid"));
@@ -76,7 +86,10 @@ describe("#30 P33: each of you picks a layout", () => {
     room.host.send(select("4-cut"));
     await until(room.guest, (b) => b.ready.host);
     room.guest.send(layout("polaroid"));
-    expect((await until(room.host, (b) => b.layouts.guest === "polaroid")).ready).toEqual({ host: false, guest: false });
+    expect((await until(room.host, (b) => b.layouts.guest === "polaroid")).ready).toEqual({
+      host: false,
+      guest: false,
+    });
   });
 
   it("someone arriving on Layout starts on their partner's pick", async () => {
@@ -86,7 +99,8 @@ describe("#30 P33: each of you picks a layout", () => {
     await host.next("welcome");
     const first = await joined(code, person(), { name: "Sam" });
     await first.next("welcome");
-    for (const w of [host, first]) w.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "photobooth" });
+    for (const w of [host, first])
+      w.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "photobooth" });
     await until(host, (b) => b.step === "layout");
     host.send(layout("grid"));
     await until(host, (b) => b.layouts.host === "grid");
@@ -122,7 +136,8 @@ async function onPick() {
   room.host.send({ type: "set-shoot", ...settings });
   await until(room.host, (b) => !b.shoot.oneByOne);
   later(600);
-  for (const w of [room.host, room.guest]) w.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
+  for (const w of [room.host, room.guest])
+    w.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
   const started = await until(room.host, (b) => b.shoot.run !== null);
   // (The room works out that the shoot's over, and that you're on Pick, when the next message arrives.)
   later(started.shoot.run!.count * 10_000 + 1_000);
@@ -154,7 +169,8 @@ describe("#30 P38: each of you picks a style", () => {
     room.host.send({ type: "set-pick", slot: 0, photo: 0, was: null });
     room.host.send({ type: "set-pick", slot: 1, photo: 1, was: null });
     await until(room.guest, (b) => b.pick[1] === 1);
-    for (const w of [room.host, room.guest]) w.send({ type: "set-ready", ready: true, layout: "2-cut", pick: [0, 1] });
+    for (const w of [room.host, room.guest])
+      w.send({ type: "set-ready", ready: true, layout: "2-cut", pick: [0, 1] });
     await until(room.host, (b) => b.step === "style");
     return room;
   }

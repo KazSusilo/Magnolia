@@ -382,9 +382,14 @@ export class Room extends DurableObject<Env> {
       case "set-pick":
         // Pick (#18 P6, P7): one card, either of you; the first to a slot wins (a move names what it saw there).
         // No half-second gap: every move counts (message budgets still apply).
-        return this.changeBooth(ws, me, (b) => placePhoto(b, msg.slot, msg.photo, msg.was, roleOf(me)) ?? b, {
-          gap: false,
-        });
+        return this.changeBooth(
+          ws,
+          me,
+          (b) => placePhoto(b, msg.slot, msg.photo, msg.was, roleOf(me)) ?? b,
+          {
+            gap: false,
+          },
+        );
       case "step-back": {
         return this.changeBooth(
           ws,
@@ -456,7 +461,8 @@ export class Room extends DurableObject<Env> {
             // A Ready for a layout your partner just switched away from doesn't count. On Layout it's your own pick
             // (#30 P33), and only when you both picked the same.
             if (b.step === "layout") {
-              if (msg.layout !== b.layouts[roleOf(me)] || b.layouts.host !== b.layouts.guest) return b;
+              if (msg.layout !== b.layouts[roleOf(me)] || b.layouts.host !== b.layouts.guest)
+                return b;
             } else if (msg.layout !== b.layout) return b;
             // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
             // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
@@ -479,7 +485,12 @@ export class Room extends DurableObject<Env> {
               if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
             } else if (b.step === "style") {
               // Done (#19 P4, #30 P38): only for your own pick, when you both picked the same (not a Go again).
-              if (msg.frame !== b.frames[roleOf(me)] || b.frames.host !== b.frames.guest || msg.again) return b;
+              if (
+                msg.frame !== b.frames[roleOf(me)] ||
+                b.frames.host !== b.frames.guest ||
+                msg.again
+              )
+                return b;
             } else if (b.step === "done") {
               // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
               // naming a frame, doesn't count).
@@ -1132,7 +1143,14 @@ function stepIndex(step: BoothState["step"]): number {
 
 /** A booth saved before #20 has no activity, colours or names: the Photobooth, and none yet. */
 function withLobby(b: BoothState): BoothState {
-  return b.activity && b.colours && b.names && b.picks && b.times && b.roll !== undefined && b.layouts && b.frames
+  return b.activity &&
+    b.colours &&
+    b.names &&
+    b.picks &&
+    b.times &&
+    b.roll !== undefined &&
+    b.layouts &&
+    b.frames
     ? b
     : {
         ...b,
@@ -1197,7 +1215,8 @@ function withCard(b: BoothState): BoothState {
     // (#30 P35) one placer per slot.
     pickBy: p.map((_, i) => (b.pickBy ?? [])[i] ?? null),
   });
-  if (stepIndex(b.step) < stepIndex("pick")) return b.pick && b.pickBy ? b : { ...b, ...card(pick) };
+  if (stepIndex(b.step) < stepIndex("pick"))
+    return b.pick && b.pickBy ? b : { ...b, ...card(pick) };
   if (pick.length !== shots) return { ...b, ...card(emptyCard(shots)) };
   return b.pick && b.pickBy && b.pickBy.length === pick.length ? b : { ...b, ...card(pick) };
 }

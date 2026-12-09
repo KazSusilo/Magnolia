@@ -38,7 +38,11 @@ export function StepColumns({
           {card}
         </div>
       </div>
-      <div data-testid="step-side" className="order-2 flex min-w-0 flex-col gap-4 lg:order-3">
+      <div
+        data-testid="step-side"
+        // (Buttons fill the column, lined up with the heading and options.)
+        className="order-2 flex min-w-0 flex-col gap-4 lg:order-3 [&_.ready-box]:items-stretch [&_.ready-box>button]:w-full"
+      >
         {side}
       </div>
     </div>

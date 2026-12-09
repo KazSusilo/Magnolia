@@ -20,7 +20,10 @@ const fits = (p: Page) =>
       document.documentElement.scrollHeight <= innerHeight + 1,
   );
 
-test("P41: Get ready: the photo slots on the cameras' left; everything fits 1280 × 800", async ({ page, browser }) => {
+test("P41: Get ready: the photo slots on the cameras' left; everything fits 1280 × 800", async ({
+  page,
+  browser,
+}) => {
   const sam = await together(page, browser);
   await startPhotobooth(page, sam.page);
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
@@ -32,7 +35,10 @@ test("P41: Get ready: the photo slots on the cameras' left; everything fits 1280
   await sam.context.close();
 });
 
-test("@media P41: the cameras are the same size on Get ready and during the shoot (nothing jumps)", async ({ page, browser }) => {
+test("@media P41: the cameras are the same size on Get ready and during the shoot (nothing jumps)", async ({
+  page,
+  browser,
+}) => {
   const sam = await together(page, browser);
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Turn on camera" }).click();
   await startPhotobooth(page, sam.page);
@@ -44,6 +50,7 @@ test("@media P41: the cameras are the same size on Get ready and during the shoo
   const after = await box(page, "photo-frame");
   expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1); // (not up or down either)
   const photos = await box(page, "shoot-photos");
   expect(photos.x + photos.width).toBeLessThanOrEqual(after.x + 1);
   expect(await fits(page)).toBe(true);

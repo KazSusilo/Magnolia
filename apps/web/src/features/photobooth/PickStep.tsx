@@ -202,7 +202,7 @@ export function PickStep({
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // Next (both of you), and what it's waiting for: below everything (#19 P12).
   const next = (
-    <div className="mt-4 flex flex-col items-center gap-1">
+    <div className="ready-box flex flex-col items-center gap-1">
       <ReadyBox
         you={you}
         ready={booth.ready}

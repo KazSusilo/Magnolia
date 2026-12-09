@@ -2,6 +2,11 @@ import type { Page } from "@playwright/test";
 import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
 /**
+ * What the tag shows on screen (changed by #30 P42: the tag also holds a short "You", hidden on a big tile and shown
+ * on a small one, so its text is read as you see it).
+ */
+const VISIBLE = { useInnerText: true };
+/**
  * Your own name tag (a button that edits your name), on the tile for your seat: so it also says which seat you're in.
  * (Changed by #30 P9, P10: it opens your tag menu, "…, edit your name and colour (Pink)".)
  */
@@ -207,12 +212,12 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(box).toHaveValue("Alex");
     await expect(box).toBeFocused();
     await page.keyboard.type("Lex"); // the name was selected, so this replaces it
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
     await expect(samSeesAlex).toContainText("Lex");
     // Esc closes the menu (the name stays: it's already saved) and focus goes back to your tag.
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
     await expect(ownTag(page, "host")).toBeFocused();
 
     // Keyboard only: Enter on the tag opens the menu; Esc closes it, back on the tag.
@@ -227,7 +232,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(box).toBeFocused();
     await page.keyboard.type("x".repeat(30));
     await expect(box).toHaveValue("x".repeat(24));
-    await expect(ownTag(page, "host")).toHaveText(`You (${"x".repeat(24)})`);
+    await expect(ownTag(page, "host")).toHaveText(`You (${"x".repeat(24)})`, VISIBLE);
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
     await expect(ownTag(page, "host")).toBeFocused();
@@ -238,7 +243,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.keyboard.type("Alexa");
     await page.getByTestId("pick-panel").getByRole("heading", { name: "Photobooth" }).click();
     await expect(box).toHaveCount(0);
-    await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
+    await expect(ownTag(page, "host")).toHaveText("You (Alexa)", VISIBLE);
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });
@@ -250,7 +255,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await ownTag(page, "host").click();
     await page.keyboard.type("Lex");
     await page.keyboard.press("Escape");
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.goto("/photobooth?action=create");
@@ -391,7 +396,7 @@ test.describe("privacy and names on screen", () => {
 
     await expect(page.getByTestId("room-status")).toHaveText(`${evil} is here!`);
     await expect(page.getByTestId("partner-tile")).toContainText(evil);
-    await expect(ownTag(sam.page, "guest")).toHaveText(`You (${evil})`);
+    await expect(ownTag(sam.page, "guest")).toHaveText(`You (${evil})`, VISIBLE);
 
     for (const p of [page, sam.page]) {
       await expect(p.locator('img[src="x"]')).toHaveCount(0);

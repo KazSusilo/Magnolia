@@ -666,7 +666,7 @@ function InRoom({
               <section aria-label="Booth" data-testid="get-ready-cameras" className="mt-4 w-full">
                 <div
                   data-testid="panel-title-row"
-                  className="grid grid-cols-[1fr_auto_1fr] items-center"
+                  className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center"
                 >
                   <div>
                     {shown.shoot.photos.length === 0 && (
@@ -869,13 +869,23 @@ function TheShoot({
       : "";
   return (
     <section aria-label="Booth" className="mx-auto mt-4 w-full">
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-center text-2xl font-black tracking-tight outline-none"
-      >
-        {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
-      </h2>
+      {/* Shaped like Get ready's title row and line, so the cameras stay exactly where they were (#30 P41). */}
+      <div className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center">
+        <div />
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-center text-2xl font-black tracking-tight outline-none"
+        >
+          {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
+        </h2>
+        <div />
+      </div>
+      <p className="mt-1 min-h-5 text-center text-sm text-ink-soft">
+        {run && shoot.secondsLeft !== null && !countingDown
+          ? `Next photo in ${shoot.secondsLeft}`
+          : ""}
+      </p>
       {/* The cameras centred (#17 P10, #30 P25); the controls under them; the photos on their right. */}
       <ShootColumns
         booth={shown}
@@ -889,11 +899,6 @@ function TheShoot({
         }
         controls={
           <>
-            <p className="mt-2 min-h-6 text-center text-ink-soft">
-              {run && shoot.secondsLeft !== null && !countingDown
-                ? `Next photo in ${shoot.secondsLeft}`
-                : ""}
-            </p>
             <div role="group" aria-label="Shoot controls">
               <ControlsRow
                 left={null}

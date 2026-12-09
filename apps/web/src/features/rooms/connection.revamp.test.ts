@@ -163,3 +163,84 @@ describe("#30 e2e find: a pick back to the one the room still shows", () => {
     ]);
   });
 });
+
+describe("#30 P33, P38: your own layout and style, paced like your pick", () => {
+  async function inStep(conn: RoomConnection, over: Record<string, unknown>) {
+    await settle();
+    const ws = FakeSocket.latest();
+    ws.serverOpen();
+    ws.serverSend({
+      type: "welcome",
+      you: { role: "host", name: "Alex" },
+      peers: [{ role: "guest", name: "Sam" }],
+      maxParticipants: 2,
+      booth: { ...DEFAULT_BOOTH, ...over },
+      at: 0,
+    });
+    return ws;
+  }
+
+  it("P33: three layouts within 250 ms: the first goes, the last waits its turn (never dropped, never early)", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inStep(conn, { step: "layout" });
+    conn.setLayout("grid");
+    t = 10;
+    conn.setLayout("2-cut");
+    t = 20;
+    conn.setLayout("polaroid");
+    expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([
+      { type: "set-layout", layout: "grid" },
+    ]);
+    // The room's 250 ms plus the 100 ms margin since the first (sent at 0), set when the second came (at 10).
+    expect(pacedDelay()).toBe(250 + 100 - 10);
+    t = 350;
+    runPaced();
+    expect(ws.messages.filter((m) => m.type === "set-layout")).toEqual([
+      { type: "set-layout", layout: "grid" },
+      { type: "set-layout", layout: "polaroid" },
+    ]);
+  });
+
+  it("P38: two styles within 250 ms: the first goes, the last waits its turn", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inStep(conn, { step: "style" });
+    conn.setFrame("black");
+    t = 10;
+    conn.setFrame("pink");
+    expect(ws.messages.filter((m) => m.type === "set-frame")).toEqual([
+      { type: "set-frame", frame: "black" },
+    ]);
+    expect(pacedDelay()).toBe(250 + 100 - 10);
+    t = 350;
+    runPaced();
+    expect(ws.messages.filter((m) => m.type === "set-frame")).toEqual([
+      { type: "set-frame", frame: "black" },
+      { type: "set-frame", frame: "pink" },
+    ]);
+  });
+
+  it("P33, P38: a layout and a style don't wait for each other (each has its own 250 ms)", async () => {
+    const t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inStep(conn, { step: "layout" });
+    conn.setLayout("grid");
+    conn.setFrame("black");
+    expect(ws.messages.filter((m) => m.type === "set-layout" || m.type === "set-frame")).toEqual([
+      { type: "set-layout", layout: "grid" },
+      { type: "set-frame", frame: "black" },
+    ]);
+  });
+
+  it("P38: Done on Style names your own style (not Sam's, not the card's)", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, {
+      step: "style",
+      frame: "white",
+      frames: { host: "black", guest: "white" },
+    });
+    conn.setReady(true);
+    expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, frame: "black" });
+  });
+});

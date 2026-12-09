@@ -379,7 +379,7 @@ export function ReadyBox({
   const who = partnerName || "Your partner";
   const mine = ready[you];
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="ready-box flex flex-col items-center gap-1">
       {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
       <button
         type="button"

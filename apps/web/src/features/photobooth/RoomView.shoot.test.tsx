@@ -429,7 +429,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(first).not.toHaveTextContent("Arrives with a later update");
   });
 
-  it("P16: click a photo to see it big under the photos (the cameras' size); again to close it (changed by #30 P25: under the cameras; the frame, not the stage, carries the width)", async () => {
+  it("P16: click a photo to see it big; again to close it (changed by #30 P41: on the cameras' right, the photos on their left; smaller than the cameras: at most 18rem wide)", async () => {
     await renderShoot(running());
     await later(10_000);
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
@@ -439,9 +439,15 @@ describe("#17 the shoot (Timed)", () => {
       "src",
       "blob:you-1",
     );
-    const camerasWidth = screen.getByTestId("photo-frame").style.width;
-    expect(camerasWidth).not.toBe("");
-    expect(big.style.width).toBe(camerasWidth); // (the cameras' width)
+    // The photos, then the cameras, then the big one (left to right; the real positions are measured in e2e).
+    const follows = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const frame = screen.getByTestId("photo-frame");
+    expect(follows(screen.getByTestId("shoot-photos"), frame)).toBe(true);
+    expect(follows(frame, screen.getByTestId("shoot-big"))).toBe(true);
+    expect(screen.getByTestId("shoot-big")).toContainElement(big);
+    expect(frame).not.toContainElement(big);
+    expect(big.style.width).toBe("min(100%, 18rem)");
     fireEvent.click(screen.getByRole("button", { name: "See photo 1 bigger" }));
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
     // Empty slots aren't buttons.

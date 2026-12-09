@@ -54,8 +54,10 @@ test("P24: Layout like the lobby: cameras on top, the list left, a preview of th
   expect(list.x + list.width).toBeLessThanOrEqual(panel.x + 1);
   const preview = page.getByTestId("layout-preview");
   await expect(preview).toHaveAttribute("data-layout", "4-cut");
+  // (changed by #30 P33: each of you picks; the preview shows yours, Select once you agree)
   await page.getByRole("radio", { name: /^Grid/ }).click();
   await expect(preview).toHaveAttribute("data-layout", "grid");
+  await sam.page.getByRole("radio", { name: /^Grid/ }).click();
   await expect(
     page.getByTestId("layout-panel").getByRole("button", { name: "Select" }),
   ).toBeVisible();
@@ -77,8 +79,9 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   const camsRight = b!.right;
   const camsCentre = (camsLeft + camsRight) / 2;
   expect(Math.abs(camsCentre - 640)).toBeLessThanOrEqual(4); // centred on the page
+  // (changed by #30 P41: the photos on the cameras' left)
   const photos = await box(page, "get-ready-photos");
-  expect(photos.x).toBeGreaterThanOrEqual(camsRight);
+  expect(photos.x + photos.width).toBeLessThanOrEqual(camsLeft + 1);
   // No sideways scrolling (#30 P21), with the 4-cut's 6 photo slots.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const controls = await box(page, "shoot-controls");

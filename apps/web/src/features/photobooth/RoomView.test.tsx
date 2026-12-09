@@ -368,33 +368,52 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
   });
 
-  it("four layouts to choose from (#17), in order, the 4-cut chosen to start; each says just its photo count", async () => {
+  it("four layouts to choose from (#17), in order, the 4-cut chosen to start; each says just its name (changed by #30 P33: Classic, Grid, 2 cut, Polaroid; the numbers are in the panel)", async () => {
     await renderInRoom(host, [guest], booth());
     const options = [
       ...screen.getByRole("radiogroup", { name: "Layout" }).querySelectorAll('[role="radio"]'),
     ];
-    expect(options.map((o) => o.textContent)).toEqual([
-      "4 cutClassic",
-      "Grid2×2",
-      "2 cutTwo shots",
-      "PolaroidInstant photo",
-    ]);
-    expect(screen.getByRole("radio", { name: /4 cut/ })).toHaveAttribute("aria-checked", "true");
+    expect(options.map((o) => o.textContent)).toEqual(["Classic", "Grid", "2 cut", "Polaroid"]);
+    expect(screen.getByRole("radio", { name: "Classic" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("choosing one asks the room; the room's answer is what shows", async () => {
+  it("choosing one asks the room; the room's answer is what shows (changed by #30 P33: it's your own pick; the card's layout waits until you both agree)", async () => {
     const ws = await renderInRoom(host, [guest], booth());
-    fireEvent.click(screen.getByRole("radio", { name: /^Grid/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "Grid" }));
     expect(ws.messages.at(-1)).toEqual({ type: "set-layout", layout: "grid" });
-    expect(screen.getByRole("radio", { name: /4 cut/ })).toHaveAttribute("aria-checked", "true");
-    server(ws, { type: "booth", booth: booth({ layout: "grid" }), by: "host" });
-    expect(screen.getByRole("radio", { name: /^Grid/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Classic" })).toHaveAttribute("aria-checked", "true");
+    // The room's answer: your pick is the Grid; Sam's is still the 4 cut, so the card's layout is too.
+    server(ws, {
+      type: "booth",
+      booth: booth({ layouts: { host: "grid", guest: "4-cut" } }),
+      by: "host",
+    });
+    expect(screen.getByRole("radio", { name: "Grid" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "Classic, Sam's pick" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    // You differ: no Select (it only counts when you agree), but Go to Sam's choice.
+    expect(screen.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Go to Sam's choice: Classic/ })).toBeInTheDocument();
   });
 
-  it("P5: when your partner changes it, you see the change; who made it is told to screen readers only", async () => {
-    const ws = await renderInRoom(host, [guest], booth());
-    server(ws, { type: "booth", booth: booth({ layout: "polaroid" }), by: "guest" });
-    expect(screen.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute("aria-checked", "true");
+  it("P5: when your partner changes it, you see the change; who made it is told to screen readers only (changed by #30 P33: Sam's pick shows as Sam's; the card's layout changes when Sam picks the same as you)", async () => {
+    const ws = await renderInRoom(
+      host,
+      [guest],
+      booth({ layouts: { host: "polaroid", guest: "4-cut" } }),
+    );
+    expect(screen.getByRole("radio", { name: "Classic, Sam's pick" })).toBeInTheDocument();
+    server(ws, {
+      type: "booth",
+      booth: booth({ layout: "polaroid", layouts: { host: "polaroid", guest: "polaroid" } }),
+      by: "guest",
+    });
+    // Sam came to yours: one Polaroid, no "Sam's pick" left, and Select.
+    expect(screen.getByRole("radio", { name: "Polaroid" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("radio", { name: /Sam's pick/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
     const said = screen.getByRole("status", { name: "Booth changes" });
     expect(said).toHaveTextContent("Sam chose the Polaroid");
     expect(said).toHaveClass("sr-only"); // read aloud, not written on screen

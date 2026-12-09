@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test";
 import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
+/** #30 P33: each of you picks a layout; it's the card's once you've both picked it (so both click it). */
+async function bothChoose(name: RegExp, ...people: import("@playwright/test").Page[]) {
+  for (const p of people) await p.getByRole("radio", { name }).click();
+  for (const p of people)
+    await expect(p.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+}
+
 /**
  * Progress screenshots of #25 (Back to lobby, "room" wording; Chrome only: it has a test camera). Not a test:
  * skipped unless asked.
@@ -30,11 +37,7 @@ test("back to lobby", async ({ page, browser, browserName }) => {
   await joinBooth(sam.page, code, "Sam");
   await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
-  await page.getByRole("radio", { name: /Polaroid/ }).click();
-  await expect(sam.page.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await bothChoose(/Polaroid/, page, sam.page); // (changed by #30 P33: both pick it)
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
   await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
   await expect(sam.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(

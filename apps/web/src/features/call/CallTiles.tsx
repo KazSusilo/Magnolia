@@ -169,8 +169,10 @@ function Tile({
       {/* On a small tile (Pick, Style, Done) with your buttons, just "You" (#30 P42); the full label otherwise. */}
       {buttons && label.startsWith("You (") ? (
         <>
-          <span className="truncate @max-[16rem]:hidden">{label}</span>
-          <span aria-hidden className="hidden @max-[16rem]:inline">You</span>
+          <span className="truncate sm:@max-[16rem]:hidden">{label}</span>
+          <span aria-hidden className="hidden sm:@max-[16rem]:inline">
+            You
+          </span>
         </>
       ) : (
         <span className="truncate">{label}</span>

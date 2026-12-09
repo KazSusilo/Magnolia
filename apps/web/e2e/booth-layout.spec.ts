@@ -30,13 +30,13 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
     for (const p of [page, sam.page]) {
-      await chosen(p, /4 cut/);
+      await chosen(p, /^Classic$/); // (changed by #30 P33: the 4 cut is called Classic)
       expect(await order(p)).toEqual(["host", "guest"]);
     }
     await sam.context.close();
   });
 
-  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it", async ({
+  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too)", async ({
     page,
     browser,
   }) => {
@@ -45,13 +45,26 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("radio", { name: /^Grid/ }).click();
-    await chosen(page, /^Grid/);
-    await chosen(sam.page, /^Grid/);
-    await expect(page.getByRole("status", { name: "Booth changes" })).toHaveText(
-      "Sam chose the Grid",
+    await chosen(sam.page, /^Grid$/);
+    // Alex: still on the 4 cut, Sam's pick marked, and no Select until they agree.
+    await chosen(page, /^Classic$/);
+    await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
+      "aria-checked",
+      "false",
     );
+    await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
+    await expect(page.getByText("Choose the same layout to start")).toBeVisible();
+    // Alex goes to Sam's choice: both on the Grid, with who made it so.
+    await page.getByRole("button", { name: /Go to Sam's choice: Grid/ }).click();
+    await chosen(page, /^Grid$/);
+    await chosen(sam.page, /^Grid$/);
+    await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
+      "Alex chose the Grid",
+    );
+    await expect(page.getByRole("button", { name: "Select" })).toBeVisible();
     await page.reload();
-    await chosen(page, /^Grid/);
+    await chosen(page, /^Grid$/);
+    await expect(page.getByRole("radio", { name: /Sam's pick/ })).toHaveCount(0);
     await sam.context.close();
   });
 
@@ -313,7 +326,7 @@ test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger;
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await startPhotobooth(page, sam.page);
-  await expect(page.getByRole("radio", { name: /4 cut/ })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Classic" })).toBeVisible(); // (#30 P33: the 4 cut)
   await page.evaluate(() => document.fonts.ready);
   const measure = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });

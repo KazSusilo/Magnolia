@@ -9,6 +9,13 @@ import {
   startPhotobooth,
 } from "./fixtures";
 
+/** #30 P33: each of you picks a layout; it's the card's once you've both picked it (so both click it). */
+async function bothChoose(name: RegExp, ...people: import("@playwright/test").Page[]) {
+  for (const p of people) await p.getByRole("radio", { name }).click();
+  for (const p of people)
+    await expect(p.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+}
+
 /**
  * #17: the Shoot step in real browsers, with the fake camera (docs/specs/17-shoot.md). Chrome only for now (Safari
  * has no fake camera; Firefox's media lane covers the call itself).
@@ -25,11 +32,7 @@ test.describe("@media the shoot", () => {
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     if (layout) {
-      await page.getByRole("radio", { name: layout }).click();
-      await expect(sam.page.getByRole("radio", { name: layout })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      await bothChoose(layout, page, sam.page); // (changed by #30 P33: both pick it)
     }
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) {

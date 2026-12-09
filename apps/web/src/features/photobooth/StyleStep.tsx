@@ -185,7 +185,7 @@ export function StyleStep({
   // again, both of you; below everything.
   const next =
     done && !goAgainShown ? null : (
-      <div className="mt-4 flex flex-col items-center gap-1">
+      <div className="ready-box flex flex-col items-center gap-1">
         {done ? (
           <DoneChoices
             booth={booth}

@@ -278,7 +278,7 @@ describe("#20 P15: where your colour shows", () => {
     expect(personColour(partnerTile())).toBe("#14b8a6");
   });
 
-  it("the Gradient style's preview is your two colours, the host's at the top", async () => {
+  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small round swatch, under the Your colours tab)", async () => {
     await renderRoom(
       lobby({
         step: "style",
@@ -289,11 +289,13 @@ describe("#20 P15: where your colour shows", () => {
       }),
       { me: guest },
     );
-    const preview = within(
-      within(screen.getByRole("group", { name: "Styles" })).getByRole("button", {
-        name: "Gradient",
-      }),
-    ).getByTestId("style-preview");
+    fireEvent.click(screen.getByRole("tab", { name: /Your colours/ }));
+    const radio = within(screen.getByRole("radiogroup", { name: "Styles" })).getByRole("radio", {
+      name: "Gradient",
+    });
+    // The swatch: the first picture in the option (the dots come after the name).
+    const preview = radio.querySelector<HTMLElement>("span[aria-hidden]")!;
+    expect(preview).toHaveClass("rounded-full");
     const bg = preview.style.background || preview.style.backgroundImage;
     expect(bg.indexOf("#14b8a6") >= 0 || bg.indexOf("rgb(20, 184, 166)") >= 0).toBe(true);
     const host = Math.max(bg.indexOf("#14b8a6"), bg.indexOf("rgb(20, 184, 166)"));

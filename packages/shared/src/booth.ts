@@ -163,6 +163,11 @@ export const BoothStateSchema = z.object({
   shoot: ShootStateSchema,
   /** The card on Pick (#18): one entry per slot (empty until the shoot is done). */
   pick: CardSchema.default([]),
+  /** Who put each slot's photo there (#30 P35), slot by slot; null: empty. */
+  pickBy: z.array(z.enum(["host", "guest"]).nullable()).max(MAX_SLOTS).default([]),
+  /** Each person's own pick on Layout and on Style (#30 P33, P38); the card's changes once they're the same. */
+  layouts: perSeat(LayoutIdSchema).default({ host: "4-cut", guest: "4-cut" }),
+  frames: perSeat(FrameSchema).default({ host: "white", guest: "white" }),
   /** The card's frame on Style (#19 P2). */
   frame: FrameSchema.default("white"),
   /** The card's date: the host's, YYYY-MM-DD (#19 P9); null until the host's browser has said. */
@@ -194,6 +199,9 @@ export const DEFAULT_BOOTH: BoothState = {
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
   pick: [],
+  pickBy: [],
+  layouts: { host: "4-cut", guest: "4-cut" },
+  frames: { host: "white", guest: "white" },
   frame: "white",
   date: null,
   choice: null,

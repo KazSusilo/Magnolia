@@ -1,15 +1,18 @@
 "use client";
 
 import {
+  CARD_FRAME,
   FRAME_NAMES,
   LAYOUTS,
+  cardPlan,
+  photoCount,
   layoutName,
   type BoothState,
   type LayoutId,
   type Role,
   type Step,
 } from "@magnolia/shared";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Camera, Heart } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 
@@ -75,19 +78,23 @@ export function StepsBar({
   );
 }
 
-/** Each layout's traditional shape (the user's reference), in rem at "1×": the frame and its photo grid. */
-const SHAPES: Record<LayoutId, { w: number; h: number; cols: number; rows: number; band: number }> =
-  {
-    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, band: 0.06 },
-    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, band: 0.1 },
-    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, band: 0.08 },
-    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, band: 0.22 },
-  };
+/** What each layout is called and says (#30 P33): the list shows the name; the panel says the rest. */
+const COPY: Record<LayoutId, { name: string; about: string }> = {
+  "4-cut": {
+    name: "Classic",
+    about: "The 4 cut: four photos in a tall strip, like a real photo booth.",
+  },
+  grid: { name: "Grid", about: "Four photos in a 2×2 card: room for every pose." },
+  "2-cut": { name: "2 cut", about: "Two photos, one above the other: your two favourites, big." },
+  polaroid: { name: "Polaroid", about: "One instant photo with a thick white edge underneath." },
+};
+export function layoutCopy(id: LayoutId) {
+  return COPY[id];
+}
 
 /**
- * A drawing of a layout (#30 P24): neutral (an ink outline, light grey photo slots), fitted inside a square of
- * `box` rem so every drawing in a list is the same size. Big ones (the preview) get the band's "Magnolia" and a
- * date, like the real card.
+ * A layout drawn from the card's own measurements (#30 P34): the same borders and photo sizes as the download,
+ * shrunk to fit a `box` rem square (so every drawing in a list is the same size); grey photo slots, no logo or date.
  */
 export function LayoutSketch({
   id,
@@ -98,11 +105,9 @@ export function LayoutSketch({
   box: number;
   big?: boolean;
 }) {
-  const s = SHAPES[id];
-  const k = box / Math.max(s.w, s.h);
-  const w = s.w * k;
-  const h = s.h * k;
-  const pad = big ? 0.045 * w : 0.06 * w;
+  const plan = cardPlan(id);
+  const k = box / Math.max(plan.width, plan.height);
+  const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
   return (
     <span
       aria-hidden
@@ -110,60 +115,93 @@ export function LayoutSketch({
       style={{ width: `${box}rem`, height: `${box}rem` }}
     >
       <span
-        className={`flex flex-col bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "rounded-[2px] ring-[1.5px] ring-foreground/70"}`}
-        style={{ width: `${w}rem`, height: `${h}rem`, padding: `${pad}rem ${pad}rem 0` }}
+        data-card=""
+        data-border-share={(plan.border / plan.width).toFixed(5)}
+        data-real-border-share={(
+          Math.floor(CARD_FRAME[id].border * plan.width) / plan.width
+        ).toFixed(5)}
+        className={`relative block bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "ring-[1.5px] ring-foreground/70"}`}
+        style={{ width: `${plan.width * k}rem`, height: `${plan.height * k}rem` }}
       >
-        <span
-          className="grid min-h-0 flex-1"
-          style={{
-            gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${s.rows}, minmax(0, 1fr))`,
-            gap: `${pad}rem`,
-          }}
-        >
-          {Array.from({ length: s.cols * s.rows }, (_, i) => (
-            <span key={i} className="block rounded-[1px] bg-neutral-300" />
-          ))}
-        </span>
-        <span
-          className="flex items-center justify-between text-neutral-800"
-          style={{
-            height: `${Math.max(pad * 1.6, s.band * h)}rem`,
-            fontSize: `${Math.max(0.5, w * 0.075)}rem`,
-          }}
-        >
-          {big && (
-            <>
-              <span className="font-hand font-bold">Magnolia</span>
-              {w >= 6 && <span className="font-date opacity-80">2026.12.08</span>}
-            </>
-          )}
-        </span>
+        {plan.photos.map((ph, i) => (
+          <span
+            key={i}
+            className="absolute bg-neutral-300"
+            style={{
+              left: pct(ph.x, plan.width),
+              top: pct(ph.y, plan.height),
+              width: pct(ph.w, plan.width),
+              height: pct(ph.h, plan.height),
+            }}
+          />
+        ))}
       </span>
     </span>
   );
 }
 
+function Dots({
+  mine,
+  theirs,
+  me,
+  them,
+  size = "size-4",
+}: {
+  mine: boolean;
+  theirs: boolean;
+  me: string;
+  them: string;
+  size?: string;
+}) {
+  return (
+    <span aria-hidden className="flex -space-x-1.5">
+      {mine && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: me }} />
+      )}
+      {theirs && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: them }} />
+      )}
+    </span>
+  );
+}
+
 /**
- * Layout (#30 P24), like the lobby: the layouts in a list on the left (a small drawing, the name and its line),
- * and on the right a panel with a big preview of the chosen one and Select. Chosen together: whatever the room says
- * is what's shown as chosen.
+ * Layout (#30 P24, P33), like the lobby: the layouts in a list on the left (a small drawing, the name, your dot and
+ * your partner's), and on the right a panel with a big preview of your pick, what it is, its numbers, and Select
+ * when you both picked the same (else "Go to Sam's choice").
  */
 export function LayoutChooser({
   booth,
+  you,
+  partnerName,
+  together,
+  myColour,
+  partnerColour,
   onChoose,
   ready,
   headingRef,
   changes,
 }: {
   booth: BoothState;
+  you: Role;
+  partnerName: string;
+  /** Your partner is here (alone, there's nobody to agree with). */
+  together: boolean;
+  myColour: string;
+  partnerColour: string;
   onChoose: (layout: LayoutId) => void;
-  /** Select / Deselect and its status. */
+  /** Select / Deselect and its status (shown when you agree). */
   ready: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
   changes?: ReactNode;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  const partner: Role = you === "host" ? "guest" : "host";
+  const mine = booth.layouts?.[you] ?? booth.layout;
+  const theirs = together ? (booth.layouts?.[partner] ?? booth.layout) : null;
+  const agree = theirs === null || mine === theirs;
+  const Who = partnerName || "Your partner";
+  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -172,13 +210,14 @@ export function LayoutChooser({
     const radios = group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
-  const chosen = LAYOUTS.find((l) => l.id === booth.layout)!;
+  const chosen = LAYOUTS.find((l) => l.id === mine)!;
+  const taken = photoCount(chosen.id);
   return (
     <section aria-labelledby="choose-layout" className="mt-6 w-full">
       <h2 id="choose-layout" ref={headingRef} tabIndex={-1} className="sr-only">
         Choose layout
       </h2>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:gap-6">
         <div
           data-testid="layout-list"
           className="rounded-[24px] bg-muted p-3 shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)]"
@@ -190,27 +229,32 @@ export function LayoutChooser({
             className="grid grid-cols-2 gap-2 sm:grid-cols-1"
           >
             {LAYOUTS.map((l, index) => {
-              const checked = booth.layout === l.id;
+              const isMine = mine === l.id;
+              const isTheirs = theirs === l.id;
+              const both = isMine && isTheirs;
               return (
                 <button
                   key={l.id}
                   type="button"
                   role="radio"
-                  aria-checked={checked}
-                  tabIndex={checked ? 0 : -1}
+                  aria-checked={isMine}
+                  aria-label={`${COPY[l.id].name}${isTheirs && !isMine ? `, ${Who}'s pick` : ""}`}
+                  tabIndex={isMine ? 0 : -1}
                   onKeyDown={(event) => onKeyDown(event, index)}
                   onClick={() => onChoose(l.id)}
                   className={`press flex items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    checked ? "press-primary bg-primary text-primary-foreground" : "bg-card"
+                    both || (isMine && theirs === null)
+                      ? "press-primary bg-primary text-primary-foreground"
+                      : isMine
+                        ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]"
+                        : "bg-card"
                   }`}
                 >
-                  <LayoutSketch id={l.id} box={2.5} />
-                  <span className="min-w-0">
-                    <span className="block text-sm leading-tight font-extrabold">{l.name}</span>
-                    <span className={`block text-xs ${checked ? "" : "text-muted-foreground"}`}>
-                      {l.line}
-                    </span>
+                  <LayoutSketch id={l.id} box={2.25} />
+                  <span className="min-w-0 flex-1 text-sm leading-tight font-extrabold">
+                    {COPY[l.id].name}
                   </span>
+                  <Dots mine={isMine} theirs={isTheirs} me={myColour} them={partnerColour} />
                 </button>
               );
             })}
@@ -218,16 +262,52 @@ export function LayoutChooser({
         </div>
         <div
           data-testid="layout-panel"
-          className="flex flex-col items-center gap-3 rounded-[28px] bg-card p-5 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] sm:flex-row sm:items-center sm:gap-8"
+          className="flex flex-col items-center gap-4 rounded-[28px] bg-card p-5 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] sm:flex-row sm:items-center sm:gap-8"
         >
           <span data-testid="layout-preview" data-layout={chosen.id} className="shrink-0">
-            <LayoutSketch id={chosen.id} box={13} big />
+            <LayoutSketch id={chosen.id} box={12} big />
           </span>
-          <div className="flex flex-1 flex-col items-center gap-3 sm:items-start">
-            <p className="text-2xl font-black">{chosen.name}</p>
-            <p className="text-muted-foreground">{chosen.line}</p>
+          <div className="flex flex-1 flex-col items-center gap-2 sm:items-start">
+            <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
+              <Dots
+                mine
+                theirs={agree && theirs !== null}
+                me={myColour}
+                them={partnerColour}
+                size="size-3.5"
+              />
+              {agree && theirs !== null ? "You both picked" : "You picked"}
+            </p>
+            <p className="text-2xl font-black">{COPY[chosen.id].name}</p>
+            <p className="text-[15px] leading-snug text-muted-foreground">
+              {COPY[chosen.id].about}
+            </p>
+            <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Camera aria-hidden className="size-4" /> {taken} taken
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart aria-hidden className="size-4" /> you keep {chosen.shots}
+              </span>
+            </p>
             {changes}
-            {ready}
+            <div className="mt-2 flex flex-col items-center gap-1 sm:items-start">
+              {agree ? (
+                ready
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onChoose(theirs!)}
+                    className={`${button.secondary} h-11`}
+                  >
+                    Go to {whose} choice: {COPY[theirs!].name}{" "}
+                    <ArrowRight aria-hidden className="size-4" />
+                  </button>
+                  <p className="text-sm text-muted-foreground">Choose the same layout to start</p>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

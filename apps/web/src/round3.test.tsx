@@ -7,13 +7,19 @@ import { StyleChooser } from "@/features/photobooth/StyleStep";
 
 /** #30 round 3 (tests written from docs/specs/30-ui-revamp.md, P33-P42, before the code). */
 
-const onLayout = (layouts: BoothState["layouts"], layout: BoothState["layout"] = layouts.host): BoothState => ({
+const onLayout = (
+  layouts: BoothState["layouts"],
+  layout: BoothState["layout"] = layouts.host,
+): BoothState => ({
   ...DEFAULT_BOOTH,
   step: "layout",
   layouts,
   layout,
 });
-const chooser = (booth: BoothState, p: Partial<React.ComponentProps<typeof LayoutChooser>> = {}) => {
+const chooser = (
+  booth: BoothState,
+  p: Partial<React.ComponentProps<typeof LayoutChooser>> = {},
+) => {
   const props: React.ComponentProps<typeof LayoutChooser> = {
     booth,
     you: "host",
@@ -36,7 +42,9 @@ describe("P33: Layout, picked like the lobby", () => {
       .getAllByRole("radio")
       .map((r) => r.getAttribute("aria-label")?.split(",")[0]);
     expect(names).toEqual(["Classic", "Grid", "2 cut", "Polaroid"]);
-    expect(within(screen.getByTestId("layout-list")).queryByText("Instant photo")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("layout-list")).queryByText("Instant photo"),
+    ).not.toBeInTheDocument();
     expect(layoutCopy("4-cut").name).toBe("Classic");
   });
 
@@ -51,7 +59,10 @@ describe("P33: Layout, picked like the lobby", () => {
 
   it("your dot and Sam's; when you differ: 'Go to Sam's choice: Grid' instead of Select", () => {
     const p = chooser(onLayout({ host: "4-cut", guest: "grid" }));
-    expect(screen.getByRole("radio", { name: /^Grid, Sam's pick/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: /^Grid, Sam's pick/ })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
     expect(screen.getByRole("radio", { name: /^Classic/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Go to Sam's choice: Grid/ }));
@@ -115,7 +126,9 @@ function pick(booth = pickBooth()) {
 describe("P35: Pick shows who placed each photo", () => {
   it("a placed photo has its placer's dot; an empty slot has none", () => {
     pick();
-    const [first, second] = within(screen.getByRole("list", { name: "Your card" })).getAllByRole("listitem");
+    const [first, second] = within(screen.getByRole("list", { name: "Your card" })).getAllByRole(
+      "listitem",
+    );
     expect(first!.querySelector("[data-placed-by]")?.getAttribute("data-placed-by")).toBe("guest");
     expect(second!.querySelector("[data-placed-by]")).toBeNull();
   });
@@ -166,8 +179,13 @@ function style(booth: BoothState) {
 describe("P38: Style, picked like the lobby, in tabs", () => {
   it("two groups: Classic (the plain colours) and Your colours (the gradient)", () => {
     style(onStyle({ host: "white", guest: "white" }));
-    const tabs = within(screen.getByRole("tablist", { name: "Kinds of style" })).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Classic", "Your colours"]);
+    const tabs = within(screen.getByRole("tablist", { name: "Kinds of style" })).getAllByRole(
+      "tab",
+    );
+    expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Classic",
+      "Your colours",
+    ]);
     expect(screen.queryByRole("radio", { name: /^Gradient/ })).not.toBeInTheDocument();
     fireEvent.click(tabs[1]!);
     expect(screen.getByRole("radio", { name: /^Gradient/ })).toBeInTheDocument();

@@ -550,7 +550,7 @@ export function BigPhoto({
   return (
     <div
       data-testid="photo-big"
-      className="mx-auto mt-4 overflow-hidden rounded-2xl shadow-[0_0_0_2px_var(--border)]"
+      className="overflow-hidden rounded-2xl shadow-[0_0_0_2px_var(--border)]"
       style={{ width, aspectRatio: String(aspect) }}
     >
       <PhotoPair

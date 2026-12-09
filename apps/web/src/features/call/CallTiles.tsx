@@ -166,10 +166,15 @@ function Tile({
         className="size-2.5 shrink-0 rounded-full"
         style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }}
       />
-      {/* (On a small tile, e.g. Pick, just the dot: the name is still its label for screen readers.) */}
-      <span className={`truncate ${buttons ? "sr-only @min-[16rem]:not-sr-only" : ""}`}>
-        {label}
-      </span>
+      {/* On a small tile (Pick, Style, Done) with your buttons, just "You" (#30 P42); the full label otherwise. */}
+      {buttons && label.startsWith("You (") ? (
+        <>
+          <span className="truncate @max-[16rem]:hidden">{label}</span>
+          <span aria-hidden className="hidden @max-[16rem]:inline">You</span>
+        </>
+      ) : (
+        <span className="truncate">{label}</span>
+      )}
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
     </>
   );

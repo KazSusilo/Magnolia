@@ -12,6 +12,7 @@ import {
 import { X } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { ReadyBox } from "./LayoutStep";
+import { StepColumns, noSave } from "./StepColumns";
 import type { PartnerHas } from "./photoExchange";
 import { PhotoPair, type LocalPhoto } from "./ShootStep";
 
@@ -112,6 +113,7 @@ export function PickStep({
   onReady,
   changes,
   cameras,
+  colours,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
@@ -125,6 +127,8 @@ export function PickStep({
   changes: ReactNode;
   /** Your cameras, small (you still see and hear each other while choosing). */
   cameras: ReactNode;
+  /** Each seat's colour, for the dot of who placed each photo (#30 P35). */
+  colours?: { host: string; guest: string };
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const count = photoCount(booth.layout);
@@ -216,36 +220,110 @@ export function PickStep({
   );
 
   return (
-    <div className="mt-4">
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="text-center text-2xl font-black tracking-tight outline-none"
-      >
-        Pick your photos
-      </h2>
+    <div className="mt-2">
       {changes}
-      <div className="mt-3 [container-type:inline-size]">
-        <div
-          className="grid gap-6 lg:grid-cols-[var(--cam-w)_var(--card-w)] lg:items-start lg:justify-center"
-          style={geo.vars}
-        >
-          {/* As tall as the card: the cameras, then the shots (scrolling if a small screen can't fit them). */}
-          <div data-testid="pick-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
-            {/* In the photo's shape, the halves joined, as on the shoot screen. */}
-            <section
-              aria-label="Booth"
-              className="relative mx-auto grid w-full shrink-0 grid-cols-2 gap-[10px] p-[5px]"
-              style={{ aspectRatio: "16 / 9", width: "100%" }}
+      <StepColumns
+        cameras={cameras}
+        ratio={geo.ratio}
+        card={
+          <>
+            {/* At its real proportions: a thin border and gaps, a short band (plain: the look comes with Style). */}
+            <div
+              data-testid="pick-card"
+              {...noSave}
+              className="bg-white shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)] select-none dark:bg-neutral-900"
+              style={{ padding: `${cqw(geo.border)} ${cqw(geo.border)} 0` }}
             >
-              {cameras}
-            </section>
+              <ol
+                aria-label="Your card"
+                className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+                style={{ gap: cqw(geo.border) }}
+              >
+                {booth.pick.map((photo, slot) => (
+                  <li
+                    key={slot}
+                    className="relative"
+                    style={{ aspectRatio: String(layout.photoAspect) }}
+                  >
+                    <button
+                      type="button"
+                      aria-label={
+                        photo === null
+                          ? `Slot ${slot + 1}, empty`
+                          : `Slot ${slot + 1}: photo ${photo + 1}`
+                      }
+                      aria-pressed={selected?.from === slot}
+                      draggable={photo !== null}
+                      onDragStart={(e) => photo !== null && startDrag(e, { photo, from: slot })}
+                      onDragOver={allowDrop}
+                      onDrop={(e) => dropOnSlot(e, slot)}
+                      onClick={() => onSlot(slot)}
+                      className={`block size-full overflow-hidden ${
+                        // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
+                        photo === null
+                          ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                          : "bg-neutral-200 dark:bg-neutral-800"
+                      } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-blue" : ""}`}
+                    >
+                      {photo === null ? (
+                        <span className="flex flex-col items-center gap-0.5">
+                          <span>{slot + 1}</span>
+                          <span className="text-xs">Click or drag a photo here</span>
+                        </span>
+                      ) : (
+                        <PhotoPair
+                          photo={photos.get(photo)}
+                          left={booth.shoot.photos[photo] ?? booth.left}
+                          you={you}
+                          index={photo}
+                          partnerName={partnerName}
+                        />
+                      )}
+                    </button>
+                    {photo !== null && booth.pickBy?.[slot] && (
+                      // Who put it here (#30 P35).
+                      <span
+                        data-placed-by={booth.pickBy[slot]!}
+                        aria-hidden
+                        className="absolute top-1.5 left-1.5 size-4 rounded-full ring-2 ring-white"
+                        style={{
+                          background: colours?.[booth.pickBy[slot]!] ?? "var(--muted-foreground)",
+                        }}
+                      />
+                    )}
+                    {photo !== null && (
+                      <button
+                        type="button"
+                        aria-label={`Take photo ${photo + 1} off the card`}
+                        className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-on-video text-on-video-foreground shadow"
+                        onClick={() => put(slot, null)}
+                      >
+                        <X aria-hidden className="size-3.5" />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              {/* The band, empty: Magnolia and the date first appear on Style (#19 P13). */}
+              <div data-testid="card-band" style={{ height: cqw(geo.band) }} />
+            </div>
+          </>
+        }
+        side={
+          <>
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-[28px] leading-tight font-black tracking-tight outline-none"
+            >
+              Pick your photos
+            </h2>
             {/* All the photos; drop one from the card here to take it off. */}
             <ol
               aria-label="Your photos"
               onDragOver={allowDrop}
               onDrop={dropOnPhotos}
-              className={`grid min-h-0 content-start gap-3 overflow-y-auto ${PER_ROW_CLASS[geo.perRow]}`}
+              className={`grid min-h-0 content-start gap-3 overflow-y-auto p-1.5 ${PER_ROW_CLASS[geo.perRow]}`}
             >
               {Array.from({ length: count }, (_, i) => {
                 const s = status(i);
@@ -291,85 +369,10 @@ export function PickStep({
                 );
               })}
             </ol>
-            {geo.nextInLeft && <div className="mt-auto">{next}</div>}
-          </div>
-          {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
-          <div
-            className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
-            style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
-          >
-            {/* At its real proportions: a thin border and gaps, a short band (plain: the look comes with Style). */}
-            <div
-              data-testid="pick-card"
-              className="bg-white shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]"
-              style={{ padding: `${cqw(geo.border)} ${cqw(geo.border)} 0` }}
-            >
-              <ol
-                aria-label="Your card"
-                className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                style={{ gap: cqw(geo.border) }}
-              >
-                {booth.pick.map((photo, slot) => (
-                  <li
-                    key={slot}
-                    className="relative"
-                    style={{ aspectRatio: String(layout.photoAspect) }}
-                  >
-                    <button
-                      type="button"
-                      aria-label={
-                        photo === null
-                          ? `Slot ${slot + 1}, empty`
-                          : `Slot ${slot + 1}: photo ${photo + 1}`
-                      }
-                      aria-pressed={selected?.from === slot}
-                      draggable={photo !== null}
-                      onDragStart={(e) => photo !== null && startDrag(e, { photo, from: slot })}
-                      onDragOver={allowDrop}
-                      onDrop={(e) => dropOnSlot(e, slot)}
-                      onClick={() => onSlot(slot)}
-                      className={`block size-full overflow-hidden ${
-                        // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
-                        photo === null
-                          ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600"
-                          : "bg-neutral-200"
-                      } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-blue" : ""}`}
-                    >
-                      {photo === null ? (
-                        <span className="flex flex-col items-center gap-0.5">
-                          <span>{slot + 1}</span>
-                          <span className="text-xs">Click or drag a photo here</span>
-                        </span>
-                      ) : (
-                        <PhotoPair
-                          photo={photos.get(photo)}
-                          left={booth.shoot.photos[photo] ?? booth.left}
-                          you={you}
-                          index={photo}
-                          partnerName={partnerName}
-                        />
-                      )}
-                    </button>
-                    {photo !== null && (
-                      <button
-                        type="button"
-                        aria-label={`Take photo ${photo + 1} off the card`}
-                        className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-on-video text-on-video-foreground shadow"
-                        onClick={() => put(slot, null)}
-                      >
-                        <X aria-hidden className="size-3.5" />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ol>
-              {/* The band, empty: Magnolia and the date first appear on Style (#19 P13). */}
-              <div data-testid="card-band" style={{ height: cqw(geo.band) }} />
-            </div>
-          </div>
-        </div>
-      </div>
-      {!geo.nextInLeft && next}
+            {next}
+          </>
+        }
+      />
     </div>
   );
 }

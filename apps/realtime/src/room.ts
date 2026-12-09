@@ -95,6 +95,10 @@ type GapKind =
   | "colour-guest"
   | "pick-host"
   | "pick-guest"
+  | "layout-host"
+  | "layout-guest"
+  | "frame-host"
+  | "frame-guest"
   | "time-host"
   | "time-guest"
   | "roll";
@@ -321,22 +325,26 @@ export class Room extends DurableObject<Env> {
       }
       case "signal":
         return this.relaySignal(ws, me, msg.signal);
-      case "set-layout":
-        // Only while choosing; a new layout clears both Readys (you agree on the final choice).
-        // A strip is always Halves, so a card's Full doesn't carry over (#17 P3).
+      case "set-layout": {
+        // Only while choosing: your own pick (#30 P33); the card's layout changes once you both picked the same. A
+        // change clears both Selects. Each person's own, at most one per 250 ms.
+        const role = roleOf(me);
         return this.changeBooth(
           ws,
           me,
-          (b) =>
-            b.step === "layout"
-              ? {
-                  ...b,
-                  layout: msg.layout,
-                  ready: NOBODY_READY,
-                }
-              : b,
-          { gap: "layout" },
+          (b) => {
+            if (b.step !== "layout" || b.layouts[role] === msg.layout) return b;
+            const layouts = { ...b.layouts, [role]: msg.layout };
+            return {
+              ...b,
+              layouts,
+              layout: layouts.host === layouts.guest ? msg.layout : b.layout,
+              ready: NOBODY_READY,
+            };
+          },
+          { gap: role === "host" ? "layout-host" : "layout-guest" },
         );
+      }
       case "swap-sides":
         // Any time, even mid-countdown, except in the last second before a photo (each photo keeps its sides).
         return this.changeBooth(
@@ -351,21 +359,30 @@ export class Room extends DurableObject<Env> {
           },
           { gap: "sides" },
         );
-      case "set-frame":
-        // Style (#19 P3): either of you, only on Style; a new frame clears both Dones (you agree on the final card).
+      case "set-frame": {
+        // Style: your own pick (#30 P38), only on Style; the card's style changes once you both picked the same. A
+        // change clears both Dones. Each person's own, at most one per 250 ms.
+        const role = roleOf(me);
         return this.changeBooth(
           ws,
           me,
-          (b) =>
-            b.step === "style" && b.frame !== msg.frame
-              ? { ...b, frame: msg.frame, ready: NOBODY_READY }
-              : b,
-          { gap: "frame" },
+          (b) => {
+            if (b.step !== "style" || b.frames[role] === msg.frame) return b;
+            const frames = { ...b.frames, [role]: msg.frame };
+            return {
+              ...b,
+              frames,
+              frame: frames.host === frames.guest ? msg.frame : b.frame,
+              ready: NOBODY_READY,
+            };
+          },
+          { gap: role === "host" ? "frame-host" : "frame-guest" },
         );
+      }
       case "set-pick":
         // Pick (#18 P6, P7): one card, either of you; the first to a slot wins (a move names what it saw there).
         // No half-second gap: every move counts (message budgets still apply).
-        return this.changeBooth(ws, me, (b) => placePhoto(b, msg.slot, msg.photo, msg.was) ?? b, {
+        return this.changeBooth(ws, me, (b) => placePhoto(b, msg.slot, msg.photo, msg.was, roleOf(me)) ?? b, {
           gap: false,
         });
       case "step-back": {
@@ -436,8 +453,11 @@ export class Room extends DurableObject<Env> {
               plausibleCardDate(msg.date, Date.now())
                 ? { ...current, date: msg.date }
                 : current;
-            // A Ready for a layout your partner just switched away from doesn't count.
-            if (msg.layout !== b.layout) return b;
+            // A Ready for a layout your partner just switched away from doesn't count. On Layout it's your own pick
+            // (#30 P33), and only when you both picked the same.
+            if (b.step === "layout") {
+              if (msg.layout !== b.layouts[roleOf(me)] || b.layouts.host !== b.layouts.guest) return b;
+            } else if (msg.layout !== b.layout) return b;
             // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
             // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
             if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again)))
@@ -458,8 +478,8 @@ export class Room extends DurableObject<Env> {
               // Next (#18 P8): only on a full card, and only for the card you saw.
               if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
             } else if (b.step === "style") {
-              // Done (#19 P4): only for the frame you saw (and not a Go again).
-              if (msg.frame !== b.frame || msg.again) return b;
+              // Done (#19 P4, #30 P38): only for your own pick, when you both picked the same (not a Go again).
+              if (msg.frame !== b.frames[roleOf(me)] || b.frames.host !== b.frames.guest || msg.again) return b;
             } else if (b.step === "done") {
               // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
               // naming a frame, doesn't count).
@@ -533,8 +553,9 @@ export class Room extends DurableObject<Env> {
       names: b.names,
       layout: b.layout,
       left: b.left,
-      // (#30 P32) your local times stay; you're both on the activity you just did.
+      // (#30 P32) your local times stay; you're both on the activity you just did, and on its layout.
       times: b.times,
+      layouts: { host: b.layout, guest: b.layout },
       picks: { host: b.activity, guest: b.activity },
     };
     // Go again stays in the photobooth (its Layout, not the lobby: #20 P22); Back to lobby goes to the lobby.
@@ -831,9 +852,17 @@ export class Room extends DurableObject<Env> {
       booth.step === "lobby" && !returning && partnerHere
         ? { ...booth.picks, [role]: booth.picks[partner] }
         : booth.picks;
+    // …and on Layout or Style, on their layout or style (#30 P33, P38).
+    const onTheirs = !returning && partnerHere;
     booth = {
       ...booth,
       picks,
+      ...(onTheirs && booth.step === "layout"
+        ? { layouts: { ...booth.layouts, [role]: booth.layouts[partner] } }
+        : {}),
+      ...(onTheirs && booth.step === "style"
+        ? { frames: { ...booth.frames, [role]: booth.frames[partner] } }
+        : {}),
       // Your local time as this browser says it (#30 P11); an older browser that doesn't say keeps the seat's.
       times: offset === undefined ? booth.times : { ...booth.times, [role]: offset },
       colours: { ...booth.colours, [role]: colour },
@@ -1103,7 +1132,7 @@ function stepIndex(step: BoothState["step"]): number {
 
 /** A booth saved before #20 has no activity, colours or names: the Photobooth, and none yet. */
 function withLobby(b: BoothState): BoothState {
-  return b.activity && b.colours && b.names && b.picks && b.times && b.roll !== undefined
+  return b.activity && b.colours && b.names && b.picks && b.times && b.roll !== undefined && b.layouts && b.frames
     ? b
     : {
         ...b,
@@ -1112,6 +1141,8 @@ function withLobby(b: BoothState): BoothState {
         names: b.names ?? { host: null, guest: null },
         // (#30: saved before each of you had your own pick, a local time and Random.)
         picks: b.picks ?? { host: b.activity ?? "photobooth", guest: b.activity ?? "photobooth" },
+        layouts: b.layouts ?? { host: b.layout, guest: b.layout },
+        frames: b.frames ?? { host: b.frame ?? "white", guest: b.frame ?? "white" },
         times: b.times ?? { host: null, guest: null },
         roll: b.roll ?? null,
       };
@@ -1127,6 +1158,9 @@ function gapFor(kind: GapKind): number {
   if (kind === "roll") return LIMITS.rollGapMs;
   if (kind.startsWith("colour")) return LIMITS.colourChangeGapMs;
   if (kind.startsWith("pick")) return LIMITS.pickChangeGapMs;
+  // (Your own layout or style pick: like your activity pick, #30 P33, P38.)
+  if (kind === "layout-host" || kind === "layout-guest") return LIMITS.pickChangeGapMs;
+  if (kind === "frame-host" || kind === "frame-guest") return LIMITS.pickChangeGapMs;
   if (kind.startsWith("time")) return LIMITS.timeChangeGapMs;
   return LIMITS.boothChangeGapMs;
 }
@@ -1158,6 +1192,12 @@ function withStyle(b: BoothState): BoothState {
 function withCard(b: BoothState): BoothState {
   const shots = LAYOUTS.find((l) => l.id === b.layout)!.shots;
   const pick = b.pick ?? [];
-  if (stepIndex(b.step) < stepIndex("pick")) return b.pick ? b : { ...b, pick };
-  return pick.length === shots ? (b.pick ? b : { ...b, pick }) : { ...b, pick: emptyCard(shots) };
+  const card = (p: Array<number | null>) => ({
+    pick: p,
+    // (#30 P35) one placer per slot.
+    pickBy: p.map((_, i) => (b.pickBy ?? [])[i] ?? null),
+  });
+  if (stepIndex(b.step) < stepIndex("pick")) return b.pick && b.pickBy ? b : { ...b, ...card(pick) };
+  if (pick.length !== shots) return { ...b, ...card(emptyCard(shots)) };
+  return b.pick && b.pickBy && b.pickBy.length === pick.length ? b : { ...b, ...card(pick) };
 }

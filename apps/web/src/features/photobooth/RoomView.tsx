@@ -292,7 +292,8 @@ function Centered({ children }: { children: ReactNode }) {
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
 /** How tall the cameras may be on Get ready and during the shoot: the photos under them show without scrolling. */
 const GET_READY_CAMERAS_HEIGHT = "52vh";
-const SHOOT_CAMERAS_HEIGHT = "44vh";
+// (#30 P41: the same as Get ready, so nothing jumps when you both press Ready.)
+const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
 /**
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
  * and no wider than the page. The same alone and together.
@@ -627,6 +628,12 @@ function InRoom({
             ) : shown.step === "pick" ? (
               <PickStep
                 booth={shown}
+                colours={
+                  {
+                    [state.you.role]: myPalette.colour,
+                    [partnerRole]: partnerPalette.colour,
+                  } as { host: string; guest: string }
+                }
                 photos={shoot.photos}
                 you={state.you.role}
                 partnerName={partnerName}
@@ -743,6 +750,11 @@ function InRoom({
                 <div className="w-full max-w-5xl">
                   <LayoutChooser
                     booth={state.booth}
+                    you={state.you.role}
+                    partnerName={partnerName}
+                    together={!!partner}
+                    myColour={myPalette.colour}
+                    partnerColour={partnerPalette.colour}
                     onChoose={onChooseLayout}
                     headingRef={stepHeading}
                     changes={changes}
@@ -935,28 +947,34 @@ function TheShoot({
           </>
         }
         photos={
-          <PhotoSlots
-            booth={shown}
-            photos={shoot.photos}
-            you={state.you.role}
-            partnerName={partnerName}
-            selected={big}
-            onSelect={(i) => setBig((b) => (b === i ? null : i))}
-            column
-          />
+          <div data-testid="shoot-photos">
+            <PhotoSlots
+              booth={shown}
+              photos={shoot.photos}
+              you={state.you.role}
+              partnerName={partnerName}
+              selected={big}
+              onSelect={(i) => setBig((b) => (b === i ? null : i))}
+              column
+            />
+          </div>
+        }
+        right={
+          big !== null && (
+            // The photo you clicked, beside the cameras: smaller than them, big enough to see (#30 P41).
+            <div data-testid="shoot-big">
+              <BigPhoto
+                booth={shown}
+                photos={shoot.photos}
+                index={big}
+                you={state.you.role}
+                partnerName={partnerName}
+                width="min(100%, 18rem)"
+              />
+            </div>
+          )
         }
       />
-      {big !== null && (
-        // The photo you clicked, as big as the cameras (scroll down to it).
-        <BigPhoto
-          booth={shown}
-          photos={shoot.photos}
-          index={big}
-          you={state.you.role}
-          partnerName={partnerName}
-          width={width.width}
-        />
-      )}
       {changes}
       <p role="status" aria-label="Shoot" className="sr-only">
         {said}
@@ -975,6 +993,7 @@ function ShootColumns({
   cameras,
   controls,
   photos,
+  right,
   below,
 }: {
   booth: Extract<RoomState, { phase: "in-room" }>["booth"];
@@ -982,6 +1001,8 @@ function ShootColumns({
   cameras: ReactNode;
   controls: ReactNode;
   photos: ReactNode;
+  /** The photo you clicked, beside the cameras (#30 P41). */
+  right?: ReactNode;
   below?: ReactNode;
 }) {
   // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
@@ -993,13 +1014,13 @@ function ShootColumns({
       className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
       style={{ ["--cams" as string]: width }}
     >
-      <div className="hidden lg:block" />
+      <div className="order-last min-w-0 lg:order-none lg:flex lg:justify-end">{photos}</div>
       <div className="min-w-0">
         {cameras}
         {controls}
         {below}
       </div>
-      <div className="min-w-0">{photos}</div>
+      <div className="min-w-0">{right}</div>
     </div>
   );
 }

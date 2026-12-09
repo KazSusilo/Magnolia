@@ -18,6 +18,7 @@ import {
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
 import { rememberColour, rememberedColour } from "./colourMemory";
+import { myOffset } from "./timeMemory";
 import {
   dismissRecentRoom,
   forgetRoom,
@@ -84,6 +85,8 @@ export interface ConnectionDeps {
   getColour: () => ColourId | undefined;
   /** Remember your colour for next time (what you clicked, and what the room gives you). */
   saveColour: (colour: ColourId) => void;
+  /** Your local time as a UTC offset in minutes, or null if you've switched it off (#30 P11), for the hello. */
+  getOffset: () => number | null;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
   /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
@@ -103,6 +106,7 @@ const defaultDeps: ConnectionDeps = {
   getName: () => "",
   getColour: rememberedColour,
   saveColour: rememberColour,
+  getOffset: myOffset,
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
@@ -361,12 +365,22 @@ export class RoomConnection {
     if (s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
   }
 
-  /** The lobby (#20 P2): choose what to do together. Shown once the room answers. */
+  /** The lobby (#30 P15): your own pick. Shown once the room answers. */
   setActivity(activity: ActivityId): void {
     const s = this.state;
-    if (s.phase === "in-room" && s.booth.activity !== activity) {
+    if (s.phase === "in-room" && s.booth.picks[s.you.role] !== activity) {
       this.send({ type: "set-activity", activity });
     }
+  }
+
+  /** Random (#30 P17): the room chooses for you both, and both screens play the roll. */
+  roll(): void {
+    if (this.state.phase === "in-room") this.send({ type: "roll" });
+  }
+
+  /** Your local time (#30 P11): your offset, or null to stop showing it (on both screens). */
+  setTime(offset: number | null): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-time", offset });
   }
 
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
@@ -397,7 +411,7 @@ export class RoomConnection {
       ready,
       layout: s.booth.layout,
       // In the lobby, the activity you saw (#20 P3).
-      ...(s.booth.step === "lobby" ? { activity: s.booth.activity } : {}),
+      ...(s.booth.step === "lobby" ? { activity: s.booth.picks[s.you.role] } : {}),
       ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
       ...(card ? { pick: card } : {}),
       // On Style, the frame you saw (#19 P4).
@@ -525,6 +539,7 @@ export class RoomConnection {
         name: this.deps.getName(),
         ...(seatKey ? { seatKey } : {}),
         ...(colour ? { colour } : {}),
+        offset: this.deps.getOffset(),
       });
       this.startPings();
     });

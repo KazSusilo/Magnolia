@@ -1,22 +1,27 @@
-/** Shared "ink on graph paper" styles for buttons and inputs. */
+/**
+ * Shared button and input styles (#30, "Fusion"): rounded pills that sink when pressed (P3), the yellow main button,
+ * lilac secondary ones. Colours are tokens only (P1), so dark mode just works.
+ */
 
 const buttonBase =
-  "inline-flex items-center justify-center gap-2 rounded-md border-[1.5px] border-ink font-semibold transition duration-150 " +
-  "hover:-translate-x-0.5 hover:-translate-y-0.5 active:translate-x-0 active:translate-y-0 " +
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue " +
-  "disabled:pointer-events-none disabled:opacity-40";
+  "press inline-flex items-center justify-center gap-2 rounded-full font-extrabold " +
+  "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background " +
+  "disabled:pointer-events-none disabled:opacity-45 disabled:shadow-none";
 
 export const button = {
-  primary: `${buttonBase} bg-ink px-5 py-2.5 text-sm text-paper shadow-[3px_3px_0_0_var(--color-pink)] hover:shadow-[5px_5px_0_0_var(--color-pink)] active:shadow-[2px_2px_0_0_var(--color-pink)]`,
-  secondary: `${buttonBase} bg-paper px-4 py-2 text-sm text-ink shadow-[3px_3px_0_0_var(--color-ink)] hover:shadow-[4px_4px_0_0_var(--color-ink)] active:shadow-[1px_1px_0_0_var(--color-ink)]`,
+  primary: `${buttonBase} press-primary bg-primary px-6 py-3 text-base text-primary-foreground`,
+  secondary: `${buttonBase} bg-secondary px-5 py-2.5 text-sm text-secondary-foreground`,
   ghost:
-    "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold text-ink-soft transition hover:text-ink focus-visible:outline-2 focus-visible:outline-blue",
+    "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold text-muted-foreground transition hover:bg-secondary hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
 } as const;
 
 /** text-base (16px) on inputs stops iOS Safari from zooming in when the field is focused. */
 export const input =
-  "w-full rounded-md border-[1.5px] border-ink bg-paper px-3 py-2.5 text-base text-ink outline-none transition " +
-  "placeholder:text-ink-soft/60 focus:shadow-[3px_3px_0_0_var(--color-blue)] aria-[invalid=true]:border-pink-ink";
+  "w-full rounded-2xl border-2 border-input bg-card px-4 py-2.5 text-base text-foreground outline-none transition " +
+  "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-[invalid=true]:border-destructive";
 
-export const label = "block text-sm font-semibold";
-export const hint = "mt-1.5 text-xs text-ink-soft";
+export const label = "block text-sm font-bold";
+export const hint = "mt-1.5 text-xs text-muted-foreground";
+
+/** A panel: a white (or dark) rounded card with a lilac outline and lip. */
+export const panel = "rounded-[28px] bg-card text-card-foreground shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";

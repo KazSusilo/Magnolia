@@ -11,6 +11,7 @@ import {
   localCardDate,
   type BoothState,
   type Frame,
+  type LayoutId,
   type Role,
 } from "@magnolia/shared";
 import { useRef, useState, type ReactNode, type Ref } from "react";
@@ -261,17 +262,15 @@ export function StyleStep({
           />
         )}
         {done && (
-          <p className="text-center text-xs text-ink-soft">
-            Download first: your photos are cleared when you go again or back to the lobby.
-          </p>
+          <p className="text-center text-sm text-ink-soft">Download before you leave</p>
         )}
       </div>
     );
 
   return (
     <div className="mt-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
-        {done ? "Your card is ready" : "Style your card"}
+      <h2 ref={headingRef} tabIndex={-1} className="text-center text-2xl font-black tracking-tight outline-none sm:text-3xl">
+        {done ? doneHeading(booth.layout) : styleHeading(booth.layout)}
       </h2>
       {changes}
       <div className="mt-3 [container-type:inline-size]">
@@ -402,8 +401,8 @@ function DoneChoices({
   return (
     <div className="flex flex-col items-center gap-1">
       <div className="flex flex-wrap justify-center gap-3">
-        {choiceButton("lobby", "Back to lobby", onLobby, false)}
-        {choiceButton("again", "Go again", onAgain, alone)}
+        {choiceButton("lobby", "Lobby", onLobby, false)}
+        {choiceButton("again", "Again", onAgain, alone)}
       </div>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !theirs && !alone ? `Waiting for ${who}…` : ""}
@@ -411,4 +410,15 @@ function DoneChoices({
       </p>
     </div>
   );
+}
+
+/** A strip or a card, from the layout (#30 P18): 4-cut is a strip, the rest are cards. */
+function madeOf(layout: LayoutId): "strip" | "card" {
+  return LAYOUTS.find((l) => l.id === layout)?.format === "strip" ? "strip" : "card";
+}
+export function doneHeading(layout: LayoutId): string {
+  return `Your ${madeOf(layout)} is ready`;
+}
+export function styleHeading(layout: LayoutId): string {
+  return `Style your ${madeOf(layout)}`;
 }

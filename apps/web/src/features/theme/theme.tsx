@@ -1,0 +1,57 @@
+"use client";
+
+import { Moon, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+
+/**
+ * Dark mode (#30 P5): the first visit follows the device; the ☾/☀ switch wins and is remembered on this browser.
+ * The theme is set by a tiny script in the page's <head>, before it paints, so there's no flash of the wrong one.
+ */
+export const THEME_KEY = "magnolia:theme";
+export type Theme = "light" | "dark";
+
+/** A remembered choice, only ever exactly "light" or "dark" (anything else is ignored). */
+export function readTheme(raw: string | null): Theme | null {
+  return raw === "light" || raw === "dark" ? raw : null;
+}
+
+/**
+ * Runs before the page paints (inline in <head>): your choice, else the device's. It only reads THEME_KEY and only
+ * accepts "light" or "dark". (When a Content-Security-Policy is added, this script's hash must be allowed.)
+ */
+export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+
+function isDark(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
+/** The ☾/☀ button: flips the theme and remembers it. */
+export function ThemeToggle({ className = "" }: { className?: string }) {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    // (Read once on mount: the script above already set the class before the page painted.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDark(isDark());
+  }, []);
+  const flip = () => {
+    const next = !isDark();
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+    } catch {
+      // (Private mode: it still switches, just isn't remembered.)
+    }
+    setDark(next);
+  };
+  return (
+    <button
+      type="button"
+      aria-label={dark ? "Light mode" : "Dark mode"}
+      title={dark ? "Light mode" : "Dark mode"}
+      onClick={flip}
+      className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
+    >
+      {dark ? <Sun aria-hidden className="size-4" /> : <Moon aria-hidden className="size-4" />}
+    </button>
+  );
+}

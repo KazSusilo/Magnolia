@@ -1,4 +1,4 @@
-import { DEFAULT_BOOTH } from "@magnolia/shared";
+import { DEFAULT_BOOTH, type ActivityId } from "@magnolia/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeSocket, manualTimers } from "@/test/fakeSocket";
 import { RoomConnection, type ConnectionDeps } from "./connection";
@@ -25,7 +25,10 @@ function connect(deps: Partial<ConnectionDeps> = {}) {
   return conn;
 }
 
-async function inRoom(conn: RoomConnection, picks = { host: "photobooth", guest: "photobooth" }) {
+async function inRoom(
+  conn: RoomConnection,
+  picks: { host: ActivityId; guest: ActivityId } = { host: "photobooth", guest: "photobooth" },
+) {
   await settle();
   const ws = FakeSocket.latest();
   ws.serverOpen();

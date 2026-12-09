@@ -14,7 +14,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -23,7 +23,11 @@ import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
-import { ActivityRow } from "@/features/activities/ActivityRow";
+import { LOBBY_ACTIVITIES } from "@/features/activities/activities";
+import { ActivityPicker } from "@/features/lobby/ActivityPicker";
+import { RoomChip } from "@/features/rooms/RoomChip";
+import { deviceOffset, rememberShowTime, showTimeRemembered } from "@/features/rooms/timeMemory";
+import { ThemeToggle } from "@/features/theme/theme";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
 import { PartnerTile, SelfTile, type Palette, type TileShape } from "@/features/call/CallTiles";
@@ -108,6 +112,11 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onColour={(colour) => connection.setColour(colour)}
           onActivity={(activity) => connection.setActivity(activity)}
+          onRandom={() => connection.roll()}
+          onShowTime={(on) => {
+            rememberShowTime(on);
+            connection.setTime(on ? deviceOffset() : null);
+          }}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
@@ -296,6 +305,8 @@ function InRoom({
   onRename,
   onColour,
   onActivity,
+  onRandom,
+  onShowTime,
   onChooseLayout,
   onSwapSides,
   onReady,
@@ -315,6 +326,10 @@ function InRoom({
   onRename: (name: string) => void;
   onColour: (colour: ColourId) => void;
   onActivity: (activity: ActivityId) => void;
+  /** Random (#30 P17). */
+  onRandom: () => void;
+  /** "Show my local time" (#30 P11). */
+  onShowTime: (on: boolean) => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
   /** On Pick, with the card you saw (#18 P8). */
@@ -392,12 +407,9 @@ function InRoom({
   const partnerPalette: Palette = colourOf(
     partnerColour ?? arrivalColour(partnerRole, undefined, myColour),
   );
-  const [colourOpen, setColourOpen] = useState(false);
-  if (colourOpen && !inLobby) setColourOpen(false); // (the activity started: no more colour changes)
-  const ready = (r: boolean, card?: Array<number | null>) => {
-    setColourOpen(false); // Ready closes the colour panel (#20 P12)
-    onReady(r, card);
-  };
+  // "Show my local time" (#30 P11): on unless you switched it off on this browser.
+  const [showTime, setShowTime] = useState(showTimeRemembered);
+  const ready = (r: boolean, card?: Array<number | null>) => onReady(r, card);
   const who = (partner?.name ?? lastPartnerName) || "Your partner";
 
   const selfTile = (shape?: TileShape) => (
@@ -410,20 +422,25 @@ function InRoom({
       label={state.you.name ? `You (${state.you.name})` : "You"}
       speaking={youSpeaking}
       role={state.you.role}
-      // Your name and colour are set in the lobby only (#20 P10).
-      rename={inLobby ? { name: state.you.name, onSave: onRename } : undefined}
-      colourPicker={
+      // Your name, colour and local time are set from your tag, in the lobby only (#20 P10, #30 P9).
+      menu={
         inLobby
           ? {
-              current: myColour,
-              partner: partnerColour,
+              name: state.you.name,
+              onRename,
+              colour: myColour,
+              partnerColour,
               partnerName: partner?.name ?? lastPartnerName,
-              open: colourOpen,
-              onOpenChange: setColourOpen,
-              onChoose: onColour,
+              onColour,
+              showTime,
+              onShowTime: (on: boolean) => {
+                setShowTime(on);
+                onShowTime(on);
+              },
             }
           : undefined
       }
+      offset={state.booth.times[state.you.role]}
     />
   );
   const partnerTile = (shape?: TileShape) => (
@@ -439,6 +456,7 @@ function InRoom({
       leftMessage={!inLobby ? `${who} left. They can rejoin with the code.` : undefined}
       speaking={!!partner && partnerSpeaking}
       role={partnerRole}
+      offset={state.booth.times[partnerRole]}
     />
   );
 
@@ -491,8 +509,8 @@ function InRoom({
   // Leave room asks first, so a stray click can't take you out (#17 P25, #20 P8).
   const leaveButton = (
     <>
-      <button type="button" onClick={() => setAskLeave(true)} className={`${button.ghost} -ml-2`}>
-        <ArrowLeft className="size-4" /> Leave room
+      <button type="button" onClick={() => setAskLeave(true)} className={button.ghost}>
+        <LogOut aria-hidden className="size-4" /> <span className="sr-only sm:not-sr-only">Leave room</span>
       </button>
       <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
         <p className="text-sm text-ink-soft">
@@ -518,8 +536,10 @@ function InRoom({
   return (
     <div data-testid="room-page" className="relative flex flex-1 flex-col">
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
-      <header className="flex flex-wrap items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-        {leaveButton}
+      <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
+        <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
+          Magnolia
+        </span>
         {!inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
@@ -537,14 +557,10 @@ function InRoom({
         ) : (
           <span className="hidden lg:block" />
         )}
-        <div
-          data-testid="booth-chip"
-          className="flex flex-wrap items-center gap-2 text-sm lg:justify-self-end"
-        >
-          <span className="font-semibold text-ink-soft">Room</span>
-          <CodeButton code={formatRoomCode(code)} />
-          {/* Copy link only in the lobby: that's where you invite your partner (#20 P5). */}
-          {inLobby && <CopyButton text={shareUrl} label="Copy link" small />}
+        <div data-testid="booth-chip" className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
+          {leaveButton}
+          <RoomChip code={formatRoomCode(code)} link={shareUrl} />
+          <ThemeToggle />
         </div>
       </header>
       <main className="flex flex-col">
@@ -561,14 +577,22 @@ function InRoom({
           <Lobby
             booth={booth}
             camerasHeight={LOBBY_CAMERAS_HEIGHT}
-            chosen={shown.activity}
-            onChoose={onActivity}
-            together={!!partner}
-            you={state.you.role}
-            ready={shown.ready}
-            partnerName={partnerName}
-            onReady={(r) => ready(r)}
-            headingRef={stepHeading}
+            picker={
+              <ActivityPicker
+                activities={LOBBY_ACTIVITIES}
+                mine={shown.picks[state.you.role]}
+                theirs={partner ? shown.picks[partnerRole] : null}
+                myColour={myPalette.colour}
+                partnerColour={partnerPalette.colour}
+                partnerName={partnerName}
+                onPick={(id) => onActivity(id as ActivityId)}
+                ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
+                onReady={(r) => ready(r)}
+                roll={shown.roll}
+                onRandom={onRandom}
+                headingRef={stepHeading}
+              />
+            }
           />
         ) : (
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
@@ -725,34 +749,20 @@ function InRoom({
 }
 
 /**
- * The lobby (#20 P1–P4): your cameras, big; "What shall we do?" and the activities in a row under them; Ready
- * (together), or the line about inviting your partner (alone).
+ * The lobby (#20 P1, P4; #30 P13–P17): your cameras, big; under them the picker (the activities on the left, your
+ * pick and Ready on the right).
  */
 function Lobby({
   booth,
   camerasHeight,
-  chosen,
-  onChoose,
-  together,
-  you,
-  ready,
-  partnerName,
-  onReady,
-  headingRef,
+  picker,
 }: {
   booth: ReactNode;
   camerasHeight: string;
-  chosen: ActivityId;
-  onChoose: (id: ActivityId) => void;
-  together: boolean;
-  you: Role;
-  ready: { host: boolean; guest: boolean };
-  partnerName: string;
-  onReady: (ready: boolean) => void;
-  headingRef: React.Ref<HTMLHeadingElement>;
+  picker: ReactNode;
 }) {
   return (
-    <div className="mx-auto mt-5 flex w-full flex-col items-center">
+    <div className="mx-auto mt-6 flex w-full flex-col items-center">
       <h1 className="sr-only">Your room</h1>
       <div
         data-testid="lobby-cameras"
@@ -762,97 +772,8 @@ function Lobby({
       >
         {booth}
       </div>
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-4 text-center font-hand text-2xl outline-none"
-      >
-        What shall we do?
-      </h2>
-      <div className="w-full max-w-3xl">
-        <ActivityRow chosen={chosen} onChoose={onChoose} />
-      </div>
-      {together ? (
-        <ReadyBox you={you} ready={ready} partnerName={partnerName} onReady={onReady} />
-      ) : (
-        <p className="mt-1 text-sm text-ink-soft">
-          Send your partner the code or the link (top right) to start.
-        </p>
-      )}
+      <div className="w-full max-w-5xl">{picker}</div>
     </div>
-  );
-}
-
-/** Copies `text`; for 2 s the copy icon is a ✓ (#20 P6: no "Copied!" text on screen; read aloud as "Copied"). */
-function useCopy(text: string) {
-  const [copied, setCopied] = useState(false);
-  return {
-    copied,
-    async copy() {
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      } catch {
-        // Clipboard blocked; the code and link are on screen to copy by hand.
-      }
-    },
-  };
-}
-
-function CopyIcon({ copied }: { copied: boolean }) {
-  return copied ? (
-    <Check aria-hidden data-testid="copied-tick" className="size-4 text-green-700" />
-  ) : (
-    <Copy aria-hidden className="size-4" />
-  );
-}
-
-/** Told to screen readers only: the ✓ is what you see. */
-function CopiedStatus({ copied }: { copied: boolean }) {
-  return (
-    <span role="status" className="sr-only">
-      {copied ? "Copied" : ""}
-    </span>
-  );
-}
-
-/** The room's code, which is also how you copy it (#20 P6). Its name for screen readers is "Copy code HEP-EQS". */
-function CodeButton({ code }: { code: string }) {
-  const { copied, copy } = useCopy(code);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={`Copy code ${code}`}
-        title="Copy code"
-        className={`${button.ghost} gap-1.5 px-2 py-1`}
-        onClick={copy}
-      >
-        <span data-testid="room-code" className="font-mono font-bold tracking-widest">
-          {code}
-        </span>
-        <CopyIcon copied={copied} />
-      </button>
-      <CopiedStatus copied={copied} />
-    </>
-  );
-}
-
-function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
-  const { copied, copy } = useCopy(text);
-  return (
-    <>
-      <button
-        type="button"
-        className={small ? `${button.ghost} px-2 py-1 text-xs` : button.secondary}
-        onClick={copy}
-      >
-        <CopyIcon copied={copied} />
-        {label}
-      </button>
-      <CopiedStatus copied={copied} />
-    </>
   );
 }
 

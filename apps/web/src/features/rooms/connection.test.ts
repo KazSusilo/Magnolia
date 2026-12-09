@@ -29,6 +29,7 @@ function connect(code = CODE) {
     takeJoinPass,
     createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
     getName: () => "Alex",
+    getOffset: () => null, // (#30 P11: the hello says your time; here, switched off)
     setTimer: timers.setTimer,
     clearTimer: timers.clearTimer,
     random: () => 0.5, // no jitter, so delays are exact
@@ -84,14 +85,14 @@ describe("joining", () => {
     expect(conn.getState().phase).toBe("connecting");
 
     ws.serverOpen();
-    expect(ws.messages[0]).toEqual({ type: "hello", name: "Alex", seatKey: KEY });
+    expect(ws.messages[0]).toEqual({ type: "hello", name: "Alex", seatKey: KEY, offset: null });
   });
 
   it("without a seat key, hello has no key", async () => {
     connect();
     await settle();
     FakeSocket.latest().serverOpen();
-    expect(FakeSocket.latest().messages[0]).toEqual({ type: "hello", name: "Alex" });
+    expect(FakeSocket.latest().messages[0]).toEqual({ type: "hello", name: "Alex", offset: null });
   });
 
   it("the seat key never goes in the URL", async () => {

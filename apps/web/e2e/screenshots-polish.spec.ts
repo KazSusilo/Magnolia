@@ -34,7 +34,8 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
   await page.keyboard.press("Escape"); // (#30 P10: it saved as you typed; Esc closes the menu)
   // (Names change in the lobby since #20: then on to Layout.)
   await startPhotobooth(page, sam.page);
-  await page.getByRole("heading", { name: "Choose layout" }).click(); // focus off the tag: at rest
+  // Focus off the tag: at rest. (#30 P24: the heading is for screen readers only, so it's focused, not clicked.)
+  await page.getByRole("heading", { name: "Choose layout" }).focus();
   await page.mouse.move(0, 0);
   await page.waitForTimeout(500);
   await shot("together-1280");

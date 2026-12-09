@@ -341,7 +341,7 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // nobody to swap with
   });
 
-  it("P2: on Layout together: Leave and the code chip in one top row, the steps bar under it above both columns, videos left, steps right", async () => {
+  it("P2: on Layout together: Leave and the code chip in one top row, the steps bar above everything (changed by #30 P24: like the lobby, the videos on top, the list on the left and the panel on the right under them)", async () => {
     await renderInRoom(host, [guest], booth());
     const top = screen.getByRole("banner");
     expect(top).toContainElement(screen.getByRole("button", { name: "Leave room" }));
@@ -349,10 +349,23 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByTestId("booth-chip")).toHaveTextContent("ABC-DEF");
     const stepsBar = screen.getByRole("list", { name: "Photobooth steps" });
     expect(stepsBar).toHaveTextContent(/Layout.*Shoot.*Pick.*Style.*Done/); // (#17: Frame → Style)
-    // Above both columns: in neither the videos nor the panel.
-    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(stepsBar);
-    expect(screen.getByRole("region", { name: "Booth" })).not.toContainElement(stepsBar);
     expect(screen.getByText("Layout").closest("li")).toHaveAttribute("aria-current", "step");
+    // Above everything: in neither the videos, the list nor the panel.
+    const cameras = screen.getByTestId("layout-cameras");
+    const list = screen.getByTestId("layout-list");
+    const panel = screen.getByTestId("layout-panel");
+    for (const part of [cameras, list, panel]) expect(part).not.toContainElement(stepsBar);
+    expect(cameras).toContainElement(screen.getByRole("region", { name: "Booth" }));
+    // The videos first, then the list, then the panel (left to right on a wide screen).
+    const follows = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(cameras, list)).toBe(true);
+    expect(follows(list, panel)).toBe(true);
+    expect(list).toContainElement(screen.getByRole("radiogroup", { name: "Layout" }));
+    expect(panel).toContainElement(screen.getByTestId("layout-preview"));
+    expect(panel).toContainElement(screen.getByRole("button", { name: "Select" }));
+    // No side panel next to the videos any more.
+    expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
   });
 
   it("four layouts to choose from (#17), in order, the 4-cut chosen to start; each says just its photo count", async () => {
@@ -387,14 +400,14 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(said).toHaveClass("sr-only"); // read aloud, not written on screen
   });
 
-  it("P8: Swap sides appears only on the Shoot step, under the cameras (#17; it was in the panel); it asks the room and the tiles follow", async () => {
+  it("P8: Swap sides appears only on the Shoot step, under the cameras (#17; it was in the panel) (changed by #30 P25: in the controls row under the cameras); it asks the room and the tiles follow", async () => {
     const ws = await renderInRoom(host, [guest], booth());
     expect(screen.queryByRole("button", { name: "Swap sides" })).not.toBeInTheDocument(); // not on Layout
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(order()).toEqual(["host", "guest"]);
     const swap = screen.getByRole("button", { name: "Swap sides" });
-    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(swap);
-    expect(screen.getByTestId("get-ready-cameras")).toContainElement(swap);
+    expect(screen.getByTestId("shoot-controls")).toContainElement(swap);
+    expect(screen.getByTestId("get-ready-photos")).not.toContainElement(swap);
     fireEvent.click(swap);
     expect(ws.messages.at(-1)).toEqual({ type: "swap-sides" });
     server(ws, { type: "booth", booth: booth({ step: "shoot", left: "guest" }), by: "host" });
@@ -445,12 +458,14 @@ describe("RoomView: the booth screen and the Layout step (tests written before t
     expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready"); // announced
   });
 
-  it("both ready: the Shoot step (Get ready, #17), with Back to the layout", async () => {
+  it("both ready: the Shoot step (Get ready, #17), with Back to the layout (changed by #30 P25: the title over the cameras)", async () => {
     const ws = await renderInRoom(host, [guest], booth());
     server(ws, { type: "booth", booth: booth({ step: "shoot" }), by: "guest" });
     expect(screen.getByText("Shoot").closest("li")).toHaveAttribute("aria-current", "step");
     expect(screen.queryByRole("radiogroup", { name: "Layout" })).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(/Get ready/);
+    expect(screen.getByTestId("get-ready-cameras")).toContainElement(
+      screen.getByRole("heading", { name: "Get ready" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
   });

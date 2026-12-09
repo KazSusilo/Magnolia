@@ -22,22 +22,21 @@ async function together(
 const panel = (p: Page) => p.getByTestId("pick-panel");
 
 test.describe("#30 P15: each of you picks", () => {
-  test("your dot and Sam's; Go to Sam's pick; agree and Ready to start", async ({
+  // Changed by #30 P22 (round 2): with only the Photobooth available you can't pick differently any more (Coming
+  // soon isn't pickable), so "Go to Sam's pick" is covered by the unit tests (revamp30, RoomView.lobby).
+  test("both dots on the Photobooth; Coming soon can't be picked; Ready together starts it", async ({
     page,
     browser,
   }) => {
     const { sam } = await together(page, browser);
-    await sam.page.getByRole("radio", { name: /^Questions/ }).click();
-    await expect(panel(page)).toContainText("You picked");
-    const go = page.getByRole("button", { name: /Go to Sam's pick: Questions/ });
-    await expect(go).toBeVisible();
-    await expect(panel(page)).toContainText("Pick the same activity to start");
-    await go.click();
     await expect(panel(page)).toContainText("You both picked");
-    await expect(page.getByRole("button", { name: "Coming soon" })).toBeDisabled();
-    // Back to the Photobooth: Sam is now the one not agreeing.
-    await page.getByRole("radio", { name: /^Photobooth/ }).click();
-    await sam.page.getByRole("button", { name: /Go to Alex's pick: Photobooth/ }).click();
+    const questions = sam.page.getByRole("radio", { name: /^Questions, coming soon/ });
+    await expect(questions).toHaveAttribute("aria-disabled", "true");
+    await questions.click({ force: true });
+    await expect(panel(page)).toContainText("You both picked");
+    await expect(page.getByRole("radio", { name: /^Questions/ })).not.toHaveAccessibleName(
+      /Sam's pick/,
+    );
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();

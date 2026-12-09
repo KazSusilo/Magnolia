@@ -13,7 +13,12 @@ const handWritten = Caveat({
   display: "swap",
 });
 // #30 P29: the card's date, in a playful handwriting (not the logo's).
-const dateFace = Gaegu({ subsets: ["latin"], weight: ["400"], variable: "--font-date-face", display: "swap" });
+const dateFace = Gaegu({
+  subsets: ["latin"],
+  weight: ["400"],
+  variable: "--font-date-face",
+  display: "swap",
+});
 const legible = Atkinson_Hyperlegible({
   subsets: ["latin"],
   weight: ["400", "700"],

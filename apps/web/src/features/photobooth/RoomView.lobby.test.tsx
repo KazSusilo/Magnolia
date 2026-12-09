@@ -102,7 +102,7 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("heading", { name: "Choose layout" })).not.toBeInTheDocument();
   });
 
-  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P15: they can be picked, to read about them)", async () => {
+  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable)", async () => {
     const ws = await renderRoom(lobby());
     const names = within(activities())
       .getAllByRole("radio")
@@ -114,9 +114,12 @@ describe("#20 P1, P2: the lobby", () => {
       "Mini-games, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
-    // A "coming soon" one can be picked now (P15): it's your pick, sent to the room.
+    // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.
+    expect(card(/^Questions/)).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(card(/^Questions/));
-    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "questions" }]);
+    expect(sent(ws, "set-activity")).toEqual([]);
+    expect(card(/^Questions/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
   });
 
   it("P2: clicking the Photobooth when it's already chosen sends nothing", async () => {

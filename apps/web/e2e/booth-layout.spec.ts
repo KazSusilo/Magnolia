@@ -113,6 +113,10 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await startPhotobooth(page, sam.page);
+  // (#30 P24: on a phone Select is in the panel under the videos and the list, below the fold: scroll to it first,
+  // so the click's own scrolling isn't counted as the button moving.)
+  await page.getByRole("button", { name: "Select" }).scrollIntoViewIfNeeded();
+  const scrolled = await page.evaluate(() => window.scrollY);
   const before = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
   await page.getByRole("button", { name: "Select" }).click();
   const status = page.getByRole("status", { name: "Ready" });
@@ -128,6 +132,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
     ),
   );
   const after = (await page.getByRole("button", { name: "Deselect" }).boundingBox())!;
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled); // (the page itself didn't scroll)
   for (const k of ["x", "y", "width", "height"] as const) {
     expect(Math.abs(after[k] - before[k]), k).toBeLessThan(0.5); // same place, same size
   }
@@ -136,9 +141,8 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   await sam.context.close();
 });
 
-test.describe("P2: the steps panel next to the videos", () => {
-  const box = async (page: Page, name: string) =>
-    (await page.getByRole("region", { name, exact: true }).boundingBox())!;
+test.describe("P2: the steps panel next to the videos (changed by #30 P24: like the lobby, the list and the panel under the videos)", () => {
+  const box = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
   /** What you see of the videos: from the top of the tiles to the bottom of their Mute/Camera buttons (the section's
    * own box can be stretched by the grid, so it isn't what lines up). */
   const seen = (page: Page) =>
@@ -153,7 +157,7 @@ test.describe("P2: the steps panel next to the videos", () => {
       return { x: left, y: top, width: right - left, height: bottom - top };
     });
 
-  test("laptop/PC (1280px+): side by side, lined up with the videos top and bottom; narrower or a phone: under the videos", async ({
+  test("laptop/PC (1280px+): the list on the left and the panel on its right, under the videos, lined up top; a phone: the panel under the list (changed by #30 P24)", async ({
     page,
     browser,
     isMobile,
@@ -162,22 +166,54 @@ test.describe("P2: the steps panel next to the videos", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
-    await expect(page.getByRole("region", { name: "Steps" })).toBeVisible();
+    await expect(page.getByTestId("layout-panel")).toBeVisible();
+    // The old side panel next to the videos is gone (#30 P24).
+    await expect(page.getByRole("region", { name: "Steps", exact: true })).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready); // measure the real fonts, not the stand-ins
 
-    const stacked = async () => {
+    /** Everything in the chooser fits: nothing spills, no layout's text wraps, every drawing the same size. */
+    const fits = async (at: string) => {
+      const fit = await page.evaluate(() => {
+        const spill = (id: string) => {
+          const el = document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+          return Math.max(el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth);
+        };
+        const radios = [
+          ...document.querySelectorAll<HTMLElement>('[role="radiogroup"] [role="radio"]'),
+        ];
+        const sketches = radios.map((r) => {
+          const s = r.querySelector('[aria-hidden="true"]')!.getBoundingClientRect();
+          return `${Math.round(s.width)}x${Math.round(s.height)}`;
+        });
+        return {
+          spills: Math.max(spill("layout-list"), spill("layout-panel")),
+          rowHeights: new Set(radios.map((r) => Math.round(r.getBoundingClientRect().height))).size,
+          sketchSizes: new Set(sketches).size,
+          count: radios.length,
+        };
+      });
+      expect(fit.count, at).toBe(4);
+      expect(fit.spills, at).toBeLessThanOrEqual(0);
+      expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
+      expect(fit.sketchSizes, at).toBe(1); // (P24: all the same size)
+    };
+    const underTheVideos = async (at: string) => {
       const videos = await seen(page);
-      const panel = await box(page, "Steps");
-      expect(panel.y).toBeGreaterThanOrEqual(videos.y + videos.height);
+      const list = await box(page, "layout-list");
+      const panel = await box(page, "layout-panel");
+      expect(list.y, at).toBeGreaterThanOrEqual(videos.y + videos.height); // under the videos
+      expect(panel.y, at).toBeGreaterThanOrEqual(videos.y + videos.height);
+      return { list, panel };
     };
     if (isMobile) {
-      await stacked();
+      const { list, panel } = await underTheVideos("phone");
+      expect(panel.y).toBeGreaterThanOrEqual(list.y + list.height); // stacked: the panel under the list
+      await fits("phone");
     } else {
-      // Narrower than a laptop screen (a half-screen window, a tablet): stacked like a phone.
-      await page.setViewportSize({ width: 1024, height: 768 });
-      await stacked();
-      // Common laptop and desktop window sizes; also while waiting for your partner (an extra line of text).
+      // Common window sizes, from a half-screen window to a desktop; also while waiting for your partner (an extra
+      // line of text).
       for (const [width, height] of [
+        [1024, 768],
         [1280, 720],
         [1366, 768],
         [1440, 900],
@@ -189,28 +225,18 @@ test.describe("P2: the steps panel next to the videos", () => {
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
             waiting ? "Waiting for Sam…" : "",
           );
-          const videos = await seen(page);
-          const panel = await box(page, "Steps");
           const at = `${width}×${height}${waiting ? ", waiting" : ""}`;
-          expect(panel.x, at).toBeGreaterThanOrEqual(videos.x + videos.width); // to the right
-          expect(Math.abs(panel.y - videos.y), at).toBeLessThanOrEqual(2); // same top
-          expect(
-            Math.abs(panel.y + panel.height - (videos.y + videos.height)),
-            at,
-          ).toBeLessThanOrEqual(2); // same bottom
-          // ...and everything in it fits: nothing scrolls or spills out, and no layout's text wraps.
-          const fit = await page.evaluate(() => {
-            const panel = document.querySelector<HTMLElement>('section[aria-label="Steps"]')!;
-            const rows = [...panel.querySelectorAll<HTMLElement>('[role="radio"]')].map((r) =>
-              Math.round(r.getBoundingClientRect().height),
-            );
-            return {
-              spills: panel.scrollHeight - panel.clientHeight,
-              rowHeights: new Set(rows).size,
-            };
-          });
-          expect(fit.spills, at).toBeLessThanOrEqual(0);
-          expect(fit.rowHeights, at).toBe(1); // a wrapped line would make one row taller
+          const { list, panel } = await underTheVideos(at);
+          expect(panel.x, at).toBeGreaterThanOrEqual(list.x + list.width); // to the right of the list
+          expect(Math.abs(panel.y - list.y), at).toBeLessThanOrEqual(2); // same top
+          expect(panel.width, at).toBeGreaterThan(list.width); // the panel has the room (like the lobby)
+          // Select stays in the panel.
+          const select = (await page
+            .getByTestId("layout-panel")
+            .getByRole("button", { name: waiting ? "Deselect" : "Select" })
+            .boundingBox())!;
+          expect(select.y + select.height, at).toBeLessThanOrEqual(panel.y + panel.height);
+          await fits(at);
           if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
         }
       }
@@ -277,7 +303,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await sam.context.close();
 });
 
-test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger; 1280–1439px stays as before", async ({
+test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger; 1280–1439px stays as before (changed by #30 P24: the cards are now the lobby's pills with small drawings, all the same size; only the page and videos grow)", async ({
   page,
   browser,
   isMobile,
@@ -309,10 +335,9 @@ test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger;
   expect(at1366).toEqual(at1280); // below 1440: unchanged
   for (const big of [at1440, at1920]) {
     expect(big.tile).toBeGreaterThan(at1280.tile); // bigger videos (a wider page)
-    expect(big.sketch).toBeGreaterThanOrEqual(at1280.sketch * 1.5); // bigger sketches
-    expect(big.text).toBeGreaterThanOrEqual(16); // and bigger text (14px below 1440)
+    // (#30 P24 replaced the big layout cards with the lobby's pills: "bigger sketches and text" went with them.)
   }
-  expect(at1280.text).toBe(14);
+  expect(at1280.sketch).toBeGreaterThan(0);
   // The page stops growing at 1360px: 1920 shows the same size as a 1360px page would.
   expect(at1920).toEqual(await measure(1600));
   await sam.context.close();

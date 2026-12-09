@@ -76,19 +76,28 @@ export function StepsBar({
 }
 
 /** Each layout's traditional shape (the user's reference), in rem at "1×": the frame and its photo grid. */
-const SHAPES: Record<LayoutId, { w: number; h: number; cols: number; rows: number; band: number }> = {
-  "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, band: 0.06 },
-  grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, band: 0.1 },
-  "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, band: 0.08 },
-  polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, band: 0.22 },
-};
+const SHAPES: Record<LayoutId, { w: number; h: number; cols: number; rows: number; band: number }> =
+  {
+    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, band: 0.06 },
+    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, band: 0.1 },
+    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, band: 0.08 },
+    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, band: 0.22 },
+  };
 
 /**
  * A drawing of a layout (#30 P24): neutral (an ink outline, light grey photo slots), fitted inside a square of
  * `box` rem so every drawing in a list is the same size. Big ones (the preview) get the band's "Magnolia" and a
  * date, like the real card.
  */
-export function LayoutSketch({ id, box, big = false }: { id: LayoutId; box: number; big?: boolean }) {
+export function LayoutSketch({
+  id,
+  box,
+  big = false,
+}: {
+  id: LayoutId;
+  box: number;
+  big?: boolean;
+}) {
   const s = SHAPES[id];
   const k = box / Math.max(s.w, s.h);
   const w = s.w * k;
@@ -118,12 +127,15 @@ export function LayoutSketch({ id, box, big = false }: { id: LayoutId; box: numb
         </span>
         <span
           className="flex items-center justify-between text-neutral-800"
-          style={{ height: `${Math.max(pad * 1.6, s.band * h)}rem`, fontSize: `${Math.max(0.5, w * 0.075)}rem` }}
+          style={{
+            height: `${Math.max(pad * 1.6, s.band * h)}rem`,
+            fontSize: `${Math.max(0.5, w * 0.075)}rem`,
+          }}
         >
           {big && (
             <>
               <span className="font-hand font-bold">Magnolia</span>
-              <span className="font-date opacity-80">2026.12.08</span>
+              {w >= 6 && <span className="font-date opacity-80">2026.12.08</span>}
             </>
           )}
         </span>

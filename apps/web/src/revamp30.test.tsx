@@ -559,7 +559,9 @@ describe("#30 review: the roll and the picker", () => {
   });
 
   it("keyboard: the list is one Tab stop; arrow keys move to (and pick) the next one (changed by #30 P22: an available one)", () => {
-    const p = picker({ activities: ACTS.map((a) => (a.id === "draw" ? { ...a, available: true } : a)) });
+    const p = picker({
+      activities: ACTS.map((a) => (a.id === "draw" ? { ...a, available: true } : a)),
+    });
     const radios = screen.getAllByRole("radio");
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
     fireEvent.keyDown(radios[0]!, { key: "ArrowDown" });

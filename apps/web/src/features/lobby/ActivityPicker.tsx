@@ -256,7 +256,9 @@ export function ActivityPicker({
                   aria-checked={isMine}
                   // One Tab stop for the group (your pick, else the first); arrow keys move between them.
                   tabIndex={
-                    x.available && (isMine || (!list.some((y) => y.id === mine) && index === 0)) ? 0 : -1
+                    x.available && (isMine || (!list.some((y) => y.id === mine) && index === 0))
+                      ? 0
+                      : -1
                   }
                   onKeyDown={(e) => {
                     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];

@@ -657,10 +657,17 @@ function InRoom({
               // Get ready (#30 P25): the title over the cameras; the cameras centred on the page; one row of controls
               // under them (the settings, Ready in the middle, Swap sides); the photos in a column on the right.
               <section aria-label="Booth" data-testid="get-ready-cameras" className="mt-4 w-full">
-                <div data-testid="panel-title-row" className="grid grid-cols-[1fr_auto_1fr] items-center">
+                <div
+                  data-testid="panel-title-row"
+                  className="grid grid-cols-[1fr_auto_1fr] items-center"
+                >
                   <div>
                     {shown.shoot.photos.length === 0 && (
-                      <button type="button" className={`${button.ghost} -ml-1`} onClick={onStepBack}>
+                      <button
+                        type="button"
+                        className={`${button.ghost} -ml-1`}
+                        onClick={onStepBack}
+                      >
                         <ArrowLeft className="size-4" /> Back
                       </button>
                     )}
@@ -683,7 +690,9 @@ function InRoom({
                 <ShootColumns
                   booth={shown}
                   maxHeight={GET_READY_CAMERAS_HEIGHT}
-                  cameras={<PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />}
+                  cameras={
+                    <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
+                  }
                   controls={
                     <ControlsRow
                       left={<ShootSettingsBar booth={shown} onChange={onSetShoot} />}
@@ -976,7 +985,9 @@ function ShootColumns({
   below?: ReactNode;
 }) {
   // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
-  const width = `min(${frameWidth(booth, maxHeight).replace(/^min\(100%, /, "").replace(/\)$/, "")}, calc(100vw - 26rem))`;
+  const width = `min(${frameWidth(booth, maxHeight)
+    .replace(/^min\(100%, /, "")
+    .replace(/\)$/, "")}, calc(100vw - 36rem))`;
   return (
     <div
       className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
@@ -997,9 +1008,20 @@ function ShootColumns({
  * A row of controls under the cameras (#30 P25): three columns, the main button exactly in the middle (under the
  * cameras' centre), the others on either side of it.
  */
-function ControlsRow({ left, middle, right }: { left: ReactNode; middle: ReactNode; right: ReactNode }) {
+function ControlsRow({
+  left,
+  middle,
+  right,
+}: {
+  left: ReactNode;
+  middle: ReactNode;
+  right: ReactNode;
+}) {
   return (
-    <div data-testid="shoot-controls" className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3">
+    <div
+      data-testid="shoot-controls"
+      className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3"
+    >
       <div className="flex justify-end">{left}</div>
       <div className="flex flex-col items-center gap-1">{middle}</div>
       <div className="flex justify-start">{right}</div>

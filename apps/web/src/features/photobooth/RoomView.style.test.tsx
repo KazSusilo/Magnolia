@@ -533,8 +533,9 @@ describe("#19 P12: the cameras are one size on Style and Done, whatever the layo
     );
   });
 
-  it("the left column's width is the same for every layout, on Style and on Done", async () => {
-    const widths: string[] = [];
+  it("the left column's width is the same for every layout, on Style and on Done (changed by #30 P31: on Done the cameras are stacked in a fixed left column)", async () => {
+    const styleWidths: string[] = [];
+    const doneColumns: string[] = [];
     for (const [layout, pick] of [
       ["2-cut", [3, 0]],
       ["4-cut", [3, 0, 1, 2]],
@@ -544,16 +545,33 @@ describe("#19 P12: the cameras are one size on Style and Done, whatever the layo
       for (const step of ["style", "done"] as const) {
         keptFromTheShoot([0, 1, 2, 3]);
         await renderRoom(styling({ layout, pick: [...pick], step }));
-        expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
-        widths.push(
-          screen.getByTestId("style-left").parentElement!.style.getPropertyValue("--cam-w"),
-        );
+        if (step === "style") {
+          expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
+          styleWidths.push(
+            screen.getByTestId("style-left").parentElement!.style.getPropertyValue("--cam-w"),
+          );
+        } else {
+          // Done: the cameras' column is set by the grid's template alone (nothing per layout on the cameras).
+          const cams = screen.getByTestId("done-cameras");
+          expect(cams).toBe(screen.getByRole("region", { name: "Booth" }));
+          expect(cams.style.width).toBe("");
+          expect(screen.getByTestId("done-layout")).toContainElement(cams);
+          doneColumns.push(
+            screen
+              .getByTestId("done-layout")
+              .className.split(" ")
+              .filter((c) => c.startsWith("lg:grid-cols-"))
+              .join(" "),
+          );
+        }
         cleanup();
         FakeSocket.reset();
       }
     }
-    expect(widths[0]).not.toBe("");
-    expect(new Set(widths).size).toBe(1);
+    expect(styleWidths[0]).not.toBe("");
+    expect(new Set(styleWidths).size).toBe(1);
+    expect(doneColumns[0]).toMatch(/^lg:grid-cols-\[minmax\(0,\d+rem\)_/); // (a fixed width in rem)
+    expect(new Set(doneColumns).size).toBe(1);
   });
 });
 

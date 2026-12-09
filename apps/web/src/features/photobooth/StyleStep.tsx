@@ -145,10 +145,10 @@ export function StyleStep({
 
   // Under the cameras, filling the rest of the column: Download (Done), or the styles (Style).
   const middle = done ? (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
+    <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-1">
       <button
         type="button"
-        className={`${button.primary} h-11 min-w-32 justify-center`}
+        className={`${button.primary} h-11 w-full justify-center`}
         disabled={!ready || making}
         onClick={download}
       >

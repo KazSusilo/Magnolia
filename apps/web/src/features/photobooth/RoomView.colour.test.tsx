@@ -1,5 +1,5 @@
 import { DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerLinkOptions } from "@/features/call/peer";
 import type { CheckResult } from "@/features/rooms/api";
@@ -157,9 +157,12 @@ describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)"
     openMenu();
     // (Esc where the focus is: the menu puts it inside itself when it opens. jsdom can't Tab like a browser:
     // moving focus by hand here confuses Radix's "focus left the menu" check, so Esc from a colour is for a browser test.)
+    // (The menu moves focus into itself just after it opens: wait for that, then press Esc there.)
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Your name" })).toHaveFocus());
     await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
     expect(queryColours()).not.toBeInTheDocument();
-    expect(yourTag()).toHaveFocus();
+    // (Focus comes back just after the menu has closed.)
+    await waitFor(() => expect(yourTag()).toHaveFocus());
   });
 
   it("a click outside closes it", async () => {

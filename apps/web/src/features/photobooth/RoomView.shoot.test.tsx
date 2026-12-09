@@ -138,6 +138,9 @@ async function renderShoot(b: BoothState = booth(), you: Peer = host) {
 const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.serverSend(msg));
 const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const slots = () => within(screen.getByRole("list", { name: "Photos" })).getAllByRole("listitem");
+/** `b` comes after `a` on the page. */
+const follows = (a: Element, b: Element) =>
+  !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe("#17 P1: the steps bar", () => {
   it("Layout → Shoot → Pick → Style → Done", async () => {
@@ -149,33 +152,38 @@ describe("#17 P1: the steps bar", () => {
 });
 
 describe("#17 Get ready", () => {
-  it("P5: the title, the settings and I'm ready on the right, the numbered photo slots (6 for a 4-cut)", async () => {
+  it("P5: the title, the settings and I'm ready, the numbered photo slots (6 for a 4-cut) (changed by #30 P25: the title above the cameras, one controls row under them, the photos in their own column)", async () => {
     await renderShoot();
-    expect(screen.getByRole("heading", { name: "Get ready" })).toBeInTheDocument();
-    const panel = screen.getByRole("region", { name: "Steps" });
-    expect(panel).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
-    expect(panel).toContainElement(screen.getByRole("button", { name: "Ready" }));
+    const title = screen.getByRole("heading", { name: "Get ready" });
+    const step = screen.getByTestId("get-ready-cameras");
+    expect(step).toContainElement(title);
+    // The title above the cameras.
+    const frame = screen.getByTestId("photo-frame");
+    expect(follows(title, frame)).toBe(true);
+    // One controls row under the cameras: the settings and Ready.
+    const controls = screen.getByTestId("shoot-controls");
+    expect(follows(frame, controls)).toBe(true);
+    expect(controls).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
+    expect(controls).toContainElement(screen.getByRole("button", { name: "Ready" }));
     expect(slots().map((s) => s.textContent)).toEqual(["1", "2", "3", "4", "5", "6"]);
-    // The slots sit under the cameras (not under the panel, which ends level with the cameras).
+    // The slots in their own column: not in the controls row, not over the cameras.
     const photos = screen.getByRole("list", { name: "Photos" });
-    expect(panel).not.toContainElement(photos);
+    expect(controls).not.toContainElement(photos);
+    expect(frame).not.toContainElement(photos);
     expect(screen.getByTestId("get-ready-photos")).toContainElement(photos);
-    // …in the cameras' column, so the panel's height can never push them down.
-    expect(screen.getByTestId("get-ready-cameras")).toContainElement(photos);
+    expect(step).toContainElement(photos);
+    // No side panel any more.
+    expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
   });
 
-  it("P5, P9: Back is in the panel, at the top left, on the title's line", async () => {
+  it("P5, P9: Back is at the top left, on the title's line (changed by #30 P25: the title row above the cameras, no panel)", async () => {
     await renderShoot();
     const back = screen.getByRole("button", { name: "Back" });
-    const panel = screen.getByRole("region", { name: "Steps" });
-    expect(panel).toContainElement(back);
     const titleRow = screen.getByTestId("panel-title-row");
     expect(titleRow).toContainElement(back);
     expect(titleRow).toContainElement(screen.getByRole("heading", { name: "Get ready" }));
-    expect(
-      back.compareDocumentPosition(screen.getByRole("heading", { name: "Get ready" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(follows(back, screen.getByRole("heading", { name: "Get ready" }))).toBe(true);
+    expect(follows(titleRow, screen.getByTestId("photo-frame"))).toBe(true);
   });
 
   it("P5, P18: Ready (pressed: Not ready) and Swap sides are the same height", async () => {
@@ -298,22 +306,29 @@ describe("#17 Get ready", () => {
     expect(screen.getByText("Turn on your camera to take photos")).toBeInTheDocument();
   });
 
-  it("P5: the settings fit one row (timer, 1 by 1); Swap sides is under the cameras", async () => {
+  it("P5: the settings fit one row (timer, 1 by 1); Swap sides is under the cameras (changed by #30 P25: one controls row: the settings, Ready in the middle, Swap sides)", async () => {
     await renderShoot(booth({ layout: "grid" }));
     const row = screen.getByTestId("settings-row");
     expect(row).toContainElement(screen.getByRole("button", { name: /^Timer/ }));
     expect(row).toContainElement(screen.getByRole("button", { name: "1 by 1" }));
     expect(row).toHaveClass("flex-nowrap");
+    const controls = screen.getByTestId("shoot-controls");
     const swap = screen.getByRole("button", { name: "Swap sides" });
-    expect(screen.getByRole("region", { name: "Steps" })).not.toContainElement(swap);
-    expect(screen.getByTestId("get-ready-cameras")).toContainElement(swap);
+    const ready = screen.getByRole("button", { name: "Ready" });
+    expect(controls).toContainElement(row);
+    expect(controls).toContainElement(swap);
+    // In that order: the settings, Ready, Swap sides; under the cameras.
+    expect(follows(row, ready)).toBe(true);
+    expect(follows(ready, swap)).toBe(true);
+    expect(follows(screen.getByTestId("photo-frame"), controls)).toBe(true);
   });
 
-  it("P5, P7: the photos are all in one row, centred (6 for a 4-cut, 4 for a 2-cut)", async () => {
+  it("P5, P7: the photos are all in one row, centred (6 for a 4-cut, 4 for a 2-cut) (changed by #30 P25: a column beside the cameras from 1024 px; one row below that)", async () => {
     const ws = await renderShoot();
     const list = () => screen.getByRole("list", { name: "Photos" });
     expect(list()).toHaveClass("flex-nowrap");
     expect(list()).toHaveClass("justify-center");
+    expect(list()).toHaveClass("lg:grid"); // (the column from 1024 px; its geometry is checked in e2e)
     expect(slots()).toHaveLength(6);
     server(ws, { type: "booth", booth: booth({ layout: "2-cut" }), by: "guest" });
     expect(slots()).toHaveLength(4);
@@ -414,7 +429,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(first).not.toHaveTextContent("Arrives with a later update");
   });
 
-  it("P16: click a photo to see it big under the photos (the cameras' size); again to close it", async () => {
+  it("P16: click a photo to see it big under the photos (the cameras' size); again to close it (changed by #30 P25: under the cameras; the frame, not the stage, carries the width)", async () => {
     await renderShoot(running());
     await later(10_000);
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
@@ -424,7 +439,9 @@ describe("#17 the shoot (Timed)", () => {
       "src",
       "blob:you-1",
     );
-    expect(big.style.width).toBe(screen.getByTestId("shoot-stage").style.width); // (the cameras' width)
+    const camerasWidth = screen.getByTestId("photo-frame").style.width;
+    expect(camerasWidth).not.toBe("");
+    expect(big.style.width).toBe(camerasWidth); // (the cameras' width)
     fireEvent.click(screen.getByRole("button", { name: "See photo 1 bigger" }));
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
     // Empty slots aren't buttons.

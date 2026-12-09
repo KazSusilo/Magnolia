@@ -166,7 +166,10 @@ function Tile({
         className="size-2.5 shrink-0 rounded-full"
         style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }}
       />
-      <span className="truncate">{label}</span>
+      {/* (On a small tile, e.g. Pick, just the dot: the name is still its label for screen readers.) */}
+      <span className={`truncate ${buttons ? "sr-only @min-[16rem]:not-sr-only" : ""}`}>
+        {label}
+      </span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
     </>
   );
@@ -177,7 +180,7 @@ function Tile({
       data-role={role}
       data-speaking={String(speaking)}
       style={{ "--person-color": personColour } as CSSProperties}
-      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center rounded-[22px] select-none ${dashed ? "border-2 border-dashed border-edge bg-muted" : speaking ? "talk-halo" : "halo"}`}
+      className={`@container relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center rounded-[22px] select-none ${dashed ? "border-2 border-dashed border-edge bg-muted" : speaking ? "talk-halo" : "halo"}`}
       onContextMenu={holdable ? (e) => (e.preventDefault(), setOpen(true)) : undefined}
       onPointerDown={
         holdable
@@ -199,7 +202,7 @@ function Tile({
       <div
         data-testid="tile-corner"
         // (Never under your mic and camera buttons: the tag shortens instead.)
-        className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "sm:max-w-[calc(100%-6.5rem)]" : ""}`}
+        className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "@min-[16rem]:max-w-[calc(100%-6.5rem)]" : ""}`}
       >
         {menu ? (
           <TagMenu

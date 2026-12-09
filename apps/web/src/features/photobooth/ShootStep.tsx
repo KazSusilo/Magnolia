@@ -491,7 +491,7 @@ export function PhotoSlots({
   return (
     <ol
       aria-label="Photos"
-      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[17rem] lg:grid-cols-2" : "lg:w-[9rem] lg:grid-cols-1"}` : ""}`}
+      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[13rem] lg:grid-cols-2" : "lg:w-[9rem] lg:grid-cols-1"}` : ""}`}
     >
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
@@ -651,7 +651,10 @@ export function CountdownOverlay({
           aria-hidden
           className="pointer-events-none absolute inset-x-0 -top-3.5 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
         >
-          <div key={secondsLeft} className={`h-full origin-left bg-primary ${reduced ? "" : "countdown-drain"}`} />
+          <div
+            key={secondsLeft}
+            className={`h-full origin-left bg-primary ${reduced ? "" : "countdown-drain"}`}
+          />
         </div>
       )}
       {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (

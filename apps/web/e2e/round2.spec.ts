@@ -18,23 +18,33 @@ async function together(page: Page, browser: Browser) {
 const box = async (p: Page, testId: string) => (await p.getByTestId(testId).boundingBox())!;
 const tiles = (p: Page) =>
   p.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map((t) => {
-      const r = t.getBoundingClientRect();
-      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-    }),
+    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map(
+      (t) => {
+        const r = t.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      },
+    ),
   );
 
-test("P23: the panel has more room than the list; same height; the lobby fits", async ({ page, browser }) => {
+test("P23: the panel has more room than the list; same height; the lobby fits", async ({
+  page,
+  browser,
+}) => {
   const sam = await together(page, browser);
   const list = await box(page, "pick-list");
   const panel = await box(page, "pick-panel");
   expect(panel.width).toBeGreaterThan(list.width);
   expect(Math.abs(panel.height - list.height)).toBeLessThanOrEqual(2);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
+    true,
+  );
   await sam.context.close();
 });
 
-test("P24: Layout like the lobby: cameras on top, the list left, a preview of the card right", async ({ page, browser }) => {
+test("P24: Layout like the lobby: cameras on top, the list left, a preview of the card right", async ({
+  page,
+  browser,
+}) => {
   const sam = await together(page, browser);
   await startPhotobooth(page, sam.page);
   const cams = await tiles(page);
@@ -46,11 +56,16 @@ test("P24: Layout like the lobby: cameras on top, the list left, a preview of th
   await expect(preview).toHaveAttribute("data-layout", "4-cut");
   await page.getByRole("radio", { name: /^Grid/ }).click();
   await expect(preview).toHaveAttribute("data-layout", "grid");
-  await expect(page.getByTestId("layout-panel").getByRole("button", { name: "Select" })).toBeVisible();
+  await expect(
+    page.getByTestId("layout-panel").getByRole("button", { name: "Select" }),
+  ).toBeVisible();
   await sam.context.close();
 });
 
-test("P25: Get ready: cameras centred, never overlapping; the photos on their right; the controls centred under them", async ({ page, browser }) => {
+test("P25: Get ready: cameras centred, never overlapping; the photos on their right; the controls centred under them", async ({
+  page,
+  browser,
+}) => {
   const sam = await together(page, browser);
   await startPhotobooth(page, sam.page);
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
@@ -64,6 +79,8 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   expect(Math.abs(camsCentre - 640)).toBeLessThanOrEqual(4); // centred on the page
   const photos = await box(page, "get-ready-photos");
   expect(photos.x).toBeGreaterThanOrEqual(camsRight);
+  // No sideways scrolling (#30 P21), with the 4-cut's 6 photo slots.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const controls = await box(page, "shoot-controls");
   expect(controls.y).toBeGreaterThanOrEqual(Math.max(a!.bottom, b!.bottom));
   expect(Math.abs(controls.x + controls.width / 2 - camsCentre)).toBeLessThanOrEqual(2);

@@ -1,0 +1,315 @@
+# #30: The new look (Fusion): every screen restyled, with dark mode
+
+**Status:** Draft · **PR:** #30 (number to be confirmed when opened) · **Tag:** `progress/30-ui-revamp`
+
+## Goal
+
+Magnolia goes live this weekend (1.0). Today it looks like a prototype: hard black outlines, Inter, one style per
+screen. This PR gives every screen the look the user chose over 9 rounds of mockups ("Fusion", on the throwaway
+branch `exp/ui-directions`, round 9): soft lilac surfaces on the graph paper, yellow pressable buttons, rounded
+pills, a frosted top bar, a halo that pulses when someone talks, plus **dark mode**. Behaviour stays the same
+except where a promise below says otherwise.
+
+## Words
+
+- **Tag:** the pill on a video with the person's colour dot and name.
+- **Halo:** the coloured ring around each video, in that person's colour.
+- **Tag menu:** the small panel your own tag opens (name, colour, local time; on phones also mic and camera).
+- **Token:** a named colour (e.g. `--primary`) that components use instead of a raw colour, so dark mode is just a
+  second set of values.
+
+## Sketches
+
+Laptop (1280 px) unless marked. Everything sits on the graph paper.
+
+**1. The top bar on every room screen.** One frosted bar (about 64 px tall), floating, sticky at the top.
+
+```
+ ╭──────────────────────────────────────────────────────────────────────────────────────────────╮
+ │  Magnolia                                   ⇥ Leave room   [ Room XAP-62S 🔗 ]   (☾)         │
+ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
+   pressed: [ ✓ Link copied ] (yellow, 1.6 s)                         ☾/☀ = dark/light mode
+
+ In an activity, the steps sit in the middle of the same bar:
+ │  Magnolia     (1 Layout)(2 Shoot)(3 Pick)(4 Style)(5 Done)    ⇥ Leave room  [ XAP-62S 🔗 ] (☾) │
+```
+
+**2. The lobby, together.** No visible heading (it's there for screen readers). The list on the left in a lilac
+well, two per row; the panel on the right, the same height.
+
+```
+ ╭─────────────────────────────╮  ╭─────────────────────────────╮
+ │                      ☾ 21:40│  │                      ☀ 08:40│     halo: the person's colour;
+ │                             │  │                             │     full and pulsing while they talk
+ │ (● You (Alex) ✎)     🎙 📷  │  │ (● Sam)                     │
+ ╰─────────────────────────────╯  ╰─────────────────────────────╯
+ ┌──────────────────────────────────────────────┐  ┌────────────────────────────┐
+ │ (📷 Photobooth          ●●)  (✏ Draw   Soon) │  │ ●● You both picked         │
+ │ (💬 Questions     Soon)    (🎮 Mini-games Soon)│  │ 📷 Photobooth              │
+ │                                              │  │ Take four photos together,  │
+ │                                              │  │ pick your favourites and…  │
+ │                                              │  │ 👥 The two of you ⏱ 5 min  │
+ │                                              │  │ [        Ready         ]   │
+ └──────────────────────────────────────────────┘  │ Sam is ready               │
+                                                   └────────────────────────────┘
+```
+
+**3. The lobby, alone.** Your partner's video is a dashed lilac box, "Waiting for your partner…"; the panel's
+Ready is replaced by "Send your partner the link (top right) to start".
+
+**4. Your tag menu** (your own tag; on a laptop the ✎ appears on hover, on touch screens it always shows).
+
+```
+ ┌───────────────────────────────┐
+ │ Your name  [ Alex           ] │
+ │ Your colour (Pink)            │
+ │ ● ● ● ● ● ● ● ●  (Sam's ✕)    │
+ │ ───────────────────────────── │
+ │ Show my local time       (●━) │
+ │ Sam sees it on your video too │
+ │ ───────────────────────────── │   phones only:
+ │ [🎙 Mic on]  [📷 Camera on]    │   (laptops have the buttons on the video)
+ └───────────────────────────────┘
+```
+
+**5. Phone (390 px), lobby.** Videos side by side and small; no time and no mic/camera buttons on the videos (a
+small mic-off badge only); press and hold your video, or tap your tag, for the tag menu. The list, then the panel,
+stacked.
+
+**6. The activity screens (Layout, Shoot, Pick, Style).** Same layouts as today, restyled: panels are white
+rounded cards with a lilac edge, choices are pills/tiles with the yellow "selected" look, main buttons are the
+yellow pressable button, secondary ones lilac.
+
+**7. Done.** Videos stacked on the left, the card in the middle, actions on the right.
+
+```
+ ╭──────────╮   ┌──────────────────────┐   Your strip is ready      ← "card" or "strip" from the layout
+ │  Alex    │   │  ┌────────────────┐  │   [ ⤓ Download ]
+ ╰──────────╯   │  │   the card     │  │   [ Lobby ] [ Again ]
+ ╭──────────╮   │  └────────────────┘  │   Download before you leave
+ │  Sam     │   └──────────────────────┘
+ ╰──────────╯
+```
+
+**8. Home and the Photobooth page.** Same content and layout as today (the new landing page comes after 1.0),
+restyled: Caveat logo, Nunito text, activity cards as Fusion pills/cards, the Create and Join dialogs as shadcn
+dialogs.
+
+## Promises
+
+**The look**
+
+- **P1. Tokens, light and dark.** Every colour in the app comes from named tokens, shadcn's names plus four of our
+  own, with these values (from the mockups):
+
+  | Token                        | Light     | Dark      | Used for                                   |
+  | ---------------------------- | --------- | --------- | ------------------------------------------ |
+  | `--background`               | `#ffffff` | `#1c1830` | the paper                                  |
+  | `--foreground`               | `#2a2340` | `#f4f1ff` | text                                       |
+  | `--muted-foreground`         | `#6e6788` | `#b3abd1` | quiet text                                 |
+  | `--card` / `--popover`       | `#ffffff` | `#231e3a` | panels, menus                              |
+  | `--secondary` / `--accent`   | `#f1edff` | `#2a2445` | lilac buttons, chips                       |
+  | `--muted` (the well)         | `#f6f3ff` | `#18142b` | the activity list's well                   |
+  | `--border` / `--input`       | `#e4ddff` | `#3d3561` | outlines                                   |
+  | `--edge` (ours)              | `#d6ccff` | `#120f22` | the pressable "lip" under buttons          |
+  | `--primary`                  | `#ffd43b` | `#ffd43b` | the yellow main button, "selected"         |
+  | `--primary-foreground`       | `#2a2340` | `#2a2340` | text on yellow                             |
+  | `--primary-edge` (ours)      | `#e0ad00` | `#e0ad00` | the yellow button's lip                    |
+  | `--ring`                     | `#7c5cff` | `#b9a6ff` | keyboard focus                             |
+  | `--grid-minor` / `--grid-major` (ours) | violet 6% / 11% | white 4% / 8% | the graph paper (24 px / 120 px) |
+
+  The 8 person colours are unchanged. Text and controls pass WCAG AA contrast in both themes (the axe check).
+  - Negative: no raw hex colours in components (a lint-style unit test scans `apps/web/src`; the person colours
+    and the card's own drawing code are the only allowed exceptions).
+- **P2. Type.** Nunito for everything; Caveat only for the "Magnolia" logo (and the card's logo, unchanged); the
+  room code in Atkinson Hyperlegible (so 0/O and 1/I/l can't be confused).
+- **P3. Press.** Buttons have a lip under them (3–5 px) and sink by it when pressed; with reduced motion they
+  still change, without moving.
+- **P4. shadcn components.** shadcn/ui (Radix underneath) is set up in `apps/web` (`components.json`, preset
+  nova, our tokens) and used for: Button, Dialog (replaces our `<dialog>` one), Popover (the tag menu), Input,
+  Label, Switch, Tooltip if needed. Added with the shadcn CLI, not hand-written.
+
+**Dark mode**
+
+- **P5. Follows your device, and a switch.** The first visit follows the device's setting; the ☾/☀ button in the
+  top bar (and on the home and Photobooth pages) switches it and is remembered on this browser
+  (`magnolia:theme`). No flash of the wrong theme on load (the theme is set before the page paints).
+  - Boundary: a remembered choice wins over the device; clearing it follows the device again.
+  - Every screen in this spec, in both themes, passes the axe check.
+
+**The top bar**
+
+- **P6. One frosted bar** (sketch 1) on every room screen: about 64 px tall, the logo with room to breathe, sticky
+  at the top, blurred see-through background. Leave room keeps its question ("Leave the room?", Stay / Leave).
+- **P7. The room code is the copy button.** One button showing "Room XAP-62S" and a link icon; pressing it copies
+  the **room link** (which has the code in it), and the whole button turns yellow with "✓ Link copied" for 1.6 s
+  (announced to screen readers: "Invite link copied"). Its name for screen readers: "Room XAP-62S: copy the invite
+  link". Replaces today's two buttons (Copy code, Copy link), in the lobby and in activities.
+  - Negative: if copying is refused by the browser, it says "Couldn't copy" and shows the link to copy by hand
+    (checked against today's behaviour when building; kept if it exists, added if not).
+
+**Videos**
+
+- **P8. The halo.** Each video has a 5 px ring in that person's colour (pale when quiet); while they talk it turns
+  full colour and gently pulses (about once a second) with a soft glow. With reduced motion: a steady, stronger
+  ring, no pulse. Speaking is detected exactly as today.
+- **P9. Your tag shows it can be edited.** In the lobby, your own tag is a button: on hover it lifts 1 px and a
+  ✎ slides out; on touch screens the ✎ always shows; keyboard focus shows it too. It opens the tag menu (sketch
+  4). Outside the lobby your tag is not editable (as today).
+- **P10. The tag menu holds your name and colour.** Name (max 24 characters, cleaned as today) and the 8 colours
+  (your partner's crossed out, as today) move from the tag's inline edit and the brush button into this one menu.
+  The brush button goes. Changes apply as you type/tap (rate limit unchanged: one colour message per 250 ms). Esc or
+  a click outside closes it and focus returns to your tag.
+- **P11. Your local time.** Each video shows that person's local time ("☾ 21:40" in the evening, "☀ 08:40" in the
+  morning) in its top-right corner on laptops (not on phones). **On by default**; "Show my local time" in your tag
+  menu turns yours off on both screens. What's shared is only your **UTC offset in minutes** (e.g. +540), never a
+  city or time-zone name; your partner's browser works out the time. The setting is remembered on this browser.
+  - Attack: an offset outside −720…+840 or not a whole number of minutes is refused by the room (the message is
+    ignored and the time isn't shown).
+  - Cost: one small message when you join and when you change it (no ticking messages: each browser runs its own
+    clock).
+- **P12. Phones (under 640 px).** No time and no mic/camera buttons on the videos; a small mic-off badge on a
+  video whose mic is off; press and hold your own video (500 ms) or tap your tag for the tag menu, which then also
+  has Mic and Camera buttons.
+
+**The lobby**
+
+- **P13. No visible heading.** "What shall we do?" stays as the page's heading for screen readers only (and labels
+  the activity list).
+- **P14. The list and the panel.** The activities as pills, two per row, in the lilac well, left; on the right the
+  panel: "You picked" / "You both picked", the activity's icon and name, a two-line description, "The two of you"
+  and how long, then the action and its status line. The well and the panel are the same height on a laptop; at
+  1280 × 800 the whole lobby fits without scrolling (as today).
+- **P15. Each of you picks (your dot, Sam's dot).** Replaces today's one shared choice.
+  - Each person has their own pick, shown as their colour dot on that pill (both dots, and the pill turns yellow,
+    when you agree). Anyone can pick any activity on the list, including "Coming soon" ones (to read about them).
+  - **Joining starts on the host's pick:** when your partner arrives, their pick starts as yours (the host's).
+  - **You agree** (same pick): the panel says "You both picked" and shows **Ready** ("Coming soon", disabled, for
+    one that isn't available). Both Ready, on the same available activity, starts it (as today).
+  - **You don't agree:** the panel still describes *your* pick, and instead of Ready shows **"Go to Sam's pick:
+    Questions →"** (it changes your pick to theirs), with "Pick the same activity to start" under it.
+  - Changing your pick clears your own Ready and your partner's (as a new choice does today).
+  - Attack: a pick that isn't on the list is refused by the room; a Ready for an activity that isn't available, or
+    when the two picks differ, is refused; a Ready for a pick you've since changed doesn't count.
+  - Many at once: both change picks at the same instant: the room applies them in order (the half-second gap, as
+    today); the activity only starts if, after the second Ready, both picks are the same.
+- **P16. Group tabs, shown once there are 7 or more activities.** All (first, open by default), Make (Photobooth,
+  Draw Together), Play (Mini-games), Spend time (Questions); each tab shows the dots of whoever's pick is in it.
+  Hidden while there are fewer than 7 (today 4): the list is just All. The rule is one number in the activity list
+  file, so adding activities turns the tabs on without new code.
+  - Boundary: 6 activities → no tabs; 7 → tabs.
+- **P17. Random, shown once 2 or more activities are available.** A "Random" button on the tabs' row. Pressing it:
+  the **room** picks one of the available activities (not the one you're both on, when there's another), sets
+  **both** picks to it and clears both Readys; both screens jump to All and play the same roll: a highlight runs
+  through the activities, slowing down over about 2.5 s, and lands on it ("Random picked Draw Together for you
+  both", announced). You both still press Ready. With reduced motion it lands at once. Hidden while fewer than 2
+  are available (today 1).
+  - Attack / abuse: the room chooses (a hacked client can't pick the result); one roll per room every 3 s (extra
+    presses are ignored); picks and Ready are paused for both while a roll plays.
+  - Boundary: exactly 2 available → shown, and it always lands on the other one; 1 → hidden, and the room refuses
+    a roll.
+
+**Done**
+
+- **P18. "Your card is ready" or "Your strip is ready"**, from the layout chosen (4-cut is a strip; Grid,
+  Polaroid and the others are cards). "Style your card" / "Style your strip" likewise on the Style step.
+- **P19. Lobby and Again.** The buttons are "Lobby" and "Again" (today "Back to lobby" and "Go again"); they behave
+  exactly as today, including "Not yet" and your partner's lines. The hint under them is "Download before you
+  leave".
+
+**Everything else**
+
+- **P20. Same behaviour.** Every flow works as before this PR: create, join, Turnstile, rejoin, layout, shoot,
+  pick, style, download, back to the lobby, leave, every ended state. The existing tests keep passing, changed
+  only where a promise above changes the words (listed in the test plan).
+- **P21. Phones and laptops.** Every screen is checked at 390 × 844 and 1280 × 800, light and dark: nothing
+  overlaps or is cut off, and no sideways scrolling.
+
+## Not in scope
+
+- The new landing page (after 1.0), languages, a creator program.
+- The relay (next PR), the deploy (the one after).
+- Any change to the card images themselves (sizes, frames, styles).
+
+## Decisions
+
+1. **Halo or underline?** Halo (user, round 9).
+2. **Glass or plain top bar?** Glass, roomier (user, round 9).
+3. **"What shall we do?" visible?** Hidden; kept for screen readers (user).
+4. **Local time on or off by default?** On (user). Shared as an offset only (privacy: no city).
+5. **Tabs and Random: build now, hidden until useful** (user: "we already designed it; make it here and hide it
+   rather than possibly forget"). Tabs at 7+ activities, Random at 2+ available. Picking separately (P15) comes
+   with them, since the dots and Random need each person's own pick.
+6. **The copy button copies the link, not the code.** The link has the code in it and opens straight into the
+   room; one button instead of two (user, round 9).
+7. **Strip or card** in the wording comes from the layout's format (`format: "strip" | "card"` in
+   `packages/shared/src/booth.ts`).
+8. **Dark mode in this PR** (user: fold dark mode and screenshot tests into the revamp).
+
+## Cost and abuse (the 5 questions)
+
+- **Cost:** three new messages: your time offset (on join and when changed, at most one per 250 ms), your pick
+  (replaces today's shared choice; same rate), and Random (at most one per room every 3 s). Each is 1/20 of a
+  request, like every message. Typical session: about 10 more messages, i.e. half a request. No effect on the free
+  allowances.
+- **Finding things:** nothing new to find; the copy button copies the same link as today.
+- **Bothering the partner:** a hacked client could send a fake offset: the room only accepts −720…+840 whole
+  minutes, so at worst your partner sees a wrong time on your video. Random changes your partner's pick: limited
+  to once every 3 s per room, and it never starts anything (both must still press Ready).
+- **Growth:** no change (no new storage beyond one small number per seat).
+- **Many at once:** two tabs changing the time setting: last one wins (as with colour). Picks and Random: the
+  room orders everything; a roll in progress pauses picks and Ready; a start needs both picks equal after the
+  second Ready.
+
+### New risks this PR adds, and what stops each
+
+| Risk | What stops it |
+| --- | --- |
+| **Your rough location** (your time offset tells your partner your part of the world) | It's your partner, in a private room for two; only the offset is sent (not a city or time-zone name); a switch turns it off; disclosed in SECURITY.md and the privacy notice. Strangers can't see it (they can't get into a full room). |
+| **Fake or huge values** for the offset, the pick or Random | The room checks every message against a strict shape (zod): offset a whole number in −720…+840; pick one of the listed ids; anything else refused, as with every message today (16 KB cap, burst limit). |
+| **Spam** (picks, Random, time changes) | Per-message limits (250 ms; Random once per 3 s per room) on top of today's 50-message burst at 20/s. |
+| **Third-party code** (shadcn's components and Radix, new npm packages) | Well-known, open source, MIT; versions pinned in the lockfile; Dependabot and CodeQL already watch them; shadcn copies its component code into our repo (we can read it). |
+| **The theme script** (a tiny inline script picks dark/light before the page paints) | It only reads `magnolia:theme` and accepts exactly "light" or "dark" (anything else is ignored). We have no Content-Security-Policy yet; when we add one (deploy hardening), this script needs its hash allowed. |
+| **Fonts** (Nunito, Atkinson) | Bundled at build time by Next (`next/font`): no requests to Google from people's browsers. |
+
+**How the time offset is found:** the browser already knows it: `new Date().getTimezoneOffset()`. No permission
+prompt, no location, no network request, nothing from us. Each browser then shows the partner's time with its own
+clock (no ticking messages).
+
+## Test plan
+
+| Promise | Where |
+| --- | --- |
+| P1 tokens, no raw colours | unit: scan `src/` for hex/rgb in class strings; e2e: axe in light and dark on every screen |
+| P2 type | e2e: computed font of body (Nunito), logo (Caveat), room code (Atkinson) |
+| P3 press | unit: buttons have the press class; reduced motion: e2e with `reducedMotion: "reduce"` |
+| P4 shadcn | unit: Dialog/Popover behaviour (focus moves in, Esc closes, focus returns) |
+| P5 dark mode | e2e: device dark → dark; switch → remembered after reload; no flash (theme class present in the first HTML) |
+| P6, P7 top bar, copy | e2e: copy writes the link to the clipboard, the button says "Link copied", reverts after 1.6 s; refused copy shows the link |
+| P8 halo | unit: speaking adds the pulse; reduced motion: no animation, stronger ring |
+| P9, P10 tag menu | unit + e2e: tag button in lobby only; name and colour change and reach the partner; partner's colour refused; Esc returns focus |
+| P11 local time | shared: offset validation (−720, +840 pass; −721, +841, 30.5, "x" refused); realtime: stored per seat, sent to partner, refused values ignored; e2e: two browsers with different time zones see each other's time; switching off hides it on both |
+| P12 phones | e2e (iphone project): no time, no controls on videos; hold opens the menu with Mic/Camera |
+| P15 picks | shared: pick message schema; realtime: own pick per seat, joiner starts on host's pick, Ready refused when picks differ or unavailable, a pick change clears both Readys, ordered races; e2e: two browsers, dots, Go to Sam's pick, start only when agreed |
+| P16 tabs | unit: 6 activities → no tabs, 7 → tabs, All first and open, dots on the right tab (a test list of 9) |
+| P17 Random | realtime: roll picks only available, not the current one when another exists, sets both picks, clears Readys, 3 s cooldown, refused with 1 available, picks paused during a roll (test activity lists via a pure `roll()` function); unit: button hidden at 1 available, shown at 2; the highlight slows and lands; reduced motion lands at once |
+| P13 heading | unit: heading exists, visually hidden, labels the list |
+| P14 list and panel | e2e: well and panel equal height (±2 px), lobby fits at 1280 × 800 |
+| P18, P19 Done wording | unit: 4-cut → "strip", Grid → "card"; "Lobby" / "Again" behave as before |
+| P20 same behaviour | the existing suites, all passing |
+| P21 widths | screenshot comparison tests (light + dark × 390 + 1280) for every screen |
+
+**Existing tests whose words change** (changed because the spec changes them, not to fit the code): "Copy code X" /
+"Copy link" → "Room X: copy the invite link"; "Change your colour" and "{name}, edit your name" → the tag menu;
+"Back to lobby" / "Go again" → "Lobby" / "Again"; "Send your partner the code or the link (top right) to start." →
+"Send your partner the link (top right) to start"; class assertions on old styles (`border-ink`, `bg-paper`,
+`h-11`, `border-[var(--person-color)]`) → the new tokens/sizes.
+
+**Screenshot tests:** baselines must be made on Linux (CI's machine), never on the Mac (fonts render
+differently). A manual CI workflow ("Update screenshots") makes them and uploads them as an artifact; I commit
+them to the PR branch.
+
+## Changes
+
+- 2026-12-08: drafted.
+- 2026-12-08: tabs and Random built now, hidden until useful (user); picking separately (P15) added for them.

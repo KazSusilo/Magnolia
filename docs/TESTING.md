@@ -177,6 +177,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   other's hour.
 - **Known gaps:**
   - The group tabs have no arrow keys yet (they're hidden until there are 7 activities; add with them).
+  - Round 2's layout promises (P23-P25, P30) are checked by position in `e2e/round2.spec.ts` (narrow list, wide
+    panel; cameras centred, halves never overlapping, controls centred under them, no sideways scrolling).
   - Shoot, Pick, Style and Done aren't in the look lane (they need a camera and photos; the progress
     screenshots cover them): add when the media lane can run the look.
   - The browser bar's colour follows the device, not the ☾/☀ switch.

@@ -333,6 +333,24 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
 
+### The steps, since #30 round 2
+
+- **Coming soon** activities are shown, greyed, but can't be picked (the room refuses them); the lobby's list is
+  narrow (18rem) and the panel takes the rest.
+- **Layout works like the lobby:** the cameras on top; the layouts in a list on the left (a neutral drawing, all
+  the same size, the name and its line), and a panel with a big preview of the card or strip and Select.
+- **Get ready and the shoot:** the cameras centred on the page (two halves with a 10 px gap, so the halos sit
+  side by side); one controls row under them with the main button exactly in the middle (settings on its left,
+  Swap sides on its right); the photo slots in a column on the right (two columns for 5 or 6).
+- **The countdown:** a medium, see-through number (an outline) in the middle of the photo, and a yellow bar along
+  its top edge draining each second.
+- **Pick:** nothing clips the halos; the card is white paper, empty slots grey dashed boxes.
+- **Done** (as in the mockup): your videos stacked on the left, the card in a lilac panel in the middle, the
+  heading, Download, Lobby and Again on the right; "Download before you leave".
+- **The date** on the card is Gaegu (on screen and in the file); Caveat stays for the logo.
+- **Local time** only in the lobby; going back to the lobby keeps everyone's setting.
+- **Buttons on the video** are flat (no lip), like your tag; on small tiles your tag shows just your dot.
+
 ### The lobby, since #30
 
 - **Each of you picks** (`booth.picks`, `set-activity` is now _your_ pick, any listed activity, at most one per
@@ -646,3 +664,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 113 | Tabs and Random built now, hidden until useful                                                                                    | Build them with the second activity                                       | The user: built while the design is fresh, so it isn't forgotten or redesigned                                                           |
 | 114 | Local time as an offset only, on by default                                                                                       | A city or time-zone name; off by default                                  | The charm of 'their morning' with the least information; one tap to hide                                                                 |
 | 115 | Only shadcn's Popover; our own buttons, inputs and dialog kept                                                                    | Every shadcn component                                                    | Ours already pass the accessibility checks with tests; the Popover added what we lacked                                                  |
+| 116 | Coming soon shown but not clickable | Clickable to read about it; hidden in the lobby | The user: no point advertising what you can't use there; the home page advertises |
+| 117 | Layout and Shoot follow the lobby's pattern | Side panel next to the videos | One consistent way to choose; a picture of the card says more than words |
+| 118 | A see-through countdown and a draining bar | A big solid number; a pill above | The user, from a side-by-side preview: you still see yourselves |
+| 119 | Gaegu for the date | Fraunces, Quicksand, Nunito, Cormorant, Comfortaa | The user, from six on the same card |
+| 120 | Local time only in the lobby | Everywhere | It distracts while you pose |

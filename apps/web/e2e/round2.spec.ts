@@ -83,7 +83,9 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const controls = await box(page, "shoot-controls");
   expect(controls.y).toBeGreaterThanOrEqual(Math.max(a!.bottom, b!.bottom));
-  expect(Math.abs(controls.x + controls.width / 2 - camsCentre)).toBeLessThanOrEqual(2);
+  // The main button (Ready) exactly under the cameras' centre (the row is symmetric about it).
+  const ready = (await page.getByTestId("shoot-controls").getByRole("button", { name: "Ready" }).boundingBox())!;
+  expect(Math.abs(ready.x + ready.width / 2 - camsCentre)).toBeLessThanOrEqual(2);
   await sam.context.close();
 });
 

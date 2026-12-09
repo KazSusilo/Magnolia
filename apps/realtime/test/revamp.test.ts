@@ -174,6 +174,20 @@ describe("#30 P22: Coming soon can't be picked", () => {
     expect((await roomBooth(room.code)).picks.host).toBe("photobooth");
   });
 
+  it("an activity that stops being available after you both picked it can't start", async () => {
+    const spy = pretendAvailable(["photobooth", "draw"]);
+    const room = await roomWithHost({ guest: true, lobby: true });
+    room.host.send(pick("draw"));
+    room.guest.send(pick("draw"));
+    await until(room.host, (b) => b.picks.host === "draw" && b.picks.guest === "draw");
+    spy.mockReturnValue(["photobooth"] as never); // (e.g. switched off while you were choosing)
+    later(1000);
+    room.host.send(ready("draw"));
+    room.guest.send(ready("draw"));
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("lobby");
+  });
+
   it("…and nothing unavailable can ever start (Ready names only your own, available, pick)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(ready("draw"));

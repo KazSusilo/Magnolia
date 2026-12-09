@@ -1110,7 +1110,13 @@ until there are activities to use them. Spec: [`docs/specs/30-ui-revamp.md`](spe
 7. **Fewer shadcn parts than planned:** only the Popover (the tag menu) came from shadcn; our own buttons,
    inputs and dialog already passed the accessibility checks with tests, so they were restyled, not replaced
    (spec changed, said so).
-8. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
+8. **Round 2, after the user tried it:** the list was bigger than the text you read (now the panel is), Layout
+   and the shoot didn't follow the lobby's pattern (now they do, with a picture of the card), the halves'
+   halos overlapped, the countdown covered your faces (a see-through number and a draining bar, chosen from a
+   preview), the date shared the logo's font (Gaegu, chosen from six), the local time distracted while posing
+   (lobby only), and a bug: going back to the lobby forgot everyone's local time. The tests then caught two more:
+   6 photo slots pushed the page sideways at 1280, and a flaky focus test (it now waits for the menu).
+9. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
    on a Mac, so the reference pictures come from CI's Linux machine.
 
 **Numbers:** shared 203, web 655, realtime 431 tests; e2e 340 passed in every browser and lane, and the 7 changed

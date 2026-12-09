@@ -6,7 +6,10 @@ import {
   STEPS,
   type BoothState,
   LAYOUTS,
+  ROLL_MS,
   activityAvailable,
+  activityRules,
+  rollActivity,
   arrivalColour,
   canSwap,
   cardFull,
@@ -82,7 +85,19 @@ interface Attachment {
  * The kinds of booth change that keep a gap from the last change of the same kind: half a second (#14 P16), or for
  * a colour 250 ms, each person's own (#20 P21).
  */
-type GapKind = "layout" | "sides" | "step" | "frame" | "activity" | "colour-host" | "colour-guest";
+type GapKind =
+  | "layout"
+  | "sides"
+  | "step"
+  | "frame"
+  | "activity"
+  | "colour-host"
+  | "colour-guest"
+  | "pick-host"
+  | "pick-guest"
+  | "time-host"
+  | "time-guest"
+  | "roll";
 type ChangedAt = Partial<Record<GapKind, number>>;
 
 /** Messages and wake-ups a seat has used this hour. */
@@ -243,23 +258,64 @@ export class Room extends DurableObject<Env> {
       case "set-colour":
         return this.setColour(ws, me, msg.colour);
       case "set-activity": {
-        // The lobby (#20 P2): only there, only an available activity; a new choice clears both Readys.
+        // The lobby (#30 P15): your own pick, any on the list (a Coming soon one too, to read about it); not while
+        // a Random roll plays; a new pick clears both Readys. Each person's own, at most one per 250 ms.
+        const role = roleOf(me);
+        let refused = false;
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => {
+            if (b.step !== "lobby") {
+              refused = true;
+              return b;
+            }
+            if (rolling(b, Date.now()) || b.picks[role] === msg.activity) return b;
+            return { ...b, picks: { ...b.picks, [role]: msg.activity }, ready: NOBODY_READY };
+          },
+          { gap: role === "host" ? "pick-host" : "pick-guest" },
+        );
+        if (refused) refuse(ws, "Activities can only be picked in the lobby.", "activity");
+        else if (result === "gap") refuse(ws, "Picking too quickly.", "activity", "rate-limited");
+        return;
+      }
+      case "set-time": {
+        // Your local time (#30 P11): your own, any step, at most one change per 250 ms.
+        const role = roleOf(me);
+        await this.changeBooth(
+          ws,
+          me,
+          (b) => ({ ...b, times: { ...b.times, [role]: msg.offset } }),
+          { gap: role === "host" ? "time-host" : "time-guest" },
+        );
+        return;
+      }
+      case "roll": {
+        // Random (#30 P17): the room chooses (never the browser), only in the lobby, only with 2+ available; both
+        // picks go to it and both Readys clear. One per room every 3 s.
         let refused = false;
         await this.changeBooth(
           ws,
           me,
           (b) => {
-            if (b.step !== "lobby" || !activityAvailable(msg.activity)) {
+            const landed =
+              b.step === "lobby"
+                ? rollActivity(activityRules.availableIds(), b.picks[roleOf(me)], randomUnit)
+                : null;
+            if (!landed) {
               refused = true;
               return b;
             }
-            return b.activity !== msg.activity
-              ? { ...b, activity: msg.activity, ready: NOBODY_READY }
-              : b;
+            return {
+              ...b,
+              picks: { host: landed, guest: landed },
+              ready: NOBODY_READY,
+              roll: { activity: landed, at: Date.now() },
+            };
           },
-          { gap: "activity" },
+          { gap: "roll" },
         );
-        if (refused) refuse(ws, "That activity can't be chosen.", "activity");
+        if (refused) refuse(ws, "Nothing to choose between yet.", "activity");
         return;
       }
       case "signal":
@@ -386,8 +442,11 @@ export class Room extends DurableObject<Env> {
             if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again)))
               return b;
             if (b.step === "lobby") {
-              // The lobby (#20 P3): only for the activity you saw.
-              if (msg.activity !== b.activity) return b;
+              // The lobby (#30 P15): only for your own pick as you saw it, only when you both picked the same
+              // available activity, and not while a Random roll plays.
+              const mine = b.picks[roleOf(me)];
+              if (rolling(b, Date.now()) || msg.activity !== mine) return b;
+              if (b.picks.host !== b.picks.guest || !activityAvailable(mine)) return b;
             } else if (b.step === "shoot") {
               // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
               if (b.shoot.run) return b;
@@ -415,7 +474,8 @@ export class Room extends DurableObject<Env> {
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             // From the lobby into the activity: the Photobooth's first step (#20 P3).
-            if (b.step === "lobby") return { ...b, step: "layout", ready: NOBODY_READY };
+            if (b.step === "lobby")
+              return { ...b, activity: b.picks.host, step: "layout", ready: NOBODY_READY };
             if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             if (b.step === "style")
@@ -533,8 +593,7 @@ export class Room extends DurableObject<Env> {
   ): Promise<"gap" | "same" | "changed"> {
     const now = Date.now();
     const current = await this.currentBooth();
-    const gapMs =
-      gap && gap.startsWith("colour") ? LIMITS.colourChangeGapMs : LIMITS.boothChangeGapMs;
+    const gapMs = gap ? gapFor(gap) : 0;
     if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return "gap";
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return "same";
@@ -694,7 +753,7 @@ export class Room extends DurableObject<Env> {
           other.serializeAttachment({ ...attachment(other), state: "closed" });
           other.close(CLOSE_CODES.replaced, "Joined elsewhere");
         }
-        return this.seatAs(ws, me, meta, seat, hello.colour);
+        return this.seatAs(ws, me, meta, seat, hello.colour, undefined, false, hello.offset);
       }
     }
 
@@ -713,7 +772,7 @@ export class Room extends DurableObject<Env> {
     // Someone else held this seat (with a key we're now revoking): their partner should know it's a new person.
     const takeover = meta.seats[seat]!.keyHash !== null;
     meta.seats[seat] = { keyHash: newKeyHash };
-    return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover);
+    return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover, hello.offset);
   }
 
   private async seatAs(
@@ -724,6 +783,7 @@ export class Room extends DurableObject<Env> {
     wantedColour: ColourId | undefined,
     newKey?: string,
     takeover = false,
+    offset?: number | null,
   ) {
     const others = this.seated(ws);
     me.state = "seated";
@@ -761,8 +821,17 @@ export class Room extends DurableObject<Env> {
             wantedColour ?? (newKey && takeover ? null : booth.colours[role]),
             booth.colours[partner],
           );
+    // Someone arriving in the lobby (not back with their own key) starts on their partner's pick (#30 P15).
+    const partnerHere = others.some((o) => attachment(o).seat !== me.seat);
+    const picks =
+      booth.step === "lobby" && !returning && partnerHere
+        ? { ...booth.picks, [role]: booth.picks[partner] }
+        : booth.picks;
     booth = {
       ...booth,
+      picks,
+      // Your local time as this browser says it (#30 P11); an older browser that doesn't say keeps the seat's.
+      times: offset === undefined ? booth.times : { ...booth.times, [role]: offset },
       colours: { ...booth.colours, [role]: colour },
       names: { ...booth.names, [role]: me.name },
       // Someone new in this seat after this round's photos were taken (#25 P9): they aren't theirs. (Your partner
@@ -1026,14 +1095,37 @@ function stepIndex(step: BoothState["step"]): number {
 
 /** A booth saved before #20 has no activity, colours or names: the Photobooth, and none yet. */
 function withLobby(b: BoothState): BoothState {
-  return b.activity && b.colours && b.names
+  return b.activity && b.colours && b.names && b.picks && b.times && b.roll !== undefined
     ? b
     : {
         ...b,
         activity: b.activity ?? "photobooth",
         colours: b.colours ?? { host: null, guest: null },
         names: b.names ?? { host: null, guest: null },
+        // (#30: saved before each of you had your own pick, a local time and Random.)
+        picks: b.picks ?? { host: b.activity ?? "photobooth", guest: b.activity ?? "photobooth" },
+        times: b.times ?? { host: null, guest: null },
+        roll: b.roll ?? null,
       };
+}
+
+/** A Random roll is still playing (#30 P17): picks and Ready wait for it. */
+function rolling(b: BoothState, now: number): boolean {
+  return b.roll !== null && now < b.roll.at + ROLL_MS;
+}
+
+/** How long each kind of change waits after the last one of its kind. */
+function gapFor(kind: GapKind): number {
+  if (kind === "roll") return LIMITS.rollGapMs;
+  if (kind.startsWith("colour")) return LIMITS.colourChangeGapMs;
+  if (kind.startsWith("pick")) return LIMITS.pickChangeGapMs;
+  if (kind.startsWith("time")) return LIMITS.timeChangeGapMs;
+  return LIMITS.boothChangeGapMs;
+}
+
+/** A random number in [0, 1), from the runtime's secure generator (Random can't be predicted). */
+function randomUnit(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 }
 
 /** The card you saw is the room's card. */

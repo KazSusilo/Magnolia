@@ -16,6 +16,40 @@ export const ActivityIdSchema = z.enum(
   ROOM_ACTIVITIES.map((a) => a.id) as [ActivityId, ...ActivityId[]],
 );
 
+/**
+ * Which activities can be started now. The room asks this object (not the list directly), so its tests can pretend
+ * more are available (as they will be) to test Random (#30 P17).
+ */
+export const activityRules = {
+  availableIds(): ActivityId[] {
+    return ROOM_ACTIVITIES.filter((a) => a.available).map((a) => a.id);
+  },
+};
+
 export function activityAvailable(id: ActivityId): boolean {
-  return ROOM_ACTIVITIES.find((a) => a.id === id)!.available;
+  return activityRules.availableIds().includes(id);
 }
+
+/** How long Random's roll plays on both screens (#30 P17); picks and Ready wait for it. */
+export const ROLL_MS = 2500;
+
+/**
+ * Random (#30 P17): one of the available activities, not `current` when there's another; null with fewer than 2
+ * (nothing to choose between). `random` gives a number in [0, 1).
+ */
+export function rollActivity(
+  available: readonly ActivityId[],
+  current: ActivityId,
+  random: () => number,
+): ActivityId | null {
+  if (available.length < 2) return null;
+  const options = available.filter((id) => id !== current);
+  const from = options.length > 0 ? options : available;
+  return from[Math.min(from.length - 1, Math.floor(random() * from.length))]!;
+}
+
+/**
+ * Your local time (#30 P11), as minutes ahead of UTC (UTC+9 is 540, UTC-5 is -300): UTC-12 to UTC+14. Only the
+ * offset is shared, never a city or time-zone name; null means "don't show my time".
+ */
+export const TimeOffsetSchema = z.number().int().min(-720).max(840);

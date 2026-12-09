@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
-import { ActivityIdSchema } from "./lobby";
+import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
 
 /**
@@ -144,6 +144,12 @@ const perSeat = <T extends z.ZodTypeAny>(t: T) => z.object({ host: t, guest: t }
 export const BoothStateSchema = z.object({
   /** The activity chosen in the lobby (#20 P2): the Photobooth, the only one so far. */
   activity: ActivityIdSchema.default("photobooth"),
+  /** Each person's own pick in the lobby (#30 P15); it starts when both match and both are Ready. */
+  picks: perSeat(ActivityIdSchema).default({ host: "photobooth", guest: "photobooth" }),
+  /** Each person's local time as a UTC offset in minutes (#30 P11); null: not shown. */
+  times: perSeat(TimeOffsetSchema.nullable()).default({ host: null, guest: null }),
+  /** Random's last roll (#30 P17): where it lands and when it started (both screens play it). */
+  roll: z.object({ activity: ActivityIdSchema, at: z.number() }).nullable().default(null),
   /** Each person's colour (#20 P13): null until they first arrive. */
   colours: perSeat(ColourIdSchema.nullable()).default({ host: null, guest: null }),
   /** Each person's name as the room keeps it (#20 P10: a reconnect in an activity keeps it); null until they arrive. */
@@ -176,6 +182,9 @@ export type BoothState = z.infer<typeof BoothStateSchema>;
 
 export const DEFAULT_BOOTH: BoothState = {
   activity: "photobooth",
+  picks: { host: "photobooth", guest: "photobooth" },
+  times: { host: null, guest: null },
+  roll: null,
   colours: { host: null, guest: null },
   names: { host: null, guest: null },
   layout: "4-cut",

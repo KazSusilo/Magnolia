@@ -34,6 +34,9 @@ describe("limits", () => {
       retiredCodeTtlMs: 86_400_000, // 24 h
       nameChangeIntervalMs: 1000,
       colourChangeGapMs: 250, // #20 P21: at most one colour change per 250 ms each
+      pickChangeGapMs: 250, // #30 P15: at most one pick change per 250 ms each
+      timeChangeGapMs: 250, // #30 P11: at most one local-time change per 250 ms each
+      rollGapMs: 3000, // #30 P17: one Random roll per room every 3 s
       // Bot checks
       failedBotChecksPerIp: 20,
       failedBotCheckWindowMs: 600_000, // 10 min

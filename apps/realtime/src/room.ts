@@ -959,10 +959,14 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put<RoomMeta>("meta", {
         ...meta,
         emptySince: Date.now(),
-        // Never names in storage (#11 P30): they're only kept while someone's here.
+        // Never names or local times in storage (#11 P30, #30 P11): they're only kept while someone's here.
         ...(me.booth
           ? {
-              booth: { ...me.booth, names: { host: null, guest: null } },
+              booth: {
+                ...me.booth,
+                names: { host: null, guest: null },
+                times: { host: null, guest: null },
+              },
               boothVersion: me.boothVersion ?? 0,
             }
           : {}),

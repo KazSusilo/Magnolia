@@ -307,6 +307,27 @@ describe("#30 P11: your local time", () => {
     await until(room.host, (b) => b.times.guest === 600);
   });
 
+  it("privacy: never saved: once you've both left, the room's storage has no offsets", async () => {
+    const hostPerson = person();
+    const { code, hostKey } = await newRoomWithKey(hostPerson);
+    const host = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex", offset: 547 });
+    await host.next("welcome");
+    const guest = await joined(code, person(), { name: "Sam", offset: -217 });
+    await guest.next("welcome");
+    await until(host, (b) => b.times.guest === -217);
+    guest.send({ type: "leave" });
+    await guest.waitForClose();
+    host.send({ type: "leave" });
+    await host.waitForClose();
+    await settle();
+    const stored = await runInDurableObject(roomStub(code), async (_i, state) =>
+      JSON.stringify([...(await state.storage.list()).entries()]),
+    );
+    expect(stored).toContain('"booth"'); // (the booth was saved: something to search)
+    expect(stored).not.toContain("547");
+    expect(stored).not.toContain("-217");
+  });
+
   it("works in an activity too (it's your clock, not a lobby choice)", async () => {
     const room = await roomWithHost({ guest: true });
     room.host.send({ type: "set-time", offset: 60 });

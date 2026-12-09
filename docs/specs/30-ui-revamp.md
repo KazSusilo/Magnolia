@@ -1,6 +1,6 @@
 # #30: The new look (Fusion): every screen restyled, with dark mode
 
-**Status:** Implemented in #30 · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
+**Status:** Agreed, round 2 in progress · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
 
 ## Goal
 
@@ -221,6 +221,38 @@ shadcn dialogs.
 - **P21. Phones and laptops.** Every screen is checked at 390 × 844 and 1280 × 800, light and dark: nothing
   overlaps or is cut off, and no sideways scrolling.
 
+**Round 2 (after trying it, 2026-12-09)**
+
+- **P22. Coming soon is shown, not clickable** (changes P15). "Coming soon" activities stay in the list, greyed
+  with "Soon", but can't be picked (no dot, not described, not focusable as a choice); the room refuses picking
+  one again (as in #20).
+- **P23. More room to read.** In the lobby the list is narrow (about 18rem) and the panel takes the rest; still
+  the same height, and the lobby still fits 1280 × 800 without scrolling.
+- **P24. Layout works like the lobby.** The layouts in a list on the left (each with a small drawing, all the
+  same size, its name and its line: "Classic", "2×2"…); on the right a panel with a big preview of that card or
+  strip, its name, and Select / Deselect with its status. The drawings are neutral: an ink outline, light grey
+  slots (the yellow "selected" look when chosen); no pink-to-blue.
+- **P25. The Shoot step's layout.** The cameras centred on the page; the photo slots in a column on their right;
+  one centred row of controls under the cameras (timer, 1 by 1, Ready / Take photo / Stop, Swap sides). The two
+  halves may touch but never overlap (their halos side by side), and the row is centred under the cameras (left
+  and right edges within 2 px of symmetric).
+- **P26. The countdown doesn't hide you.** A medium, see-through number (an outline, about a third of the
+  photo's height) in the middle of the photo, and a yellow bar along the photo's top edge that drains each second.
+  The flash stays. With reduced motion the bar doesn't animate (it steps).
+- **P27. Flat buttons on the video.** The mic and camera buttons on your video have no lip (like your tag); they
+  darken when pressed.
+- **P28. Pick: full halos, clear slots.** Nothing cuts off the cameras' halos on Pick. The card stays white paper
+  in both themes; its empty slots are light grey dashed boxes, so the frame and the slots are clearly apart.
+- **P29. The date in Gaegu.** The card's and strip's date (on screen and in the downloaded file) is in Gaegu, a
+  playful handwriting different from the logo (Caveat stays for "Magnolia").
+- **P30. Local time only in the lobby** (changes P11). Outside the lobby the videos show no time (it distracts
+  while you pose); back in the lobby it shows again.
+- **P31. Done like the mockup.** Your videos stacked on the left, the card or strip in the middle (in a lilac
+  panel), and on the right "Your strip is ready", Download, then Lobby and Again, and "Download before you leave".
+  Phones: the card first, then the actions, then the videos.
+- **P32. Back to the lobby keeps your times** (bug). Going back to the lobby after an activity keeps each
+  person's local time setting (it was reset, so it vanished until you switched it off and on).
+
 ## Not in scope
 
 - The new landing page (after 1.0), languages, a creator program.
@@ -318,6 +350,11 @@ them to the PR branch.
   already there_ (the host, unless the host is the one arriving).
 - 2026-12-09 (building): P14: with 4 or fewer activities the list is one column (so the well isn't half empty
   next to the panel); two columns from 5.
+- 2026-12-09 (round 2, user tried it): P22–P32 added. Coming soon not clickable (user chose; changes P15); the
+  panel wider; Layout like the lobby with a card preview; neutral layout drawings; the Shoot layout; the countdown
+  a medium see-through number plus a draining yellow bar (user chose, from a side-by-side preview); flat video
+  buttons; Pick halos and slots; the date in Gaegu (user chose from six); local time only in the lobby (changes
+  P11); Done as in the mockup; a bug: Back to lobby reset everyone's local time.
 - 2026-12-09 (review): the Random roll is keyed on its start and plays on the room's clock; quick changes of your
   pick or time wait their turn (with a 100 ms margin) instead of being dropped; the activity list and the colours
   are one Tab stop each with arrow keys; Coming soon pills at full contrast; local times are never saved.

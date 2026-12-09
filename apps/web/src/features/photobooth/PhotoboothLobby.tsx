@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
+import { ThemeToggle } from "@/features/theme/theme";
 import { CreateBoothDialog } from "./CreateBoothDialog";
 import { JoinBoothDialog } from "./JoinBoothDialog";
 import { RejoinCard } from "./RejoinCard";
@@ -41,14 +42,17 @@ export function PhotoboothLobby() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
-      <Link href="/" className={`${button.ghost} -ml-2 self-start`}>
-        <ArrowLeft className="size-4" /> All activities
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link href="/" className={`${button.ghost} -ml-2`}>
+          <ArrowLeft className="size-4" /> All activities
+        </Link>
+        <ThemeToggle />
+      </div>
 
       <div className="mt-8 grid flex-1 items-center gap-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14">
         <div>
           <header className="mb-8 text-center md:text-left">
-            <h1 className="font-hand text-7xl font-bold sm:text-8xl">Photobooth</h1>
+            <h1 className="text-5xl font-black tracking-tight sm:text-6xl">Photobooth</h1>
             <p className="mt-3 text-ink-soft">
               Four shots, both of you in every frame, wherever you are.
             </p>
@@ -85,13 +89,11 @@ export function PhotoboothLobby() {
 const ACCENTS = {
   pink: {
     tile: "bg-pink-tint text-pink-ink",
-    hover:
-      "hover:shadow-[7px_7px_0_0_var(--color-pink)] focus-visible:shadow-[7px_7px_0_0_var(--color-pink)]",
+    hover: "hover:shadow-[0_0_0_2px_var(--color-pink),0_5px_0_var(--edge)]",
   },
   blue: {
     tile: "bg-blue-tint text-blue-ink",
-    hover:
-      "hover:shadow-[7px_7px_0_0_var(--color-blue)] focus-visible:shadow-[7px_7px_0_0_var(--color-blue)]",
+    hover: "hover:shadow-[0_0_0_2px_var(--color-blue),0_5px_0_var(--edge)]",
   },
 } as const;
 
@@ -107,16 +109,16 @@ function ChoiceCard(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className={`group flex items-center gap-4 rounded-md border-[1.5px] border-ink bg-paper px-5 py-5 text-left shadow-[4px_4px_0_0_var(--color-ink)] transition duration-150 outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:-translate-x-0.5 focus-visible:-translate-y-0.5 ${accent.hover}`}
+      className={`group flex items-center gap-4 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] px-5 py-5 text-left transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${accent.hover}`}
     >
       <span
         aria-hidden
-        className={`grid size-12 shrink-0 place-items-center rounded-md border-[1.5px] border-ink ${accent.tile}`}
+        className={`grid size-12 shrink-0 place-items-center rounded-2xl ${accent.tile}`}
       >
         {props.icon}
       </span>
       <span className="flex flex-1 flex-col gap-1">
-        <span className="font-hand text-3xl leading-none font-bold">{props.title}</span>
+        <span className="text-xl leading-tight font-black">{props.title}</span>
         <span className="text-sm text-ink-soft">{props.description}</span>
       </span>
       <span aria-hidden className="text-xl transition group-hover:translate-x-1">

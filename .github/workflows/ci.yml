@@ -89,6 +89,47 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
+  # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures
+  # come from the "Update screenshots" workflow (never from a Mac: fonts render differently).
+  look:
+    name: The look (screenshot comparisons, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Browsers (kept between runs, per Playwright version)
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
+      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
+      # that exists must match.
+      - run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: look-screenshots
+          path: apps/web/e2e/look.spec.ts-snapshots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-look
+          path: apps/web/playwright-report
+          retention-days: 7
+
   # The camera and sound tests (@media): their own machine, one test at a time on purpose (sound measurement is
   # sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
   e2e-media:

@@ -50,10 +50,10 @@ export function StepsBar({
           <li
             key={step}
             aria-current={now ? "step" : undefined}
-            className={`rounded-full border ${
+            className={`rounded-full ${
               now
-                ? "border-ink bg-ink px-3 py-1 font-semibold text-paper"
-                : "border-ink/20 text-ink-soft"
+                ? "bg-foreground px-3 py-1 font-extrabold text-background"
+                : "bg-secondary text-muted-foreground"
             } ${!now && !(onBack && step === previous) ? "px-3 py-1" : ""}`}
           >
             {onBack && step === previous ? (
@@ -61,7 +61,7 @@ export function StepsBar({
                 type="button"
                 aria-label={`Back to ${step}`}
                 onClick={onBack}
-                className="rounded-full px-3 py-1 underline-offset-2 hover:bg-ink/5 hover:underline"
+                className="rounded-full px-3 py-1 font-bold text-foreground underline-offset-2 hover:underline"
               >
                 {label}
               </button>
@@ -139,10 +139,10 @@ export function LayoutPicker({
             onClick={() => onChoose(l.id)}
             // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
             // never cut off.
-            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center text-sm min-[1440px]:text-base ${
+            className={`press flex min-w-0 flex-col items-center justify-start gap-1 rounded-2xl px-1.5 pt-2 pb-1.5 text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring min-[1440px]:text-base ${
               checked
-                ? "border-pink-ink bg-pink-tint/40"
-                : "border-ink/15 bg-paper hover:border-ink/40"
+                ? "press-primary bg-primary text-primary-foreground"
+                : "bg-card hover:bg-secondary"
             }`}
           >
             <span className="flex h-[3rem] items-center justify-center min-[1440px]:h-[4.75rem]">

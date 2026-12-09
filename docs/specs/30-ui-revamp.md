@@ -92,32 +92,35 @@ shadcn dialogs.
 - **P1. Tokens, light and dark.** Every colour in the app comes from named tokens, shadcn's names plus four of our
   own, with these values (from the mockups):
 
-  | Token                        | Light     | Dark      | Used for                                   |
-  | ---------------------------- | --------- | --------- | ------------------------------------------ |
-  | `--background`               | `#ffffff` | `#1c1830` | the paper                                  |
-  | `--foreground`               | `#2a2340` | `#f4f1ff` | text                                       |
-  | `--muted-foreground`         | `#6e6788` | `#b3abd1` | quiet text                                 |
-  | `--card` / `--popover`       | `#ffffff` | `#231e3a` | panels, menus                              |
-  | `--secondary` / `--accent`   | `#f1edff` | `#2a2445` | lilac buttons, chips                       |
-  | `--muted` (the well)         | `#f6f3ff` | `#18142b` | the activity list's well                   |
-  | `--border` / `--input`       | `#e4ddff` | `#3d3561` | outlines                                   |
-  | `--edge` (ours)              | `#d6ccff` | `#120f22` | the pressable "lip" under buttons          |
-  | `--primary`                  | `#ffd43b` | `#ffd43b` | the yellow main button, "selected"         |
-  | `--primary-foreground`       | `#2a2340` | `#2a2340` | text on yellow                             |
-  | `--primary-edge` (ours)      | `#e0ad00` | `#e0ad00` | the yellow button's lip                    |
-  | `--ring`                     | `#7c5cff` | `#b9a6ff` | keyboard focus                             |
-  | `--grid-minor` / `--grid-major` (ours) | violet 6% / 11% | white 4% / 8% | the graph paper (24 px / 120 px) |
+  | Token                                  | Light           | Dark          | Used for                           |
+  | -------------------------------------- | --------------- | ------------- | ---------------------------------- |
+  | `--background`                         | `#ffffff`       | `#1c1830`     | the paper                          |
+  | `--foreground`                         | `#2a2340`       | `#f4f1ff`     | text                               |
+  | `--muted-foreground`                   | `#6e6788`       | `#b3abd1`     | quiet text                         |
+  | `--card` / `--popover`                 | `#ffffff`       | `#231e3a`     | panels, menus                      |
+  | `--secondary` / `--accent`             | `#f1edff`       | `#2a2445`     | lilac buttons, chips               |
+  | `--muted` (the well)                   | `#f6f3ff`       | `#18142b`     | the activity list's well           |
+  | `--border` / `--input`                 | `#e4ddff`       | `#3d3561`     | outlines                           |
+  | `--edge` (ours)                        | `#d6ccff`       | `#120f22`     | the pressable "lip" under buttons  |
+  | `--primary`                            | `#ffd43b`       | `#ffd43b`     | the yellow main button, "selected" |
+  | `--primary-foreground`                 | `#2a2340`       | `#2a2340`     | text on yellow                     |
+  | `--primary-edge` (ours)                | `#e0ad00`       | `#e0ad00`     | the yellow button's lip            |
+  | `--ring`                               | `#7c5cff`       | `#b9a6ff`     | keyboard focus                     |
+  | `--grid-minor` / `--grid-major` (ours) | violet 6% / 11% | white 4% / 8% | the graph paper (24 px / 120 px)   |
 
   The 8 person colours are unchanged. Text and controls pass WCAG AA contrast in both themes (the axe check).
   - Negative: no raw hex colours in components (a lint-style unit test scans `apps/web/src`; the person colours
     and the card's own drawing code are the only allowed exceptions).
+
 - **P2. Type.** Nunito for everything; Caveat only for the "Magnolia" logo (and the card's logo, unchanged); the
   room code in Atkinson Hyperlegible (so 0/O and 1/I/l can't be confused).
 - **P3. Press.** Buttons have a lip under them (3–5 px) and sink by it when pressed; with reduced motion they
   still change, without moving.
 - **P4. shadcn components.** shadcn/ui (Radix underneath) is set up in `apps/web` (`components.json`, preset
-  nova, our tokens) and used for: Button, Dialog (replaces our `<dialog>` one), Popover (the tag menu), Input,
-  Label, Switch, Tooltip if needed. Added with the shadcn CLI, not hand-written.
+  nova, our tokens), added with the shadcn CLI, not hand-written. Used where it adds something we didn't have:
+  the **Popover** (the tag menu: focus moves in, Esc and clicking outside close it, focus returns to your tag).
+  Our own buttons, inputs and the `<dialog>`-based Dialog stay (restyled with the tokens): they already meet the
+  accessibility rules and have their tests; see Changes.
 
 **Dark mode**
 
@@ -179,7 +182,7 @@ shadcn dialogs.
   - **Joining starts on the host's pick:** when your partner arrives, their pick starts as yours (the host's).
   - **You agree** (same pick): the panel says "You both picked" and shows **Ready** ("Coming soon", disabled, for
     one that isn't available). Both Ready, on the same available activity, starts it (as today).
-  - **You don't agree:** the panel still describes *your* pick, and instead of Ready shows **"Go to Sam's pick:
+  - **You don't agree:** the panel still describes _your_ pick, and instead of Ready shows **"Go to Sam's pick:
     Questions →"** (it changes your pick to theirs), with "Pick the same activity to start" under it.
   - Changing your pick clears your own Ready and your partner's (as a new choice does today).
   - Attack: a pick that isn't on the list is refused by the room; a Ready for an activity that isn't available, or
@@ -256,14 +259,14 @@ shadcn dialogs.
 
 ### New risks this PR adds, and what stops each
 
-| Risk | What stops it |
-| --- | --- |
+| Risk                                                                                 | What stops it                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Your rough location** (your time offset tells your partner your part of the world) | It's your partner, in a private room for two; only the offset is sent (not a city or time-zone name); a switch turns it off; disclosed in SECURITY.md and the privacy notice. Strangers can't see it (they can't get into a full room). |
-| **Fake or huge values** for the offset, the pick or Random | The room checks every message against a strict shape (zod): offset a whole number in −720…+840; pick one of the listed ids; anything else refused, as with every message today (16 KB cap, burst limit). |
-| **Spam** (picks, Random, time changes) | Per-message limits (250 ms; Random once per 3 s per room) on top of today's 50-message burst at 20/s. |
-| **Third-party code** (shadcn's components and Radix, new npm packages) | Well-known, open source, MIT; versions pinned in the lockfile; Dependabot and CodeQL already watch them; shadcn copies its component code into our repo (we can read it). |
-| **The theme script** (a tiny inline script picks dark/light before the page paints) | It only reads `magnolia:theme` and accepts exactly "light" or "dark" (anything else is ignored). We have no Content-Security-Policy yet; when we add one (deploy hardening), this script needs its hash allowed. |
-| **Fonts** (Nunito, Atkinson) | Bundled at build time by Next (`next/font`): no requests to Google from people's browsers. |
+| **Fake or huge values** for the offset, the pick or Random                           | The room checks every message against a strict shape (zod): offset a whole number in −720…+840; pick one of the listed ids; anything else refused, as with every message today (16 KB cap, burst limit).                                |
+| **Spam** (picks, Random, time changes)                                               | Per-message limits (250 ms; Random once per 3 s per room) on top of today's 50-message burst at 20/s.                                                                                                                                   |
+| **Third-party code** (shadcn's components and Radix, new npm packages)               | Well-known, open source, MIT; versions pinned in the lockfile; Dependabot and CodeQL already watch them; shadcn copies its component code into our repo (we can read it).                                                               |
+| **The theme script** (a tiny inline script picks dark/light before the page paints)  | It only reads `magnolia:theme` and accepts exactly "light" or "dark" (anything else is ignored). We have no Content-Security-Policy yet; when we add one (deploy hardening), this script needs its hash allowed.                        |
+| **Fonts** (Nunito, Atkinson)                                                         | Bundled at build time by Next (`next/font`): no requests to Google from people's browsers.                                                                                                                                              |
 
 **How the time offset is found:** the browser already knows it: `new Date().getTimezoneOffset()`. No permission
 prompt, no location, no network request, nothing from us. Each browser then shows the partner's time with its own
@@ -271,27 +274,27 @@ clock (no ticking messages).
 
 ## Test plan
 
-| Promise | Where |
-| --- | --- |
-| P1 tokens, no raw colours | unit: scan `src/` for hex/rgb in class strings; e2e: axe in light and dark on every screen |
-| P2 type | e2e: computed font of body (Nunito), logo (Caveat), room code (Atkinson) |
-| P3 press | unit: buttons have the press class; reduced motion: e2e with `reducedMotion: "reduce"` |
-| P4 shadcn | unit: Dialog/Popover behaviour (focus moves in, Esc closes, focus returns) |
-| P5 dark mode | e2e: device dark → dark; switch → remembered after reload; no flash (theme class present in the first HTML) |
-| P6, P7 top bar, copy | e2e: copy writes the link to the clipboard, the button says "Link copied", reverts after 1.6 s; refused copy shows the link |
-| P8 halo | unit: speaking adds the pulse; reduced motion: no animation, stronger ring |
-| P8b camera off | unit: camera off shows the outline and the badge, named "Sam's camera is off"; no dark box |
-| P9, P10 tag menu | unit + e2e: tag button in lobby only; name and colour change and reach the partner; partner's colour refused; Esc returns focus |
-| P11 local time | shared: offset validation (−720, +840 pass; −721, +841, 30.5, "x" refused); realtime: stored per seat, sent to partner, refused values ignored; e2e: two browsers with different time zones see each other's time; switching off hides it on both |
-| P12 phones | e2e (iphone project): no time, no controls on videos; hold opens the menu with Mic/Camera |
-| P15 picks | shared: pick message schema; realtime: own pick per seat, joiner starts on host's pick, Ready refused when picks differ or unavailable, a pick change clears both Readys, ordered races; e2e: two browsers, dots, Go to Sam's pick, start only when agreed |
-| P16 tabs | unit: 6 activities → no tabs, 7 → tabs, All first and open, dots on the right tab (a test list of 9) |
-| P17 Random | realtime: roll picks only available, not the current one when another exists, sets both picks, clears Readys, 3 s cooldown, refused with 1 available, picks paused during a roll (test activity lists via a pure `roll()` function); unit: button hidden at 1 available, shown at 2; the highlight slows and lands; reduced motion lands at once |
-| P13 heading | unit: heading exists, visually hidden, labels the list |
-| P14 list and panel | e2e: well and panel equal height (±2 px), lobby fits at 1280 × 800 |
-| P18, P19 Done wording | unit: 4-cut → "strip", Grid → "card"; "Lobby" / "Again" behave as before |
-| P20 same behaviour | the existing suites, all passing |
-| P21 widths | screenshot comparison tests (light + dark × 390 + 1280) for every screen |
+| Promise                   | Where                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1 tokens, no raw colours | unit: scan `src/` for hex/rgb in class strings; e2e: axe in light and dark on every screen                                                                                                                                                                                                                                                       |
+| P2 type                   | e2e: computed font of body (Nunito), logo (Caveat), room code (Atkinson)                                                                                                                                                                                                                                                                         |
+| P3 press                  | unit: buttons have the press class; reduced motion: e2e with `reducedMotion: "reduce"`                                                                                                                                                                                                                                                           |
+| P4 shadcn                 | unit: Dialog/Popover behaviour (focus moves in, Esc closes, focus returns)                                                                                                                                                                                                                                                                       |
+| P5 dark mode              | e2e: device dark → dark; switch → remembered after reload; no flash (theme class present in the first HTML)                                                                                                                                                                                                                                      |
+| P6, P7 top bar, copy      | e2e: copy writes the link to the clipboard, the button says "Link copied", reverts after 1.6 s; refused copy shows the link                                                                                                                                                                                                                      |
+| P8 halo                   | unit: speaking adds the pulse; reduced motion: no animation, stronger ring                                                                                                                                                                                                                                                                       |
+| P8b camera off            | unit: camera off shows the outline and the badge, named "Sam's camera is off"; no dark box                                                                                                                                                                                                                                                       |
+| P9, P10 tag menu          | unit + e2e: tag button in lobby only; name and colour change and reach the partner; partner's colour refused; Esc returns focus                                                                                                                                                                                                                  |
+| P11 local time            | shared: offset validation (−720, +840 pass; −721, +841, 30.5, "x" refused); realtime: stored per seat, sent to partner, refused values ignored; e2e: two browsers with different time zones see each other's time; switching off hides it on both                                                                                                |
+| P12 phones                | e2e (iphone project): no time, no controls on videos; hold opens the menu with Mic/Camera                                                                                                                                                                                                                                                        |
+| P15 picks                 | shared: pick message schema; realtime: own pick per seat, joiner starts on host's pick, Ready refused when picks differ or unavailable, a pick change clears both Readys, ordered races; e2e: two browsers, dots, Go to Sam's pick, start only when agreed                                                                                       |
+| P16 tabs                  | unit: 6 activities → no tabs, 7 → tabs, All first and open, dots on the right tab (a test list of 9)                                                                                                                                                                                                                                             |
+| P17 Random                | realtime: roll picks only available, not the current one when another exists, sets both picks, clears Readys, 3 s cooldown, refused with 1 available, picks paused during a roll (test activity lists via a pure `roll()` function); unit: button hidden at 1 available, shown at 2; the highlight slows and lands; reduced motion lands at once |
+| P13 heading               | unit: heading exists, visually hidden, labels the list                                                                                                                                                                                                                                                                                           |
+| P14 list and panel        | e2e: well and panel equal height (±2 px), lobby fits at 1280 × 800                                                                                                                                                                                                                                                                               |
+| P18, P19 Done wording     | unit: 4-cut → "strip", Grid → "card"; "Lobby" / "Again" behave as before                                                                                                                                                                                                                                                                         |
+| P20 same behaviour        | the existing suites, all passing                                                                                                                                                                                                                                                                                                                 |
+| P21 widths                | screenshot comparison tests (light + dark × 390 + 1280) for every screen                                                                                                                                                                                                                                                                         |
 
 **Existing tests whose words change** (changed because the spec changes them, not to fit the code): "Copy code X" /
 "Copy link" → "Room X: copy the invite link"; "Change your colour" and "{name}, edit your name" → the tag menu;
@@ -308,3 +311,12 @@ them to the PR branch.
 - 2026-12-08: drafted.
 - 2026-12-08: sketches are now screenshots of the mockups (user); camera off shows the person outline (P8b, user).
 - 2026-12-08: tabs and Random built now, hidden until useful (user); picking separately (P15) added for them.
+- 2026-12-09 (building): P4: only the Popover comes from shadcn; our own buttons, inputs and `<dialog>` Dialog are
+  kept and restyled (they already pass the accessibility checks and have their tests; swapping them added risk
+  for nothing the user would see). The unused components the mockups pulled in were removed.
+- 2026-12-09 (building): P15: "joining starts on the host's pick" is, more exactly, _on the pick of whoever is
+  already there_ (the host, unless the host is the one arriving).
+- 2026-12-09 (building): P14: with 4 or fewer activities the list is one column (so the well isn't half empty
+  next to the panel); two columns from 5.
+- 2026-12-09 (building): P10: your name saves as you type; Esc closes the menu (it no longer cancels: #15's
+  Enter-to-save / Esc-to-cancel inline box is gone with the inline box).

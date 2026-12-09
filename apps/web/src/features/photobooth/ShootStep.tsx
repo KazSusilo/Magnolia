@@ -497,10 +497,10 @@ export function PhotoSlots({
             key={i}
             style={{ aspectRatio: String(aspect) }}
             // Shares the row (6 photos still fit in one), up to a comfortable size.
-            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-md ${
+            className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-xl ${
               left
-                ? "border-2 border-ink"
-                : "grid place-items-center border-2 border-dashed border-ink/25 text-sm text-ink-soft"
+                ? "shadow-[0_0_0_2px_var(--border)]"
+                : "grid place-items-center border-2 border-dashed border-edge bg-muted text-sm text-ink-soft"
             }`}
           >
             {left && onSelect ? (
@@ -546,7 +546,7 @@ export function BigPhoto({
   return (
     <div
       data-testid="photo-big"
-      className="mx-auto mt-4 overflow-hidden rounded-md border-2 border-ink"
+      className="mx-auto mt-4 overflow-hidden rounded-2xl shadow-[0_0_0_2px_var(--border)]"
       style={{ width, aspectRatio: String(aspect) }}
     >
       <PhotoPair
@@ -596,9 +596,9 @@ export function ShootSettingsBar({
   const { timer, oneByOne } = booth.shoot;
   const settings = { timer, oneByOne };
   const tile =
-    "flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-md border-2 px-1 py-1.5 text-xs font-semibold";
-  const selected = "border-pink-ink bg-pink-tint text-pink-ink";
-  const unselected = "border-ink/15 bg-paper text-ink-soft hover:border-ink/40";
+    "press flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  const selected = "press-primary bg-primary text-primary-foreground";
+  const unselected = "bg-card text-ink-soft hover:bg-secondary";
   return (
     <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
       {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
@@ -664,7 +664,11 @@ export function GetReadyPanel({
             </button>
           )}
         </div>
-        <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-center text-2xl font-black tracking-tight outline-none"
+        >
           Get ready
         </h2>
         <div />
@@ -707,7 +711,7 @@ export function CountdownOverlay({
         <div
           data-testid="countdown"
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-20 grid place-items-center font-hand text-[8rem] font-bold text-paper [text-shadow:0_4px_16px_rgb(0_0_0/0.5)]"
+          className="pointer-events-none absolute inset-0 z-20 grid place-items-center text-[8rem] font-black text-paper [text-shadow:0_4px_16px_rgb(0_0_0/0.5)]"
         >
           {secondsLeft}
         </div>

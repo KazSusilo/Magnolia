@@ -41,7 +41,10 @@ describe("#30 P15: each of you picks", () => {
   });
 
   it("an older saved room without picks still loads (both on the Photobooth)", () => {
-    const { picks: _p, times: _t, roll: _r, ...old } = DEFAULT_BOOTH;
+    const old: Record<string, unknown> = { ...DEFAULT_BOOTH };
+    delete old.picks;
+    delete old.times;
+    delete old.roll;
     const parsed = BoothStateSchema.parse(old);
     expect(parsed.picks).toEqual({ host: "photobooth", guest: "photobooth" });
     expect(parsed.times).toEqual({ host: null, guest: null });

@@ -24,4 +24,5 @@ export const label = "block text-sm font-bold";
 export const hint = "mt-1.5 text-xs text-muted-foreground";
 
 /** A panel: a white (or dark) rounded card with a lilac outline and lip. */
-export const panel = "rounded-[28px] bg-card text-card-foreground shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";
+export const panel =
+  "rounded-[28px] bg-card text-card-foreground shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";

@@ -29,17 +29,36 @@ const GROUPS: Array<{ id: "all" | PickerActivity["group"]; name: string }> = [
   { id: "time", name: "Spend time" },
 ];
 
-function Dots({ mine, theirs, me, them, size = "size-5" }: { mine: boolean; theirs: boolean; me: string; them: string; size?: string }) {
+function Dots({
+  mine,
+  theirs,
+  me,
+  them,
+  size = "size-5",
+}: {
+  mine: boolean;
+  theirs: boolean;
+  me: string;
+  them: string;
+  size?: string;
+}) {
   return (
     <span aria-hidden className="flex -space-x-1.5">
-      {mine && <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: me }} />}
-      {theirs && <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: them }} />}
+      {mine && (
+        <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: me }} />
+      )}
+      {theirs && (
+        <span className={`${size} rounded-full ring-2 ring-white`} style={{ background: them }} />
+      )}
     </span>
   );
 }
 
 function reducedMotion(): boolean {
-  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  return (
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+  );
 }
 
 /**
@@ -124,6 +143,8 @@ export function ActivityPicker({
   const agree = !alone && mine === theirs;
   const who = partnerName || "your partner";
   const Who = partnerName || "Your partner";
+  // "Go to Sam's pick" / "Go to your partner's pick" (mid-sentence).
+  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   const groupOf = (id: string) => byId(id).group;
   const list = shownTab === "all" ? activities : activities.filter((x) => x.group === shownTab);
 
@@ -135,7 +156,11 @@ export function ActivityPicker({
       {(tabs || random) && (
         <div className="mb-3 flex items-center gap-3">
           {tabs && (
-            <div role="tablist" aria-label="Kinds of activity" className="flex min-w-0 gap-2 overflow-x-auto pb-1">
+            <div
+              role="tablist"
+              aria-label="Kinds of activity"
+              className="flex min-w-0 gap-2 overflow-x-auto pb-1"
+            >
               {GROUPS.map((g) => {
                 const on = shownTab === g.id;
                 return (
@@ -149,7 +174,13 @@ export function ActivityPicker({
                   >
                     {g.name}
                     {g.id !== "all" && (
-                      <Dots mine={groupOf(mine) === g.id} theirs={!alone && groupOf(theirs!) === g.id} me={myColour} them={partnerColour} size="size-3.5" />
+                      <Dots
+                        mine={groupOf(mine) === g.id}
+                        theirs={!alone && groupOf(theirs!) === g.id}
+                        me={myColour}
+                        them={partnerColour}
+                        size="size-3.5"
+                      />
                     )}
                   </button>
                 );
@@ -164,7 +195,8 @@ export function ActivityPicker({
               disabled={rolling}
               className={`${button.secondary} ml-auto h-10 shrink-0`}
             >
-              <Shuffle aria-hidden className="size-4" /> <span className="hidden sm:inline">Random</span>
+              <Shuffle aria-hidden className="size-4" />{" "}
+              <span className="hidden sm:inline">Random</span>
             </button>
           )}
         </div>
@@ -172,13 +204,16 @@ export function ActivityPicker({
       <p role="status" aria-label="Random" className="sr-only">
         {landed}
       </p>
-      <div className="grid gap-4 sm:h-[17.5rem] sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:gap-6">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:gap-6">
         {/* The list, in the lilac well (the same height as the panel). */}
-        <div data-testid="pick-list" className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)]">
+        <div
+          data-testid="pick-list"
+          className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
+        >
           <div
             role="radiogroup"
             aria-labelledby="what"
-            className="grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 sm:grid-cols-2"
+            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 ${list.length > 4 ? "sm:grid-cols-2" : ""}`}
           >
             {list.map((x) => {
               const isMine = !rolling && mine === x.id;
@@ -198,7 +233,9 @@ export function ActivityPicker({
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                  {!x.available && !isMine && !isTheirs && <span className="text-[11px] font-bold opacity-70">Soon</span>}
+                  {!x.available && !isMine && !isTheirs && (
+                    <span className="text-[11px] font-bold opacity-70">Soon</span>
+                  )}
                   <Dots mine={isMine} theirs={isTheirs} me={myColour} them={partnerColour} />
                 </button>
               );
@@ -207,7 +244,11 @@ export function ActivityPicker({
         </div>
 
         {/* Your pick, always described; then Ready, or Go to their pick. */}
-        <div key={`${mine}-${agree}`} data-testid="pick-panel" className={`rise flex flex-col p-5 ${panel}`}>
+        <div
+          key={`${mine}-${agree}`}
+          data-testid="pick-panel"
+          className={`rise flex flex-col p-5 ${panel}`}
+        >
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
             <Dots mine theirs={agree} me={myColour} them={partnerColour} size="size-3.5" />
             {agree ? "You both picked" : "You picked"}
@@ -215,7 +256,9 @@ export function ActivityPicker({
           <h3 className="mt-1.5 flex items-center gap-2.5 text-xl font-black">
             {a.icon && <a.icon aria-hidden className="size-5" />} {a.name}
           </h3>
-          <p className="mt-1.5 line-clamp-2 text-[15px] leading-snug text-muted-foreground">{a.line}</p>
+          <p className="mt-1.5 line-clamp-2 text-[15px] leading-snug text-muted-foreground">
+            {a.line}
+          </p>
           <p className="mt-2 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Users aria-hidden className="size-4" /> The two of you
@@ -226,27 +269,50 @@ export function ActivityPicker({
           </p>
           <div className="mt-auto flex flex-col gap-1.5 pt-4">
             {alone ? (
-              <p className="text-sm text-muted-foreground">Send your partner the link (top right) to start</p>
+              <p className="text-sm text-muted-foreground">
+                Send your partner the link (top right) to start
+              </p>
             ) : agree ? (
               <>
                 <button
                   type="button"
                   disabled={!a.available || rolling}
                   onClick={() => onReady(!ready.me)}
-                  className={ready.me ? `${button.secondary} h-14 w-full text-base` : `${button.primary} h-14 w-full text-lg`}
+                  className={
+                    ready.me
+                      ? `${button.secondary} h-14 w-full text-base`
+                      : `${button.primary} h-14 w-full text-lg`
+                  }
                 >
                   {!a.available ? "Coming soon" : ready.me ? "Not ready" : "Ready"}
                 </button>
-                <p role="status" aria-label="Ready" className="min-h-5 text-sm text-muted-foreground">
-                  {a.available ? (ready.me ? `Waiting for ${who}…` : ready.partner ? `${Who} is ready` : "") : ""}
+                <p
+                  role="status"
+                  aria-label="Ready"
+                  className="min-h-5 text-sm text-muted-foreground"
+                >
+                  {a.available
+                    ? ready.me
+                      ? `Waiting for ${who}…`
+                      : ready.partner
+                        ? `${Who} is ready`
+                        : ""
+                    : ""}
                 </p>
               </>
             ) : (
               <>
-                <button type="button" onClick={() => onPick(theirs!)} className={`${button.secondary} h-14 w-full text-base`}>
-                  Go to {Who}&apos;s pick: {byId(theirs!).name} <ArrowRight aria-hidden className="size-4" />
+                <button
+                  type="button"
+                  onClick={() => onPick(theirs!)}
+                  className={`${button.secondary} h-14 w-full text-base`}
+                >
+                  Go to {whose} pick: {byId(theirs!).name}{" "}
+                  <ArrowRight aria-hidden className="size-4" />
                 </button>
-                <p className="min-h-5 text-sm text-muted-foreground">Pick the same activity to start</p>
+                <p className="min-h-5 text-sm text-muted-foreground">
+                  Pick the same activity to start
+                </p>
               </>
             )}
           </div>

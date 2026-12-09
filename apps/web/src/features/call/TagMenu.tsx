@@ -26,6 +26,8 @@ export interface TagMenuProps {
  */
 export function TagMenu({
   menu,
+  label,
+  muted = false,
   tagClass,
   tagStyle,
   children,
@@ -35,6 +37,10 @@ export function TagMenu({
   anchor,
 }: {
   menu: TagMenuProps;
+  /** What the tag shows ("You (Alex)"): its name for screen readers and voice control starts with it (#15 P5). */
+  label: string;
+  /** Your mic is off: said in the tag's name too (#15 P5). */
+  muted?: boolean;
   tagClass: string;
   tagStyle?: React.CSSProperties;
   /** The tag's dot and label. */
@@ -53,7 +59,8 @@ export function TagMenu({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Edit your name and colour (${menu.name || "no name"}, ${colourName})`}
+          // "You (Alex), muted, edit your name and colour (Pink)": it starts with what it shows (#15 P5).
+          aria-label={`${label}${muted ? ", muted" : ""}, edit your name and colour (${colourName})`}
           title="Edit your name and colour"
           data-state={open ? "open" : "closed"}
           className={`group tag-lift ${tagClass} cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring`}
@@ -136,7 +143,9 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
         >
           <span>
             <span className="block text-sm font-bold">Show my local time</span>
-            <span className="block text-xs text-muted-foreground">{who} sees it on your video too</span>
+            <span className="block text-xs text-muted-foreground">
+              {who} sees it on your video too
+            </span>
           </span>
           <span
             aria-hidden

@@ -433,22 +433,22 @@ describe("#19 P8: only when the photos are all here", () => {
 });
 
 describe("#19 P10: Go again, together", () => {
-  it("Go again appears once you've downloaded (not before)", async () => {
+  it("Go again appears once you've downloaded (not before) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished());
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
-  it("(review) a photo was lost (the card can't be downloaded): Go again straight away, so you're not stuck", async () => {
+  it("(review) a photo was lost (the card can't be downloaded): Go again straight away, so you're not stuck (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([3]);
     const ws = await renderRoom(finished());
     await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] }); // (Sam no longer has their half of photo 1)
     expect(screen.getByRole("button", { name: "Download" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
   it("(review) the status lines are read aloud (in the status area)", async () => {
@@ -462,36 +462,32 @@ describe("#19 P10: Go again, together", () => {
     ).not.toBeNull();
   });
 
-  it("negative: a download that failed doesn't count", async () => {
+  it("negative: a download that failed doesn't count (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     makeFails = true;
     await renderRoom(finished());
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
   });
 
-  it("Sam pressed it before you downloaded: a line says so, and Go again still waits for your download", async () => {
+  it("Sam pressed it before you downloaded: a line says so, and Go again still waits for your download (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished({ ready: { host: false, guest: true } }));
     expect(screen.getByText("Sam is ready to go again")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
   });
 
-  it("after downloading: Go again, with the warning to download first; it sends a Ready for the Done screen", async () => {
+  it("after downloading: Go again, with the warning to download first; it sends a Ready for the Done screen (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
-    expect(
-      screen.getByText(
-        "Download first: your photos are cleared when you go again or back to the lobby.",
-      ),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Go again" }));
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
+    expect(screen.getByText("Download before you leave")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Again" }));
     expect(sent(ws, "set-ready").at(-1)).toEqual({
       type: "set-ready",
       ready: true,
@@ -562,7 +558,7 @@ describe("#19 P12: the cameras are one size on Style and Done, whatever the layo
 });
 
 describe("#19 P11: the Done screen is yours, even alone", () => {
-  it("Sam leaves on the Done screen: you keep the card and Download; Go again waits", async () => {
+  it("Sam leaves on the Done screen: you keep the card and Download; Go again waits (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     server(ws, { type: "peer-left", role: "guest" });
@@ -573,7 +569,7 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
     expect(savedFiles.map((f) => f.name)).toEqual(["magnolia-2-cut-2026-12-06.jpg"]);
-    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeDisabled();
   });
 
   it("alone after a reload on the Done screen: the card and Download, from this browser's photos", async () => {
@@ -632,8 +628,8 @@ describe("#19 P9: the card's date is the host's", () => {
   });
 });
 
-describe("#25 P1-P4: Back to lobby, next to Go again", () => {
-  const lobbyButton = () => screen.getByRole("button", { name: "Back to lobby" });
+describe("#25 P1-P4: Back to lobby, next to Go again (now Lobby and Again, #30 P19)", () => {
+  const lobbyButton = () => screen.getByRole("button", { name: "Lobby" });
   const downloaded = async () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
@@ -642,28 +638,28 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
   const choosing = (over: Partial<BoothState> & { choice?: "again" | "lobby" | null }) =>
     finished(over as Partial<BoothState>);
 
-  it("P1: once you've downloaded, Back to lobby on the left and Go again on the right (neither before)", async () => {
+  it("P1: once you've downloaded, Back to lobby on the left and Go again on the right (neither before) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished());
-    expect(screen.queryByRole("button", { name: "Back to lobby" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lobby" })).toBeNull();
     await downloaded();
     const back = lobbyButton();
-    const again = screen.getByRole("button", { name: "Go again" });
+    const again = screen.getByRole("button", { name: "Again" });
     expect(back).toBeEnabled();
     // Side by side, Back to lobby first (on the left).
     expect(back.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(back.parentElement!.parentElement).toBe(again.parentElement!.parentElement);
   });
 
-  it("P1: a photo was lost: both straight away, so you're not stuck", async () => {
+  it("P1: a photo was lost: both straight away, so you're not stuck (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([3]);
     const ws = await renderRoom(finished());
     await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] });
     expect(lobbyButton()).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
-  it("P2: Back to lobby sends its own Ready (saying so); then it waits for Sam, and can be taken back", async () => {
+  it("P2: Back to lobby sends its own Ready (saying so); then it waits for Sam, and can be taken back (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await downloaded();
@@ -705,7 +701,7 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
     expect(screen.queryByText("Sam wants to go back to the lobby")).toBeNull();
   });
 
-  it("P2: you pressed Go again: Go again says Not yet, Back to lobby can still be pressed (it changes your choice)", async () => {
+  it("P2: you pressed Go again: Go again says Not yet, Back to lobby can still be pressed (it changes your choice) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await downloaded();
@@ -719,13 +715,13 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, lobby: true });
   });
 
-  it("P3: alone (Sam left): Back to lobby works on your own; Go again waits", async () => {
+  it("P3: alone (Sam left): Back to lobby works on your own; Go again waits (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     server(ws, { type: "peer-left", role: "guest" });
     await downloaded();
     expect(lobbyButton()).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeDisabled();
   });
 
   it("P4: both pressed it: the lobby, and this round's photos are cleared from this browser", async () => {

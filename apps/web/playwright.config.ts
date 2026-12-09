@@ -65,6 +65,9 @@ const firefox = {
  * lane: one at a time per browser, with one automatic retry (shown as "flaky" in the report, never hidden).
  */
 const MEDIA = /@media/;
+/** #30 P21: the screenshot comparisons (e2e/look.spec.ts): their own lane, Chrome only, Linux reference pictures. */
+const LOOK = /@look/;
+const NOT_MEDIA_OR_LOOK = /@media|@look/;
 
 /**
  * End-to-end tests run real browsers against the app: Chrome, Firefox, Safari (WebKit) and an iPhone-sized
@@ -80,16 +83,20 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  // The look (#30 P21): a tiny difference (anti-aliasing) is fine; anything you would notice is not.
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: BASE_URL,
     trace: "on-first-retry",
   },
   projects: [
-    { name: "chromium", grepInvert: MEDIA, use: chrome },
-    { name: "firefox", grepInvert: MEDIA, use: firefox },
-    { name: "webkit", grepInvert: MEDIA, use: { ...devices["Desktop Safari"] } },
-    { name: "iphone", grepInvert: MEDIA, use: { ...devices["iPhone 15"] } },
+    { name: "chromium", grepInvert: NOT_MEDIA_OR_LOOK, use: chrome },
+    { name: "firefox", grepInvert: NOT_MEDIA_OR_LOOK, use: firefox },
+    { name: "webkit", grepInvert: NOT_MEDIA_OR_LOOK, use: { ...devices["Desktop Safari"] } },
+    { name: "iphone", grepInvert: NOT_MEDIA_OR_LOOK, use: { ...devices["iPhone 15"] } },
+    // The look (see LOOK above): one at a time, so nothing else competes for the screen.
+    { name: "look", grep: LOOK, use: chrome, workers: 1 },
     // The media lanes (see MEDIA above). Safari has no fake camera, so it has none yet.
     {
       name: "chromium-media",

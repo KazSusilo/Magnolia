@@ -202,6 +202,9 @@
   box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 32%, var(--background));
   transition: box-shadow 150ms ease;
 }
+.dark .halo {
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 55%, var(--background));
+}
 .talk-halo {
   box-shadow: 0 0 0 5px var(--person-color);
 }

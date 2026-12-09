@@ -1,0 +1,30 @@
+# Makes the look's reference pictures (#30 P21) on Linux, like CI, and uploads them. Run it by hand
+# (Actions -> Update screenshots -> Run workflow, on a branch); download the "look-screenshots" artifact into
+# apps/web/e2e/look.spec.ts-snapshots/, look at every picture, then commit them to that branch.
+name: Update screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=all
+      - uses: actions/upload-artifact@v7
+        with:
+          name: look-screenshots
+          path: apps/web/e2e/look.spec.ts-snapshots
+          retention-days: 7

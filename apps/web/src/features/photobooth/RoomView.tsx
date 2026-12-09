@@ -156,7 +156,7 @@ function RoomStatus({
   if (state.phase === "checking" || state.phase === "connecting") {
     return (
       <Centered>
-        <p role="status" className="font-hand text-3xl">
+        <p role="status" className="text-2xl font-black">
           Opening the room…
         </p>
       </Centered>
@@ -165,7 +165,7 @@ function RoomStatus({
   if (state.phase === "challenge") {
     return (
       <Centered>
-        <h1 className="font-hand text-5xl font-bold">One quick check</h1>
+        <h1 className="text-4xl font-black tracking-tight">One quick check</h1>
         <p className="text-ink-soft">
           Lots of people on your network are using Magnolia. Please confirm you&apos;re a person.
         </p>
@@ -268,7 +268,7 @@ function Ended({
   const c = content[state.reason];
   return (
     <Centered>
-      <h1 className="font-hand text-5xl font-bold sm:text-6xl">{c.title}</h1>
+      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{c.title}</h1>
       {c.text && (
         <p role="alert" className="text-ink-soft">
           {c.text}
@@ -510,7 +510,8 @@ function InRoom({
   const leaveButton = (
     <>
       <button type="button" onClick={() => setAskLeave(true)} className={button.ghost}>
-        <LogOut aria-hidden className="size-4" /> <span className="sr-only sm:not-sr-only">Leave room</span>
+        <LogOut aria-hidden className="size-4" />{" "}
+        <span className="sr-only sm:not-sr-only">Leave room</span>
       </button>
       <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
         <p className="text-sm text-ink-soft">
@@ -557,7 +558,10 @@ function InRoom({
         ) : (
           <span className="hidden lg:block" />
         )}
-        <div data-testid="booth-chip" className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
+        <div
+          data-testid="booth-chip"
+          className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end"
+        >
           {leaveButton}
           <RoomChip code={formatRoomCode(code)} link={shareUrl} />
           <ThemeToggle />
@@ -567,7 +571,7 @@ function InRoom({
         {state.reconnecting && (
           <p
             role="status"
-            className="mt-4 self-center rounded-md border-[1.5px] border-ink bg-blue-tint px-3 py-1.5 text-sm font-semibold"
+            className="mt-4 self-center rounded-full bg-blue-tint px-4 py-1.5 text-sm font-bold text-blue-ink"
           >
             Reconnecting…
           </p>
@@ -676,7 +680,7 @@ function InRoom({
                 </section>
                 <section
                   aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:mt-10 xl:max-w-none xl:self-start"
+                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-4 xl:mt-2 xl:max-w-none xl:self-start"
                 >
                   <GetReadyPanel
                     booth={shown}
@@ -696,14 +700,14 @@ function InRoom({
                 {booth}
                 <section
                   aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
+                  className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-4 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
                 >
                   {state.booth.step === "layout" ? (
                     <>
                       <h2
                         ref={stepHeading}
                         tabIndex={-1}
-                        className="text-center font-hand text-xl outline-none"
+                        className="text-center text-lg font-black outline-none"
                       >
                         Choose layout
                       </h2>
@@ -822,7 +826,11 @@ function TheShoot({
       : "";
   return (
     <section aria-label="Booth" className="mx-auto mt-4 w-full">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-center text-2xl font-black tracking-tight outline-none"
+      >
         {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
       </h2>
       {/* The cameras centred (#17 P10); no card preview (Pick shows the card). */}

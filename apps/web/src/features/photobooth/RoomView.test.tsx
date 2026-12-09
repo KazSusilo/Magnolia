@@ -54,17 +54,19 @@ async function renderInRoom(
 const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.serverSend(msg));
 
 describe("RoomView: in the room", () => {
-  it("shows the code (in the top bar since #20 P5) and that you're waiting", async () => {
+  it("shows the code (in the top bar since #20 P5) and that you're waiting (changed by #30: 'Waiting for your partner…' on the empty tile)", async () => {
     await renderInRoom();
     expect(screen.getByRole("banner")).toContainElement(screen.getByTestId("room-code"));
     expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting for your partner/i);
     // P1: told to screen readers only; on screen, your partner's empty tile says it on its name tag.
     expect(screen.getByTestId("room-status")).toHaveClass("sr-only");
-    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(
+      /^Waiting for your partner…Waiting…$/,
+    );
   });
 
-  it("shows your partner when they arrive and when they leave", async () => {
+  it("shows your partner when they arrive and when they leave (changed by #30: 'Waiting for your partner…' on the empty tile)", async () => {
     const ws = await renderInRoom();
     server(ws, { type: "peer-joined", peer: guest });
     expect(screen.getByTestId("room-status")).toHaveTextContent("Sam is here!");
@@ -73,7 +75,9 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("partner-tile")).not.toHaveTextContent("Waiting");
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByTestId("room-status")).toHaveTextContent(/waiting/i);
-    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/);
+    expect(screen.getByTestId("partner-tile")).toHaveTextContent(
+      /^Waiting for your partner…Waiting…$/,
+    );
   });
 
   it("a partner without a name is just 'your partner'", async () => {
@@ -81,32 +85,31 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-status")).toHaveTextContent("Your partner is here!");
   });
 
-  it("copies the link", async () => {
+  it("copies the link (changed by #30 P7: the room code is the copy button)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
+    const chip = screen.getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+      fireEvent.click(chip);
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    // (#20 P6: a ✓ in place of the icon, not a "Copied!" label.)
-    expect(
-      within(screen.getByRole("button", { name: "Copy link" })).getByTestId("copied-tick"),
-    ).toBeInTheDocument();
+    expect(chip).toHaveTextContent("Link copied");
+    expect(within(chip).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
   });
 
-  describe("P1–P5: your name, on your name tag", () => {
-    const yourTag = () => screen.getByRole("button", { name: /edit your name$/ });
+  describe("#15 P1–P5: your name, on your name tag (changed by #30 P9, P10: the tag opens your tag menu)", () => {
+    const yourTag = () => screen.getByRole("button", { name: /edit your name/i });
     const box = () => screen.getByRole("textbox", { name: "Your name" });
     const sentNames = (ws: FakeSocket) =>
       ws.messages.filter((m) => m.type === "set-name").map((m) => (m as { name: string }).name);
 
-    it("P1: your own tag is a button (alone and together); your partner's isn't; the old line is gone", async () => {
+    it("P1 (changed by #30 P9): your own tag is a button (alone and together); your partner's isn't; the old line is gone", async () => {
       const ws = await renderInRoom();
       // (Looked up each time: the screen is rebuilt when your partner arrives.)
       const tile = () => document.querySelector('section[aria-label="Booth"] [data-role="host"]')!;
       expect(tile()).toContainElement(yourTag());
-      expect(yourTag()).toHaveAccessibleName("You (Alex), edit your name"); // starts with what you see
       expect(yourTag()).toHaveTextContent("You (Alex)");
       server(ws, { type: "peer-joined", peer: guest });
       expect(tile()).toContainElement(yourTag());
@@ -119,10 +122,20 @@ describe("RoomView: in the room", () => {
     it("P1: with no name, your tag says just 'You'", async () => {
       await renderInRoom({ role: "host", name: "" });
       expect(yourTag()).toHaveTextContent(/^You$/);
-      expect(yourTag()).toHaveAccessibleName("You, edit your name");
     });
 
-    it("P2, P3: click → a text box with your name selected; Enter saves, tells the room, remembers it, focus back on your tag", async () => {
+    // #15 P5 is not changed by #30: the tag's name starts with the words you see, so voice control ("click You
+    // Alex") works (WCAG 2.5.3, label in name).
+    it("P5: your tag's accessible name starts with what it shows ('You (Alex)…'; 'You…' with no name)", async () => {
+      await renderInRoom();
+      expect(yourTag()).toHaveAccessibleName(/^You \(Alex\)/);
+      cleanup();
+      FakeSocket.reset();
+      await renderInRoom({ role: "host", name: "" });
+      expect(yourTag()).toHaveAccessibleName(/^You\b/);
+    });
+
+    it("P2, P3 (changed by #30 P10): your tag opens a 'Your name' box with your name selected; it saves as you type, tells the room (cleaned), remembers it; Esc closes it, focus back on your tag", async () => {
       const ws = await renderInRoom(host, [guest]);
       fireEvent.click(yourTag());
       const input = box() as HTMLInputElement;
@@ -130,31 +143,13 @@ describe("RoomView: in the room", () => {
       expect(input).toHaveFocus();
       expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4]); // typing replaces it
       fireEvent.change(input, { target: { value: " Lex " } });
-      fireEvent.keyDown(input, { key: "Enter" });
       expect(sentNames(ws)).toEqual(["Lex"]);
       expect(localStorage.getItem(DISPLAY_NAME_KEY)).toBe("Lex");
       expect(yourTag()).toHaveTextContent("You (Lex)");
-      expect(yourTag()).toHaveFocus();
+      await act(async () => fireEvent.keyDown(box(), { key: "Escape" }));
       expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
-    });
-
-    it("P2: Esc cancels: nothing sent, your name unchanged, focus back on your tag", async () => {
-      const ws = await renderInRoom(host, [guest]);
-      fireEvent.click(yourTag());
-      fireEvent.change(box(), { target: { value: "Nope" } });
-      fireEvent.keyDown(box(), { key: "Escape" });
-      expect(sentNames(ws)).toEqual([]);
-      expect(yourTag()).toHaveTextContent("You (Alex)");
       expect(yourTag()).toHaveFocus();
-    });
-
-    it("P2: clicking away saves (decided with the user)", async () => {
-      const ws = await renderInRoom(host, [guest]);
-      fireEvent.click(yourTag());
-      fireEvent.change(box(), { target: { value: "Lex" } });
-      fireEvent.blur(box());
-      expect(sentNames(ws)).toEqual(["Lex"]);
-      expect(yourTag()).toHaveTextContent("You (Lex)");
+      expect(yourTag()).toHaveTextContent("You (Lex)"); // (Esc closes; it doesn't undo)
     });
 
     it("P2: the box holds at most 24 characters: a 30-character paste is cut to 24, and that's what's sent", async () => {
@@ -162,7 +157,6 @@ describe("RoomView: in the room", () => {
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "x".repeat(30) } });
       expect(box()).toHaveValue("x".repeat(24));
-      fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual(["x".repeat(24)]);
     });
 
@@ -171,22 +165,20 @@ describe("RoomView: in the room", () => {
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "😀".repeat(30) } });
       expect(box()).toHaveValue("😀".repeat(24));
-      fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual(["😀".repeat(24)]);
     });
 
-    it("P2 (#20 P4: the lobby doesn't change when your partner arrives): what you're typing isn't lost; Enter saves it", async () => {
+    it("P2 (#20 P4: the lobby doesn't change when your partner arrives): what you're typing isn't lost (changed by #30 P10: already saved)", async () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "Lex" } });
       server(ws, { type: "peer-joined", peer: guest });
       expect(box()).toHaveValue("Lex");
-      fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual(["Lex"]);
       expect(yourTag()).toHaveTextContent("You (Lex)");
     });
 
-    it("P2: your partner swapping sides while you type saves what you typed", async () => {
+    it("P2: your partner swapping sides while you type keeps what you typed (changed by #30 P10: already saved)", async () => {
       const ws = await renderInRoom(host, [guest]);
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "Lex" } });
@@ -199,7 +191,7 @@ describe("RoomView: in the room", () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "y".repeat(24) } });
-      fireEvent.keyDown(box(), { key: "Enter" });
+      expect(box()).toHaveValue("y".repeat(24));
       expect(sentNames(ws)).toEqual(["y".repeat(24)]);
     });
 
@@ -207,16 +199,16 @@ describe("RoomView: in the room", () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
       fireEvent.change(box(), { target: { value: "   " } });
-      fireEvent.keyDown(box(), { key: "Enter" });
       expect(sentNames(ws)).toEqual([""]);
       expect(yourTag()).toHaveTextContent(/^You$/);
     });
 
-    it("P4: saving the same name sends nothing", async () => {
+    it("P4 (changed by #30 P10: saved as you type): a change that cleans to the same name sends nothing", async () => {
       const ws = await renderInRoom();
       fireEvent.click(yourTag());
-      fireEvent.keyDown(box(), { key: "Enter" });
+      fireEvent.change(box(), { target: { value: " Alex " } });
       expect(sentNames(ws)).toEqual([]);
+      expect(yourTag()).toHaveTextContent("You (Alex)");
     });
   });
 
@@ -525,26 +517,26 @@ describe("#12 P5 / #06 P5 (security): names are shown as text, never as HTML", (
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("#12 P5 / #06 P5: typing <img src=x onerror=alert(1)> as your own name: it's cut to 24 characters and shown as text, no img", async () => {
+  it("#12 P5 / #06 P5: typing <img src=x onerror=alert(1)> as your own name: it's cut to 24 characters and shown as text, no img (changed by #30 P10: typed in the tag menu)", async () => {
     await renderInRoom();
-    fireEvent.click(screen.getByRole("button", { name: /edit your name$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /edit your name/i }));
     const box = screen.getByRole("textbox", { name: "Your name" });
     fireEvent.change(box, { target: { value: "<img src=x onerror=alert(1)>" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+    expect(box).toHaveValue("<img src=x onerror=alert");
+    expect(screen.getByRole("button", { name: /edit your name/i })).toHaveTextContent(
       "You (<img src=x onerror=alert)",
     );
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("#12 P5 / #06 P5: your own name <img src=x onerror=1> shows as text on your tag, alone and together, and no img appears", async () => {
+  it("#12 P5 / #06 P5: your own name <img src=x onerror=1> shows as text on your tag, alone and together, and no img appears (changed by #30 P9: the tag's new name)", async () => {
     const ws = await renderInRoom({ role: "host", name: evil });
-    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /edit your name/i })).toHaveTextContent(
       `You (${evil})`,
     );
     expect(document.querySelector("img")).toBeNull();
     server(ws, { type: "peer-joined", peer: { role: "guest", name: evil } }); // the together layout too
-    expect(screen.getByRole("button", { name: /edit your name$/ })).toHaveTextContent(
+    expect(screen.getByRole("button", { name: /edit your name/i })).toHaveTextContent(
       `You (${evil})`,
     );
     expect(screen.getByTestId("partner-tile")).toHaveTextContent(evil);
@@ -604,22 +596,27 @@ describe("#12 P15: the Lost connection screen", () => {
 });
 
 describe("#06 P9: Copy code and Share while you wait alone", () => {
-  it("#06 P9 (#20 P6: the code itself copies): clicking it copies ABC-DEF (with the dash); a ✓ for 2 s, then goes back", async () => {
+  it("#06 P9 (#20 P6: the code itself copies; changed by #30 P7: it copies the room link): clicking it copies the link; 'Link copied' for 1.6 s, then goes back", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
+      const chip = screen.getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Copy code ABC-DEF" }));
+        fireEvent.click(chip);
       });
-      expect(writeText).toHaveBeenCalledWith("ABC-DEF");
-      expect(screen.getByTestId("copied-tick")).toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1999));
-      expect(screen.getByTestId("copied-tick")).toBeInTheDocument();
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
+      expect(chip).toHaveTextContent("Link copied");
+      expect(within(screen.getByRole("banner")).getByText("Invite link copied")).toHaveClass(
+        "sr-only",
+      );
+      act(() => vi.advanceTimersByTime(1599));
+      expect(chip).toHaveTextContent("Link copied");
       act(() => vi.advanceTimersByTime(1));
-      expect(screen.queryByTestId("copied-tick")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Copy code ABC-DEF" })).toBeInTheDocument();
+      expect(chip).not.toHaveTextContent("Link copied");
+      expect(screen.getByTestId("room-code")).toHaveTextContent("ABC-DEF");
+      expect(screen.queryByRole("button", { name: /^Copy code/ })).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

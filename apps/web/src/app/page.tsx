@@ -1,10 +1,12 @@
 import { Heart } from "lucide-react";
 import { Squiggle } from "@/components/Squiggle";
 import { ActivityGrid } from "@/features/activities/ActivityGrid";
+import { ThemeToggle } from "@/features/theme/theme";
 
 export default function HomePage() {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-12 sm:py-20">
+    <div className="relative mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-12 sm:py-20">
+      <ThemeToggle className="absolute top-5 right-5" />
       <header className="mb-12 text-center sm:mb-16">
         <h1 className="relative inline-block font-hand text-7xl font-bold sm:text-8xl">
           Magnolia
@@ -21,7 +23,7 @@ export default function HomePage() {
         <ActivityGrid />
       </main>
 
-      <footer className="mt-16 flex items-center justify-center gap-1.5 font-hand text-xl text-ink-soft">
+      <footer className="mt-16 flex items-center justify-center gap-1.5 text-sm font-bold text-ink-soft">
         made for long-distance love
         <Heart aria-hidden className="size-4 fill-pink text-pink" />
       </footer>

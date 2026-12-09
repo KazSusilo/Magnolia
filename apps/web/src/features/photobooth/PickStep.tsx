@@ -217,7 +217,11 @@ export function PickStep({
 
   return (
     <div className="mt-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-center text-2xl font-black tracking-tight outline-none"
+      >
         Pick your photos
       </h2>
       {changes}
@@ -257,10 +261,10 @@ export function PickStep({
                       draggable={pickable}
                       onDragStart={(e) => startDrag(e, { photo: i, from: null })}
                       onClick={() => onPhoto(i)}
-                      className={`relative block w-full overflow-hidden rounded-md border-2 ${
+                      className={`relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         selected?.photo === i && selected.from === null
-                          ? "border-blue outline-2 outline-offset-2 outline-blue"
-                          : "border-ink"
+                          ? "shadow-[0_0_0_3px_var(--primary-edge)]"
+                          : "shadow-[0_0_0_2px_var(--border)]"
                       } ${onCard ? "opacity-60" : ""} disabled:cursor-not-allowed`}
                       style={{ aspectRatio: String(layout.photoAspect) }}
                     >
@@ -297,7 +301,7 @@ export function PickStep({
             {/* At its real proportions: a thin border and gaps, a short band (plain: the look comes with Style). */}
             <div
               data-testid="pick-card"
-              className="rounded-sm border-2 border-ink bg-paper shadow-[3px_3px_0_0_var(--color-ink)]"
+              className="bg-white shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]"
               style={{ padding: `${cqw(geo.border)} ${cqw(geo.border)} 0` }}
             >
               <ol
@@ -349,7 +353,7 @@ export function PickStep({
                       <button
                         type="button"
                         aria-label={`Take photo ${photo + 1} off the card`}
-                        className="absolute top-1 right-1 grid size-6 place-items-center rounded-full border-[1.5px] border-ink bg-paper"
+                        className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-on-video text-on-video-foreground shadow"
                         onClick={() => put(slot, null)}
                       >
                         <X aria-hidden className="size-3.5" />

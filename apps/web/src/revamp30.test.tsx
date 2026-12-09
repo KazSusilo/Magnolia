@@ -51,7 +51,9 @@ describe("P1: colours only as tokens", () => {
     const offenders = files
       .map((f) => f.slice(root.length + 1))
       .filter((f) => !allowed.has(f))
-      .filter((f) => /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/.test(readFileSync(join(root, f), "utf8")));
+      .filter((f) =>
+        /#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/.test(readFileSync(join(root, f), "utf8")),
+      );
     expect(offenders).toEqual([]);
   });
 });
@@ -129,12 +131,27 @@ describe("P7: the room code is the copy button", () => {
 describe("P8: the halo", () => {
   it("talking: the full-colour pulsing halo; quiet: the pale ring", () => {
     const { rerender } = render(
-      <PartnerTile call={call} controller={null} accent="blue" palette={BLUE} partnerName="Sam" present speaking />,
+      <PartnerTile
+        call={call}
+        controller={null}
+        accent="blue"
+        palette={BLUE}
+        partnerName="Sam"
+        present
+        speaking
+      />,
     );
     const tile = screen.getByTestId("partner-tile");
     expect(tile).toHaveClass("talk-halo");
     rerender(
-      <PartnerTile call={call} controller={null} accent="blue" palette={BLUE} partnerName="Sam" present />,
+      <PartnerTile
+        call={call}
+        controller={null}
+        accent="blue"
+        palette={BLUE}
+        partnerName="Sam"
+        present
+      />,
     );
     expect(tile).not.toHaveClass("talk-halo");
     expect(tile).toHaveClass("halo");
@@ -145,7 +162,11 @@ describe("P8b: camera off is the person's outline, not text on a dark box", () =
   it("your partner's: their outline, a 'Camera off' badge, named for screen readers", () => {
     render(
       <PartnerTile
-        call={{ ...call, local: {} as MediaStream, partnerMedia: { camera: false, mic: false, hasMic: true } }}
+        call={{
+          ...call,
+          local: {} as MediaStream,
+          partnerMedia: { camera: false, mic: false, hasMic: true },
+        }}
         controller={null}
         accent="blue"
         palette={BLUE}
@@ -185,8 +206,17 @@ describe("P9, P10: your tag opens your menu (name, colour, local time)", () => {
 
   it("in the lobby your tag is a button with the pencil; it opens the menu", () => {
     const m = menu();
-    render(<SelfTile call={call} controller={null} accent="pink" palette={PINK} label="You (Alex)" menu={m} />);
-    const tag = screen.getByRole("button", { name: /Edit your name and colour/ });
+    render(
+      <SelfTile
+        call={call}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="You (Alex)"
+        menu={m}
+      />,
+    );
+    const tag = screen.getByRole("button", { name: /edit your name and colour/ });
     expect(tag.querySelector(".tag-pencil")).not.toBeNull();
     fireEvent.click(tag);
     const box = screen.getByRole("textbox", { name: "Your name" });
@@ -201,8 +231,17 @@ describe("P9, P10: your tag opens your menu (name, colour, local time)", () => {
   });
 
   it("Esc closes it and focus goes back to your tag", async () => {
-    render(<SelfTile call={call} controller={null} accent="pink" palette={PINK} label="You (Alex)" menu={menu()} />);
-    const tag = screen.getByRole("button", { name: /Edit your name and colour/ });
+    render(
+      <SelfTile
+        call={call}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="You (Alex)"
+        menu={menu()}
+      />,
+    );
+    const tag = screen.getByRole("button", { name: /edit your name and colour/ });
     fireEvent.click(tag);
     const box = screen.getByRole("textbox", { name: "Your name" });
     await act(async () => fireEvent.keyDown(box, { key: "Escape" }));
@@ -211,7 +250,9 @@ describe("P9, P10: your tag opens your menu (name, colour, local time)", () => {
   });
 
   it("outside the lobby (no menu): your tag isn't a button", () => {
-    render(<SelfTile call={call} controller={null} accent="pink" palette={PINK} label="You (Alex)" />);
+    render(
+      <SelfTile call={call} controller={null} accent="pink" palette={PINK} label="You (Alex)" />,
+    );
     expect(screen.queryByRole("button", { name: /Edit your name/ })).not.toBeInTheDocument();
   });
 });
@@ -229,22 +270,66 @@ describe("P11: local time", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 11, 8, 12, 40));
     const { rerender } = render(
-      <PartnerTile call={call} controller={null} accent="blue" palette={BLUE} partnerName="Sam" present offset={540} />,
+      <PartnerTile
+        call={call}
+        controller={null}
+        accent="blue"
+        palette={BLUE}
+        partnerName="Sam"
+        present
+        offset={540}
+      />,
     );
     expect(screen.getByText("21:40")).toBeInTheDocument();
     expect(screen.getByTitle("Sam's local time")).toBeInTheDocument();
     rerender(
-      <PartnerTile call={call} controller={null} accent="blue" palette={BLUE} partnerName="Sam" present offset={null} />,
+      <PartnerTile
+        call={call}
+        controller={null}
+        accent="blue"
+        palette={BLUE}
+        partnerName="Sam"
+        present
+        offset={null}
+      />,
     );
     expect(screen.queryByText("21:40")).not.toBeInTheDocument();
   });
 });
 
 const ACTS: PickerActivity[] = [
-  { id: "photobooth", name: "Photobooth", line: "Take four photos together, pick your favourites and download a card to keep.", time: "About 5 minutes", available: true, group: "make" },
-  { id: "draw", name: "Draw Together", line: "One canvas, two pens.", time: "As long as you like", available: false, group: "make" },
-  { id: "questions", name: "Questions", line: "Answer the same question.", time: "About 10 minutes", available: false, group: "time" },
-  { id: "mini-games", name: "Mini-games", line: "Quick head-to-head games.", time: "A few minutes each", available: false, group: "play" },
+  {
+    id: "photobooth",
+    name: "Photobooth",
+    line: "Take four photos together, pick your favourites and download a card to keep.",
+    time: "About 5 minutes",
+    available: true,
+    group: "make",
+  },
+  {
+    id: "draw",
+    name: "Draw Together",
+    line: "One canvas, two pens.",
+    time: "As long as you like",
+    available: false,
+    group: "make",
+  },
+  {
+    id: "questions",
+    name: "Questions",
+    line: "Answer the same question.",
+    time: "About 10 minutes",
+    available: false,
+    group: "time",
+  },
+  {
+    id: "mini-games",
+    name: "Mini-games",
+    line: "Quick head-to-head games.",
+    time: "A few minutes each",
+    available: false,
+    group: "play",
+  },
 ];
 const more = (n: number): PickerActivity[] =>
   Array.from({ length: n }, (_, i) => ACTS[i] ?? { ...ACTS[3]!, id: `x${i}`, name: `Extra ${i}` });
@@ -288,8 +373,14 @@ describe("P14, P15: the list and the panel", () => {
 
   it("your pick is checked; theirs is named on theirs", () => {
     picker({ theirs: "questions" });
-    expect(screen.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /^Questions.*Sam's pick/ })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    expect(screen.getByRole("radio", { name: /^Questions.*Sam's pick/ })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
   });
 
   it("not agreed: still describes yours, and 'Go to Sam's pick: Questions'", () => {
@@ -345,7 +436,9 @@ describe("P16: group tabs, once there are 7 or more", () => {
   it("a tab shows only its group", () => {
     picker({ activities: more(7) });
     fireEvent.click(screen.getByRole("tab", { name: /Spend time/ }));
-    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label")?.split(",")[0])).toEqual(["Questions"]);
+    expect(
+      screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label")?.split(",")[0]),
+    ).toEqual(["Questions"]);
   });
 });
 
@@ -365,18 +458,28 @@ describe("P17: Random, once 2 or more are available", () => {
     vi.useFakeTimers();
     const at = Date.now();
     picker({ activities: twoReady, roll: { activity: "draw", at }, mine: "draw", theirs: "draw" });
-    const lit = () => screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on")).length;
+    const lit = () =>
+      screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on")).length;
     act(() => vi.advanceTimersByTime(100));
     expect(lit()).toBe(1);
     act(() => vi.advanceTimersByTime(2500));
     expect(lit()).toBe(0);
-    expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent("Random picked Draw Together for you both");
+    expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent(
+      "Random picked Draw Together for you both",
+    );
   });
 
   it("reduced motion: it lands at once (no running highlight)", () => {
     vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-    picker({ activities: twoReady, roll: { activity: "draw", at: Date.now() }, mine: "draw", theirs: "draw" });
-    expect(screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on"))).toHaveLength(0);
+    picker({
+      activities: twoReady,
+      roll: { activity: "draw", at: Date.now() },
+      mine: "draw",
+      theirs: "draw",
+    });
+    expect(
+      screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on")),
+    ).toHaveLength(0);
   });
 });
 

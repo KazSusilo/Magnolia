@@ -422,7 +422,8 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(within(screen.getByTestId("pick-card")).queryByText("Magnolia")).toBeNull();
     expect(within(screen.getByTestId("pick-card")).queryByText(/1969|1970/)).toBeNull();
     // Plain white with a black outline (the look comes with Style).
-    expect(screen.getByTestId("pick-card")).toHaveClass("bg-paper", "border-ink");
+    // Plain white paper (changed by #30: no ink outline; white in dark mode too, like a real card).
+    expect(screen.getByTestId("pick-card")).toHaveClass("bg-white");
   });
 
   it("drag a photo into a slot", async () => {

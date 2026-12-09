@@ -1,7 +1,14 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { activityRules } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, newRoomWithKey, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  joined,
+  mockTurnstile,
+  newRoomWithKey,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #30 the new look: each of you picks (P15), Random (P17) and your local time (P11), with the room as the referee

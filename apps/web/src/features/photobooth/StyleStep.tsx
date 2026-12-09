@@ -193,15 +193,17 @@ export function StyleStep({
             type="button"
             aria-pressed={chosen}
             onClick={() => !chosen && onFrame(f)}
-            className={`flex flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:outline-none ${
-              chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
+            className={`press flex flex-col items-center gap-1 rounded-2xl px-2 pt-2 pb-1 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              chosen
+                ? "press-primary bg-primary text-primary-foreground"
+                : "bg-card text-foreground"
             }`}
           >
             {/* The card's shape (its slots and band), in this style's colours. */}
             <span
               aria-hidden
               data-testid="style-preview"
-              className="flex flex-col border border-ink/10"
+              className="flex flex-col border border-black/10"
               style={{
                 background: fillCss(f, booth.colours),
                 // (As tall as fits its share of the row, up to 84 px; its width from the card's shape. From the
@@ -261,15 +263,17 @@ export function StyleStep({
             pressedLabel="Not done"
           />
         )}
-        {done && (
-          <p className="text-center text-sm text-ink-soft">Download before you leave</p>
-        )}
+        {done && <p className="text-center text-sm text-ink-soft">Download before you leave</p>}
       </div>
     );
 
   return (
     <div className="mt-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center text-2xl font-black tracking-tight outline-none sm:text-3xl">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="text-center text-2xl font-black tracking-tight outline-none sm:text-3xl"
+      >
         {done ? doneHeading(booth.layout) : styleHeading(booth.layout)}
       </h2>
       {changes}
@@ -297,7 +301,7 @@ export function StyleStep({
           >
             <div
               data-testid="style-card"
-              className="rounded-sm border-2 border-ink shadow-[3px_3px_0_0_var(--color-ink)]"
+              className="shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]"
               style={{
                 background: fillCss(booth.frame, booth.colours),
                 color: frame.text,

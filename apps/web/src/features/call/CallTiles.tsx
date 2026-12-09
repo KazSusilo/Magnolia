@@ -24,7 +24,10 @@ export interface TileShape {
 
 /** Until a person's colour is known: neutral (never someone else's colour). */
 const NO_COLOR = "var(--muted-foreground)";
-const ACCENT_COLOUR: Record<Accent, string> = { pink: "var(--color-pink)", blue: "var(--color-blue)" };
+const ACCENT_COLOUR: Record<Accent, string> = {
+  pink: "var(--color-pink)",
+  blue: "var(--color-blue)",
+};
 
 /** The time of day a local time falls in (its icon): morning 05–11, day 12–17, evening 18–04. */
 export type DayPart = "morning" | "day" | "evening";
@@ -158,7 +161,11 @@ function Tile({
   const personColour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
   const tagBody = (
     <>
-      <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }} />
+      <span
+        aria-hidden
+        className="size-2.5 shrink-0 rounded-full"
+        style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }}
+      />
       <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
     </>
@@ -192,7 +199,15 @@ function Tile({
         className="absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5"
       >
         {menu ? (
-          <TagMenu menu={menu} tagClass={tagClass} open={open} onOpenChange={setOpen} phoneControls={menuControls}>
+          <TagMenu
+            menu={menu}
+            label={label}
+            muted={muted}
+            tagClass={tagClass}
+            open={open}
+            onOpenChange={setOpen}
+            phoneControls={menuControls}
+          >
             {tagBody}
           </TagMenu>
         ) : (
@@ -271,7 +286,6 @@ function Video({
     </>
   );
 }
-
 
 /** The camera and mic buttons on your tile (laptops): 36 px, like the tag (#30). */
 const ICON_BUTTON =

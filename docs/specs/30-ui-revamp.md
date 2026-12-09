@@ -1,6 +1,6 @@
 # #30: The new look (Fusion): every screen restyled, with dark mode
 
-**Status:** Implemented in #30 (round 2 included) · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
+**Status:** Agreed, round 3 in progress · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
 
 ## Goal
 
@@ -253,6 +253,39 @@ shadcn dialogs.
 - **P32. Back to the lobby keeps your times** (bug). Going back to the lobby after an activity keeps each
   person's local time setting (it was reset, so it vanished until you switched it off and on).
 
+**Round 3 (after trying it again, 2026-12-09)**
+
+- **P33. Layout, picked like the lobby.** Each of you picks a layout (your dot and your partner's on the list;
+  the pill is yellow with both dots when you agree); someone arriving starts on their partner's pick. The list
+  shows just the names (**Classic** for the 4 cut, **Grid**, **2 cut**, **Polaroid**); the panel describes yours
+  in a line or two and its numbers: how many photos are taken and how many you keep (e.g. "6 taken · you keep
+  4"). When you agree: Select; when you don't: "Go to Sam's choice: Grid →" and "Choose the same layout to
+  start". A Select only counts for your own pick when both are the same. At most one change per 250 ms each.
+- **P34. Previews at the card's real proportions.** The layout preview (and the small drawings) are drawn from the
+  card's own measurements (the same as the download), so Grid's borders are as thin as the others'; no
+  "Magnolia" or date in the preview.
+- **P35. Pick shows who placed each photo.** Each photo on the card has the dot of whoever put it there (moved
+  photos keep their placer; a photo taken off clears it). The room keeps who placed what.
+- **P36. Pick in dark mode** shows the card as the black frame (dark slots, light dashed empty ones), not a white
+  rectangle; light mode stays white.
+- **P37. Nothing clips the selected photo's glow** on Pick (the yellow ring when you select a photo to swap).
+- **P38. Style, picked like the lobby.** Each of you picks a style (your dots, "Go to Sam's choice", Done only
+  when you agree, at most one change per 250 ms each). The styles are grouped in tabs: **Classic** (the plain
+  colours) and **Your colours** (the gradient made from your two colours); the tabs show each of your dots. The
+  style previews are small enough that no corner is cut off (every layout).
+- **P39. Pick, Style and Done keep the cameras in one place:** your two cameras stacked on the left, the card in
+  the middle, and on the right the heading, what to do and the buttons (Pick's photos, Style's styles there
+  too). Lobby and Again on one line.
+- **P40. The card can't be saved from the page.** On Pick, Style and Done the card's picture can't be dragged out
+  or saved with a right-click / long-press; the way to get it is Download. (A screenshot can't be stopped by any
+  website; a watermark until you download is for the pricing PR.)
+- **P41. Shoot: photos on the left, the chosen one on the right.** On Get ready and the shoot the photo slots are
+  in a column on the cameras' left; a photo you click shows on the cameras' right, smaller than the cameras but
+  big enough to see; the cameras are the same size on Get ready and during the shoot (nothing jumps when you both
+  press Ready), centred, and everything fits 1280 × 800 without scrolling.
+- **P42. Small tiles keep the buttons** (changes P27's tag): on a small video (Pick, Style, Done) your mic and
+  camera buttons stay; your tag shortens ("You"), never only a dot.
+
 ## Not in scope
 
 - The new landing page (after 1.0), languages, a creator program.
@@ -350,6 +383,12 @@ them to the PR branch.
   already there_ (the host, unless the host is the one arriving).
 - 2026-12-09 (building): P14: with 4 or fewer activities the list is one column (so the well isn't half empty
   next to the panel); two columns from 5.
+- 2026-12-09 (round 3, user tried it again): P33-P42. Layout and Style picked like the lobby (each of you, dots,
+  Go to the other's choice); Layout names and numbers; previews at the card's real proportions; who placed each
+  photo on Pick; Pick's card black in dark mode; the selection glow uncut; Style tabs (Classic, Your colours: the
+  user: "there's already two groups"); Pick, Style and Done with the cameras stacked on the left (user chose);
+  the card not savable from the page; Shoot photos on the left and the chosen one on the right, cameras one size;
+  small tiles keep the buttons and shorten your name (user chose).
 - 2026-12-09 (round 2, user tried it): P22–P32 added. Coming soon not clickable (user chose; changes P15); the
   panel wider; Layout like the lobby with a card preview; neutral layout drawings; the Shoot layout; the countdown
   a medium see-through number plus a draining yellow bar (user chose, from a side-by-side preview); flat video

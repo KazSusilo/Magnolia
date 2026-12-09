@@ -57,9 +57,7 @@ for (const size of SIZES) {
         await context.close();
       });
 
-      test("the lobby: alone, together, picks that differ, your tag menu; Layout", async ({
-        browser,
-      }) => {
+      test("the lobby: alone, together, your tag menu; Layout", async ({ browser }) => {
         const alex = await open(browser, size, theme, "America/Toronto");
         await alex.page.goto("/photobooth?action=create");
         const dialog = alex.page.getByRole("dialog", { name: "Create a room" });
@@ -74,11 +72,7 @@ for (const size of SIZES) {
         await expect(alex.page.getByTestId("room-status")).toHaveText("Sam is here!");
         await look(alex.page, `lobby-together-${size.name}-${theme}`);
 
-        await sam.page.getByRole("radio", { name: /^Questions/ }).click();
-        await expect(alex.page.getByRole("button", { name: /Go to Sam's pick/ })).toBeVisible();
-        await look(alex.page, `lobby-differ-${size.name}-${theme}`);
-        await sam.page.getByRole("radio", { name: /^Photobooth/ }).click();
-
+        // (#30 P22: with only the Photobooth available you both stay on it; no "different picks" picture.)
         await alex.page.getByRole("button", { name: /edit your name and colour/ }).click();
         await expect(alex.page.getByRole("textbox", { name: "Your name" })).toBeVisible();
         await look(alex.page, `tag-menu-${size.name}-${theme}`);

@@ -96,7 +96,7 @@ export function check(code: string, who: Person, turnstileToken?: string) {
 interface JoinOptions {
   origin?: string | null;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
-  hello?: { name?: string; seatKey?: string; colour?: string } | false;
+  hello?: { name?: string; seatKey?: string; colour?: string; offset?: number | null } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
@@ -170,6 +170,7 @@ export async function join(code: string, who: Person, opts: JoinOptions = {}) {
       name: hello.name ?? "",
       ...(hello.seatKey ? { seatKey: hello.seatKey } : {}),
       ...(hello.colour ? { colour: hello.colour } : {}),
+      ...(hello.offset !== undefined ? { offset: hello.offset } : {}),
     });
   }
   return { res, socket };

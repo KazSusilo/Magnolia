@@ -102,3 +102,40 @@ describe("#30 P11: your local time", () => {
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: -300 });
   });
 });
+
+describe("#30 review: quick changes aren't lost (the room takes one per 250 ms each)", () => {
+  it("P11: off, on, off within 250 ms: the room ends up with off", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inRoom(conn);
+    conn.setTime(null);
+    t = 10;
+    conn.setTime(540);
+    t = 20;
+    conn.setTime(null);
+    expect(timers.delays()).toContain(240);
+    t = 250;
+    timers.run(240);
+    const sent = ws.messages.filter((m) => m.type === "set-time");
+    expect(sent.at(-1)).toEqual({ type: "set-time", offset: null });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("P15: two picks within 250 ms: the last one reaches the room", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inRoom(conn);
+    conn.setActivity("draw");
+    t = 10;
+    conn.setActivity("questions");
+    // Not inside the room's 250 ms gap (it would drop it): it waits its turn.
+    expect(ws.messages.filter((m) => m.type === "set-activity")).toHaveLength(1);
+    t = 250;
+    timers.run(240);
+    const sent = ws.messages.filter((m) => m.type === "set-activity");
+    expect(sent).toEqual([
+      { type: "set-activity", activity: "draw" },
+      { type: "set-activity", activity: "questions" },
+    ]);
+  });
+});

@@ -349,8 +349,12 @@ function picker(p: Partial<React.ComponentProps<typeof ActivityPicker>> = {}) {
     onRandom: vi.fn(),
     ...p,
   };
-  render(<ActivityPicker {...props} />);
-  return props;
+  const r = render(<ActivityPicker {...props} />);
+  return {
+    ...props,
+    rerender: (q: Partial<React.ComponentProps<typeof ActivityPicker>>) =>
+      r.rerender(<ActivityPicker {...props} {...q} />),
+  };
 }
 
 describe("P13: no visible heading", () => {
@@ -491,5 +495,84 @@ describe("P18: card or strip, from the layout", () => {
       expect(doneHeading(layout)).toBe("Your card is ready");
       expect(styleHeading(layout)).toBe("Style your card");
     }
+  });
+});
+
+describe("#30 review: the roll and the picker", () => {
+  const twoReady = ACTS.map((a) => (a.id === "draw" ? { ...a, available: true } : a));
+  const lit = () =>
+    screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on")).length;
+
+  it("P17: another room update mid-roll (a new copy of the same roll) doesn't freeze it", () => {
+    vi.useFakeTimers();
+    const at = Date.now();
+    const p = picker({ activities: twoReady, roll: { activity: "draw", at }, mine: "draw", theirs: "draw" });
+    act(() => vi.advanceTimersByTime(1000));
+    p.rerender({ roll: { activity: "draw", at } }); // (e.g. Sam renamed: the booth comes again)
+    act(() => vi.advanceTimersByTime(1600));
+    expect(lit()).toBe(0);
+    expect(screen.getByRole("button", { name: "Ready" })).toBeEnabled();
+  });
+
+  it("P17: the roll follows the room's clock, not this computer's (a clock 30 s slow still rolls 2.5 s)", () => {
+    vi.useFakeTimers();
+    const serverNow = Date.now() + 30_000;
+    picker({ activities: twoReady, roll: { activity: "draw", at: serverNow }, mine: "draw", theirs: "draw", clockOffset: 30_000 });
+    act(() => vi.advanceTimersByTime(100));
+    expect(lit()).toBe(1);
+    act(() => vi.advanceTimersByTime(2500));
+    expect(lit()).toBe(0);
+  });
+
+  it("P17: an old roll (back in the lobby later) isn't announced again", () => {
+    vi.useFakeTimers();
+    picker({ activities: twoReady, roll: { activity: "draw", at: Date.now() - 60_000 }, mine: "draw", theirs: "draw" });
+    act(() => vi.advanceTimersByTime(100));
+    expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent("");
+  });
+
+  it("P17: a roll brings you to All, and you stay there after it lands", () => {
+    vi.useFakeTimers();
+    const seven = more(7).map((a, i) => (i < 2 ? { ...a, available: true } : a));
+    const p = picker({ activities: seven });
+    fireEvent.click(screen.getByRole("tab", { name: /Play/ }));
+    p.rerender({ roll: { activity: "draw", at: Date.now() }, mine: "draw", theirs: "draw" });
+    act(() => vi.advanceTimersByTime(2600));
+    expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keyboard: the list is one Tab stop; arrow keys move to (and pick) the next one", () => {
+    const p = picker();
+    const radios = screen.getAllByRole("radio");
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    fireEvent.keyDown(radios[0]!, { key: "ArrowDown" });
+    expect(p.onPick).toHaveBeenCalledWith("draw");
+    expect(radios[1]).toHaveFocus();
+  });
+
+  it("contrast: Coming soon pills aren't faded (they're clickable, so they need AA contrast)", () => {
+    picker();
+    for (const r of screen.getAllByRole("radio")) expect(r.className).not.toMatch(/opacity-/);
+  });
+});
+
+describe("#30 review: press and hold", () => {
+  it("P12: a touch that turns into a scroll (pointercancel) doesn't open your menu", () => {
+    vi.useFakeTimers();
+    render(
+      <SelfTile
+        call={call}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="You (Alex)"
+        menu={{ name: "Alex", onRename: vi.fn(), colour: "pink", partnerColour: null, partnerName: "Sam", onColour: vi.fn(), showTime: true, onShowTime: vi.fn() }}
+      />,
+    );
+    const tile = screen.getByTestId("self-tile");
+    fireEvent.pointerDown(tile, { pointerType: "touch" });
+    fireEvent.pointerCancel(tile, { pointerType: "touch" });
+    act(() => vi.advanceTimersByTime(600));
+    expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
   });
 });

@@ -335,12 +335,20 @@ describe("#30 P11: your local time", () => {
     host.send({ type: "leave" });
     await host.waitForClose();
     await settle();
+    // (Parsed, not searched for "547": those digits can turn up by chance inside a saved timestamp.)
     const stored = await runInDurableObject(roomStub(code), async (_i, state) =>
-      JSON.stringify([...(await state.storage.list()).entries()]),
+      Object.fromEntries((await state.storage.list()).entries()),
     );
-    expect(stored).toContain('"booth"'); // (the booth was saved: something to search)
-    expect(stored).not.toContain("547");
-    expect(stored).not.toContain("-217");
+    const saved = (stored.meta as { booth?: { times: unknown } } | undefined)?.booth;
+    expect(saved).toBeDefined(); // (the booth was saved: something to check)
+    expect(saved!.times).toEqual({ host: null, guest: null });
+    // …and no offset kept anywhere else in storage either.
+    const offsets: unknown[] = [];
+    JSON.stringify(stored, (key, value) => {
+      if (key === "offset" || key === "times") offsets.push(value);
+      return value;
+    });
+    expect(offsets).toEqual([{ host: null, guest: null }]);
   });
 
   it("works in an activity too (it's your clock, not a lobby choice)", async () => {

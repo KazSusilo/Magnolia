@@ -226,6 +226,27 @@ export async function roomWithHost(
   return room;
 }
 
+/**
+ * Both pick `layout` on Layout (#30 P33: each of you picks; the card's layout changes once you both picked the same).
+ * Resolves once both have been told the card's layout is `layout`. (Not for the layout the card already has.)
+ */
+export async function bothPickLayout(room: Pick<PairRoom, "host" | "guest">, layout: string) {
+  room.host.send({ type: "set-layout", layout } as never);
+  room.guest.send({ type: "set-layout", layout } as never);
+  for (const who of [room.host, room.guest]) {
+    for (;;) if ((await who.next("booth")).booth.layout === layout) break;
+  }
+}
+
+/** The same on Style (#30 P38): both pick `frame`; resolves once both have been told the card's frame is `frame`. */
+export async function bothPickFrame(room: Pick<PairRoom, "host" | "guest">, frame: string) {
+  room.host.send({ type: "set-frame", frame } as never);
+  room.guest.send({ type: "set-frame", frame } as never);
+  for (const who of [room.host, room.guest]) {
+    for (;;) if ((await who.next("booth")).booth.frame === frame) break;
+  }
+}
+
 /** Both press Ready in the lobby for the Photobooth (#20 P3); resolves once both are on its Layout step. */
 export async function startPhotobooth(room: Pick<PairRoom, "host" | "guest">) {
   for (const who of [room.host, room.guest]) {

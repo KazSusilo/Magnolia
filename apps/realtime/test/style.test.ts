@@ -1,6 +1,12 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
+import {
+  bothPickFrame,
+  bothPickLayout,
+  mockTurnstile,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #19: Style and Done, with the room as the referee (tests written from docs/specs/19-style.md before the code).
@@ -60,10 +66,8 @@ async function roomBooth(code: string): Promise<Booth> {
 /** (`layoutDate`: the host's date, sent with its Ready on Layout.) */
 async function shot(layout: Layout = "2-cut", layoutDate?: string) {
   const room = await roomWithHost({ guest: true });
-  if (layout !== "4-cut") {
-    room.host.send({ type: "set-layout", layout });
-    await untilBoth(room, (b) => b.layout === layout);
-  }
+  // (changed by #30 P33: each of you picks the layout; the card's changes once you both picked it)
+  if (layout !== "4-cut") await bothPickLayout(room, layout);
   room.host.send({
     type: "set-ready",
     ready: true,
@@ -111,40 +115,58 @@ async function styling(hostDate?: string, layoutDate?: string) {
 }
 
 describe("#19 P3: one shared frame", () => {
-  it("Style starts on White; the guest chooses Black: both see it", async () => {
+  it("Style starts on White; the guest chooses Black: both see it (changed by #30 P38)", async () => {
     const room = await styling();
     expect((await roomBooth(room.code)).frame).toBe("white");
     room.guest.send(frame("black"));
+    // (#30 P38: the guest's pick, seen by both; the card's frame once the host picks it too.)
+    expect(await untilBoth(room, (b) => b.frames.guest === "black")).toMatchObject({
+      frame: "white",
+    });
+    room.host.send(frame("black"));
     const b = await untilBoth(room, (b) => b.frame === "black");
     expect(b.step).toBe("style");
   });
 
-  it("the half-second gap, as on Layout: a second change within 0.5 s doesn't count, after it does", async () => {
+  it("the half-second gap, as on Layout: a second change within 0.5 s doesn't count, after it does (changed by #30 P38)", async () => {
+    // (#30 P38: each of you has your own gap, 250 ms, as for your activity pick.)
     const room = await styling();
-    room.host.send(frame("black"));
-    await untilBoth(room, (b) => b.frame === "black");
+    await bothPickFrame(room, "black");
+    later(100); // within your own gap of your last change
     room.guest.send(frame("gradient"));
+    room.host.send(frame("gradient"));
     await settle();
-    expect((await roomBooth(room.code)).frame).toBe("black");
-    later(500);
+    expect(await roomBooth(room.code)).toMatchObject({
+      frame: "black",
+      frames: { host: "black", guest: "black" },
+    });
+    later(200); // past it
     room.guest.send(frame("gradient"));
+    room.host.send(frame("gradient"));
     expect((await untilBoth(room, (b) => b.frame === "gradient")).frame).toBe("gradient");
   });
 
-  it("changing the frame clears both Dones", async () => {
+  it("changing the frame clears both Dones (changed by #30 P38)", async () => {
+    // (#30 P38: a change of either pick clears both, even before the card's frame changes.)
     const room = await styling();
     room.host.send(done("2-cut", "white"));
     await untilBoth(room, (b) => b.ready.host);
     room.guest.send(frame("gradient"));
-    const b = await untilBoth(room, (b) => b.frame === "gradient");
+    const b = await untilBoth(room, (b) => b.frames.guest === "gradient");
+    expect(b.frame).toBe("white");
     expect(b.ready).toEqual({ host: false, guest: false });
   });
 
-  it("attack: a frame before Style (on Pick) or after it (on Done) changes nothing", async () => {
+  it("attack: a frame before Style (on Pick) or after it (on Done) changes nothing (changed by #30 P38)", async () => {
+    // (#30 P38: both of you send it, so a frame let through would change the card's; nor do your picks change.)
     const room = await shot("2-cut");
     room.host.send(frame("black"));
+    room.guest.send(frame("black"));
     await settle();
-    expect((await roomBooth(room.code)).frame).toBe("white");
+    expect(await roomBooth(room.code)).toMatchObject({
+      frame: "white",
+      frames: { host: "white", guest: "white" },
+    });
 
     const finished = await styling();
     finished.host.send(done("2-cut", "white"));
@@ -152,8 +174,12 @@ describe("#19 P3: one shared frame", () => {
     await untilBoth(finished, (b) => b.step === "done");
     later(600);
     finished.host.send(frame("gradient"));
+    finished.guest.send(frame("gradient"));
     await settle();
-    expect((await roomBooth(finished.code)).frame).toBe("white");
+    expect(await roomBooth(finished.code)).toMatchObject({
+      frame: "white",
+      frames: { host: "white", guest: "white" },
+    });
   });
 
   it("attack: a style that isn't one of the 8 is rejected as a bad message", async () => {
@@ -165,10 +191,9 @@ describe("#19 P3: one shared frame", () => {
 });
 
 describe("#19 P4: Done, together", () => {
-  it("both press Done for the frame you saw: on to the Done screen, Readys cleared, frame and card kept", async () => {
+  it("both press Done for the frame you saw: on to the Done screen, Readys cleared, frame and card kept (changed by #30 P38)", async () => {
     const room = await styling();
-    room.host.send(frame("gradient"));
-    await untilBoth(room, (b) => b.frame === "gradient");
+    await bothPickFrame(room, "gradient"); // (#30 P38: both pick it)
     room.host.send(done("2-cut", "gradient"));
     await untilBoth(room, (b) => b.ready.host);
     room.guest.send(done("2-cut", "gradient"));
@@ -186,13 +211,14 @@ describe("#19 P4: Done, together", () => {
     expect((await untilBoth(room, (b) => !b.ready.host)).step).toBe("style");
   });
 
-  it("a Done for a frame your partner just switched away from doesn't count", async () => {
+  it("a Done for a frame your partner just switched away from doesn't count (changed by #30 P38)", async () => {
+    // (#30 P38: the host switching away means your picks differ; a Done only counts when they're the same.)
     const room = await styling();
     room.host.send(done("2-cut", "white"));
     await untilBoth(room, (b) => b.ready.host);
     room.host.send(frame("black")); // (just before the guest's Done for White)
     room.guest.send(done("2-cut", "white"));
-    await untilBoth(room, (b) => b.frame === "black");
+    await untilBoth(room, (b) => b.frames.host === "black");
     await settle();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("style");
@@ -256,8 +282,7 @@ describe("#19 P4: Done, together", () => {
         }) as never);
       }
     });
-    room.guest.send(frame("gradient"));
-    await untilBoth(room, (b) => b.frame === "gradient");
+    await bothPickFrame(room, "gradient"); // (changed by #30 P38: both pick it)
     room.host.send(done("2-cut", "gradient"));
     room.guest.send(done("2-cut", "gradient"));
     await untilBoth(room, (b) => b.step === "done");
@@ -269,8 +294,7 @@ describe("#19 P10: Go again, together", () => {
   /** Through Style (in Gradient) to the Done screen. */
   async function finished() {
     const room = await styling(utcDay());
-    room.host.send(frame("gradient"));
-    await untilBoth(room, (b) => b.frame === "gradient");
+    await bothPickFrame(room, "gradient"); // (changed by #30 P38: both pick it)
     room.host.send(done("2-cut", "gradient"));
     room.guest.send(done("2-cut", "gradient"));
     await untilBoth(room, (b) => b.step === "done");
@@ -316,6 +340,7 @@ describe("#19 P10: Go again, together", () => {
     const b = await untilBoth(room, (b) => b.step === "layout");
     expect(b).toMatchObject({
       layout: "2-cut",
+      layouts: { host: "2-cut", guest: "2-cut" }, // (#30 P33: both picks on the layout you had)
       left: "host",
       step: "layout",
       ready: { host: false, guest: false },

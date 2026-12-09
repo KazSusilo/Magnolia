@@ -1,6 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  bothPickLayout,
+  joined,
+  mockTurnstile,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #25: Back to the lobby from the Done screen, and this round's photos never for a new person in your partner's
@@ -60,8 +67,7 @@ const layoutReady = (ready = true) => ({ type: "set-ready", ready, layout: "2-cu
 /** Into the Photobooth's Layout (2 cut), from the lobby. */
 async function onLayout() {
   const room = await roomWithHost({ guest: true }); // (both pressed Ready in the lobby: on Layout)
-  room.host.send({ type: "set-layout", layout: "2-cut" });
-  await untilBoth(room, (b) => b.layout === "2-cut");
+  await bothPickLayout(room, "2-cut"); // (changed by #30 P33: each of you picks; the card's once you agree)
   return room;
 }
 

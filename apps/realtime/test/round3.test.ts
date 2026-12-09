@@ -124,9 +124,8 @@ async function onPick() {
   later(600);
   for (const w of [room.host, room.guest]) w.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
   const started = await until(room.host, (b) => b.shoot.run !== null);
+  // (The room works out that the shoot's over, and that you're on Pick, when the next message arrives.)
   later(started.shoot.run!.count * 10_000 + 1_000);
-  for (const w of [room.host, room.guest]) w.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
-  await until(room.host, (b) => b.step === "pick");
   return room;
 }
 

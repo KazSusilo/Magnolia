@@ -1,6 +1,7 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  bothPickLayout,
   joined,
   mockTurnstile,
   newRoomWithKey,
@@ -86,18 +87,23 @@ describe("#20 P1: you start in the lobby", () => {
     expect((await guest.next("welcome")).booth.step).toBe("lobby");
   });
 
-  it("nothing of the Photobooth changes in the lobby (no layout, frame or sides; Back does nothing)", async () => {
+  it("nothing of the Photobooth changes in the lobby (no layout, frame or sides; Back does nothing) (changed by #30 P33, P38)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send({ type: "set-layout", layout: "grid" });
-    room.guest.send({ type: "set-frame", frame: "black" });
+    // (#30 P33, P38: both of you pick, so a layout or frame that was let through would change the card's.)
+    for (const who of [room.host, room.guest]) {
+      who.send({ type: "set-layout", layout: "grid" });
+      who.send({ type: "set-frame", frame: "black" });
+    }
     room.host.send({ type: "step-back" });
     room.guest.send({ type: "swap-sides" }); // (review: the sides are the Photobooth's too)
     await settle();
     expect(await roomBooth(room.code)).toMatchObject({
       step: "lobby",
       layout: "4-cut",
+      layouts: { host: "4-cut", guest: "4-cut" },
       left: "host",
       frame: "white",
+      frames: { host: "white", guest: "white" },
     });
   });
 });
@@ -246,10 +252,9 @@ describe("#20 P3: ready up together", () => {
 });
 
 describe("#20 P9: when your partner drops out mid-activity", () => {
-  it("you stay on the same step, and they come back to it (not the lobby)", async () => {
+  it("you stay on the same step, and they come back to it (not the lobby) (changed by #30 P33)", async () => {
     const room = await roomWithHost({ guest: true });
-    room.host.send({ type: "set-layout", layout: "polaroid" });
-    await untilBoth(room, (b) => b.layout === "polaroid");
+    await bothPickLayout(room, "polaroid"); // (#30 P33: both pick it)
     room.guest.ws.close(1000, "reload");
     await room.guest.waitForClose();
     await room.host.next("peer-left");

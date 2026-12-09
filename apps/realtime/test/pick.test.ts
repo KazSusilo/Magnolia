@@ -1,6 +1,6 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
+import { bothPickLayout, joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #18: the Pick step, with the room as the referee (tests written from docs/specs/18-pick.md before the code).
@@ -59,10 +59,8 @@ async function roomBooth(code: string): Promise<Booth> {
 /** A whole shoot, automatic 10 s, for `layout` (2-cut: 4 photos; 4-cut: 6; Polaroid: 3). Ends 1 s after the last. */
 async function shot(layout: Layout = "2-cut") {
   const room = await roomWithHost({ guest: true });
-  if (layout !== "4-cut") {
-    room.host.send({ type: "set-layout", layout });
-    await untilBoth(room, (b) => b.layout === layout);
-  }
+  // (changed by #30 P33: each of you picks the layout; the card's changes once you both picked it)
+  if (layout !== "4-cut") await bothPickLayout(room, layout);
   for (const who of [room.host, room.guest]) who.send({ type: "set-ready", ready: true, layout });
   await untilBoth(room, (b) => b.step === "shoot");
   const settings = { timer: 10, oneByOne: false } as const;
@@ -226,17 +224,20 @@ describe("#18 P8: Next, together", () => {
 });
 
 describe("#18 P9: no going back from Pick", () => {
-  it("Back on Pick is refused (no reshoot, no new layout)", async () => {
+  it("Back on Pick is refused (no reshoot, no new layout) (changed by #30 P33)", async () => {
     const room = await shot();
     room.host.send(move(0, 3, null));
     await untilBoth(room, (b) => b.pick[0] === 3);
     later(600);
     room.host.send({ type: "step-back" });
+    // (#30 P33: both send it, so a layout let through would change the card's; nor do your picks change.)
     room.host.send({ type: "set-layout", layout: "4-cut" });
+    room.guest.send({ type: "set-layout", layout: "4-cut" });
     await settle();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("pick");
     expect(b.layout).toBe("2-cut");
+    expect(b.layouts).toEqual({ host: "2-cut", guest: "2-cut" });
   });
 });
 

@@ -1,13 +1,12 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, startPhotobooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
 
 /** #30 round 3 (P41), in real browsers: the shoot's layout (tests written from the spec before the code). */
 test.use({ viewport: { width: 1280, height: 800 } });
 
 async function together(page: Page, browser: Browser) {
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ permissions: ["camera", "microphone"] });
-  const sam = { context, page: await context.newPage() };
+  const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   return sam;

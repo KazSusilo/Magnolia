@@ -1116,8 +1116,14 @@ until there are activities to use them. Spec: [`docs/specs/30-ui-revamp.md`](spe
    preview), the date shared the logo's font (Gaegu, chosen from six), the local time distracted while posing
    (lobby only), and a bug: going back to the lobby forgot everyone's local time. The tests then caught two more:
    6 photo slots pushed the page sideways at 1280, and a flaky focus test (it now waits for the menu).
-9. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
-   on a Mac, so the reference pictures come from CI's Linux machine.
+9. **Round 3:** Layout and Style became "pick like the lobby" (your dot, theirs, Go to their choice) on the
+   server too; Pick shows who placed each photo; Pick, Style and Done share one arrangement so the cameras never
+   move; the shoot's photos moved left. The tests caught the cameras jumping 28 px when the shoot started (two
+   title rows of different heights), and phones losing your name; mutation testing caught a test where the mover
+   and the placer were the same person. The user's next tweaks (select while you differ, previewing your own pick,
+   style thumbnails) go in the next PR.
+10. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
+    on a Mac, so the reference pictures come from CI's Linux machine.
 
 **Numbers:** shared 203, web 655, realtime 431 tests; e2e 340 passed in every browser and lane, and the 7 changed
 e2e files 3× (801 runs; the one failure, an accessibility check run while the tag menu was still fading in, fixed

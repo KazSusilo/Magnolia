@@ -333,6 +333,22 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
 
+### The steps, since #30 round 3
+
+- **Layout and Style are picked like the lobby:** each of you has your own pick (`booth.layouts`, `booth.frames`);
+  the card's layout or style changes once you both picked the same; Select / Done only then, else "Go to Sam's
+  choice". Each person's pick at most once per 250 ms. Someone arriving starts on their partner's pick.
+- **Layout:** the list shows Classic, Grid, 2 cut, Polaroid; the panel describes your pick and its numbers (photos
+  taken, photos you keep); every drawing is the card's own measurements (as downloaded), without logo or date.
+- **Style:** tabs Classic (the plain colours) and Your colours (the gradient); small round swatches.
+- **Pick:** a dot of whoever placed each photo (`booth.pickBy`; a moved photo keeps its placer); the card is black
+  in dark mode.
+- **Pick, Style and Done in one arrangement:** cameras stacked on the left, the card in the middle, the heading,
+  options and buttons on the right (Lobby and Again on one line). The card can't be dragged out or saved with a
+  right-click (screenshots can't be stopped; a watermark is for the pricing PR).
+- **Shoot:** photos on the cameras' left, the photo you click on their right; the cameras one size and in one place
+  on Get ready and during the shoot.
+
 ### The steps, since #30 round 2
 
 - **Coming soon** activities are shown, greyed, but can't be picked (the room refuses them); the lobby's list is
@@ -669,3 +685,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 118 | A see-through countdown and a draining bar                                                                                        | A big solid number; a pill above                                          | The user, from a side-by-side preview: you still see yourselves                                                                          |
 | 119 | Gaegu for the date                                                                                                                | Fraunces, Quicksand, Nunito, Cormorant, Comfortaa                         | The user, from six on the same card                                                                                                      |
 | 120 | Local time only in the lobby                                                                                                      | Everywhere                                                                | It distracts while you pose                                                                                                              |
+| 121 | Layout and Style picked like the lobby                                                                                            | One shared choice either of you changes                                   | The user: you both should agree, and see where the other is                                                                              |
+| 122 | Pick, Style and Done share one arrangement                                                                                        | Each step its own layout                                                  | The user: the cameras shouldn't move between steps                                                                                       |
+| 123 | Small tiles keep the buttons and shorten your name                                                                                | Hide the buttons; show only a dot                                         | The user chose                                                                                                                           |

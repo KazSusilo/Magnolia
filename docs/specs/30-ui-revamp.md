@@ -1,6 +1,6 @@
 # #30: The new look (Fusion): every screen restyled, with dark mode
 
-**Status:** Agreed, round 3 in progress · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
+**Status:** Implemented in #30 (rounds 1–3) · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
 
 ## Goal
 

@@ -20,80 +20,70 @@ except where a promise below says otherwise.
 
 ## Sketches
 
-Laptop (1280 px) unless marked. Everything sits on the graph paper.
+Screenshots of the agreed mockups (round 9, `exp/ui-directions`), so the promises can be read against the real
+picture. The mockups have 9 pretend activities so the group tabs and Random show; in 1.0 the list is the real 4,
+and the tabs and Random stay hidden (P16, P17). Screens the mockups didn't cover keep a drawing.
 
-**1. The top bar on every room screen.** One frosted bar (about 64 px tall), floating, sticky at the top.
+**1. The lobby, together** (laptop, light and dark). Frosted top bar; halos (Sam is talking: full colour,
+pulsing); local times; the list in the lilac well, the panel the same height; no visible heading.
+
+![The lobby, together](30-ui-revamp/lobby-together.png)
+![The lobby, together, dark](30-ui-revamp/lobby-together-dark.png)
+
+**2. You don't agree:** your dot on yours, Sam's dot on theirs; the panel still describes yours, with "Go to
+Sam's pick".
+
+![Different picks](30-ui-revamp/lobby-disagree.png)
+
+**3. Alone:** a dashed "Waiting for your partner…" box; no Ready, "Send your partner the link (top right) to
+start".
+
+![The lobby, alone](30-ui-revamp/lobby-alone.png)
+
+**4. Camera off:** the same simple person, as a soft outline in their colour, with a "Camera off" badge.
+
+![Camera off](30-ui-revamp/camera-off.png)
+
+**5. Your tag:** on hover it lifts and the ✎ slides out; it opens the tag menu (name, colour, local time).
+
+![Your tag on hover](30-ui-revamp/tag-hover.png)
+![The tag menu](30-ui-revamp/tag-menu.png)
+
+**6. The room code is the copy button:** pressed, it turns yellow, "✓ Link copied".
+
+![Link copied](30-ui-revamp/link-copied.png)
+
+**7. Random, mid-roll** (shown once 2+ activities are available): the highlight runs through the list, slowing
+down.
+
+![Random rolling](30-ui-revamp/random-rolling.png)
+
+**8. Phone (390 px):** no time and no buttons on the videos; the tag menu also has Mic and Camera.
+
+<img src="30-ui-revamp/lobby-phone.png" width="300" alt="The lobby on a phone"> <img src="30-ui-revamp/tag-menu-phone.png" width="300" alt="The tag menu on a phone">
+
+**9. Done:** "Your card is ready" or "Your strip is ready", Download, then Lobby and Again; "Download before you
+leave".
+
+![Done, a card](30-ui-revamp/done-card.png)
+![Done, a strip](30-ui-revamp/done-strip.png)
+![Done, dark](30-ui-revamp/done-dark.png)
+
+<img src="30-ui-revamp/done-phone.png" width="300" alt="Done on a phone">
+
+**10. In an activity** (not mocked): the steps sit in the middle of the same top bar.
 
 ```
- ╭──────────────────────────────────────────────────────────────────────────────────────────────╮
- │  Magnolia                                   ⇥ Leave room   [ Room XAP-62S 🔗 ]   (☾)         │
- ╰──────────────────────────────────────────────────────────────────────────────────────────────╯
-   pressed: [ ✓ Link copied ] (yellow, 1.6 s)                         ☾/☀ = dark/light mode
-
- In an activity, the steps sit in the middle of the same bar:
  │  Magnolia     (1 Layout)(2 Shoot)(3 Pick)(4 Style)(5 Done)    ⇥ Leave room  [ XAP-62S 🔗 ] (☾) │
 ```
 
-**2. The lobby, together.** No visible heading (it's there for screen readers). The list on the left in a lilac
-well, two per row; the panel on the right, the same height.
+**11. Layout, Shoot, Pick, Style** (not mocked): same layouts as today, restyled: panels are white rounded cards
+with a lilac edge, choices are pills/tiles with the yellow "selected" look, main buttons the yellow pressable
+button, secondary ones lilac. Screenshots of each, light and dark, at both widths, go to you while building.
 
-```
- ╭─────────────────────────────╮  ╭─────────────────────────────╮
- │                      ☾ 21:40│  │                      ☀ 08:40│     halo: the person's colour;
- │                             │  │                             │     full and pulsing while they talk
- │ (● You (Alex) ✎)     🎙 📷  │  │ (● Sam)                     │
- ╰─────────────────────────────╯  ╰─────────────────────────────╯
- ┌──────────────────────────────────────────────┐  ┌────────────────────────────┐
- │ (📷 Photobooth          ●●)  (✏ Draw   Soon) │  │ ●● You both picked         │
- │ (💬 Questions     Soon)    (🎮 Mini-games Soon)│  │ 📷 Photobooth              │
- │                                              │  │ Take four photos together,  │
- │                                              │  │ pick your favourites and…  │
- │                                              │  │ 👥 The two of you ⏱ 5 min  │
- │                                              │  │ [        Ready         ]   │
- └──────────────────────────────────────────────┘  │ Sam is ready               │
-                                                   └────────────────────────────┘
-```
-
-**3. The lobby, alone.** Your partner's video is a dashed lilac box, "Waiting for your partner…"; the panel's
-Ready is replaced by "Send your partner the link (top right) to start".
-
-**4. Your tag menu** (your own tag; on a laptop the ✎ appears on hover, on touch screens it always shows).
-
-```
- ┌───────────────────────────────┐
- │ Your name  [ Alex           ] │
- │ Your colour (Pink)            │
- │ ● ● ● ● ● ● ● ●  (Sam's ✕)    │
- │ ───────────────────────────── │
- │ Show my local time       (●━) │
- │ Sam sees it on your video too │
- │ ───────────────────────────── │   phones only:
- │ [🎙 Mic on]  [📷 Camera on]    │   (laptops have the buttons on the video)
- └───────────────────────────────┘
-```
-
-**5. Phone (390 px), lobby.** Videos side by side and small; no time and no mic/camera buttons on the videos (a
-small mic-off badge only); press and hold your video, or tap your tag, for the tag menu. The list, then the panel,
-stacked.
-
-**6. The activity screens (Layout, Shoot, Pick, Style).** Same layouts as today, restyled: panels are white
-rounded cards with a lilac edge, choices are pills/tiles with the yellow "selected" look, main buttons are the
-yellow pressable button, secondary ones lilac.
-
-**7. Done.** Videos stacked on the left, the card in the middle, actions on the right.
-
-```
- ╭──────────╮   ┌──────────────────────┐   Your strip is ready      ← "card" or "strip" from the layout
- │  Alex    │   │  ┌────────────────┐  │   [ ⤓ Download ]
- ╰──────────╯   │  │   the card     │  │   [ Lobby ] [ Again ]
- ╭──────────╮   │  └────────────────┘  │   Download before you leave
- │  Sam     │   └──────────────────────┘
- ╰──────────╯
-```
-
-**8. Home and the Photobooth page.** Same content and layout as today (the new landing page comes after 1.0),
-restyled: Caveat logo, Nunito text, activity cards as Fusion pills/cards, the Create and Join dialogs as shadcn
-dialogs.
+**12. Home and the Photobooth page** (not mocked): same content and layout as today (the new landing page comes
+after 1.0), restyled: Caveat logo, Nunito text, activity cards as Fusion cards, the Create and Join dialogs as
+shadcn dialogs.
 
 ## Promises
 
@@ -153,6 +143,9 @@ dialogs.
 - **P8. The halo.** Each video has a 5 px ring in that person's colour (pale when quiet); while they talk it turns
   full colour and gently pulses (about once a second) with a soft glow. With reduced motion: a steady, stronger
   ring, no pulse. Speaking is detected exactly as today.
+- **P8b. Camera off** (sketch 4): instead of the text on a dark box, the same simple person outline as the
+  mockups, in a soft tint of that person's colour, with a small "Camera off" badge (named "Your camera is
+  off" / "Sam's camera is off" for screen readers, as today).
 - **P9. Your tag shows it can be edited.** In the lobby, your own tag is a button: on hover it lifts 1 px and a
   ✎ slides out; on touch screens the ✎ always shows; keyboard focus shows it too. It opens the tag menu (sketch
   4). Outside the lobby your tag is not editable (as today).
@@ -287,6 +280,7 @@ clock (no ticking messages).
 | P5 dark mode | e2e: device dark → dark; switch → remembered after reload; no flash (theme class present in the first HTML) |
 | P6, P7 top bar, copy | e2e: copy writes the link to the clipboard, the button says "Link copied", reverts after 1.6 s; refused copy shows the link |
 | P8 halo | unit: speaking adds the pulse; reduced motion: no animation, stronger ring |
+| P8b camera off | unit: camera off shows the outline and the badge, named "Sam's camera is off"; no dark box |
 | P9, P10 tag menu | unit + e2e: tag button in lobby only; name and colour change and reach the partner; partner's colour refused; Esc returns focus |
 | P11 local time | shared: offset validation (−720, +840 pass; −721, +841, 30.5, "x" refused); realtime: stored per seat, sent to partner, refused values ignored; e2e: two browsers with different time zones see each other's time; switching off hides it on both |
 | P12 phones | e2e (iphone project): no time, no controls on videos; hold opens the menu with Mic/Camera |
@@ -312,4 +306,5 @@ them to the PR branch.
 ## Changes
 
 - 2026-12-08: drafted.
+- 2026-12-08: sketches are now screenshots of the mockups (user); camera off shows the person outline (P8b, user).
 - 2026-12-08: tabs and Random built now, hidden until useful (user); picking separately (P15) added for them.

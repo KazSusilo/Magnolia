@@ -44,6 +44,10 @@ async function inRoom(
   return ws;
 }
 
+/** The wait before a paced message (your pick, your time) goes: the one short timer (not the ping, etc.). */
+const pacedDelay = () => timers.delays().find((d) => d > 0 && d <= 500)!;
+const runPaced = () => timers.run(pacedDelay());
+
 beforeEach(() => {
   FakeSocket.reset();
   timers = manualTimers();
@@ -101,8 +105,8 @@ describe("#30 P11: your local time", () => {
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: null });
     conn.setTime(-300);
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: null });
-    t = 250;
-    timers.run(250);
+    t = 400;
+    runPaced();
     expect(ws.messages.at(-1)).toEqual({ type: "set-time", offset: -300 });
   });
 });
@@ -117,9 +121,9 @@ describe("#30 review: quick changes aren't lost (the room takes one per 250 ms e
     conn.setTime(540);
     t = 20;
     conn.setTime(null);
-    expect(timers.delays()).toContain(240);
+    expect(pacedDelay()).toBeGreaterThanOrEqual(230); // at least the room's 250 ms since the first
     t = 250;
-    timers.run(240);
+    runPaced();
     const sent = ws.messages.filter((m) => m.type === "set-time");
     expect(sent.at(-1)).toEqual({ type: "set-time", offset: null });
     expect(sent).toHaveLength(2);
@@ -135,11 +139,27 @@ describe("#30 review: quick changes aren't lost (the room takes one per 250 ms e
     // Not inside the room's 250 ms gap (it would drop it): it waits its turn.
     expect(ws.messages.filter((m) => m.type === "set-activity")).toHaveLength(1);
     t = 250;
-    timers.run(240);
+    runPaced();
     const sent = ws.messages.filter((m) => m.type === "set-activity");
     expect(sent).toEqual([
       { type: "set-activity", activity: "draw" },
       { type: "set-activity", activity: "questions" },
+    ]);
+  });
+});
+
+describe("#30 e2e find: a pick back to the one the room still shows", () => {
+  it("P15: picking Questions then (300 ms later, before the room answered) the Photobooth again sends both", async () => {
+    let t = 0;
+    const conn = connect({ now: () => t });
+    const ws = await inRoom(conn);
+    conn.setActivity("questions");
+    t = 300;
+    conn.setActivity("photobooth"); // the room still shows photobooth (its answer hasn't arrived)
+    runPaced();
+    expect(ws.messages.filter((m) => m.type === "set-activity")).toEqual([
+      { type: "set-activity", activity: "questions" },
+      { type: "set-activity", activity: "photobooth" },
     ]);
   });
 });

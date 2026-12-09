@@ -41,7 +41,7 @@ export function RoomChip({ code, link }: { code: string; link: string }) {
           </span>
         ) : (
           <>
-            <span className="hidden text-muted-foreground sm:inline">Room</span>
+            <span className="hidden text-muted-foreground sm:inline">Room </span>
             <span data-testid="room-code" className="code-legible">
               {code}
             </span>

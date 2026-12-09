@@ -1050,7 +1050,7 @@ runs, no retries); mutation testing: 19 planted, 19 caught (three needed a sharp
 
 ## 22. Design skills, and the design workflow (housekeeping)
 
-**When:** _(merge date)_ · **PR:** #29 · **Visible?** No (no new version)
+**When:** 2026-12-08 · **PR:** #29 · **Visible?** No (no new version)
 
 **What:** Before the UI revamp, five third-party Claude Code skills are copied into `.claude/skills/`, each pinned
 to a commit and unchanged, with its licence: Anthropic's frontend-design, the official shadcn skill, Vercel's
@@ -1074,3 +1074,43 @@ and the steps every UI PR follows (brief → explore → mockups → spec → bu
 4. **The article's claims, checked:** web-design-guidelines no longer fetches its rules on each run (it's pinned),
    and Taste Skill's "dials" moved; the dial idea (variance, motion, density) was kept as a way to steer the
    mockups.
+
+## 23. The new look (Fusion), dark mode, picking together
+
+**When:** _(merge date)_ · **PR:** #30 · **Tag:** `progress/30-ui-revamp` · **Version:** _(next release)_
+
+**What:** Every screen in the look the user chose over 9 rounds of mockups: soft lilac surfaces on the graph
+paper, yellow pressable buttons, rounded pills, a frosted top bar, a halo that pulses when someone talks, and dark
+mode. In the lobby each of you now picks (your dot, theirs; "Go to Sam's pick"), your name, colour and local time
+live in one menu on your tag, and the room code is the copy button. Random and the group tabs are built and wait
+until there are activities to use them. Spec: [`docs/specs/30-ui-revamp.md`](specs/30-ui-revamp.md).
+
+**Story beats:**
+
+1. **Nine rounds of mockups** on a throwaway branch (Airmail, Booth, Scrapbook, Playdate, Toybox, Dusk… then
+   Fusion, refined five times). What stuck: Playdate's dot tags and press, Toybox's legible code and press,
+   Dusk's shaded well, yellow buttons, the high-contrast "selected" look, Caveat for the logo only. The halo won
+   over the underline once the mockups showed both while someone talks.
+2. **The spec's sketches are the mockups' screenshots** (the user: "true to the sketch"); camera off became the
+   same simple person outline, in a tint of their colour.
+3. **"Build Random and the tabs now, and hide them"** (the user: designed already, so not forgotten). That needed
+   each person's own pick on the server, so it came too: the room chooses Random (secure random, never the
+   browser), once per room every 3 s, and picks and Ready wait the 2.5 s roll out.
+4. **Local time, but only an offset:** the browser already knows it (no permission, no location), so only
+   "+540" is sent; on by default, one switch to hide it. A late find: the room saved it when everyone left, like
+   names used to be; now it's removed first (test first).
+5. **The accessibility check caught our own new tag:** "Edit your name and colour (Alex, Pink)" didn't start with
+   what it shows, so voice control ("click You Alex") broke a #15 promise. Now "You (Alex), edit your name and
+   colour". It also caught the room chip reading "RoomQPG-ZBZ" (a missing space).
+6. **The independent review found a frozen lobby:** a Random roll restarted (and then stopped forever) whenever
+   any other update arrived mid-roll, e.g. Sam renaming. Keyed on the roll's start now, and on the room's clock
+   (a browser 30 s slow would have rolled for 32 s). Also: quick double changes of your time or pick were being
+   dropped by the room's 250 ms gap (your partner could still see a time you'd switched off): they now wait their
+   turn. And the "Coming soon" pills failed contrast; the radio groups got arrow keys.
+7. **Fewer shadcn parts than planned:** only the Popover (the tag menu) came from shadcn; our own buttons,
+   inputs and dialog already passed the accessibility checks with tests, so they were restyled, not replaced
+   (spec changed, said so).
+8. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
+   on a Mac, so the reference pictures come from CI's Linux machine.
+
+**Numbers:** _(filled in below once the runs finish)_

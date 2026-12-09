@@ -123,6 +123,9 @@ const defaultDeps: ConnectionDeps = {
   },
 };
 
+/** Extra time on top of the room's gap between paced messages (your pick, your time, #30). */
+export const PACING_MARGIN_MS = 100;
+
 export const PING_INTERVAL_MS = 25_000;
 /** No reply to this many pings in a row → the connection is dead (e.g. a laptop woke from sleep): reconnect. */
 export const MISSED_PONGS_LIMIT = 2;
@@ -372,12 +375,19 @@ export class RoomConnection {
   setActivity(activity: ActivityId): void {
     const s = this.state;
     if (s.phase !== "in-room") return;
-    if (this.paced.pick.pending === null && s.booth.picks[s.you.role] === activity) return;
+    // Already your pick, as far as the room has said: nothing to send. (Not while one of yours is waiting or just
+    // went: the room's answer may not have arrived, so what it shows may be about to change.)
+    const quiet =
+      this.paced.pick.pending === null && this.deps.now() - this.paced.pick.sentAt > 1000;
+    if (quiet && s.booth.picks[s.you.role] === activity) return;
     this.sendPaced("pick", { type: "set-activity", activity }, LIMITS.pickChangeGapMs);
   }
 
   /** Messages the room takes at most one per gap: the latest waits its turn (never dropped, never sent early). */
-  private paced: Record<"pick" | "time", { sentAt: number; timer: unknown; pending: ClientMessage | null }> = {
+  private paced: Record<
+    "pick" | "time",
+    { sentAt: number; timer: unknown; pending: ClientMessage | null }
+  > = {
     pick: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
     time: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
   };
@@ -386,7 +396,9 @@ export class RoomConnection {
     const p = this.paced[kind];
     p.pending = msg;
     if (p.timer !== null) return; // the last one goes when it's its turn
-    const wait = p.sentAt + gapMs - this.deps.now();
+    // A little more than the room's gap: two messages can arrive closer together than they were sent (network
+    // jitter), and the room would drop the second as too quick.
+    const wait = p.sentAt + gapMs + PACING_MARGIN_MS - this.deps.now();
     if (wait <= 0) return this.flushPaced(kind);
     p.timer = this.deps.setTimer(() => {
       p.timer = null;

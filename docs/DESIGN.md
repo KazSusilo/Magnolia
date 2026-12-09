@@ -307,6 +307,7 @@ realtime server, limits and deploy built for it make every later activity much c
 
 Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, never merged; screenshots in
 `docs/specs/30-ui-revamp/`). Soft lilac surfaces on the graph paper, yellow pressable buttons, rounded pills.
+
 - **Tokens only:** every colour is a named token in `apps/web/src/app/globals.css` (shadcn's names plus `edge`,
   `primary-edge` and the graph paper's two lines), with a light and a dark value; components never use raw
   colours (a unit test checks). The older names (`paper`, `ink`, `ink-soft`…) point at the tokens.
@@ -334,7 +335,7 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 
 ### The lobby, since #30
 
-- **Each of you picks** (`booth.picks`, `set-activity` is now *your* pick, any listed activity, at most one per
+- **Each of you picks** (`booth.picks`, `set-activity` is now _your_ pick, any listed activity, at most one per
   250 ms each): your dot and your partner's on the pills; agreed, the pill is yellow with both dots. Someone
   arriving starts on the pick of whoever is already there. The panel always describes your pick (two lines, who,
   how long) with Ready when you agree (on an available one), else "Go to Sam's pick: X →" and "Pick the same
@@ -637,11 +638,11 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 105 | 1080p only on the Shoot step; the call still sent at 720p                                                                         | 1080p for the whole room; a sharper call                                  | Sharper photos with the camera working harder only for the shoot (the user); the call looked the same in the A/B test                    |
 | 106 | Cards sized so each half is 960 × 1080 dot for dot; frame and band rounded down                                                   | Round card sizes; shrink the photo 1–2% to keep the band exact            | Nothing in a photo is resampled; the band moves by under 1 dot (the user)                                                                |
 | 107 | Under 24 frames a second at 1080p, back to 720p                                                                                   | Keep 1080p whatever the frame rate                                        | Smooth video matters more than sharper photos                                                                                            |
-| 108 | The "Fusion" look, with tokens for light and dark | A clean neutral theme (Atelier); a playful one (Town, Vending) | Chosen by the user over 9 rounds of mockups; tokens make dark mode a second set of values |
-| 109 | Dark mode in the revamp, following the device until you choose | A later PR; light only | The user folded it in for 1.0; the tokens were designed with both |
-| 110 | The room code is the copy button, and it copies the link | Copy code and Copy link buttons | One control; the link has the code and opens straight into the room |
-| 111 | Name, colour and local time in one tag menu | The inline name box and the brush panel | One place to edit yourself; the ✎ says it's editable |
-| 112 | Each of you picks; start when you agree | One shared choice either of you changes | You see where your partner is without being moved; needed for the dots and Random |
-| 113 | Tabs and Random built now, hidden until useful | Build them with the second activity | The user: built while the design is fresh, so it isn't forgotten or redesigned |
-| 114 | Local time as an offset only, on by default | A city or time-zone name; off by default | The charm of 'their morning' with the least information; one tap to hide |
-| 115 | Only shadcn's Popover; our own buttons, inputs and dialog kept | Every shadcn component | Ours already pass the accessibility checks with tests; the Popover added what we lacked |
+| 108 | The "Fusion" look, with tokens for light and dark                                                                                 | A clean neutral theme (Atelier); a playful one (Town, Vending)            | Chosen by the user over 9 rounds of mockups; tokens make dark mode a second set of values                                                |
+| 109 | Dark mode in the revamp, following the device until you choose                                                                    | A later PR; light only                                                    | The user folded it in for 1.0; the tokens were designed with both                                                                        |
+| 110 | The room code is the copy button, and it copies the link                                                                          | Copy code and Copy link buttons                                           | One control; the link has the code and opens straight into the room                                                                      |
+| 111 | Name, colour and local time in one tag menu                                                                                       | The inline name box and the brush panel                                   | One place to edit yourself; the ✎ says it's editable                                                                                     |
+| 112 | Each of you picks; start when you agree                                                                                           | One shared choice either of you changes                                   | You see where your partner is without being moved; needed for the dots and Random                                                        |
+| 113 | Tabs and Random built now, hidden until useful                                                                                    | Build them with the second activity                                       | The user: built while the design is fresh, so it isn't forgotten or redesigned                                                           |
+| 114 | Local time as an offset only, on by default                                                                                       | A city or time-zone name; off by default                                  | The charm of 'their morning' with the least information; one tap to hide                                                                 |
+| 115 | Only shadcn's Popover; our own buttons, inputs and dialog kept                                                                    | Every shadcn component                                                    | Ours already pass the accessibility checks with tests; the Popover added what we lacked                                                  |

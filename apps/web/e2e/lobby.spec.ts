@@ -14,6 +14,17 @@ const tileWidths = (p: Page) =>
       (t) => Math.round(t.getBoundingClientRect().width),
     ),
   );
+/**
+ * A video's person colour (#30 P8: the halo, a ring drawn from --person-color, replaced the border), read as the
+ * colour the browser actually paints for the tag's dot, which uses the same --person-color.
+ */
+const tileColour = (p: Page, id: string) =>
+  p
+    .getByTestId(id)
+    .getByTestId("tile-corner")
+    .evaluate(
+      (corner) => getComputedStyle(corner.querySelector("span[aria-hidden]")!).backgroundColor,
+    );
 const pageScrolls = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1);
 
@@ -61,63 +72,65 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P6: clicking the code copies it", async ({ page, context }) => {
+  test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link)", async ({
+    page,
+    context,
+  }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     const code = await createBooth(page, "Alex");
-    await page.getByRole("button", { name: `Copy code ${code}` }).click();
-    await expect(
-      page.getByRole("button", { name: `Copy code ${code}` }).getByTestId("copied-tick"),
-    ).toBeVisible();
+    const chip = page.getByRole("button", { name: `Room ${code}: copy the invite link` });
+    await chip.click();
+    await expect(chip.getByTestId("copied-tick")).toBeVisible();
+    await expect(chip).toContainText("Link copied");
   });
 
-  test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam", async ({
+  test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo)", async ({
     page,
     browser,
   }) => {
     const teal = "rgb(20, 184, 166)";
     const { sam } = await together(page, browser);
-    await page.getByRole("button", { name: "Change your colour" }).click();
-    await page
-      .getByRole("dialog", { name: "Your colour" })
-      .getByRole("button", { name: "Teal" })
-      .click();
-    const border = (p: Page, id: string) =>
-      p.getByTestId(id).evaluate((el) => getComputedStyle(el).borderTopColor);
-    await expect.poll(() => border(page, "self-tile")).toBe(teal);
-    await expect.poll(() => border(sam.page, "partner-tile")).toBe(teal);
-    await sam.page.getByRole("button", { name: "Change your colour" }).click();
-    await expect(
-      sam.page
-        .getByRole("dialog", { name: "Your colour" })
-        .getByRole("button", { name: "Teal, Alex's colour" }),
-    ).toBeDisabled();
+    await page.getByRole("button", { name: /edit your name and colour/ }).click();
+    await page.getByRole("radio", { name: "Teal", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Teal", exact: true })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect.poll(() => tileColour(page, "self-tile")).toBe(teal);
+    await expect.poll(() => tileColour(sam.page, "partner-tile")).toBe(teal);
+    await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
+    const taken = sam.page.getByRole("radio", { name: "Teal, Alex's colour" });
+    await expect(taken).toHaveAttribute("aria-disabled", "true");
+    // Tapping it anyway changes nothing (force: it's marked disabled, so Playwright would otherwise wait).
+    await taken.click({ force: true });
+    await expect(taken).toHaveAttribute("aria-checked", "false");
+    await expect.poll(() => tileColour(sam.page, "self-tile")).not.toBe(teal);
     await sam.context.close();
   });
 
-  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour", async ({
+  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby)", async ({
     page,
     browser,
   }) => {
     const violet = "rgb(167, 139, 250)";
     const { sam } = await together(page, browser);
-    await sam.page.getByRole("button", { name: "Change your colour" }).click();
-    await sam.page
-      .getByRole("dialog", { name: "Your colour" })
-      .getByRole("button", { name: "Violet" })
-      .click();
+    const samsTag = sam.page.getByRole("button", { name: /edit your name and colour/ });
+    await samsTag.click();
+    await sam.page.getByRole("radio", { name: "Violet", exact: true }).click();
     await sam.page.keyboard.press("Escape");
+    await expect(sam.page.getByRole("radio", { name: "Violet", exact: true })).toHaveCount(0);
+    await expect(samsTag).toBeFocused();
     await page.getByRole("button", { name: "Ready" }).click();
     await sam.page.getByRole("button", { name: "Ready" }).click();
     await expect(sam.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    await expect(sam.page.getByRole("button", { name: "Change your colour" })).toHaveCount(0);
-    await expect(sam.page.getByRole("button", { name: /edit your name$/ })).toHaveCount(0);
+    await expect(sam.page.getByRole("button", { name: /edit your name and colour/ })).toHaveCount(
+      0,
+    );
+    await expect(sam.page.getByRole("button", { name: /colour/i })).toHaveCount(0);
+    await expect(sam.page.getByTestId("self-tile")).toContainText("You (Sam)");
     await sam.page.reload();
     await expect(sam.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    await expect
-      .poll(() =>
-        sam.page.getByTestId("self-tile").evaluate((el) => getComputedStyle(el).borderTopColor),
-      )
-      .toBe(violet);
+    await expect.poll(() => tileColour(sam.page, "self-tile")).toBe(violet);
     await sam.context.close();
   });
 
@@ -144,14 +157,20 @@ test.describe("#20 the lobby", () => {
 test.describe("#20 review: on a phone-sized screen", () => {
   test.use({ viewport: { width: 375, height: 700 } });
 
-  test("P12: the colour panel shows whole (its ✕ and every colour can be clicked, nothing cut off)", async ({
+  test("P12: the colour panel shows whole (every colour can be clicked, nothing cut off) (changed by #30 P10: it's the tag menu, with no ✕)", async ({
     page,
   }) => {
     await createBooth(page, "Alex");
-    await page.getByRole("button", { name: "Change your colour" }).click();
-    const panel = page.getByRole("dialog", { name: "Your colour" });
-    for (const name of ["Close", "Blue", "Teal"]) {
-      const target = panel.getByRole("button", { name, exact: true });
+    await page.getByRole("button", { name: /edit your name and colour/ }).click();
+    const targets = [
+      page.getByRole("textbox", { name: "Your name" }),
+      ...["Pink", "Blue", "Teal", "Violet"].map((name) =>
+        page.getByRole("radio", { name, exact: true }),
+      ),
+      page.getByRole("switch", { name: /Show my local time/ }),
+    ];
+    for (const target of targets) {
+      const name = (await target.getAttribute("aria-label")) ?? (await target.textContent()) ?? "";
       // What's really on screen at the button's middle is the button (not clipped by the video's edge).
       const onTop = await target.evaluate((el) => {
         const r = el.getBoundingClientRect();

@@ -237,12 +237,18 @@
 @media (hover: hover) {
   .tag-pencil {
     width: 0;
+    /* Cancels the tag's own gap (6 px, 8 px from 640 px) so a tag at rest just fits its name. */
     margin-left: -6px;
     opacity: 0;
     transition:
       width 160ms ease,
       margin 160ms ease,
       opacity 120ms ease;
+  }
+  @media (min-width: 640px) {
+    .tag-pencil {
+      margin-left: -8px;
+    }
   }
   .group:hover .tag-pencil,
   .group:focus-visible .tag-pencil,

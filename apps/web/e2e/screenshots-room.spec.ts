@@ -63,14 +63,14 @@ test("back to lobby", async ({ page, browser, browserName }) => {
   await page.mouse.move(0, 0);
   await shot(page, "done-two-choices");
 
-  await page.getByRole("button", { name: "Back to lobby" }).click();
+  await page.getByRole("button", { name: "Lobby", exact: true }).click();
   await expect(sam.page.getByText("Alex wants to go back to the lobby")).toBeVisible();
   await page.mouse.move(0, 0);
   await sam.page.mouse.move(0, 0);
   await shot(page, "done-waiting-for-sam");
   await shot(sam.page, "done-alex-wants-the-lobby");
 
-  await sam.page.getByRole("button", { name: "Back to lobby" }).click();
+  await sam.page.getByRole("button", { name: "Lobby", exact: true }).click();
   await expect(page.getByRole("heading", { name: "What shall we do?" })).toBeVisible();
   await page.mouse.move(0, 0);
   await shot(page, "back-in-the-lobby");

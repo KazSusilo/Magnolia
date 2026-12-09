@@ -62,8 +62,10 @@ async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks 
   for (const p of [page, sam.page]) {
     await p.getByRole("button", { name: "Next" }).click({ timeout: 20_000 });
   }
+  // (#30 P18: a 4 cut is a strip, every other layout a card.)
+  const thing = String(layout).includes("4 cut") ? "strip" : "card";
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("heading", { name: "Style your card" })).toBeVisible();
+    await expect(p.getByRole("heading", { name: `Style your ${thing}` })).toBeVisible();
   }
   const onStyle = await page.getByRole("region", { name: "Booth" }).boundingBox();
   const card = await page.getByTestId("style-card").boundingBox();
@@ -101,7 +103,7 @@ async function download(p: Page) {
 test.describe("@media style", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
 
-  test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1434 JPEG (#27); both Go again", async ({
+  test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1434 JPEG (#27); both Again (changed by #30 P19: Go again is now Again, with the hint Download before you leave)", async ({
     page,
     browser,
   }) => {
@@ -114,8 +116,13 @@ test.describe("@media style", () => {
     expect(alex.name).toMatch(/^magnolia-polaroid-\d{4}-\d{2}-\d{2}\.jpg$/);
     expect(sams).toEqual(alex);
 
-    // Go again (there once you've downloaded), both: a new photobooth, the Polaroid still chosen.
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Go again" }).click();
+    // Again (there once you've downloaded, with the hint under it), both: a new photobooth, the Polaroid still chosen.
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("button", { name: "Lobby", exact: true })).toBeVisible();
+      await expect(p.getByText("Download before you leave")).toBeVisible();
+    }
+    for (const p of [page, sam.page])
+      await p.getByRole("button", { name: "Again", exact: true }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
       await expect(p.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
@@ -126,19 +133,19 @@ test.describe("@media style", () => {
     await sam.context.close();
   });
 
-  test("#25 P1–P4: Back to lobby, both of you: one waits (Sam sees why), then you're both in the lobby with your names", async ({
+  test("#25 P1–P4: Lobby, both of you: one waits (Sam sees why), then you're both in the lobby with your names (changed by #30 P19: Back to lobby is now Lobby)", async ({
     page,
     browser,
   }) => {
     test.setTimeout(120_000);
     const sam = await toDone(page, browser);
     for (const p of [page, sam.page]) await download(p);
-    await page.getByRole("button", { name: "Back to lobby" }).click();
+    await page.getByRole("button", { name: "Lobby", exact: true }).click();
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
     await expect(sam.page.getByText("Alex wants to go back to the lobby")).toBeVisible();
     // (Still on the Done screen until Sam agrees.)
     await expect(sam.page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
-    await sam.page.getByRole("button", { name: "Back to lobby" }).click();
+    await sam.page.getByRole("button", { name: "Lobby", exact: true }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "What shall we do?" })).toBeVisible();
       await expect(p.getByTestId("room-status")).toHaveText(/is here!/);
@@ -345,11 +352,11 @@ test.describe("@media style", () => {
     });
     await expect(page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
     expect((await download(page)).size).toEqual({ width: 2086, height: 1434 });
-    // (Go again appears once you've downloaded, but waits for Sam to come back.)
-    await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
+    // (Again appears once you've downloaded, but waits for Sam to come back.)
+    await expect(page.getByRole("button", { name: "Again", exact: true })).toBeDisabled();
   });
 
-  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width", async ({
+  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip)", async ({
     page,
     browser,
   }) => {
@@ -386,7 +393,7 @@ test.describe("@media style", () => {
     await third.close();
   });
 
-  test("(review) on a phone, the style previews are a real size (not shrunk to nothing)", async ({
+  test("(review) on a phone, the style previews are a real size (not shrunk to nothing) (changed by #30 P18: a 4 cut says Style your strip)", async ({
     page,
     browser,
   }) => {

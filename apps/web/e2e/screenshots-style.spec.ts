@@ -62,7 +62,9 @@ for (const [layout, name, picks] of [
     for (const p of [page, sam.page]) {
       await p.getByRole("button", { name: "Next" }).click({ timeout: 30_000 });
     }
-    await expect(page.getByRole("heading", { name: "Style your card" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `Style your ${name === "4-cut" ? "strip" : "card"}` }),
+    ).toBeVisible();
     const frames = page.getByRole("group", { name: "Styles" });
     await page.mouse.move(0, 0);
     await shot("white");
@@ -77,7 +79,9 @@ for (const [layout, name, picks] of [
       await shot(frame.toLowerCase());
     }
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Done" }).click();
-    await expect(page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `Your ${name === "4-cut" ? "strip" : "card"} is ready` }),
+    ).toBeVisible();
     await page.mouse.move(0, 0);
     await shot("done");
     const saving = page.waitForEvent("download");

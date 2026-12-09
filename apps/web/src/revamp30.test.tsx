@@ -506,7 +506,12 @@ describe("#30 review: the roll and the picker", () => {
   it("P17: another room update mid-roll (a new copy of the same roll) doesn't freeze it", () => {
     vi.useFakeTimers();
     const at = Date.now();
-    const p = picker({ activities: twoReady, roll: { activity: "draw", at }, mine: "draw", theirs: "draw" });
+    const p = picker({
+      activities: twoReady,
+      roll: { activity: "draw", at },
+      mine: "draw",
+      theirs: "draw",
+    });
     act(() => vi.advanceTimersByTime(1000));
     p.rerender({ roll: { activity: "draw", at } }); // (e.g. Sam renamed: the booth comes again)
     act(() => vi.advanceTimersByTime(1600));
@@ -517,7 +522,13 @@ describe("#30 review: the roll and the picker", () => {
   it("P17: the roll follows the room's clock, not this computer's (a clock 30 s slow still rolls 2.5 s)", () => {
     vi.useFakeTimers();
     const serverNow = Date.now() + 30_000;
-    picker({ activities: twoReady, roll: { activity: "draw", at: serverNow }, mine: "draw", theirs: "draw", clockOffset: 30_000 });
+    picker({
+      activities: twoReady,
+      roll: { activity: "draw", at: serverNow },
+      mine: "draw",
+      theirs: "draw",
+      clockOffset: 30_000,
+    });
     act(() => vi.advanceTimersByTime(100));
     expect(lit()).toBe(1);
     act(() => vi.advanceTimersByTime(2500));
@@ -526,7 +537,12 @@ describe("#30 review: the roll and the picker", () => {
 
   it("P17: an old roll (back in the lobby later) isn't announced again", () => {
     vi.useFakeTimers();
-    picker({ activities: twoReady, roll: { activity: "draw", at: Date.now() - 60_000 }, mine: "draw", theirs: "draw" });
+    picker({
+      activities: twoReady,
+      roll: { activity: "draw", at: Date.now() - 60_000 },
+      mine: "draw",
+      theirs: "draw",
+    });
     act(() => vi.advanceTimersByTime(100));
     expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent("");
   });
@@ -566,7 +582,16 @@ describe("#30 review: press and hold", () => {
         accent="pink"
         palette={PINK}
         label="You (Alex)"
-        menu={{ name: "Alex", onRename: vi.fn(), colour: "pink", partnerColour: null, partnerName: "Sam", onColour: vi.fn(), showTime: true, onShowTime: vi.fn() }}
+        menu={{
+          name: "Alex",
+          onRename: vi.fn(),
+          colour: "pink",
+          partnerColour: null,
+          partnerName: "Sam",
+          onColour: vi.fn(),
+          showTime: true,
+          onShowTime: vi.fn(),
+        }}
       />,
     );
     const tile = screen.getByTestId("self-tile");
@@ -587,11 +612,22 @@ describe("#30 review: the colours are one Tab stop with arrow keys", () => {
         accent="pink"
         palette={PINK}
         label="You (Alex)"
-        menu={{ name: "Alex", onRename: vi.fn(), colour: "blue", partnerColour: "pink", partnerName: "Sam", onColour, showTime: true, onShowTime: vi.fn() }}
+        menu={{
+          name: "Alex",
+          onRename: vi.fn(),
+          colour: "blue",
+          partnerColour: "pink",
+          partnerName: "Sam",
+          onColour,
+          showTime: true,
+          onShowTime: vi.fn(),
+        }}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: /edit your name and colour/ }));
-    const swatches = within(screen.getByRole("radiogroup", { name: /Your colour/ })).getAllByRole("radio");
+    const swatches = within(screen.getByRole("radiogroup", { name: /Your colour/ })).getAllByRole(
+      "radio",
+    );
     expect(swatches.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" }); // Blue, then Pink is Sam's, so Yellow
     expect(onColour).toHaveBeenCalledWith("yellow");

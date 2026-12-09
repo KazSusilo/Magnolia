@@ -144,8 +144,18 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
                 className={`grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover ${theirs ? "cursor-not-allowed opacity-45" : ""}`}
                 style={{ background: c.colour }}
               >
-                {mine && <Check aria-hidden className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`} />}
-                {theirs && <X aria-hidden className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`} />}
+                {mine && (
+                  <Check
+                    aria-hidden
+                    className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`}
+                  />
+                )}
+                {theirs && (
+                  <X
+                    aria-hidden
+                    className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`}
+                  />
+                )}
               </button>
             );
           })}

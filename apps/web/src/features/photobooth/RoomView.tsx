@@ -98,7 +98,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-10 sm:py-14">
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
       {state.phase === "in-room" ? null : (
         <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Photobooth
@@ -297,7 +297,7 @@ const SHOOT_CAMERAS_HEIGHT = "44vh";
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
  * and no wider than the page. The same alone and together.
  */
-const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 25rem)";
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27rem)";
 
 function InRoom({
   code,

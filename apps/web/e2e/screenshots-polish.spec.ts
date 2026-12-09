@@ -24,14 +24,14 @@ test("name tag and bigger cards", async ({ page, browser, browserName }) => {
     timeout: 20_000,
   });
   await page.waitForTimeout(1500);
-  const tag = page.getByRole("button", { name: /edit your name$/ });
+  const tag = page.getByRole("button", { name: /edit your name and colour/ });
   await tag.hover();
   await page.waitForTimeout(300);
   await shot("name-tag-hover");
   await tag.click();
   await page.keyboard.type("Lex");
   await shot("name-tag-editing");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape"); // (#30 P10: it saved as you typed; Esc closes the menu)
   // (Names change in the lobby since #20: then on to Layout.)
   await startPhotobooth(page, sam.page);
   await page.getByRole("heading", { name: "Choose layout" }).click(); // focus off the tag: at rest

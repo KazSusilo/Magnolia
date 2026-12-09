@@ -375,14 +375,17 @@ function CameraButton({
 
 function Message({ children }: { children: ReactNode }) {
   return (
-    <div className="relative z-10 flex max-w-[90%] flex-col items-center gap-2 text-center">
+    <div className="relative z-20 flex max-w-[90%] flex-col items-center gap-1.5 text-center sm:gap-2">
       {children}
     </div>
   );
 }
 
 /** A quiet line on a video ("Connecting video…"). */
-const NOTE = "rounded-full bg-on-video px-3 py-1.5 text-sm font-bold text-on-video-foreground";
+const NOTE =
+  "rounded-2xl bg-on-video px-2.5 py-1 text-xs leading-snug font-bold text-on-video-foreground sm:px-3 sm:py-1.5 sm:text-sm";
+/** A button on a small (phone) tile: compact there. */
+const ON_TILE = "max-sm:px-3 max-sm:py-1.5 max-sm:text-xs";
 
 export function SelfTile({
   call,
@@ -468,7 +471,7 @@ export function SelfTile({
           {/* The first time, a big button so it's obvious (then the icon in the corner is the toggle). */}
           <button
             type="button"
-            className={button.primary}
+            className={`${button.primary} ${ON_TILE}`}
             disabled={call.starting || !controller}
             onClick={() => void controller?.turnOnCamera()}
           >
@@ -559,7 +562,11 @@ export function PartnerTile({
           <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
             Couldn&apos;t connect video. Some networks block it.
           </p>
-          <button type="button" className={button.secondary} onClick={() => controller?.retry()}>
+          <button
+            type="button"
+            className={`${button.secondary} ${ON_TILE}`}
+            onClick={() => controller?.retry()}
+          >
             Try again
           </button>
         </Message>

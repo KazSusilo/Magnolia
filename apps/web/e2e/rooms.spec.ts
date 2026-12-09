@@ -1,11 +1,14 @@
 import type { Page } from "@playwright/test";
 import { createBooth, expect, joinBooth, newPerson, test, leaveBooth } from "./fixtures";
 
-/** Your own name tag (a button that edits your name), on the tile for your seat: so it also says which seat you're in. */
+/**
+ * Your own name tag (a button that edits your name), on the tile for your seat: so it also says which seat you're in.
+ * (Changed by #30 P9, P10: it opens your tag menu, "…, edit your name and colour (Pink)".)
+ */
 const ownTag = (p: Page, role: "host" | "guest") =>
   p
     .locator(`section[aria-label="Booth"] [data-role="${role}"]`)
-    .getByRole("button", { name: /edit your name$/ });
+    .getByRole("button", { name: /edit your name and colour/ });
 
 /**
  * Two (or three) real people in a real booth: separate browser profiles talking to the real realtime
@@ -149,8 +152,8 @@ test.describe("being in a booth together", () => {
     await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
     await ownTag(sam.page, "guest").click();
+    // (#30 P10: the tag menu saves as you type; no Enter needed.)
     await sam.page.getByRole("textbox", { name: "Your name" }).fill("Samantha");
-    await sam.page.keyboard.press("Enter");
     await expect(page.getByTestId("room-status")).toHaveText("Samantha is here!");
     await sam.context.close();
   });
@@ -188,64 +191,65 @@ test.describe("being in a booth together", () => {
 });
 
 test.describe("P1–P3: your name, on your name tag", () => {
-  test("rename yourself from your tag: your partner sees it at once; Esc cancels; clicking away saves", async ({
+  test("rename yourself from your tag: your partner sees it at once; Esc closes, back on your tag; clicking away closes (changed by #30 P10: the tag menu saves as you type, so there's no Enter to save or Esc to cancel)", async ({
     page,
     browser,
-    browserName,
   }) => {
     const code = await createBooth(page, "Alex");
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     const samSeesAlex = sam.page.getByTestId("partner-tile");
     await expect(samSeesAlex).toContainText("Alex");
-
-    // Click, type, Enter.
-    await ownTag(page, "host").click();
     const box = page.getByRole("textbox", { name: "Your name" });
-    await expect(box).toHaveValue("Alex");
-    await page.keyboard.type("Lex"); // the name was selected, so this replaces it
-    await page.keyboard.press("Enter");
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
-    await expect(ownTag(page, "host")).toBeFocused();
-    await expect(samSeesAlex).toContainText("Lex");
 
-    // Keyboard only: Enter on the tag edits; Esc cancels.
-    await page.keyboard.press("Enter");
-    await page.keyboard.type("Nope");
-    await page.keyboard.press("Escape");
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
-    await expect(ownTag(page, "host")).toBeFocused();
-
-    // Space on the tag edits too; the box takes 24 characters at most, however many you type.
-    await page.keyboard.press("Space");
-    await page.keyboard.type("x".repeat(30));
-    await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("x".repeat(24));
-    await page.keyboard.press("Escape");
-
-    // Clicking away saves, and focus stays where you clicked (more than 1.1 s after the last change, so it goes
-    // straight away).
-    await page.waitForTimeout(1200);
+    // Click, type: it saves as you type.
     await ownTag(page, "host").click();
+    await expect(box).toHaveValue("Alex");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("Lex"); // the name was selected, so this replaces it
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(samSeesAlex).toContainText("Lex");
+    // Esc closes the menu (the name stays: it's already saved) and focus goes back to your tag.
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(ownTag(page, "host")).toHaveText("You (Lex)");
+    await expect(ownTag(page, "host")).toBeFocused();
+
+    // Keyboard only: Enter on the tag opens the menu; Esc closes it, back on the tag.
+    await page.keyboard.press("Enter");
+    await expect(box).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(ownTag(page, "host")).toBeFocused();
+
+    // Space on the tag opens it too; the box takes 24 characters at most, however many you type.
+    await page.keyboard.press("Space");
+    await expect(box).toBeFocused();
+    await page.keyboard.type("x".repeat(30));
+    await expect(box).toHaveValue("x".repeat(24));
+    await expect(ownTag(page, "host")).toHaveText(`You (${"x".repeat(24)})`);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    await expect(ownTag(page, "host")).toBeFocused();
+
+    // Clicking away closes it; what you typed is kept.
+    await ownTag(page, "host").click();
+    await expect(box).toBeFocused();
     await page.keyboard.type("Alexa");
-    // (Names change in the lobby, #20 P10: click away onto the Photobooth card.)
-    const card = page
-      .getByRole("list", { name: "Activities" })
-      .getByRole("button", { name: /Photobooth/ });
-    await card.click();
+    await page.getByTestId("pick-panel").getByRole("heading", { name: "Photobooth" }).click();
+    await expect(box).toHaveCount(0);
     await expect(ownTag(page, "host")).toHaveText("You (Alexa)");
-    // (Safari doesn't focus a button you click; elsewhere focus goes where you clicked.)
-    if (browserName !== "webkit") await expect(card).toBeFocused();
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });
 
-  test("works while you wait alone, and the lobby remembers your new name next time", async ({
+  test("works while you wait alone, and the lobby remembers your new name next time (changed by #30 P10: saves as you type)", async ({
     page,
   }) => {
     await createBooth(page, "Alex");
     await ownTag(page, "host").click();
     await page.keyboard.type("Lex");
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
     await expect(ownTag(page, "host")).toHaveText("You (Lex)");
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
@@ -312,22 +316,24 @@ test.describe("wrong codes", () => {
   });
 });
 
-test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil", async ({
+test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil (changed by #30 P9: the tag starts with your colour dot)", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Hover is a mouse thing");
   await createBooth(page, "Alex");
   const tag = ownTag(page, "host");
-  // The space before and after the name, inside the tag (the name is the tag's text, between its edges).
+  // The space before and after what the tag shows (its colour dot, then the name), inside the tag's edges.
   const gaps = () =>
     tag.evaluate((button) => {
-      const text = [...button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
       const range = document.createRange();
-      range.selectNodeContents(text);
+      range.selectNodeContents(
+        [...button.querySelectorAll("span")].find((s) => s.textContent === "You (Alex)")!,
+      );
       const t = range.getBoundingClientRect();
+      const dot = button.querySelector("span[aria-hidden]")!.getBoundingClientRect();
       const b = button.getBoundingClientRect();
-      return { before: t.left - b.left, after: b.right - t.right, width: b.width };
+      return { before: dot.left - b.left, after: b.right - t.right, width: b.width };
     });
   const settle = () =>
     page.evaluate(() =>

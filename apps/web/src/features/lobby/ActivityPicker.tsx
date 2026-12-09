@@ -257,11 +257,19 @@ export function ActivityPicker({
                   onKeyDown={(e) => {
                     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
                     const to =
-                      e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : step === undefined ? null : (index + step + list.length) % list.length;
+                      e.key === "Home"
+                        ? 0
+                        : e.key === "End"
+                          ? list.length - 1
+                          : step === undefined
+                            ? null
+                            : (index + step + list.length) % list.length;
                     if (to === null || rolling) return;
                     e.preventDefault();
                     onPick(list[to]!.id);
-                    listRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus();
+                    listRef.current
+                      ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+                      [to]?.focus();
                   }}
                   aria-label={`${x.name}${isTheirs ? `, ${Who}'s pick` : ""}${!x.available ? ", coming soon" : ""}`}
                   aria-disabled={rolling || undefined}

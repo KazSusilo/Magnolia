@@ -17,12 +17,12 @@ test("the lobby", async ({ page, browser, browserName }) => {
   await page.mouse.move(0, 0);
   await shot(page, "1-lobby-alone");
 
-  await page.getByRole("button", { name: "Change your colour" }).click();
+  await page.getByRole("button", { name: /edit your name and colour/ }).click();
   await page.waitForTimeout(300);
   await shot(page, "5-colour-panel");
   await page
-    .getByRole("dialog", { name: "Your colour" })
-    .getByRole("button", { name: "Violet" })
+    .getByRole("radiogroup", { name: /Your colour/ })
+    .getByRole("radio", { name: "Violet", exact: true })
     .click();
   await page.keyboard.press("Escape");
 
@@ -54,7 +54,7 @@ test("the lobby", async ({ page, browser, browserName }) => {
   const phone = await newPerson(browser);
   await phone.page.setViewportSize({ width: 390, height: 844 });
   await createBooth(phone.page, "Alex");
-  await phone.page.getByRole("button", { name: "Change your colour" }).click();
+  await phone.page.getByRole("button", { name: /edit your name and colour/ }).click();
   await phone.page.waitForTimeout(300);
   await shot(phone.page, "7-phone-lobby-colour");
   await phone.context.close();

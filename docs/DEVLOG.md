@@ -1113,4 +1113,9 @@ until there are activities to use them. Spec: [`docs/specs/30-ui-revamp.md`](spe
 8. **Locking the look in:** screenshot comparisons, light and dark, laptop and phone. Fonts render differently
    on a Mac, so the reference pictures come from CI's Linux machine.
 
-**Numbers:** _(filled in below once the runs finish)_
+**Numbers:** shared 203, web 655, realtime 431 tests; e2e 340 passed in every browser and lane, and the 7 changed
+e2e files 3× (801 runs; the one failure, an accessibility check run while the tag menu was still fading in, fixed
+in the test, then 30/30); mutation testing: 41 planted, 41 caught; reviews: 1 independent (8 findings, all fixed
+with a test first), web-design-guidelines + react-best-practices (the real ones fixed; the rest in TESTING's known
+gaps); the e2e run found 4 more (the lobby scrolling, a pick lost before the room answered, the phone tile's Try
+again under the tag, the chip's missing space): all fixed.

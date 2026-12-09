@@ -63,6 +63,12 @@ test.describe("accessibility", () => {
 
     await page.getByRole("button", { name: /edit your name and colour/ }).click();
     await page.getByRole("textbox", { name: "Your name" }).waitFor();
+    // (The menu fades in for 0.1 s: check it once it's open, not half-faded.)
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+    );
     await expectAccessible(page);
     await sam.context.close();
   });

@@ -1,6 +1,6 @@
 # #30: The new look (Fusion): every screen restyled, with dark mode
 
-**Status:** Agreed (2026-12-08) · **PR:** #30 (number to be confirmed when opened) · **Tag:** `progress/30-ui-revamp`
+**Status:** Implemented in #30 · **PR:** #30 · **Tag:** `progress/30-ui-revamp`
 
 ## Goal
 
@@ -318,5 +318,8 @@ them to the PR branch.
   already there_ (the host, unless the host is the one arriving).
 - 2026-12-09 (building): P14: with 4 or fewer activities the list is one column (so the well isn't half empty
   next to the panel); two columns from 5.
+- 2026-12-09 (review): the Random roll is keyed on its start and plays on the room's clock; quick changes of your
+  pick or time wait their turn (with a 100 ms margin) instead of being dropped; the activity list and the colours
+  are one Tab stop each with arrow keys; Coming soon pills at full contrast; local times are never saved.
 - 2026-12-09 (building): P10: your name saves as you type; Esc closes the menu (it no longer cancels: #15's
   Enter-to-save / Esc-to-cancel inline box is gone with the inline box).

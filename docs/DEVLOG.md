@@ -1166,4 +1166,4 @@ off until you turn it on, and Select that works while you two differ. Spec: [`do
 6. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
    plainly, and a test checks it's the same key.
 
-**Numbers:** _(filled in at the end)_
+**Numbers:** shared 208, web 704, realtime 453 tests; e2e 374 in every browser and lane (the one failure, the new phone test asking Firefox for a camera permission it doesn't take, fixed in the test), and the 15 changed e2e files 3× (360 runs, all passed); mutation testing: **58 planted, 58 caught** (56 at first: a short name couldn't show Swap sides moving, and the theme check read the script's result rather than its source; both sharpened); 1 independent review: 2 real bugs (your pick's outline never drew in the lobby; Random and a partner leaving kept the clash), the phone overflowing at 390 px, "1/6" for screen readers, and a wrong claim in the spec (that a gap stops Select spam), all fixed or corrected with a test first; about 105 older tests updated to the spec, each marked "(changed by #32 Pn)".

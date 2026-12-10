@@ -214,10 +214,8 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 test("@media review: on a phone (390 px), Get ready never scrolls sideways, even waiting for a 24-character name", async ({
   browser,
 }) => {
-  const ctx = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    permissions: ["camera", "microphone"],
-  });
+  // (No permissions here: the media lane's browser already allows the fake camera; Firefox refuses "camera".)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const code = await createBooth(page, "Alexandra-Catherine Rose");
   const sienna = await newPerson(browser);

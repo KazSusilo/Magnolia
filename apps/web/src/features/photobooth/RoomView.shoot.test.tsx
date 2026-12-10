@@ -359,7 +359,7 @@ describe("#17 the shoot (Timed)", () => {
 
   it("P11, P14: the bar, then 3, 2, 1 for the last 3 s, then the photo, the flash and '2/6' (changed by #32 P20: '1/6'; P23: no 'Next photo in 7' line, the bar shows it)", async () => {
     await renderShoot(running());
-    expect(screen.getByRole("heading", { name: "1/6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 1 of 6" })).toHaveTextContent("1/6");
     await later(3_000);
     expect(screen.queryByText(/Next photo in/)).not.toBeInTheDocument();
     expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
@@ -379,7 +379,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(captures).toEqual([{ aspect: 16 / 9 }]);
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
-    expect(screen.getByRole("heading", { name: "2/6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toHaveTextContent("2/6");
   });
 
   it("P13: on the room's clock: a run that started 7 s ago (by the room) shows the 3 at once", async () => {
@@ -399,7 +399,7 @@ describe("#17 the shoot (Timed)", () => {
     vi.setSystemTime(Date.now() + 25_000); // the tab slept through photos 1 and 2…
     await later(1_000); // …and its timer finally runs (late), at 26 s
     expect(captures).toHaveLength(0);
-    expect(screen.getByRole("heading", { name: "3/6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 3 of 6" })).toHaveTextContent("3/6");
   });
 
   it("P14: with reduced motion, a brief border instead of a white flash", async () => {

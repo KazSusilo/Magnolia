@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/KazSusilo/Magnolia/compare/v0.2.4...v0.2.5) (2026-12-10)
+
+
+### Features
+
+* polish before 1.0: wording, even spacing, Select while you differ, a steadier shoot ([#32](https://github.com/KazSusilo/Magnolia/issues/32)) ([#32](https://github.com/KazSusilo/Magnolia/issues/32)) ([6f56bba](https://github.com/KazSusilo/Magnolia/commit/6f56bbaeb75df90602123e8a82a754ef2d8e071b))
+
 ## [0.2.4](https://github.com/KazSusilo/Magnolia/compare/v0.2.3...v0.2.4) (2026-12-10)
 
 

@@ -12,6 +12,9 @@ const base: Activity = {
   href: "/test",
   accent: "pink",
   icon: Camera,
+  about: "About it.",
+  time: "A while",
+  group: "make",
 };
 
 describe("ActivityCard", () => {

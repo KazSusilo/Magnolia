@@ -2,7 +2,15 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { CLOSE_CODES } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Room } from "../src/room";
-import { join, joined, mockTurnstile, newRoomWithKey, person, roomWithHost } from "./helpers";
+import {
+  bothPickLayout,
+  join,
+  joined,
+  mockTurnstile,
+  newRoomWithKey,
+  person,
+  roomWithHost,
+} from "./helpers";
 
 /**
  * The booth's shared choices (tests written before the feature): the strip layout and who's on which side.
@@ -28,15 +36,23 @@ describe("the booth's layout and sides", () => {
     expect((await socket.next("welcome")).booth).toMatchObject({ layout: "4-cut", left: "host" });
   });
 
-  it("either person can choose the layout; both see it, with who chose it", async () => {
-    const { host, guest } = await roomWithHost({ guest: true });
+  it("either person can choose the layout; both see it, with who chose it (changed by #30 P33)", async () => {
+    // (#30 P33: each of you picks; the card's layout changes once you both picked the same.)
+    const room = await roomWithHost({ guest: true });
+    const { host, guest } = room;
     guest.send({ type: "set-layout", layout: "grid" });
-    const update = { type: "booth", booth: { layout: "grid", left: "host" }, by: "guest" };
+    const picked = {
+      booth: { layout: "4-cut", layouts: { host: "4-cut", guest: "grid" } },
+      by: "guest",
+    };
+    expect(await host.next("booth")).toMatchObject(picked); // the guest's pick, seen by both
+    expect(await guest.next("booth")).toMatchObject(picked);
+    host.send({ type: "set-layout", layout: "grid" });
+    const update = { type: "booth", booth: { layout: "grid", left: "host" }, by: "host" };
     expect(await host.next("booth")).toMatchObject(update);
     expect(await guest.next("booth")).toMatchObject(update);
     await settle(AFTER_GAP);
-    host.send({ type: "set-layout", layout: "polaroid" });
-    expect((await guest.next("booth")).booth.layout).toBe("polaroid");
+    await bothPickLayout(room, "polaroid"); // (the host first this time)
   });
 
   it("Swap sides flips who's on the left, on both screens; again flips it back", async () => {
@@ -49,10 +65,10 @@ describe("the booth's layout and sides", () => {
     expect((await host.next("booth")).booth.left).toBe("host");
   });
 
-  it("the layout and sides are kept for someone joining (or reloading) later", async () => {
-    const { code, host, guest, guestKey, guestPerson } = await roomWithHost({ guest: true });
-    host.send({ type: "set-layout", layout: "2-cut" });
-    await host.next("booth");
+  it("the layout and sides are kept for someone joining (or reloading) later (changed by #30 P33)", async () => {
+    const room = await roomWithHost({ guest: true });
+    const { code, host, guest, guestKey, guestPerson } = room;
+    await bothPickLayout(room, "2-cut"); // (changed by #30 P33: both pick it)
     await settle(AFTER_GAP);
     host.send({ type: "swap-sides" });
     await host.next("booth");
@@ -62,7 +78,7 @@ describe("the booth's layout and sides", () => {
     expect((await again.next("welcome")).booth).toMatchObject({ layout: "2-cut", left: "guest" });
   });
 
-  it("after your partner reloads, either of you can keep changing things", async () => {
+  it("after your partner reloads, either of you can keep changing things (changed by #30 P33)", async () => {
     const { code, host, guest, guestKey, guestPerson } = await roomWithHost({ guest: true });
     guest.send({ type: "swap-sides" });
     await host.next("booth");
@@ -76,10 +92,16 @@ describe("the booth's layout and sides", () => {
     await host.next("booth"); // (the host's own copy)
     await settle(AFTER_GAP);
     again.send({ type: "set-layout", layout: "polaroid" });
+    expect((await host.next("booth")).booth).toMatchObject({
+      layouts: { guest: "polaroid" },
+      left: "host",
+    });
+    host.send({ type: "set-layout", layout: "polaroid" }); // (#30 P33: both pick it)
+    for (;;) if ((await again.next("booth")).booth.layout === "polaroid") break; // (after its own copy)
     expect((await host.next("booth")).booth).toMatchObject({ layout: "polaroid", left: "host" });
   });
 
-  it("…and survive the room being unloaded from memory between changes (what Cloudflare does to a quiet room)", async () => {
+  it("…and survive the room being unloaded from memory between changes (what Cloudflare does to a quiet room) (changed by #30 P33)", async () => {
     const { code, host, guest } = await roomWithHost({ guest: true });
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -95,20 +117,31 @@ describe("the booth's layout and sides", () => {
         JSON.stringify({ type: "set-layout", layout: "2-cut" }),
       );
       now += 60_000;
+      // (#30 P33: the guest picks it too, so it's the card's; the host's pick has to be remembered for that.)
+      await new Room(state, env).webSocketMessage(
+        seated(state, "guest"),
+        JSON.stringify({ type: "set-layout", layout: "2-cut" }),
+      );
+      now += 60_000;
       await new Room(state, env).webSocketMessage(
         seated(state, "guest"),
         JSON.stringify({ type: "swap-sides" }),
       );
     });
-    expect((await guest.next("booth")).booth).toMatchObject({ layout: "2-cut", left: "host" });
-    expect((await host.next("booth")).booth).toMatchObject({ layout: "2-cut", left: "host" }); // (same, for the host)
+    expect((await guest.next("booth")).booth).toMatchObject({
+      layout: "4-cut",
+      layouts: { host: "2-cut" },
+    });
+    expect((await guest.next("booth")).booth).toMatchObject({ layout: "2-cut", left: "host" }); // the host's pick remembered
+    for (let i = 0; i < 2; i++) await host.next("booth"); // (the same two, for the host)
+    expect((await host.next("booth")).booth).toMatchObject({ layout: "2-cut", left: "guest" }); // (same, for the host)
     expect((await guest.next("booth")).booth).toMatchObject({ layout: "2-cut", left: "guest" }); // the layout remembered
   });
 
-  it("…and when both leave and come back (before the empty booth closes)", async () => {
-    const { code, host, hostKey, hostPerson, guest } = await roomWithHost({ guest: true });
-    guest.send({ type: "set-layout", layout: "grid" });
-    await host.next("booth");
+  it("…and when both leave and come back (before the empty booth closes) (changed by #30 P33)", async () => {
+    const room = await roomWithHost({ guest: true });
+    const { code, host, hostKey, hostPerson, guest } = room;
+    await bothPickLayout(room, "grid"); // (#30 P33: both pick it)
     guest.ws.close(1000, "bye");
     host.ws.close(1000, "bye");
     await guest.waitForClose();
@@ -144,26 +177,30 @@ describe("the booth's layout and sides", () => {
     expect(writes).toContain("put");
   });
 
-  it("alone in the booth, your own connection being replaced (a network change, a second tab) keeps the layout", async () => {
+  it("alone in the booth, your own connection being replaced (a network change, a second tab) keeps the layout (changed by #30 P33)", async () => {
     // (#20: alone on Layout means your partner was here and left: the lobby comes first.)
+    // (#30 P33: alone, what you choose is your own pick; the card's layout waits for your partner's.)
     const { code, hostKey, hostPerson, host: first, guest } = await roomWithHost({ guest: true });
     guest.ws.close(1000, "bye");
     await guest.waitForClose();
     await first.next("peer-left");
     first.send({ type: "set-layout", layout: "grid" });
-    for (;;) if ((await first.next("booth")).booth.layout === "grid") break;
+    for (;;) if ((await first.next("booth")).booth.layouts.host === "grid") break;
     // The old connection is still open when the new one says hello.
     const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
-    expect((await second.next("welcome")).booth.layout).toBe("grid");
+    expect((await second.next("welcome")).booth).toMatchObject({
+      layout: "4-cut",
+      layouts: { host: "grid" },
+    });
   });
 
-  it("choosing the layout that's already chosen changes nothing: no update, and your partner isn't blocked", async () => {
+  it("choosing the layout that's already chosen changes nothing: no update, and your partner isn't blocked (changed by #30 P33)", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
-    host.send({ type: "set-layout", layout: "4-cut" }); // already the classic strip
-    guest.send({ type: "set-layout", layout: "polaroid" }); // right after: a real change
+    host.send({ type: "set-layout", layout: "4-cut" }); // already the classic strip (and the host's pick)
+    guest.send({ type: "set-layout", layout: "polaroid" }); // right after: a real change (the guest's pick)
     expect(await guest.next("booth")).toMatchObject({
       type: "booth",
-      booth: { layout: "polaroid", left: "host" },
+      booth: { layout: "4-cut", layouts: { host: "4-cut", guest: "polaroid" }, left: "host" },
       by: "guest",
     });
     await settle();
@@ -269,14 +306,16 @@ describe("Ready: you both move on together (tests written before the feature)", 
     expect(last.booth.step).toBe("shoot");
   });
 
-  it("changing the layout clears both Readys, so you agree on the final choice", async () => {
+  it("changing the layout clears both Readys, so you agree on the final choice (changed by #30 P33)", async () => {
+    // (#30 P33: a change of either pick clears both, even before the card's layout changes.)
     const { host, guest } = await roomWithHost({ guest: true });
     host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(guest);
     await readyOf(host); // (the host's own copy)
     guest.send({ type: "set-layout", layout: "grid" });
     expect(await readyOf(host)).toMatchObject({
-      layout: "grid",
+      layout: "4-cut",
+      layouts: { guest: "grid" },
       ready: { host: false, guest: false },
     });
   });
@@ -376,7 +415,8 @@ describe("Ready: you both move on together (tests written before the feature)", 
 });
 
 describe("review fixes for Ready (tests written before the fixes)", () => {
-  it("a Ready for a layout your partner just switched away from doesn't count", async () => {
+  it("a Ready for a layout your partner just switched away from doesn't count (changed by #30 P33)", async () => {
+    // (#30 P33: the guest switching away means your picks differ; a Ready only counts when they're the same.)
     const { host, guest } = await roomWithHost({ guest: true });
     guest.send({ type: "set-layout", layout: "grid" });
     host.send({ type: "set-ready", ready: true, layout: "4-cut" }); // Alex still saw the 4-cut
@@ -384,7 +424,11 @@ describe("review fixes for Ready (tests written before the fixes)", () => {
     const last = guest.messages.filter((m) => m.type === "booth").at(-1) as {
       booth: { layout: string; ready: { host: boolean } };
     };
-    expect(last.booth).toMatchObject({ layout: "grid", ready: { host: false } });
+    expect(last.booth).toMatchObject({
+      layout: "4-cut",
+      layouts: { host: "4-cut", guest: "grid" },
+      ready: { host: false },
+    });
   });
 
   it("a partner whose connection went silent (gone for 90 s) doesn't count as here: your Ready can't move on without them", async () => {
@@ -411,14 +455,15 @@ describe("review fixes for Ready (tests written before the fixes)", () => {
     expect(guest.closed).toBeNull(); // (just quiet, not gone)
   });
 
-  it("after your own connection is replaced, the newest booth state wins (not the old connection's copy)", async () => {
+  it("after your own connection is replaced, the newest booth state wins (not the old connection's copy) (changed by #30 P33)", async () => {
     // (#20: alone on Layout means your partner was here and left: the lobby comes first.)
     const { code, hostKey, hostPerson, host: first, guest } = await roomWithHost({ guest: true });
     guest.ws.close(1000, "bye");
     await guest.waitForClose();
     await first.next("peer-left");
+    // (#30 P33: alone, it's your own pick that changes.)
     first.send({ type: "set-layout", layout: "grid" });
-    for (;;) if ((await first.next("booth")).booth.layout === "grid") break;
+    for (;;) if ((await first.next("booth")).booth.layouts.host === "grid") break;
     // A second connection (a new network, a second tab) replaces the first, then changes the layout again.
     const second = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
     await second.next("welcome");
@@ -426,6 +471,6 @@ describe("review fixes for Ready (tests written before the fixes)", () => {
     second.send({ type: "set-layout", layout: "polaroid" });
     await second.next("booth");
     const third = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
-    expect((await third.next("welcome")).booth.layout).toBe("polaroid");
+    expect((await third.next("welcome")).booth.layouts.host).toBe("polaroid");
   });
 });

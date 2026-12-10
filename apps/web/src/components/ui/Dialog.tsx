@@ -43,19 +43,19 @@ export function Dialog({ open, onClose, title, description, children }: DialogPr
       onClick={(event) => {
         if (event.target === ref.current) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-md border-[1.5px] border-ink bg-paper p-0 text-ink shadow-[6px_6px_0_0_var(--color-ink)] backdrop:bg-ink/35 backdrop:backdrop-blur-[2px] max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:shadow-none"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[28px] bg-card p-0 text-card-foreground shadow-[0_0_0_2px_var(--border),0_24px_48px_-24px_rgb(0_0_0/0.45)] backdrop:bg-black/40 backdrop:backdrop-blur-[3px] max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)] overscroll-contain"
     >
       {open && (
         <div className="p-6">
           <div className="flex items-start justify-between gap-4">
-            <h2 id={titleId} className="font-hand text-4xl leading-none font-bold">
+            <h2 id={titleId} className="text-2xl leading-tight font-black">
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="-m-1 rounded-md p-1 text-ink-soft transition hover:text-ink focus-visible:outline-2 focus-visible:outline-blue"
+              className="-m-1 grid size-9 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="size-5" />
             </button>

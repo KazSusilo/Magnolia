@@ -1,16 +1,16 @@
 "use client";
 
-import { Camera, CameraOff, Mic, MicOff, Pencil, Volume2 } from "lucide-react";
+import { Camera, CameraOff, Mic, MicOff, Moon, Sun, Sunrise, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
-import { MAX_NAME_LENGTH, type Role } from "@magnolia/shared";
+import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
-import { ColourBrush, type ColourPickerProps } from "./ColourPicker";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import { TagMenu, type TagMenuProps } from "./TagMenu";
 
 type Accent = "pink" | "blue";
-/** A person's colour (#20 P15): the outline and glow, and the tag's pale tint with the darker ink for its text. */
+/** A person's colour (#20 P15): the halo, the tag's dot, the camera-off outline. */
 export interface Palette {
   colour: string;
   ink: string;
@@ -22,13 +22,87 @@ export interface TileShape {
   fill: true;
 }
 
-/** Until a person's colour is known: neutral ink (never someone else's colour). */
-const NO_COLOR = "var(--color-ink)";
-
-const TAG: Record<Accent, string> = {
-  pink: "bg-pink-tint text-pink-ink",
-  blue: "bg-blue-tint text-blue-ink",
+/** Until a person's colour is known: neutral (never someone else's colour). */
+const NO_COLOR = "var(--muted-foreground)";
+const ACCENT_COLOUR: Record<Accent, string> = {
+  pink: "var(--color-pink)",
+  blue: "var(--color-blue)",
 };
+
+/** The time of day a local time falls in (its icon): morning 05–11, day 12–17, evening 18–04. */
+export type DayPart = "morning" | "day" | "evening";
+
+/**
+ * Someone's local time (#30 P11) from their UTC offset in minutes and the clock (each browser runs its own: no
+ * ticking messages). 24-hour, "21:40".
+ */
+export function localTime(offset: number, now: number): { text: string; part: DayPart } {
+  const minutes = (((Math.floor(now / 60_000) + offset) % 1440) + 1440) % 1440;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const part: DayPart = h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "day" : "evening";
+  return { text: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, part };
+}
+
+/** The clock, a tick every 15 s (enough for a minute display). */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(id);
+  }, [on]);
+  return now;
+}
+
+const PART_ICON = { morning: Sunrise, day: Sun, evening: Moon } as const;
+
+/** The local time on a video (#30 P11): its top-right corner, laptops only (P12: not on phones). */
+function TimePill({ offset, whose }: { offset: number; whose: string }) {
+  const now = useNow(true);
+  const t = localTime(offset, now);
+  const Icon = PART_ICON[t.part];
+  return (
+    <span
+      title={`${whose} local time`}
+      className="absolute top-2.5 right-2.5 z-10 hidden h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-bold text-white tabular-nums backdrop-blur-md sm:inline-flex"
+    >
+      <Icon aria-hidden className="size-3.5 opacity-80" />
+      <span className="sr-only">{whose} local time, </span>
+      {t.text}
+    </span>
+  );
+}
+
+/** Camera off (#30 P8b): the person's outline in a soft tint of their colour, with a small badge. */
+function CameraOffPicture({ colour, label }: { colour: string; label: string }) {
+  return (
+    <div
+      role="img"
+      aria-label={label}
+      className="absolute inset-0"
+      style={{ background: `color-mix(in oklch, ${colour} 14%, var(--muted))` }}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 160 90"
+        className="absolute inset-0 h-full w-full"
+        preserveAspectRatio="xMidYMax slice"
+      >
+        <circle cx="80" cy="44" r="17" fill={`color-mix(in oklch, ${colour} 30%, var(--muted))`} />
+        <path
+          d="M40 92 C 44 70, 60 62, 80 62 C 100 62, 116 70, 120 92 Z"
+          fill={`color-mix(in oklch, ${colour} 30%, var(--muted))`}
+        />
+      </svg>
+      <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
+        <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
+      </span>
+    </div>
+  );
+}
 
 /** A tile in the booth: a video (if any) with a name tag, and an optional message on top. */
 function Tile({
@@ -41,15 +115,19 @@ function Tile({
   speaking = false,
   role,
   testId,
-  rename,
+  menu,
+  menuControls,
+  offset,
+  whose,
   fill = false,
   buttons,
+  onHold,
   children,
 }: {
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
-  /** The person's colour (any CSS colour): the tile's border and speaking glow. */
+  /** The person's colour (any CSS colour). */
   color: string;
   /** Their chosen colour (#20): overrides `accent` and `color`. */
   palette?: Palette;
@@ -57,166 +135,112 @@ function Tile({
   /** Show a "muted" icon next to the name. */
   muted?: boolean;
   dashed?: boolean;
-  /** Glows while sound is coming through (like Discord's speaking ring). */
+  /** The halo turns full colour and pulses while sound is coming through (#30 P8). */
   speaking?: boolean;
   /** Whose seat this is: the host is always on the left, the guest on the right (on both screens). */
   role?: Role;
   testId?: string;
-  /** Your own tile: the tag is a button that edits your name (P1, #15). */
-  rename?: { name: string; onSave: (name: string) => void };
-  /** At the bottom right: your camera and mic buttons (#17). */
+  /** Your own tile, in the lobby: the tag opens your menu (#30 P9, P10). */
+  menu?: TagMenuProps;
+  /** Mic and camera inside the menu (phones, P12). */
+  menuControls?: ReactNode;
+  /** This person's local time (#30 P11), or null/undefined: none shown. */
+  offset?: number | null;
+  /** "Sam's" / "Your", for the time's label. */
+  whose?: string;
+  /** At the bottom right: your camera and mic buttons (laptops only, P12). */
   buttons?: ReactNode;
+  /** Press and hold (touch) your own video: your menu (P12). */
+  onHold?: boolean;
   children?: ReactNode;
 }) {
-  // The name tag and the camera / mic buttons are all one height (h-6, 24 px: still easy to tap).
-  const tagClass = `flex h-6 min-w-0 items-center gap-1 truncate rounded-sm border border-ink px-2 text-xs font-semibold ${palette ? "" : TAG[accent]}`;
-  const tagStyle: CSSProperties | undefined = palette
-    ? { backgroundColor: palette.tint, color: palette.ink }
-    : undefined;
-  return (
+  const [open, setOpen] = useState(false);
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tagClass =
+    "inline-flex h-7 min-w-0 items-center gap-1.5 truncate rounded-full bg-on-video px-2.5 text-xs font-extrabold whitespace-nowrap text-on-video-foreground sm:h-9 sm:gap-2 sm:px-3.5 sm:text-sm";
+  const personColour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
+  const tagBody = (
+    <>
+      <span
+        aria-hidden
+        className="size-2.5 shrink-0 rounded-full"
+        style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }}
+      />
+      {/* On a small tile (Pick, Style, Done) with your buttons, just "You" (#30 P42); the full label otherwise. */}
+      {buttons && label.startsWith("You (") ? (
+        <>
+          <span className="truncate sm:@max-[16rem]:hidden">{label}</span>
+          <span aria-hidden className="hidden sm:@max-[16rem]:inline">
+            You
+          </span>
+        </>
+      ) : (
+        <span className="truncate">{label}</span>
+      )}
+      {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
+    </>
+  );
+  const holdable = !!menu && onHold;
+  const tile = (
     <div
       data-testid={testId}
       data-role={role}
       data-speaking={String(speaking)}
-      style={{ "--person-color": palette?.colour ?? color } as CSSProperties}
-      className={`relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center rounded-md border-2 border-[var(--person-color)] bg-paper/80 transition-shadow duration-150 ${dashed ? "border-dashed" : ""} ${speaking ? "shadow-[0_0_0_4px_var(--person-color),0_0_18px_4px_var(--person-color)]" : ""}`}
+      style={{ "--person-color": personColour } as CSSProperties}
+      className={`@container relative grid ${fill ? "h-full w-full" : "aspect-[4/3]"} place-items-center rounded-[22px] select-none ${dashed ? "border-2 border-dashed border-edge bg-muted" : speaking ? "talk-halo" : "halo"}`}
+      onContextMenu={holdable ? (e) => (e.preventDefault(), setOpen(true)) : undefined}
+      onPointerDown={
+        holdable
+          ? (e) => {
+              if (e.pointerType !== "mouse") hold.current = setTimeout(() => setOpen(true), 500);
+            }
+          : undefined
+      }
+      onPointerUp={() => hold.current && clearTimeout(hold.current)}
+      onPointerLeave={() => hold.current && clearTimeout(hold.current)}
+      // A touch that turns into a scroll is cancelled, not lifted: no menu then (review).
+      onPointerCancel={() => hold.current && clearTimeout(hold.current)}
     >
-      {/* The picture is cut to the tile's rounded shape; the colour panel (#20) can reach outside it. */}
-      <div className="absolute inset-0 grid place-items-center overflow-hidden rounded-[4px]">
+      {/* The picture is cut to the tile's rounded shape. */}
+      <div className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]">
         {children}
       </div>
+      {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
       <div
         data-testid="tile-corner"
-        className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1"
+        // (Never under your mic and camera buttons: the tag shortens instead.)
+        className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "@min-[16rem]:max-w-[calc(100%-6.5rem)]" : ""}`}
       >
-        {rename ? (
-          <NameTag className={tagClass} style={tagStyle} label={label} muted={muted} {...rename} />
+        {menu ? (
+          <TagMenu
+            menu={menu}
+            label={label}
+            muted={muted}
+            tagClass={tagClass}
+            open={open}
+            onOpenChange={setOpen}
+            phoneControls={menuControls}
+          >
+            {tagBody}
+          </TagMenu>
         ) : (
-          <span data-name-tag="" className={tagClass} style={tagStyle}>
-            {muted && <MicOff aria-label="muted" className="size-3" />}
-            {label}
+          <span data-name-tag="" className={tagClass}>
+            {tagBody}
           </span>
         )}
       </div>
       {buttons && (
-        <div data-testid="tile-buttons" className="absolute right-2 bottom-2 flex gap-1">
+        <div
+          data-testid="tile-buttons"
+          className="absolute right-2.5 bottom-2.5 z-10 hidden gap-1.5 sm:flex"
+        >
           {buttons}
         </div>
       )}
     </div>
   );
+  return tile;
 }
-
-/**
- * Your own name tag, which is also how you change your name: click (or Enter/Space) to edit in place, with your
- * name selected. Enter or clicking away saves; Esc cancels. Enter and Esc put focus back on the tag; clicking
- * away leaves it where you clicked.
- */
-function NameTag({
-  className,
-  style,
-  label,
-  muted,
-  name,
-  onSave,
-}: {
-  className: string;
-  style?: CSSProperties;
-  label: string;
-  muted?: boolean;
-  name: string;
-  onSave: (name: string) => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(name);
-  const tag = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLInputElement>(null);
-  const finished = useRef(false);
-  const refocus = useRef(false);
-  // If the screen changes under you while you type (your partner arrives, sides swap), this tag is rebuilt: what
-  // you typed is saved, as if you'd clicked away.
-  const unsaved = useRef<{ draft: string; onSave: (name: string) => void } | null>(null);
-  useEffect(() => {
-    unsaved.current = editing && !finished.current ? { draft, onSave } : null;
-  });
-  useEffect(
-    () => () => {
-      const left = unsaved.current;
-      if (left) left.onSave(left.draft);
-    },
-    [],
-  );
-  useEffect(() => {
-    if (editing) {
-      box.current?.focus();
-      box.current?.select();
-    } else if (refocus.current) {
-      refocus.current = false;
-      tag.current?.focus();
-    }
-  }, [editing]);
-  // Saves (or not) exactly once, however editing ends (Enter, Esc, or the box losing focus).
-  const finish = (save: boolean, focusTag: boolean) => {
-    if (finished.current) return;
-    finished.current = true;
-    if (save) onSave(draft);
-    refocus.current = focusTag;
-    setEditing(false);
-  };
-
-  if (editing) {
-    return (
-      <input
-        data-name-tag=""
-        ref={box}
-        aria-label="Your name"
-        className={`${className} w-40 bg-paper font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-blue`}
-        style={style ? { ...style, backgroundColor: undefined } : undefined}
-        value={draft}
-        autoComplete="nickname"
-        placeholder="Your name"
-        // At most 24 characters, an emoji counting as one (the box's own maxLength would count emoji as two).
-        onChange={(event) =>
-          setDraft(Array.from(event.target.value).slice(0, MAX_NAME_LENGTH).join(""))
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            finish(true, true);
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            finish(false, true);
-          }
-        }}
-        onBlur={() => finish(true, false)}
-      />
-    );
-  }
-  return (
-    <button
-      ref={tag}
-      data-name-tag=""
-      type="button"
-      aria-label={`${label}${muted ? ", muted" : ""}, edit your name`}
-      className={`${className} group cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue`}
-      style={style}
-      onClick={() => {
-        setDraft(name);
-        finished.current = false;
-        setEditing(true);
-      }}
-    >
-      {muted && <MicOff aria-hidden className="size-3" />}
-      {label}
-      {/* Takes no room at rest (the tag fits the name); slides open on hover or keyboard focus. */}
-      <Pencil
-        aria-hidden
-        className="-ml-1 h-3 w-0 shrink-0 opacity-0 transition-all duration-150 group-hover:ml-0 group-hover:w-3 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3 group-focus-visible:opacity-100"
-      />
-    </button>
-  );
-}
-
 /**
  * A <video> showing a live stream, mirrored like a mirror. Every video is (yours and your partner's), and the
  * host is always on the left, so both screens show exactly the same picture: what the photo strip will be.
@@ -269,19 +293,31 @@ function Video({
             void ref.current?.play().then(() => setNeedsTap(false));
           }}
         >
-          <Volume2 className="size-4" /> Tap to hear
+          <Volume2 aria-hidden className="size-4" /> Tap to hear
         </button>
       )}
     </>
   );
 }
 
-/** The camera and mic buttons on your tile: the name tag's height (#17). */
+/** The camera and mic buttons on your tile (laptops): 36 px, like the tag (#30). */
 const ICON_BUTTON =
-  "grid h-6 w-6 shrink-0 place-items-center rounded-sm border border-[var(--person-color)] bg-paper text-ink hover:bg-ink/5 disabled:opacity-50";
+  "grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition active:brightness-75 outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
+const OFF_BUTTON = "bg-white! text-destructive!";
+/** The same in the tag menu on phones (#30 P12). */
+const MENU_BUTTON =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-full bg-secondary text-sm font-bold text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 
 /** Mute / Unmute, next to your camera button (only once your camera is on, and only if you have a mic). */
-function MicButton({ call, controller }: { call: CallState; controller: CallController | null }) {
+function MicButton({
+  call,
+  controller,
+  inMenu = false,
+}: {
+  call: CallState;
+  controller: CallController | null;
+  inMenu?: boolean;
+}) {
   if (!call.local || !call.hasMic) return null;
   const name = call.mic ? "Mute" : "Unmute";
   return (
@@ -292,35 +328,37 @@ function MicButton({ call, controller }: { call: CallState; controller: CallCont
       aria-pressed={call.mic}
       disabled={!controller}
       onClick={() => controller?.setMic(!call.mic)}
-      data-testid="mic-toggle"
-      className={ICON_BUTTON}
+      data-testid={inMenu ? "menu-mic-toggle" : "mic-toggle"}
+      className={inMenu ? MENU_BUTTON : `${ICON_BUTTON} ${call.mic ? "" : OFF_BUTTON}`}
     >
       {call.mic ? (
-        <Mic aria-hidden className="size-3.5" />
+        <Mic aria-hidden className="size-4" />
       ) : (
-        <MicOff aria-hidden className="size-3.5" />
+        <MicOff aria-hidden className="size-4 text-destructive" />
       )}
+      {inMenu && (call.mic ? "Mic on" : "Mic off")}
     </button>
   );
 }
 
 /**
- * Your camera button: an icon at the bottom right of your tile (#17). Before your camera is first on, it only shows
- * that it's off (Turn on camera is the big button in the middle: nothing happens before that click, #13 P1); then it
- * turns your camera off and on.
+ * Your camera button (#17): before your camera is first on, it only shows that it's off (Turn on camera is the big
+ * button in the middle: nothing happens before that click, #13 P1); then it turns your camera off and on.
  */
 function CameraButton({
   call,
   controller,
+  inMenu = false,
 }: {
   call: CallState;
   controller: CallController | null;
+  inMenu?: boolean;
 }) {
-  const cls = ICON_BUTTON;
   if (!call.local) {
+    if (inMenu) return null;
     return (
-      <span aria-hidden title="Your camera is off" className={cls}>
-        <CameraOff className="size-3.5" />
+      <span aria-hidden title="Your camera is off" className={`${ICON_BUTTON} ${OFF_BUTTON}`}>
+        <CameraOff className="size-4" />
       </span>
     );
   }
@@ -333,25 +371,32 @@ function CameraButton({
       aria-pressed={call.camera}
       disabled={call.starting || !controller}
       onClick={() => controller?.setCamera(!call.camera)}
-      data-testid="camera-toggle"
-      className={cls}
+      data-testid={inMenu ? "menu-camera-toggle" : "camera-toggle"}
+      className={inMenu ? MENU_BUTTON : `${ICON_BUTTON} ${call.camera ? "" : OFF_BUTTON}`}
     >
       {call.camera ? (
-        <Camera aria-hidden className="size-3.5" />
+        <Camera aria-hidden className="size-4" />
       ) : (
-        <CameraOff aria-hidden className="size-3.5" />
+        <CameraOff aria-hidden className="size-4 text-destructive" />
       )}
+      {inMenu && (call.camera ? "Camera on" : "Camera off")}
     </button>
   );
 }
 
 function Message({ children }: { children: ReactNode }) {
   return (
-    <div className="relative z-10 flex max-w-[90%] flex-col items-center gap-2 text-center">
+    <div className="relative z-20 flex max-w-[90%] flex-col items-center gap-1.5 text-center sm:gap-2">
       {children}
     </div>
   );
 }
+
+/** A quiet line on a video ("Connecting video…"). */
+const NOTE =
+  "rounded-2xl bg-on-video px-2.5 py-1 text-xs leading-snug font-bold text-on-video-foreground sm:px-3 sm:py-1.5 sm:text-sm";
+/** A button on a small (phone) tile: compact there. */
+const ON_TILE = "max-sm:px-3 max-sm:py-1.5 max-sm:text-xs";
 
 export function SelfTile({
   call,
@@ -362,8 +407,8 @@ export function SelfTile({
   label,
   speaking = false,
   role,
-  rename,
-  colourPicker,
+  menu,
+  offset,
   fill,
 }: {
   /** See TileShape: shown in the photo's shape (#17). */
@@ -375,15 +420,16 @@ export function SelfTile({
   color?: string;
   palette?: Palette;
   label: string;
-  /** In the lobby (#20 P11): the brush, first in the cluster, and its colour panel. */
-  colourPicker?: ColourPickerProps;
   /** Your mic is picking you up right now. */
   speaking?: boolean;
   /** Your seat (see Tile). */
   role?: Role;
-  /** Edit your name from your tag. */
-  rename?: { name: string; onSave: (name: string) => void };
+  /** In the lobby (#30 P9, P10): your tag opens your menu (name, colour, local time). */
+  menu?: TagMenuProps;
+  /** Your local time (#30 P11), or null: not shown. */
+  offset?: number | null;
 }) {
+  const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
   return (
     <Tile
       accent={accent}
@@ -394,12 +440,22 @@ export function SelfTile({
       speaking={speaking && !!call.local}
       role={role}
       testId="self-tile"
-      rename={rename}
+      menu={menu}
+      onHold
+      menuControls={
+        call.local ? (
+          <>
+            <MicButton call={call} controller={controller} inMenu />
+            <CameraButton call={call} controller={controller} inMenu />
+          </>
+        ) : undefined
+      }
+      offset={offset}
+      whose="Your"
       fill={fill}
       buttons={
-        // 🖌 🎙 📷, in that order (#20 P7; the brush only in the lobby).
+        // 🎙 📷 (#20 P7; #30: the colour is in your tag menu now).
         <>
-          {colourPicker && <ColourBrush {...colourPicker} />}
           <MicButton call={call} controller={controller} />
           <CameraButton call={call} controller={controller} />
         </>
@@ -408,33 +464,29 @@ export function SelfTile({
       {call.local ? (
         <>
           <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
-          {!call.camera && (
-            <Message>
-              <span className="font-hand text-xl text-ink-soft">camera off</span>
-            </Message>
-          )}
+          {!call.camera && <CameraOffPicture colour={colour} label="Your camera is off" />}
         </>
       ) : (
         <Message>
           {call.notice === "new-person" && (
-            <p role="alert" className="text-xs font-medium text-pink-ink">
+            <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
               Someone new took your partner&apos;s seat, so your camera turned off. Turn it on again
               if it&apos;s them.
             </p>
           )}
           {call.problem && (
-            <p role="alert" className="text-xs font-medium text-pink-ink">
+            <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
               {MEDIA_PROBLEM_MESSAGES[call.problem]}
             </p>
           )}
           {/* The first time, a big button so it's obvious (then the icon in the corner is the toggle). */}
           <button
             type="button"
-            className={button.primary}
+            className={`${button.primary} ${ON_TILE}`}
             disabled={call.starting || !controller}
             onClick={() => void controller?.turnOnCamera()}
           >
-            <Camera className="size-4" />
+            <Camera aria-hidden className="size-4" />
             {call.starting ? "Starting…" : call.problem ? "Try again" : "Turn on camera"}
           </button>
         </Message>
@@ -454,6 +506,7 @@ export function PartnerTile({
   present,
   speaking = false,
   role,
+  offset,
   fill,
 }: {
   /** See TileShape: shown in the photo's shape (#17). */
@@ -472,6 +525,8 @@ export function PartnerTile({
   speaking?: boolean;
   /** Their seat (see Tile). */
   role?: Role;
+  /** Their local time (#30 P11), or null: they hide it. */
+  offset?: number | null;
 }) {
   // The name tag says "Waiting…" until they join, then their name.
   const label = present ? partnerName || "Partner" : "Waiting…";
@@ -487,16 +542,17 @@ export function PartnerTile({
         testId="partner-tile"
         fill={fill}
       >
-        {leftMessage && (
-          <Message>
-            <span className="font-hand text-xl text-ink-soft">{leftMessage}</span>
-          </Message>
-        )}
+        <Message>
+          <span className="text-sm font-bold text-muted-foreground">
+            {leftMessage ?? "Waiting for your partner…"}
+          </span>
+        </Message>
       </Tile>
     );
   }
   const theirCameraOn = call.partnerMedia?.camera ?? false;
   const who = partnerName || "Your partner";
+  const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
   return (
     <Tile
       accent={accent}
@@ -507,32 +563,34 @@ export function PartnerTile({
       speaking={speaking}
       role={role}
       testId="partner-tile"
+      offset={offset}
+      whose={`${who}'s`}
       fill={fill}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
         <Message>
-          <p role="alert" className="text-xs font-medium text-pink-ink">
+          <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
             Couldn&apos;t connect video. Some networks block it.
           </p>
-          <button type="button" className={button.secondary} onClick={() => controller?.retry()}>
+          <button
+            type="button"
+            className={`${button.secondary} ${ON_TILE}`}
+            onClick={() => controller?.retry()}
+          >
             Try again
           </button>
         </Message>
       ) : !call.local && call.partnerMedia ? (
         // They've turned their camera on; you'll see them once you turn yours on (nothing connects before your click).
         <Message>
-          <span className="font-hand text-xl text-ink-soft">
-            Turn on your camera to see {partnerName || "your partner"}
-          </span>
+          <span className={NOTE}>Turn on your camera to see {partnerName || "your partner"}</span>
         </Message>
       ) : !theirCameraOn ? (
-        <Message>
-          <span className="font-hand text-xl text-ink-soft">{who}&apos;s camera is off</span>
-        </Message>
+        <CameraOffPicture colour={colour} label={`${who}'s camera is off`} />
       ) : !call.remote || call.link === "connecting" ? (
         <Message>
-          <span role="status" className="font-hand text-xl text-ink-soft">
+          <span role="status" className={NOTE}>
             Connecting video…
           </span>
         </Message>

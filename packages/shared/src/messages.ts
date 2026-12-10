@@ -3,7 +3,7 @@ import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
-import { ActivityIdSchema } from "./lobby";
+import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import {
   BoothStateSchema,
   CardSchema,
@@ -124,12 +124,18 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     seatKey: SeatKeySchema.optional(),
     /** The colour this browser remembers (#20 P16); the room may give you another if it's taken (P14). */
     colour: ColourIdSchema.optional(),
+    /** Your local time (#30 P11): your UTC offset in minutes, or null to not show it. */
+    offset: TimeOffsetSchema.nullable().optional(),
   }),
+  /** Your local time (#30 P11): any time, your own only. */
+  z.object({ type: z.literal("set-time"), offset: TimeOffsetSchema.nullable() }),
+  /** Random (#30 P17): the room chooses for you both (nothing else is read from this message). */
+  z.object({ type: z.literal("roll") }),
   /** Your name (#20 P10: only in the lobby). */
   z.object({ type: z.literal("set-name"), name: NameSchema }),
   /** Your colour (#20 P12: only your own, only in the lobby, never your partner's). */
   z.object({ type: z.literal("set-colour"), colour: ColourIdSchema }),
-  /** The lobby (#20 P2): choose what to do together (either of you; both see it). */
+  /** The lobby (#30 P15): your own pick (both see it); it starts when you both pick the same and press Ready. */
   z.object({ type: z.literal("set-activity"), activity: ActivityIdSchema }),
   /** A video setup message for your partner (only sent on if you're seated and they are too). */
   z.object({ type: z.literal("signal"), signal: SignalSchema }),

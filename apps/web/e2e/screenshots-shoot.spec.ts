@@ -42,12 +42,13 @@ test("get ready and the shoot", async ({ page, browser, browserName }) => {
 
   // The Grid: a sideways card.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await sam.page.getByRole("radio", { name: /^Grid/ }).click();
+  // (#30 P33: each picks; the card is the Grid once both have.)
+  for (const p of [page, sam.page]) await p.getByRole("radio", { name: /^Grid/ }).click();
   await toGetReady();
   await shot("get-ready-grid");
   // The shoot (a Polaroid: 3 photos), mid-countdown, then a photo in.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await sam.page.getByRole("radio", { name: /Polaroid/ }).click();
+  for (const p of [page, sam.page]) await p.getByRole("radio", { name: /^Polaroid/ }).click();
   await toGetReady();
   await shot("get-ready-polaroid");
   // Automatic (1 by 1 off), with the 3 s timer: a photo every 3 s.

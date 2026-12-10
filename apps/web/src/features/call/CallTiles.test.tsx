@@ -90,7 +90,7 @@ describe("your tile", () => {
     expect(video.srcObject).toBe(local);
   });
 
-  it("camera off: says so; your muted mic shows on your tag", () => {
+  it("camera off: says so (changed by #30 P8b: your outline, a 'Camera off' badge); your muted mic shows on your tag", () => {
     render(
       <SelfTile
         call={{
@@ -105,13 +105,14 @@ describe("your tile", () => {
         label="You"
       />,
     );
-    expect(screen.getByText("camera off")).toBeInTheDocument();
+    const pic = screen.getByRole("img", { name: "Your camera is off" });
+    expect(within(pic).getByText("Camera off")).toBeInTheDocument();
     expect(screen.getByLabelText("muted")).toBeInTheDocument();
   });
 });
 
 describe("your partner's tile", () => {
-  it("nobody yet: waiting", () => {
+  it("nobody yet: waiting (changed by #30: a dashed tile, 'Waiting…' tag and 'Waiting for your partner…')", () => {
     render(
       <PartnerTile
         call={base}
@@ -121,10 +122,14 @@ describe("your partner's tile", () => {
         present={false}
       />,
     );
-    expect(screen.getByTestId("partner-tile")).toHaveTextContent(/^Waiting…$/); // the name tag, until they join
+    const tile = screen.getByTestId("partner-tile");
+    // The name tag says "Waiting…" until they join; the box says what you're waiting for.
+    expect(within(screen.getByTestId("tile-corner")).getByText("Waiting…")).toBeInTheDocument();
+    expect(within(tile).getByText("Waiting for your partner…")).toBeInTheDocument();
+    expect(tile).toHaveClass("border-dashed");
   });
 
-  it("you're both in the call, but their camera's off", () => {
+  it("you're both in the call, but their camera's off (changed by #30 P8b: named outline, 'Camera off' badge)", () => {
     render(
       <PartnerTile
         call={{
@@ -138,7 +143,8 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByText("Sam's camera is off")).toBeInTheDocument();
+    const pic = screen.getByRole("img", { name: "Sam's camera is off" });
+    expect(within(pic).getByText("Camera off")).toBeInTheDocument();
     expect(screen.getByLabelText("muted")).toBeInTheDocument();
   });
 
@@ -204,7 +210,7 @@ describe("your partner's tile", () => {
     expect(video.className).not.toContain("invisible");
   });
 
-  it("their camera off but mic on: the video keeps playing (for sound) but isn't shown", () => {
+  it("their camera off but mic on: the video keeps playing (for sound) but isn't shown (changed by #30 P8b)", () => {
     render(
       <PartnerTile
         call={{
@@ -221,7 +227,7 @@ describe("your partner's tile", () => {
       />,
     );
     expect(screen.getByTestId("partner-video").className).toContain("invisible");
-    expect(screen.getByText("Sam's camera is off")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Sam's camera is off" })).toBeInTheDocument();
   });
 
   it("couldn't connect: explains, and Try again restarts the link", () => {
@@ -262,7 +268,7 @@ describe("your partner's tile", () => {
     expect(screen.queryByRole("button", { name: /Tap to hear/ })).not.toBeInTheDocument();
   });
 
-  it("an unnamed partner is 'Your partner'", () => {
+  it("an unnamed partner is 'Your partner' (changed by #30 P8b)", () => {
     render(
       <PartnerTile
         call={{
@@ -276,7 +282,7 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByText("Your partner's camera is off")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Your partner's camera is off" })).toBeInTheDocument();
   });
 });
 
@@ -344,7 +350,7 @@ describe("the speaking glow (like Discord's ring)", () => {
     expect(screen.getByTestId("partner-tile")).toHaveAttribute("data-speaking", "true");
   });
 
-  it("the glow (and the tile's border) is the person's own colour: any colour, so a picked one works later", () => {
+  it("the glow (the halo, changed by #30 P8) is the person's own colour: any colour, so a picked one works later", () => {
     render(
       <SelfTile
         call={{ ...base, local: asStream(new FakeStream()), camera: true }}
@@ -357,9 +363,10 @@ describe("the speaking glow (like Discord's ring)", () => {
     );
     const tile = screen.getByTestId("self-tile");
     expect(tile.style.getPropertyValue("--person-color")).toBe("#123456");
-    expect(tile.className).toContain("var(--person-color)");
-    expect(tile.className).toContain("border-[var(--person-color)]");
-    expect(tile.className).not.toMatch(/speaking\)|border-pink/);
+    // Speaking: the full-colour pulsing halo (drawn from --person-color in globals.css), never a fixed colour.
+    expect(tile).toHaveClass("talk-halo");
+    expect(tile).not.toHaveClass("halo");
+    expect(tile.className).not.toMatch(/speaking\)|border-pink|#[0-9a-f]{3,6}/i);
   });
 
   it("…and your partner's tile uses their colour", () => {
@@ -480,19 +487,18 @@ describe("controls", () => {
     expect(c.setMic).toHaveBeenCalledWith(true);
   });
 
-  it("#17: the camera button, the mic button and your name tag are all the same height", () => {
+  it("#17: the camera button, the mic button and your name tag are all the same height (changed by #30: 36 px on laptops)", () => {
     const live = { ...base, local: asStream(new FakeStream()), camera: true, hasMic: true };
     render(<SelfTile call={live} controller={ctl()} accent="pink" label="You (Alex)" />);
     const heights = [
       screen.getByRole("button", { name: "Turn camera off" }),
       screen.getByRole("button", { name: /mute/i }),
       screen.getByText("You (Alex)").closest("[data-name-tag]")!,
-    ].map((el) => [...el.classList].find((c) => /^h-\d+$/.test(c)));
-    expect(heights).toEqual(["h-6", "h-6", "h-6"]);
-    // The camera and mic buttons take your colour (your tile's border colour).
-    for (const name of ["Turn camera off", /mute/i]) {
-      expect(screen.getByRole("button", { name })).toHaveClass("border-[var(--person-color)]");
-    }
+    ];
+    // On laptops (where the buttons show, #30 P12) all three are 36 px: the buttons size-9, the tag sm:h-9.
+    expect(heights[0]).toHaveClass("size-9");
+    expect(heights[1]).toHaveClass("size-9");
+    expect(heights[2]).toHaveClass("sm:h-9");
   });
 
   it("#17: on first visit, Turn on camera in the middle; the corner icon only shows it's off; after, the icon is the toggle", () => {

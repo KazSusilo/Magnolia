@@ -15,7 +15,7 @@ export function RejoinCard() {
     <div
       role="region"
       aria-label="Rejoin your room"
-      className="flex items-center gap-3 rounded-md border-[1.5px] border-dashed border-ink bg-blue-tint/60 px-4 py-3"
+      className="flex items-center gap-3 rounded-[24px] bg-blue-tint px-4 py-3"
     >
       <p className="flex-1 text-sm">
         You were just in room <span className="font-mono font-bold">{formatRoomCode(code)}</span>

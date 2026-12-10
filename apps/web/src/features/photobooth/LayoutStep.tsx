@@ -1,16 +1,19 @@
 "use client";
 
 import {
+  CARD_FRAME,
   FRAME_NAMES,
   LAYOUTS,
+  cardPlan,
+  photoCount,
   layoutName,
   type BoothState,
   type LayoutId,
   type Role,
   type Step,
 } from "@magnolia/shared";
-import { ArrowLeftRight } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { ArrowLeftRight, ArrowRight, Camera, Heart } from "lucide-react";
+import { useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 
 const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
@@ -50,10 +53,10 @@ export function StepsBar({
           <li
             key={step}
             aria-current={now ? "step" : undefined}
-            className={`rounded-full border ${
+            className={`rounded-full ${
               now
-                ? "border-ink bg-ink px-3 py-1 font-semibold text-paper"
-                : "border-ink/20 text-ink-soft"
+                ? "bg-foreground px-3 py-1 font-extrabold text-background"
+                : "bg-secondary text-muted-foreground"
             } ${!now && !(onBack && step === previous) ? "px-3 py-1" : ""}`}
           >
             {onBack && step === previous ? (
@@ -61,7 +64,7 @@ export function StepsBar({
                 type="button"
                 aria-label={`Back to ${step}`}
                 onClick={onBack}
-                className="rounded-full px-3 py-1 underline-offset-2 hover:bg-ink/5 hover:underline"
+                className="rounded-full px-3 py-1 font-bold text-foreground underline-offset-2 hover:underline"
               >
                 {label}
               </button>
@@ -75,47 +78,130 @@ export function StepsBar({
   );
 }
 
+/** What each layout is called and says (#30 P33): the list shows the name; the panel says the rest. */
+const COPY: Record<LayoutId, { name: string; about: string }> = {
+  "4-cut": {
+    name: "Classic",
+    about: "The 4 cut: four photos in a tall strip, like a real photo booth.",
+  },
+  grid: { name: "Grid", about: "Four photos in a 2×2 card: room for every pose." },
+  "2-cut": { name: "2 cut", about: "Two photos, one above the other: your two favourites, big." },
+  polaroid: { name: "Polaroid", about: "One instant photo with a thick white edge underneath." },
+};
+export function layoutCopy(id: LayoutId) {
+  return COPY[id];
+}
+
 /**
- * A drawing of a layout in its traditional shape (the user's reference): a pink-to-blue frame with white photo
- * boxes. The general look to expect, not the exact print (the real photos are 16:9).
+ * A layout drawn from the card's own measurements (#30 P34): the same borders and photo sizes as the download,
+ * shrunk to fit a `box` rem square (so every drawing in a list is the same size); grey photo slots, no logo or date.
  */
-function LayoutSketch({ id }: { id: LayoutId }) {
-  // Each: the frame's size, the photo grid, and the photos' shape (width ÷ height), in rem.
-  const shape = {
-    "4-cut": { w: 0.95, h: 2.85, cols: 1, rows: 4, pad: "p-[2px]" },
-    grid: { w: 2.6, h: 1.6, cols: 2, rows: 2, pad: "p-[2px]" },
-    "2-cut": { w: 1.6, h: 2.15, cols: 1, rows: 2, pad: "p-[2px]" },
-    polaroid: { w: 1.55, h: 1.85, cols: 1, rows: 1, pad: "p-[2px] pb-[0.45rem]" },
-  }[id];
+export function LayoutSketch({
+  id,
+  box,
+  big = false,
+}: {
+  id: LayoutId;
+  box: number;
+  big?: boolean;
+}) {
+  const plan = cardPlan(id);
+  const k = box / Math.max(plan.width, plan.height);
+  const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
   return (
     <span
       aria-hidden
-      style={{
-        // ×1.6 from 1440px wide (#15 P9: bigger layout cards on big screens).
-        width: `calc(${shape.w}rem * var(--sketch-scale))`,
-        height: `calc(${shape.h}rem * var(--sketch-scale))`,
-        gridTemplateColumns: `repeat(${shape.cols}, minmax(0, 1fr))`,
-        gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
-        backgroundImage: "linear-gradient(160deg, var(--color-pink), var(--color-blue))",
-      }}
-      className={`grid gap-[2px] rounded-[2px] [--sketch-scale:1] min-[1440px]:[--sketch-scale:1.6] ${shape.pad}`}
+      className="grid place-items-center"
+      style={{ width: `${box}rem`, height: `${box}rem` }}
     >
-      {Array.from({ length: shape.cols * shape.rows }, (_, i) => (
-        <span key={i} className="block bg-paper" />
-      ))}
+      <span
+        data-card=""
+        data-border-share={(plan.border / plan.width).toFixed(5)}
+        data-real-border-share={(
+          Math.floor(CARD_FRAME[id].border * plan.width) / plan.width
+        ).toFixed(5)}
+        className={`relative block bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "ring-[1.5px] ring-foreground/70"}`}
+        style={{ width: `${plan.width * k}rem`, height: `${plan.height * k}rem` }}
+      >
+        {plan.photos.map((ph, i) => (
+          <span
+            key={i}
+            className="absolute bg-neutral-300"
+            style={{
+              left: pct(ph.x, plan.width),
+              top: pct(ph.y, plan.height),
+              width: pct(ph.w, plan.width),
+              height: pct(ph.h, plan.height),
+            }}
+          />
+        ))}
+      </span>
     </span>
   );
 }
 
-/** The layout, chosen together: whatever the room says is what's shown as chosen. */
-export function LayoutPicker({
+function Dots({
+  mine,
+  theirs,
+  me,
+  them,
+  size = "size-4",
+}: {
+  mine: boolean;
+  theirs: boolean;
+  me: string;
+  them: string;
+  size?: string;
+}) {
+  return (
+    <span aria-hidden className="flex -space-x-1.5">
+      {mine && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: me }} />
+      )}
+      {theirs && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: them }} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * Layout (#30 P24, P33), like the lobby: the layouts in a list on the left (a small drawing, the name, your dot and
+ * your partner's), and on the right a panel with a big preview of your pick, what it is, its numbers, and Select
+ * when you both picked the same (else "Go to Sam's choice").
+ */
+export function LayoutChooser({
   booth,
+  you,
+  partnerName,
+  together,
+  myColour,
+  partnerColour,
   onChoose,
+  ready,
+  headingRef,
+  changes,
 }: {
   booth: BoothState;
+  you: Role;
+  partnerName: string;
+  /** Your partner is here (alone, there's nobody to agree with). */
+  together: boolean;
+  myColour: string;
+  partnerColour: string;
   onChoose: (layout: LayoutId) => void;
+  /** Select / Deselect and its status (shown when you agree). */
+  ready: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+  changes?: ReactNode;
 }) {
   const group = useRef<HTMLDivElement>(null);
+  const partner: Role = you === "host" ? "guest" : "host";
+  const mine = booth.layouts?.[you] ?? booth.layout;
+  const theirs = together ? (booth.layouts?.[partner] ?? booth.layout) : null;
+  const agree = theirs === null || mine === theirs;
+  const Who = partnerName || "Your partner";
+  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -124,38 +210,108 @@ export function LayoutPicker({
     const radios = group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
     radios?.[(index + step + LAYOUTS.length) % LAYOUTS.length]?.focus();
   };
+  const chosen = LAYOUTS.find((l) => l.id === mine)!;
+  const taken = photoCount(chosen.id);
   return (
-    <div ref={group} role="radiogroup" aria-label="Layout" className="grid grid-cols-4 gap-1.5">
-      {LAYOUTS.map((l, index) => {
-        const checked = booth.layout === l.id;
-        return (
-          <button
-            key={l.id}
-            type="button"
-            role="radio"
-            aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
-            onKeyDown={(event) => onKeyDown(event, index)}
-            onClick={() => onChoose(l.id)}
-            // A tile, as in the user's reference: the drawing, the name in bold, a line under it. The words wrap,
-            // never cut off.
-            className={`flex min-w-0 flex-col items-center justify-start gap-1 rounded-md border-2 px-1.5 pt-2 pb-1.5 text-center text-sm min-[1440px]:text-base ${
-              checked
-                ? "border-pink-ink bg-pink-tint/40"
-                : "border-ink/15 bg-paper hover:border-ink/40"
-            }`}
+    <section aria-labelledby="choose-layout" className="mt-6 w-full">
+      <h2 id="choose-layout" ref={headingRef} tabIndex={-1} className="sr-only">
+        Choose layout
+      </h2>
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] sm:gap-6">
+        <div
+          data-testid="layout-list"
+          className="rounded-[24px] bg-muted p-3 shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)]"
+        >
+          <div
+            ref={group}
+            role="radiogroup"
+            aria-label="Layout"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-1"
           >
-            <span className="flex h-[3rem] items-center justify-center min-[1440px]:h-[4.75rem]">
-              <LayoutSketch id={l.id} />
-            </span>
-            <span className="leading-tight font-bold break-words">{l.name}</span>
-            <span className="text-xs leading-tight break-words text-ink-soft min-[1440px]:text-sm">
-              {l.line}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+            {LAYOUTS.map((l, index) => {
+              const isMine = mine === l.id;
+              const isTheirs = theirs === l.id;
+              const both = isMine && isTheirs;
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isMine}
+                  aria-label={`${COPY[l.id].name}${isTheirs && !isMine ? `, ${Who}'s pick` : ""}`}
+                  tabIndex={isMine ? 0 : -1}
+                  onKeyDown={(event) => onKeyDown(event, index)}
+                  onClick={() => onChoose(l.id)}
+                  className={`press flex items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    both || (isMine && theirs === null)
+                      ? "press-primary bg-primary text-primary-foreground"
+                      : isMine
+                        ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]"
+                        : "bg-card"
+                  }`}
+                >
+                  <LayoutSketch id={l.id} box={2.25} />
+                  <span className="min-w-0 flex-1 text-sm leading-tight font-extrabold">
+                    {COPY[l.id].name}
+                  </span>
+                  <Dots mine={isMine} theirs={isTheirs} me={myColour} them={partnerColour} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div
+          data-testid="layout-panel"
+          className="flex flex-col items-center gap-4 rounded-[28px] bg-card p-5 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] sm:flex-row sm:items-center sm:gap-8"
+        >
+          <span data-testid="layout-preview" data-layout={chosen.id} className="shrink-0">
+            <LayoutSketch id={chosen.id} box={12} big />
+          </span>
+          <div className="flex flex-1 flex-col items-center gap-2 sm:items-start">
+            <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
+              <Dots
+                mine
+                theirs={agree && theirs !== null}
+                me={myColour}
+                them={partnerColour}
+                size="size-3.5"
+              />
+              {agree && theirs !== null ? "You both picked" : "You picked"}
+            </p>
+            <p className="text-2xl font-black">{COPY[chosen.id].name}</p>
+            <p className="text-[15px] leading-snug text-muted-foreground">
+              {COPY[chosen.id].about}
+            </p>
+            <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Camera aria-hidden className="size-4" /> {taken} taken
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Heart aria-hidden className="size-4" /> you keep {chosen.shots}
+              </span>
+            </p>
+            {changes}
+            <div className="mt-2 flex flex-col items-center gap-1 sm:items-start">
+              {agree ? (
+                ready
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onChoose(theirs!)}
+                    className={`${button.secondary} h-11`}
+                  >
+                    Go to {whose} choice: {COPY[theirs!].name}{" "}
+                    <ArrowRight aria-hidden className="size-4" />
+                  </button>
+                  <p className="text-sm text-muted-foreground">Choose the same layout to start</p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -223,7 +379,7 @@ export function ReadyBox({
   const who = partnerName || "Your partner";
   const mine = ready[you];
   return (
-    <div className="flex flex-col items-center gap-1">
+    <div className="ready-box flex flex-col items-center gap-1">
       {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
       <button
         type="button"

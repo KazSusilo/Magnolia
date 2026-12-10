@@ -346,8 +346,8 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(within(top).getByTestId("booth-chip")).toBeInTheDocument();
   });
 
-  it("#19 P12: the cameras are one size whatever the layout (the left column's width doesn't depend on it)", async () => {
-    const widths: string[] = [];
+  it("#19 P12: the cameras are one size whatever the layout (changed by #30 P39: their column is the same for every layout; the sizes are measured in e2e)", async () => {
+    const looks: string[] = [];
     for (const [layout, slots, photos] of [
       ["2-cut", 2, 4],
       ["4-cut", 4, 6],
@@ -357,43 +357,65 @@ describe("#18 P6, P7: putting photos on the card", () => {
       const b = picking(Array(slots).fill(null), { layout });
       b.shoot = { ...b.shoot, photos: Array(photos).fill("host") };
       await renderRoom(b);
-      expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
-      widths.push(screen.getByTestId("pick-left").parentElement!.style.getPropertyValue("--cam-w"));
+      const cams = screen.getByRole("region", { name: "Booth" });
+      expect(cams).toBe(screen.getByTestId("step-cameras"));
+      // Nothing about the cameras or their column changes with the layout.
+      looks.push(
+        [
+          screen.getByTestId("step-columns").className,
+          screen.getByTestId("step-columns").style.cssText,
+          cams.className,
+          cams.style.cssText,
+        ].join("|"),
+      );
       cleanup();
       FakeSocket.reset();
     }
-    expect(widths[0]).not.toBe("");
-    expect(new Set(widths).size).toBe(1);
+    expect(new Set(looks).size).toBe(1);
   });
 
-  it("the cameras are in the photo's shape, as on the shoot screen (16:9)", async () => {
+  it("the cameras are in the photo's shape, as on the shoot screen (16:9) (changed by #30 P39: each camera, stacked)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
-    expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ aspectRatio: "16 / 9" });
+    // Each tile in the stack is 16:9 (measured in e2e); two of them, yours and Sam's.
+    const cams = screen.getByRole("region", { name: "Booth" });
+    expect(cams).toHaveClass("[&>*]:aspect-video");
+    expect(cams.querySelectorAll(":scope > [data-role]")).toHaveLength(2);
   });
 
-  it("the layout: the cameras and the photos on the left, the card on the right (2 cut: 2 rows of 2)", async () => {
+  it("the layout (changed by #30 P39): the cameras on the left, the card in the middle, on the right the heading, the photos (2 cut: 2 to a row) and Next", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
-    const left = screen.getByTestId("pick-left");
-    expect(left).toContainElement(screen.getByRole("region", { name: "Booth" }));
-    expect(left).toContainElement(tray());
+    const cams = screen.getByTestId("step-cameras");
+    const side = screen.getByTestId("step-side");
+    const follows = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(cams, card())).toBe(true);
+    expect(follows(card(), side)).toBe(true);
+    expect(cams).not.toContainElement(tray());
+    expect(side).toContainElement(screen.getByRole("heading", { name: "Pick your photos" }));
+    expect(side).toContainElement(tray());
     expect(tray()).toHaveClass("grid-cols-2");
-    expect(left.compareDocumentPosition(card()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("#19 P12: Next is below everything, except on the 4 cut (at the bottom of the left column, so the strip is tall)", async () => {
+  it("#19 P12: Next (changed by #30 P39: in the right-hand column under the photos, on every layout, 4 cut too)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(picking());
-    expect(screen.getByTestId("pick-left")).not.toContainElement(
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId("step-side")).toContainElement(
       screen.getByRole("button", { name: "Next" }),
     );
+    expect(after(tray(), screen.getByRole("button", { name: "Next" }))).toBe(true);
     cleanup();
     FakeSocket.reset();
     const strip = picking([null, null, null, null], { layout: "4-cut" });
     strip.shoot = { ...strip.shoot, photos: Array(6).fill("host") };
     await renderRoom(strip);
-    expect(screen.getByTestId("pick-left")).toContainElement(
+    expect(screen.getByTestId("step-side")).toContainElement(
+      screen.getByRole("button", { name: "Next" }),
+    );
+    expect(screen.getByTestId("step-cameras")).not.toContainElement(
       screen.getByRole("button", { name: "Next" }),
     );
   });
@@ -422,7 +444,8 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(within(screen.getByTestId("pick-card")).queryByText("Magnolia")).toBeNull();
     expect(within(screen.getByTestId("pick-card")).queryByText(/1969|1970/)).toBeNull();
     // Plain white with a black outline (the look comes with Style).
-    expect(screen.getByTestId("pick-card")).toHaveClass("bg-paper", "border-ink");
+    // Plain white paper (changed by #30: no ink outline; white in dark mode too, like a real card).
+    expect(screen.getByTestId("pick-card")).toHaveClass("bg-white");
   });
 
   it("drag a photo into a slot", async () => {

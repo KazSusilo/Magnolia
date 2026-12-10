@@ -14,7 +14,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -23,7 +23,11 @@ import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
 import { Turnstile } from "@/features/rooms/Turnstile";
-import { ActivityRow } from "@/features/activities/ActivityRow";
+import { LOBBY_ACTIVITIES } from "@/features/activities/activities";
+import { ActivityPicker } from "@/features/lobby/ActivityPicker";
+import { RoomChip } from "@/features/rooms/RoomChip";
+import { deviceOffset, rememberShowTime, showTimeRemembered } from "@/features/rooms/timeMemory";
+import { ThemeToggle } from "@/features/theme/theme";
 import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
 import { PartnerTile, SelfTile, type Palette, type TileShape } from "@/features/call/CallTiles";
@@ -34,7 +38,7 @@ import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
 import type { PhotoChannelLike } from "./photoExchange";
 import {
-  LayoutPicker,
+  LayoutChooser,
   ReadyBox,
   STEP_LABEL,
   StepsBar,
@@ -43,7 +47,7 @@ import {
 } from "./LayoutStep";
 import {
   CountdownOverlay,
-  GetReadyPanel,
+  ShootSettingsBar,
   PhotoFrame,
   PhotoSlots,
   BigPhoto,
@@ -94,7 +98,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-10 sm:py-14">
+    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
       {state.phase === "in-room" ? null : (
         <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Photobooth
@@ -108,6 +112,11 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onColour={(colour) => connection.setColour(colour)}
           onActivity={(activity) => connection.setActivity(activity)}
+          onRandom={() => connection.roll()}
+          onShowTime={(on) => {
+            rememberShowTime(on);
+            connection.setTime(on ? deviceOffset() : null);
+          }}
           onChooseLayout={(layout) => connection.setLayout(layout)}
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
@@ -147,7 +156,7 @@ function RoomStatus({
   if (state.phase === "checking" || state.phase === "connecting") {
     return (
       <Centered>
-        <p role="status" className="font-hand text-3xl">
+        <p role="status" className="text-2xl font-black">
           Opening the room…
         </p>
       </Centered>
@@ -156,7 +165,7 @@ function RoomStatus({
   if (state.phase === "challenge") {
     return (
       <Centered>
-        <h1 className="font-hand text-5xl font-bold">One quick check</h1>
+        <h1 className="text-4xl font-black tracking-tight">One quick check</h1>
         <p className="text-ink-soft">
           Lots of people on your network are using Magnolia. Please confirm you&apos;re a person.
         </p>
@@ -259,7 +268,7 @@ function Ended({
   const c = content[state.reason];
   return (
     <Centered>
-      <h1 className="font-hand text-5xl font-bold sm:text-6xl">{c.title}</h1>
+      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{c.title}</h1>
       {c.text && (
         <p role="alert" className="text-ink-soft">
           {c.text}
@@ -283,12 +292,13 @@ function Centered({ children }: { children: ReactNode }) {
 const ACCENT: Record<Role, "pink" | "blue"> = { host: "pink", guest: "blue" };
 /** How tall the cameras may be on Get ready and during the shoot: the photos under them show without scrolling. */
 const GET_READY_CAMERAS_HEIGHT = "52vh";
-const SHOOT_CAMERAS_HEIGHT = "44vh";
+// (#30 P41: the same as Get ready, so nothing jumps when you both press Ready.)
+const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
 /**
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
  * and no wider than the page. The same alone and together.
  */
-const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 25rem)";
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27rem)";
 
 function InRoom({
   code,
@@ -296,6 +306,8 @@ function InRoom({
   onRename,
   onColour,
   onActivity,
+  onRandom,
+  onShowTime,
   onChooseLayout,
   onSwapSides,
   onReady,
@@ -315,6 +327,10 @@ function InRoom({
   onRename: (name: string) => void;
   onColour: (colour: ColourId) => void;
   onActivity: (activity: ActivityId) => void;
+  /** Random (#30 P17). */
+  onRandom: () => void;
+  /** "Show my local time" (#30 P11). */
+  onShowTime: (on: boolean) => void;
   onChooseLayout: (layout: LayoutId) => void;
   onSwapSides: () => void;
   /** On Pick, with the card you saw (#18 P8). */
@@ -392,12 +408,9 @@ function InRoom({
   const partnerPalette: Palette = colourOf(
     partnerColour ?? arrivalColour(partnerRole, undefined, myColour),
   );
-  const [colourOpen, setColourOpen] = useState(false);
-  if (colourOpen && !inLobby) setColourOpen(false); // (the activity started: no more colour changes)
-  const ready = (r: boolean, card?: Array<number | null>) => {
-    setColourOpen(false); // Ready closes the colour panel (#20 P12)
-    onReady(r, card);
-  };
+  // "Show my local time" (#30 P11): on unless you switched it off on this browser.
+  const [showTime, setShowTime] = useState(showTimeRemembered);
+  const ready = (r: boolean, card?: Array<number | null>) => onReady(r, card);
   const who = (partner?.name ?? lastPartnerName) || "Your partner";
 
   const selfTile = (shape?: TileShape) => (
@@ -410,20 +423,26 @@ function InRoom({
       label={state.you.name ? `You (${state.you.name})` : "You"}
       speaking={youSpeaking}
       role={state.you.role}
-      // Your name and colour are set in the lobby only (#20 P10).
-      rename={inLobby ? { name: state.you.name, onSave: onRename } : undefined}
-      colourPicker={
+      // Your name, colour and local time are set from your tag, in the lobby only (#20 P10, #30 P9).
+      menu={
         inLobby
           ? {
-              current: myColour,
-              partner: partnerColour,
+              name: state.you.name,
+              onRename,
+              colour: myColour,
+              partnerColour,
               partnerName: partner?.name ?? lastPartnerName,
-              open: colourOpen,
-              onOpenChange: setColourOpen,
-              onChoose: onColour,
+              onColour,
+              showTime,
+              onShowTime: (on: boolean) => {
+                setShowTime(on);
+                onShowTime(on);
+              },
             }
           : undefined
       }
+      // Your local time only in the lobby (#30 P30: it distracts while you pose).
+      offset={inLobby ? state.booth.times[state.you.role] : null}
     />
   );
   const partnerTile = (shape?: TileShape) => (
@@ -439,6 +458,7 @@ function InRoom({
       leftMessage={!inLobby ? `${who} left. They can rejoin with the code.` : undefined}
       speaking={!!partner && partnerSpeaking}
       role={partnerRole}
+      offset={inLobby ? state.booth.times[partnerRole] : null}
     />
   );
 
@@ -491,8 +511,9 @@ function InRoom({
   // Leave room asks first, so a stray click can't take you out (#17 P25, #20 P8).
   const leaveButton = (
     <>
-      <button type="button" onClick={() => setAskLeave(true)} className={`${button.ghost} -ml-2`}>
-        <ArrowLeft className="size-4" /> Leave room
+      <button type="button" onClick={() => setAskLeave(true)} className={button.ghost}>
+        <LogOut aria-hidden className="size-4" />{" "}
+        <span className="sr-only sm:not-sr-only">Leave room</span>
       </button>
       <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
         <p className="text-sm text-ink-soft">
@@ -518,8 +539,10 @@ function InRoom({
   return (
     <div data-testid="room-page" className="relative flex flex-1 flex-col">
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
-      <header className="flex flex-wrap items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-        {leaveButton}
+      <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
+        <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
+          Magnolia
+        </span>
         {!inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
@@ -539,19 +562,18 @@ function InRoom({
         )}
         <div
           data-testid="booth-chip"
-          className="flex flex-wrap items-center gap-2 text-sm lg:justify-self-end"
+          className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end"
         >
-          <span className="font-semibold text-ink-soft">Room</span>
-          <CodeButton code={formatRoomCode(code)} />
-          {/* Copy link only in the lobby: that's where you invite your partner (#20 P5). */}
-          {inLobby && <CopyButton text={shareUrl} label="Copy link" small />}
+          {leaveButton}
+          <RoomChip code={formatRoomCode(code)} link={shareUrl} />
+          <ThemeToggle />
         </div>
       </header>
       <main className="flex flex-col">
         {state.reconnecting && (
           <p
             role="status"
-            className="mt-4 self-center rounded-md border-[1.5px] border-ink bg-blue-tint px-3 py-1.5 text-sm font-semibold"
+            className="mt-4 self-center rounded-full bg-blue-tint px-4 py-1.5 text-sm font-bold text-blue-ink"
           >
             Reconnecting…
           </p>
@@ -561,14 +583,23 @@ function InRoom({
           <Lobby
             booth={booth}
             camerasHeight={LOBBY_CAMERAS_HEIGHT}
-            chosen={shown.activity}
-            onChoose={onActivity}
-            together={!!partner}
-            you={state.you.role}
-            ready={shown.ready}
-            partnerName={partnerName}
-            onReady={(r) => ready(r)}
-            headingRef={stepHeading}
+            picker={
+              <ActivityPicker
+                activities={LOBBY_ACTIVITIES}
+                mine={shown.picks[state.you.role]}
+                theirs={partner ? shown.picks[partnerRole] : null}
+                myColour={myPalette.colour}
+                partnerColour={partnerPalette.colour}
+                partnerName={partnerName}
+                onPick={(id) => onActivity(id as ActivityId)}
+                ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
+                onReady={(r) => ready(r)}
+                roll={shown.roll}
+                clockOffset={state.clockOffset}
+                onRandom={onRandom}
+                headingRef={stepHeading}
+              />
+            }
           />
         ) : (
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
@@ -597,6 +628,12 @@ function InRoom({
             ) : shown.step === "pick" ? (
               <PickStep
                 booth={shown}
+                colours={
+                  {
+                    [state.you.role]: myPalette.colour,
+                    [partnerRole]: partnerPalette.colour,
+                  } as { host: string; guest: string }
+                }
                 photos={shoot.photos}
                 you={state.you.role}
                 partnerName={partnerName}
@@ -624,81 +661,115 @@ function InRoom({
                 stoppedLine={stoppedLine}
               />
             ) : shown.step === "shoot" ? (
-              // Get ready: Back above the cameras (top left), the photo slots under them, all in one column
-              // (the panel on the right can't push them down; it keeps its own height).
-              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-                <section
-                  aria-label="Booth"
-                  data-testid="get-ready-cameras"
-                  className="flex flex-col"
+              // Get ready (#30 P25): the title over the cameras; the cameras centred on the page; one row of controls
+              // under them (the settings, Ready in the middle, Swap sides); the photos in a column on the right.
+              <section aria-label="Booth" data-testid="get-ready-cameras" className="mt-4 w-full">
+                <div
+                  data-testid="panel-title-row"
+                  className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center"
                 >
-                  <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
-                  {/* Under the cameras, where it is during the shoot too. */}
-                  <div className="mt-3 flex justify-center">
-                    <SwapSidesButton onSwap={onSwapSides} />
+                  <div>
+                    {shown.shoot.photos.length === 0 && (
+                      <button
+                        type="button"
+                        className={`${button.ghost} -ml-1`}
+                        onClick={onStepBack}
+                      >
+                        <ArrowLeft className="size-4" /> Back
+                      </button>
+                    )}
                   </div>
-                  <div
-                    data-testid="get-ready-photos"
-                    className="mx-auto w-full"
-                    style={{ width: frameWidth(shown, GET_READY_CAMERAS_HEIGHT) }}
+                  <h2
+                    ref={stepHeading}
+                    tabIndex={-1}
+                    className="text-center text-2xl font-black tracking-tight outline-none"
                   >
-                    <PhotoSlots
-                      booth={shown}
-                      photos={shoot.photos}
-                      you={state.you.role}
-                      partnerName={partnerName}
+                    Get ready
+                  </h2>
+                  <div />
+                </div>
+                <p className="mt-1 text-center text-sm text-ink-soft">
+                  {photoCount(shown.layout)} photos,{" "}
+                  {shown.shoot.oneByOne
+                    ? "each when you both press Take photo"
+                    : `one every ${shown.shoot.timer} seconds`}
+                </p>
+                <ShootColumns
+                  booth={shown}
+                  maxHeight={GET_READY_CAMERAS_HEIGHT}
+                  cameras={
+                    <PhotoFrame booth={shown} tiles={tiles} maxHeight={GET_READY_CAMERAS_HEIGHT} />
+                  }
+                  controls={
+                    <ControlsRow
+                      left={<ShootSettingsBar booth={shown} onChange={onSetShoot} />}
+                      middle={
+                        <>
+                          <ReadyBox
+                            you={state.you.role}
+                            ready={shown.ready}
+                            partnerName={partnerName}
+                            onReady={onReady}
+                            label="Ready"
+                            disabled={!call.camera}
+                          />
+                          {!call.camera && (
+                            <p className="text-center text-sm text-pink-ink">
+                              Turn on your camera to take photos
+                            </p>
+                          )}
+                        </>
+                      }
+                      right={<SwapSidesButton onSwap={onSwapSides} />}
                     />
-                  </div>
-                </section>
-                <section
-                  aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-3 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:mt-10 xl:max-w-none xl:self-start"
+                  }
+                  photos={
+                    <div data-testid="get-ready-photos">
+                      <PhotoSlots
+                        booth={shown}
+                        photos={shoot.photos}
+                        you={state.you.role}
+                        partnerName={partnerName}
+                        column
+                      />
+                    </div>
+                  }
+                  below={changes}
+                />
+              </section>
+            ) : (
+              // Layout (#30 P24), like the lobby: the cameras on top, the chooser under them.
+              <div className="mx-auto mt-6 flex w-full flex-col items-center">
+                <div
+                  data-testid="layout-cameras"
+                  className="w-full"
+                  style={{ maxWidth: `max(calc(${LOBBY_CAMERAS_HEIGHT} * 8 / 3 + 1rem), 47rem)` }}
                 >
-                  <GetReadyPanel
-                    booth={shown}
+                  {booth}
+                </div>
+                <div className="w-full max-w-5xl">
+                  <LayoutChooser
+                    booth={state.booth}
                     you={state.you.role}
                     partnerName={partnerName}
-                    cameraOn={call.camera}
+                    together={!!partner}
+                    myColour={myPalette.colour}
+                    partnerColour={partnerPalette.colour}
+                    onChoose={onChooseLayout}
                     headingRef={stepHeading}
-                    onChange={onSetShoot}
-                    onReady={onReady}
-                    onBack={shown.shoot.photos.length === 0 ? onStepBack : undefined}
                     changes={changes}
+                    ready={
+                      <ReadyBox
+                        you={state.you.role}
+                        ready={state.booth.ready}
+                        partnerName={partnerName}
+                        onReady={onReady}
+                        label="Select"
+                        pressedLabel="Deselect"
+                      />
+                    }
                   />
-                </section>
-              </div>
-            ) : (
-              <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] min-[1440px]:grid-cols-[minmax(0,1fr)_24rem]">
-                {booth}
-                <section
-                  aria-label="Steps"
-                  className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-md border-[1.5px] border-ink/15 bg-paper/80 p-3 xl:max-w-none xl:overflow-y-auto xl:[contain:size]"
-                >
-                  {state.booth.step === "layout" ? (
-                    <>
-                      <h2
-                        ref={stepHeading}
-                        tabIndex={-1}
-                        className="text-center font-hand text-xl outline-none"
-                      >
-                        Choose layout
-                      </h2>
-                      <LayoutPicker booth={state.booth} onChoose={onChooseLayout} />
-                      {changes}
-                      {/* Ready sits at the bottom, level with the video buttons. */}
-                      <div className="mt-auto">
-                        <ReadyBox
-                          you={state.you.role}
-                          ready={state.booth.ready}
-                          partnerName={partnerName}
-                          onReady={onReady}
-                          label="Select"
-                          pressedLabel="Deselect"
-                        />
-                      </div>
-                    </>
-                  ) : null}
-                </section>
+                </div>
               </div>
             )}
           </>
@@ -725,34 +796,20 @@ function InRoom({
 }
 
 /**
- * The lobby (#20 P1–P4): your cameras, big; "What shall we do?" and the activities in a row under them; Ready
- * (together), or the line about inviting your partner (alone).
+ * The lobby (#20 P1, P4; #30 P13–P17): your cameras, big; under them the picker (the activities on the left, your
+ * pick and Ready on the right).
  */
 function Lobby({
   booth,
   camerasHeight,
-  chosen,
-  onChoose,
-  together,
-  you,
-  ready,
-  partnerName,
-  onReady,
-  headingRef,
+  picker,
 }: {
   booth: ReactNode;
   camerasHeight: string;
-  chosen: ActivityId;
-  onChoose: (id: ActivityId) => void;
-  together: boolean;
-  you: Role;
-  ready: { host: boolean; guest: boolean };
-  partnerName: string;
-  onReady: (ready: boolean) => void;
-  headingRef: React.Ref<HTMLHeadingElement>;
+  picker: ReactNode;
 }) {
   return (
-    <div className="mx-auto mt-5 flex w-full flex-col items-center">
+    <div className="mx-auto mt-6 flex w-full flex-col items-center">
       <h1 className="sr-only">Your room</h1>
       <div
         data-testid="lobby-cameras"
@@ -762,97 +819,8 @@ function Lobby({
       >
         {booth}
       </div>
-      <h2
-        ref={headingRef}
-        tabIndex={-1}
-        className="mt-4 text-center font-hand text-2xl outline-none"
-      >
-        What shall we do?
-      </h2>
-      <div className="w-full max-w-3xl">
-        <ActivityRow chosen={chosen} onChoose={onChoose} />
-      </div>
-      {together ? (
-        <ReadyBox you={you} ready={ready} partnerName={partnerName} onReady={onReady} />
-      ) : (
-        <p className="mt-1 text-sm text-ink-soft">
-          Send your partner the code or the link (top right) to start.
-        </p>
-      )}
+      <div className="w-full max-w-5xl">{picker}</div>
     </div>
-  );
-}
-
-/** Copies `text`; for 2 s the copy icon is a ✓ (#20 P6: no "Copied!" text on screen; read aloud as "Copied"). */
-function useCopy(text: string) {
-  const [copied, setCopied] = useState(false);
-  return {
-    copied,
-    async copy() {
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      } catch {
-        // Clipboard blocked; the code and link are on screen to copy by hand.
-      }
-    },
-  };
-}
-
-function CopyIcon({ copied }: { copied: boolean }) {
-  return copied ? (
-    <Check aria-hidden data-testid="copied-tick" className="size-4 text-green-700" />
-  ) : (
-    <Copy aria-hidden className="size-4" />
-  );
-}
-
-/** Told to screen readers only: the ✓ is what you see. */
-function CopiedStatus({ copied }: { copied: boolean }) {
-  return (
-    <span role="status" className="sr-only">
-      {copied ? "Copied" : ""}
-    </span>
-  );
-}
-
-/** The room's code, which is also how you copy it (#20 P6). Its name for screen readers is "Copy code HEP-EQS". */
-function CodeButton({ code }: { code: string }) {
-  const { copied, copy } = useCopy(code);
-  return (
-    <>
-      <button
-        type="button"
-        aria-label={`Copy code ${code}`}
-        title="Copy code"
-        className={`${button.ghost} gap-1.5 px-2 py-1`}
-        onClick={copy}
-      >
-        <span data-testid="room-code" className="font-mono font-bold tracking-widest">
-          {code}
-        </span>
-        <CopyIcon copied={copied} />
-      </button>
-      <CopiedStatus copied={copied} />
-    </>
-  );
-}
-
-function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
-  const { copied, copy } = useCopy(text);
-  return (
-    <>
-      <button
-        type="button"
-        className={small ? `${button.ghost} px-2 py-1 text-xs` : button.secondary}
-        onClick={copy}
-      >
-        <CopyIcon copied={copied} />
-        {label}
-      </button>
-      <CopiedStatus copied={copied} />
-    </>
   );
 }
 
@@ -901,91 +869,188 @@ function TheShoot({
       : "";
   return (
     <section aria-label="Booth" className="mx-auto mt-4 w-full">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-3xl outline-none">
-        {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
-      </h2>
-      {/* The cameras centred (#17 P10); no card preview (Pick shows the card). */}
-      <div data-testid="shoot-stage" className="relative mx-auto mt-3" style={width}>
-        <PhotoFrame booth={shown} tiles={tiles} maxHeight="100vh">
-          <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
-        </PhotoFrame>
+      {/* Shaped like Get ready's title row and line, so the cameras stay exactly where they were (#30 P41). */}
+      <div className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center">
+        <div />
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-center text-2xl font-black tracking-tight outline-none"
+        >
+          {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
+        </h2>
+        <div />
       </div>
-      <p className="mt-1 min-h-6 text-center text-ink-soft">
+      <p className="mt-1 min-h-5 text-center text-sm text-ink-soft">
         {run && shoot.secondsLeft !== null && !countingDown
           ? `Next photo in ${shoot.secondsLeft}`
           : ""}
       </p>
-      <div
-        role="group"
-        aria-label="Shoot controls"
-        className="flex flex-wrap items-start justify-center gap-3"
-      >
-        <SwapSidesButton
-          onSwap={onSwapSides}
-          // From the "1" (the room refuses a swap in the last second before a photo).
-          disabled={
-            !!run &&
-            ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) || !canSwap(shown, shoot.now))
-          }
-        />
-        {/* The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue / Ready. */}
-        {run && shoot.secondsLeft === null ? (
-          // In the second after the last photo of a run (until it counts): greyed, never Stop (that would drop it).
-          <ReadyBox
-            you={state.you.role}
-            ready={shown.ready}
-            partnerName={partnerName}
-            onReady={onReady}
-            label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
-            disabled
-          />
-        ) : run ? (
-          <button
-            type="button"
-            className={`${button.secondary} h-11 min-w-32 justify-center`}
-            onClick={onStop}
-          >
-            Stop
-          </button>
-        ) : (
-          <ReadyBox
-            you={state.you.role}
-            ready={shown.ready}
-            partnerName={partnerName}
-            onReady={onReady}
-            label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
-            disabled={!done && !cameraOn}
-          />
-        )}
-        {controls}
-      </div>
-      {stoppedLine}
-      {/* The photos, all in one row, under the cameras. */}
-      <div className="mx-auto" style={width}>
-        <PhotoSlots
-          booth={shown}
-          photos={shoot.photos}
-          you={state.you.role}
-          partnerName={partnerName}
-          selected={big}
-          onSelect={(i) => setBig((b) => (b === i ? null : i))}
-        />
-      </div>
-      {big !== null && (
-        // The photo you clicked, as big as the cameras (scroll down to it).
-        <BigPhoto
-          booth={shown}
-          photos={shoot.photos}
-          index={big}
-          you={state.you.role}
-          partnerName={partnerName}
-          width={width.width}
-        />
-      )}
+      {/* The cameras centred (#17 P10, #30 P25); the controls under them; the photos on their right. */}
+      <ShootColumns
+        booth={shown}
+        maxHeight={SHOOT_CAMERAS_HEIGHT}
+        cameras={
+          <div data-testid="shoot-stage" className="relative">
+            <PhotoFrame booth={shown} tiles={tiles} maxHeight={SHOOT_CAMERAS_HEIGHT}>
+              <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
+            </PhotoFrame>
+          </div>
+        }
+        controls={
+          <>
+            <div role="group" aria-label="Shoot controls">
+              <ControlsRow
+                left={null}
+                middle={
+                  // The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue /
+                  // Ready.
+                  run && shoot.secondsLeft === null ? (
+                    // In the second after the last photo of a run (until it counts): greyed, never Stop.
+                    <ReadyBox
+                      you={state.you.role}
+                      ready={shown.ready}
+                      partnerName={partnerName}
+                      onReady={onReady}
+                      label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      disabled
+                    />
+                  ) : run ? (
+                    <button
+                      type="button"
+                      className={`${button.secondary} h-11 min-w-32 justify-center`}
+                      onClick={onStop}
+                    >
+                      Stop
+                    </button>
+                  ) : (
+                    <ReadyBox
+                      you={state.you.role}
+                      ready={shown.ready}
+                      partnerName={partnerName}
+                      onReady={onReady}
+                      label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      disabled={!done && !cameraOn}
+                    />
+                  )
+                }
+                right={
+                  <SwapSidesButton
+                    onSwap={onSwapSides}
+                    // From the "1" (the room refuses a swap in the last second before a photo).
+                    disabled={
+                      !!run &&
+                      ((shoot.secondsLeft !== null && shoot.secondsLeft <= 1) ||
+                        !canSwap(shown, shoot.now))
+                    }
+                  />
+                }
+              />
+              {controls}
+            </div>
+            {stoppedLine}
+          </>
+        }
+        photos={
+          <div data-testid="shoot-photos">
+            <PhotoSlots
+              booth={shown}
+              photos={shoot.photos}
+              you={state.you.role}
+              partnerName={partnerName}
+              selected={big}
+              onSelect={(i) => setBig((b) => (b === i ? null : i))}
+              column
+            />
+          </div>
+        }
+        right={
+          big !== null && (
+            // The photo you clicked, beside the cameras: smaller than them, big enough to see (#30 P41).
+            <div data-testid="shoot-big">
+              <BigPhoto
+                booth={shown}
+                photos={shoot.photos}
+                index={big}
+                you={state.you.role}
+                partnerName={partnerName}
+                width="min(100%, 18rem)"
+              />
+            </div>
+          )
+        }
+      />
       {changes}
       <p role="status" aria-label="Shoot" className="sr-only">
         {said}
       </p>
     </section>
+  );
+}
+
+/**
+ * The shoot's layout (#30 P25): the cameras in the middle column (so they're centred on the page), the controls
+ * under them, the photos in the right-hand column; on a phone, all stacked.
+ */
+function ShootColumns({
+  booth,
+  maxHeight,
+  cameras,
+  controls,
+  photos,
+  right,
+  below,
+}: {
+  booth: Extract<RoomState, { phase: "in-room" }>["booth"];
+  maxHeight: string;
+  cameras: ReactNode;
+  controls: ReactNode;
+  photos: ReactNode;
+  /** The photo you clicked, beside the cameras (#30 P41). */
+  right?: ReactNode;
+  below?: ReactNode;
+}) {
+  // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
+  const width = `min(${frameWidth(booth, maxHeight)
+    .replace(/^min\(100%, /, "")
+    .replace(/\)$/, "")}, calc(100vw - 36rem))`;
+  return (
+    <div
+      className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
+      style={{ ["--cams" as string]: width }}
+    >
+      <div className="order-last min-w-0 lg:order-none lg:flex lg:justify-end">{photos}</div>
+      <div className="min-w-0">
+        {cameras}
+        {controls}
+        {below}
+      </div>
+      <div className="min-w-0">{right}</div>
+    </div>
+  );
+}
+
+/**
+ * A row of controls under the cameras (#30 P25): three columns, the main button exactly in the middle (under the
+ * cameras' centre), the others on either side of it.
+ */
+function ControlsRow({
+  left,
+  middle,
+  right,
+}: {
+  left: ReactNode;
+  middle: ReactNode;
+  right: ReactNode;
+}) {
+  return (
+    <div
+      data-testid="shoot-controls"
+      className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3"
+    >
+      <div className="flex justify-end">{left}</div>
+      <div className="flex flex-col items-center gap-1">{middle}</div>
+      <div className="flex justify-start">{right}</div>
+    </div>
   );
 }

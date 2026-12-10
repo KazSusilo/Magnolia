@@ -5,14 +5,12 @@ import type { Accent, Activity } from "./activities";
 const ACCENT_STYLES: Record<Accent, { tile: string; hoverShadow: string; cta: string }> = {
   pink: {
     tile: "bg-pink-tint text-pink-ink",
-    hoverShadow:
-      "hover:shadow-[6px_6px_0_0_var(--color-pink)] focus-visible:shadow-[6px_6px_0_0_var(--color-pink)]",
+    hoverShadow: "hover:shadow-[0_0_0_2px_var(--color-pink),0_5px_0_var(--edge)]",
     cta: "text-pink-ink",
   },
   blue: {
     tile: "bg-blue-tint text-blue-ink",
-    hoverShadow:
-      "hover:shadow-[6px_6px_0_0_var(--color-blue)] focus-visible:shadow-[6px_6px_0_0_var(--color-blue)]",
+    hoverShadow: "hover:shadow-[0_0_0_2px_var(--color-blue),0_5px_0_var(--edge)]",
     cta: "text-blue-ink",
   },
 };
@@ -23,13 +21,10 @@ export function ActivityCard({ activity }: { activity: Activity }) {
 
   const body = (
     <>
-      <span
-        aria-hidden
-        className={`grid size-12 place-items-center rounded-md border-[1.5px] border-ink ${styles.tile}`}
-      >
+      <span aria-hidden className={`grid size-12 place-items-center rounded-2xl ${styles.tile}`}>
         <Icon className="size-6" strokeWidth={2} />
       </span>
-      <span className="font-hand text-3xl leading-none font-bold">{name}</span>
+      <span className="text-xl leading-tight font-black">{name}</span>
       <span className="text-sm leading-snug text-ink-soft">{description}</span>
     </>
   );
@@ -38,9 +33,9 @@ export function ActivityCard({ activity }: { activity: Activity }) {
     return (
       <div
         aria-disabled="true"
-        className="relative flex h-full flex-col gap-3 rounded-md border-[1.5px] border-dashed border-ink/40 bg-paper/70 p-5 opacity-75"
+        className="relative flex h-full flex-col gap-3 rounded-[28px] bg-muted p-5 opacity-80"
       >
-        <span className="absolute -top-3 right-3 rotate-3 rounded-sm border border-ink bg-paper px-2 py-0.5 text-xs font-medium">
+        <span className="absolute -top-3 right-4 rounded-full bg-secondary px-2.5 py-0.5 text-xs font-bold text-secondary-foreground shadow-[0_2px_0_var(--edge)]">
           Coming soon
         </span>
         {body}
@@ -51,10 +46,10 @@ export function ActivityCard({ activity }: { activity: Activity }) {
   return (
     <Link
       href={href}
-      className={`group flex h-full flex-col gap-3 rounded-md border-[1.5px] border-ink bg-paper p-5 shadow-[4px_4px_0_0_var(--color-ink)] transition duration-150 outline-none hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:-translate-x-0.5 focus-visible:-translate-y-0.5 ${styles.hoverShadow}`}
+      className={`group flex h-full flex-col gap-3 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-5 transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${styles.hoverShadow}`}
     >
       {body}
-      <span className={`mt-auto pt-1 text-sm font-semibold ${styles.cta}`}>
+      <span className={`mt-auto pt-1 text-sm font-extrabold ${styles.cta}`}>
         Start <span className="inline-block transition group-hover:translate-x-1">→</span>
       </span>
     </Link>

@@ -18,7 +18,7 @@ export function parseCodeParam(raw: string): string {
 export function BadCodePage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col items-center justify-center gap-4 px-5 text-center">
-      <h1 className="font-hand text-6xl font-bold">Hmm, that code doesn&apos;t look right</h1>
+      <h1 className="text-4xl font-black tracking-tight">Hmm, that code doesn&apos;t look right</h1>
       <p className="text-ink-soft">
         Room codes are 6 characters, like ABC-DEF. Ask your partner to send it again.
       </p>

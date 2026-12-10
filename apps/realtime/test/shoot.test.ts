@@ -1,6 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  bothPickLayout,
+  joined,
+  mockTurnstile,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #17: the Shoot step, with the room as the referee (tests written from docs/specs/17-shoot.md before the code).
@@ -29,11 +36,8 @@ type Socket = PairRoom["host"];
 /** Both press Ready on Layout: on to Get ready. Returns the room at the Shoot step. */
 async function atGetReady(layout: "4-cut" | "grid" | "polaroid" = "4-cut") {
   const room = await roomWithHost({ guest: true });
-  if (layout !== "4-cut") {
-    room.host.send({ type: "set-layout", layout });
-    await room.guest.next("booth");
-    await room.host.next("booth");
-  }
+  // (changed by #30 P33: each of you picks the layout; the card's changes once you both picked it)
+  if (layout !== "4-cut") await bothPickLayout(room, layout);
   for (const who of [room.host, room.guest]) who.send({ type: "set-ready", ready: true, layout });
   await untilBoth(room, (b) => b.step === "shoot");
   // Automatic, 10 s (a new booth starts on 1 by 1, 3 s).
@@ -163,17 +167,23 @@ describe("#17 Get ready", () => {
     expect((await roomBooth(room.code)).shoot.timer).toBe(3); // (still the new booth's 3 s)
   });
 
-  it("#14 P16 (changed in #17): a layout chosen right after Back counts (the half-second gap is per kind)", async () => {
+  it("#14 P16 (changed in #17): a layout chosen right after Back counts (the half-second gap is per kind) (changed by #30 P33)", async () => {
+    // (#30 P33: each of you picks, each with your own 250 ms gap; the card's layout once you agree.)
     const room = await atGetReady();
     room.host.send({ type: "step-back" });
     await untilBoth(room, (b) => b.step === "layout");
     later(100); // well within half a second of the step change
     room.guest.send({ type: "set-layout", layout: "grid" });
+    room.host.send({ type: "set-layout", layout: "grid" });
     expect((await untilBoth(room, (b) => b.layout === "grid")).layout).toBe("grid");
-    later(100); // …but a second layout change within half a second of the first is still ignored
+    later(100); // …but a second layout change within your own gap of your first is still ignored
     room.host.send({ type: "set-layout", layout: "polaroid" });
+    room.guest.send({ type: "set-layout", layout: "polaroid" });
     await settle();
-    expect((await roomBooth(room.code)).layout).toBe("grid");
+    expect(await roomBooth(room.code)).toMatchObject({
+      layout: "grid",
+      layouts: { host: "grid", guest: "grid" },
+    });
   });
 
   it("P6: a new booth's Get ready starts on 1 by 1 with a 3 s timer; the timer can be 3, 5 or 10 in either mode", async () => {

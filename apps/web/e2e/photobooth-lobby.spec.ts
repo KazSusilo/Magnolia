@@ -238,15 +238,18 @@ test.describe("photobooth lobby", () => {
     }).toPass({ timeout: 3_000 });
   });
 
-  test("copy link puts the room URL on the clipboard", async ({ page, context, browserName }) => {
+  test("copy link puts the room URL on the clipboard (changed by #30 P7: the room chip is the copy button)", async ({
+    page,
+    context,
+    browserName,
+  }) => {
     // Only Chrome lets tests read the clipboard; the button itself is checked in the component tests.
     test.skip(browserName !== "chromium", "Clipboard reading is Chrome-only in Playwright");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const code = await createBooth(page, "Alex");
-    await page.getByRole("button", { name: "Copy link" }).click();
-    await expect(
-      page.getByRole("button", { name: "Copy link" }).getByTestId("copied-tick"),
-    ).toBeVisible();
+    const chip = page.getByRole("button", { name: `Room ${code}: copy the invite link` });
+    await chip.click();
+    await expect(chip.getByTestId("copied-tick")).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(new RegExp(`/room/${code.replace("-", "")}$`));
   });

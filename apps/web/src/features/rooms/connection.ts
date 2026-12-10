@@ -18,6 +18,7 @@ import {
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
 import { rememberColour, rememberedColour } from "./colourMemory";
+import { myOffset } from "./timeMemory";
 import {
   dismissRecentRoom,
   forgetRoom,
@@ -84,6 +85,8 @@ export interface ConnectionDeps {
   getColour: () => ColourId | undefined;
   /** Remember your colour for next time (what you clicked, and what the room gives you). */
   saveColour: (colour: ColourId) => void;
+  /** Your local time as a UTC offset in minutes, or null if you've switched it off (#30 P11), for the hello. */
+  getOffset: () => number | null;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (id: unknown) => void;
   /** 0..1, for spreading reconnects out (so a server restart isn't hit by everyone at the same instant). */
@@ -103,6 +106,7 @@ const defaultDeps: ConnectionDeps = {
   getName: () => "",
   getColour: rememberedColour,
   saveColour: rememberColour,
+  getOffset: myOffset,
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
   random: () => Math.random(),
@@ -118,6 +122,11 @@ const defaultDeps: ConnectionDeps = {
     };
   },
 };
+
+/** Extra time on top of the room's gap between paced messages (your pick, your time, #30). */
+export const PACING_MARGIN_MS = 100;
+/** What's paced that way: your activity pick, your local time, your layout and style picks. */
+type Paced = "pick" | "time" | "layout" | "frame";
 
 export const PING_INTERVAL_MS = 25_000;
 /** No reply to this many pings in a row → the connection is dead (e.g. a laptop woke from sleep): reconnect. */
@@ -361,17 +370,69 @@ export class RoomConnection {
     if (s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
   }
 
-  /** The lobby (#20 P2): choose what to do together. Shown once the room answers. */
+  /**
+   * The lobby (#30 P15): your own pick. Shown once the room answers. The room takes one per 250 ms each, so a quick
+   * second pick waits its turn (the last one always goes) instead of being dropped.
+   */
   setActivity(activity: ActivityId): void {
     const s = this.state;
-    if (s.phase === "in-room" && s.booth.activity !== activity) {
-      this.send({ type: "set-activity", activity });
-    }
+    if (s.phase !== "in-room") return;
+    // Already your pick, as far as the room has said: nothing to send. (Not while one of yours is waiting or just
+    // went: the room's answer may not have arrived, so what it shows may be about to change.)
+    const quiet =
+      this.paced.pick.pending === null && this.deps.now() - this.paced.pick.sentAt > 1000;
+    if (quiet && s.booth.picks[s.you.role] === activity) return;
+    this.sendPaced("pick", { type: "set-activity", activity }, LIMITS.pickChangeGapMs);
+  }
+
+  /** Messages the room takes at most one per gap: the latest waits its turn (never dropped, never sent early). */
+  private paced: Record<Paced, { sentAt: number; timer: unknown; pending: ClientMessage | null }> =
+    {
+      pick: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+      time: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+      layout: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+      frame: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
+    };
+
+  private sendPaced(kind: Paced, msg: ClientMessage, gapMs: number) {
+    const p = this.paced[kind];
+    p.pending = msg;
+    if (p.timer !== null) return; // the last one goes when it's its turn
+    // A little more than the room's gap: two messages can arrive closer together than they were sent (network
+    // jitter), and the room would drop the second as too quick.
+    const wait = p.sentAt + gapMs + PACING_MARGIN_MS - this.deps.now();
+    if (wait <= 0) return this.flushPaced(kind);
+    p.timer = this.deps.setTimer(() => {
+      p.timer = null;
+      this.flushPaced(kind);
+    }, wait);
+  }
+
+  private flushPaced(kind: Paced) {
+    const p = this.paced[kind];
+    const msg = p.pending;
+    p.pending = null;
+    if (msg === null || this.state.phase !== "in-room") return;
+    p.sentAt = this.deps.now();
+    this.send(msg);
+  }
+
+  /** Random (#30 P17): the room chooses for you both, and both screens play the roll. */
+  roll(): void {
+    if (this.state.phase === "in-room") this.send({ type: "roll" });
+  }
+
+  /** Your local time (#30 P11): your offset, or null to stop showing it (on both screens). */
+  setTime(offset: number | null): void {
+    if (this.state.phase === "in-room")
+      this.sendPaced("time", { type: "set-time", offset }, LIMITS.timeChangeGapMs);
   }
 
   /** Choose the strip layout. Shown once the room answers (so both screens always agree). */
   setLayout(layout: LayoutId): void {
-    if (this.state.phase === "in-room") this.send({ type: "set-layout", layout });
+    // Your own pick (#30 P33): at most one per 250 ms each, the last always goes.
+    if (this.state.phase === "in-room")
+      this.sendPaced("layout", { type: "set-layout", layout }, LIMITS.pickChangeGapMs);
   }
 
   /** Swap who's on the left, on both screens. */
@@ -395,13 +456,18 @@ export class RoomConnection {
     this.send({
       type: "set-ready",
       ready,
-      layout: s.booth.layout,
+      // On Layout your own pick (#30 P33); elsewhere the card's layout.
+      layout:
+        s.booth.step === "layout"
+          ? (s.booth.layouts?.[s.you.role] ?? s.booth.layout)
+          : s.booth.layout,
       // In the lobby, the activity you saw (#20 P3).
-      ...(s.booth.step === "lobby" ? { activity: s.booth.activity } : {}),
+      ...(s.booth.step === "lobby" ? { activity: s.booth.picks[s.you.role] } : {}),
       ...(s.booth.step === "shoot" ? { shoot: { timer, oneByOne } } : {}),
       ...(card ? { pick: card } : {}),
       // On Style, the frame you saw (#19 P4).
-      ...(s.booth.step === "style" ? { frame: s.booth.frame } : {}),
+      // On Style, your own pick (#19 P4, #30 P38).
+      ...(s.booth.step === "style" ? { frame: s.booth.frames?.[s.you.role] ?? s.booth.frame } : {}),
       // On the Done screen: Go again (#19 P10).
       ...(s.booth.step === "done" ? { again: true as const } : {}),
       // The host's own date, for the card (#19 P9).
@@ -420,7 +486,9 @@ export class RoomConnection {
 
   /** Style (#19): choose the card's frame (either of you; shown once the room answers). */
   setFrame(frame: Frame): void {
-    if (this.state.phase === "in-room") this.send({ type: "set-frame", frame });
+    // Your own pick (#30 P38): paced like your layout.
+    if (this.state.phase === "in-room")
+      this.sendPaced("frame", { type: "set-frame", frame }, LIMITS.pickChangeGapMs);
   }
 
   /** The Get ready settings (either of you; shown once the room answers). */
@@ -525,6 +593,7 @@ export class RoomConnection {
         name: this.deps.getName(),
         ...(seatKey ? { seatKey } : {}),
         ...(colour ? { colour } : {}),
+        offset: this.deps.getOffset(),
       });
       this.startPings();
     });

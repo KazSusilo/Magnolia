@@ -1,6 +1,13 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  bothPickLayout,
+  joined,
+  mockTurnstile,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #25: Back to the lobby from the Done screen, and this round's photos never for a new person in your partner's
@@ -60,8 +67,7 @@ const layoutReady = (ready = true) => ({ type: "set-ready", ready, layout: "2-cu
 /** Into the Photobooth's Layout (2 cut), from the lobby. */
 async function onLayout() {
   const room = await roomWithHost({ guest: true }); // (both pressed Ready in the lobby: on Layout)
-  room.host.send({ type: "set-layout", layout: "2-cut" });
-  await untilBoth(room, (b) => b.layout === "2-cut");
+  await bothPickLayout(room, "2-cut"); // (changed by #30 P33: each of you picks; the card's once you agree)
   return room;
 }
 
@@ -83,8 +89,8 @@ async function shot(room: PairRoom) {
 }
 
 /** Through the shoot, Pick (photos 3 and 0) and Style (White) to the Done screen. */
-async function finished() {
-  const room = await shot(await onLayout());
+async function finished(start?: PairRoom) {
+  const room = await shot(start ?? (await onLayout()));
   room.host.send({ type: "set-pick", slot: 0, photo: 3, was: null });
   room.host.send({ type: "set-pick", slot: 1, photo: 0, was: null });
   await untilBoth(room, (b) => b.pick[1] === 0);
@@ -401,5 +407,19 @@ describe("#25 P10: cheap", () => {
     room.guest.send(backToLobby());
     await untilBoth(room, (b) => b.step === "lobby");
     expect(writes).toEqual([]);
+  });
+});
+
+describe("#30 P32: back in the lobby, your local times are still there", () => {
+  it("both set a time on Layout; after Back to lobby the room still has both", async () => {
+    const room = await onLayout();
+    room.host.send({ type: "set-time", offset: 540 });
+    room.guest.send({ type: "set-time", offset: -300 });
+    await untilBoth(room, (b) => b.times.host === 540 && b.times.guest === -300);
+    await finished(room);
+    room.host.send(backToLobby());
+    room.guest.send(backToLobby());
+    const b = await untilBoth(room, (b) => b.step === "lobby");
+    expect(b.times).toEqual({ host: 540, guest: -300 });
   });
 });

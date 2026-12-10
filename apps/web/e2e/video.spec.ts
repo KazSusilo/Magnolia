@@ -153,7 +153,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await context.close();
   });
 
-  test("camera allowed but mic blocked: you're in with video, no mic controls; your partner sees you, with no mic icon", async ({
+  test("camera allowed but mic blocked: you're in with video, no mic controls; your partner sees you, with no mic icon (changed by #30 P9: your tag's name also says muted, so the icon is matched exactly)", async ({
     page,
     browser,
   }) => {
@@ -168,11 +168,15 @@ test.describe("video call", { tag: "@media" }, () => {
     await turnOnCamera(page);
     await expect(page.getByTestId("self-tile").getByRole("alert")).toHaveCount(0);
     await expect(page.getByTestId("mic-toggle")).toHaveCount(0);
-    await expect(page.getByTestId("self-tile").getByLabel("muted")).toHaveCount(0);
+    await expect(page.getByTestId("self-tile").getByLabel("muted", { exact: true })).toHaveCount(0);
     await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
-    await expect(sam.page.getByTestId("partner-tile").getByLabel("muted")).toHaveCount(0);
-    await expect(sam.page.getByTestId("self-tile").getByLabel("muted")).toHaveCount(1); // Sam has a mic, muted
+    await expect(
+      sam.page.getByTestId("partner-tile").getByLabel("muted", { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      sam.page.getByTestId("self-tile").getByLabel("muted", { exact: true }),
+    ).toHaveCount(1); // Sam has a mic, muted
     await sam.context.close();
   });
 
@@ -276,7 +280,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("only one camera on: nobody connects; each is told what to do", async ({
+  test("only one camera on: nobody connects; each is told what to do (changed by #30 P8b: camera off is a named picture with a Camera off badge)", async ({
     page,
     browser,
   }) => {
@@ -285,7 +289,11 @@ test.describe("video call", { tag: "@media" }, () => {
     await expect(sam.page.getByTestId("partner-tile")).toContainText(
       "Turn on your camera to see Alex",
     );
-    await expect(page.getByTestId("partner-tile")).toContainText("Sam's camera is off");
+    const samsOff = page
+      .getByTestId("partner-tile")
+      .getByRole("img", { name: "Sam's camera is off" });
+    await expect(samsOff).toBeVisible();
+    await expect(samsOff).toContainText("Camera off");
     await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     await expectPlaying(page, "partner-video");
@@ -337,7 +345,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("the mic starts muted; unmuting and turning the camera off show up for the partner", async ({
+  test("the mic starts muted; unmuting and turning the camera off show up for the partner (changed by #30 P8b: camera off is a named picture)", async ({
     page,
     browser,
   }) => {
@@ -346,21 +354,27 @@ test.describe("video call", { tag: "@media" }, () => {
     await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     const alexOnSamsScreen = sam.page.getByTestId("partner-tile");
-    await expect(alexOnSamsScreen.getByLabel("muted")).toBeVisible();
+    await expect(alexOnSamsScreen.getByLabel("muted", { exact: true })).toBeVisible();
 
     await page.getByTestId("mic-toggle").click();
     await expect(page.getByTestId("mic-toggle")).toHaveAttribute("aria-pressed", "true");
-    await expect(alexOnSamsScreen.getByLabel("muted")).toHaveCount(0);
+    await expect(alexOnSamsScreen.getByLabel("muted", { exact: true })).toHaveCount(0);
 
     await page.getByTestId("camera-toggle").click();
-    await expect(alexOnSamsScreen).toContainText("Alex's camera is off");
+    const alexOff = alexOnSamsScreen.getByRole("img", { name: "Alex's camera is off" });
+    await expect(alexOff).toBeVisible();
+    await expect(alexOff).toContainText("Camera off");
     await page.getByTestId("camera-toggle").click();
-    await expect(alexOnSamsScreen).not.toContainText("camera is off");
+    await expect(alexOff).toHaveCount(0);
+    await expect(alexOnSamsScreen).not.toContainText("Camera off");
     await expectPlaying(sam.page, "partner-video");
     await sam.context.close();
   });
 
-  test("the partner leaves and comes back: video comes back too", async ({ page, browser }) => {
+  test("the partner leaves and comes back: video comes back too (changed by #30 sketch 3: the empty seat is a dashed Waiting for your partner… box)", async ({
+    page,
+    browser,
+  }) => {
     const { code, sam } = await twoPeopleInABooth(page, browser);
     await turnOnCamera(page);
     await turnOnCamera(sam.page);
@@ -368,7 +382,9 @@ test.describe("video call", { tag: "@media" }, () => {
 
     await leaveBooth(sam.page);
     await expect(sam.page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByTestId("partner-tile")).toHaveText("Waiting…");
+    // The tag says "Waiting…" and the box "Waiting for your partner…" (and no video).
+    await expect(page.getByTestId("partner-tile")).toHaveText("Waiting for your partner…Waiting…");
+    await expect(page.getByTestId("partner-video")).toHaveCount(0);
 
     await joinBooth(sam.page, code, "Sam");
     await turnOnCamera(sam.page);

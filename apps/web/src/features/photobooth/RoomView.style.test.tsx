@@ -190,7 +190,10 @@ const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.
 const card = () => screen.getByRole("list", { name: "Your card" });
 const sent = (ws: FakeSocket, type: string) => ws.messages.filter((m) => m.type === type);
 
-/** 2 cut on Style: photos 4 and 1 on the card (photo 4 taken with Sam on the left), in `frame`. */
+/**
+ * 2 cut on Style: photos 4 and 1 on the card (photo 4 taken with Sam on the left), in `frame` (#30 P38: the card's
+ * frame is the one you both picked, so each of your picks is `frame` too unless `frames` says otherwise).
+ */
 const styling = (over: Partial<BoothState> = {}) =>
   ({
     ...DEFAULT_BOOTH,
@@ -199,6 +202,7 @@ const styling = (over: Partial<BoothState> = {}) =>
     pick: [3, 0],
     frame: "white",
     date: "2026-12-06",
+    frames: { host: over.frame ?? "white", guest: over.frame ?? "white" },
     ...over,
     shoot: {
       ...DEFAULT_BOOTH.shoot,
@@ -208,32 +212,42 @@ const styling = (over: Partial<BoothState> = {}) =>
   }) as BoothState;
 const finished = (over: Partial<BoothState> = {}) => styling({ step: "done", ...over });
 
-const frames = () => screen.getByRole("group", { name: "Styles" });
-const frameButton = (name: string) => within(frames()).getByRole("button", { name });
+// (#30 P38: the styles are radios in a radiogroup, in two tabs: Classic and Your colours.)
+const frames = () => screen.getByRole("radiogroup", { name: "Styles" });
+const showTab = (name: "Classic" | "Your colours") =>
+  fireEvent.click(screen.getByRole("tab", { name: new RegExp(`^${name}`) }));
+const frameButton = (name: string) => {
+  if (name === "Gradient" && !within(frames()).queryByRole("radio", { name: /^Gradient/ }))
+    showTab("Your colours");
+  else if (name !== "Gradient" && within(frames()).queryByRole("radio", { name: /^Gradient/ }))
+    showTab("Classic");
+  return within(frames()).getByRole("radio", { name });
+};
 const styleCard = () => screen.getByTestId("style-card");
 /** What this browser kept: photo `i`'s halves (as stored). */
 const keptHalf = (i: number, who: "you" | "partner") => saved.get("ABCDEF")!.get(i)![who]!;
 
 describe("#19 P1: the Style screen", () => {
-  it("the styles: one small card each, previewing your card's shape (2 cut: 2 slots) in its colours, scrolling up and down", async () => {
-    keptFromTheShoot([0, 1, 2, 3]);
-    await renderRoom(styling({ layout: "2-cut" }));
-    expect(frames()).toHaveStyle({ overflowY: "auto" });
-    const pink = frameButton("Pink");
-    const preview = within(pink).getByTestId("style-preview");
-    expect(preview).toHaveStyle({ background: "#fbd3e1" });
-    expect(within(preview).getAllByTestId("style-preview-slot")).toHaveLength(2);
-    cleanup();
-    FakeSocket.reset();
-    await renderRoom(styling({ layout: "4-cut", pick: [3, 0, 1, 2] }));
-    expect(
-      within(within(frameButton("Mint")).getByTestId("style-preview")).getAllByTestId(
-        "style-preview-slot",
-      ),
-    ).toHaveLength(4);
+  it("the styles: a small swatch each, in its colours (changed by #30 P38: a round swatch, not a card-shaped preview, so no corner is cut off on any layout)", async () => {
+    for (const [layout, pick] of [
+      ["2-cut", [3, 0]],
+      ["4-cut", [3, 0, 1, 2]],
+      ["grid", [3, 0, 1, 2]],
+      ["polaroid", [3]],
+    ] as const) {
+      keptFromTheShoot([0, 1, 2, 3]);
+      await renderRoom(styling({ layout, pick: [...pick] }));
+      const swatch = frameButton("Pink").querySelector<HTMLElement>("span[aria-hidden]")!;
+      expect(swatch).toHaveStyle({ background: "#fbd3e1" });
+      expect(swatch).toHaveClass("rounded-full");
+      // No card shape to cut: nothing inside the swatch, whatever the layout.
+      expect(swatch).toBeEmptyDOMElement();
+      cleanup();
+      FakeSocket.reset();
+    }
   });
 
-  it('"Style your card": the card with the photos you picked, in their slots; the 8 styles; Done', async () => {
+  it('"Style your card": the card with the photos you picked, in their slots; the 8 styles; Done (changed by #30 P38: in two tabs, Classic and Your colours)', async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling());
     expect(screen.getByRole("heading", { name: "Style your card" })).toBeInTheDocument();
@@ -241,11 +255,19 @@ describe("#19 P1: the Style screen", () => {
     expect(slots).toHaveLength(2);
     expect(within(slots[0]!).getByRole("img", { name: "Photo 4, your half" })).toBeInTheDocument();
     expect(within(slots[1]!).getByRole("img", { name: "Photo 1, your half" })).toBeInTheDocument();
-    expect(
+    const tabs = within(screen.getByRole("tablist", { name: "Kinds of style" })).getAllByRole(
+      "tab",
+    );
+    expect(tabs.map((t) => t.textContent)).toEqual(["Classic", "Your colours"]);
+    // White (yours) is a classic, so that tab is open.
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    const names = () =>
       within(frames())
-        .getAllByRole("button")
-        .map((b) => b.textContent),
-    ).toEqual(["Black", "White", "Cream", "Pink", "Blue", "Mint", "Slate", "Gradient"]);
+        .getAllByRole("radio")
+        .map((b) => b.textContent);
+    expect(names()).toEqual(["Black", "White", "Cream", "Pink", "Blue", "Mint", "Slate"]);
+    showTab("Your colours");
+    expect(names()).toEqual(["Gradient"]);
     expect(screen.getByRole("button", { name: "Done" })).toBeEnabled();
     expect(screen.getByRole("region", { name: "Booth" })).toBeInTheDocument();
   });
@@ -273,7 +295,8 @@ describe("#19 P2: the frames", () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling());
     expect(styleCard()).toHaveStyle({ background: "#ffffff", color: "#1f1b24" });
-    expect(frameButton("White")).toHaveAttribute("aria-pressed", "true");
+    // (changed by #30 P38: the styles are radios)
+    expect(frameButton("White")).toHaveAttribute("aria-checked", "true");
   });
 
   it("Black: black, white text", async () => {
@@ -293,21 +316,59 @@ describe("#19 P2: the frames", () => {
 });
 
 describe("#19 P3: one shared choice", () => {
-  it("clicking a frame asks the room; the room's answer is what shows, with who chose it", async () => {
+  it("clicking a frame asks the room; the room's answer is what shows, with who chose it (changed by #30 P38: it's your own pick; the card's frame changes when you both picked the same)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(styling());
     fireEvent.click(frameButton("Black"));
     expect(sent(ws, "set-frame")).toEqual([{ type: "set-frame", frame: "black" }]);
-    expect(frameButton("White")).toHaveAttribute("aria-pressed", "true"); // (until the room says so)
-    server(ws, { type: "booth", booth: styling({ frame: "black" }), by: "host" });
-    expect(frameButton("Black")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("You chose Black")).toBeInTheDocument();
-    server(ws, { type: "booth", booth: styling({ frame: "gradient" }), by: "guest" });
-    expect(frameButton("Gradient")).toHaveAttribute("aria-pressed", "true");
+    expect(frameButton("White")).toHaveAttribute("aria-checked", "true"); // (until the room says so)
+    // The room: your pick is Black, Sam's still White, so the card stays White.
+    server(ws, {
+      type: "booth",
+      booth: styling({ frame: "white", frames: { host: "black", guest: "white" } }),
+      by: "host",
+    });
+    expect(frameButton("Black")).toHaveAttribute("aria-checked", "true");
+    expect(frameButton("White, Sam's pick")).toHaveAttribute("aria-checked", "false");
+    expect(styleCard()).toHaveStyle({ background: "#ffffff" });
+    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Go to Sam's choice: White/ })).toBeInTheDocument();
+    expect(screen.getByText("Choose the same style to finish")).toBeInTheDocument();
+    // Sam comes to yours: the card is Black, and who made it so is said.
+    server(ws, {
+      type: "booth",
+      booth: styling({ frame: "black", frames: { host: "black", guest: "black" } }),
+      by: "guest",
+    });
+    expect(styleCard()).toHaveStyle({ background: "#1b1c1f" });
+    expect(screen.getByText("Sam chose Black")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    // You go to the Gradient (another tab), Sam follows: "You" when your pick made it so.
+    fireEvent.click(frameButton("Gradient"));
+    server(ws, {
+      type: "booth",
+      booth: styling({ frame: "black", frames: { host: "gradient", guest: "black" } }),
+      by: "host",
+    });
+    server(ws, {
+      type: "booth",
+      booth: styling({ frame: "gradient", frames: { host: "gradient", guest: "gradient" } }),
+      by: "guest",
+    });
+    expect(frameButton("Gradient")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByText("Sam chose Gradient")).toBeInTheDocument();
   });
 
-  it("clicking the frame that's already chosen sends nothing", async () => {
+  it("#30 P38: Go to Sam's choice picks Sam's style", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(
+      styling({ frame: "white", frames: { host: "white", guest: "mint" } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's choice: Mint/ }));
+    expect(sent(ws, "set-frame")).toEqual([{ type: "set-frame", frame: "mint" }]);
+  });
+
+  it("clicking the frame that's already chosen sends nothing (changed by #30 P38: your own pick)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(styling({ frame: "black" }));
     fireEvent.click(frameButton("Black"));
@@ -433,22 +494,22 @@ describe("#19 P8: only when the photos are all here", () => {
 });
 
 describe("#19 P10: Go again, together", () => {
-  it("Go again appears once you've downloaded (not before)", async () => {
+  it("Go again appears once you've downloaded (not before) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished());
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
-  it("(review) a photo was lost (the card can't be downloaded): Go again straight away, so you're not stuck", async () => {
+  it("(review) a photo was lost (the card can't be downloaded): Go again straight away, so you're not stuck (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([3]);
     const ws = await renderRoom(finished());
     await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] }); // (Sam no longer has their half of photo 1)
     expect(screen.getByRole("button", { name: "Download" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
   it("(review) the status lines are read aloud (in the status area)", async () => {
@@ -462,36 +523,32 @@ describe("#19 P10: Go again, together", () => {
     ).not.toBeNull();
   });
 
-  it("negative: a download that failed doesn't count", async () => {
+  it("negative: a download that failed doesn't count (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     makeFails = true;
     await renderRoom(finished());
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
   });
 
-  it("Sam pressed it before you downloaded: a line says so, and Go again still waits for your download", async () => {
+  it("Sam pressed it before you downloaded: a line says so, and Go again still waits for your download (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished({ ready: { host: false, guest: true } }));
     expect(screen.getByText("Sam is ready to go again")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Go again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
   });
 
-  it("after downloading: Go again, with the warning to download first; it sends a Ready for the Done screen", async () => {
+  it("after downloading: Go again, with the warning to download first; it sends a Ready for the Done screen (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
-    expect(
-      screen.getByText(
-        "Download first: your photos are cleared when you go again or back to the lobby.",
-      ),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Go again" }));
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
+    expect(screen.getByText("Download before you leave")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Again" }));
     expect(sent(ws, "set-ready").at(-1)).toEqual({
       type: "set-ready",
       ready: true,
@@ -522,47 +579,65 @@ describe("#19 P10: Go again, together", () => {
 });
 
 describe("#19 P12: the cameras are one size on Style and Done, whatever the layout, and as on Pick", () => {
-  it("Done and Go again: at the bottom of the left column on the 4 cut, below everything on the others", async () => {
+  it("Done, and Lobby / Again (changed by #30 P39: in the right-hand column on every layout, 4 cut too; Lobby and Again on one line)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling({ layout: "4-cut", pick: [3, 0, 1, 2] }));
-    expect(screen.getByTestId("style-left")).toContainElement(
+    expect(screen.getByTestId("step-side")).toContainElement(
+      screen.getByRole("button", { name: "Done" }),
+    );
+    expect(screen.getByTestId("step-cameras")).not.toContainElement(
       screen.getByRole("button", { name: "Done" }),
     );
     cleanup();
     FakeSocket.reset();
     keptFromTheShoot([0, 1, 2, 3]);
-    await renderRoom(styling());
-    expect(screen.getByTestId("style-left")).not.toContainElement(
-      screen.getByRole("button", { name: "Done" }),
-    );
+    await renderRoom(finished());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    const side = screen.getByTestId("step-side");
+    const lobby = screen.getByRole("button", { name: "Lobby" });
+    const again = screen.getByRole("button", { name: "Again" });
+    expect(side).toContainElement(screen.getByRole("button", { name: "Download" }));
+    expect(side).toContainElement(lobby);
+    // One line: side by side in one row of two.
+    expect(lobby.parentElement).toBe(again.parentElement);
+    expect(lobby.parentElement).toHaveClass("grid-cols-2");
   });
 
-  it("the left column's width is the same for every layout, on Style and on Done", async () => {
-    const widths: string[] = [];
+  it("the cameras' column is the same for every layout, on Pick, Style and Done (changed by #30 P39: one arrangement for all three, so the cameras never move)", async () => {
+    const looks: string[] = [];
     for (const [layout, pick] of [
       ["2-cut", [3, 0]],
       ["4-cut", [3, 0, 1, 2]],
       ["grid", [3, 0, 1, 2]],
       ["polaroid", [3]],
     ] as const) {
-      for (const step of ["style", "done"] as const) {
+      for (const step of ["pick", "style", "done"] as const) {
         keptFromTheShoot([0, 1, 2, 3]);
         await renderRoom(styling({ layout, pick: [...pick], step }));
-        expect(screen.getByRole("region", { name: "Booth" })).toHaveStyle({ width: "100%" });
-        widths.push(
-          screen.getByTestId("style-left").parentElement!.style.getPropertyValue("--cam-w"),
+        const cams = screen.getByRole("region", { name: "Booth" });
+        expect(cams).toBe(screen.getByTestId("step-cameras"));
+        // Nothing per layout or per step on the cameras or the columns (the sizes are measured in e2e).
+        looks.push(
+          [
+            screen.getByTestId("step-columns").className,
+            screen.getByTestId("step-columns").style.cssText,
+            cams.className,
+            cams.style.cssText,
+          ].join("|"),
         );
         cleanup();
         FakeSocket.reset();
       }
     }
-    expect(widths[0]).not.toBe("");
-    expect(new Set(widths).size).toBe(1);
+    expect(looks[0]).toMatch(/lg:grid-cols-\[minmax\(0,\d+rem\)_/); // (a fixed width in rem)
+    expect(new Set(looks).size).toBe(1);
   });
 });
 
 describe("#19 P11: the Done screen is yours, even alone", () => {
-  it("Sam leaves on the Done screen: you keep the card and Download; Go again waits", async () => {
+  it("Sam leaves on the Done screen: you keep the card and Download; Go again waits (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     server(ws, { type: "peer-left", role: "guest" });
@@ -573,7 +648,7 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
     });
     expect(savedFiles.map((f) => f.name)).toEqual(["magnolia-2-cut-2026-12-06.jpg"]);
-    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeDisabled();
   });
 
   it("alone after a reload on the Done screen: the card and Download, from this browser's photos", async () => {
@@ -632,8 +707,8 @@ describe("#19 P9: the card's date is the host's", () => {
   });
 });
 
-describe("#25 P1-P4: Back to lobby, next to Go again", () => {
-  const lobbyButton = () => screen.getByRole("button", { name: "Back to lobby" });
+describe("#25 P1-P4: Back to lobby, next to Go again (now Lobby and Again, #30 P19)", () => {
+  const lobbyButton = () => screen.getByRole("button", { name: "Lobby" });
   const downloaded = async () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Download" }));
@@ -642,28 +717,28 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
   const choosing = (over: Partial<BoothState> & { choice?: "again" | "lobby" | null }) =>
     finished(over as Partial<BoothState>);
 
-  it("P1: once you've downloaded, Back to lobby on the left and Go again on the right (neither before)", async () => {
+  it("P1: once you've downloaded, Back to lobby on the left and Go again on the right (neither before) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(finished());
-    expect(screen.queryByRole("button", { name: "Back to lobby" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lobby" })).toBeNull();
     await downloaded();
     const back = lobbyButton();
-    const again = screen.getByRole("button", { name: "Go again" });
+    const again = screen.getByRole("button", { name: "Again" });
     expect(back).toBeEnabled();
     // Side by side, Back to lobby first (on the left).
     expect(back.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(back.parentElement!.parentElement).toBe(again.parentElement!.parentElement);
   });
 
-  it("P1: a photo was lost: both straight away, so you're not stuck", async () => {
+  it("P1: a photo was lost: both straight away, so you're not stuck (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([3]);
     const ws = await renderRoom(finished());
     await samConnects(ws, 4, { samHasYours: [0, 1, 2, 3] });
     expect(lobbyButton()).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeEnabled();
   });
 
-  it("P2: Back to lobby sends its own Ready (saying so); then it waits for Sam, and can be taken back", async () => {
+  it("P2: Back to lobby sends its own Ready (saying so); then it waits for Sam, and can be taken back (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await downloaded();
@@ -705,7 +780,7 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
     expect(screen.queryByText("Sam wants to go back to the lobby")).toBeNull();
   });
 
-  it("P2: you pressed Go again: Go again says Not yet, Back to lobby can still be pressed (it changes your choice)", async () => {
+  it("P2: you pressed Go again: Go again says Not yet, Back to lobby can still be pressed (it changes your choice) (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     await downloaded();
@@ -719,13 +794,13 @@ describe("#25 P1-P4: Back to lobby, next to Go again", () => {
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, lobby: true });
   });
 
-  it("P3: alone (Sam left): Back to lobby works on your own; Go again waits", async () => {
+  it("P3: alone (Sam left): Back to lobby works on your own; Go again waits (changed by #30 P19: Lobby / Again)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(finished());
     server(ws, { type: "peer-left", role: "guest" });
     await downloaded();
     expect(lobbyButton()).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Go again" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Again" })).toBeDisabled();
   });
 
   it("P4: both pressed it: the lobby, and this round's photos are cleared from this browser", async () => {

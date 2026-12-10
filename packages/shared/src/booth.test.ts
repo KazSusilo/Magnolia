@@ -31,6 +31,14 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       // #20 P1, P2: a new room starts in the lobby, the Photobooth chosen; no colours or names yet (each
       // person's is set when they arrive, P14).
       activity: "photobooth",
+      // #30 P15, P11, P17: both on the Photobooth, no local times yet, no roll.
+      picks: { host: "photobooth", guest: "photobooth" },
+      times: { host: null, guest: null },
+      roll: null,
+      // #30 P33, P38, P35: each of you on the 4-cut and White to start; nobody has placed a photo.
+      layouts: { host: "4-cut", guest: "4-cut" },
+      frames: { host: "white", guest: "white" },
+      pickBy: [],
       colours: { host: null, guest: null },
       names: { host: null, guest: null },
       layout: "4-cut",
@@ -97,6 +105,12 @@ describe("booth messages", () => {
   };
   const booth = {
     activity: "photobooth",
+    picks: { host: "photobooth", guest: "draw" },
+    times: { host: 540, guest: null },
+    roll: null,
+    layouts: { host: "grid", guest: "grid" },
+    frames: { host: "white", guest: "black" },
+    pickBy: [],
     colours: { host: "pink", guest: "teal" },
     names: { host: "Alex", guest: null },
     layout: "grid",

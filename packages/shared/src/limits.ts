@@ -82,6 +82,11 @@ export const LIMITS = {
   nameChangeIntervalMs: 1000,
   /** Minimum time between one person's colour changes (#20 P21: the panel sends the last one clicked). */
   colourChangeGapMs: 250,
+  /** The same for each person's own activity pick (#30 P15) and their local time setting (#30 P11). */
+  pickChangeGapMs: 250,
+  timeChangeGapMs: 250,
+  /** Random (#30 P17): one roll per room every 3 s (either of you). */
+  rollGapMs: 3000,
 
   // --- Bot checks ---
   /** Failed Turnstile checks one IP may make per window before we stop even calling Turnstile. */

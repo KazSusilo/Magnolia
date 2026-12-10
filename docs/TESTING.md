@@ -155,6 +155,36 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #30 (the new look, picks, Random, local time)
+
+- **The look, locked in (P21):** `e2e/look.spec.ts`, its own lane (`--project=look`, Chrome, one at a time):
+  screenshot comparisons of home, the Photobooth page, Create, the lobby (alone, together, picks that differ,
+  your tag menu) and Layout, light and dark, at 1280 × 800 and 390 × 844. The clock and time zones are fixed;
+  the room code and video are masked; reduced motion is on so nothing is caught mid-animation. A 1% pixel
+  difference is allowed (anti-aliasing). **The reference pictures are Linux renders** (CI's machine): the lane
+  skips itself on a Mac. CI's `look` job makes any missing picture and uploads it (`look-screenshots`): look at
+  each, then commit it to `apps/web/e2e/look.spec.ts-snapshots/`. Once merged, the "Update screenshots" workflow
+  (run by hand) remakes them all after an intended change.
+- **Random needs two available activities, and there is one:** the room asks a small shared object
+  (`activityRules.availableIds()`), and the realtime tests pretend more are available (`vi.spyOn`), as the tests
+  already fake the clock; the website's picker is given a list with two. The chooser itself
+  (`rollActivity`) is a pure function, tested with a fixed random number.
+- **Tokens only (P1):** a unit test reads every component file and fails on a raw hex colour (the token file and
+  the browser bar's colour are the exceptions).
+- **Dark mode without a flash (P5):** the theme script is a string, run in a unit test against each case (your
+  choice, the device's, nonsense); the e2e checks it's in the first HTML and that the class is there on load.
+- **Two time zones (P11):** e2e opens Alex in Toronto and Sam in Seoul (`timezoneId`) and checks each sees the
+  other's hour.
+- **Known gaps:**
+  - The group tabs have no arrow keys yet (they're hidden until there are 7 activities; add with them).
+  - Round 2's layout promises (P23-P25, P30) are checked by position in `e2e/round2.spec.ts` (narrow list, wide
+    panel; cameras centred, halves never overlapping, controls centred under them, no sideways scrolling).
+  - Shoot, Pick, Style and Done aren't in the look lane (they need a camera and photos; the progress
+    screenshots cover them): add when the media lane can run the look.
+  - The browser bar's colour follows the device, not the ☾/☀ switch.
+  - Two older patterns kept as they were (not new in #30): the mic and camera buttons change their names and are
+    also `aria-pressed`; Download is disabled while the card is being made (focus moves).
+
 ### #27 (sharper photos)
 
 - **The camera's size:** a pretend camera (`FakeTrack`) that has a size and a frame rate and obeys

@@ -29,9 +29,15 @@ test("booth screen and layout step", async ({ page, browser, browserName }) => {
   await page.waitForTimeout(1500);
   await shot(page, "layout-default");
 
+  // (#30 P33: Sam's pick shows as Sam's, with Go to Sam's choice; then Alex goes to it.)
   await sam.page.getByRole("radio", { name: /^Grid/ }).click();
-  await expect(page.getByRole("radio", { name: /^Grid/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toBeVisible();
+  await page.mouse.move(0, 0);
   await shot(page, "layout-partner-chose-grid");
+  await page.getByRole("button", { name: /Go to Sam's choice: Grid/ }).click();
+  await expect(page.getByRole("radio", { name: "Grid" })).toHaveAttribute("aria-checked", "true");
+  await page.mouse.move(0, 0);
+  await shot(page, "layout-both-chose-grid");
 
   await page.getByRole("button", { name: "Select" }).click();
   await expect(page.getByText("Waiting for Sam…")).toBeVisible();

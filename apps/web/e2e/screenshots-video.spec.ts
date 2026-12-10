@@ -38,7 +38,7 @@ test("video call screens", async ({ page, browser, browserName }) => {
   await sam.page.getByRole("button", { name: "Mute" }).click();
 
   await sam.page.getByTestId("camera-toggle").click();
-  await expect(page.getByTestId("partner-tile")).toContainText("camera is off");
+  await expect(page.getByTestId("partner-tile")).toContainText("Camera off");
   await shot(page, "call-partner-camera-off");
   await sam.context.close();
 });

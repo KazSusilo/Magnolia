@@ -1,5 +1,5 @@
 import { DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerLinkOptions } from "@/features/call/peer";
 import type { CheckResult } from "@/features/rooms/api";
@@ -69,37 +69,53 @@ async function renderRoom(b: BoothState = lobby(), { me = host, alone = false } 
 }
 const server = (ws: FakeSocket, msg: ServerMessageWithoutClock) => act(() => ws.serverSend(msg));
 const sent = (ws: FakeSocket, type: string) => ws.messages.filter((m) => m.type === type);
-const brush = () => screen.getByRole("button", { name: "Change your colour" });
-const panel = () => screen.getByRole("dialog", { name: "Your colour" });
-const swatch = (name: RegExp | string) => within(panel()).getByRole("button", { name });
+// #30 P10: your colours moved from the brush's "Your colour" panel into your tag menu (your tag opens it).
+const yourTag = () => screen.getByRole("button", { name: /edit your name and colour/i });
+const openMenu = () => fireEvent.click(yourTag());
+const colours = () => screen.getByRole("radiogroup", { name: /^Your colour/ });
+const queryColours = () => screen.queryByRole("radiogroup", { name: /^Your colour/ });
+const swatch = (name: RegExp | string) => within(colours()).getByRole("radio", { name });
+/** A click outside the menu (Radix listens for the pointer going down). */
+const clickOutside = async (on: Element = document.body) => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0)); // (Radix starts listening a tick after opening)
+  });
+  await act(async () => {
+    fireEvent.pointerDown(on);
+    fireEvent.click(on);
+  });
+};
 const personColour = (tile: HTMLElement) => tile.style.getPropertyValue("--person-color");
 const selfTile = () => screen.getByTestId("self-tile");
 const partnerTile = () => screen.getByTestId("partner-tile");
 const tag = (tile: HTMLElement) =>
-  (tile.querySelector("[data-name-tag]") ?? within(tile).getAllByRole("button")[0]) as HTMLElement;
+  (tile.querySelector("[data-name-tag]") ??
+    within(tile).getByRole("button", { name: /edit your name/i })) as HTMLElement;
 
-describe("#20 P11: the brush", () => {
-  it("on your own video only, first in the cluster, reachable with Tab; not on your partner's", async () => {
+describe("#20 P11 (changed by #30 P10: the brush is gone; your colour is in your tag menu)", () => {
+  it("your colours open from your own tag only, reachable with Tab; not from your partner's; no brush", async () => {
     await renderRoom();
-    expect(within(selfTile()).getByRole("button", { name: "Change your colour" })).toBe(brush());
-    expect(brush().tabIndex).not.toBe(-1);
-    expect(within(partnerTile()).queryByRole("button", { name: "Change your colour" })).toBeNull();
+    expect(within(selfTile()).getByRole("button", { name: /edit your name and colour/i })).toBe(
+      yourTag(),
+    );
+    expect(yourTag().tabIndex).not.toBe(-1);
+    expect(within(partnerTile()).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change your colour" })).not.toBeInTheDocument();
   });
 
   it("alone in the lobby too", async () => {
     await renderRoom(lobby(), { alone: true });
-    expect(brush()).toBeInTheDocument();
+    openMenu();
+    expect(colours()).toBeInTheDocument();
   });
 });
 
-describe("#20 P12: the panel", () => {
-  it("opens over your own video: 'Your colour', the 8 named in order, yours ticked, your partner's crossed out", async () => {
+describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)", () => {
+  it("'Your colour', the 8 named in order, yours ticked, your partner's crossed out (changed by #30 P10)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    expect(selfTile()).toContainElement(panel());
-    const names = within(panel())
-      .getAllByRole("button")
-      .filter((b) => b.getAttribute("aria-label") !== "Close")
+    openMenu();
+    const names = within(colours())
+      .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([
       "Blue, Sam's colour",
@@ -111,80 +127,78 @@ describe("#20 P12: the panel", () => {
       "Teal",
       "Orange",
     ]);
-    expect(swatch("Pink")).toHaveAttribute("aria-pressed", "true");
-    expect(swatch("Red")).toHaveAttribute("aria-pressed", "false");
+    expect(swatch("Pink")).toHaveAttribute("aria-checked", "true");
+    expect(swatch("Red")).toHaveAttribute("aria-checked", "false");
     // (Not clickable, but reachable with Tab, so a keyboard user hears "Sam's colour": review.)
     expect(swatch("Blue, Sam's colour")).toHaveAttribute("aria-disabled", "true");
     expect(swatch("Blue, Sam's colour")).not.toBeDisabled();
   });
 
-  it("choosing one tells the room and changes it at once on your screen (your outline)", async () => {
+  it("choosing one tells the room and changes it at once on your screen (your outline) (changed by #30 P10)", async () => {
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Teal"));
     expect(sent(ws, "set-colour")).toEqual([{ type: "set-colour", colour: "teal" }]);
     expect(personColour(selfTile())).toBe("#14b8a6");
-    expect(swatch("Teal")).toHaveAttribute("aria-pressed", "true");
+    expect(swatch("Teal")).toHaveAttribute("aria-checked", "true");
     // It stays open while you try them.
-    expect(panel()).toBeInTheDocument();
+    expect(colours()).toBeInTheDocument();
   });
 
-  it("your partner's crossed-out colour can't be chosen (nothing sent)", async () => {
+  it("your partner's crossed-out colour can't be chosen (nothing sent) (changed by #30 P10)", async () => {
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Blue, Sam's colour"));
     expect(sent(ws, "set-colour")).toEqual([]);
   });
 
-  it("Esc closes it, focus back on the brush", async () => {
+  it("Esc closes it, focus back on your tag (changed by #30 P10: was the brush)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.keyDown(panel(), { key: "Escape" });
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
-    expect(brush()).toHaveFocus();
-  });
-
-  it("✕ closes it, focus back on the brush", async () => {
-    await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.click(within(panel()).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
-    expect(brush()).toHaveFocus();
+    openMenu();
+    // (Esc where the focus is: the menu puts it inside itself when it opens. jsdom can't Tab like a browser:
+    // moving focus by hand here confuses Radix's "focus left the menu" check, so Esc from a colour is for a browser test.)
+    // (The menu moves focus into itself just after it opens: wait for that, then press Esc there.)
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Your name" })).toHaveFocus());
+    await act(async () => fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+    expect(queryColours()).not.toBeInTheDocument();
+    // (Focus comes back just after the menu has closed.)
+    await waitFor(() => expect(yourTag()).toHaveFocus());
   });
 
   it("a click outside closes it", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+    openMenu();
+    await clickOutside();
+    expect(queryColours()).not.toBeInTheDocument();
   });
 
-  it("the brush again closes it (a toggle)", async () => {
+  it("your tag again closes it (a toggle) (changed by #30 P10: was the brush)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.click(brush());
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+    openMenu();
+    openMenu();
+    expect(queryColours()).not.toBeInTheDocument();
   });
 
-  it("pressing Ready closes it", async () => {
+  it("pressing Ready (a click outside) closes it (changed by #30 P10)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.click(screen.getByRole("button", { name: "Ready" }));
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+    openMenu();
+    await clickOutside(screen.getByRole("button", { name: "Ready" }));
+    expect(queryColours()).not.toBeInTheDocument();
   });
 
-  it("opening it puts focus on your colour (keyboard: then Tab through them)", async () => {
+  it("opening it puts focus inside it, on your name first (changed by #30 P10: the name comes before the colours); Tab reaches your colour", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    expect(swatch("Pink")).toHaveFocus();
+    openMenu();
+    expect(screen.getByRole("textbox", { name: "Your name" })).toHaveFocus();
+    expect(swatch("Pink").tabIndex).not.toBe(-1);
   });
 });
 
 describe("#20 P21: at most one colour change per 250 ms", () => {
-  it("clicking fast: the first at once, then the last one you clicked (not every one)", async () => {
+  it("clicking fast: the first at once, then the last one you clicked (not every one) (changed by #30 P10: in the tag menu)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Teal"));
     fireEvent.click(swatch("Red"));
     fireEvent.click(swatch("Green"));
@@ -197,9 +211,9 @@ describe("#20 P21: at most one colour change per 250 ms", () => {
 });
 
 describe("#20 P14: the room's answer wins", () => {
-  it("refused (your partner got there first): yours goes back to the room's", async () => {
+  it("refused (your partner got there first): yours goes back to the room's (changed by #30 P10: in the tag menu)", async () => {
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Teal"));
     server(ws, {
       type: "booth",
@@ -216,9 +230,9 @@ describe("#20 P14: the room's answer wins", () => {
     expect(swatch("Teal, Sam's colour")).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("(review) refused with no booth message at all: yours still goes back to the room's", async () => {
+  it("(review) refused with no booth message at all: yours still goes back to the room's (changed by #30 P10: in the tag menu)", async () => {
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Teal"));
     server(ws, { type: "error", code: "not-allowed", message: "No.", about: "colour" });
     expect(personColour(selfTile())).toBe("#e8579c");
@@ -236,12 +250,14 @@ describe("#20 P14: the room's answer wins", () => {
 });
 
 describe("#20 P15: where your colour shows", () => {
-  it("your tag: the tint, with the ink for its text; your outline (and its glow) the colour", async () => {
+  it("your tag: a dot in your colour (changed by #30: the tag is the pill with the person's colour dot); your outline (the halo) the colour", async () => {
     await renderRoom(lobby({ colours: { host: "green", guest: "orange" } }));
+    const dot = (tile: HTMLElement) =>
+      tag(tile).querySelector<HTMLElement>('[aria-hidden="true"]')!;
     expect(personColour(selfTile())).toBe("#22c55e");
-    expect(tag(selfTile())).toHaveStyle({ backgroundColor: "#dcfce7", color: "#15803d" });
+    expect(dot(selfTile()).style.background).toBe("var(--person-color)");
     expect(personColour(partnerTile())).toBe("#f97316");
-    expect(tag(partnerTile())).toHaveStyle({ backgroundColor: "#ffedd5", color: "#c2410c" });
+    expect(dot(partnerTile()).style.background).toBe("var(--person-color)");
   });
 
   it("the guest sees the same colours (each person's own, not 'me pink')", async () => {
@@ -262,7 +278,7 @@ describe("#20 P15: where your colour shows", () => {
     expect(personColour(partnerTile())).toBe("#14b8a6");
   });
 
-  it("the Gradient style's preview is your two colours, the host's at the top", async () => {
+  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small round swatch, under the Your colours tab)", async () => {
     await renderRoom(
       lobby({
         step: "style",
@@ -273,11 +289,13 @@ describe("#20 P15: where your colour shows", () => {
       }),
       { me: guest },
     );
-    const preview = within(
-      within(screen.getByRole("group", { name: "Styles" })).getByRole("button", {
-        name: "Gradient",
-      }),
-    ).getByTestId("style-preview");
+    fireEvent.click(screen.getByRole("tab", { name: /Your colours/ }));
+    const radio = within(screen.getByRole("radiogroup", { name: "Styles" })).getByRole("radio", {
+      name: "Gradient",
+    });
+    // The swatch: the first picture in the option (the dots come after the name).
+    const preview = radio.querySelector<HTMLElement>("span[aria-hidden]")!;
+    expect(preview).toHaveClass("rounded-full");
     const bg = preview.style.background || preview.style.backgroundImage;
     expect(bg.indexOf("#14b8a6") >= 0 || bg.indexOf("rgb(20, 184, 166)") >= 0).toBe(true);
     const host = Math.max(bg.indexOf("#14b8a6"), bg.indexOf("rgb(20, 184, 166)"));
@@ -287,20 +305,19 @@ describe("#20 P15: where your colour shows", () => {
 });
 
 describe("#20 review: the panel and the keyboard", () => {
-  it("Tab out of the panel closes it", async () => {
+  it("Tab out of the panel closes it (changed by #30 P10: the tag menu)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.blur(swatch("Pink"), {
-      relatedTarget: screen.getByRole("button", { name: "Ready" }),
-    });
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+    openMenu();
+    await act(async () => screen.getByRole("button", { name: "Ready" }).focus());
+    expect(queryColours()).not.toBeInTheDocument();
   });
 
-  it("moving between its own buttons keeps it open", async () => {
+  it("moving between its own buttons keeps it open (changed by #30 P10: the tag menu)", async () => {
     await renderRoom();
-    fireEvent.click(brush());
-    fireEvent.blur(swatch("Pink"), { relatedTarget: swatch("Teal") });
-    expect(panel()).toBeInTheDocument();
+    openMenu();
+    await act(async () => swatch("Pink").focus());
+    await act(async () => swatch("Teal").focus());
+    expect(colours()).toBeInTheDocument();
   });
 });
 
@@ -313,31 +330,35 @@ describe("#20 review: before your partner arrives", () => {
 });
 
 describe("#20 P10: only in the lobby", () => {
-  it("in an activity there's no 🖌, and your tag isn't a button (no ✏)", async () => {
+  it("in an activity there's no 🖌, and your tag isn't a button (no ✏) (changed by #30 P9: the tag's new name)", async () => {
     await renderRoom(lobby({ step: "layout" }));
     expect(screen.queryByRole("button", { name: "Change your colour" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /edit your name$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit your name/i })).not.toBeInTheDocument();
+    expect(within(selfTile()).queryByRole("button", { name: /You/ })).not.toBeInTheDocument();
     expect(selfTile()).toHaveTextContent("You (Alex)");
   });
 
-  it("in the lobby your tag edits your name", async () => {
+  it("in the lobby your tag edits your name and colour (changed by #30 P10)", async () => {
     await renderRoom();
-    expect(screen.getByRole("button", { name: /edit your name$/ })).toBeInTheDocument();
+    openMenu();
+    expect(screen.getByRole("textbox", { name: "Your name" })).toBeInTheDocument();
+    expect(colours()).toBeInTheDocument();
   });
 
-  it("the panel closes if the activity starts while it's open", async () => {
+  it("the panel closes if the activity starts while it's open (changed by #30 P10: the tag menu)", async () => {
     const ws = await renderRoom();
-    fireEvent.click(brush());
+    openMenu();
     server(ws, { type: "booth", booth: lobby({ step: "layout" }), by: "guest" });
-    expect(screen.queryByRole("dialog", { name: "Your colour" })).not.toBeInTheDocument();
+    expect(queryColours()).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
   });
 });
 
 describe("#20 P16: remembered in this browser", () => {
-  it("your last colour is sent in the hello next time (any room)", async () => {
+  it("your last colour is sent in the hello next time (any room) (changed by #30 P10: chosen in the tag menu)", async () => {
     const ws = await renderRoom();
     expect(sent(ws, "hello")[0]).not.toHaveProperty("colour");
-    fireEvent.click(brush());
+    openMenu();
     fireEvent.click(swatch("Violet"));
     cleanup();
     FakeSocket.reset();

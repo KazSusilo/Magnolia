@@ -22,8 +22,10 @@ export interface CardRequest {
   date: string;
   /** Each slot's photo, as its two halves, left then right (as on screen). */
   photos: Array<[Blob, Blob]>;
-  /** The font the card's text uses on screen. */
+  /** The font the card's text uses on screen ("Magnolia"). */
   font: string;
+  /** The date's font on screen (#30 P29: Gaegu); the logo's if not given. */
+  dateFont?: string;
   /** Your two colours, for Gradient (#20 P15); the starting ones if not given. */
   colours?: CoupleColours;
 }
@@ -61,7 +63,7 @@ export function drawCard(
   ctx.font = `bold ${plan.text}px ${card.font}`;
   ctx.fillText("Magnolia", plan.border, middle);
   ctx.textAlign = "right";
-  ctx.font = `${plan.dateText}px ${card.font}`;
+  ctx.font = `${plan.dateText}px ${card.dateFont ?? card.font}`;
   ctx.fillText(formatCardDate(card.date), plan.width - plan.border, middle);
 }
 
@@ -136,6 +138,7 @@ export async function makeCardInBrowser(card: CardRequest): Promise<Blob | null>
     await Promise.all([
       document.fonts?.load(`bold 40px ${card.font}`),
       document.fonts?.load(`40px ${card.font}`),
+      document.fonts?.load(`40px ${card.dateFont ?? card.font}`),
     ]);
   } catch {
     // (drawn in the fallback font)

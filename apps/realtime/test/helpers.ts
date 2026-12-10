@@ -96,7 +96,7 @@ export function check(code: string, who: Person, turnstileToken?: string) {
 interface JoinOptions {
   origin?: string | null;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
-  hello?: { name?: string; seatKey?: string; colour?: string } | false;
+  hello?: { name?: string; seatKey?: string; colour?: string; offset?: number | null } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
@@ -170,6 +170,7 @@ export async function join(code: string, who: Person, opts: JoinOptions = {}) {
       name: hello.name ?? "",
       ...(hello.seatKey ? { seatKey: hello.seatKey } : {}),
       ...(hello.colour ? { colour: hello.colour } : {}),
+      ...(hello.offset !== undefined ? { offset: hello.offset } : {}),
     });
   }
   return { res, socket };
@@ -223,6 +224,27 @@ export async function roomWithHost(
   const room = { code, hostKey, hostPerson, host, guestKey: welcome.seatKey!, guestPerson, guest };
   if (!opts.lobby) await startPhotobooth(room);
   return room;
+}
+
+/**
+ * Both pick `layout` on Layout (#30 P33: each of you picks; the card's layout changes once you both picked the same).
+ * Resolves once both have been told the card's layout is `layout`. (Not for the layout the card already has.)
+ */
+export async function bothPickLayout(room: Pick<PairRoom, "host" | "guest">, layout: string) {
+  room.host.send({ type: "set-layout", layout } as never);
+  room.guest.send({ type: "set-layout", layout } as never);
+  for (const who of [room.host, room.guest]) {
+    for (;;) if ((await who.next("booth")).booth.layout === layout) break;
+  }
+}
+
+/** The same on Style (#30 P38): both pick `frame`; resolves once both have been told the card's frame is `frame`. */
+export async function bothPickFrame(room: Pick<PairRoom, "host" | "guest">, frame: string) {
+  room.host.send({ type: "set-frame", frame } as never);
+  room.guest.send({ type: "set-frame", frame } as never);
+  for (const who of [room.host, room.guest]) {
+    for (;;) if ((await who.next("booth")).booth.frame === frame) break;
+  }
 }
 
 /** Both press Ready in the lobby for the Photobooth (#20 P3); resolves once both are on its Layout step. */

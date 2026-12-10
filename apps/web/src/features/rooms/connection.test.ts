@@ -29,6 +29,7 @@ function connect(code = CODE) {
     takeJoinPass,
     createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
     getName: () => "Alex",
+    getOffset: () => null, // (#30 P11: the hello says your time; here, switched off)
     setTimer: timers.setTimer,
     clearTimer: timers.clearTimer,
     random: () => 0.5, // no jitter, so delays are exact
@@ -84,14 +85,14 @@ describe("joining", () => {
     expect(conn.getState().phase).toBe("connecting");
 
     ws.serverOpen();
-    expect(ws.messages[0]).toEqual({ type: "hello", name: "Alex", seatKey: KEY });
+    expect(ws.messages[0]).toEqual({ type: "hello", name: "Alex", seatKey: KEY, offset: null });
   });
 
   it("without a seat key, hello has no key", async () => {
     connect();
     await settle();
     FakeSocket.latest().serverOpen();
-    expect(FakeSocket.latest().messages[0]).toEqual({ type: "hello", name: "Alex" });
+    expect(FakeSocket.latest().messages[0]).toEqual({ type: "hello", name: "Alex", offset: null });
   });
 
   it("the seat key never goes in the URL", async () => {
@@ -692,9 +693,12 @@ describe("the booth's shared choices (tests written before the feature)", () => 
     ]);
   });
 
-  it("Ready names the layout you're looking at, whichever it is", async () => {
+  it("Ready names the layout you're looking at, whichever it is (changed by #30 P33: on Layout that's your own pick, not the card's)", async () => {
     const conn = connect();
-    const ws = await inRoom(conn, { booth: booth({ layout: "polaroid" }) });
+    // You picked the Polaroid; Sam is still on the 4 cut (so the card's layout hasn't changed yet).
+    const ws = await inRoom(conn, {
+      booth: booth({ layout: "4-cut", layouts: { host: "polaroid", guest: "4-cut" } }),
+    });
     conn.setReady(true);
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",
@@ -702,6 +706,15 @@ describe("the booth's shared choices (tests written before the feature)", () => 
       layout: "polaroid",
       date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
+  });
+
+  it("#30 P33: after Layout, Ready names the card's layout (the one you both chose)", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, {
+      booth: booth({ step: "shoot", layout: "grid", layouts: { host: "grid", guest: "grid" } }),
+    });
+    conn.setReady(true);
+    expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "grid" });
   });
 
   it("#20 P3: in the lobby, Ready names the activity you're looking at", async () => {

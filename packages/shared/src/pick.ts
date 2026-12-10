@@ -16,6 +16,8 @@ export function placePhoto(
   slot: number,
   photo: number | null,
   was: number | null,
+  /** Who's placing it (#30 P35: the card remembers who put each photo there). */
+  by: "host" | "guest" | null = null,
 ): BoothState | null {
   if (b.step !== "pick") return null;
   if (!Number.isInteger(slot) || slot < 0 || slot >= b.pick.length) return null;
@@ -25,12 +27,23 @@ export function placePhoto(
   const current = b.pick[slot] ?? null;
   if (current !== was || current === photo) return null;
   const pick = [...b.pick];
+  // Who placed each slot's photo, slot by slot: a moved photo keeps its placer; one taken off clears it.
+  const pickBy = b.pick.map((_, i) => (b.pickBy ?? [])[i] ?? null);
+  const placer = pickBy[slot] ?? null;
   if (photo !== null) {
     const from = pick.indexOf(photo);
-    if (from !== -1) pick[from] = current;
+    if (from !== -1) {
+      pick[from] = current;
+      pickBy[slot] = pickBy[from] ?? null;
+      pickBy[from] = current === null ? null : placer;
+    } else {
+      pickBy[slot] = by;
+    }
+  } else {
+    pickBy[slot] = null;
   }
   pick[slot] = photo;
-  return { ...b, pick, ready: { host: false, guest: false } };
+  return { ...b, pick, pickBy, ready: { host: false, guest: false } };
 }
 
 /** Every slot has a photo (Next needs it). */

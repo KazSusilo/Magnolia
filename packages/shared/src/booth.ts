@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
-import { ActivityIdSchema } from "./lobby";
+import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
 
 /**
@@ -144,6 +144,12 @@ const perSeat = <T extends z.ZodTypeAny>(t: T) => z.object({ host: t, guest: t }
 export const BoothStateSchema = z.object({
   /** The activity chosen in the lobby (#20 P2): the Photobooth, the only one so far. */
   activity: ActivityIdSchema.default("photobooth"),
+  /** Each person's own pick in the lobby (#30 P15); it starts when both match and both are Ready. */
+  picks: perSeat(ActivityIdSchema).default({ host: "photobooth", guest: "photobooth" }),
+  /** Each person's local time as a UTC offset in minutes (#30 P11); null: not shown. */
+  times: perSeat(TimeOffsetSchema.nullable()).default({ host: null, guest: null }),
+  /** Random's last roll (#30 P17): where it lands and when it started (both screens play it). */
+  roll: z.object({ activity: ActivityIdSchema, at: z.number() }).nullable().default(null),
   /** Each person's colour (#20 P13): null until they first arrive. */
   colours: perSeat(ColourIdSchema.nullable()).default({ host: null, guest: null }),
   /** Each person's name as the room keeps it (#20 P10: a reconnect in an activity keeps it); null until they arrive. */
@@ -157,6 +163,14 @@ export const BoothStateSchema = z.object({
   shoot: ShootStateSchema,
   /** The card on Pick (#18): one entry per slot (empty until the shoot is done). */
   pick: CardSchema.default([]),
+  /** Who put each slot's photo there (#30 P35), slot by slot; null: empty. */
+  pickBy: z
+    .array(z.enum(["host", "guest"]).nullable())
+    .max(MAX_SLOTS)
+    .default([]),
+  /** Each person's own pick on Layout and on Style (#30 P33, P38); the card's changes once they're the same. */
+  layouts: perSeat(LayoutIdSchema).default({ host: "4-cut", guest: "4-cut" }),
+  frames: perSeat(FrameSchema).default({ host: "white", guest: "white" }),
   /** The card's frame on Style (#19 P2). */
   frame: FrameSchema.default("white"),
   /** The card's date: the host's, YYYY-MM-DD (#19 P9); null until the host's browser has said. */
@@ -176,6 +190,9 @@ export type BoothState = z.infer<typeof BoothStateSchema>;
 
 export const DEFAULT_BOOTH: BoothState = {
   activity: "photobooth",
+  picks: { host: "photobooth", guest: "photobooth" },
+  times: { host: null, guest: null },
+  roll: null,
   colours: { host: null, guest: null },
   names: { host: null, guest: null },
   layout: "4-cut",
@@ -185,6 +202,9 @@ export const DEFAULT_BOOTH: BoothState = {
   ready: { host: false, guest: false },
   shoot: DEFAULT_SHOOT,
   pick: [],
+  pickBy: [],
+  layouts: { host: "4-cut", guest: "4-cut" },
+  frames: { host: "white", guest: "white" },
   frame: "white",
   date: null,
   choice: null,

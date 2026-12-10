@@ -1,38 +1,143 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark mode is a class on <html> (#30 P5), set before the page paints (see features/theme). */
+@custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens. Use them as Tailwind classes: bg-paper, text-ink, border-ink, text-pink-ink, bg-blue-tint, font-hand...
- * Pink and blue are the two partners' colours (host = pink, guest = blue), not a gender thing.
+ * The look (#30, "Fusion"): every colour is a named token (P1), with a light and a dark value below. shadcn's names
+ * (background, foreground, primary…) plus four of our own: edge (the lip under pressable things), primary-edge
+ * (the yellow button's lip), and the graph paper's two lines.
+ *
+ * The older names (paper, ink, ink-soft, pink-ink…) still work: they point at the tokens, so every screen follows
+ * the theme.
  */
+:root {
+  --background: #ffffff;
+  --foreground: #2a2340;
+  --card: #ffffff;
+  --card-foreground: #2a2340;
+  --popover: #ffffff;
+  --popover-foreground: #2a2340;
+  --primary: #ffd43b;
+  --primary-foreground: #2a2340;
+  --primary-edge: #e0ad00;
+  --secondary: #f1edff;
+  --secondary-foreground: #2a2340;
+  --muted: #f6f3ff;
+  --muted-foreground: #6e6788;
+  --accent: #f1edff;
+  --accent-foreground: #2a2340;
+  --destructive: #c2261b;
+  --border: #e4ddff;
+  --input: #e4ddff;
+  --ring: #7c5cff;
+  --edge: #d6ccff;
+  --grid-minor-line: rgb(124 92 255 / 0.06);
+  --grid-major-line: rgb(124 92 255 / 0.11);
+  /* Text in a person's colour on a light background, and alerts. */
+  --pink-ink: #b3264f;
+  --blue-ink: #2a5fc0;
+  --pink-tint: #ffe3ee;
+  --blue-tint: #e3edfc;
+  /* On the camera picture (always dark-ish), the tags and buttons are light. */
+  --on-video: rgb(255 255 255 / 0.92);
+  --on-video-foreground: #2a2340;
+  --on-video-alert: #b3264f;
+  --radius: 1rem;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #1c1830;
+  --foreground: #f4f1ff;
+  --card: #231e3a;
+  --card-foreground: #f4f1ff;
+  --popover: #231e3a;
+  --popover-foreground: #f4f1ff;
+  --secondary: #2a2445;
+  --secondary-foreground: #f4f1ff;
+  --muted: #18142b;
+  --muted-foreground: #b3abd1;
+  --accent: #2a2445;
+  --accent-foreground: #f4f1ff;
+  --destructive: #ff8a80;
+  --border: #3d3561;
+  --input: #3d3561;
+  --ring: #b9a6ff;
+  --edge: #120f22;
+  --grid-minor-line: rgb(255 255 255 / 0.04);
+  --grid-major-line: rgb(255 255 255 / 0.08);
+  --pink-ink: #ff9cc5;
+  --blue-ink: #9cc0ff;
+  --pink-tint: #4a2238;
+  --blue-tint: #1e2c4a;
+  color-scheme: dark;
+}
+
 @theme {
-  --color-paper: #ffffff;
-  --color-ink: #1f1b24; /* text and pen lines */
-  --color-ink-soft: #6b6f76; /* secondary text */
-
-  --color-pink: #e8579c;
-  --color-pink-ink: #b3264f; /* pink text on white (readable contrast) */
-  --color-pink-tint: #ffe3ee;
-
-  --color-blue: #4a86e8;
-  --color-blue-ink: #2a5fc0;
-  --color-blue-tint: #e3edfc;
-
   /* Graph paper: a faint square every 24px, a slightly darker line every 5 squares. */
   --grid-minor: 24px;
   --grid-major: 120px;
-  --grid-minor-line: rgb(31 27 36 / 0.055);
-  --grid-major-line: rgb(31 27 36 / 0.11);
 }
 
-/* Fonts come from next/font in layout.tsx as CSS variables. */
+/* Fonts come from next/font in layout.tsx as CSS variables (P2). */
 @theme inline {
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-hand: var(--font-hand-written), "Comic Sans MS", cursive;
+  --font-code: var(--font-legible), ui-monospace, monospace;
+  --font-date: var(--font-date-face), "Comic Sans MS", cursive;
+  --font-heading: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-edge: var(--primary-edge);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-edge: var(--edge);
+  --color-on-video: var(--on-video);
+  --color-on-video-foreground: var(--on-video-foreground);
+  --color-on-video-alert: var(--on-video-alert);
+
+  /* The older names, now following the theme. */
+  --color-paper: var(--background);
+  --color-ink: var(--foreground);
+  --color-ink-soft: var(--muted-foreground);
+  --color-pink: #e8579c;
+  --color-blue: #4a86e8;
+  --color-pink-ink: var(--pink-ink);
+  --color-blue-ink: var(--blue-ink);
+  --color-pink-tint: var(--pink-tint);
+  --color-blue-tint: var(--blue-tint);
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
   body {
-    background-color: var(--color-paper);
+    background-color: var(--background);
+    color: var(--foreground);
     background-image:
       linear-gradient(to right, var(--grid-major-line) 1px, transparent 1px),
       linear-gradient(to bottom, var(--grid-major-line) 1px, transparent 1px),
@@ -43,6 +148,167 @@
       var(--grid-major) var(--grid-major),
       var(--grid-minor) var(--grid-minor),
       var(--grid-minor) var(--grid-minor);
+  }
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /* The sticky top bar: something you Tab to never ends up hidden under it. */
+    scroll-padding-top: 6rem;
+  }
+}
+
+/* The room code (P2): a face where 0/O and 1/I/l can't be confused. */
+.code-legible {
+  font-family: var(--font-code);
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+
+/*
+ * Press (P3): pressable things have a lip under them and sink by it when pressed. With reduced motion they still
+ * answer (a little darker), without moving.
+ */
+.press {
+  box-shadow: 0 4px 0 var(--edge);
+  transition:
+    transform 90ms ease,
+    box-shadow 90ms ease,
+    filter 90ms ease;
+}
+.press-primary {
+  box-shadow: 0 5px 0 var(--primary-edge);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .press:not(:disabled):active {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 var(--edge);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .press:not(:disabled):active {
+    filter: brightness(0.94);
+  }
+}
+
+/* The frosted top bar (P6). */
+.glass-bar {
+  background: color-mix(in oklch, var(--card) 66%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--border) 90%, transparent),
+    0 14px 32px -20px rgb(0 0 0 / 0.35);
+}
+
+/* The halo (P8): a pale ring in the person's colour; while they talk, full colour and a gentle pulse. */
+.halo {
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 32%, var(--background));
+  transition: box-shadow 150ms ease;
+}
+.dark .halo {
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 55%, var(--background));
+}
+.talk-halo {
+  box-shadow: 0 0 0 5px var(--person-color);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .talk-halo {
+    animation: talk-halo 1.1s ease-in-out infinite;
+  }
+  @keyframes talk-halo {
+    50% {
+      box-shadow:
+        0 0 0 7px var(--person-color),
+        0 0 28px 6px color-mix(in oklch, var(--person-color) 55%, transparent);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-halo {
+    box-shadow: 0 0 0 7px var(--person-color);
+  }
+}
+
+/* Your tag (P9): it lifts on hover and the pencil slides out; on touch screens the pencil always shows. */
+.tag-pencil {
+  width: 14px;
+}
+@media (hover: hover) {
+  .tag-pencil {
+    width: 0;
+    /* Cancels the tag's own gap (6 px, 8 px from 640 px) so a tag at rest just fits its name. */
+    margin-left: -6px;
+    opacity: 0;
+    transition:
+      width 160ms ease,
+      margin 160ms ease,
+      opacity 120ms ease;
+  }
+  @media (min-width: 640px) {
+    .tag-pencil {
+      margin-left: -8px;
+    }
+  }
+  .group:hover .tag-pencil,
+  .group:focus-visible .tag-pencil,
+  .group[data-state="open"] .tag-pencil {
+    width: 14px;
+    margin-left: 0;
+    opacity: 1;
+  }
+  .tag-lift {
+    transition:
+      transform 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .tag-lift:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 3px 0 rgb(0 0 0 / 0.18);
+  }
+}
+
+/* Random (P17): the highlight running through the activities. */
+.roll-on {
+  box-shadow:
+    0 0 0 3px var(--primary-edge),
+    0 4px 0 var(--edge) !important;
+  background: color-mix(in oklch, var(--primary) 40%, var(--card)) !important;
+}
+
+/* A soft rise as the panel changes. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(6px);
+      opacity: 0;
+    }
+  }
+}
+
+/* The countdown (#30 P26): a see-through number (an outline), a third of the photo's height; the bar drains. */
+.countdown-ghost {
+  font-size: min(9rem, 30cqh);
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 3px rgb(255 255 255 / 0.9);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .countdown-drain {
+    animation: countdown-drain 1s linear both;
+  }
+  @keyframes countdown-drain {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
   }
 }
 

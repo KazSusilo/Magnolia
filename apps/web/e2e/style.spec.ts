@@ -3,6 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
+/** #30 P33: each of you picks a layout; it's the card's once you've both picked it (so both click it). */
+async function bothChoose(name: RegExp, ...people: import("@playwright/test").Page[]) {
+  for (const p of people) await p.getByRole("radio", { name }).click();
+  for (const p of people)
+    await expect(p.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+}
+
 /**
  * #19: Style and Download in two real browsers (docs/specs/19-style.md): choose the frame together, both press
  * Done, then each downloads the card, drawn in the browser. Chrome only for now (Safari has no fake camera).
@@ -28,18 +35,14 @@ type Page = import("@playwright/test").Page;
 type Browser = import("@playwright/test").Browser;
 
 /** Two people through a shoot (a Polaroid, or `layout` with `picks`) and Pick to Style. */
-async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks = [2]) {
+async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks = [2]) {
   const code = await createBooth(page, "Alex");
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await startPhotobooth(page, sam.page);
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
-  await page.getByRole("radio", { name: layout }).click();
-  await expect(sam.page.getByRole("radio", { name: layout })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await bothChoose(layout, page, sam.page); // (changed by #30 P33: both pick it)
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
   await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
   await expect(sam.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
@@ -62,8 +65,10 @@ async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks 
   for (const p of [page, sam.page]) {
     await p.getByRole("button", { name: "Next" }).click({ timeout: 20_000 });
   }
+  // (#30 P18: a 4 cut is a strip, every other layout a card.)
+  const thing = String(layout).includes("Classic") ? "strip" : "card";
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("heading", { name: "Style your card" })).toBeVisible();
+    await expect(p.getByRole("heading", { name: `Style your ${thing}` })).toBeVisible();
   }
   const onStyle = await page.getByRole("region", { name: "Booth" }).boundingBox();
   const card = await page.getByTestId("style-card").boundingBox();
@@ -74,13 +79,21 @@ async function toStyle(page: Page, browser: Browser, layout = /Polaroid/, picks 
 async function toDone(page: Page, browser: Browser) {
   const { sam } = await toStyle(page, browser);
 
-  // Style: Sam chooses Gradient; Alex sees it.
-  const styles = (p: Page) => p.getByRole("group", { name: "Styles" });
-  await styles(sam.page).getByRole("button", { name: "Gradient" }).click();
-  await expect(styles(page).getByRole("button", { name: "Gradient" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  // Style: Sam chooses Gradient; Alex sees it as Sam's pick and goes to it (changed by #30 P38: each picks, in tabs;
+  // Done once you agree).
+  const styles = (p: Page) => p.getByRole("radiogroup", { name: "Styles" });
+  await sam.page.getByRole("tab", { name: /^Your colours/ }).click();
+  await styles(sam.page).getByRole("radio", { name: "Gradient" }).click();
+  await page.getByRole("tab", { name: /^Your colours/ }).click();
+  await expect(styles(page).getByRole("radio", { name: "Gradient, Sam's pick" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Go to Sam's choice: Gradient/ }).click();
+  for (const p of [page, sam.page]) {
+    await expect(styles(p).getByRole("radio", { name: "Gradient" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  }
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Done" }).click();
   for (const p of [page, sam.page]) {
     await expect(p.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
@@ -101,7 +114,7 @@ async function download(p: Page) {
 test.describe("@media style", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
 
-  test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1434 JPEG (#27); both Go again", async ({
+  test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1434 JPEG (#27); both Again (changed by #30 P19: Go again is now Again, with the hint Download before you leave)", async ({
     page,
     browser,
   }) => {
@@ -114,8 +127,13 @@ test.describe("@media style", () => {
     expect(alex.name).toMatch(/^magnolia-polaroid-\d{4}-\d{2}-\d{2}\.jpg$/);
     expect(sams).toEqual(alex);
 
-    // Go again (there once you've downloaded), both: a new photobooth, the Polaroid still chosen.
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Go again" }).click();
+    // Again (there once you've downloaded, with the hint under it), both: a new photobooth, the Polaroid still chosen.
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("button", { name: "Lobby", exact: true })).toBeVisible();
+      await expect(p.getByText("Download before you leave")).toBeVisible();
+    }
+    for (const p of [page, sam.page])
+      await p.getByRole("button", { name: "Again", exact: true }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
       await expect(p.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
@@ -126,19 +144,19 @@ test.describe("@media style", () => {
     await sam.context.close();
   });
 
-  test("#25 P1–P4: Back to lobby, both of you: one waits (Sam sees why), then you're both in the lobby with your names", async ({
+  test("#25 P1–P4: Lobby, both of you: one waits (Sam sees why), then you're both in the lobby with your names (changed by #30 P19: Back to lobby is now Lobby)", async ({
     page,
     browser,
   }) => {
     test.setTimeout(120_000);
     const sam = await toDone(page, browser);
     for (const p of [page, sam.page]) await download(p);
-    await page.getByRole("button", { name: "Back to lobby" }).click();
+    await page.getByRole("button", { name: "Lobby", exact: true }).click();
     await expect(page.getByText("Waiting for Sam…")).toBeVisible();
     await expect(sam.page.getByText("Alex wants to go back to the lobby")).toBeVisible();
     // (Still on the Done screen until Sam agrees.)
     await expect(sam.page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
-    await sam.page.getByRole("button", { name: "Back to lobby" }).click();
+    await sam.page.getByRole("button", { name: "Lobby", exact: true }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "What shall we do?" })).toBeVisible();
       await expect(p.getByTestId("room-status")).toHaveText(/is here!/);
@@ -176,11 +194,7 @@ test.describe("@media style", () => {
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     // Layout: 720p.
     await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1280x720");
-    await page.getByRole("radio", { name: /Polaroid/ }).click();
-    await expect(sam.page.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
+    await bothChoose(/Polaroid/, page, sam.page); // (changed by #30 P33: both pick it)
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
     // The Shoot step (Get ready): 1080p, and what Sam receives is still at most 720 tall.
     await expect.poll(() => size(page, "self-video"), { timeout: 15_000 }).toBe("1920x1080");
@@ -264,11 +278,7 @@ test.describe("@media style", () => {
       await joinBooth(sam, code, "Sam");
       await startPhotobooth(alex, sam);
       await sam.getByRole("button", { name: "Turn on camera" }).click();
-      await alex.getByRole("radio", { name: /Polaroid/ }).click();
-      await expect(sam.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
+      await bothChoose(/Polaroid/, alex, sam); // (changed by #30 P33: both pick it)
       for (const p of [alex, sam]) await p.getByRole("button", { name: "Select" }).click();
       await alex.waitForTimeout(2_000); // (the camera settles at its Shoot-step size)
       await alex.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
@@ -345,17 +355,17 @@ test.describe("@media style", () => {
     });
     await expect(page.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
     expect((await download(page)).size).toEqual({ width: 2086, height: 1434 });
-    // (Go again appears once you've downloaded, but waits for Sam to come back.)
-    await expect(page.getByRole("button", { name: "Go again" })).toBeDisabled();
+    // (Again appears once you've downloaded, but waits for Sam to come back.)
+    await expect(page.getByRole("button", { name: "Again", exact: true })).toBeDisabled();
   });
 
-  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width", async ({
+  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
     page,
     browser,
   }) => {
     test.setTimeout(200_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    const strip = await toStyle(page, browser, /4 cut/, [2, 5, 1, 4]);
+    const strip = await toStyle(page, browser, /^Classic/, [2, 5, 1, 4]);
     await strip.sam.context.close();
     const other = await browser.newContext();
     const page2 = await other.newPage();
@@ -365,7 +375,7 @@ test.describe("@media style", () => {
     const third = await browser.newContext();
     const page3 = await third.newPage();
     await page3.setViewportSize({ width: 1280, height: 800 });
-    const grid = await toStyle(page3, browser, /Grid/, [2, 5, 1, 4]);
+    const grid = await toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]);
     await grid.sam.context.close();
     // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
     expect(strip.card!.height).toBeGreaterThan(580);
@@ -378,28 +388,45 @@ test.describe("@media style", () => {
       grid.onPick,
       grid.onStyle,
     ]) {
-      expect(box!.width).toBeGreaterThan(300); // (a real size, not collapsed)
+      expect(box!.width).toBeGreaterThan(240); // (a real size, not collapsed; changed by #30 P39: a 17rem column of two stacked cameras)
       expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
       expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
+      // (#30 P39: and in the same place: nothing moves between Pick and Style, whatever the layout)
+      expect(Math.abs(box!.x - strip.onPick!.x)).toBeLessThan(2);
+      expect(Math.abs(box!.y - strip.onPick!.y)).toBeLessThan(2);
     }
     await other.close();
     await third.close();
   });
 
-  test("(review) on a phone, the style previews are a real size (not shrunk to nothing)", async ({
+  test("(review) on a phone, the style previews are a real size (not shrunk to nothing) (changed by #30 P18: a 4 cut says Style your strip; by #30 P38: small round swatches in two tabs, none cut off)", async ({
     page,
     browser,
   }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 390, height: 844 });
-    const { sam } = await toStyle(page, browser, /4 cut/, [2, 5, 1, 4]);
-    const previews = page.getByTestId("style-preview");
-    await expect(previews).toHaveCount(8);
-    for (const n of [0, 7]) {
-      const box = await previews.nth(n).boundingBox();
-      expect(box!.height).toBeGreaterThanOrEqual(40);
-      expect(box!.width).toBeGreaterThanOrEqual(15);
-    }
+    const { sam } = await toStyle(page, browser, /^Classic/, [2, 5, 1, 4]);
+    const radios = page.getByRole("radiogroup", { name: "Styles" }).getByRole("radio");
+    const check = async (count: number) => {
+      await expect(radios).toHaveCount(count);
+      for (let n = 0; n < count; n++) {
+        const option = (await radios.nth(n).boundingBox())!;
+        const swatch = (await radios.nth(n).locator("span[aria-hidden]").first().boundingBox())!;
+        // A real size…
+        expect(swatch.height).toBeGreaterThanOrEqual(20);
+        expect(swatch.width).toBeGreaterThanOrEqual(20);
+        // …and whole: inside its option, and the option on the screen.
+        expect(swatch.x).toBeGreaterThanOrEqual(option.x - 0.5);
+        expect(swatch.y).toBeGreaterThanOrEqual(option.y - 0.5);
+        expect(swatch.x + swatch.width).toBeLessThanOrEqual(option.x + option.width + 0.5);
+        expect(swatch.y + swatch.height).toBeLessThanOrEqual(option.y + option.height + 0.5);
+        expect(option.x).toBeGreaterThanOrEqual(0);
+        expect(option.x + option.width).toBeLessThanOrEqual(390);
+      }
+    };
+    await check(7); // Classic: every plain colour
+    await page.getByRole("tab", { name: /^Your colours/ }).click();
+    await check(1); // Your colours: the gradient
     await sam.context.close();
   });
 });

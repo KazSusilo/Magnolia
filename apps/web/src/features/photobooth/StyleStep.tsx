@@ -5,18 +5,22 @@ import {
   FRAMES,
   FRAME_NAMES,
   LAYOUTS,
+  colourOf,
   cardFileName,
   formatCardDate,
   frameLook,
   localCardDate,
   type BoothState,
   type Frame,
+  type LayoutId,
   type Role,
 } from "@magnolia/shared";
+import { ArrowRight } from "lucide-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 import { makeCardInBrowser, saveFileInBrowser, type CardRequest } from "./cardImage";
 import { ReadyBox } from "./LayoutStep";
+import { StepColumns, noSave } from "./StepColumns";
 import type { PartnerHas } from "./photoExchange";
 import { photoStatus, pickGeometry } from "./PickStep";
 import { PhotoPair, type LocalPhoto } from "./ShootStep";
@@ -118,12 +122,15 @@ export function StyleStep({
     setFailed(false);
     try {
       const font = (band.current && getComputedStyle(band.current).fontFamily) || "cursive";
+      const dateEl = band.current?.querySelector<HTMLElement>("[data-card-date]");
+      const dateFont = (dateEl && getComputedStyle(dateEl).fontFamily) || font;
       const file = await makeCard({
         layout: booth.layout,
         frame: booth.frame,
         date,
         photos: halves as Array<[Blob, Blob]>,
         font,
+        dateFont,
         colours: booth.colours,
       });
       if (file) {
@@ -141,10 +148,10 @@ export function StyleStep({
 
   // Under the cameras, filling the rest of the column: Download (Done), or the styles (Style).
   const middle = done ? (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1">
+    <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-1">
       <button
         type="button"
-        className={`${button.primary} h-11 min-w-32 justify-center`}
+        className={`${button.primary} h-11 w-full justify-center`}
         disabled={!ready || making}
         onClick={download}
       >
@@ -172,75 +179,13 @@ export function StyleStep({
         )}
       </div>
     </div>
-  ) : (
-    // The styles (#19 P1): small cards previewing your card in each, scrolling up and down.
-    <div
-      role="group"
-      aria-label="Styles"
-      className="grid min-h-0 flex-1 content-start gap-2 pr-1 [container-type:inline-size]"
-      style={{
-        overflowY: "auto",
-        gridTemplateColumns: `repeat(${STYLES_PER_ROW}, minmax(0, 1fr))`,
-      }}
-    >
-      {FRAMES.map((f) => {
-        const chosen = booth.frame === f;
-        const fLook = frameLook(f, booth.colours);
-        return (
-          <button
-            key={f}
-            type="button"
-            aria-pressed={chosen}
-            onClick={() => !chosen && onFrame(f)}
-            className={`flex flex-col items-center gap-1 rounded-md border-[1.5px] bg-paper px-2 pt-2 pb-1 text-xs font-semibold text-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:outline-none ${
-              chosen ? "border-blue outline-2 -outline-offset-2 outline-blue" : "border-ink/20"
-            }`}
-          >
-            {/* The card's shape (its slots and band), in this style's colours. */}
-            <span
-              aria-hidden
-              data-testid="style-preview"
-              className="flex flex-col border border-ink/10"
-              style={{
-                background: fillCss(f, booth.colours),
-                // (As tall as fits its share of the row, up to 84 px; its width from the card's shape. From the
-                // row's own width, so it's right on a phone too.)
-                height: `max(24px, min(84px, calc((${100 / STYLES_PER_ROW}cqw - ${((STYLES_PER_ROW - 1) * 8) / STYLES_PER_ROW + 18}px) * ${geo.ratio})))`,
-                aspectRatio: String(1 / geo.ratio),
-                padding: `${look.border * 100}%`,
-                gap: `${look.border * 100}%`,
-              }}
-            >
-              <span
-                className={`grid min-h-0 flex-1 ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                style={{ gap: "inherit" }}
-              >
-                {Array.from({ length: layout.shots }, (_, i) => (
-                  <span
-                    key={i}
-                    data-testid="style-preview-slot"
-                    className="min-h-0"
-                    style={{ background: fLook.text, opacity: 0.18 }}
-                  />
-                ))}
-              </span>
-              <span
-                className="mx-auto block h-px w-4/5"
-                style={{ background: fLook.text, opacity: 0.6 }}
-              />
-            </span>
-            <span>{FRAME_NAMES[f]}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  ) : null;
 
   // Done (Style), or the Done screen's two choices once you've downloaded (#19 P10, #25 P1): Back to lobby and Go
   // again, both of you; below everything.
   const next =
     done && !goAgainShown ? null : (
-      <div className="mt-4 flex flex-col items-center gap-1">
+      <div className="ready-box flex flex-col items-center gap-1">
         {done ? (
           <DoneChoices
             booth={booth}
@@ -260,89 +205,104 @@ export function StyleStep({
             pressedLabel="Not done"
           />
         )}
-        {done && (
-          <p className="text-center text-xs text-ink-soft">
-            Download first: your photos are cleared when you go again or back to the lobby.
-          </p>
-        )}
       </div>
     );
 
-  return (
-    <div className="mt-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
-        {done ? "Your card is ready" : "Style your card"}
-      </h2>
-      {changes}
-      <div className="mt-3 [container-type:inline-size]">
-        <div
-          className="grid gap-6 lg:grid-cols-[var(--cam-w)_var(--card-w)] lg:items-start lg:justify-center"
-          style={geo.vars}
+  // The card, exactly as it downloads (on a phone, first).
+  const card = (
+    <div className="[container-type:inline-size]">
+      <div
+        data-testid="style-card"
+        {...noSave}
+        className="shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)] select-none"
+        style={{
+          background: fillCss(booth.frame, booth.colours),
+          color: frame.text,
+          padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
+        }}
+      >
+        <ol
+          aria-label="Your card"
+          className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
+          style={{ gap: cqw(look.border) }}
         >
-          {/* As tall as the card: the cameras (the same size for every layout: #19 P12), then the rest. */}
-          <div data-testid="style-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
-            <section
-              aria-label="Booth"
-              className="relative mx-auto grid shrink-0 grid-cols-2 overflow-hidden rounded-md"
-              style={{ aspectRatio: "16 / 9", width: "100%" }}
+          {booth.pick.map((p, slot) => (
+            <li
+              key={slot}
+              className="relative overflow-hidden"
+              style={{ aspectRatio: String(layout.photoAspect) }}
             >
-              {cameras}
-            </section>
-            {middle}
-            {geo.nextInLeft && next}
-          </div>
-          {/* The card, exactly as it downloads (on a phone, first). */}
-          <div
-            className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
-            style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
-          >
-            <div
-              data-testid="style-card"
-              className="rounded-sm border-2 border-ink shadow-[3px_3px_0_0_var(--color-ink)]"
-              style={{
-                background: fillCss(booth.frame, booth.colours),
-                color: frame.text,
-                padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
-              }}
-            >
-              <ol
-                aria-label="Your card"
-                className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                style={{ gap: cqw(look.border) }}
-              >
-                {booth.pick.map((p, slot) => (
-                  <li
-                    key={slot}
-                    className="relative overflow-hidden"
-                    style={{ aspectRatio: String(layout.photoAspect) }}
-                  >
-                    {p !== null && (
-                      <PhotoPair
-                        photo={photos.get(p)}
-                        left={sideOf(p)}
-                        you={you}
-                        index={p}
-                        partnerName={partnerName}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ol>
-              <div
-                ref={band}
-                className="flex items-center justify-between font-hand"
-                style={{ height: cqw(look.band), lineHeight: 1 }}
-              >
-                <span className="font-bold" style={{ fontSize: cqw(look.text) }}>
-                  Magnolia
-                </span>
-                <span style={{ fontSize: cqw(look.text * 0.72) }}>{formatCardDate(date)}</span>
-              </div>
-            </div>
-          </div>
+              {p !== null && (
+                <PhotoPair
+                  photo={photos.get(p)}
+                  left={sideOf(p)}
+                  you={you}
+                  index={p}
+                  partnerName={partnerName}
+                />
+              )}
+            </li>
+          ))}
+        </ol>
+        <div
+          ref={band}
+          className="flex items-center justify-between font-hand"
+          style={{ height: cqw(look.band), lineHeight: 1 }}
+        >
+          <span className="font-bold" style={{ fontSize: cqw(look.text) }}>
+            Magnolia
+          </span>
+          <span data-card-date="" className="font-date" style={{ fontSize: cqw(look.text * 0.72) }}>
+            {formatCardDate(date)}
+          </span>
         </div>
       </div>
-      {!geo.nextInLeft && next}
+    </div>
+  );
+
+  // Pick, Style and Done keep the cameras in one place (#30 P39): stacked on the left, the card in the middle, the
+  // heading and what to do on the right.
+  const heading = (
+    <h2
+      ref={headingRef}
+      tabIndex={-1}
+      className="text-[28px] leading-tight font-black tracking-tight outline-none sm:text-[32px]"
+    >
+      {done ? doneHeading(booth.layout) : styleHeading(booth.layout)}
+    </h2>
+  );
+  return (
+    <div className="mt-2">
+      {changes}
+      <StepColumns
+        cameras={cameras}
+        card={card}
+        ratio={geo.ratio}
+        side={
+          done ? (
+            <div data-testid="done-actions" className="flex flex-col gap-4">
+              {heading}
+              {middle}
+              {next}
+              <p className="text-sm text-ink-soft">Download before you leave</p>
+            </div>
+          ) : (
+            <>
+              {heading}
+              <StyleChooser
+                booth={booth}
+                you={you}
+                partnerName={partnerName}
+                together={!alone}
+                myColour={colourOf(booth.colours[you], you).colour}
+                partnerColour={colourOf(booth.colours[partner], partner).colour}
+                onFrame={onFrame}
+                ready={next}
+              />
+            </>
+          )
+        }
+      />
     </div>
   );
 }
@@ -391,7 +351,7 @@ function DoneChoices({
       // The same size either way ("Go again" / "Not yet"), so nothing moves when pressed.
       <button
         type="button"
-        className={`${pressed ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        className={`${pressed ? button.secondary : button.primary} h-11 w-full min-w-0 justify-center px-3`}
         disabled={disabled && !pressed}
         onClick={() => onPress(!pressed)}
       >
@@ -401,14 +361,165 @@ function DoneChoices({
   };
   return (
     <div className="flex flex-col items-center gap-1">
-      <div className="flex flex-wrap justify-center gap-3">
-        {choiceButton("lobby", "Back to lobby", onLobby, false)}
-        {choiceButton("again", "Go again", onAgain, alone)}
+      <div className="grid w-full grid-cols-2 gap-2">
+        {choiceButton("lobby", "Lobby", onLobby, false)}
+        {choiceButton("again", "Again", onAgain, alone)}
       </div>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
         {mine && !theirs && !alone ? `Waiting for ${who}…` : ""}
         {!mine && theirs ? partnerLine(partnerName, choice) : ""}
       </p>
+    </div>
+  );
+}
+
+/** A strip or a card, from the layout (#30 P18): 4-cut is a strip, the rest are cards. */
+function madeOf(layout: LayoutId): "strip" | "card" {
+  return LAYOUTS.find((l) => l.id === layout)?.format === "strip" ? "strip" : "card";
+}
+export function doneHeading(layout: LayoutId): string {
+  return `Your ${madeOf(layout)} is ready`;
+}
+export function styleHeading(layout: LayoutId): string {
+  return `Style your ${madeOf(layout)}`;
+}
+
+/** Style's groups (#30 P38): the plain colours, and the gradient made from your two colours. */
+const STYLE_GROUPS: Array<{ id: string; name: string; frames: Frame[] }> = [
+  { id: "classic", name: "Classic", frames: FRAMES.filter((f) => f !== "gradient") },
+  { id: "yours", name: "Your colours", frames: ["gradient"] },
+];
+
+function Dots({
+  mine,
+  theirs,
+  me,
+  them,
+  size = "size-4",
+}: {
+  mine: boolean;
+  theirs: boolean;
+  me: string;
+  them: string;
+  size?: string;
+}) {
+  return (
+    <span aria-hidden className="flex -space-x-1.5">
+      {mine && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: me }} />
+      )}
+      {theirs && (
+        <span className={`${size} rounded-full ring-2 ring-card`} style={{ background: them }} />
+      )}
+    </span>
+  );
+}
+
+/**
+ * Style (#30 P38), like the lobby: each of you picks a style (your dot and your partner's), in tabs (Classic, Your
+ * colours); Done when you both picked the same, else "Go to Sam's choice".
+ */
+export function StyleChooser({
+  booth,
+  you,
+  partnerName,
+  together,
+  myColour,
+  partnerColour,
+  onFrame,
+  ready,
+}: {
+  booth: BoothState;
+  you: Role;
+  partnerName: string;
+  together: boolean;
+  myColour: string;
+  partnerColour: string;
+  onFrame: (frame: Frame) => void;
+  /** Done / Not done and its status (shown when you agree). */
+  ready: ReactNode;
+}) {
+  const partner: Role = you === "host" ? "guest" : "host";
+  const mine = booth.frames?.[you] ?? booth.frame;
+  const theirs = together ? (booth.frames?.[partner] ?? booth.frame) : null;
+  const agree = theirs === null || mine === theirs;
+  const groupOf = (f: Frame) => STYLE_GROUPS.find((g) => g.frames.includes(f))!.id;
+  const [tab, setTab] = useState(() => groupOf(mine));
+  const Who = partnerName || "Your partner";
+  const whose = partnerName ? `${partnerName}'s` : "your partner's";
+  const list = STYLE_GROUPS.find((g) => g.id === tab)!.frames;
+  return (
+    <div className="flex flex-col gap-3">
+      <div role="tablist" aria-label="Kinds of style" className="flex gap-2">
+        {STYLE_GROUPS.map((g) => {
+          const on = tab === g.id;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(g.id)}
+              className={`press inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
+            >
+              {g.name}
+              <Dots
+                mine={groupOf(mine) === g.id}
+                theirs={theirs !== null && groupOf(theirs) === g.id}
+                me={myColour}
+                them={partnerColour}
+                size="size-3"
+              />
+            </button>
+          );
+        })}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label="Styles"
+        className="grid grid-cols-2 gap-2 rounded-[22px] bg-muted p-2.5"
+      >
+        {list.map((f) => {
+          const isMine = mine === f;
+          const isTheirs = theirs === f;
+          const both = isMine && (isTheirs || theirs === null);
+          return (
+            <button
+              key={f}
+              type="button"
+              role="radio"
+              aria-checked={isMine}
+              aria-label={`${FRAME_NAMES[f]}${isTheirs && !isMine ? `, ${Who}'s pick` : ""}`}
+              onClick={() => !isMine && onFrame(f)}
+              className={`press flex h-11 items-center gap-2 rounded-full px-2.5 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"}`}
+            >
+              {/* A small swatch of the style (no card corners to cut off). */}
+              <span
+                aria-hidden
+                className="size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.15)]"
+                style={{ background: fillCss(f, booth.colours) }}
+              />
+              <span className="min-w-0 flex-1 truncate">{FRAME_NAMES[f]}</span>
+              <Dots mine={isMine} theirs={isTheirs} me={myColour} them={partnerColour} />
+            </button>
+          );
+        })}
+      </div>
+      {agree ? (
+        ready
+      ) : (
+        <div className="flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => onFrame(theirs!)}
+            className={`${button.secondary} h-11`}
+          >
+            Go to {whose} choice: {FRAME_NAMES[theirs!]}{" "}
+            <ArrowRight aria-hidden className="size-4" />
+          </button>
+          <p className="text-sm text-ink-soft">Choose the same style to finish</p>
+        </div>
+      )}
     </div>
   );
 }

@@ -48,7 +48,7 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
   });
 
-  test("room page: waiting, partner here, and editing your name (P5)", async ({
+  test("room page: waiting, partner here, and editing your name (P5) (changed by #30 P10: in the tag menu)", async ({
     page,
     browser,
   }) => {
@@ -61,14 +61,20 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
     await expectAccessible(sam.page);
 
-    await page.getByRole("button", { name: /edit your name$/ }).click();
+    await page.getByRole("button", { name: /edit your name and colour/ }).click();
     await page.getByRole("textbox", { name: "Your name" }).waitFor();
+    // (The menu fades in for 0.1 s: check it once it's open, not half-faded.)
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+    );
     await expectAccessible(page);
     await sam.context.close();
   });
 
   test(
-    "room page in a video call: camera button, live video, mute and camera controls",
+    "room page in a video call: camera button, live video, mute and camera controls (changed by #30 P8b: camera off is a named picture)",
     { tag: "@media" },
     async ({ page, browser }) => {
       const code = await createBooth(page, "Alex");
@@ -84,7 +90,10 @@ test.describe("accessibility", () => {
       });
       await expectAccessible(page);
       await page.getByTestId("camera-toggle").click();
-      await expect(sam.page.getByTestId("partner-tile")).toContainText("camera is off");
+      // (#30 P8b: the outline picture, named for screen readers, with a "Camera off" badge.)
+      await expect(
+        sam.page.getByTestId("partner-tile").getByRole("img", { name: "Alex's camera is off" }),
+      ).toBeVisible();
       await expectAccessible(sam.page);
       await sam.context.close();
     },

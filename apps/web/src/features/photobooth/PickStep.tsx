@@ -12,6 +12,7 @@ import {
 import { X } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { ReadyBox } from "./LayoutStep";
+import { StepColumns, noSave } from "./StepColumns";
 import type { PartnerHas } from "./photoExchange";
 import { PhotoPair, type LocalPhoto } from "./ShootStep";
 
@@ -112,6 +113,7 @@ export function PickStep({
   onReady,
   changes,
   cameras,
+  colours,
 }: {
   booth: BoothState;
   photos: Map<number, LocalPhoto>;
@@ -125,6 +127,8 @@ export function PickStep({
   changes: ReactNode;
   /** Your cameras, small (you still see and hear each other while choosing). */
   cameras: ReactNode;
+  /** Each seat's colour, for the dot of who placed each photo (#30 P35). */
+  colours?: { host: string; guest: string };
 }) {
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const count = photoCount(booth.layout);
@@ -198,7 +202,7 @@ export function PickStep({
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // Next (both of you), and what it's waiting for: below everything (#19 P12).
   const next = (
-    <div className="mt-4 flex flex-col items-center gap-1">
+    <div className="ready-box flex flex-col items-center gap-1">
       <ReadyBox
         you={you}
         ready={booth.ready}
@@ -216,88 +220,18 @@ export function PickStep({
   );
 
   return (
-    <div className="mt-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-center font-hand text-2xl outline-none">
-        Pick your photos
-      </h2>
+    <div className="mt-2">
       {changes}
-      <div className="mt-3 [container-type:inline-size]">
-        <div
-          className="grid gap-6 lg:grid-cols-[var(--cam-w)_var(--card-w)] lg:items-start lg:justify-center"
-          style={geo.vars}
-        >
-          {/* As tall as the card: the cameras, then the shots (scrolling if a small screen can't fit them). */}
-          <div data-testid="pick-left" className="flex min-h-0 flex-col gap-3 lg:h-[var(--hc)]">
-            {/* In the photo's shape, the halves joined, as on the shoot screen. */}
-            <section
-              aria-label="Booth"
-              className="relative mx-auto grid w-full shrink-0 grid-cols-2 overflow-hidden rounded-md"
-              style={{ aspectRatio: "16 / 9", width: "100%" }}
-            >
-              {cameras}
-            </section>
-            {/* All the photos; drop one from the card here to take it off. */}
-            <ol
-              aria-label="Your photos"
-              onDragOver={allowDrop}
-              onDrop={dropOnPhotos}
-              className={`grid min-h-0 content-start gap-3 overflow-y-auto ${PER_ROW_CLASS[geo.perRow]}`}
-            >
-              {Array.from({ length: count }, (_, i) => {
-                const s = status(i);
-                const onCard = booth.pick.includes(i);
-                const pickable = s.shown && !s.lost;
-                return (
-                  <li key={i} className="flex flex-col gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Photo ${i + 1}`}
-                      aria-pressed={selected?.photo === i && selected.from === null}
-                      disabled={!pickable}
-                      draggable={pickable}
-                      onDragStart={(e) => startDrag(e, { photo: i, from: null })}
-                      onClick={() => onPhoto(i)}
-                      className={`relative block w-full overflow-hidden rounded-md border-2 ${
-                        selected?.photo === i && selected.from === null
-                          ? "border-blue outline-2 outline-offset-2 outline-blue"
-                          : "border-ink"
-                      } ${onCard ? "opacity-60" : ""} disabled:cursor-not-allowed`}
-                      style={{ aspectRatio: String(layout.photoAspect) }}
-                    >
-                      {s.lost ? (
-                        <span className="grid size-full place-items-center p-2 text-center text-xs text-ink-soft">
-                          This photo was lost
-                        </span>
-                      ) : (
-                        <PhotoPair
-                          photo={photos.get(i)}
-                          left={booth.shoot.photos[i] ?? booth.left}
-                          you={you}
-                          index={i}
-                          partnerName={partnerName}
-                        />
-                      )}
-                      {(onCard || (!s.whole && !s.lost)) && (
-                        <span className="absolute bottom-1 left-1 rounded-sm bg-paper/90 px-1.5 text-[0.65rem] font-semibold text-ink">
-                          {onCard ? "On the card" : "Sending…"}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-            {geo.nextInLeft && <div className="mt-auto">{next}</div>}
-          </div>
-          {/* The main thing: the card, where the menu is on Layout (on a phone, first). */}
-          <div
-            className="order-first mx-auto w-full max-w-[var(--card-max)] [container-type:inline-size] lg:order-none lg:max-w-none"
-            style={{ ["--card-max" as string]: `calc(65vh / ${geo.ratio})` }}
-          >
+      <StepColumns
+        cameras={cameras}
+        ratio={geo.ratio}
+        card={
+          <>
             {/* At its real proportions: a thin border and gaps, a short band (plain: the look comes with Style). */}
             <div
               data-testid="pick-card"
-              className="rounded-sm border-2 border-ink bg-paper shadow-[3px_3px_0_0_var(--color-ink)]"
+              {...noSave}
+              className="bg-white shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)] select-none dark:bg-neutral-900"
               style={{ padding: `${cqw(geo.border)} ${cqw(geo.border)} 0` }}
             >
               <ol
@@ -325,9 +259,10 @@ export function PickStep({
                       onDrop={(e) => dropOnSlot(e, slot)}
                       onClick={() => onSlot(slot)}
                       className={`block size-full overflow-hidden ${
+                        // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
                         photo === null
-                          ? "grid place-items-center bg-ink/8 text-sm text-ink-soft"
-                          : "bg-ink/8"
+                          ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                          : "bg-neutral-200 dark:bg-neutral-800"
                       } ${selected?.from === slot ? "outline-3 outline-offset-1 outline-blue" : ""}`}
                     >
                       {photo === null ? (
@@ -345,11 +280,22 @@ export function PickStep({
                         />
                       )}
                     </button>
+                    {photo !== null && booth.pickBy?.[slot] && (
+                      // Who put it here (#30 P35).
+                      <span
+                        data-placed-by={booth.pickBy[slot]!}
+                        aria-hidden
+                        className="absolute top-1.5 left-1.5 size-4 rounded-full ring-2 ring-white"
+                        style={{
+                          background: colours?.[booth.pickBy[slot]!] ?? "var(--muted-foreground)",
+                        }}
+                      />
+                    )}
                     {photo !== null && (
                       <button
                         type="button"
                         aria-label={`Take photo ${photo + 1} off the card`}
-                        className="absolute top-1 right-1 grid size-6 place-items-center rounded-full border-[1.5px] border-ink bg-paper"
+                        className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-on-video text-on-video-foreground shadow"
                         onClick={() => put(slot, null)}
                       >
                         <X aria-hidden className="size-3.5" />
@@ -361,10 +307,72 @@ export function PickStep({
               {/* The band, empty: Magnolia and the date first appear on Style (#19 P13). */}
               <div data-testid="card-band" style={{ height: cqw(geo.band) }} />
             </div>
-          </div>
-        </div>
-      </div>
-      {!geo.nextInLeft && next}
+          </>
+        }
+        side={
+          <>
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-[28px] leading-tight font-black tracking-tight outline-none"
+            >
+              Pick your photos
+            </h2>
+            {/* All the photos; drop one from the card here to take it off. */}
+            <ol
+              aria-label="Your photos"
+              onDragOver={allowDrop}
+              onDrop={dropOnPhotos}
+              className={`grid min-h-0 content-start gap-3 overflow-y-auto p-1.5 ${PER_ROW_CLASS[geo.perRow]}`}
+            >
+              {Array.from({ length: count }, (_, i) => {
+                const s = status(i);
+                const onCard = booth.pick.includes(i);
+                const pickable = s.shown && !s.lost;
+                return (
+                  <li key={i} className="flex flex-col gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Photo ${i + 1}`}
+                      aria-pressed={selected?.photo === i && selected.from === null}
+                      disabled={!pickable}
+                      draggable={pickable}
+                      onDragStart={(e) => startDrag(e, { photo: i, from: null })}
+                      onClick={() => onPhoto(i)}
+                      className={`relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        selected?.photo === i && selected.from === null
+                          ? "shadow-[0_0_0_3px_var(--primary-edge)]"
+                          : "shadow-[0_0_0_2px_var(--border)]"
+                      } ${onCard ? "opacity-60" : ""} disabled:cursor-not-allowed`}
+                      style={{ aspectRatio: String(layout.photoAspect) }}
+                    >
+                      {s.lost ? (
+                        <span className="grid size-full place-items-center p-2 text-center text-xs text-ink-soft">
+                          This photo was lost
+                        </span>
+                      ) : (
+                        <PhotoPair
+                          photo={photos.get(i)}
+                          left={booth.shoot.photos[i] ?? booth.left}
+                          you={you}
+                          index={i}
+                          partnerName={partnerName}
+                        />
+                      )}
+                      {(onCard || (!s.whole && !s.lost)) && (
+                        <span className="absolute bottom-1 left-1 rounded-sm bg-paper/90 px-1.5 text-[0.65rem] font-semibold text-ink">
+                          {onCard ? "On the card" : "Sending…"}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+            {next}
+          </>
+        }
+      />
     </div>
   );
 }

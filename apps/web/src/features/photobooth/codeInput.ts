@@ -25,6 +25,7 @@ export function codeProblem(clean: string): CodeProblem {
 }
 
 export const CODE_PROBLEM_MESSAGES: Record<Exclude<CodeProblem, null>, string> = {
-  "bad-characters": "That isn't a room code, check with your partner",
-  "too-short": "Codes are 6 characters",
+  // (The same as the room's answer for a wrong code: it says nothing about what codes are made of.)
+  "bad-characters": "No room with that code, check with your partner",
+  "too-short": "No room with that code, check with your partner",
 };

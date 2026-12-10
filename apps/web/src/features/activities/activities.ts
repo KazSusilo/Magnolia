@@ -29,7 +29,7 @@ export const ACTIVITIES: readonly Activity[] = [
     href: "/photobooth",
     accent: "pink",
     icon: Camera,
-    about: "Take photos together, pick your favourites, create memories to keep",
+    about: "Take photos together, pick your favourites, and create memories to keep",
     time: "About 5 minutes",
     group: "make",
   },

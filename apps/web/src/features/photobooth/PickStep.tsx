@@ -23,7 +23,8 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
  */
 
 /** The shots per row on Pick's left column (#18 P5). */
-const PER_ROW: Record<LayoutId, number> = { "4-cut": 3, "2-cut": 2, grid: 3, polaroid: 3 };
+// (Two to a row since #32 round 4: bigger photos, in the height beside the card.)
+const PER_ROW: Record<LayoutId, number> = { "4-cut": 2, "2-cut": 2, grid: 2, polaroid: 2 };
 export const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 const COLUMN_GAP = 24;
 /**
@@ -261,7 +262,7 @@ export function PickStep({
                       onDragOver={allowDrop}
                       onDrop={(e) => dropOnSlot(e, slot)}
                       onClick={() => onSlot(slot)}
-                      className={`block size-full overflow-hidden ${
+                      className={`shrink block size-full overflow-hidden ${
                         // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
                         photo === null
                           ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
@@ -343,7 +344,7 @@ export function PickStep({
                       draggable={pickable}
                       onDragStart={(e) => startDrag(e, { photo: i, from: null })}
                       onClick={() => onPhoto(i)}
-                      className={`relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      className={`shrink relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         selected?.photo === i && selected.from === null
                           ? "shadow-[0_0_0_3px_var(--primary-edge)]"
                           : "shadow-[0_0_0_2px_var(--border)]"

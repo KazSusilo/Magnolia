@@ -51,7 +51,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       aria-label={dark ? "Light mode" : "Dark mode"}
       title={dark ? "Light mode" : "Dark mode"}
       onClick={flip}
-      className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
+      className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none hover:brightness-95 dark:hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring ${className}`}
     >
       {/* The icon follows the page (CSS), so it is right before React loads too. */}
       <Sun aria-hidden className="hidden size-4 dark:block" />

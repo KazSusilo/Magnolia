@@ -135,6 +135,7 @@ export function ActivityPicker({
   roll,
   onRandom,
   clash = false,
+  you = "host",
   clockOffset = 0,
   headingRef,
 }: {
@@ -149,6 +150,8 @@ export function ActivityPicker({
   ready: { me: boolean; partner: boolean };
   /** You both selected different ones (#32 P12). */
   clash?: boolean;
+  /** Your seat: which half of a pick's ring is yours (#32 round 4). */
+  you?: "host" | "guest";
   onReady: (ready: boolean) => void;
   roll: { activity: string; at: number } | null;
   onRandom: () => void;
@@ -256,6 +259,8 @@ export function ActivityPicker({
                   type="button"
                   role="radio"
                   aria-checked={isMine}
+                  data-mine={isMine || undefined}
+                  data-theirs={isTheirs || undefined}
                   // One Tab stop for the group (your pick, else the first); arrow keys move between them.
                   tabIndex={
                     x.available && (isMine || (!list.some((y) => y.id === mine) && index === 0))
@@ -281,7 +286,7 @@ export function ActivityPicker({
                   // Coming soon: shown, not pickable (#30 P22).
                   aria-disabled={rolling || !x.available || undefined}
                   onClick={() => !rolling && x.available && onPick(x.id)}
-                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-edge)]" : isMine ? "bg-card outline-2 -outline-offset-2 outline-primary-edge" : "bg-card outline-none"} ${both ? "outline-none" : ""} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
+                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} shrink pick-pill bg-card outline-none ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>
@@ -318,7 +323,7 @@ export function ActivityPicker({
           <div className="mt-auto flex flex-col gap-[11px] pt-4">
             {alone ? (
               <p className="text-sm text-muted-foreground">
-                Send your partner the link (top right) to start
+                Send your partner the room code to start
               </p>
             ) : (
               <>

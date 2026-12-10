@@ -20,7 +20,7 @@ export function NameField({ value, onChange, autoFocus, example, note }: NameFie
   return (
     <div>
       <label htmlFor={id} className={label}>
-        Your name <span className="font-normal text-ink-soft">(optional)</span>
+        Your name
       </label>
       <input
         id={id}
@@ -32,13 +32,12 @@ export function NameField({ value, onChange, autoFocus, example, note }: NameFie
         autoComplete="nickname"
         // (Focused by the pop-up once it's open: see Dialog.)
         data-autofocus={autoFocus ? "" : undefined}
-        aria-describedby={note ? hintId : undefined}
+        aria-describedby={hintId}
       />
-      {note && (
-        <p id={hintId} className={hint}>
-          {note}
-        </p>
-      )}
+      <p id={hintId} className={hint}>
+        Optional
+      </p>
+      {note && <p className={hint}>{note}</p>}
     </div>
   );
 }

@@ -22,7 +22,7 @@ export function CreateBoothDialog({ open, onClose }: Props) {
       open={open}
       onClose={onClose}
       title="Create a room"
-      description="You'll get a code and a link to send your partner"
+      description="Get a code to send to your partner"
     >
       <CreateForm />
     </Dialog>

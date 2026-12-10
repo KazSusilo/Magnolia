@@ -14,6 +14,8 @@ import {
   type Role,
   type ShootSettings,
   secondsPerPhoto,
+  photoMoment,
+  LIMITS,
 } from "@magnolia/shared";
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
@@ -102,7 +104,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
-      {state.phase === "in-room" ? null : (
+      {state.phase === "in-room" || roomHasEnded(state) ? null : (
         <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Photobooth
         </Link>
@@ -178,6 +180,15 @@ function RoomStatus({
     );
   }
   return <Ended state={state} onRetry={onRetry} />;
+}
+
+/** "This room has ended" (#32 round 4): just the title and Back, to the home page; no arrow, no other buttons. */
+function roomHasEnded(state: RoomState): boolean {
+  return (
+    state.phase === "ended" &&
+    (state.reason === "session-ended" ||
+      (state.reason === "failed" && state.failure?.problem === "room-ended"))
+  );
 }
 
 const FAILED_TITLES: Partial<Record<string, string>> = {
@@ -267,7 +278,17 @@ function Ended({
         actions: tryAgain,
       },
     };
-  const c = content[state.reason];
+  const c = roomHasEnded(state)
+    ? {
+        title: "This room has ended",
+        text: "",
+        actions: (
+          <Link href="/" className={button.primary}>
+            Back
+          </Link>
+        ),
+      }
+    : content[state.reason];
   return (
     <Centered>
       <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{c.title}</h1>
@@ -511,9 +532,15 @@ function InRoom({
   // Leave room asks first, so a stray click can't take you out (#17 P25, #20 P8).
   const leaveButton = (
     <>
-      <button type="button" onClick={() => setAskLeave(true)} className={button.ghost}>
+      {/* (A quiet link, like All activities: darker words on hover, nothing else; #32 round 4.) */}
+      <button
+        type="button"
+        onClick={() => setAskLeave(true)}
+        aria-label="Leave room"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <LogOut aria-hidden className="size-4" />{" "}
-        <span className="sr-only sm:not-sr-only">Leave room</span>
+        <span className="sr-only sm:not-sr-only">Leave</span>
       </button>
       <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave room">
         <p className="text-sm text-ink-soft">
@@ -592,6 +619,7 @@ function InRoom({
                 onPick={(id) => onActivity(id as ActivityId)}
                 ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
                 clash={shown.clash}
+                you={state.you.role}
                 onReady={(r) => ready(r)}
                 roll={shown.roll}
                 clockOffset={state.clockOffset}
@@ -859,6 +887,12 @@ function TheShoot({
   const count = photoCount(shown.layout);
   const done = shown.shoot.screen === "done";
   const [big, setBig] = useState<number | null>(null);
+  // The big photo closes when the shoot carries on (either of you pressed Snap / Continue): #32 round 4.
+  const runStart = shown.shoot.run?.startedAt ?? null;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (runStart !== null) setBig(null);
+  }, [runStart]);
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
   const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
@@ -933,7 +967,10 @@ function TheShoot({
                       you={state.you.role}
                       ready={shown.ready}
                       partnerName={partnerName}
-                      onReady={onReady}
+                      onReady={(r) => {
+                        if (r) setBig(null);
+                        onReady(r);
+                      }}
                       label={done ? "Ready" : shown.shoot.oneByOne ? "Snap" : "Continue"}
                       disabled={!done && !cameraOn}
                     />
@@ -964,7 +1001,23 @@ function TheShoot({
               you={state.you.role}
               partnerName={partnerName}
               selected={big}
-              onSelect={(i) => setBig((b) => (b === i ? null : i))}
+              onSelect={(i) => {
+                // Looking at a photo during a Timed run stops it, as if you'd pressed Stop (#32 round 4), once
+                // the newest photo is 1 s old: the room keeps only photos at least that old (#17 P21), so the one
+                // you're looking at is never dropped.
+                if (run && !shown.shoot.oneByOne) {
+                  const secs = secondsPerPhoto(shown.shoot);
+                  let last: number | null = null;
+                  for (let j = 0; j < run.count; j++) {
+                    const at = photoMoment(run, secs, j);
+                    if (at <= shoot.now) last = at;
+                  }
+                  const wait = last === null ? 0 : Math.max(0, last + LIMITS.photoGraceMs + 50 - shoot.now);
+                  if (wait === 0) onStop();
+                  else setTimeout(onStop, wait);
+                }
+                setBig((b) => (b === i ? null : i));
+              }}
               column
             />
           </div>

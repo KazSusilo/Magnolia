@@ -13,7 +13,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { Hand, Timer } from "lucide-react";
+import { Pointer, Timer } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -507,7 +507,10 @@ export function PhotoSlots({
             // Shares the row (6 photos still fit in one), up to a comfortable size.
             className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-xl ${column ? "lg:w-full lg:max-w-none" : ""} ${
               left
-                ? "shadow-[0_0_0_2px_var(--border)]"
+                ? // (The photo shown big: a gold ring round it, like a pick you share; #32 round 4.)
+                  selected === i && onSelect
+                  ? "shadow-[0_0_0_3px_var(--primary-edge)]"
+                  : "shadow-[0_0_0_2px_var(--border)]"
                 : "grid place-items-center border-2 border-dashed border-edge bg-muted text-sm text-ink-soft"
             }`}
           >
@@ -516,7 +519,7 @@ export function PhotoSlots({
                 type="button"
                 aria-label={`See photo ${i + 1} bigger`}
                 aria-pressed={selected === i}
-                className={`block size-full ${selected === i ? "outline-2 outline-offset-2 outline-blue" : ""}`}
+                className="shrink block size-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 onClick={() => onSelect(i)}
               >
                 <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
@@ -604,8 +607,9 @@ export function ShootSettingsBar({
   const { timer, oneByOne } = booth.shoot;
   const settings = { timer, oneByOne };
   const tile =
-    "press flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  const selected = "press-primary bg-primary text-primary-foreground";
+    "press shrink pick-pill flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  // (On: a gold ring, like a pick you share, not a yellow fill: #32 round 4.)
+  const selected = "bg-card text-foreground";
   const unselected = "bg-card text-ink-soft hover:bg-secondary";
   return (
     <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
@@ -628,10 +632,12 @@ export function ShootSettingsBar({
       <button
         type="button"
         aria-pressed={oneByOne}
+        data-mine={oneByOne || undefined}
+        data-theirs={oneByOne || undefined}
         className={`${tile} ${oneByOne ? selected : unselected}`}
         onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
       >
-        <Hand aria-hidden className="size-5" />1 by 1
+        <Pointer aria-hidden className="size-5" />1 by 1
       </button>
     </div>
   );

@@ -48,8 +48,8 @@ function JoinForm() {
   const messageId = useId();
 
   // Bad characters are pointed out straight away; "too short" only after they try to join.
-  const liveProblem = codeProblem(code) === "bad-characters" ? "bad-characters" : null;
-  const problem = liveProblem ?? shownProblem;
+  // (#32 round 4: nothing while you type, so the hint never says which characters codes leave out.)
+  const problem = shownProblem;
   const message = problem ? CODE_PROBLEM_MESSAGES[problem] : serverMessage;
 
   async function tryJoin(turnstileToken?: string) {

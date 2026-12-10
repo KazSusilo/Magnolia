@@ -298,7 +298,10 @@ export function StyleStep({
                   </div>
                 )}
                 {choiceLine && (
-                  <p aria-hidden className="mt-[17px]">
+                  <p
+                    aria-hidden
+                    className={`mt-[17px] ${booth.clash ? "font-semibold text-pink-ink" : ""}`}
+                  >
                     {choiceLine}
                   </p>
                 )}
@@ -353,6 +356,7 @@ function doneChoiceLine(booth: BoothState, you: Role, partnerName: string, alone
   const choice = booth.choice ?? "again";
   const mine = booth.ready[you];
   const theirs = !alone && booth.ready[partner];
+  if (booth.clash) return "You both need to pick the same one";
   if (mine && !theirs && !alone) return `Waiting for ${partnerName || "your partner"}`;
   if (!mine && theirs) return partnerLine(partnerName, choice);
   return "";
@@ -485,7 +489,7 @@ export function StyleChooser({
               role="tab"
               aria-selected={on}
               onClick={() => setTab(g.id)}
-              className={`press inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
+              className={`press shrink inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
             >
               {g.name}
               <Dots
@@ -516,7 +520,9 @@ export function StyleChooser({
               aria-checked={isMine}
               aria-label={`${FRAME_NAMES[f]}${isTheirs && !isMine ? `, ${Who}'s pick` : ""}`}
               onClick={() => !isMine && onFrame(f)}
-              className={`press flex h-11 items-center gap-2 rounded-full px-2.5 text-left text-sm font-extrabold focus-visible:ring-2 focus-visible:ring-ring ${both ? "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-edge)] outline-none" : isMine ? "bg-card outline-2 -outline-offset-2 outline-primary-edge" : "bg-card outline-none"}`}
+              data-mine={isMine || undefined}
+              data-theirs={isTheirs || undefined}
+              className="press shrink pick-pill flex h-11 items-center gap-2 rounded-full bg-card px-2.5 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {/* The style's colour, as a rounded square (the round dots are people, #32 P28). */}
               <span

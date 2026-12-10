@@ -43,7 +43,11 @@ export function PhotoboothLobby() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
       <div className="flex items-center justify-between">
-        <Link href="/" className={`${button.ghost} -ml-2`}>
+        <Link
+          href="/"
+          // (A quiet link: darker on hover, no shape around it; #32 round 4.)
+          className="inline-flex items-center gap-1.5 rounded-md text-sm font-bold text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <ArrowLeft className="size-4" /> All activities
         </Link>
         <ThemeToggle />
@@ -64,7 +68,7 @@ export function PhotoboothLobby() {
               accent="pink"
               icon={<Camera className="size-6" />}
               title="Create"
-              description="Get a code to send to your partner"
+              description="Get a code and share with your partner"
               onClick={() => open("create")}
             />
             <ChoiceCard
@@ -109,7 +113,7 @@ function ChoiceCard(props: {
     <button
       type="button"
       onClick={props.onClick}
-      className={`group flex items-center gap-4 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] px-5 py-5 text-left transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${accent.hover}`}
+      className={`group flex items-center gap-4 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] px-5 py-5 text-left transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${accent.hover} motion-safe:active:scale-[0.98] motion-reduce:active:brightness-95`}
     >
       <span
         aria-hidden

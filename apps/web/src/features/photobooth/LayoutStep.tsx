@@ -241,13 +241,9 @@ export function LayoutChooser({
                   tabIndex={isMine ? 0 : -1}
                   onKeyDown={(event) => onKeyDown(event, index)}
                   onClick={() => onChoose(l.id)}
-                  className={`press flex items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    both || (isMine && theirs === null)
-                      ? "press-primary bg-primary text-primary-foreground"
-                      : isMine
-                        ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]"
-                        : "bg-card"
-                  }`}
+                  data-mine={isMine || undefined}
+                  data-theirs={isTheirs || undefined}
+                  className="press shrink pick-pill flex items-center gap-3 rounded-2xl bg-card px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <LayoutSketch id={l.id} box={2.25} />
                   <span className="min-w-0 flex-1 text-sm leading-tight font-extrabold">
@@ -368,7 +364,7 @@ export function DifferNote({
       <button
         type="button"
         onClick={onGo}
-        className="font-bold text-foreground underline underline-offset-2"
+        className="underline underline-offset-2 transition-colors hover:text-foreground"
       >
         {what}
       </button>

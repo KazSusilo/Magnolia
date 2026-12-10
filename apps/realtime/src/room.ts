@@ -564,12 +564,18 @@ export class Room extends DurableObject<Env> {
     const role = roleOf(me);
     const same = b.choice === choice;
     if (!pressed && !same) return b;
+    // Your partner chose the other one and you press yours (#32 round 4): both cleared, and the clash, as on Layout.
+    const partner: Role = role === "host" ? "guest" : "host";
+    if (pressed && !same && b.ready[partner]) {
+      return { ...b, ready: NOBODY_READY, choice: null, clash: true };
+    }
     const ready =
       pressed && !same ? { ...NOBODY_READY, [role]: true } : { ...b.ready, [role]: pressed };
     const next: BoothState = {
       ...b,
       ready,
       choice: ready.host || ready.guest ? choice : null,
+      clash: false,
     };
     const here = this.seated();
     const bothHere = here.filter((w) => !this.isStale(w, now)).length >= 2;

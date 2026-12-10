@@ -1077,7 +1077,7 @@ and the steps every UI PR follows (brief → explore → mockups → spec → bu
 
 ## 23. The new look (Fusion), dark mode, picking together
 
-**When:** _(merge date)_ · **PR:** #30 · **Tag:** `progress/30-ui-revamp` · **Version:** _(next release)_
+**When:** merged 2026-12-10 · **PR:** #30 · **Tag:** `progress/30-ui-revamp` · **Version:** 0.2.4
 
 **What:** Every screen in the look the user chose over 9 rounds of mockups: soft lilac surfaces on the graph
 paper, yellow pressable buttons, rounded pills, a frosted top bar, a halo that pulses when someone talks, and dark
@@ -1131,3 +1131,39 @@ in the test, then 30/30); mutation testing: 41 planted, 41 caught; reviews: 1 in
 with a test first), web-design-guidelines + react-best-practices (the real ones fixed; the rest in TESTING's known
 gaps); the e2e run found 4 more (the lobby scrolling, a pick lost before the room answered, the phone tile's Try
 again under the tag, the chip's missing space): all fixed.
+
+## 24. Polish before 1.0: wording, even spacing, Select while you differ
+
+**When:** _(merge date)_ · **PR:** #32 · **Tag:** `progress/32-polish` · **Version:** _(next release)_
+
+**What:** The user tried #30 end to end and listed what still felt off. New words everywhere ("Be together,
+wherever"; "Snap"; "1/6"; "Sienna is looking at Classic"), four activities (Doodle, Word Chain, Colour Match coming
+soon), even gaps under every button, a shoot screen that holds still with a countdown bar that drains in one
+smooth sweep, no going back from the shoot, slimmer gaps inside the Grid card, a shorter Polaroid band, local time
+off until you turn it on, and Select that works while you two differ. Spec: [`docs/specs/32-polish.md`](specs/32-polish.md).
+
+**Story beats:**
+
+1. **Mockups first, but real ones:** the user asked whether to see mockups before the code. Instead of drawings,
+   the changes went onto a throwaway branch (`exp/polish-mockups`) and a script took screenshots of every screen
+   with two pretend people (Noah and Sienna), so the spec's pictures are the real thing. Three rounds of
+   corrections followed (Card Streak dropped; "picked" read too much like "selected", so "is looking at"; card
+   thumbnails for the styles were too small to tell apart, so back to colour squares, now rounded so they aren't
+   mistaken for the people's dots). Then the real branch: the tests first (48, all seen failing), then the
+   mockup's code brought across.
+2. **"Select while you differ" needed the room, not just the screen:** a Select is now for your own pick and
+   counts even if your partner is on another one; changing your pick clears only your own; if you've both
+   selected different ones, the room clears both and says so (`clash`) until either of you picks or selects
+   again. Ten older room tests said the opposite (a change cleared both; Back from Get ready worked): each was
+   updated to the spec and says so in its name.
+3. **Why gaps looked uneven:** the "selected" ring was drawn outside the item, eating 2 px of the gap above and
+   below, and the yellow buttons' raised edge (5 px) ate into the gap under them. Rings are now outlines inside the
+   item; every gap under a button counts its edge (12 px on Done, 6 px under Ready).
+4. **The choppy countdown bar** restarted every second (a new bar per second); it's now one animation over the
+   whole countdown, started where the countdown is, so a late arrival joins it midway.
+5. **A screen-reader label lost in the mockup** (the line under Select) was caught by the older tests while
+   updating them: put back.
+6. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
+   plainly, and a test checks it's the same key.
+
+**Numbers:** _(filled in at the end)_

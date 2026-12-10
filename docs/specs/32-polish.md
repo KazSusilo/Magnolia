@@ -1,6 +1,6 @@
 # #32: Polish before 1.0: wording, spacing, picking while you differ, a steadier shoot
 
-**Status:** Agreed (2026-12-10, after 3 rounds of mockups) · **PR:** #32 · **Tag:** `progress/32-polish`
+**Status:** Implemented in #32 (agreed 2026-12-10, after 3 rounds of mockups) · **PR:** #32 · **Tag:** `progress/32-polish`
 
 ## Goal
 

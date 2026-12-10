@@ -14,11 +14,15 @@ const lip = (s: string) => {
   return m ? Number(m[1]) : 0;
 };
 
-async function together(page: Page, browser: import("@playwright/test").Browser) {
+async function together(
+  page: Page,
+  browser: import("@playwright/test").Browser,
+  partnerName = "Sienna",
+) {
   const code = await createBooth(page, "Noah");
   const sienna = await newPerson(browser);
-  await joinBooth(sienna.page, code, "Sienna");
-  await expect(page.getByTestId("room-status")).toHaveText("Sienna is here!");
+  await joinBooth(sienna.page, code, partnerName);
+  await expect(page.getByTestId("room-status")).toHaveText(`${partnerName} is here!`);
   return sienna;
 }
 
@@ -84,12 +88,14 @@ test("P12, P15, P16: Layout while you differ, between two people", async ({ page
   await sienna.context.close();
 });
 
+const S = "Sienna-Marguerite";
 test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's gaps", async ({
   page,
   browser,
 }) => {
   test.setTimeout(150_000);
-  const sienna = await together(page, browser);
+  // (A long name: "Waiting for ..." wider than the button is what could push Swap sides about.)
+  const sienna = await together(page, browser, S);
   for (const p of [page, sienna.page])
     await p.getByRole("button", { name: "Turn on camera" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
@@ -113,8 +119,13 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   await expect(page.getByRole("heading", { name: "Photo 1 of 4" })).toBeVisible();
   const swap = page.getByRole("button", { name: "Swap sides" });
   const before = (await swap.boundingBox())!;
-  await sienna.page.getByRole("button", { name: "Snap" }).click();
+  // You press Snap first: "Waiting for Sienna" under it mustn't push Swap sides (from mutation testing).
   await page.getByRole("button", { name: "Snap" }).click();
+  await expect(page.getByText(`Waiting for ${S}`)).toBeVisible();
+  const waitingSwap = (await swap.boundingBox())!;
+  expect(Math.abs(waitingSwap.x - before.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(waitingSwap.y - before.y)).toBeLessThanOrEqual(1);
+  await sienna.page.getByRole("button", { name: "Snap" }).click();
   const bar = page.getByTestId("countdown-bar");
   await expect(bar).toBeVisible();
   // P21: nothing moves when you press Snap, nor during the countdown.
@@ -149,7 +160,7 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
     },
   );
   await sienna.page.getByRole("button", { name: "Next" }).click({ timeout: 30_000 });
-  await expect(page.getByText("Sienna is ready")).toBeVisible();
+  await expect(page.getByText(`${S} is ready`)).toBeVisible();
   // P35: the photos → Next, and Next (past its edge) → its line, the same gap.
   // (From the photos themselves: the list has 6 px of padding round them.)
   const photoBoxes = await page
@@ -160,7 +171,7 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   const next = page.getByRole("button", { name: "Next" });
   const nb = (await next.boundingBox())!;
   const nextLip = lip(await next.evaluate((e) => getComputedStyle(e).boxShadow));
-  const line = (await page.getByText("Sienna is ready").boundingBox())!;
+  const line = (await page.getByText(`${S} is ready`).boundingBox())!;
   const above = nb.y - (list.y + list.height);
   const below = line.y - (nb.y + nb.height + nextLip);
   expect(Math.abs(above - below)).toBeLessThanOrEqual(2);
@@ -194,7 +205,7 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   await page.getByRole("button", { name: "Again" }).click();
   const waiting = page
     .getByTestId("done-actions")
-    .locator("p[aria-hidden]", { hasText: "Waiting for Sienna" });
+    .locator("p[aria-hidden]", { hasText: `Waiting for ${S}` });
   expect(Math.abs((await gapUnder(lobby, waiting)) - 12)).toBeLessThanOrEqual(1.5);
   expect((await waiting.boundingBox())!.x).toBeCloseTo(lb.x, 0);
   await sienna.context.close();

@@ -1,5 +1,7 @@
 import { DEFAULT_BOOTH, type BoothState, type Peer } from "@magnolia/shared";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import HomePage from "@/app/page";
 import { ACTIVITIES, LOBBY_ACTIVITIES } from "@/features/activities/activities";
@@ -339,6 +341,11 @@ describe("P32: the dark-mode script", () => {
     expect(themeScript).not.toContain("${");
     expect(themeScript).toContain('t==="dark"');
     expect(themeScript).toContain('t!=="light"');
+    // Code scanning reads the source, not the result: the script's text must not be built from a value there
+    // (from mutation testing: built or written, the result is the same).
+    const source = readFileSync(join(__dirname, "features/theme/theme.tsx"), "utf8");
+    const script = source.slice(source.indexOf("export const themeScript"));
+    expect(script.slice(0, script.indexOf(";\n"))).not.toMatch(/\$\{/);
   });
 });
 

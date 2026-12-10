@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("home page", () => {
-  test("shows the activity grid", async ({ page }) => {
+  test("shows the activity grid (changed by #32 P2: the four activities)", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle("Magnolia");
     await expect(page.getByRole("heading", { level: 1, name: "Magnolia" })).toBeVisible();
 
-    for (const name of ["Photobooth", "Draw Together", "Questions", "Mini-games"]) {
+    for (const name of ["Photobooth", "Doodle", "Word Chain", "Colour Match"]) {
       await expect(page.getByText(name, { exact: true })).toBeVisible();
     }
-    await expect(page.getByText("Coming soon")).toHaveCount(3);
+    // Three "Coming soon" badges, plus Word Chain's and Colour Match's line (#32 P2).
+    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(5);
   });
 
   test("Photobooth card opens the photobooth page", async ({ page }) => {
@@ -22,9 +23,11 @@ test.describe("home page", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("coming-soon cards are not clickable links", async ({ page }) => {
+  test("coming-soon cards are not clickable links (changed by #32 P2: Draw Together is Doodle)", async ({
+    page,
+  }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /draw together/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /doodle/i })).toHaveCount(0);
   });
 
   test("lays out in 2 columns on a phone", async ({ page }) => {
@@ -87,7 +90,7 @@ test.describe("home page", () => {
     await page.getByRole("button", { name: /^create/i }).click();
     // Wait for the (stand-in) human check, so its requests are recorded too.
     await expect(
-      page.getByRole("dialog").getByRole("button", { name: "Create room" }),
+      page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }),
     ).toBeEnabled();
     await page.waitForLoadState("networkidle");
 

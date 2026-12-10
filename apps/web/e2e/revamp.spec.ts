@@ -24,17 +24,17 @@ const panel = (p: Page) => p.getByTestId("pick-panel");
 test.describe("#30 P15: each of you picks", () => {
   // Changed by #30 P22 (round 2): with only the Photobooth available you can't pick differently any more (Coming
   // soon isn't pickable), so "Go to Sam's pick" is covered by the unit tests (revamp30, RoomView.lobby).
-  test("both dots on the Photobooth; Coming soon can't be picked; Ready together starts it", async ({
+  test("both dots on the Photobooth; Coming soon can't be picked; Ready together starts it (changed by #32 P2: Questions is now Word Chain)", async ({
     page,
     browser,
   }) => {
     const { sam } = await together(page, browser);
     await expect(panel(page)).toContainText("You both picked");
-    const questions = sam.page.getByRole("radio", { name: /^Questions, coming soon/ });
+    const questions = sam.page.getByRole("radio", { name: /^Word Chain, coming soon/ });
     await expect(questions).toHaveAttribute("aria-disabled", "true");
     await questions.click({ force: true });
     await expect(panel(page)).toContainText("You both picked");
-    await expect(page.getByRole("radio", { name: /^Questions/ })).not.toHaveAccessibleName(
+    await expect(page.getByRole("radio", { name: /^Word Chain/ })).not.toHaveAccessibleName(
       /Sam's pick/,
     );
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
@@ -60,25 +60,28 @@ test.describe("#30 P15: each of you picks", () => {
 });
 
 test.describe("#30 P7: the room code is the copy button", () => {
-  test("pressing it copies the room link and says Link copied", async ({
+  test("pressing the link icon copies the room link and says Link copied; the code copies the code (changed by #32 P43)", async ({
     page,
     context,
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "reading the clipboard back needs Chrome's permission");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await createBooth(page, "Alex");
-    const chip = page.getByRole("button", { name: /copy the invite link/ });
-    await chip.click();
+    const code = await createBooth(page, "Alex");
+    const chip = page.getByRole("banner");
+    await page.getByRole("button", { name: "Copy the invite link" }).click();
     await expect(chip).toContainText("Link copied");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe(page.url());
     await expect(chip).not.toContainText("Link copied", { timeout: 3000 });
+    await page.getByRole("button", { name: `Room ${code}: copy the code` }).click();
+    await expect(chip).toContainText("Code copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
   });
 });
 
 test.describe("#30 P11: local time", () => {
-  test("each sees the other's local time; switching yours off hides it on both", async ({
+  test("each sees the other's local time once turned on; switching yours off hides it on both (changed by #32 P7: off until you turn it on)", async ({
     browser,
   }) => {
     const alexContext = await browser.newContext({ timezoneId: "America/Toronto" });
@@ -92,6 +95,18 @@ test.describe("#30 P11: local time", () => {
         timeZone: zone,
       }).format(new Date());
     const samsTime = page.getByTestId("partner-tile").getByTitle("Sam's local time");
+    // #32 P7: off until you turn it on.
+    await expect(samsTime).toHaveCount(0);
+    await expect(sam.page.getByTestId("partner-tile").getByTitle(/local time/)).toHaveCount(0);
+    for (const p of [page, sam.page]) {
+      await p.getByRole("button", { name: /edit your name and colour/ }).click();
+      await p.getByRole("switch", { name: /Show my local time/ }).click();
+      await expect(p.getByRole("switch", { name: /Show my local time/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await p.keyboard.press("Escape");
+    }
     await expect(samsTime).toHaveText(new RegExp(timeIn("Asia/Seoul").slice(0, 2)));
     await expect(sam.page.getByTestId("partner-tile").getByTitle("Alex's local time")).toHaveText(
       new RegExp(timeIn("America/Toronto").slice(0, 2)),

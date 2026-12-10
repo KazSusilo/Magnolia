@@ -146,15 +146,15 @@ describe("#19 P3: one shared frame", () => {
     expect((await untilBoth(room, (b) => b.frame === "gradient")).frame).toBe("gradient");
   });
 
-  it("changing the frame clears both Dones (changed by #30 P38)", async () => {
-    // (#30 P38: a change of either pick clears both, even before the card's frame changes.)
+  it("changing the frame clears your own Select only (changed by #30 P38, then by #32 P29)", async () => {
+    // (#32 P29: each Select is for its own pick; changing yours clears yours, your partner's stays.)
     const room = await styling();
     room.host.send(done("2-cut", "white"));
     await untilBoth(room, (b) => b.ready.host);
     room.guest.send(frame("gradient"));
     const b = await untilBoth(room, (b) => b.frames.guest === "gradient");
     expect(b.frame).toBe("white");
-    expect(b.ready).toEqual({ host: false, guest: false });
+    expect(b.ready).toEqual({ host: true, guest: false });
   });
 
   it("attack: a frame before Style (on Pick) or after it (on Done) changes nothing (changed by #30 P38)", async () => {
@@ -211,8 +211,8 @@ describe("#19 P4: Done, together", () => {
     expect((await untilBoth(room, (b) => !b.ready.host)).step).toBe("style");
   });
 
-  it("a Done for a frame your partner just switched away from doesn't count (changed by #30 P38)", async () => {
-    // (#30 P38: the host switching away means your picks differ; a Done only counts when they're the same.)
+  it("a Select for a frame your partner just switched away from: it's yours and counts, but nobody moves on (changed by #30 P38, then by #32 P29)", async () => {
+    // (#32 P29: you can Select while you differ; you only move on once you both selected the same one.)
     const room = await styling();
     room.host.send(done("2-cut", "white"));
     await untilBoth(room, (b) => b.ready.host);
@@ -222,7 +222,7 @@ describe("#19 P4: Done, together", () => {
     await settle();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("style");
-    expect(b.ready).toEqual({ host: false, guest: false });
+    expect(b.ready).toEqual({ host: false, guest: true });
   });
 
   it("a Done that doesn't name a frame doesn't count", async () => {

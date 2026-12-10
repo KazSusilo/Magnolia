@@ -166,17 +166,7 @@ function Tile({
         className="size-2.5 shrink-0 rounded-full"
         style={{ background: dashed ? "var(--muted-foreground)" : "var(--person-color)" }}
       />
-      {/* On a small tile (Pick, Style, Done) with your buttons, just "You" (#30 P42); the full label otherwise. */}
-      {buttons && label.startsWith("You (") ? (
-        <>
-          <span className="truncate sm:@max-[16rem]:hidden">{label}</span>
-          <span aria-hidden className="hidden sm:@max-[16rem]:inline">
-            You
-          </span>
-        </>
-      ) : (
-        <span className="truncate">{label}</span>
-      )}
+      <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
     </>
   );
@@ -302,7 +292,7 @@ function Video({
 
 /** The camera and mic buttons on your tile (laptops): 36 px, like the tag (#30). */
 const ICON_BUTTON =
-  "grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition active:brightness-75 outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
+  "tag-lift grid size-9 shrink-0 place-items-center rounded-full bg-black/60 text-white backdrop-blur-md transition active:brightness-75 outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50 aria-pressed:bg-black/40";
 const OFF_BUTTON = "bg-white! text-destructive!";
 /** The same in the tag menu on phones (#30 P12). */
 const MENU_BUTTON =

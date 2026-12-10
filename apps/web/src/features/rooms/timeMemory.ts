@@ -1,14 +1,15 @@
 /**
- * Your local time (#30 P11): on by default; "Show my local time" in your tag menu turns it off, remembered on this
- * browser. Only your UTC offset in minutes is shared (from the browser's own clock: no permission, no location).
+ * Your local time (#30 P11): off until you turn it on (#32 P7) with "Show my local time" in your tag menu; your
+ * choice is remembered on this browser. Only your UTC offset in minutes is shared (from the browser's own clock: no
+ * permission, no location).
  */
 const KEY = "magnolia:show-time";
 
 export function showTimeRemembered(): boolean {
   try {
-    return localStorage.getItem(KEY) !== "off";
+    return localStorage.getItem(KEY) === "on";
   } catch {
-    return true;
+    return false;
   }
 }
 

@@ -17,9 +17,11 @@ export function readTheme(raw: string | null): Theme | null {
 
 /**
  * Runs before the page paints (inline in <head>): your choice, else the device's. It only reads THEME_KEY and only
- * accepts "light" or "dark". (When a Content-Security-Policy is added, this script's hash must be allowed.)
+ * accepts "light" or "dark". (When a Content-Security-Policy is added, this script's hash must be allowed.) The key
+ * is written out plainly, not built from a value (#32 P32: code scanning flags script text built from values);
+ * a test checks it's THEME_KEY.
  */
-export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+export const themeScript = `(function(){try{var t=localStorage.getItem("magnolia:theme");var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 function isDark(): boolean {
   return document.documentElement.classList.contains("dark");
@@ -49,7 +51,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       aria-label={dark ? "Light mode" : "Dark mode"}
       title={dark ? "Light mode" : "Dark mode"}
       onClick={flip}
-      className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
+      className={`press grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground outline-none hover:brightness-95 dark:hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring ${className}`}
     >
       {/* The icon follows the page (CSS), so it is right before React loads too. */}
       <Sun aria-hidden className="hidden size-4 dark:block" />

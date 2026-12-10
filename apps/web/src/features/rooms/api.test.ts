@@ -87,17 +87,18 @@ describe("join passes", () => {
 });
 
 describe("problemMessage: plain-English reasons", () => {
-  it("counts down wrong codes from 3", () => {
+  it("counts down wrong codes from 3 (changed by #32 P6: no full stops, 'tries')", () => {
     const msg = (attemptsLeft: number) =>
       problemMessage({ problem: "room-not-found", attemptsLeft });
-    expect(msg(4)).toBe("No room with that code. Check it with your partner.");
-    expect(msg(3)).toMatch(/3 attempts left\.$/);
-    expect(msg(1)).toMatch(/1 attempt left\.$/);
+    expect(msg(4)).toBe("No room with that code, check with your partner");
+    expect(msg(3)).toBe("No room with that code, check with your partner (3 tries left)");
+    expect(msg(1)).toBe("No room with that code, check with your partner (1 try left)");
   });
 
   it("old links to an ended booth explain what happened (no attempts mentioned)", () => {
     expect(problemMessage({ problem: "room-ended" })).toMatch(/^This room has ended/);
     expect(problemMessage({ problem: "room-ended" })).not.toMatch(/attempt/);
+    expect(problemMessage({ problem: "room-ended" })).not.toMatch(/tries|try left/); // (#32 P6's word)
   });
 
   it("says how long to wait when the server says", () => {

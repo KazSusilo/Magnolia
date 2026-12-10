@@ -56,11 +56,11 @@ beforeEach(() => {
 describe("#30 P15: your own pick", () => {
   it("picking sends your pick; picking the one you're already on sends nothing", async () => {
     const conn = connect();
-    const ws = await inRoom(conn, { host: "photobooth", guest: "questions" });
+    const ws = await inRoom(conn, { host: "photobooth", guest: "word-chain" });
     conn.setActivity("photobooth");
     expect(ws.messages.filter((m) => m.type === "set-activity")).toEqual([]);
-    conn.setActivity("questions");
-    expect(ws.messages.at(-1)).toEqual({ type: "set-activity", activity: "questions" });
+    conn.setActivity("word-chain");
+    expect(ws.messages.at(-1)).toEqual({ type: "set-activity", activity: "word-chain" });
   });
 
   it("Ready in the lobby names your own pick (not your partner's)", async () => {
@@ -135,7 +135,7 @@ describe("#30 review: quick changes aren't lost (the room takes one per 250 ms e
     const ws = await inRoom(conn);
     conn.setActivity("draw");
     t = 10;
-    conn.setActivity("questions");
+    conn.setActivity("word-chain");
     // Not inside the room's 250 ms gap (it would drop it): it waits its turn.
     expect(ws.messages.filter((m) => m.type === "set-activity")).toHaveLength(1);
     t = 250;
@@ -143,7 +143,7 @@ describe("#30 review: quick changes aren't lost (the room takes one per 250 ms e
     const sent = ws.messages.filter((m) => m.type === "set-activity");
     expect(sent).toEqual([
       { type: "set-activity", activity: "draw" },
-      { type: "set-activity", activity: "questions" },
+      { type: "set-activity", activity: "word-chain" },
     ]);
   });
 });
@@ -153,12 +153,12 @@ describe("#30 e2e find: a pick back to the one the room still shows", () => {
     let t = 0;
     const conn = connect({ now: () => t });
     const ws = await inRoom(conn);
-    conn.setActivity("questions");
+    conn.setActivity("word-chain");
     t = 300;
     conn.setActivity("photobooth"); // the room still shows photobooth (its answer hasn't arrived)
     runPaced();
     expect(ws.messages.filter((m) => m.type === "set-activity")).toEqual([
-      { type: "set-activity", activity: "questions" },
+      { type: "set-activity", activity: "word-chain" },
       { type: "set-activity", activity: "photobooth" },
     ]);
   });

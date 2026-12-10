@@ -333,6 +333,29 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
 
+### Since #32 (polish)
+
+- **How things react (round 4):** buttons that do something sink by their 4 px edge when pressed (`.press`);
+  things you choose from or open shrink to 97% (`.shrink`: picks, tabs, Get ready's tiles, Pick's photos, the home
+  and Photobooth cards); "selected" is a gold ring drawn inside (`.pick-pill` with `data-mine` + `data-theirs`; 1 by
+  1 on; the shoot's photo shown big); plain links darken only. A hover tint on everything pressable, only with a
+  mouse (`@media (hover: hover)`): darker; in dark mode lighter, and yellow deeper. Every raised edge is 4 px.
+- **Stopping keeps the newest photo:** Stop and tapping a photo (during a Timed run) wait until the newest photo is
+  1 s old before telling the room (`photoGraceMs`), and freeze your countdown at once.
+
+- **Select while you differ** (lobby, Layout, Style): your Select is for your own pick and counts; changing your
+  pick clears only yours; both selected on different ones → the room clears both and sets `booth.clash` ("You both
+  need to pick the same one") until either of you picks or selects again. Your partner's pick shows as "Sienna is
+  looking at Classic" / "Sienna selected Classic", its name a shortcut to it.
+- **No going back from the shoot**, not even on Get ready (the room refuses `step-back` there).
+- **Spacing:** "selected" rings are outlines inside the item; every gap under a yellow button counts its 5 px edge.
+- **Shoot:** "1/6", Snap; the controls' middle is one fixed width (Snap / Stop / Not ready never push Swap sides);
+  the countdown bar sits in the empty line under the heading and drains in one sweep; slots 12 rem, the clicked
+  photo up to 24 rem, the cameras `min(52vh × shape, 100vw − 42rem)`; tags and buttons 30 px from the shoot on.
+- **Cards:** Grid's gaps are half its edge (102 / 51 px, 4095 × 2558); Polaroid's band is 10% of its width.
+- **Words:** four activities (Photobooth; Doodle, Word Chain, Colour Match coming soon); no full stops on the lines
+  #32 changed; local time off until you turn it on; your tag shows just your name.
+
 ### The steps, since #30 round 3
 
 - **Layout and Style are picked like the lobby:** each of you has your own pick (`booth.layouts`, `booth.frames`);
@@ -688,3 +711,14 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 121 | Layout and Style picked like the lobby                                                                                            | One shared choice either of you changes                                   | The user: you both should agree, and see where the other is                                                                              |
 | 122 | Pick, Style and Done share one arrangement                                                                                        | Each step its own layout                                                  | The user: the cameras shouldn't move between steps                                                                                       |
 | 123 | Small tiles keep the buttons and shorten your name                                                                                | Hide the buttons; show only a dot                                         | The user chose                                                                                                                           |
+| 124 | Select works while you differ; both selecting different ones clears both, with a message                                          | Select only once you agree (a Go to button)                               | The user: pressing Select should never just do nothing                                                                                   |
+| 125 | The partner's pick's name is the shortcut ("Sienna is looking at **Classic**")                                                    | A separate Go to button                                                   | The user                                                                                                                                 |
+| 126 | No Back from the shoot                                                                                                            | Back on Get ready before any photo                                        | The user                                                                                                                                 |
+| 127 | Style colours as rounded squares                                                                                                  | Card thumbnails; round swatches                                           | The user: thumbnails were too small to tell apart; circles looked like the people's dots                                                 |
+| 128 | Local time off by default                                                                                                         | On (#30)                                                                  | The user                                                                                                                                 |
+| 129 | Grid: thinner gaps, the same edge                                                                                                 | The same border everywhere                                                | The user: the border inside looked too thick                                                                                             |
+| 130 | Real-code mockups on a throwaway branch, screenshotted for the spec                                                               | Drawings                                                                  | Corrections land once, on the real thing                                                                                                 |
+| 131 | Press down for actions, shrink for choices, gold ring for selected, quiet links                                                   | One press style for everything                                            | The user, screen by screen (round 4)                                                                                                     |
+| 132 | Every raised edge 4 px                                                                                                            | Yellow 5 px                                                               | A button grew as it turned yellow                                                                                                        |
+| 133 | Stop waits (at most 1 s) to keep the newest photo                                                                                 | Drop a photo under 1 s old                                                | Tapping a photo to stop would have deleted it                                                                                            |
+| 134 | The code box never hints at what codes contain                                                                                    | A live "codes never use 0, O, 1, I"                                       | The user: it narrows a guesser's search                                                                                                  |

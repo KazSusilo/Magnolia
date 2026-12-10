@@ -420,11 +420,11 @@ describe("#18 P6, P7: putting photos on the card", () => {
     );
   });
 
-  it("the photos per row: 4 cut 3 (2 rows), Grid 3 (2 rows), Polaroid 3", async () => {
+  it("the photos per row: 2 for every layout (changed by #32 P47: bigger photos)", async () => {
     for (const [layout, cols, photos] of [
-      ["4-cut", 3, 6],
-      ["grid", 3, 6],
-      ["polaroid", 3, 3],
+      ["4-cut", 2, 6],
+      ["grid", 2, 6],
+      ["polaroid", 2, 3],
     ] as const) {
       const b = picking(Array(layout === "polaroid" ? 1 : 4).fill(null), { layout });
       b.shoot = { ...b.shoot, photos: Array(photos).fill("host") };
@@ -477,7 +477,7 @@ describe("#18 P6, P7: putting photos on the card", () => {
     ]);
   });
 
-  it("the card shows the room's answer (Sam's move), with each photo's halves", async () => {
+  it("the card shows the room's answer (Sam's move), with each photo's halves (changed by #32 P26: the list says which slot)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking());
     server(ws, { type: "booth", booth: picking([null, 1]), by: "guest" });
@@ -485,7 +485,8 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(
       within(slotButton(2)).getByRole("img", { name: "Photo 2, your half" }),
     ).toBeInTheDocument();
-    expect(photoButton(2)).toHaveTextContent("On the card");
+    expect(photoButton(2)).toHaveTextContent("2/2");
+    expect(photoButton(2)).not.toHaveTextContent("On the card");
   });
 
   it("keyboard: Enter on a photo puts it on the card", async () => {
@@ -520,7 +521,7 @@ describe("#18 P8: Next, together", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
-  it("Next sends the card you saw; then 'Waiting for Sam…'", async () => {
+  it("Next sends the card you saw; then 'Waiting for Sam' (changed by #32 W: no '…')", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking([3, 1]));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -536,7 +537,7 @@ describe("#18 P8: Next, together", () => {
       booth: { ...picking([3, 1]), ready: { host: true, guest: false } },
       by: "host",
     });
-    expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for Sam")).toBeInTheDocument();
   });
 
   it("both pressed Next: on to Style (#19)", async () => {

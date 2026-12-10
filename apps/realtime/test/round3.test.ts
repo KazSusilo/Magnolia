@@ -81,13 +81,13 @@ describe("#30 P33: each of you picks a layout", () => {
     expect((await until(room.host, (b) => b.step === "shoot")).layout).toBe("grid");
   });
 
-  it("changing your pick clears both Selects", async () => {
+  it("changing your pick clears your own Select only (changed by #32 P12)", async () => {
     const room = await roomWithHost({ guest: true });
     room.host.send(select("4-cut"));
     await until(room.guest, (b) => b.ready.host);
     room.guest.send(layout("polaroid"));
     expect((await until(room.host, (b) => b.layouts.guest === "polaroid")).ready).toEqual({
-      host: false,
+      host: true,
       guest: false,
     });
   });

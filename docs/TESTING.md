@@ -155,6 +155,23 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #32 (polish)
+
+- **Spacing is measured, not eyeballed:** `e2e/polish32.spec.ts` measures the visible gaps (a button's box plus
+  its raised edge, read from its computed `box-shadow`) between the lobby's items, under Ready, Select, Next,
+  Download and Lobby / Again, and checks nothing outside an item draws a ring into the gap. It also checks Swap
+  sides and the cameras don't move when you press Snap or during the countdown, and that the bar is one 3 s
+  animation.
+- **How things react is measured (round 4):** `e2e/polish32r4.spec.ts` reads the computed `transform` while the
+  mouse is held down (an action sinks 4 px: `matrix(1, 0, 0, 1, 0, 4)`; a choice shrinks: `matrix(0.97, …)`), the
+  raised edge from `box-shadow` (4 px, yellow or not), and the hover `filter`. Stop keeping the newest photo is
+  checked by stopping right after a photo and seeing it stay.
+- **Mockup screenshots:** `e2e/screenshots-32.spec.ts` lives on the throwaway branch only (it made the spec's
+  pictures).
+- **Known gaps:** the lobby's "Select while you differ" can't happen in the real app yet (one activity can be
+  picked), so it's tested with a second pretend activity (`vi.spyOn(activityRules, "availableIds")`, realtime;
+  a picker given two, web). The smooth bar's look is checked by its timing, not by eye.
+
 ### #30 (the new look, picks, Random, local time)
 
 - **The look, locked in (P21):** `e2e/look.spec.ts`, its own lane (`--project=look`, Chrome, one at a time):

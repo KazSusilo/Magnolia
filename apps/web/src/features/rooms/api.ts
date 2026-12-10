@@ -110,9 +110,9 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
     case "room-not-found": {
       const left =
         f.attemptsLeft !== undefined && f.attemptsLeft <= 3
-          ? ` ${f.attemptsLeft} ${f.attemptsLeft === 1 ? "attempt" : "attempts"} left.`
+          ? ` (${f.attemptsLeft} ${f.attemptsLeft === 1 ? "try" : "tries"} left)`
           : "";
-      return `No room with that code. Check it with your partner.${left}`;
+      return `No room with that code, check with your partner${left}`;
     }
     case "room-ended":
       return "This room has ended. Start a new one to keep going.";

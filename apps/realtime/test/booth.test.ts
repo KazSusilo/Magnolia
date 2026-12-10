@@ -306,8 +306,8 @@ describe("Ready: you both move on together (tests written before the feature)", 
     expect(last.booth.step).toBe("shoot");
   });
 
-  it("changing the layout clears both Readys, so you agree on the final choice (changed by #30 P33)", async () => {
-    // (#30 P33: a change of either pick clears both, even before the card's layout changes.)
+  it("changing the layout clears your own Ready only (changed by #30 P33, then by #32 P12)", async () => {
+    // (#32 P12: each Select is for its own pick; changing yours clears yours, your partner's stays.)
     const { host, guest } = await roomWithHost({ guest: true });
     host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await readyOf(guest);
@@ -316,7 +316,7 @@ describe("Ready: you both move on together (tests written before the feature)", 
     expect(await readyOf(host)).toMatchObject({
       layout: "4-cut",
       layouts: { guest: "grid" },
-      ready: { host: false, guest: false },
+      ready: { host: true, guest: false },
     });
   });
 
@@ -356,17 +356,15 @@ describe("Ready: you both move on together (tests written before the feature)", 
     expect(await readyOf(host)).toMatchObject({ ready: { host: false, guest: false } });
   });
 
-  it("Back: either of you can go back from the Shoot step to Layout", async () => {
+  it("no Back from the Shoot step to Layout (changed by #32 P18: it used to work on Get ready)", async () => {
     const { host, guest } = await roomWithHost({ guest: true });
     host.send({ type: "set-ready", ready: true, layout: "4-cut" });
     guest.send({ type: "set-ready", ready: true, layout: "4-cut" });
     await settle(300);
     host.messages.splice(0);
     guest.send({ type: "step-back" });
-    expect(await readyOf(host)).toMatchObject({
-      step: "layout",
-      ready: { host: false, guest: false },
-    });
+    await settle();
+    expect(host.messages.filter((m) => m.type === "booth")).toEqual([]);
   });
 
   it("Ready only works on the Layout step (the Shoot step has no Ready yet), and Back does nothing on Layout", async () => {
@@ -415,8 +413,8 @@ describe("Ready: you both move on together (tests written before the feature)", 
 });
 
 describe("review fixes for Ready (tests written before the fixes)", () => {
-  it("a Ready for a layout your partner just switched away from doesn't count (changed by #30 P33)", async () => {
-    // (#30 P33: the guest switching away means your picks differ; a Ready only counts when they're the same.)
+  it("a Ready for your own layout counts even if your partner just switched away; nobody moves on (changed by #30 P33, then by #32 P12)", async () => {
+    // (#32 P12: you can Select while you differ; you only move on once you both selected the same one.)
     const { host, guest } = await roomWithHost({ guest: true });
     guest.send({ type: "set-layout", layout: "grid" });
     host.send({ type: "set-ready", ready: true, layout: "4-cut" }); // Alex still saw the 4-cut
@@ -425,9 +423,10 @@ describe("review fixes for Ready (tests written before the fixes)", () => {
       booth: { layout: string; ready: { host: boolean } };
     };
     expect(last.booth).toMatchObject({
+      step: "layout",
       layout: "4-cut",
       layouts: { host: "4-cut", guest: "grid" },
-      ready: { host: false },
+      ready: { host: true },
     });
   });
 

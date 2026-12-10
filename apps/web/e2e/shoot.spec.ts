@@ -68,25 +68,25 @@ test.describe("@media the shoot", () => {
     await sam.context.close();
   });
 
-  test("P10, P12: 1 by 1: Take photo (both), Stop in its place while counting, Take photo back after the photo", async ({
+  test("P10, P12: 1 by 1: Snap (both), Stop in its place while counting, Snap back after the photo (changed by #32 P20: Take photo is Snap)", async ({
     page,
     browser,
   }) => {
     test.setTimeout(60_000);
     const { sam } = await atGetReady(page, browser);
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Take photo" }).click();
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Snap" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     // Swap sides greys out from the "1" (P18).
     await expect(page.getByTestId("countdown")).toHaveText("1", { timeout: 5_000 });
     await expect(page.getByRole("button", { name: "Swap sides" })).toBeDisabled();
     await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled(); // (greyed out for the second until the photo counts)
+    await expect(page.getByRole("button", { name: "Snap" })).toBeEnabled(); // (greyed out for the second until the photo counts)
     await expect(page.getByRole("button", { name: "Swap sides" })).toBeEnabled();
     await sam.context.close();
   });
 
-  test("P20: your partner leaving mid-countdown stops it on your screen, and says so", async ({
+  test("P20: your partner leaving mid-countdown stops it on your screen, and says so (changed by #32 P20: Snap)", async ({
     page,
     browser,
   }) => {
@@ -95,14 +95,14 @@ test.describe("@media the shoot", () => {
     await page.getByRole("button", { name: "Timer: 3 seconds" }).click(); // 5 s
     await expect(page.getByRole("button", { name: "Timer: 5 seconds" })).toBeVisible();
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Take photo" }).click();
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Snap" }).click();
     await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
     await sam.context.close(); // (gone mid-countdown)
     await expect(page.getByText("Sam left, so the shoot stopped")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("countdown")).toHaveCount(0);
   });
 
-  test("P23: a photo you took is still there after you leave the booth and come back", async ({
+  test("P23: a photo you took is still there after you leave the booth and come back (changed by #32 P20: Snap)", async ({
     page,
     browser,
   }) => {
@@ -115,12 +115,12 @@ test.describe("@media the shoot", () => {
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    // 1 by 1, 3 s (a new booth's settings): both press Take photo.
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Take photo" }).click();
+    // 1 by 1, 3 s (a new booth's settings): both press Snap.
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Snap" }).click();
     const mine = page.getByRole("img", { name: "Photo 1, your half", exact: true });
     await expect(mine).toBeVisible({ timeout: 10_000 });
-    // Once it counts (1 s after it: P21), Take photo is back.
-    await expect(page.getByRole("button", { name: "Take photo" })).toBeEnabled(); // (greyed out for the second until the photo counts)
+    // Once it counts (1 s after it: P21), Snap is back.
+    await expect(page.getByRole("button", { name: "Snap" })).toBeEnabled(); // (greyed out for the second until the photo counts)
 
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);

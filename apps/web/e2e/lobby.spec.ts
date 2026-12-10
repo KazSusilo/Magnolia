@@ -37,15 +37,17 @@ async function together(page: Page, browser: import("@playwright/test").Browser)
 }
 
 test.describe("#20 the lobby", () => {
-  test("P1, P3: you both start in the lobby; both press Ready: you're both on the Photobooth's Layout", async ({
+  test("P1, P3: you both start in the lobby; both press Ready: you're both on the Photobooth's Layout (changed by #32 W, P12: 'Waiting for Sam', 'Alex selected Photobooth')", async ({
     page,
     browser,
   }) => {
     const { sam } = await together(page, browser);
     for (const p of [page, sam.page]) await expect(lobbyHeading(p)).toBeVisible();
     await page.getByRole("button", { name: "Ready" }).click();
-    await expect(page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Sam…");
-    await expect(sam.page.getByRole("status", { name: "Ready" })).toHaveText("Alex is ready");
+    await expect(page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Sam");
+    await expect(sam.page.getByRole("status", { name: "Ready" })).toHaveText(
+      "Alex selected Photobooth",
+    );
     await sam.page.getByRole("button", { name: "Ready" }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
@@ -72,16 +74,16 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link)", async ({
+  test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link; #32 P43: the code copies the code)", async ({
     page,
     context,
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     const code = await createBooth(page, "Alex");
-    const chip = page.getByRole("button", { name: `Room ${code}: copy the invite link` });
-    await chip.click();
-    await expect(chip.getByTestId("copied-tick")).toBeVisible();
-    await expect(chip).toContainText("Link copied");
+    await page.getByRole("button", { name: `Room ${code}: copy the code` }).click();
+    const bar = page.getByRole("banner");
+    await expect(bar.getByTestId("copied-tick")).toBeVisible();
+    await expect(bar).toContainText("Code copied");
   });
 
   test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo)", async ({
@@ -108,7 +110,7 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby)", async ({
+  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby; by #32 P8: it shows just your name)", async ({
     page,
     browser,
   }) => {
@@ -127,7 +129,8 @@ test.describe("#20 the lobby", () => {
       0,
     );
     await expect(sam.page.getByRole("button", { name: /colour/i })).toHaveCount(0);
-    await expect(sam.page.getByTestId("self-tile")).toContainText("You (Sam)");
+    await expect(sam.page.getByTestId("self-tile")).toContainText("Sam");
+    await expect(sam.page.getByTestId("self-tile")).not.toContainText("You (Sam)");
     await sam.page.reload();
     await expect(sam.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
     await expect.poll(() => tileColour(sam.page, "self-tile")).toBe(violet);

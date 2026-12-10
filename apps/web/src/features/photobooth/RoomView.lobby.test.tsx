@@ -85,8 +85,9 @@ const sent = (ws: FakeSocket, type: string) => ws.messages.filter((m) => m.type 
 const activities = () => screen.getByRole("radiogroup", { name: "What shall we do?" });
 const card = (name: RegExp) => within(activities()).getByRole("radio", { name });
 const topBar = () => screen.getByRole("banner");
-const chip = () =>
-  within(topBar()).getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
+// (#32 P43: the chip is two buttons, the code and the link icon.)
+const chip = () => within(topBar()).getByRole("button", { name: "Room ABC-DEF: copy the code" });
+const linkIcon = () => within(topBar()).getByRole("button", { name: "Copy the invite link" });
 
 describe("#20 P1, P2: the lobby", () => {
   it("P1: alone, you're in the lobby: 'What shall we do?' (changed by #30 P13: for screen readers only), the activities, no steps bar", async () => {
@@ -102,23 +103,23 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("heading", { name: "Choose layout" })).not.toBeInTheDocument();
   });
 
-  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable)", async () => {
+  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable) (changed by #32 P2: Doodle, Word Chain, Colour Match)", async () => {
     const ws = await renderRoom(lobby());
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
-      "Draw Together, coming soon",
-      "Questions, coming soon",
-      "Mini-games, coming soon",
+      "Doodle, coming soon",
+      "Word Chain, coming soon",
+      "Colour Match, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
     // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.
-    expect(card(/^Questions/)).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(card(/^Questions/));
+    expect(card(/^Word Chain/)).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(card(/^Word Chain/));
     expect(sent(ws, "set-activity")).toEqual([]);
-    expect(card(/^Questions/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Word Chain/)).toHaveAttribute("aria-checked", "false");
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
   });
 
@@ -138,23 +139,25 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("button", { name: "More activities" })).not.toBeInTheDocument();
   });
 
-  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick)", async () => {
+  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick) (changed by #32 P12: Ready stays; 'Sam is looking at Word Chain', its name the shortcut)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "photobooth", guest: "questions" } }),
+      booth: lobby({ picks: { host: "photobooth", guest: "word-chain" } }),
       by: "guest",
     });
     // Yours is still yours; theirs is named on theirs, and the panel offers to go to it.
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
-    expect(card(/^Questions, Sam's pick/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Word Chain, Sam's pick/)).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You picked");
-    expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's pick: Questions/ }));
-    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "questions" }]);
+    expect(screen.getByRole("button", { name: "Ready" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("pick-panel")).toHaveTextContent("Sam is looking at Word Chain");
+    fireEvent.click(screen.getByRole("button", { name: "Word Chain" }));
+    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "word-chain" }]);
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "questions", guest: "questions" } }),
+      booth: lobby({ picks: { host: "word-chain", guest: "word-chain" } }),
       by: "host",
     });
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You both picked");
@@ -162,7 +165,7 @@ describe("#20 P1, P2: the lobby", () => {
 });
 
 describe("#20 P3: ready up together", () => {
-  it("Ready asks the room for the activity you saw; then 'Waiting for Sam…'; Not ready takes it back", async () => {
+  it("Ready asks the room for the activity you saw; then 'Waiting for Sam'; Not ready takes it back (changed by #32 W: no '…')", async () => {
     const ws = await renderRoom(lobby());
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, activity: "photobooth" });
@@ -171,19 +174,21 @@ describe("#20 P3: ready up together", () => {
       booth: lobby({ ready: { host: true, guest: false } }),
       by: "host",
     });
-    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent(/^Waiting for Sam$/);
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: false, activity: "photobooth" });
   });
 
-  it("your partner ready first: 'Sam is ready'", async () => {
+  it("your partner ready first: 'Sam selected Photobooth' (changed by #32 P11)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, {
       type: "booth",
       booth: lobby({ ready: { host: false, guest: true } }),
       by: "guest",
     });
-    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready");
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent(
+      /^Sam selected Photobooth$/,
+    );
   });
 
   it("both ready: the room moves you to the Photobooth's Layout (the steps bar appears)", async () => {
@@ -197,10 +202,10 @@ describe("#20 P3: ready up together", () => {
     expect(screen.queryByRole("heading", { name: "What shall we do?" })).not.toBeInTheDocument();
   });
 
-  it("alone: no Ready, just the line about sending the link (changed by #30)", async () => {
+  it("alone: no Ready, just the line about sending the room code (changed by #30, #32 P41)", async () => {
     await renderRoom(lobby(), { alone: true });
     expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
+    expect(screen.getByText("Send your partner the room code to start")).toBeInTheDocument();
   });
 });
 
@@ -265,34 +270,42 @@ describe("#20 P5, P6: the top bar", () => {
     }
   });
 
-  it("P6 (changed by #30 P7): in an activity, clicking the code copies the room's link; ✓ Link copied for 1.6 s (read aloud as Invite link copied)", async () => {
+  it("P6 (changed by #30 P7, #32 P43): in an activity, the link icon copies the room's link; ✓ Link copied for 1.6 s (read aloud as Invite link copied)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await renderRoom(lobby({ step: "layout" }));
-    const code = chip();
-    expect(code).toHaveTextContent("ABC-DEF");
+    expect(chip()).toHaveTextContent("ABC-DEF");
     await act(async () => {
-      fireEvent.click(code);
+      fireEvent.click(linkIcon());
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
-    expect(code).toHaveTextContent("Link copied");
+    expect(within(topBar()).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(topBar()).toHaveTextContent("Link copied");
     expect(within(topBar()).getByText("Invite link copied")).toHaveClass("sr-only"); // (said to screen readers)
-    expect(code).toHaveAccessibleName("Room ABC-DEF: copy the invite link"); // (the button's name doesn't change)
     act(() => vi.advanceTimersByTime(1_599));
-    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(within(topBar()).getByTestId("copied-tick")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1));
-    expect(within(code).queryByTestId("copied-tick")).not.toBeInTheDocument();
-    expect(code).toHaveTextContent("ABC-DEF");
+    expect(within(topBar()).queryByTestId("copied-tick")).not.toBeInTheDocument();
+    expect(chip()).toHaveTextContent("ABC-DEF");
     expect(within(topBar()).queryByText("Invite link copied")).not.toBeInTheDocument();
   });
 
-  it("P5 (changed by #30 P7): in the lobby, alone, the same button copies the room's link", async () => {
-    await renderRoom(lobby(), { alone: true });
+  it("#32 P43: the code itself copies just the code; ✓ Code copied", async () => {
+    await renderRoom(lobby({ step: "layout" }));
     await act(async () => {
       fireEvent.click(chip());
     });
+    expect(writeText).toHaveBeenCalledWith("ABC-DEF");
+    expect(topBar()).toHaveTextContent("Code copied");
+    expect(within(topBar()).getByText("Room code copied")).toHaveClass("sr-only");
+  });
+
+  it("P5 (changed by #30 P7, #32 P43): in the lobby, alone, the same link icon copies the room's link", async () => {
+    await renderRoom(lobby(), { alone: true });
+    await act(async () => {
+      fireEvent.click(linkIcon());
+    });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    expect(chip()).toHaveTextContent("Link copied");
+    expect(topBar()).toHaveTextContent("Link copied");
   });
 
   it("P5: no Share button, even on a phone with a share sheet", async () => {
@@ -329,18 +342,18 @@ describe("#20 P7: your controls on your video", () => {
 });
 
 describe("#20 P8: Leave room", () => {
-  it("asks 'Leave the room?' with the room's line; Stay keeps you in; Leave tells the room", async () => {
+  it("asks 'Leave room' with the room's line; Stay keeps you in; Leave tells the room (changed by #32 P34: the wording)", async () => {
     const ws = await renderRoom(lobby());
     fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
-    const dialog = screen.getByRole("dialog", { name: "Leave the room?" });
+    const dialog = screen.getByRole("dialog", { name: "Leave room" });
     expect(dialog).toHaveTextContent(
-      "You can come back with the code while the room is open; your photos stay in this browser.",
+      "Are you sure you want to leave this room? You can come back with the code while the room is open.",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }));
     expect(sent(ws, "leave")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Leave the room?" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Leave room" })).getByRole("button", {
         name: "Leave",
       }),
     );
@@ -380,12 +393,12 @@ describe("#20 P9: your partner drops out mid-activity", () => {
     expect(screen.getByRole("heading", { name: "Choose layout" })).toBeInTheDocument();
   });
 
-  it("in the lobby, a partner leaving is just 'Waiting…' again (you're back to inviting) (changed by #30: the new words)", async () => {
+  it("in the lobby, a partner leaving is just 'Waiting…' again (you're back to inviting) (changed by #30: the new words; #32 P41)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByTestId("partner-tile")).toHaveTextContent(
       /^Waiting for your partner…Waiting…$/,
     );
-    expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
+    expect(screen.getByText("Send your partner the room code to start")).toBeInTheDocument();
   });
 });

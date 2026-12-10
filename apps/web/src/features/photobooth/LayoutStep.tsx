@@ -12,7 +12,7 @@ import {
   type Role,
   type Step,
 } from "@magnolia/shared";
-import { ArrowLeftRight, ArrowRight, Camera, Heart } from "lucide-react";
+import { ArrowLeftRight, Camera, Heart } from "lucide-react";
 import { useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 
@@ -82,11 +82,11 @@ export function StepsBar({
 const COPY: Record<LayoutId, { name: string; about: string }> = {
   "4-cut": {
     name: "Classic",
-    about: "The 4 cut: four photos in a tall strip, like a real photo booth.",
+    about: "Four photos in a tall strip, the tried and true",
   },
-  grid: { name: "Grid", about: "Four photos in a 2×2 card: room for every pose." },
-  "2-cut": { name: "2 cut", about: "Two photos, one above the other: your two favourites, big." },
-  polaroid: { name: "Polaroid", about: "One instant photo with a thick white edge underneath." },
+  grid: { name: "Grid", about: "Four photos in a 2x2 card, room for every pose" },
+  "2-cut": { name: "2 cut", about: "Your two favourites, one above the other" },
+  polaroid: { name: "Polaroid", about: "Instant photo, instant memories" },
 };
 export function layoutCopy(id: LayoutId) {
   return COPY[id];
@@ -126,7 +126,7 @@ export function LayoutSketch({
         {plan.photos.map((ph, i) => (
           <span
             key={i}
-            className="absolute bg-neutral-300"
+            className={`absolute bg-neutral-300 ${big ? "" : "box-border border border-white"}`}
             style={{
               left: pct(ph.x, plan.width),
               top: pct(ph.y, plan.height),
@@ -201,7 +201,6 @@ export function LayoutChooser({
   const theirs = together ? (booth.layouts?.[partner] ?? booth.layout) : null;
   const agree = theirs === null || mine === theirs;
   const Who = partnerName || "Your partner";
-  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   // Arrows move between the options (and wrap); they don't choose, since each choice changes both screens.
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -242,13 +241,9 @@ export function LayoutChooser({
                   tabIndex={isMine ? 0 : -1}
                   onKeyDown={(event) => onKeyDown(event, index)}
                   onClick={() => onChoose(l.id)}
-                  className={`press flex items-center gap-3 rounded-2xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    both || (isMine && theirs === null)
-                      ? "press-primary bg-primary text-primary-foreground"
-                      : isMine
-                        ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]"
-                        : "bg-card"
-                  }`}
+                  data-mine={isMine || undefined}
+                  data-theirs={isTheirs || undefined}
+                  className="press shrink pick-pill flex items-center gap-3 rounded-2xl bg-card px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <LayoutSketch id={l.id} box={2.25} />
                   <span className="min-w-0 flex-1 text-sm leading-tight font-extrabold">
@@ -287,26 +282,12 @@ export function LayoutChooser({
                 <Camera aria-hidden className="size-4" /> {taken} taken
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <Heart aria-hidden className="size-4" /> you keep {chosen.shots}
+                <Heart aria-hidden className="size-4" /> {chosen.shots} kept
               </span>
             </p>
             {changes}
-            <div className="mt-2 flex flex-col items-center gap-1 sm:items-start">
-              {agree ? (
-                ready
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onChoose(theirs!)}
-                    className={`${button.secondary} h-11`}
-                  >
-                    Go to {whose} choice: {COPY[theirs!].name}{" "}
-                    <ArrowRight aria-hidden className="size-4" />
-                  </button>
-                  <p className="text-sm text-muted-foreground">Choose the same layout to start</p>
-                </>
-              )}
+            <div className="mt-2 flex w-full flex-col items-center sm:items-start sm:[&_.ready-box]:items-start">
+              {ready}
             </div>
           </div>
         </div>
@@ -355,6 +336,65 @@ export function boothChangeText(
     : `${who} swapped sides`;
 }
 
+/**
+ * Under Select while you two differ (#32 P12, P16, P29): "Sienna picked Classic" / "Sienna selected Classic", the
+ * pick's name a shortcut to it; or, after you both selected different ones, "You both need to pick the same one".
+ */
+export function DifferNote({
+  who,
+  what,
+  selected,
+  clash,
+  onGo,
+}: {
+  who: string;
+  what: string;
+  selected: boolean;
+  clash: boolean;
+  onGo: () => void;
+}) {
+  return (
+    <>
+      {clash && (
+        <span className="block font-semibold text-pink-ink">
+          You both need to pick the same one
+        </span>
+      )}
+      {who} {selected ? "selected" : "is looking at"}{" "}
+      <button
+        type="button"
+        onClick={onGo}
+        className="underline underline-offset-2 transition-colors hover:text-foreground"
+      >
+        {what}
+      </button>
+    </>
+  );
+}
+
+/** For the lobby, Layout and Style: the note while you differ, or nothing. */
+export function differNote(o: {
+  together: boolean;
+  mine: string;
+  theirs: string;
+  theirName: string;
+  partnerReady: boolean;
+  clash: boolean;
+  partnerName: string;
+  onGo: () => void;
+}): ReactNode {
+  if (!o.together || (o.mine === o.theirs && !o.clash)) return undefined;
+  return (
+    <DifferNote
+      who={o.partnerName || "Your partner"}
+      what={o.theirName}
+      selected={o.partnerReady}
+      clash={o.clash}
+      onGo={o.onGo}
+    />
+  );
+}
+
 /** Ready: you both press it to move on together. */
 export function ReadyBox({
   you,
@@ -364,12 +404,21 @@ export function ReadyBox({
   label = "Ready",
   pressedLabel = "Not ready",
   disabled = false,
+  selected,
+  note,
+  gap = "gap-[11px]",
 }: {
   you: Role;
   ready: BoothState["ready"];
+  /** What your partner selected ("Grid"): "Sienna selected Grid" instead of "is ready" (#32 P15). */
+  selected?: string;
+  /** Shown under the button instead (e.g. the note while you differ). */
+  note?: ReactNode;
+  /** The gap under the button (its 5 px edge included). */
+  gap?: string;
   partnerName: string;
   onReady: (ready: boolean) => void;
-  /** The button's name ("Ready", "I'm ready", "Take photo", "Continue"); pressed, it's "Not ready". */
+  /** The button's name ("Ready", "Select", "Snap", "Continue"); pressed, it's "Not ready". */
   label?: string;
   /** Its name once pressed (press again to take it back). */
   pressedLabel?: string;
@@ -377,9 +426,11 @@ export function ReadyBox({
 }) {
   const partner = you === "host" ? "guest" : "host";
   const who = partnerName || "Your partner";
+  const waitFor = partnerName || "your partner";
   const mine = ready[you];
   return (
-    <div className="ready-box flex flex-col items-center gap-1">
+    // (11 px: the button's 5 px lip plus the same 6 px gap as the lines above, #32 P11.)
+    <div className={`ready-box flex flex-col items-center ${gap}`}>
       {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
       <button
         type="button"
@@ -390,8 +441,13 @@ export function ReadyBox({
         {mine ? pressedLabel : label}
       </button>
       <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
-        {mine && !ready[partner] ? `Waiting for ${who}…` : ""}
-        {!mine && ready[partner] ? `${who} is ready` : ""}
+        {note}
+        {!note && mine && !ready[partner] ? `Waiting for ${waitFor}` : ""}
+        {!note && !mine && ready[partner]
+          ? selected
+            ? `${who} selected ${selected}`
+            : `${who} is ready`
+          : ""}
       </p>
     </div>
   );

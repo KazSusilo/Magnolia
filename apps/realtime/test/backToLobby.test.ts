@@ -131,24 +131,26 @@ describe("#25 P2: Back to lobby needs both of you", () => {
     expect(b.step).toBe("done");
   });
 
-  it("one choice clears the other: Go again after Back to lobby isn't agreeing (and the other way round)", async () => {
+  it("Go again after Back to lobby isn't agreeing: both cleared, with the clash (and the other way round) (changed by #32 P42)", async () => {
     const room = await finished();
     room.guest.send(goAgain());
     await untilBoth(room, (b) => b.ready.guest);
     room.host.send(backToLobby());
-    const first = await untilBoth(room, (b) => b.ready.host);
+    const first = await untilBoth(room, (b) => b.clash);
     expect(first).toMatchObject({
       step: "done",
-      choice: "lobby",
-      ready: { host: true, guest: false },
+      choice: null,
+      ready: { host: false, guest: false },
     });
     later(600);
+    room.host.send(backToLobby());
+    await untilBoth(room, (b) => b.ready.host && !b.clash);
     room.guest.send(goAgain());
-    const second = await untilBoth(room, (b) => b.ready.guest);
+    const second = await untilBoth(room, (b) => b.clash);
     expect(second).toMatchObject({
       step: "done",
-      choice: "again",
-      ready: { host: false, guest: true },
+      choice: null,
+      ready: { host: false, guest: false },
     });
     await settle();
     expect((await roomBooth(room.code)).step).toBe("done");

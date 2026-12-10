@@ -46,7 +46,7 @@ export function ActivityCard({ activity }: { activity: Activity }) {
   return (
     <Link
       href={href}
-      className={`group flex h-full flex-col gap-3 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-5 transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${styles.hoverShadow}`}
+      className={`group flex h-full flex-col gap-3 rounded-[28px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] p-5 transition duration-150 outline-none hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ring ${styles.hoverShadow} motion-safe:active:scale-[0.98] motion-reduce:active:brightness-95`}
     >
       {body}
       <span className={`mt-auto pt-1 text-sm font-extrabold ${styles.cta}`}>

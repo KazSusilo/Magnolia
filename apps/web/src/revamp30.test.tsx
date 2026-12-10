@@ -103,26 +103,39 @@ describe("P7: the room code is the copy button", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   });
 
-  it("one button, 'Room ABC-DEF'; pressing it copies the room link and says Link copied for 1.6 s", async () => {
-    render(<RoomChip code="ABC-DEF" link={LINK} />);
-    const chip = screen.getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
-    expect(chip).toHaveTextContent("ABC-DEF");
-    await act(async () => fireEvent.click(chip));
+  it("'Room ABC-DEF' and a link icon; the link icon copies the room link and says Link copied for 1.6 s (changed by #32 P43: two buttons)", async () => {
+    const { container } = render(<RoomChip code="ABC-DEF" link={LINK} />);
+    expect(screen.getByRole("button", { name: "Room ABC-DEF: copy the code" })).toHaveTextContent(
+      "ABC-DEF",
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Copy the invite link" })),
+    );
     expect(writeText).toHaveBeenCalledWith(LINK);
-    expect(chip).toHaveTextContent("Link copied");
+    expect(container).toHaveTextContent("Link copied");
     expect(screen.getByRole("status")).toHaveTextContent("Invite link copied");
     await act(async () => vi.advanceTimersByTime(1599));
-    expect(chip).toHaveTextContent("Link copied");
+    expect(container).toHaveTextContent("Link copied");
     await act(async () => vi.advanceTimersByTime(1));
-    expect(chip).not.toHaveTextContent("Link copied");
-    expect(chip).toHaveTextContent("ABC-DEF");
+    expect(container).not.toHaveTextContent("Link copied");
+    expect(screen.getByRole("button", { name: /copy the code/ })).toHaveTextContent("ABC-DEF");
   });
 
-  it("negative: if the browser refuses, it says so and shows the link to copy by hand", async () => {
+  it("the code copies just the code: Code copied for 1.6 s (#32 P43)", async () => {
+    const { container } = render(<RoomChip code="ABC-DEF" link={LINK} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /copy the code/ })));
+    expect(writeText).toHaveBeenCalledWith("ABC-DEF");
+    expect(container).toHaveTextContent("Code copied");
+    expect(screen.getByRole("status")).toHaveTextContent("Room code copied");
+    await act(async () => vi.advanceTimersByTime(1600));
+    expect(container).not.toHaveTextContent("Code copied");
+  });
+
+  it("negative: if the browser refuses, it says so and shows the link to copy by hand (changed by #32 P43: from the link icon)", async () => {
     writeText.mockImplementation(() => Promise.reject(new Error("denied")));
     render(<RoomChip code="ABC-DEF" link={LINK} />);
     await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: /copy the invite link/ })),
+      fireEvent.click(screen.getByRole("button", { name: "Copy the invite link" })),
     );
     expect(screen.getByText("Couldn't copy")).toBeInTheDocument();
     expect(screen.getByText(LINK)).toBeInTheDocument();
@@ -316,7 +329,7 @@ const ACTS: PickerActivity[] = [
     group: "make",
   },
   {
-    id: "questions",
+    id: "word-chain",
     name: "Questions",
     line: "Answer the same question.",
     time: "About 10 minutes",
@@ -324,7 +337,7 @@ const ACTS: PickerActivity[] = [
     group: "time",
   },
   {
-    id: "mini-games",
+    id: "colour-match",
     name: "Mini-games",
     line: "Quick head-to-head games.",
     time: "A few minutes each",
@@ -377,7 +390,7 @@ describe("P14, P15: the list and the panel", () => {
   });
 
   it("your pick is checked; theirs is named on theirs", () => {
-    picker({ theirs: "questions" });
+    picker({ theirs: "word-chain" });
     expect(screen.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -388,14 +401,15 @@ describe("P14, P15: the list and the panel", () => {
     );
   });
 
-  it("not agreed: still describes yours, and 'Go to Sam's pick: Questions'", () => {
-    const p = picker({ theirs: "questions" });
+  it("not agreed: still describes yours; Ready stays; 'Sam is looking at Questions', its name the shortcut (changed by #32 P12)", () => {
+    const p = picker({ theirs: "word-chain" });
     expect(screen.getByText("You picked")).toBeInTheDocument();
     expect(screen.getByText(/Take four photos together/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's pick: Questions/ }));
-    expect(p.onPick).toHaveBeenCalledWith("questions");
-    expect(screen.getByText("Pick the same activity to start")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ready" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Sam is looking at/)).toHaveTextContent("Sam is looking at Questions");
+    fireEvent.click(screen.getByRole("button", { name: "Questions" }));
+    expect(p.onPick).toHaveBeenCalledWith("word-chain");
   });
 
   it("agreed on one that's coming soon: 'Coming soon', disabled", () => {
@@ -403,15 +417,15 @@ describe("P14, P15: the list and the panel", () => {
     expect(screen.getByRole("button", { name: "Coming soon" })).toBeDisabled();
   });
 
-  it("alone: no Ready, 'Send your partner the link (top right) to start'", () => {
+  it("alone: no Ready, 'Send your partner the room code to start' (changed by #32 P41)", () => {
     picker({ theirs: null });
     expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
+    expect(screen.getByText("Send your partner the room code to start")).toBeInTheDocument();
   });
 
-  it("Ready pressed: 'Waiting for Sam…', and Not ready takes it back", () => {
+  it("Ready pressed: 'Waiting for Sam', and Not ready takes it back (changed by #32 W: no '…')", () => {
     const p = picker({ ready: { me: true, partner: false } });
-    expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for Sam")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
     expect(p.onReady).toHaveBeenCalledWith(false);
   });
@@ -419,7 +433,7 @@ describe("P14, P15: the list and the panel", () => {
   it("clicking another pill picks it (changed by #30 P22: an available one)", () => {
     const p = picker({ activities: ACTS.map((a) => ({ ...a, available: true })) });
     fireEvent.click(screen.getByRole("radio", { name: /^Questions/ }));
-    expect(p.onPick).toHaveBeenCalledWith("questions");
+    expect(p.onPick).toHaveBeenCalledWith("word-chain");
   });
 });
 

@@ -176,13 +176,11 @@ describe("#17 Get ready", () => {
     expect(screen.queryByRole("region", { name: "Steps" })).not.toBeInTheDocument();
   });
 
-  it("P5, P9: Back is at the top left, on the title's line (changed by #30 P25: the title row above the cameras, no panel)", async () => {
+  it("P5, P9: the title's line, with no Back (changed by #30 P25: the title row above the cameras, no panel) (changed by #32 P18: no Back)", async () => {
     await renderShoot();
-    const back = screen.getByRole("button", { name: "Back" });
+    expect(screen.queryByRole("button", { name: /back/i })).not.toBeInTheDocument();
     const titleRow = screen.getByTestId("panel-title-row");
-    expect(titleRow).toContainElement(back);
     expect(titleRow).toContainElement(screen.getByRole("heading", { name: "Get ready" }));
-    expect(follows(back, screen.getByRole("heading", { name: "Get ready" }))).toBe(true);
     expect(follows(titleRow, screen.getByTestId("photo-frame"))).toBe(true);
   });
 
@@ -198,13 +196,12 @@ describe("#17 Get ready", () => {
     expect(screen.getByRole("button", { name: "Not ready" })).toHaveClass("h-11");
   });
 
-  it("P9: Layout in the steps bar goes back (before any photo); later steps are never clickable", async () => {
+  it("P9: no step in the steps bar is clickable on Get ready, not even Layout (changed by #32 P18)", async () => {
     const ws = await renderShoot();
     const bar = screen.getByRole("list", { name: "Photobooth steps" });
-    const layout = within(bar).getByRole("button", { name: /Layout/ });
-    fireEvent.click(layout);
-    expect(ws.messages.at(-1)).toEqual({ type: "step-back" });
-    expect(within(bar).getAllByRole("button")).toEqual([layout]); // (not Shoot, Pick, Style or Done)
+    expect(within(bar).queryAllByRole("button")).toEqual([]); // (not Layout, Shoot, Pick, Style or Done)
+    expect(within(bar).queryAllByRole("link")).toEqual([]);
+    expect(ws.messages.filter((m) => m.type === "step-back")).toEqual([]);
   });
 
   it("P9: once a photo is taken, Layout in the steps bar isn't clickable", async () => {
@@ -227,10 +224,10 @@ describe("#17 Get ready", () => {
     expect(slots()).toHaveLength(6);
   });
 
-  it("P6: a new booth starts on 1 by 1 with 3s; the timer cycles 3 → 5 → 10 in either mode; 1 by 1 switches", async () => {
+  it("P6: a new booth starts on 1 by 1 with 3s; the timer cycles 3 → 5 → 10 in either mode; 1 by 1 switches (changed by #32 P19: the 1 by 1 line)", async () => {
     const ws = await renderShoot(booth({}, { ...DEFAULT_BOOTH.shoot }));
     expect(screen.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("6 photos, each when you both press Take photo")).toBeInTheDocument();
+    expect(screen.getByText("6 photos, taken when you're ready, 3s countdown")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Timer: 3 seconds" }));
     expect(ws.messages.at(-1)).toEqual({
       type: "set-shoot",
@@ -279,7 +276,7 @@ describe("#17 Get ready", () => {
     expect(screen.getByTestId("photo-frame")).toHaveAttribute("data-aspect", String(16 / 9));
   });
 
-  it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam…'", async () => {
+  it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam' (changed by #32 W: no '…')", async () => {
     const ws = await renderShoot(booth({ layout: "grid" }));
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
     expect(ws.messages.at(-1)).toEqual({
@@ -294,7 +291,7 @@ describe("#17 Get ready", () => {
       booth: booth({ layout: "grid", ready: { host: true, guest: false } }),
       by: "host",
     });
-    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam");
   });
 
   it("P8: I'm ready needs your camera on", async () => {
@@ -335,11 +332,11 @@ describe("#17 Get ready", () => {
     expect(list()).toHaveClass("flex-nowrap");
   });
 
-  it("P9, P18: Swap sides and Back are on Get ready", async () => {
+  it("P9, P18: Swap sides is on Get ready; Back isn't (changed by #32 P18)", async () => {
     const ws = await renderShoot();
     fireEvent.click(screen.getByRole("button", { name: "Swap sides" }));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(ws.messages.slice(-2)).toEqual([{ type: "swap-sides" }, { type: "step-back" }]);
+    expect(screen.queryByRole("button", { name: /back/i })).not.toBeInTheDocument();
+    expect(ws.messages.at(-1)).toEqual({ type: "swap-sides" });
   });
 });
 
@@ -360,11 +357,12 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByRole("list", { name: "Photos" })).toHaveClass("flex-nowrap");
   });
 
-  it("P11, P14: 'Next photo in 7', then 3, 2, 1 for the last 3 s, then the photo, the flash and 'Photo 1 of 6'", async () => {
+  it("P11, P14: the bar, then 3, 2, 1 for the last 3 s, then the photo, the flash and '2/6' (changed by #32 P20: '1/6'; P23: no 'Next photo in 7' line, the bar shows it)", async () => {
     await renderShoot(running());
-    expect(screen.getByRole("heading", { name: "Photo 1 of 6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 1 of 6" })).toHaveTextContent("1/6");
     await later(3_000);
-    expect(screen.getByText("Next photo in 7")).toBeInTheDocument();
+    expect(screen.queryByText(/Next photo in/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
     expect(screen.queryByTestId("countdown")).not.toBeInTheDocument();
     await later(4_000); // 7 s
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^3$/);
@@ -381,7 +379,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(captures).toEqual([{ aspect: 16 / 9 }]);
     expect(screen.getByTestId("flash")).toHaveAttribute("data-motion", "full");
     expect(screen.getByRole("status", { name: "Shoot" })).toHaveTextContent("Photo taken");
-    expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 2 of 6" })).toHaveTextContent("2/6");
   });
 
   it("P13: on the room's clock: a run that started 7 s ago (by the room) shows the 3 at once", async () => {
@@ -396,12 +394,12 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^3$/);
   });
 
-  it("P13: a frozen tab catches up: photos whose moment passed while it slept aren't taken late", async () => {
+  it("P13: a frozen tab catches up: photos whose moment passed while it slept aren't taken late (changed by #32 P20: '3/6')", async () => {
     await renderShoot(running());
     vi.setSystemTime(Date.now() + 25_000); // the tab slept through photos 1 and 2…
     await later(1_000); // …and its timer finally runs (late), at 26 s
     expect(captures).toHaveLength(0);
-    expect(screen.getByRole("heading", { name: "Photo 3 of 6" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Photo 3 of 6" })).toHaveTextContent("3/6");
   });
 
   it("P14: with reduced motion, a brief border instead of a white flash", async () => {
@@ -429,7 +427,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(first).not.toHaveTextContent("Arrives with a later update");
   });
 
-  it("P16: click a photo to see it big; again to close it (changed by #30 P41: on the cameras' right, the photos on their left; smaller than the cameras: at most 18rem wide)", async () => {
+  it("P16: click a photo to see it big; again to close it (changed by #30 P41: on the cameras' right, the photos on their left; smaller than the cameras: at most 18rem wide) (changed by #32 P24: at most 24rem)", async () => {
     await renderShoot(running());
     await later(10_000);
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
@@ -447,7 +445,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(follows(frame, screen.getByTestId("shoot-big"))).toBe(true);
     expect(screen.getByTestId("shoot-big")).toContainElement(big);
     expect(frame).not.toContainElement(big);
-    expect(big.style.width).toBe("min(100%, 18rem)");
+    expect(big.style.width).toBe("min(100%, 24rem)");
     fireEvent.click(screen.getByRole("button", { name: "See photo 1 bigger" }));
     expect(screen.queryByTestId("photo-big")).not.toBeInTheDocument();
     // Empty slots aren't buttons.
@@ -603,9 +601,9 @@ describe("#17 the shoot (Timed)", () => {
 });
 
 describe("#17 P12: 1 by 1", () => {
-  it("Take photo (both), then 3, 2, 1, with Stop in its place; Take photo is back straight after the photo", async () => {
+  it("Snap (both), then 3, 2, 1, with Stop in its place; Snap is back straight after the photo (changed by #32 P20: 'Snap')", async () => {
     const ws = await renderShoot(booth({}, { oneByOne: true, timer: 3, screen: "shooting" }));
-    fireEvent.click(screen.getByRole("button", { name: "Take photo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Snap" }));
     expect(ws.messages.at(-1)).toMatchObject({ type: "set-ready", ready: true, layout: "4-cut" });
     server(ws, {
       type: "booth",
@@ -620,21 +618,44 @@ describe("#17 P12: 1 by 1", () => {
       ),
       by: "guest",
     });
-    // The button never leaves: during the countdown it's Stop.
-    expect(screen.queryByRole("button", { name: "Take photo" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
+    // The button never leaves: during the countdown it's Stop (pressing it: the next test, #32 P46).
+    expect(screen.queryByRole("button", { name: "Snap" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
     await later(2_000);
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1
     expect(captures).toHaveLength(0);
     await later(1_000);
     expect(captures).toHaveLength(1);
-    // In the second after the photo (until it counts): Take photo, greyed out; never Stop (that would drop it).
+    // In the second after the photo (until it counts): Snap, greyed out; never Stop (that would drop it).
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Take photo" })).toBeDisabled();
-    // Once it counts (no message from the room needed): Take photo again.
+    expect(screen.getByRole("button", { name: "Snap" })).toBeDisabled();
+    // Once it counts (no message from the room needed): Snap again.
     await later(1_000);
-    expect(screen.getByRole("button", { name: "Take photo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Snap" })).toBeEnabled();
+  });
+
+  it("Stop during the countdown (before its photo): sent at once; your countdown freezes straight away (changed by #32 P46)", async () => {
+    const ws = await renderShoot(booth({}, { oneByOne: true, timer: 3, screen: "shooting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Snap" }));
+    server(ws, {
+      type: "booth",
+      booth: booth(
+        {},
+        {
+          oneByOne: true,
+          timer: 3,
+          screen: "shooting",
+          run: { startedAt: Date.now(), count: 1, sides: [] },
+        },
+      ),
+      by: "guest",
+    });
+    expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
+    expect(screen.queryByTestId("countdown-bar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("countdown")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDisabled(); // (once is enough)
   });
 });
 

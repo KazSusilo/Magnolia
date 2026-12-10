@@ -15,11 +15,10 @@ import {
   type LayoutId,
   type Role,
 } from "@magnolia/shared";
-import { ArrowRight } from "lucide-react";
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 import { makeCardInBrowser, saveFileInBrowser, type CardRequest } from "./cardImage";
-import { ReadyBox } from "./LayoutStep";
+import { ReadyBox, differNote } from "./LayoutStep";
 import { StepColumns, noSave } from "./StepColumns";
 import type { PartnerHas } from "./photoExchange";
 import { photoStatus, pickGeometry } from "./PickStep";
@@ -38,9 +37,6 @@ export interface CardFileDeps {
   saveFile: (file: Blob, name: string) => void;
 }
 const browserFileDeps: CardFileDeps = { makeCard: makeCardInBrowser, saveFile: saveFileInBrowser };
-
-/** The styles, 4 to a row (#19 P1). */
-const STYLES_PER_ROW = 4;
 
 /** CSS for a frame's fill: one colour, or top to bottom. */
 function fillCss(frame: Frame, colours: BoothState["colours"]): string {
@@ -83,7 +79,11 @@ export function StyleStep({
   const done = booth.step === "done";
   const layout = LAYOUTS.find((l) => l.id === booth.layout)!;
   const look = CARD_FRAME[booth.layout];
-  const frame = frameLook(booth.frame, booth.colours);
+  // On Style the card shows your own pick, even while you differ (#32 P14); on Done, the agreed one.
+  const partnerRole: Role = you === "host" ? "guest" : "host";
+  const shownFrame = done ? booth.frame : (booth.frames?.[you] ?? booth.frame);
+  const theirFrame = booth.frames?.[partnerRole] ?? booth.frame;
+  const frame = frameLook(shownFrame, booth.colours);
   const geo = pickGeometry(booth.layout);
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // The host's date (#19 P9); until the room has it, your own.
@@ -147,66 +147,58 @@ export function StyleStep({
   };
 
   // Under the cameras, filling the rest of the column: Download (Done), or the styles (Style).
-  const middle = done ? (
-    <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-1">
-      <button
-        type="button"
-        className={`${button.primary} h-11 w-full justify-center`}
-        disabled={!ready || making}
-        onClick={download}
-      >
-        Download
-      </button>
-      {/* (All read aloud: #19 review.) */}
-      <div
-        role="status"
-        className="flex min-h-5 flex-col items-center text-center text-sm text-ink-soft"
-      >
-        <p>
-          {lost
-            ? "A photo was lost, so this card can't be downloaded"
-            : !ready
-              ? "Getting your photos…"
-              : making
-                ? "Making your card…"
-                : failed
-                  ? "Couldn't make your card. Try again."
-                  : ""}
-        </p>
-        {alone && <p>{partnerName || "Your partner"} left. You can still download your card.</p>}
-        {!alone && !goAgainShown && booth.ready[partner] && (
-          <p>{partnerLine(partnerName, booth.choice)}</p>
-        )}
-      </div>
-    </div>
-  ) : null;
+  // Done (#32 P30): Download, then what's going on, then Lobby / Again and its line, then the reminder. Every
+  // gap under a button is the same (12 px past its edge); lines of text sit close together.
+  const downloadLines = done
+    ? [
+        lost
+          ? "A photo was lost, so this card can't be downloaded"
+          : !ready
+            ? "Getting your photos…"
+            : making
+              ? "Making your card…"
+              : failed
+                ? "Couldn't make your card. Try again."
+                : "",
+        alone ? `${partnerName || "Your partner"} left. You can still download your card.` : "",
+        !alone && !goAgainShown && booth.ready[partner]
+          ? partnerLine(partnerName, booth.choice)
+          : "",
+      ].filter(Boolean)
+    : [];
+  // (A clash always shows, even before you download: it only arises once you both chose; #32 P42.)
+  const choiceLine =
+    done && (goAgainShown || booth.clash) ? doneChoiceLine(booth, you, partnerName, alone) : "";
 
   // Done (Style), or the Done screen's two choices once you've downloaded (#19 P10, #25 P1): Back to lobby and Go
   // again, both of you; below everything.
-  const next =
-    done && !goAgainShown ? null : (
-      <div className="ready-box flex flex-col items-center gap-1">
-        {done ? (
-          <DoneChoices
-            booth={booth}
-            you={you}
-            partnerName={partnerName}
-            alone={alone}
-            onAgain={onReady}
-            onLobby={onLobby}
-          />
-        ) : (
-          <ReadyBox
-            you={you}
-            ready={booth.ready}
-            partnerName={partnerName}
-            onReady={onReady}
-            label="Done"
-            pressedLabel="Not done"
-          />
-        )}
-      </div>
-    );
+  const next = done ? null : (
+    <div className="ready-box flex flex-col items-center gap-[11px]">
+      {done ? (
+        <DoneChoices booth={booth} you={you} alone={alone} onAgain={onReady} onLobby={onLobby} />
+      ) : (
+        <ReadyBox
+          you={you}
+          ready={booth.ready}
+          partnerName={partnerName}
+          onReady={onReady}
+          label="Select"
+          pressedLabel="Deselect"
+          selected={FRAME_NAMES[theirFrame]}
+          note={differNote({
+            together: !alone,
+            mine: shownFrame,
+            theirs: theirFrame,
+            theirName: FRAME_NAMES[theirFrame],
+            partnerReady: booth.ready[partnerRole],
+            clash: booth.clash,
+            partnerName,
+            onGo: () => onFrame(theirFrame),
+          })}
+        />
+      )}
+    </div>
+  );
 
   // The card, exactly as it downloads (on a phone, first).
   const card = (
@@ -216,7 +208,7 @@ export function StyleStep({
         {...noSave}
         className="shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)] select-none"
         style={{
-          background: fillCss(booth.frame, booth.colours),
+          background: fillCss(shownFrame, booth.colours),
           color: frame.text,
           padding: `${cqw(look.border)} ${cqw(look.border)} 0`,
         }}
@@ -224,7 +216,7 @@ export function StyleStep({
         <ol
           aria-label="Your card"
           className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-          style={{ gap: cqw(look.border) }}
+          style={{ gap: cqw(look.gap) }}
         >
           {booth.pick.map((p, slot) => (
             <li
@@ -282,9 +274,49 @@ export function StyleStep({
           done ? (
             <div data-testid="done-actions" className="flex flex-col gap-4">
               {heading}
-              {middle}
-              {next}
-              <p className="text-sm text-ink-soft">Download before you leave</p>
+              <div className="flex flex-col text-sm text-ink-soft">
+                <button
+                  type="button"
+                  className={`${button.primary} h-11 w-full justify-center`}
+                  disabled={!ready || making}
+                  onClick={download}
+                >
+                  Download
+                </button>
+                {downloadLines.map((line, n) => (
+                  <p key={n} aria-hidden className={n === 0 ? "mt-[17px]" : "mt-1"}>
+                    {line}
+                  </p>
+                ))}
+                {goAgainShown && (
+                  <div className="mt-[17px]">
+                    <DoneChoices
+                      booth={booth}
+                      you={you}
+                      alone={alone}
+                      onAgain={onReady}
+                      onLobby={onLobby}
+                    />
+                  </div>
+                )}
+                {choiceLine && (
+                  <p
+                    aria-hidden
+                    className={`mt-[17px] ${booth.clash ? "font-semibold text-pink-ink" : ""}`}
+                  >
+                    {choiceLine}
+                  </p>
+                )}
+                <p
+                  className={`italic ${(goAgainShown ? choiceLine : downloadLines.length) ? "mt-1" : "mt-[17px]"}`}
+                >
+                  Don&apos;t forget to download your {madeOf(booth.layout)}
+                </p>
+                {/* (All read aloud: #19 review.) */}
+                <p role="status" aria-label="Ready" className="sr-only">
+                  {[...downloadLines, choiceLine].filter(Boolean).join(". ")}
+                </p>
+              </div>
             </div>
           ) : (
             <>
@@ -320,26 +352,33 @@ function partnerLine(partnerName: string, choice: BoothState["choice"]): string 
  * you; pressing one takes back the other (the room keeps it straight). Alone, Back to lobby works on your own; Go
  * again waits for your partner.
  */
+/** Done's line under Lobby / Again: "Waiting for Sienna", or what your partner chose. */
+function doneChoiceLine(booth: BoothState, you: Role, partnerName: string, alone: boolean): string {
+  const partner: Role = you === "host" ? "guest" : "host";
+  const choice = booth.choice ?? "again";
+  const mine = booth.ready[you];
+  const theirs = !alone && booth.ready[partner];
+  if (booth.clash) return "You both need to pick the same one";
+  if (mine && !theirs && !alone) return `Waiting for ${partnerName || "your partner"}`;
+  if (!mine && theirs) return partnerLine(partnerName, choice);
+  return "";
+}
+
 function DoneChoices({
   booth,
   you,
-  partnerName,
   alone,
   onAgain,
   onLobby,
 }: {
   booth: BoothState;
   you: Role;
-  partnerName: string;
   alone: boolean;
   onAgain: (ready: boolean) => void;
   onLobby: (ready: boolean) => void;
 }) {
-  const partner: Role = you === "host" ? "guest" : "host";
-  const who = partnerName || "Your partner";
   const choice = booth.choice ?? "again";
   const mine = booth.ready[you] ? choice : null;
-  const theirs = !alone && booth.ready[partner] ? choice : null;
   const choiceButton = (
     which: "lobby" | "again",
     label: string,
@@ -360,15 +399,9 @@ function DoneChoices({
     );
   };
   return (
-    <div className="flex flex-col items-center gap-1">
-      <div className="grid w-full grid-cols-2 gap-2">
-        {choiceButton("lobby", "Lobby", onLobby, false)}
-        {choiceButton("again", "Again", onAgain, alone)}
-      </div>
-      <p role="status" aria-label="Ready" className="min-h-5 text-sm text-ink-soft">
-        {mine && !theirs && !alone ? `Waiting for ${who}…` : ""}
-        {!mine && theirs ? partnerLine(partnerName, choice) : ""}
-      </p>
+    <div className="grid w-full grid-cols-2 gap-2">
+      {choiceButton("lobby", "Lobby", onLobby, false)}
+      {choiceButton("again", "Again", onAgain, alone)}
     </div>
   );
 }
@@ -387,7 +420,7 @@ export function styleHeading(layout: LayoutId): string {
 /** Style's groups (#30 P38): the plain colours, and the gradient made from your two colours. */
 const STYLE_GROUPS: Array<{ id: string; name: string; frames: Frame[] }> = [
   { id: "classic", name: "Classic", frames: FRAMES.filter((f) => f !== "gradient") },
-  { id: "yours", name: "Your colours", frames: ["gradient"] },
+  { id: "yours", name: "Special", frames: ["gradient"] },
 ];
 
 function Dots({
@@ -442,11 +475,9 @@ export function StyleChooser({
   const partner: Role = you === "host" ? "guest" : "host";
   const mine = booth.frames?.[you] ?? booth.frame;
   const theirs = together ? (booth.frames?.[partner] ?? booth.frame) : null;
-  const agree = theirs === null || mine === theirs;
   const groupOf = (f: Frame) => STYLE_GROUPS.find((g) => g.frames.includes(f))!.id;
   const [tab, setTab] = useState(() => groupOf(mine));
   const Who = partnerName || "Your partner";
-  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   const list = STYLE_GROUPS.find((g) => g.id === tab)!.frames;
   return (
     <div className="flex flex-col gap-3">
@@ -460,7 +491,7 @@ export function StyleChooser({
               role="tab"
               aria-selected={on}
               onClick={() => setTab(g.id)}
-              className={`press inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
+              className={`press shrink inline-flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
             >
               {g.name}
               <Dots
@@ -491,12 +522,15 @@ export function StyleChooser({
               aria-checked={isMine}
               aria-label={`${FRAME_NAMES[f]}${isTheirs && !isMine ? `, ${Who}'s pick` : ""}`}
               onClick={() => !isMine && onFrame(f)}
-              className={`press flex h-11 items-center gap-2 rounded-full px-2.5 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"}`}
+              data-mine={isMine || undefined}
+              data-theirs={isTheirs || undefined}
+              className="press shrink pick-pill flex h-11 items-center gap-2 rounded-full bg-card px-2.5 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              {/* A small swatch of the style (no card corners to cut off). */}
+              {/* The style's colour, as a rounded square (the round dots are people, #32 P28). */}
               <span
                 aria-hidden
-                className="size-6 shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.15)]"
+                data-swatch=""
+                className="size-6 shrink-0 rounded-[7px] shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.15)]"
                 style={{ background: fillCss(f, booth.colours) }}
               />
               <span className="min-w-0 flex-1 truncate">{FRAME_NAMES[f]}</span>
@@ -505,21 +539,7 @@ export function StyleChooser({
           );
         })}
       </div>
-      {agree ? (
-        ready
-      ) : (
-        <div className="flex flex-col gap-1">
-          <button
-            type="button"
-            onClick={() => onFrame(theirs!)}
-            className={`${button.secondary} h-11`}
-          >
-            Go to {whose} choice: {FRAME_NAMES[theirs!]}{" "}
-            <ArrowRight aria-hidden className="size-4" />
-          </button>
-          <p className="text-sm text-ink-soft">Choose the same style to finish</p>
-        </div>
-      )}
+      {ready}
     </div>
   );
 }

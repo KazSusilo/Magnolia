@@ -60,7 +60,7 @@ export function TagMenu({
         <button
           type="button"
           // "You (Alex), muted, edit your name and colour (Pink)": it starts with what it shows (#15 P5).
-          aria-label={`${label}${muted ? ", muted" : ""}, edit your name and colour (${colourName})`}
+          aria-label={`${label}${label === "You" ? "" : " (you)"}${muted ? ", muted" : ""}, edit your name and colour (${colourName})`}
           title="Edit your name and colour"
           data-state={open ? "open" : "closed"}
           className={`group tag-lift ${tagClass} cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring`}
@@ -169,12 +169,7 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
           onClick={() => menu.onShowTime(!menu.showTime)}
           className="flex w-full items-center justify-between gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span>
-            <span className="block text-sm font-bold">Show my local time</span>
-            <span className="block text-xs text-muted-foreground">
-              {who} sees it on your video too
-            </span>
-          </span>
+          <span className="text-sm font-bold">Show my local time</span>
           <span
             aria-hidden
             className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${menu.showTime ? "bg-foreground" : "bg-edge"}`}

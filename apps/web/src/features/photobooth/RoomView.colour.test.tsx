@@ -278,7 +278,7 @@ describe("#20 P15: where your colour shows", () => {
     expect(personColour(partnerTile())).toBe("#14b8a6");
   });
 
-  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small round swatch, under the Your colours tab)", async () => {
+  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small swatch, under its own tab) (changed by #32 P27, P28: the Special tab; a rounded square)", async () => {
     await renderRoom(
       lobby({
         step: "style",
@@ -289,13 +289,13 @@ describe("#20 P15: where your colour shows", () => {
       }),
       { me: guest },
     );
-    fireEvent.click(screen.getByRole("tab", { name: /Your colours/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Special/ }));
     const radio = within(screen.getByRole("radiogroup", { name: "Styles" })).getByRole("radio", {
       name: "Gradient",
     });
     // The swatch: the first picture in the option (the dots come after the name).
-    const preview = radio.querySelector<HTMLElement>("span[aria-hidden]")!;
-    expect(preview).toHaveClass("rounded-full");
+    const preview = radio.querySelector<HTMLElement>("[data-swatch]")!;
+    expect(preview).not.toHaveClass("rounded-full");
     const bg = preview.style.background || preview.style.backgroundImage;
     expect(bg.indexOf("#14b8a6") >= 0 || bg.indexOf("rgb(20, 184, 166)") >= 0).toBe(true);
     const host = Math.max(bg.indexOf("#14b8a6"), bg.indexOf("rgb(20, 184, 166)"));
@@ -330,12 +330,14 @@ describe("#20 review: before your partner arrives", () => {
 });
 
 describe("#20 P10: only in the lobby", () => {
-  it("in an activity there's no 🖌, and your tag isn't a button (no ✏) (changed by #30 P9: the tag's new name)", async () => {
+  it("in an activity there's no 🖌, and your tag isn't a button (no ✏) (changed by #30 P9: the tag's new name; #32 P8: just your name)", async () => {
     await renderRoom(lobby({ step: "layout" }));
     expect(screen.queryByRole("button", { name: "Change your colour" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /edit your name/i })).not.toBeInTheDocument();
     expect(within(selfTile()).queryByRole("button", { name: /You/ })).not.toBeInTheDocument();
-    expect(selfTile()).toHaveTextContent("You (Alex)");
+    expect(within(selfTile()).queryByRole("button", { name: /Alex/ })).not.toBeInTheDocument();
+    expect(selfTile()).toHaveTextContent("Alex");
+    expect(selfTile()).not.toHaveTextContent("You (Alex)");
   });
 
   it("in the lobby your tag edits your name and colour (changed by #30 P10)", async () => {

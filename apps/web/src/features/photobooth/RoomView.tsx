@@ -13,6 +13,9 @@ import {
   type Peer,
   type Role,
   type ShootSettings,
+  secondsPerPhoto,
+  photoMoment,
+  LIMITS,
 } from "@magnolia/shared";
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
@@ -40,6 +43,8 @@ import type { PhotoChannelLike } from "./photoExchange";
 import {
   LayoutChooser,
   ReadyBox,
+  differNote,
+  layoutCopy,
   STEP_LABEL,
   StepsBar,
   SwapSidesButton,
@@ -99,7 +104,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
-      {state.phase === "in-room" ? null : (
+      {state.phase === "in-room" || roomHasEnded(state) ? null : (
         <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> Photobooth
         </Link>
@@ -123,7 +128,6 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onLobby={(ready) => connection.backToLobby(ready)}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onFrame={(frame) => connection.setFrame(frame)}
-          onStepBack={() => connection.stepBack()}
           onSetShoot={(s) => connection.setShoot(s)}
           onStopShoot={(why) => connection.stopShoot(why)}
           onLeave={leave}
@@ -176,6 +180,15 @@ function RoomStatus({
     );
   }
   return <Ended state={state} onRetry={onRetry} />;
+}
+
+/** "This room has ended" (#32 round 4): just the title and Back, to the home page; no arrow, no other buttons. */
+function roomHasEnded(state: RoomState): boolean {
+  return (
+    state.phase === "ended" &&
+    (state.reason === "session-ended" ||
+      (state.reason === "failed" && state.failure?.problem === "room-ended"))
+  );
 }
 
 const FAILED_TITLES: Partial<Record<string, string>> = {
@@ -265,7 +278,17 @@ function Ended({
         actions: tryAgain,
       },
     };
-  const c = content[state.reason];
+  const c = roomHasEnded(state)
+    ? {
+        title: "This room has ended",
+        text: "",
+        actions: (
+          <Link href="/" className={button.primary}>
+            Back
+          </Link>
+        ),
+      }
+    : content[state.reason];
   return (
     <Centered>
       <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{c.title}</h1>
@@ -298,7 +321,7 @@ const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
  * and no wider than the page. The same alone and together.
  */
-const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27rem)";
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27.5rem)";
 
 function InRoom({
   code,
@@ -314,7 +337,6 @@ function InRoom({
   onLobby,
   onMovePhoto,
   onFrame,
-  onStepBack,
   onSetShoot,
   onStopShoot,
   onLeave,
@@ -339,7 +361,6 @@ function InRoom({
   onLobby: (ready: boolean) => void;
   onMovePhoto: (slot: number, photo: number | null, was: number | null) => void;
   onFrame: (frame: Frame) => void;
-  onStepBack: () => void;
   onSetShoot: (settings: ShootSettings) => void;
   onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
   onLeave: () => void;
@@ -420,7 +441,7 @@ function InRoom({
       controller={callController}
       accent={ACCENT[state.you.role]}
       palette={myPalette}
-      label={state.you.name ? `You (${state.you.name})` : "You"}
+      label={state.you.name || "You"}
       speaking={youSpeaking}
       role={state.you.role}
       // Your name, colour and local time are set from your tag, in the lobby only (#20 P10, #30 P9).
@@ -511,13 +532,20 @@ function InRoom({
   // Leave room asks first, so a stray click can't take you out (#17 P25, #20 P8).
   const leaveButton = (
     <>
-      <button type="button" onClick={() => setAskLeave(true)} className={button.ghost}>
+      {/* (A quiet link, like All activities: darker words on hover, nothing else; #32 round 4.) */}
+      <button
+        type="button"
+        onClick={() => setAskLeave(true)}
+        aria-label="Leave room"
+        className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-sm font-bold text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <LogOut aria-hidden className="size-4" />{" "}
-        <span className="sr-only sm:not-sr-only">Leave room</span>
+        <span className="sr-only sm:not-sr-only">Leave</span>
       </button>
-      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
+      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave room">
         <p className="text-sm text-ink-soft">
-          You can come back with the code while the room is open; your photos stay in this browser.
+          Are you sure you want to leave this room? You can come back with the code while the room
+          is open.
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button
@@ -537,7 +565,10 @@ function InRoom({
   );
 
   return (
-    <div data-testid="room-page" className="relative flex flex-1 flex-col">
+    <div
+      data-testid="room-page"
+      className={`relative flex flex-1 flex-col ${inLobby || shown.step === "layout" ? "" : "compact-tiles"}`}
+    >
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
@@ -547,14 +578,8 @@ function InRoom({
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
               current={STEP_LABEL[shown.step as Exclude<typeof shown.step, "lobby">]}
-              onBack={
-                // Back only from Get ready before any photo (never from Pick or later: #18 P9).
-                shown.step === "shoot" &&
-                shown.shoot.screen === "get-ready" &&
-                shown.shoot.photos.length === 0
-                  ? onStepBack
-                  : undefined
-              }
+              // No going back from the shoot (#32 P18), nor from Pick or later (#18 P9).
+              onBack={undefined}
             />
           </div>
         ) : (
@@ -593,6 +618,8 @@ function InRoom({
                 partnerName={partnerName}
                 onPick={(id) => onActivity(id as ActivityId)}
                 ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
+                clash={shown.clash}
+                you={state.you.role}
                 onReady={(r) => ready(r)}
                 roll={shown.roll}
                 clockOffset={state.clockOffset}
@@ -668,17 +695,7 @@ function InRoom({
                   data-testid="panel-title-row"
                   className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center"
                 >
-                  <div>
-                    {shown.shoot.photos.length === 0 && (
-                      <button
-                        type="button"
-                        className={`${button.ghost} -ml-1`}
-                        onClick={onStepBack}
-                      >
-                        <ArrowLeft className="size-4" /> Back
-                      </button>
-                    )}
-                  </div>
+                  <div />
                   <h2
                     ref={stepHeading}
                     tabIndex={-1}
@@ -691,7 +708,7 @@ function InRoom({
                 <p className="mt-1 text-center text-sm text-ink-soft">
                   {photoCount(shown.layout)} photos,{" "}
                   {shown.shoot.oneByOne
-                    ? "each when you both press Take photo"
+                    ? `taken when you're ready, ${shown.shoot.timer}s countdown`
                     : `one every ${shown.shoot.timer} seconds`}
                 </p>
                 <ShootColumns
@@ -766,6 +783,19 @@ function InRoom({
                         onReady={onReady}
                         label="Select"
                         pressedLabel="Deselect"
+                        selected={
+                          layoutCopy(state.booth.layouts?.[partnerRole] ?? state.booth.layout).name
+                        }
+                        note={differNote({
+                          together: !!partner,
+                          mine: state.booth.layouts[state.you.role],
+                          theirs: state.booth.layouts[partnerRole],
+                          theirName: layoutCopy(state.booth.layouts[partnerRole]).name,
+                          partnerReady: state.booth.ready[partnerRole],
+                          clash: state.booth.clash,
+                          partnerName,
+                          onGo: () => onChooseLayout(state.booth.layouts[partnerRole]),
+                        })}
                       />
                     }
                   />
@@ -857,11 +887,38 @@ function TheShoot({
   const count = photoCount(shown.layout);
   const done = shown.shoot.screen === "done";
   const [big, setBig] = useState<number | null>(null);
+  // The big photo closes when the shoot carries on (either of you pressed Snap / Continue): #32 P46.
+  const runStart = shown.shoot.run?.startedAt ?? null;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (runStart !== null) setBig(null);
+  }, [runStart]);
+  // Stopping (#32 P46): your countdown freezes at once; the stop reaches the room once the newest photo is 1 s old,
+  // since the room keeps only photos that old (#17 P21), so the newest one is never dropped. Stop and looking at a
+  // photo both do this.
+  const [stopping, setStopping] = useState<number | null>(null);
+  useEffect(() => {
+    // (A new run, or the room's stop arriving, ends it.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStopping(null);
+  }, [runStart]);
+  const stopKeepingNewest = () => {
+    if (!run || stopping === runStart) return;
+    setStopping(runStart);
+    const secs = secondsPerPhoto(shown.shoot);
+    let last: number | null = null;
+    for (let j = 0; j < run.count; j++) {
+      const at = photoMoment(run, secs, j);
+      if (at <= shoot.now) last = at;
+    }
+    const wait = last === null ? 0 : Math.max(0, last + LIMITS.photoGraceMs + 50 - shoot.now);
+    if (wait === 0) onStop();
+    else setTimeout(onStop, wait);
+  };
+  const frozen = stopping !== null && stopping === runStart;
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
   const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
-  // The cameras and the photos under them share one width: small enough that the photos show without scrolling.
-  const width = { width: frameWidth(shown, SHOOT_CAMERAS_HEIGHT) };
   const said = shoot.justTaken
     ? "Photo taken"
     : countingDown
@@ -875,17 +932,16 @@ function TheShoot({
         <h2
           ref={headingRef}
           tabIndex={-1}
+          // (Read as "Photo 1 of 6": "1/6" can be read as a fraction or a date; review.)
+          aria-label={done ? undefined : `Photo ${shoot.nextNumber} of ${count}`}
           className="text-center text-2xl font-black tracking-tight outline-none"
         >
-          {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
+          {done ? `All ${count} photos taken` : `${shoot.nextNumber}/${count}`}
         </h2>
         <div />
       </div>
-      <p className="mt-1 min-h-5 text-center text-sm text-ink-soft">
-        {run && shoot.secondsLeft !== null && !countingDown
-          ? `Next photo in ${shoot.secondsLeft}`
-          : ""}
-      </p>
+      {/* Get ready's line, kept empty so nothing moves (#30 P41); the countdown bar sits in it (#32 P23). */}
+      <p className="mt-1 min-h-5" />
       {/* The cameras centred (#17 P10, #30 P25); the controls under them; the photos on their right. */}
       <ShootColumns
         booth={shown}
@@ -893,7 +949,13 @@ function TheShoot({
         cameras={
           <div data-testid="shoot-stage" className="relative">
             <PhotoFrame booth={shown} tiles={tiles} maxHeight={SHOOT_CAMERAS_HEIGHT}>
-              <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
+              <CountdownOverlay
+                secondsLeft={run && !frozen ? shoot.secondsLeft : null}
+                msLeft={run && !frozen ? shoot.msLeft : null}
+                totalMs={secondsPerPhoto(shown.shoot) * 1000}
+                photoAt={shoot.nextAt}
+                flash={shoot.flash}
+              />
             </PhotoFrame>
           </div>
         }
@@ -903,7 +965,7 @@ function TheShoot({
               <ControlsRow
                 left={null}
                 middle={
-                  // The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue /
+                  // The shoot button never disappears: Stop while a countdown runs; else Snap / Continue /
                   // Ready.
                   run && shoot.secondsLeft === null ? (
                     // In the second after the last photo of a run (until it counts): greyed, never Stop.
@@ -912,14 +974,15 @@ function TheShoot({
                       ready={shown.ready}
                       partnerName={partnerName}
                       onReady={onReady}
-                      label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      label={shown.shoot.oneByOne ? "Snap" : "Continue"}
                       disabled
                     />
                   ) : run ? (
                     <button
                       type="button"
                       className={`${button.secondary} h-11 min-w-32 justify-center`}
-                      onClick={onStop}
+                      onClick={stopKeepingNewest}
+                      disabled={frozen}
                     >
                       Stop
                     </button>
@@ -928,8 +991,11 @@ function TheShoot({
                       you={state.you.role}
                       ready={shown.ready}
                       partnerName={partnerName}
-                      onReady={onReady}
-                      label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      onReady={(r) => {
+                        if (r) setBig(null);
+                        onReady(r);
+                      }}
+                      label={done ? "Ready" : shown.shoot.oneByOne ? "Snap" : "Continue"}
                       disabled={!done && !cameraOn}
                     />
                   )
@@ -959,7 +1025,11 @@ function TheShoot({
               you={state.you.role}
               partnerName={partnerName}
               selected={big}
-              onSelect={(i) => setBig((b) => (b === i ? null : i))}
+              onSelect={(i) => {
+                // Looking at a photo during a Timed run stops it, like Stop (#32 P46).
+                if (run && !shown.shoot.oneByOne) stopKeepingNewest();
+                setBig((b) => (b === i ? null : i));
+              }}
               column
             />
           </div>
@@ -974,7 +1044,7 @@ function TheShoot({
                 index={big}
                 you={state.you.role}
                 partnerName={partnerName}
-                width="min(100%, 18rem)"
+                width="min(100%, 24rem)"
               />
             </div>
           )
@@ -1013,10 +1083,10 @@ function ShootColumns({
   // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
   const width = `min(${frameWidth(booth, maxHeight)
     .replace(/^min\(100%, /, "")
-    .replace(/\)$/, "")}, calc(100vw - 36rem))`;
+    .replace(/\)$/, "")}, calc(100vw - 42rem))`;
   return (
     <div
-      className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
+      className="mt-4 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
       style={{ ["--cams" as string]: width }}
     >
       <div className="order-last min-w-0 lg:order-none lg:flex lg:justify-end">{photos}</div>
@@ -1046,10 +1116,14 @@ function ControlsRow({
   return (
     <div
       data-testid="shoot-controls"
-      className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3"
+      // (From 640 px the middle is one fixed width, so Snap / Stop / Not ready never push Swap sides about: #32
+      // P21. On a phone the row wraps instead, never wider than the screen; review.)
+      className="mt-5 flex flex-wrap items-start justify-center gap-3 sm:grid sm:grid-cols-[1fr_10rem_1fr]"
     >
       <div className="flex justify-end">{left}</div>
-      <div className="flex flex-col items-center gap-1">{middle}</div>
+      <div className="flex max-w-full min-w-0 flex-col items-center gap-1 text-center [&_[role=status]]:max-w-full [&_[role=status]]:truncate">
+        {middle}
+      </div>
       <div className="flex justify-start">{right}</div>
     </div>
   );

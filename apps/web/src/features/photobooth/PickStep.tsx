@@ -23,7 +23,8 @@ import { PhotoPair, type LocalPhoto } from "./ShootStep";
  */
 
 /** The shots per row on Pick's left column (#18 P5). */
-const PER_ROW: Record<LayoutId, number> = { "4-cut": 3, "2-cut": 2, grid: 3, polaroid: 3 };
+// (Two to a row since #32 round 4: bigger photos, in the height beside the card.)
+const PER_ROW: Record<LayoutId, number> = { "4-cut": 2, "2-cut": 2, grid: 2, polaroid: 2 };
 export const PER_ROW_CLASS: Record<number, string> = { 2: "grid-cols-2", 3: "grid-cols-3" };
 const COLUMN_GAP = 24;
 /**
@@ -49,11 +50,11 @@ export const SIDE_CAMERAS_WIDTH = "min(34cqw, calc(33vh * 16 / 9))";
  */
 export function pickGeometry(layoutId: LayoutId) {
   const layout = LAYOUTS.find((l) => l.id === layoutId)!;
-  const { border, band, text } = CARD_FRAME[layoutId];
+  const { border, gap, band, text } = CARD_FRAME[layoutId];
   const across = layout.orientation === "sideways" ? 2 : 1;
   const down = layout.shots / across;
-  const photoWidth = (1 - (across + 1) * border) / across;
-  const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * border + band;
+  const photoWidth = (1 - 2 * border - (across - 1) * gap) / across;
+  const ratio = border + (down * photoWidth) / layout.photoAspect + (down - 1) * gap + band;
   const { nextInLeft = false, share } = ROOM[layoutId] ?? {};
   const bounds = [
     // The screen's height, less the steps and the title (and Next, when it's below).
@@ -66,6 +67,7 @@ export function pickGeometry(layoutId: LayoutId) {
     ratio,
     perRow: PER_ROW[layoutId],
     border,
+    gap,
     band,
     text,
     nextInLeft,
@@ -202,12 +204,14 @@ export function PickStep({
   const cqw = (f: number) => `${(f * 100).toFixed(2)}cqw`;
   // Next (both of you), and what it's waiting for: below everything (#19 P12).
   const next = (
-    <div className="ready-box flex flex-col items-center gap-1">
+    // (The photos to Next, and Next to its line, the same 11 px apart: #32.)
+    <div className="ready-box -mt-[11px] flex flex-col items-center gap-1">
       <ReadyBox
         you={you}
         ready={booth.ready}
         partnerName={partnerName}
         onReady={onReady}
+        gap="gap-4"
         label="Next"
         disabled={!full || missing !== undefined}
       />
@@ -237,7 +241,7 @@ export function PickStep({
               <ol
                 aria-label="Your card"
                 className={`grid ${layout.orientation === "sideways" ? "grid-cols-2" : "grid-cols-1"}`}
-                style={{ gap: cqw(geo.border) }}
+                style={{ gap: cqw(geo.gap) }}
               >
                 {booth.pick.map((photo, slot) => (
                   <li
@@ -258,7 +262,7 @@ export function PickStep({
                       onDragOver={allowDrop}
                       onDrop={(e) => dropOnSlot(e, slot)}
                       onClick={() => onSlot(slot)}
-                      className={`block size-full overflow-hidden ${
+                      className={`shrink block size-full overflow-hidden ${
                         // The card is white paper in both themes: an empty slot is a grey dashed box (#30 P28).
                         photo === null
                           ? "grid place-items-center border-2 border-dashed border-neutral-400 bg-neutral-200 text-sm text-neutral-600 dark:border-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
@@ -328,6 +332,7 @@ export function PickStep({
               {Array.from({ length: count }, (_, i) => {
                 const s = status(i);
                 const onCard = booth.pick.includes(i);
+                const slot = booth.pick.indexOf(i);
                 const pickable = s.shown && !s.lost;
                 return (
                   <li key={i} className="flex flex-col gap-1">
@@ -339,7 +344,7 @@ export function PickStep({
                       draggable={pickable}
                       onDragStart={(e) => startDrag(e, { photo: i, from: null })}
                       onClick={() => onPhoto(i)}
-                      className={`relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      className={`shrink relative block w-full overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                         selected?.photo === i && selected.from === null
                           ? "shadow-[0_0_0_3px_var(--primary-edge)]"
                           : "shadow-[0_0_0_2px_var(--border)]"
@@ -359,9 +364,21 @@ export function PickStep({
                           partnerName={partnerName}
                         />
                       )}
+                      {onCard && booth.pickBy[slot] && (
+                        // Who placed it, as on the card (#32 P26).
+                        <span
+                          data-placed-by={booth.pickBy[slot]!}
+                          aria-hidden
+                          className="absolute top-1.5 left-1.5 size-3.5 rounded-full ring-2 ring-white"
+                          style={{
+                            background: colours?.[booth.pickBy[slot]!] ?? "var(--muted-foreground)",
+                          }}
+                        />
+                      )}
                       {(onCard || (!s.whole && !s.lost)) && (
                         <span className="absolute bottom-1 left-1 rounded-sm bg-paper/90 px-1.5 text-[0.65rem] font-semibold text-ink">
-                          {onCard ? "On the card" : "Sending…"}
+                          {/* Which slot it's in (#32 P26). */}
+                          {onCard ? `${slot + 1}/${booth.pick.length}` : "Sending…"}
                         </span>
                       )}
                     </button>

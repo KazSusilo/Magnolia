@@ -13,7 +13,7 @@ import {
   type Role,
   type ShootSettings,
 } from "@magnolia/shared";
-import { Hand, Timer } from "lucide-react";
+import { Pointer, Timer } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -372,6 +372,10 @@ export function useShoot({
     partnerHas,
     /** Seconds to the next photo (rounded up), while a run is going. */
     secondsLeft: msLeft === null ? null : Math.ceil(msLeft / 1000),
+    /** The same, exactly (the countdown bar drains smoothly from it, #32 P22). */
+    msLeft,
+    /** When the next photo is taken (room clock): one bar per photo. */
+    nextAt: next,
     nextNumber,
     /** The room's clock at the last tick. */
     now,
@@ -491,7 +495,7 @@ export function PhotoSlots({
   return (
     <ol
       aria-label="Photos"
-      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[13rem] lg:grid-cols-2" : "lg:w-[9rem] lg:grid-cols-1"}` : ""}`}
+      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[17rem] lg:grid-cols-2" : "lg:w-[12rem] lg:grid-cols-1"}` : ""}`}
     >
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
@@ -503,7 +507,10 @@ export function PhotoSlots({
             // Shares the row (6 photos still fit in one), up to a comfortable size.
             className={`min-w-0 max-w-40 flex-1 overflow-hidden rounded-xl ${column ? "lg:w-full lg:max-w-none" : ""} ${
               left
-                ? "shadow-[0_0_0_2px_var(--border)]"
+                ? // (The photo shown big: a gold ring round it, like a pick you share; #32 round 4.)
+                  selected === i && onSelect
+                  ? "shadow-[0_0_0_3px_var(--primary-edge)]"
+                  : "shadow-[0_0_0_2px_var(--border)]"
                 : "grid place-items-center border-2 border-dashed border-edge bg-muted text-sm text-ink-soft"
             }`}
           >
@@ -512,7 +519,7 @@ export function PhotoSlots({
                 type="button"
                 aria-label={`See photo ${i + 1} bigger`}
                 aria-pressed={selected === i}
-                className={`block size-full ${selected === i ? "outline-2 outline-offset-2 outline-blue" : ""}`}
+                className="shrink block size-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 onClick={() => onSelect(i)}
               >
                 <PhotoPair photo={mine} left={left} you={you} index={i} partnerName={partnerName} />
@@ -600,19 +607,20 @@ export function ShootSettingsBar({
   const { timer, oneByOne } = booth.shoot;
   const settings = { timer, oneByOne };
   const tile =
-    "press flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  const selected = "press-primary bg-primary text-primary-foreground";
+    "press shrink pick-pill flex w-16 shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 py-1.5 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  // (On: a gold ring, like a pick you share, not a yellow fill: #32 round 4.)
+  const selected = "bg-card text-foreground";
   const unselected = "bg-card text-ink-soft hover:bg-secondary";
   return (
     <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
-      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
+      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Snap). */}
       <button
         type="button"
         data-testid="timer"
         aria-label={`Timer: ${timer} seconds`}
         title={
           oneByOne
-            ? `${timer} seconds after you both press Take photo`
+            ? `${timer} seconds after you both press Snap`
             : `${timer} seconds between photos`
         }
         className={`${tile} ${unselected}`}
@@ -624,21 +632,48 @@ export function ShootSettingsBar({
       <button
         type="button"
         aria-pressed={oneByOne}
+        data-mine={oneByOne || undefined}
+        data-theirs={oneByOne || undefined}
         className={`${tile} ${oneByOne ? selected : unselected}`}
         onClick={() => onChange({ ...settings, oneByOne: !oneByOne })}
       >
-        <Hand aria-hidden className="size-5" />1 by 1
+        <Pointer aria-hidden className="size-5" />1 by 1
       </button>
     </div>
+  );
+}
+
+/**
+ * One sweep from full to empty over the whole countdown (#32 P22): started where the countdown is when it
+ * appears, then left to the browser (no restart every second).
+ */
+function DrainingBar({ msLeft, totalMs }: { msLeft: number; totalMs: number }) {
+  const [start] = useState(() => ({ left: Math.min(msLeft, totalMs), total: totalMs }));
+  return (
+    <div
+      className="countdown-drain h-full origin-left bg-primary"
+      style={{
+        animationDuration: `${start.total}ms`,
+        animationDelay: `${start.left - start.total}ms`,
+      }}
+    />
   );
 }
 
 /** Over the cameras: the 3 / 2 / 1, and the flash (#17 P11, P14). */
 export function CountdownOverlay({
   secondsLeft,
+  msLeft = null,
+  totalMs = 0,
+  photoAt = null,
   flash,
 }: {
   secondsLeft: number | null;
+  /** Exactly how long until the photo, and the whole countdown: the bar drains once, smoothly (#32 P22). */
+  msLeft?: number | null;
+  totalMs?: number;
+  /** The photo this countdown is for (a new bar for each photo). */
+  photoAt?: number | null;
   flash: number | null;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -649,12 +684,13 @@ export function CountdownOverlay({
         <div
           data-testid="countdown-bar"
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-3.5 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
+          className="pointer-events-none absolute inset-x-0 -top-6 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
         >
-          <div
-            key={secondsLeft}
-            className={`h-full origin-left bg-primary ${reduced ? "" : "countdown-drain"}`}
-          />
+          {reduced || msLeft === null || totalMs <= 0 ? (
+            <div className="h-full bg-primary" />
+          ) : (
+            <DrainingBar key={photoAt ?? 0} msLeft={msLeft} totalMs={totalMs} />
+          )}
         </div>
       )}
       {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (

@@ -68,25 +68,25 @@ describe("#30 P17: Random", () => {
   });
 
   it("lands only on an available activity", () => {
-    const available = ["photobooth", "draw", "questions"] as const;
+    const available = ["photobooth", "draw", "word-chain"] as const;
     for (const r of [0, 0.2, 0.49, 0.5, 0.75, 0.999]) {
-      expect(available).toContain(rollActivity([...available], "mini-games", seq(r)));
+      expect(available).toContain(rollActivity([...available], "colour-match", seq(r)));
     }
   });
 
   it("not the one you're both on, when there's another", () => {
     for (const r of [0, 0.3, 0.6, 0.999]) {
-      expect(rollActivity(["photobooth", "draw", "questions"], "draw", seq(r))).not.toBe("draw");
+      expect(rollActivity(["photobooth", "draw", "word-chain"], "draw", seq(r))).not.toBe("draw");
     }
   });
 
   it("every other available one can come up", () => {
     const seen = new Set(
       [0, 0.25, 0.5, 0.75, 0.99].map((r) =>
-        rollActivity(["photobooth", "draw", "questions"], "photobooth", seq(r)),
+        rollActivity(["photobooth", "draw", "word-chain"], "photobooth", seq(r)),
       ),
     );
-    expect([...seen].sort()).toEqual(["draw", "questions"]);
+    expect([...seen].sort()).toEqual(["draw", "word-chain"]);
   });
 
   it("boundary: exactly 2 available: always the other one", () => {
@@ -114,7 +114,7 @@ describe("#30 P17: what's available (Random's choices; today only the Photobooth
   it("only the Photobooth can be started today", () => {
     expect(activityRules.availableIds()).toEqual(["photobooth"]);
     expect(activityAvailable("photobooth")).toBe(true);
-    for (const id of ["draw", "questions", "mini-games"] as const)
+    for (const id of ["draw", "word-chain", "colour-match"] as const)
       expect(activityAvailable(id)).toBe(false);
   });
 });

@@ -22,7 +22,7 @@ export function CreateBoothDialog({ open, onClose }: Props) {
       open={open}
       onClose={onClose}
       title="Create a room"
-      description="You'll get a code and a link to send your partner."
+      description="Get a code to send to your partner"
     >
       <CreateForm />
     </Dialog>
@@ -59,7 +59,15 @@ function CreateForm() {
         setResetSignal((n) => n + 1); // the token was used up: get a fresh one for the next try
       }}
     >
-      <NameField value={name ?? remembered} onChange={setName} autoFocus />
+      <NameField
+        value={name ?? remembered}
+        onChange={setName}
+        autoFocus
+        example="e.g. Noah"
+        note={
+          !token && !busy ? <span id="create-wait">Checking you&apos;re a person…</span> : undefined
+        }
+      />
       <Turnstile action="create" onToken={setToken} resetSignal={resetSignal} />
       {error && (
         <p role="alert" className="text-sm font-medium text-pink-ink">
@@ -72,13 +80,8 @@ function CreateForm() {
         disabled={!token || busy}
         aria-describedby={!token ? "create-wait" : undefined}
       >
-        {busy ? "Creating…" : "Create room"}
+        {busy ? "Creating…" : "Create"}
       </button>
-      {!token && !busy && (
-        <p id="create-wait" className="-mt-3 text-center text-xs text-ink-soft">
-          Checking you&apos;re a person…
-        </p>
-      )}
     </form>
   );
 }

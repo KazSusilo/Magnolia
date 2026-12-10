@@ -256,3 +256,74 @@ describe("#32 review: the clash never outlives its reason", () => {
     expect((await roomBooth(room.code)).clash).toBe(false);
   });
 });
+
+describe("#32 P42: Done, Lobby vs Again is a clash too", () => {
+  async function onDone() {
+    const room = await roomWithHost({ guest: true });
+    for (const w of [room.host, room.guest]) w.send(layout("2-cut"));
+    await until(room.host, (b) => b.layout === "2-cut");
+    later(1000);
+    for (const w of [room.host, room.guest]) w.send(select("2-cut"));
+    await until(room.host, (b) => b.step === "shoot");
+    const settings = { timer: 10, oneByOne: false } as const;
+    room.host.send({ type: "set-shoot", ...settings });
+    await until(room.host, (b) => !b.shoot.oneByOne);
+    later(600);
+    for (const w of [room.host, room.guest])
+      w.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: settings });
+    const started = await until(room.host, (b) => b.shoot.run !== null);
+    later(started.shoot.run!.count * 10_000 + 1_000);
+    room.host.send({ type: "set-pick", slot: 0, photo: 0, was: null });
+    room.host.send({ type: "set-pick", slot: 1, photo: 1, was: null });
+    await until(room.guest, (b) => b.pick[1] === 1);
+    for (const w of [room.host, room.guest])
+      w.send({ type: "set-ready", ready: true, layout: "2-cut", pick: [0, 1] });
+    await until(room.host, (b) => b.step === "style");
+    for (const w of [room.host, room.guest])
+      w.send({ type: "set-ready", ready: true, layout: "2-cut", frame: "white" });
+    await until(room.host, (b) => b.step === "done");
+    later(1000);
+    return room;
+  }
+  const choose = (which: "lobby" | "again") => ({
+    type: "set-ready",
+    ready: true,
+    layout: "2-cut",
+    [which]: true,
+  });
+
+  it("one chose Lobby, the other presses Again: both cleared, the clash shown; never a new round", async () => {
+    const room = await onDone();
+    room.host.send(choose("lobby"));
+    await until(room.guest, (b) => b.ready.host && b.choice === "lobby");
+    room.guest.send(choose("again"));
+    const b = await until(room.host, (b) => b.clash);
+    expect(b).toMatchObject({
+      step: "done",
+      ready: { host: false, guest: false },
+      choice: null,
+      clash: true,
+    });
+  });
+
+  it("then you both choose the same one: on you go, and the clash is gone", async () => {
+    const room = await onDone();
+    room.host.send(choose("lobby"));
+    await until(room.guest, (b) => b.ready.host);
+    room.guest.send(choose("again"));
+    await until(room.host, (b) => b.clash);
+    room.host.send(choose("again"));
+    expect((await until(room.guest, (b) => b.ready.host)).clash).toBe(false);
+    room.guest.send(choose("again"));
+    expect(await until(room.host, (b) => b.step === "layout")).toMatchObject({ clash: false });
+  });
+
+  it("negative: changing your own choice before your partner has chosen isn't a clash", async () => {
+    const room = await onDone();
+    room.host.send(choose("lobby"));
+    await until(room.guest, (b) => b.ready.host);
+    room.host.send(choose("again"));
+    const b = await until(room.guest, (b) => b.choice === "again");
+    expect(b).toMatchObject({ ready: { host: true, guest: false }, clash: false });
+  });
+});

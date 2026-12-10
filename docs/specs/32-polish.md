@@ -13,33 +13,47 @@ goes live this weekend. Nothing new to build; every change is to a screen that a
 Real screenshots of the changes, made on a throwaway branch (`exp/polish-mockups`), laptop 1280 × 800, Noah
 (this screen) and Sienna. Not yet built test-first: once agreed, the real branch gets the tests, then the code.
 
-| #   | Screen                                                          | Shows                                                                                  |
-| --- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 1   | ![](32-polish/01-home.png)                                      | P1, P2                                                                                 |
-| 2   | ![](32-polish/02-photobooth.png)                                | P3, P4, P5/P6 card lines                                                               |
-| 3   | ![](32-polish/03-create.png)                                    | P5 (locally the bot check is a test stand-in that passes at once)                      |
-| 4   | ![](32-polish/05-join-wrong-code.png)                           | P6                                                                                     |
-| 5   | ![](32-polish/06-lobby.png)                                     | P7 (no local time), P8 (just "Noah"), P9, P10                                          |
-| 6   | ![](32-polish/07-lobby-partner-ready.png)                       | P11, "Sienna selected Photobooth"                                                      |
-| 7   | ![](32-polish/08a-layout-polaroid.png)                          | P37 (shorter Polaroid band; Grid reads as four in the list)                            |
-| 8   | ![](32-polish/08-layout-differ.png)                             | P12/P16: "Sienna is looking at Classic" (Classic is the shortcut)                      |
-| 9   | ![](32-polish/08b-layout-partner-selected-other.png)            | P12: "Sienna selected Classic"; Noah can still Select Grid                             |
-| 10  | ![](32-polish/08c-layout-both-selected-different.png)           | P12: both selected different ones → both cleared, "You both need to pick the same one" |
-| 11  | ![](32-polish/09-layout-partner-selected.png)                   | P15 ("Sienna selected Grid", left-aligned)                                             |
-| 12  | ![](32-polish/10-get-ready.png)                                 | P18 (no Back), P19, P36                                                                |
-| 13  | ![](32-polish/11-shoot.png)                                     | P20 ("1/6", Snap), P25, P36                                                            |
-| 14  | ![](32-polish/12-shoot-countdown.png)                           | P21 (Swap sides where it was), P22, P23                                                |
-| 15  | ![](32-polish/13-shoot-preview.png)                             | P24                                                                                    |
-| 16  | ![](32-polish/14-pick.png)                                      | P26                                                                                    |
-| 17  | ![](32-polish/14b-pick-partner-ready.png)                       | P35                                                                                    |
-| 18  | ![](32-polish/15-style-differ.png)                              | P14, P28, P29                                                                          |
-| 19  | ![](32-polish/16-style-special-tab.png)                         | P27                                                                                    |
-| 20  | ![](32-polish/17-style-partner-selected.png)                    | P29 ("Sienna selected Pink")                                                           |
-| 21  | ![](32-polish/18-done-downloaded.png)                           | P30 (nothing to say: the reminder 12 px under the buttons)                             |
-| 22  | ![](32-polish/18b-done-waiting.png)                             | P30 ("Waiting for Sienna")                                                             |
-| 23  | ![](32-polish/18c-done-partner-wants-lobby-before-download.png) | P30 (Sienna's screen before she downloads)                                             |
-| 24  | ![](32-polish/19-leave-room.png)                                | P34                                                                                    |
-| 25  | ![](32-polish/download-grid.jpg)                                | P31 (the downloaded Grid card)                                                         |
+| #     | Screen                                                              | Shows                                                                                  |
+| ----- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1     | ![](32-polish/01-home.png)                                          | P1, P2                                                                                 |
+| 2     | ![](32-polish/02-photobooth.png)                                    | P3, P4, P5/P6 card lines                                                               |
+| 3     | ![](32-polish/03-create.png)                                        | P5 (locally the bot check is a test stand-in that passes at once)                      |
+| 4     | ![](32-polish/05-join-wrong-code.png)                               | P6                                                                                     |
+| 5     | ![](32-polish/06-lobby.png)                                         | P7 (no local time), P8 (just "Noah"), P9, P10                                          |
+| 6     | ![](32-polish/07-lobby-partner-ready.png)                           | P11, "Sienna selected Photobooth"                                                      |
+| 7     | ![](32-polish/08a-layout-polaroid.png)                              | P37 (shorter Polaroid band; Grid reads as four in the list)                            |
+| 8     | ![](32-polish/08-layout-differ.png)                                 | P12/P16: "Sienna is looking at Classic" (Classic is the shortcut)                      |
+| 9     | ![](32-polish/08b-layout-partner-selected-other.png)                | P12: "Sienna selected Classic"; Noah can still Select Grid                             |
+| 10    | ![](32-polish/08c-layout-both-selected-different.png)               | P12: both selected different ones → both cleared, "You both need to pick the same one" |
+| 11    | ![](32-polish/09-layout-partner-selected.png)                       | P15 ("Sienna selected Grid", left-aligned)                                             |
+| 12    | ![](32-polish/10-get-ready.png)                                     | P18 (no Back), P19, P36                                                                |
+| 13    | ![](32-polish/11-shoot.png)                                         | P20 ("1/6", Snap), P25, P36                                                            |
+| 14    | ![](32-polish/12-shoot-countdown.png)                               | P21 (Swap sides where it was), P22, P23                                                |
+| 15    | ![](32-polish/13-shoot-preview.png)                                 | P24                                                                                    |
+| 16    | ![](32-polish/14-pick.png)                                          | P26                                                                                    |
+| 17    | ![](32-polish/14b-pick-partner-ready.png)                           | P35                                                                                    |
+| 18    | ![](32-polish/15-style-differ.png)                                  | P14, P28, P29                                                                          |
+| 19    | ![](32-polish/16-style-special-tab.png)                             | P27                                                                                    |
+| 20    | ![](32-polish/17-style-partner-selected.png)                        | P29 ("Sienna selected Pink")                                                           |
+| 21    | ![](32-polish/18-done-downloaded.png)                               | P30 (nothing to say: the reminder 12 px under the buttons)                             |
+| 22    | ![](32-polish/18b-done-waiting.png)                                 | P30 ("Waiting for Sienna")                                                             |
+| 23    | ![](32-polish/18c-done-partner-wants-lobby-before-download.png)     | P30 (Sienna's screen before she downloads)                                             |
+| 24    | ![](32-polish/19-leave-room.png)                                    | P34                                                                                    |
+| 25    | ![](32-polish/download-grid.jpg)                                    | P31 (the downloaded Grid card)                                                         |
+| R4.1  | ![](32-polish/r4-01-room-ended.png)                                 | P38                                                                                    |
+| R4.2  | ![](32-polish/r4-03-create.png)                                     | P40, P41                                                                               |
+| R4.3  | ![](32-polish/r4-04-join-typing-0-and-1.png)                        | P39 (typing 0 and 1: still \"6 characters\")                                           |
+| R4.4  | ![](32-polish/r4-05-join-pressed.png)                               | P39 (on Join)                                                                          |
+| R4.5  | ![](32-polish/r4-06-lobby-alone.png)                                | P41, the outline fix                                                                   |
+| R4.6  | ![](32-polish/r4-08-code-copied.png)                                | P43                                                                                    |
+| R4.7  | ![](32-polish/r4-11-done-lobby-vs-again.png)                        | P42                                                                                    |
+| R4.8  | ![](32-polish/p-03-code-half-sinks.png)                             | P43, P44 (press down)                                                                  |
+| R4.9  | ![](32-polish/p-07-lobby-pill-shrinks.png)                          | P44 (shrink)                                                                           |
+| R4.10 | ![](32-polish/p-11-get-ready-1-by-1-gold-ring.png)                  | P44 (gold ring), P45                                                                   |
+| R4.11 | ![](32-polish/p-14-pick-bigger-photos.png)                          | P47                                                                                    |
+| R4.12 | ![](32-polish/s-1-light-layout-differ-Noah-Grid-Sienna-Classic.png) | P44 (just dots when not shared)                                                        |
+| R4.13 | ![](32-polish/s-2-dark-layout-both-classic.png)                     | P44 (the ring when shared)                                                             |
+| R4.14 | ![](32-polish/x-02-preview-open-shoot-stopped.png)                  | P46                                                                                    |
 
 ## Promises
 
@@ -167,6 +181,45 @@ Wording rule for this PR (W): **no full stop at the end of any line we change**,
 - **P31.** Grid's downloaded card: the **gaps between its four photos are half** the outside edge (51 px; the edge
   stays ~102 px), and every photo is still exactly 1920 × 1080 (#27 P4).
 
+### Round 4 (after the user tried the PR)
+
+- **P38.** "This room has ended" shows only that title and a yellow **Back** to the home page: no arrow, no other
+  buttons, no text. (The other end screens keep theirs.)
+- **P39.** The Join code box always says "**6 characters**" while you type, whatever you type (0, O, 1, I…). Pressing
+  Join with something that can't be a code says "**No room with that code, check with your partner**", the same as
+  the room's answer for a wrong code, without asking the room.
+  - Attack: nothing on screen tells a guesser which characters codes use, or that a code is too short.
+- **P40.** Your name's help line is "**Optional**" (no "(optional)" beside the label), in Create and Join; the bot
+  check line follows it.
+- **P41.** Words: Create's window "Get a code to send to your partner"; the Photobooth page's Create card "Get a code
+  and share with your partner"; alone in the lobby "Send your partner the room code to start"; Photobooth's lobby
+  line "Take photos together, pick your favourites, and create memories to keep"; the top bar's **Leave** (screen
+  readers still hear "Leave room").
+- **P42.** Done: if one of you chose Lobby and the other presses Again (or the other way round), both are cleared and
+  both see "**You both need to pick the same one**" (the same red line as Layout and Style); the room does this.
+- **P43.** The room chip is two buttons: the code copies just the code ("✓ Code copied"), the link icon the whole link
+  ("✓ Link copied"); each sinks on its own when pressed; the copied pill is yellow with the same 4 px edge.
+- **P44.** How things react, everywhere:
+  - **Press down** (sinks by its edge): buttons that do something (Create, Join, Ready, Select, Snap, Continue, Stop,
+    Next, Download, Lobby, Again, Swap sides, Back, the chip's halves, ☾).
+  - **Shrink** (a little smaller, keeping its edge): things you choose from or open (the home and Photobooth cards,
+    the lobby's, Layout's and Style's pills, Style's tabs, Get ready's timer and 1 by 1, Pick's photos and slots).
+  - **Gold ring** for "selected": a pick you both share (lobby, Layout, Style); 1 by 1 when on; the shoot's photo
+    shown big. No yellow fill for these, and a pick that's only one of yours shows just the dots.
+  - **Quiet links** (darker on hover, nothing else): All activities, Leave, the underlined shortcut in "Sienna is
+    looking at Classic" (normal weight).
+  - **Hover tint** on everything pressable (not disabled or Coming soon), only with a mouse: a little darker; in
+    dark mode a little lighter, but yellow gets a deeper yellow. The mic and camera buttons on your video lift
+    like your tag.
+  - **Every edge is 4 px**, so nothing grows when it turns yellow (Ready → Not ready, the copied chip).
+- **P45.** 1 by 1's icon is a hand pointing up with one finger.
+- **P46.** The shoot: tapping a photo shows it big with a gold ring; during a Timed run it also stops the shoot, like
+  Stop. **Stop and tapping a photo both keep the newest photo:** if it's less than 1 s old, the stop goes to the room
+  once it's 1 s old (the room only keeps photos that old, so both of you have it, #17 P21); your countdown freezes
+  at once. Pressing Snap, Continue or Ready, or the shoot carrying on, closes the big photo. After the last photo
+  you go straight to Pick, as before. (Both screens freezing at once is #33.)
+- **P47.** Pick's photo list is two to a row (bigger photos, about 160 px wide at 1280 px).
+
 ### Housekeeping
 
 - **P32.** The dark-mode script writes its storage key as plain text (fixes code-scanning alert #8); dark mode
@@ -241,3 +294,8 @@ Streak / Colour Match.
   cancelled it; fixed, with a test); Random and a partner leaving now clear the clash; the shoot's controls wrap on
   a phone instead of scrolling sideways (a 390 px test); "1/6" is read as "Photo 1 of 6"; the cost section's claim
   that a gap stops Select spam was wrong (corrected).
+- 2026-12-10: round 4, after trying the PR, with its own mockups (`exp/polish-round4`): P38–P47 (the ended page;
+  codes say nothing while you type; "Optional"; wording; Lobby vs Again is a clash; the chip copies the code or the
+  link; one rule for how things react: press down, shrink, gold ring, quiet links, a hover tint, 4 px edges;
+  the pointing hand; the shoot's big photo stops a Timed run and keeps the newest photo; bigger Pick photos).
+  Freezing both screens at once on a stop became #33 (the user wants it in 1.0).

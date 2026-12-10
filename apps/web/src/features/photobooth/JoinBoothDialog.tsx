@@ -28,7 +28,7 @@ export function JoinBoothDialog({ open, onClose }: Props) {
       open={open}
       onClose={onClose}
       title="Join a room"
-      description="Enter the code your partner sent you."
+      description="Enter the code your partner sent you"
     >
       <JoinForm />
     </Dialog>
@@ -82,7 +82,7 @@ function JoinForm() {
       }}
     >
       {/* Focus the name if we don't know it yet, otherwise go straight to the code. */}
-      <NameField value={name ?? remembered} onChange={setName} />
+      <NameField value={name ?? remembered} onChange={setName} example="e.g. Sienna" />
       <div>
         <label htmlFor={codeId} className={label}>
           Room code
@@ -113,7 +113,7 @@ function JoinForm() {
           aria-live="polite"
           className={message ? `${hint} font-medium text-pink-ink` : hint}
         >
-          {message ?? "6 letters and numbers. Dashes optional."}
+          {message ?? "6 characters"}
         </p>
       </div>
       {needsHumanCheck && (
@@ -125,7 +125,7 @@ function JoinForm() {
         />
       )}
       <button type="submit" className={`${button.primary} w-full`} disabled={busy}>
-        {busy ? "Checking…" : "Join room"}
+        {busy ? "Checking…" : "Join"}
       </button>
     </form>
   );

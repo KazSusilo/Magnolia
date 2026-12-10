@@ -102,23 +102,23 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("heading", { name: "Choose layout" })).not.toBeInTheDocument();
   });
 
-  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable)", async () => {
+  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable) (changed by #32 P2: Doodle, Word Chain, Colour Match)", async () => {
     const ws = await renderRoom(lobby());
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
-      "Draw Together, coming soon",
-      "Questions, coming soon",
-      "Mini-games, coming soon",
+      "Doodle, coming soon",
+      "Word Chain, coming soon",
+      "Colour Match, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
     // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.
-    expect(card(/^Questions/)).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(card(/^Questions/));
+    expect(card(/^Word Chain/)).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(card(/^Word Chain/));
     expect(sent(ws, "set-activity")).toEqual([]);
-    expect(card(/^Questions/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Word Chain/)).toHaveAttribute("aria-checked", "false");
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
   });
 
@@ -138,23 +138,25 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("button", { name: "More activities" })).not.toBeInTheDocument();
   });
 
-  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick)", async () => {
+  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick) (changed by #32 P12: Ready stays; 'Sam is looking at Word Chain', its name the shortcut)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "photobooth", guest: "questions" } }),
+      booth: lobby({ picks: { host: "photobooth", guest: "word-chain" } }),
       by: "guest",
     });
     // Yours is still yours; theirs is named on theirs, and the panel offers to go to it.
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
-    expect(card(/^Questions, Sam's pick/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Word Chain, Sam's pick/)).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You picked");
-    expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's pick: Questions/ }));
-    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "questions" }]);
+    expect(screen.getByRole("button", { name: "Ready" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("pick-panel")).toHaveTextContent("Sam is looking at Word Chain");
+    fireEvent.click(screen.getByRole("button", { name: "Word Chain" }));
+    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "word-chain" }]);
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "questions", guest: "questions" } }),
+      booth: lobby({ picks: { host: "word-chain", guest: "word-chain" } }),
       by: "host",
     });
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You both picked");
@@ -162,7 +164,7 @@ describe("#20 P1, P2: the lobby", () => {
 });
 
 describe("#20 P3: ready up together", () => {
-  it("Ready asks the room for the activity you saw; then 'Waiting for Sam…'; Not ready takes it back", async () => {
+  it("Ready asks the room for the activity you saw; then 'Waiting for Sam'; Not ready takes it back (changed by #32 W: no '…')", async () => {
     const ws = await renderRoom(lobby());
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: true, activity: "photobooth" });
@@ -171,19 +173,21 @@ describe("#20 P3: ready up together", () => {
       booth: lobby({ ready: { host: true, guest: false } }),
       by: "host",
     });
-    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Waiting for Sam…");
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent(/^Waiting for Sam$/);
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
     expect(sent(ws, "set-ready").at(-1)).toMatchObject({ ready: false, activity: "photobooth" });
   });
 
-  it("your partner ready first: 'Sam is ready'", async () => {
+  it("your partner ready first: 'Sam selected Photobooth' (changed by #32 P11)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, {
       type: "booth",
       booth: lobby({ ready: { host: false, guest: true } }),
       by: "guest",
     });
-    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent("Sam is ready");
+    expect(screen.getByRole("status", { name: "Ready" })).toHaveTextContent(
+      /^Sam selected Photobooth$/,
+    );
   });
 
   it("both ready: the room moves you to the Photobooth's Layout (the steps bar appears)", async () => {
@@ -329,18 +333,18 @@ describe("#20 P7: your controls on your video", () => {
 });
 
 describe("#20 P8: Leave room", () => {
-  it("asks 'Leave the room?' with the room's line; Stay keeps you in; Leave tells the room", async () => {
+  it("asks 'Leave room' with the room's line; Stay keeps you in; Leave tells the room (changed by #32 P34: the wording)", async () => {
     const ws = await renderRoom(lobby());
     fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
-    const dialog = screen.getByRole("dialog", { name: "Leave the room?" });
+    const dialog = screen.getByRole("dialog", { name: "Leave room" });
     expect(dialog).toHaveTextContent(
-      "You can come back with the code while the room is open; your photos stay in this browser.",
+      "Are you sure you want to leave this room? You can come back with the code while the room is open.",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }));
     expect(sent(ws, "leave")).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Leave the room?" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Leave room" })).getByRole("button", {
         name: "Leave",
       }),
     );

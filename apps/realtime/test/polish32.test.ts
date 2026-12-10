@@ -194,7 +194,12 @@ describe("#32 P12: the lobby, Select while you differ (with a second activity av
     later(1000);
     room.host.send({ type: "set-ready", ready: true, layout: lobby.layout, activity: "draw" });
     await until(room.guest, (b) => b.ready.host);
-    room.guest.send({ type: "set-ready", ready: true, layout: lobby.layout, activity: "photobooth" });
+    room.guest.send({
+      type: "set-ready",
+      ready: true,
+      layout: lobby.layout,
+      activity: "photobooth",
+    });
     expect(await until(room.host, (b) => b.clash)).toMatchObject({
       step: "lobby",
       ready: { host: false, guest: false },

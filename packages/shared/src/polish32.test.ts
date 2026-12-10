@@ -19,7 +19,8 @@ describe("#32 P2: four activities", () => {
 describe("#32 P12: the clash", () => {
   it("a new booth has no clash; a stored booth without one reads as none", () => {
     expect(DEFAULT_BOOTH.clash).toBe(false);
-    const { clash: _gone, ...old } = DEFAULT_BOOTH;
+    const old: Partial<typeof DEFAULT_BOOTH> = { ...DEFAULT_BOOTH };
+    delete old.clash;
     expect(BoothStateSchema.parse(old).clash).toBe(false);
   });
 });

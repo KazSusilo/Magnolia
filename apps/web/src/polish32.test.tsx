@@ -7,7 +7,12 @@ import { ActivityPicker, type PickerActivity } from "@/features/lobby/ActivityPi
 import { CreateBoothDialog } from "@/features/photobooth/CreateBoothDialog";
 import { JoinBoothDialog } from "@/features/photobooth/JoinBoothDialog";
 import { CODE_PROBLEM_MESSAGES } from "@/features/photobooth/codeInput";
-import { LayoutChooser, LayoutSketch, ReadyBox, layoutCopy } from "@/features/photobooth/LayoutStep";
+import {
+  LayoutChooser,
+  LayoutSketch,
+  ReadyBox,
+  layoutCopy,
+} from "@/features/photobooth/LayoutStep";
 import { PickStep } from "@/features/photobooth/PickStep";
 import { RoomView } from "@/features/photobooth/RoomView";
 import { HalfShotStrip, StripPreview } from "@/features/photobooth/SampleStrip";
@@ -16,7 +21,7 @@ import { StyleChooser } from "@/features/photobooth/StyleStep";
 import { problemMessage } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
 import { showTimeRemembered, rememberShowTime } from "@/features/rooms/timeMemory";
-import { themeScript } from "@/features/theme/theme";
+import { THEME_KEY, themeScript } from "@/features/theme/theme";
 import { FakeSocket } from "@/test/fakeSocket";
 
 /** #32 polish (tests written from docs/specs/32-polish.md before the code). */
@@ -97,7 +102,10 @@ describe("P6: Join", () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("6 characters");
-    expect(within(dialog).getByLabelText(/your name/i)).toHaveAttribute("placeholder", "e.g. Sienna");
+    expect(within(dialog).getByLabelText(/your name/i)).toHaveAttribute(
+      "placeholder",
+      "e.g. Sienna",
+    );
     expect(within(dialog).getByRole("button", { name: "Join" })).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent(/Shown to your partner|Remembered on this device/);
     for (const m of Object.values(CODE_PROBLEM_MESSAGES)) {
@@ -131,7 +139,9 @@ describe("P9, P13: wording", () => {
     );
   });
   it("the layouts' lines; '6 taken', '4 kept'", () => {
-    expect(["4-cut", "grid", "2-cut", "polaroid"].map((id) => layoutCopy(id as never).about)).toEqual([
+    expect(
+      ["4-cut", "grid", "2-cut", "polaroid"].map((id) => layoutCopy(id as never).about),
+    ).toEqual([
       "Four photos in a tall strip, the tried and true",
       "Four photos in a 2x2 card, room for every pose",
       "Your two favourites, one above the other",
@@ -236,7 +246,11 @@ describe("P26: Pick's photo list says which slot", () => {
           layouts: { host: "2-cut", guest: "2-cut" },
           pick: [0, null],
           pickBy: ["guest", null],
-          shoot: { ...DEFAULT_BOOTH.shoot, screen: "done", photos: ["host", "host", "host", "host"] },
+          shoot: {
+            ...DEFAULT_BOOTH.shoot,
+            screen: "done",
+            photos: ["host", "host", "host", "host"],
+          },
         }}
         photos={new Map()}
         you="host"
@@ -313,7 +327,8 @@ describe("P37: small layout drawings", () => {
 
 describe("P32: the dark-mode script", () => {
   it("has its storage key written plainly; still only 'light' / 'dark'", () => {
-    expect(themeScript).toContain('localStorage.getItem("magnolia:theme")');
+    expect(themeScript).toContain(`localStorage.getItem("${THEME_KEY}")`);
+    expect(themeScript).not.toContain("${");
     expect(themeScript).toContain('t==="dark"');
     expect(themeScript).toContain('t!=="light"');
   });

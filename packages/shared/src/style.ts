@@ -52,14 +52,18 @@ export function frameLook(
 }
 
 /**
- * How each card is drawn (#18 P5, #19 P7): its border and the gaps between photos (`border`), the band at the
- * bottom for Magnolia and the date (`band`) and its text (`text`), as fractions of the card's width.
+ * How each card is drawn (#18 P5, #19 P7): its outside edge (`border`), the gaps between photos (`gap`), the band
+ * at the bottom for Magnolia and the date (`band`) and its text (`text`), as fractions of the card's width. Grid's
+ * gaps are half its edge (#32 P31); the others' are the same as their edge.
  */
-export const CARD_FRAME: Record<LayoutId, { border: number; band: number; text: number }> = {
-  "4-cut": { border: 0.035, band: 0.13, text: 0.065 },
-  "2-cut": { border: 0.035, band: 0.1, text: 0.045 },
-  grid: { border: 0.025, band: 0.06, text: 0.028 },
-  polaroid: { border: 0.04, band: 0.13, text: 0.04 },
+export const CARD_FRAME: Record<
+  LayoutId,
+  { border: number; gap: number; band: number; text: number }
+> = {
+  "4-cut": { border: 0.035, gap: 0.035, band: 0.13, text: 0.065 },
+  "2-cut": { border: 0.035, gap: 0.035, band: 0.1, text: 0.045 },
+  grid: { border: 0.025, gap: 0.0125, band: 0.06, text: 0.028 },
+  polaroid: { border: 0.04, gap: 0.04, band: 0.1, text: 0.04 },
 };
 /** The date's text, as a share of Magnolia's. */
 export const DATE_TEXT = 0.72;
@@ -71,7 +75,7 @@ export const DATE_TEXT = 0.72;
  */
 const CARD_WIDTH: Record<LayoutId, number> = {
   "4-cut": 2064,
-  grid: 4149,
+  grid: 4095,
   "2-cut": 2064,
   polaroid: 2086,
 };
@@ -80,6 +84,8 @@ export interface CardPlan {
   width: number;
   height: number;
   border: number;
+  /** Between photos. */
+  gap: number;
   /** Each slot, in order (left to right, then down). */
   photos: Array<{ x: number; y: number; w: number; h: number }>;
   band: { y: number; h: number };
@@ -97,18 +103,28 @@ export function cardPlan(layoutId: LayoutId): CardPlan {
   const down = layout.shots / across;
   // The frame and the band are rounded down to whole dots, never up (#27 P4); the photos are never rounded.
   const border = Math.floor(look.border * width);
-  const w = (width - (across + 1) * border) / across;
+  const gap = Math.floor(look.gap * width);
+  const w = (width - 2 * border - (across - 1) * gap) / across;
   const h = Math.round(w / layout.photoAspect);
   const photos = Array.from({ length: layout.shots }, (_, i) => ({
-    x: border + (i % across) * (w + border),
-    y: border + Math.floor(i / across) * (h + border),
+    x: border + (i % across) * (w + gap),
+    y: border + Math.floor(i / across) * (h + gap),
     w,
     h,
   }));
-  const bandY = border + down * h + (down - 1) * border;
+  const bandY = border + down * h + (down - 1) * gap;
   const band = { y: bandY, h: Math.floor(look.band * width) };
   const text = look.text * width;
-  return { width, height: bandY + band.h, border, photos, band, text, dateText: text * DATE_TEXT };
+  return {
+    width,
+    height: bandY + band.h,
+    border,
+    gap,
+    photos,
+    band,
+    text,
+    dateText: text * DATE_TEXT,
+  };
 }
 
 export const CARD_PIXELS = Object.fromEntries(

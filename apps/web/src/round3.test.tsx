@@ -48,26 +48,27 @@ describe("P33: Layout, picked like the lobby", () => {
     expect(layoutCopy("4-cut").name).toBe("Classic");
   });
 
-  it("the panel describes your pick and its numbers: photos taken, photos you keep", () => {
+  it("the panel describes your pick and its numbers: photos taken, photos you keep (changed by #32 P13: '4 kept')", () => {
     chooser(onLayout({ host: "4-cut", guest: "4-cut" }));
     const panel = screen.getByTestId("layout-panel");
     expect(panel).toHaveTextContent("6 taken");
-    expect(panel).toHaveTextContent("you keep 4");
+    expect(panel).toHaveTextContent("4 kept");
     expect(panel).toHaveTextContent("You both picked");
     expect(within(panel).getByRole("button", { name: "Select" })).toBeInTheDocument();
   });
 
-  it("your dot and Sam's; when you differ: 'Go to Sam's choice: Grid' instead of Select", () => {
+  it("your dot and Sam's; when you differ, Select stays (no 'Go to' button) (changed by #32 P16: the shortcut is Sam's line under Select, tested in polish32)", () => {
     const p = chooser(onLayout({ host: "4-cut", guest: "grid" }));
     expect(screen.getByRole("radio", { name: /^Grid, Sam's pick/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
     expect(screen.getByRole("radio", { name: /^Classic/ })).toHaveAttribute("aria-checked", "true");
-    expect(screen.queryByRole("button", { name: "Select" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's choice: Grid/ }));
+    expect(screen.getByRole("button", { name: "Select" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^Grid, Sam's pick/ }));
     expect(p.onChoose).toHaveBeenCalledWith("grid");
-    expect(screen.getByText("Choose the same layout to start")).toBeInTheDocument();
+    expect(screen.queryByText("Choose the same layout to start")).not.toBeInTheDocument();
   });
 
   it("clicking a layout picks it for you", () => {
@@ -177,25 +178,26 @@ function style(booth: BoothState) {
 }
 
 describe("P38: Style, picked like the lobby, in tabs", () => {
-  it("two groups: Classic (the plain colours) and Your colours (the gradient)", () => {
+  it("two groups: Classic (the plain colours) and Special (the gradient) (changed by #32 P27)", () => {
     style(onStyle({ host: "white", guest: "white" }));
     const tabs = within(screen.getByRole("tablist", { name: "Kinds of style" })).getAllByRole(
       "tab",
     );
     expect(tabs.map((t) => t.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Classic",
-      "Your colours",
+      "Special",
     ]);
     expect(screen.queryByRole("radio", { name: /^Gradient/ })).not.toBeInTheDocument();
     fireEvent.click(tabs[1]!);
     expect(screen.getByRole("radio", { name: /^Gradient/ })).toBeInTheDocument();
   });
 
-  it("when you differ: 'Go to Sam's choice: Black' instead of Done", () => {
+  it("when you differ, the button stays (no 'Go to' button) (changed by #32 P29: the shortcut is Sam's line under Select, tested in polish32)", () => {
     const onFrame = style(onStyle({ host: "white", guest: "black" }));
     expect(screen.getByRole("radio", { name: /^Black, Sam's pick/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Done" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's choice: Black/ }));
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument(); // (the ready slot this test passes in)
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^Black, Sam's pick/ }));
     expect(onFrame).toHaveBeenCalledWith("black");
   });
 

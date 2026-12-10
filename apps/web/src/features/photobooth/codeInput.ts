@@ -25,6 +25,6 @@ export function codeProblem(clean: string): CodeProblem {
 }
 
 export const CODE_PROBLEM_MESSAGES: Record<Exclude<CodeProblem, null>, string> = {
-  "bad-characters": "Codes never use 0, O, 1 or I. Double-check those characters.",
-  "too-short": "Codes are 6 characters, like ABC-DEF.",
+  "bad-characters": "That isn't a room code, check with your partner",
+  "too-short": "Codes are 6 characters",
 };

@@ -9,13 +9,13 @@ describe("#20 the lobby's messages", () => {
     expect(ROOM_ACTIVITIES).toEqual([
       { id: "photobooth", available: true },
       { id: "draw", available: false },
-      { id: "questions", available: false },
-      { id: "mini-games", available: false },
+      { id: "word-chain", available: false },
+      { id: "colour-match", available: false },
     ]);
   });
 
   it("P2: choosing an activity names it; only the room's 4 are messages", () => {
-    for (const activity of ["photobooth", "draw", "questions", "mini-games"]) {
+    for (const activity of ["photobooth", "draw", "word-chain", "colour-match"]) {
       expect(parseClientMessage(JSON.stringify({ type: "set-activity", activity }))).not.toBeNull();
     }
     for (const activity of ["chess", "", "Photobooth", 1]) {

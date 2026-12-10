@@ -13,8 +13,10 @@ describe("sample strips", () => {
     expect(container.querySelectorAll(".aspect-\\[4\\/3\\]")).toHaveLength(4);
   });
 
-  it("preview is described for screen readers", () => {
+  it("preview is described for screen readers (changed by #32 P4: a 2 cut card and a strip)", () => {
     render(<StripPreview />);
-    expect(screen.getByRole("img", { name: /sample photo strips/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "A sample 2 cut photo card and a photo strip" }),
+    ).toBeInTheDocument();
   });
 });

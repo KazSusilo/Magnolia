@@ -13,6 +13,7 @@ import {
   type Peer,
   type Role,
   type ShootSettings,
+  secondsPerPhoto,
 } from "@magnolia/shared";
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
@@ -40,6 +41,8 @@ import type { PhotoChannelLike } from "./photoExchange";
 import {
   LayoutChooser,
   ReadyBox,
+  differNote,
+  layoutCopy,
   STEP_LABEL,
   StepsBar,
   SwapSidesButton,
@@ -123,7 +126,6 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onLobby={(ready) => connection.backToLobby(ready)}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onFrame={(frame) => connection.setFrame(frame)}
-          onStepBack={() => connection.stepBack()}
           onSetShoot={(s) => connection.setShoot(s)}
           onStopShoot={(why) => connection.stopShoot(why)}
           onLeave={leave}
@@ -298,7 +300,7 @@ const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
  * and no wider than the page. The same alone and together.
  */
-const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27rem)";
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27.5rem)";
 
 function InRoom({
   code,
@@ -314,7 +316,6 @@ function InRoom({
   onLobby,
   onMovePhoto,
   onFrame,
-  onStepBack,
   onSetShoot,
   onStopShoot,
   onLeave,
@@ -339,7 +340,6 @@ function InRoom({
   onLobby: (ready: boolean) => void;
   onMovePhoto: (slot: number, photo: number | null, was: number | null) => void;
   onFrame: (frame: Frame) => void;
-  onStepBack: () => void;
   onSetShoot: (settings: ShootSettings) => void;
   onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
   onLeave: () => void;
@@ -420,7 +420,7 @@ function InRoom({
       controller={callController}
       accent={ACCENT[state.you.role]}
       palette={myPalette}
-      label={state.you.name ? `You (${state.you.name})` : "You"}
+      label={state.you.name || "You"}
       speaking={youSpeaking}
       role={state.you.role}
       // Your name, colour and local time are set from your tag, in the lobby only (#20 P10, #30 P9).
@@ -515,9 +515,10 @@ function InRoom({
         <LogOut aria-hidden className="size-4" />{" "}
         <span className="sr-only sm:not-sr-only">Leave room</span>
       </button>
-      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave the room?">
+      <Dialog open={askLeave} onClose={() => setAskLeave(false)} title="Leave room">
         <p className="text-sm text-ink-soft">
-          You can come back with the code while the room is open; your photos stay in this browser.
+          Are you sure you want to leave this room? You can come back with the code while the room
+          is open.
         </p>
         <div className="mt-5 flex justify-end gap-3">
           <button
@@ -537,7 +538,10 @@ function InRoom({
   );
 
   return (
-    <div data-testid="room-page" className="relative flex flex-1 flex-col">
+    <div
+      data-testid="room-page"
+      className={`relative flex flex-1 flex-col ${inLobby || shown.step === "layout" ? "" : "compact-tiles"}`}
+    >
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
@@ -547,14 +551,8 @@ function InRoom({
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
               current={STEP_LABEL[shown.step as Exclude<typeof shown.step, "lobby">]}
-              onBack={
-                // Back only from Get ready before any photo (never from Pick or later: #18 P9).
-                shown.step === "shoot" &&
-                shown.shoot.screen === "get-ready" &&
-                shown.shoot.photos.length === 0
-                  ? onStepBack
-                  : undefined
-              }
+              // No going back from the shoot (#32 P18), nor from Pick or later (#18 P9).
+              onBack={undefined}
             />
           </div>
         ) : (
@@ -593,6 +591,7 @@ function InRoom({
                 partnerName={partnerName}
                 onPick={(id) => onActivity(id as ActivityId)}
                 ready={{ me: shown.ready[state.you.role], partner: shown.ready[partnerRole] }}
+                clash={shown.clash}
                 onReady={(r) => ready(r)}
                 roll={shown.roll}
                 clockOffset={state.clockOffset}
@@ -668,17 +667,7 @@ function InRoom({
                   data-testid="panel-title-row"
                   className="grid min-h-9 grid-cols-[1fr_auto_1fr] items-center"
                 >
-                  <div>
-                    {shown.shoot.photos.length === 0 && (
-                      <button
-                        type="button"
-                        className={`${button.ghost} -ml-1`}
-                        onClick={onStepBack}
-                      >
-                        <ArrowLeft className="size-4" /> Back
-                      </button>
-                    )}
-                  </div>
+                  <div />
                   <h2
                     ref={stepHeading}
                     tabIndex={-1}
@@ -691,7 +680,7 @@ function InRoom({
                 <p className="mt-1 text-center text-sm text-ink-soft">
                   {photoCount(shown.layout)} photos,{" "}
                   {shown.shoot.oneByOne
-                    ? "each when you both press Take photo"
+                    ? `taken when you're ready, ${shown.shoot.timer}s countdown`
                     : `one every ${shown.shoot.timer} seconds`}
                 </p>
                 <ShootColumns
@@ -766,6 +755,19 @@ function InRoom({
                         onReady={onReady}
                         label="Select"
                         pressedLabel="Deselect"
+                        selected={
+                          layoutCopy(state.booth.layouts?.[partnerRole] ?? state.booth.layout).name
+                        }
+                        note={differNote({
+                          together: !!partner,
+                          mine: state.booth.layouts[state.you.role],
+                          theirs: state.booth.layouts[partnerRole],
+                          theirName: layoutCopy(state.booth.layouts[partnerRole]).name,
+                          partnerReady: state.booth.ready[partnerRole],
+                          clash: state.booth.clash,
+                          partnerName,
+                          onGo: () => onChooseLayout(state.booth.layouts[partnerRole]),
+                        })}
                       />
                     }
                   />
@@ -860,8 +862,6 @@ function TheShoot({
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
   const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
-  // The cameras and the photos under them share one width: small enough that the photos show without scrolling.
-  const width = { width: frameWidth(shown, SHOOT_CAMERAS_HEIGHT) };
   const said = shoot.justTaken
     ? "Photo taken"
     : countingDown
@@ -877,15 +877,12 @@ function TheShoot({
           tabIndex={-1}
           className="text-center text-2xl font-black tracking-tight outline-none"
         >
-          {done ? `All ${count} photos taken` : `Photo ${shoot.nextNumber} of ${count}`}
+          {done ? `All ${count} photos taken` : `${shoot.nextNumber}/${count}`}
         </h2>
         <div />
       </div>
-      <p className="mt-1 min-h-5 text-center text-sm text-ink-soft">
-        {run && shoot.secondsLeft !== null && !countingDown
-          ? `Next photo in ${shoot.secondsLeft}`
-          : ""}
-      </p>
+      {/* Get ready's line, kept empty so nothing moves (#30 P41); the countdown bar sits in it (#32 P23). */}
+      <p className="mt-1 min-h-5" />
       {/* The cameras centred (#17 P10, #30 P25); the controls under them; the photos on their right. */}
       <ShootColumns
         booth={shown}
@@ -893,7 +890,13 @@ function TheShoot({
         cameras={
           <div data-testid="shoot-stage" className="relative">
             <PhotoFrame booth={shown} tiles={tiles} maxHeight={SHOOT_CAMERAS_HEIGHT}>
-              <CountdownOverlay secondsLeft={run ? shoot.secondsLeft : null} flash={shoot.flash} />
+              <CountdownOverlay
+                secondsLeft={run ? shoot.secondsLeft : null}
+                msLeft={run ? shoot.msLeft : null}
+                totalMs={secondsPerPhoto(shown.shoot) * 1000}
+                photoAt={shoot.nextAt}
+                flash={shoot.flash}
+              />
             </PhotoFrame>
           </div>
         }
@@ -912,7 +915,7 @@ function TheShoot({
                       ready={shown.ready}
                       partnerName={partnerName}
                       onReady={onReady}
-                      label={shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      label={shown.shoot.oneByOne ? "Snap" : "Continue"}
                       disabled
                     />
                   ) : run ? (
@@ -929,7 +932,7 @@ function TheShoot({
                       ready={shown.ready}
                       partnerName={partnerName}
                       onReady={onReady}
-                      label={done ? "Ready" : shown.shoot.oneByOne ? "Take photo" : "Continue"}
+                      label={done ? "Ready" : shown.shoot.oneByOne ? "Snap" : "Continue"}
                       disabled={!done && !cameraOn}
                     />
                   )
@@ -974,7 +977,7 @@ function TheShoot({
                 index={big}
                 you={state.you.role}
                 partnerName={partnerName}
-                width="min(100%, 18rem)"
+                width="min(100%, 24rem)"
               />
             </div>
           )
@@ -1013,10 +1016,10 @@ function ShootColumns({
   // The cameras' width: as tall as allowed, in the photo's shape, leaving the side columns room for the photos.
   const width = `min(${frameWidth(booth, maxHeight)
     .replace(/^min\(100%, /, "")
-    .replace(/\)$/, "")}, calc(100vw - 36rem))`;
+    .replace(/\)$/, "")}, calc(100vw - 42rem))`;
   return (
     <div
-      className="mt-6 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
+      className="mt-4 grid items-start gap-x-6 gap-y-3 lg:grid-cols-[minmax(0,1fr)_var(--cams)_minmax(0,1fr)]"
       style={{ ["--cams" as string]: width }}
     >
       <div className="order-last min-w-0 lg:order-none lg:flex lg:justify-end">{photos}</div>
@@ -1046,10 +1049,11 @@ function ControlsRow({
   return (
     <div
       data-testid="shoot-controls"
-      className="mt-3 grid grid-cols-[1fr_auto_1fr] items-start gap-3"
+      // (The middle is one fixed width, so Snap / Stop / Not ready never push Swap sides about: #32 P21.)
+      className="mt-5 grid grid-cols-[1fr_10rem_1fr] items-start gap-3"
     >
       <div className="flex justify-end">{left}</div>
-      <div className="flex flex-col items-center gap-1">{middle}</div>
+      <div className="flex flex-col items-center gap-1 text-center">{middle}</div>
       <div className="flex justify-start">{right}</div>
     </div>
   );

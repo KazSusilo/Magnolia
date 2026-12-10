@@ -276,7 +276,13 @@ export class Room extends DurableObject<Env> {
               return b;
             }
             if (rolling(b, Date.now()) || b.picks[role] === msg.activity) return b;
-            return { ...b, picks: { ...b.picks, [role]: msg.activity }, ready: NOBODY_READY };
+            // (Your Ready clears; your partner's stays, for their own pick: #32 P12.)
+            return {
+              ...b,
+              picks: { ...b.picks, [role]: msg.activity },
+              ready: { ...b.ready, [role]: false },
+              clash: false,
+            };
           },
           { gap: role === "host" ? "pick-host" : "pick-guest" },
         );
@@ -339,7 +345,8 @@ export class Room extends DurableObject<Env> {
               ...b,
               layouts,
               layout: layouts.host === layouts.guest ? msg.layout : b.layout,
-              ready: NOBODY_READY,
+              ready: { ...b.ready, [role]: false },
+              clash: false,
             };
           },
           { gap: role === "host" ? "layout-host" : "layout-guest" },
@@ -373,7 +380,8 @@ export class Room extends DurableObject<Env> {
               ...b,
               frames,
               frame: frames.host === frames.guest ? msg.frame : b.frame,
-              ready: NOBODY_READY,
+              ready: { ...b.ready, [role]: false },
+              clash: false,
             };
           },
           { gap: role === "host" ? "frame-host" : "frame-guest" },
@@ -395,14 +403,8 @@ export class Room extends DurableObject<Env> {
           ws,
           me,
           (b) => {
-            // From Shoot, only on Get ready before any photo is taken (#17 P9).
-            if (
-              b.step === "shoot" &&
-              // (Photos only exist once you've left Get ready, so "Get ready" means "before any photo".)
-              b.shoot.screen !== "get-ready"
-            ) {
-              return b;
-            }
+            // Never back from the shoot (#32 P18; it was allowed on Get ready before, #17 P9).
+            if (b.step === "shoot") return b;
             // Never back from Pick or later: no reshoot, no new layout (#18 P9; starting over goes on Done).
             if (stepIndex(b.step) >= stepIndex("pick")) return b;
             // (Not into the lobby: going back to it is #21's Back to room; the lobby has no Back.)
@@ -461,8 +463,7 @@ export class Room extends DurableObject<Env> {
             // A Ready for a layout your partner just switched away from doesn't count. On Layout it's your own pick
             // (#30 P33), and only when you both picked the same.
             if (b.step === "layout") {
-              if (msg.layout !== b.layouts[roleOf(me)] || b.layouts.host !== b.layouts.guest)
-                return b;
+              if (msg.layout !== b.layouts[roleOf(me)]) return b;
             } else if (msg.layout !== b.layout) return b;
             // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
             // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
@@ -473,7 +474,7 @@ export class Room extends DurableObject<Env> {
               // available activity, and not while a Random roll plays.
               const mine = b.picks[roleOf(me)];
               if (rolling(b, Date.now()) || msg.activity !== mine) return b;
-              if (b.picks.host !== b.picks.guest || !activityAvailable(mine)) return b;
+              if (!activityAvailable(mine)) return b;
             } else if (b.step === "shoot") {
               // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
               if (b.shoot.run) return b;
@@ -485,12 +486,7 @@ export class Room extends DurableObject<Env> {
               if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
             } else if (b.step === "style") {
               // Done (#19 P4, #30 P38): only for your own pick, when you both picked the same (not a Go again).
-              if (
-                msg.frame !== b.frames[roleOf(me)] ||
-                b.frames.host !== b.frames.guest ||
-                msg.again
-              )
-                return b;
+              if (msg.frame !== b.frames[roleOf(me)] || msg.again) return b;
             } else if (b.step === "done") {
               // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
               // naming a frame, doesn't count).
@@ -502,16 +498,38 @@ export class Room extends DurableObject<Env> {
             if (b.step === "done")
               return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
             const ready = { ...b.ready, [roleOf(me)]: msg.ready };
+            // Lobby, Layout, Style (#32 P12): you can Select your own pick while you differ; if you both have, on
+            // different ones, both clear and you're told to pick the same one.
+            const picksOf = (x: BoothState) =>
+              x.step === "lobby"
+                ? x.picks
+                : x.step === "layout"
+                  ? x.layouts
+                  : x.step === "style"
+                    ? x.frames
+                    : null;
+            const picks = picksOf(b);
+            if (picks && picks.host !== picks.guest) {
+              if (ready.host && ready.guest) return { ...b, ready: NOBODY_READY, clash: true };
+              return { ...b, ready, clash: false };
+            }
             // Both of you here (a connection gone silent doesn't count) and ready: move on together.
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             // From the lobby into the activity: the Photobooth's first step (#20 P3).
             if (b.step === "lobby")
-              return { ...b, activity: b.picks.host, step: "layout", ready: NOBODY_READY };
-            if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY };
+              return {
+                ...b,
+                activity: b.picks.host,
+                step: "layout",
+                ready: NOBODY_READY,
+                clash: false,
+              };
+            if (b.step === "layout")
+              return { ...b, step: "shoot", ready: NOBODY_READY, clash: false };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
             if (b.step === "style")
-              return { ...b, step: "done", ready: NOBODY_READY, choice: null };
+              return { ...b, step: "done", ready: NOBODY_READY, choice: null, clash: false };
             // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
             if (b.shoot.screen === "done") {
               return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });

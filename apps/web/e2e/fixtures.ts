@@ -40,7 +40,7 @@ export async function createBooth(page: Page, name: string): Promise<string> {
   await page.goto("/photobooth?action=create");
   const dialog = page.getByRole("dialog", { name: "Create a room" });
   await dialog.getByLabel(/your name/i).fill(name);
-  await dialog.getByRole("button", { name: "Create room" }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/room\/[A-Z0-9]{6}$/);
   await expect(page.getByTestId("room-status")).toBeVisible();
   return (await page.getByTestId("room-code").textContent())!.trim();
@@ -52,7 +52,7 @@ export async function joinBooth(page: Page, code: string, name: string) {
   const dialog = page.getByRole("dialog", { name: "Join a room" });
   await dialog.getByLabel(/your name/i).fill(name);
   await dialog.getByLabel("Room code").fill(code);
-  await dialog.getByRole("button", { name: "Join room" }).click();
+  await dialog.getByRole("button", { name: "Join", exact: true }).click();
 }
 
 /** Leave room asks first (#17 P25; "Leave room" since #20 P8): confirm it. */

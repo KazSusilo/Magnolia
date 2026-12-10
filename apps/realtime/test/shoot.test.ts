@@ -167,11 +167,9 @@ describe("#17 Get ready", () => {
     expect((await roomBooth(room.code)).shoot.timer).toBe(3); // (still the new booth's 3 s)
   });
 
-  it("#14 P16 (changed in #17): a layout chosen right after Back counts (the half-second gap is per kind) (changed by #30 P33)", async () => {
+  it("#14 P16 (changed in #17): a layout chosen right after a step change counts (the half-second gap is per kind) (changed by #30 P33; by #32 P18: arriving from the lobby, as there's no Back from the shoot)", async () => {
     // (#30 P33: each of you picks, each with your own 250 ms gap; the card's layout once you agree.)
-    const room = await atGetReady();
-    room.host.send({ type: "step-back" });
-    await untilBoth(room, (b) => b.step === "layout");
+    const room = await roomWithHost({ guest: true }); // (just arrived on Layout from the lobby)
     later(100); // well within half a second of the step change
     room.guest.send({ type: "set-layout", layout: "grid" });
     room.host.send({ type: "set-layout", layout: "grid" });
@@ -199,10 +197,11 @@ describe("#17 Get ready", () => {
     expect((await untilBoth(room, (b) => b.shoot.timer === 10)).shoot.oneByOne).toBe(false);
   });
 
-  it("P9: Back to Layout works on Get ready before any photo", async () => {
+  it("P9 (changed by #32 P18): no Back to Layout, even on Get ready before any photo", async () => {
     const room = await atGetReady();
     room.guest.send({ type: "step-back" });
-    expect((await untilBoth(room, (b) => b.step === "layout")).step).toBe("layout");
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("shoot");
   });
 });
 
@@ -305,7 +304,7 @@ describe("#17 the shoot (Timed)", () => {
     expect(b).toEqual(started);
   });
 
-  it("P19: a Stop before any photo goes back to Get ready (settings and Back again)", async () => {
+  it("P19: a Stop before any photo goes back to Get ready (its settings; no Back since #32 P18)", async () => {
     const room = await atGetReady();
     await bothReady(room);
     await untilBoth(room, (b) => b.shoot.run !== null);
@@ -315,7 +314,8 @@ describe("#17 the shoot (Timed)", () => {
     expect(b.shoot).toMatchObject({ screen: "get-ready", photos: [] });
     later(600);
     room.guest.send({ type: "step-back" });
-    expect((await untilBoth(room, (b) => b.step === "layout")).step).toBe("layout");
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("shoot");
   });
 
   it("P9: no Back once a photo is taken (even after Stop)", async () => {

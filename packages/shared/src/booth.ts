@@ -160,6 +160,11 @@ export const BoothStateSchema = z.object({
   step: z.enum(["lobby", ...STEPS]),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
+  /**
+   * You both selected, but different ones (#32 P12): both Selects were cleared; "You both need to pick the same
+   * one" shows until either of you picks or selects again.
+   */
+  clash: z.boolean().default(false),
   shoot: ShootStateSchema,
   /** The card on Pick (#18): one entry per slot (empty until the shoot is done). */
   pick: CardSchema.default([]),
@@ -200,6 +205,7 @@ export const DEFAULT_BOOTH: BoothState = {
   // #20 P1: a new room starts in the lobby.
   step: "lobby",
   ready: { host: false, guest: false },
+  clash: false,
   shoot: DEFAULT_SHOOT,
   pick: [],
   pickBy: [],

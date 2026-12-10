@@ -60,9 +60,9 @@ describe("#19 P2: the 8 styles", () => {
 describe("#19 P7 (#27 P4): the download sizes, exactly the card on screen", () => {
   it.each([
     ["4-cut", 2064, 4876, 1920, 1080],
-    ["grid", 4149, 2614, 1920, 1080],
+    ["grid", 4095, 2558, 1920, 1080], // (changed by #32 P31: thinner gaps)
     ["2-cut", 2064, 2510, 1920, 1080],
-    ["polaroid", 2086, 1434, 1920, 1080],
+    ["polaroid", 2086, 1371, 1920, 1080], // (changed by #32 P37: a shorter band)
   ] as const)("%s: %i × %i, each photo %d × %d", (layout, w, h, pw, ph) => {
     const plan = cardPlan(layout);
     expect({ width: plan.width, height: plan.height }).toEqual({ width: w, height: h });
@@ -80,25 +80,25 @@ describe("#19 P7 (#27 P4): the download sizes, exactly the card on screen", () =
     expect(plan.band).toEqual({ y: 4608, h: 268 });
   });
 
-  it("Grid: 2 × 2, left to right then down (slots 1 2 / 3 4), gaps 103 px (103.73 rounded down), band 248", () => {
+  it("Grid: 2 × 2, left to right then down (slots 1 2 / 3 4), edge 102 px, gaps 51 px, band 245 (changed by #32 P31)", () => {
     const plan = cardPlan("grid");
     expect(plan.photos.map((p) => [p.x, p.y])).toEqual([
-      [103, 103],
-      [2126, 103],
-      [103, 1286],
-      [2126, 1286],
+      [102, 102],
+      [2073, 102],
+      [102, 1233],
+      [2073, 1233],
     ]);
-    expect(plan.band).toEqual({ y: 2366, h: 248 });
+    expect(plan.band).toEqual({ y: 2313, h: 245 });
   });
 
-  it("2 cut and Polaroid: the border and band rounded down (72 / 206; 83 / 271)", () => {
+  it("2 cut and Polaroid: the border and band rounded down (72 / 206; 83 / 208, changed by #32 P37)", () => {
     expect(cardPlan("2-cut")).toMatchObject({ border: 72, band: { y: 2304, h: 206 } });
-    expect(cardPlan("polaroid")).toMatchObject({ border: 83, band: { y: 1163, h: 271 } });
+    expect(cardPlan("polaroid")).toMatchObject({ border: 83, band: { y: 1163, h: 208 } });
   });
 
   it("the text is the card's width × 0.065 / 0.028 / 0.045 / 0.04 (the date 0.72 of it), as on Pick", () => {
     expect(cardPlan("4-cut").text).toBeCloseTo(2064 * 0.065);
-    expect(cardPlan("grid").text).toBeCloseTo(4149 * 0.028);
+    expect(cardPlan("grid").text).toBeCloseTo(4095 * 0.028);
     expect(cardPlan("2-cut").text).toBeCloseTo(2064 * 0.045);
     expect(cardPlan("polaroid").text).toBeCloseTo(2086 * 0.04);
     expect(cardPlan("4-cut").dateText).toBeCloseTo(2064 * 0.065 * 0.72);

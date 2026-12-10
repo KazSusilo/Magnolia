@@ -63,12 +63,12 @@ const pretendAvailable = (ids: string[]) =>
 describe("#30 P15: each of you picks", () => {
   // (Picking needs more than one available activity: pretend they all are, as they will be. P22 is below.)
   beforeEach(() => {
-    pretendAvailable(["photobooth", "draw", "questions", "mini-games"]);
+    pretendAvailable(["photobooth", "draw", "word-chain", "colour-match"]);
   });
   it("your pick is yours: your partner's stays where it was", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send(pick("questions"));
-    const b = await until(room.host, (b) => b.picks.guest === "questions");
+    room.guest.send(pick("word-chain"));
+    const b = await until(room.host, (b) => b.picks.guest === "word-chain");
     expect(b.picks.host).toBe("photobooth");
   });
 
@@ -83,12 +83,12 @@ describe("#30 P15: each of you picks", () => {
     const { code, hostKey } = await newRoomWithKey(hostPerson);
     const host = await joined(code, hostPerson, { seatKey: hostKey, name: "Alex" });
     await host.next("welcome");
-    host.send(pick("questions"));
-    await until(host, (b) => b.picks.host === "questions");
+    host.send(pick("word-chain"));
+    await until(host, (b) => b.picks.host === "word-chain");
     const guest = await joined(code, person(), { name: "Sam" });
     expect((await guest.next("welcome")).booth.picks).toEqual({
-      host: "questions",
-      guest: "questions",
+      host: "word-chain",
+      guest: "word-chain",
     });
   });
 
@@ -102,11 +102,11 @@ describe("#30 P15: each of you picks", () => {
 
   it("attack: a Ready when your picks differ is refused (nothing starts)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send(pick("questions"));
-    await until(room.host, (b) => b.picks.guest === "questions");
+    room.guest.send(pick("word-chain"));
+    await until(room.host, (b) => b.picks.guest === "word-chain");
     later(1000);
     room.host.send(ready("photobooth"));
-    room.guest.send(ready("questions"));
+    room.guest.send(ready("word-chain"));
     await settle();
     expect(await roomBooth(room.code)).toMatchObject({
       step: "lobby",
@@ -116,21 +116,21 @@ describe("#30 P15: each of you picks", () => {
 
   it("a Ready for a pick you've since changed doesn't count", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(pick("questions"));
-    await until(room.host, (b) => b.picks.host === "questions");
+    room.host.send(pick("word-chain"));
+    await until(room.host, (b) => b.picks.host === "word-chain");
     later(1000);
     room.host.send(ready("photobooth")); // (sent before the browser saw its own change)
     await settle();
     expect((await roomBooth(room.code)).ready.host).toBe(false);
   });
 
-  it("changing your pick clears both Readys", async () => {
+  it("changing your pick clears your own Ready only (changed by #32 P12)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(ready("photobooth"));
     await until(room.guest, (b) => b.ready.host);
-    room.guest.send(pick("questions"));
-    const b = await until(room.host, (b) => b.picks.guest === "questions");
-    expect(b.ready).toEqual({ host: false, guest: false });
+    room.guest.send(pick("word-chain"));
+    const b = await until(room.host, (b) => b.picks.guest === "word-chain");
+    expect(b.ready).toEqual({ host: true, guest: false });
   });
 
   it("cost: your own picks are at most one per 250 ms; your partner's don't wait for yours", async () => {
@@ -138,29 +138,29 @@ describe("#30 P15: each of you picks", () => {
     room.host.send(pick("draw"));
     await until(room.host, (b) => b.picks.host === "draw");
     later(100);
-    room.host.send(pick("questions")); // too soon: ignored
-    room.guest.send(pick("mini-games")); // the partner's own: counts
+    room.host.send(pick("word-chain")); // too soon: ignored
+    room.guest.send(pick("colour-match")); // the partner's own: counts
     await settle();
-    expect((await roomBooth(room.code)).picks).toEqual({ host: "draw", guest: "mini-games" });
+    expect((await roomBooth(room.code)).picks).toEqual({ host: "draw", guest: "colour-match" });
     later(250);
-    room.host.send(pick("questions"));
-    await until(room.host, (b) => b.picks.host === "questions");
+    room.host.send(pick("word-chain"));
+    await until(room.host, (b) => b.picks.host === "word-chain");
   });
 
   it("many at once: both change at the same instant: both count, and nothing starts", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(pick("draw"));
-    room.guest.send(pick("questions"));
+    room.guest.send(pick("word-chain"));
     await settle();
     expect(await roomBooth(room.code)).toMatchObject({
       step: "lobby",
-      picks: { host: "draw", guest: "questions" },
+      picks: { host: "draw", guest: "word-chain" },
     });
   });
 
   it("only in the lobby: in an activity, a pick is refused", async () => {
     const room = await roomWithHost({ guest: true });
-    room.host.send(pick("questions"));
+    room.host.send(pick("word-chain"));
     expect((await room.host.next("error")).code).toBe("not-allowed");
   });
 });
@@ -206,13 +206,13 @@ describe("#30 P17: Random (the room chooses)", () => {
   });
 
   it("with more available: sets both picks to an available one (not the current one), clears both Readys", async () => {
-    pretendAvailable(["photobooth", "draw", "questions"]);
+    pretendAvailable(["photobooth", "draw", "word-chain"]);
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(ready("photobooth"));
     await until(room.guest, (b) => b.ready.host);
     room.guest.send({ type: "roll" });
     const b = await until(room.host, (b) => b.roll !== null);
-    expect(["draw", "questions"]).toContain(b.roll!.activity);
+    expect(["draw", "word-chain"]).toContain(b.roll!.activity);
     expect(b.picks).toEqual({ host: b.roll!.activity, guest: b.roll!.activity });
     expect(b.ready).toEqual({ host: false, guest: false });
     expect(b.roll!.at).toBe(now);
@@ -232,7 +232,7 @@ describe("#30 P17: Random (the room chooses)", () => {
   });
 
   it("abuse: one roll per room every 3 s (either of you); after 3 s, again", async () => {
-    pretendAvailable(["photobooth", "draw", "questions"]);
+    pretendAvailable(["photobooth", "draw", "word-chain"]);
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "roll" });
     const first = (await until(room.host, (b) => b.roll !== null)).roll!;
@@ -246,12 +246,12 @@ describe("#30 P17: Random (the room chooses)", () => {
   });
 
   it("while a roll plays (2.5 s), picks and Ready are paused for both; then they work", async () => {
-    pretendAvailable(["photobooth", "draw", "questions"]);
+    pretendAvailable(["photobooth", "draw", "word-chain"]);
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "roll" });
     const landed = (await until(room.host, (b) => b.roll !== null)).roll!.activity;
     later(2499);
-    const other = landed === "draw" ? "questions" : "draw";
+    const other = landed === "draw" ? "word-chain" : "draw";
     room.guest.send(pick(other));
     room.host.send(ready(landed));
     await settle();
@@ -265,7 +265,7 @@ describe("#30 P17: Random (the room chooses)", () => {
   });
 
   it("it never starts anything: you both still press Ready", async () => {
-    pretendAvailable(["photobooth", "draw", "questions"]);
+    pretendAvailable(["photobooth", "draw", "word-chain"]);
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "roll" });
     await until(room.host, (b) => b.roll !== null);
@@ -275,7 +275,7 @@ describe("#30 P17: Random (the room chooses)", () => {
   });
 
   it("only in the lobby", async () => {
-    pretendAvailable(["photobooth", "draw", "questions"]);
+    pretendAvailable(["photobooth", "draw", "word-chain"]);
     const room = await roomWithHost({ guest: true });
     room.host.send({ type: "roll" });
     expect((await room.host.next("error")).code).toBe("not-allowed");

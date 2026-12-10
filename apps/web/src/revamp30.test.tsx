@@ -316,7 +316,7 @@ const ACTS: PickerActivity[] = [
     group: "make",
   },
   {
-    id: "questions",
+    id: "word-chain",
     name: "Questions",
     line: "Answer the same question.",
     time: "About 10 minutes",
@@ -324,7 +324,7 @@ const ACTS: PickerActivity[] = [
     group: "time",
   },
   {
-    id: "mini-games",
+    id: "colour-match",
     name: "Mini-games",
     line: "Quick head-to-head games.",
     time: "A few minutes each",
@@ -377,7 +377,7 @@ describe("P14, P15: the list and the panel", () => {
   });
 
   it("your pick is checked; theirs is named on theirs", () => {
-    picker({ theirs: "questions" });
+    picker({ theirs: "word-chain" });
     expect(screen.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -388,14 +388,15 @@ describe("P14, P15: the list and the panel", () => {
     );
   });
 
-  it("not agreed: still describes yours, and 'Go to Sam's pick: Questions'", () => {
-    const p = picker({ theirs: "questions" });
+  it("not agreed: still describes yours; Ready stays; 'Sam is looking at Questions', its name the shortcut (changed by #32 P12)", () => {
+    const p = picker({ theirs: "word-chain" });
     expect(screen.getByText("You picked")).toBeInTheDocument();
     expect(screen.getByText(/Take four photos together/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Go to Sam's pick: Questions/ }));
-    expect(p.onPick).toHaveBeenCalledWith("questions");
-    expect(screen.getByText("Pick the same activity to start")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ready" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Sam is looking at/)).toHaveTextContent("Sam is looking at Questions");
+    fireEvent.click(screen.getByRole("button", { name: "Questions" }));
+    expect(p.onPick).toHaveBeenCalledWith("word-chain");
   });
 
   it("agreed on one that's coming soon: 'Coming soon', disabled", () => {
@@ -409,9 +410,9 @@ describe("P14, P15: the list and the panel", () => {
     expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
   });
 
-  it("Ready pressed: 'Waiting for Sam…', and Not ready takes it back", () => {
+  it("Ready pressed: 'Waiting for Sam', and Not ready takes it back (changed by #32 W: no '…')", () => {
     const p = picker({ ready: { me: true, partner: false } });
-    expect(screen.getByText("Waiting for Sam…")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for Sam")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Not ready" }));
     expect(p.onReady).toHaveBeenCalledWith(false);
   });
@@ -419,7 +420,7 @@ describe("P14, P15: the list and the panel", () => {
   it("clicking another pill picks it (changed by #30 P22: an available one)", () => {
     const p = picker({ activities: ACTS.map((a) => ({ ...a, available: true })) });
     fireEvent.click(screen.getByRole("radio", { name: /^Questions/ }));
-    expect(p.onPick).toHaveBeenCalledWith("questions");
+    expect(p.onPick).toHaveBeenCalledWith("word-chain");
   });
 });
 

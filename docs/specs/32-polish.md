@@ -13,33 +13,33 @@ goes live this weekend. Nothing new to build; every change is to a screen that a
 Real screenshots of the changes, made on a throwaway branch (`exp/polish-mockups`), laptop 1280 × 800, Noah
 (this screen) and Sienna. Not yet built test-first: once agreed, the real branch gets the tests, then the code.
 
-| # | Screen | Shows |
-| --- | --- | --- |
-| 1 | ![](32-polish/01-home.png) | P1, P2 |
-| 2 | ![](32-polish/02-photobooth.png) | P3, P4, P5/P6 card lines |
-| 3 | ![](32-polish/03-create.png) | P5 (locally the bot check is a test stand-in that passes at once) |
-| 4 | ![](32-polish/05-join-wrong-code.png) | P6 |
-| 5 | ![](32-polish/06-lobby.png) | P7 (no local time), P8 (just "Noah"), P9, P10 |
-| 6 | ![](32-polish/07-lobby-partner-ready.png) | P11, "Sienna selected Photobooth" |
-| 7 | ![](32-polish/08a-layout-polaroid.png) | P37 (shorter Polaroid band; Grid reads as four in the list) |
-| 8 | ![](32-polish/08-layout-differ.png) | P12/P16: "Sienna is looking at Classic" (Classic is the shortcut) |
-| 9 | ![](32-polish/08b-layout-partner-selected-other.png) | P12: "Sienna selected Classic"; Noah can still Select Grid |
-| 10 | ![](32-polish/08c-layout-both-selected-different.png) | P12: both selected different ones → both cleared, "You both need to pick the same one" |
-| 11 | ![](32-polish/09-layout-partner-selected.png) | P15 ("Sienna selected Grid", left-aligned) |
-| 12 | ![](32-polish/10-get-ready.png) | P18 (no Back), P19, P36 |
-| 13 | ![](32-polish/11-shoot.png) | P20 ("1/6", Snap), P25, P36 |
-| 14 | ![](32-polish/12-shoot-countdown.png) | P21 (Swap sides where it was), P22, P23 |
-| 15 | ![](32-polish/13-shoot-preview.png) | P24 |
-| 16 | ![](32-polish/14-pick.png) | P26 |
-| 17 | ![](32-polish/14b-pick-partner-ready.png) | P35 |
-| 18 | ![](32-polish/15-style-differ.png) | P14, P28, P29 |
-| 19 | ![](32-polish/16-style-special-tab.png) | P27 |
-| 20 | ![](32-polish/17-style-partner-selected.png) | P29 ("Sienna selected Pink") |
-| 21 | ![](32-polish/18-done-downloaded.png) | P30 (nothing to say: the reminder 12 px under the buttons) |
-| 22 | ![](32-polish/18b-done-waiting.png) | P30 ("Waiting for Sienna") |
-| 23 | ![](32-polish/18c-done-partner-wants-lobby-before-download.png) | P30 (Sienna's screen before she downloads) |
-| 24 | ![](32-polish/19-leave-room.png) | P34 |
-| 25 | ![](32-polish/download-grid.jpg) | P31 (the downloaded Grid card) |
+| #   | Screen                                                          | Shows                                                                                  |
+| --- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1   | ![](32-polish/01-home.png)                                      | P1, P2                                                                                 |
+| 2   | ![](32-polish/02-photobooth.png)                                | P3, P4, P5/P6 card lines                                                               |
+| 3   | ![](32-polish/03-create.png)                                    | P5 (locally the bot check is a test stand-in that passes at once)                      |
+| 4   | ![](32-polish/05-join-wrong-code.png)                           | P6                                                                                     |
+| 5   | ![](32-polish/06-lobby.png)                                     | P7 (no local time), P8 (just "Noah"), P9, P10                                          |
+| 6   | ![](32-polish/07-lobby-partner-ready.png)                       | P11, "Sienna selected Photobooth"                                                      |
+| 7   | ![](32-polish/08a-layout-polaroid.png)                          | P37 (shorter Polaroid band; Grid reads as four in the list)                            |
+| 8   | ![](32-polish/08-layout-differ.png)                             | P12/P16: "Sienna is looking at Classic" (Classic is the shortcut)                      |
+| 9   | ![](32-polish/08b-layout-partner-selected-other.png)            | P12: "Sienna selected Classic"; Noah can still Select Grid                             |
+| 10  | ![](32-polish/08c-layout-both-selected-different.png)           | P12: both selected different ones → both cleared, "You both need to pick the same one" |
+| 11  | ![](32-polish/09-layout-partner-selected.png)                   | P15 ("Sienna selected Grid", left-aligned)                                             |
+| 12  | ![](32-polish/10-get-ready.png)                                 | P18 (no Back), P19, P36                                                                |
+| 13  | ![](32-polish/11-shoot.png)                                     | P20 ("1/6", Snap), P25, P36                                                            |
+| 14  | ![](32-polish/12-shoot-countdown.png)                           | P21 (Swap sides where it was), P22, P23                                                |
+| 15  | ![](32-polish/13-shoot-preview.png)                             | P24                                                                                    |
+| 16  | ![](32-polish/14-pick.png)                                      | P26                                                                                    |
+| 17  | ![](32-polish/14b-pick-partner-ready.png)                       | P35                                                                                    |
+| 18  | ![](32-polish/15-style-differ.png)                              | P14, P28, P29                                                                          |
+| 19  | ![](32-polish/16-style-special-tab.png)                         | P27                                                                                    |
+| 20  | ![](32-polish/17-style-partner-selected.png)                    | P29 ("Sienna selected Pink")                                                           |
+| 21  | ![](32-polish/18-done-downloaded.png)                           | P30 (nothing to say: the reminder 12 px under the buttons)                             |
+| 22  | ![](32-polish/18b-done-waiting.png)                             | P30 ("Waiting for Sienna")                                                             |
+| 23  | ![](32-polish/18c-done-partner-wants-lobby-before-download.png) | P30 (Sienna's screen before she downloads)                                             |
+| 24  | ![](32-polish/19-leave-room.png)                                | P34                                                                                    |
+| 25  | ![](32-polish/download-grid.jpg)                                | P31 (the downloaded Grid card)                                                         |
 
 ## Promises
 
@@ -50,12 +50,12 @@ Wording rule for this PR (W): **no full stop at the end of any line we change**,
 - **P1.** Under the Magnolia logo: "Be together, wherever" and then "Pick an activity, share your code, have fun".
   The footer says "made for connection" with the pink heart after it.
 - **P2.** The activity cards:
-  | Card | Name | Line |
-  | --- | --- | --- |
-  | 1 | Photobooth | Create memories with a digital photo strip |
-  | 2 | Doodle (was Draw Together) | Draw on the same page at the same time |
-  | 3 | Word Chain (replaces Questions) | Coming soon |
-  | 4 | Colour Match (replaces Mini-games) | Coming soon |
+  | Card | Name                               | Line                                       |
+  | ---- | ---------------------------------- | ------------------------------------------ |
+  | 1    | Photobooth                         | Create memories with a digital photo strip |
+  | 2    | Doodle (was Draw Together)         | Draw on the same page at the same time     |
+  | 3    | Word Chain (replaces Questions)    | Coming soon                                |
+  | 4    | Colour Match (replaces Mini-games) | Coming soon                                |
   - Doodle, Word Chain and Colour Match are greyed "Coming soon" and can't be opened or picked
     (on the home page and in the lobby, and the room refuses them as today).
   - Negative: "Questions", "Mini-games" and "Draw Together" appear nowhere.
@@ -149,7 +149,7 @@ Wording rule for this PR (W): **no full stop at the end of any line we change**,
 
 - **P30.** Done: **every gap under a button is the same** (12 px past its edge: Download → Lobby / Again, Download →
   "Sienna wants to go back to the lobby", Lobby / Again → "Waiting for Sienna", any button → the reminder), and
-  lines of text sit close together (4 px), left-aligned. The reminder reads "*Don't forget to download your card*" (or
+  lines of text sit close together (4 px), left-aligned. The reminder reads "_Don't forget to download your card_" (or
   "strip" for Classic), in italics. The empty status line under Download takes no room unless it has something to
   say (e.g. "Making your card…").
 - **P34.** Leave room asks "**Leave room**": "Are you sure you want to leave this room? You can come back with the
@@ -180,18 +180,18 @@ Streak / Colour Match.
 
 ## Decisions
 
-| Question | Answer (and who decided) |
-| --- | --- |
-| Show mockups before building? | Yes: real screenshots from a throwaway branch, then tests first on the real branch (the user, 2026-12-09) |
-| Grid border | Slim the gaps between photos, keep the outside edge (the user) |
-| Noah / Sienna: typed in or an example? | Grey example in the empty box (my guess; say if you want them typed in) |
-| "Partner selected x" wording | Their name and pick: "Sienna selected Grid" (my guess) |
-| Local time default | Off (the user; reverses #30's "on") |
-| Back from the shoot | Never, even before the first photo; the room refuses it too (the user) |
-| Code hint | "6 characters" only; don't list the left-out characters (the user: it tells attackers too much) |
-| New activities | Word Chain and Colour Match, "Coming soon": four in all (the user; Card Streak dropped after the mockups) |
-| Different picks | Select still works; both selecting different ones clears both and says so; the pick's name is the shortcut (the user, after the mockups) |
-| Style's colours | Rounded squares, not card thumbnails (the user: thumbnails were hard to tell apart) |
+| Question                               | Answer (and who decided)                                                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Show mockups before building?          | Yes: real screenshots from a throwaway branch, then tests first on the real branch (the user, 2026-12-09)                                |
+| Grid border                            | Slim the gaps between photos, keep the outside edge (the user)                                                                           |
+| Noah / Sienna: typed in or an example? | Grey example in the empty box (my guess; say if you want them typed in)                                                                  |
+| "Partner selected x" wording           | Their name and pick: "Sienna selected Grid" (my guess)                                                                                   |
+| Local time default                     | Off (the user; reverses #30's "on")                                                                                                      |
+| Back from the shoot                    | Never, even before the first photo; the room refuses it too (the user)                                                                   |
+| Code hint                              | "6 characters" only; don't list the left-out characters (the user: it tells attackers too much)                                          |
+| New activities                         | Word Chain and Colour Match, "Coming soon": four in all (the user; Card Streak dropped after the mockups)                                |
+| Different picks                        | Select still works; both selecting different ones clears both and says so; the pick's name is the shortcut (the user, after the mockups) |
+| Style's colours                        | Rounded squares, not card thumbnails (the user: thumbnails were hard to tell apart)                                                      |
 
 ## Cost and abuse (the 5 questions)
 
@@ -207,19 +207,19 @@ Streak / Colour Match.
 
 ## Test plan
 
-| Promise | Tests |
-| --- | --- |
-| P1–P3, P5, P6, P9, P13, P19, P20, P26, P27, W | web unit tests (the exact text) |
-| P2 coming soon not pickable | web unit + realtime (refused) |
-| P4 | web unit (2 cut, split line, different faces) + look screenshot |
-| P7, P8 | web unit (default off; tag text; screen-reader name) |
-| P10, P11, P15, P17, P21, P23–P25, P30 | e2e measurements (gaps, alignment, nothing moves) + look screenshots |
-| P12, P16, P29 | realtime (both select different → reset) + e2e (two people) |
-| P14, P28 | web unit |
-| P18 | realtime (step-back refused on Get ready) + web unit (no Back) |
-| P22 | web unit (one animation across the whole countdown) |
-| P31 | shared (gap 51, edge 102, photos 1920 × 1080) |
-| P32 | web unit (script contains the key literally, still only light/dark) |
+| Promise                                       | Tests                                                                |
+| --------------------------------------------- | -------------------------------------------------------------------- |
+| P1–P3, P5, P6, P9, P13, P19, P20, P26, P27, W | web unit tests (the exact text)                                      |
+| P2 coming soon not pickable                   | web unit + realtime (refused)                                        |
+| P4                                            | web unit (2 cut, split line, different faces) + look screenshot      |
+| P7, P8                                        | web unit (default off; tag text; screen-reader name)                 |
+| P10, P11, P15, P17, P21, P23–P25, P30         | e2e measurements (gaps, alignment, nothing moves) + look screenshots |
+| P12, P16, P29                                 | realtime (both select different → reset) + e2e (two people)          |
+| P14, P28                                      | web unit                                                             |
+| P18                                           | realtime (step-back refused on Get ready) + web unit (no Back)       |
+| P22                                           | web unit (one animation across the whole countdown)                  |
+| P31                                           | shared (gap 51, edge 102, photos 1920 × 1080)                        |
+| P32                                           | web unit (script contains the key literally, still only light/dark)  |
 
 ## Changes
 

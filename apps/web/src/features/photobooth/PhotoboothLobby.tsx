@@ -54,7 +54,7 @@ export function PhotoboothLobby() {
           <header className="mb-8 text-center md:text-left">
             <h1 className="text-5xl font-black tracking-tight sm:text-6xl">Photobooth</h1>
             <p className="mt-3 text-ink-soft">
-              Four shots, both of you in every frame, wherever you are.
+              Photo strip, photo card, never let this moment slip, never be apart
             </p>
           </header>
 
@@ -64,14 +64,14 @@ export function PhotoboothLobby() {
               accent="pink"
               icon={<Camera className="size-6" />}
               title="Create"
-              description="Get a code to send your person."
+              description="Get a code to send to your partner"
               onClick={() => open("create")}
             />
             <ChoiceCard
               accent="blue"
               icon={<Ticket className="size-6" />}
               title="Join"
-              description="Got a code? Hop in."
+              description="Enter your code and be with your person"
               onClick={() => open("join")}
             />
           </div>

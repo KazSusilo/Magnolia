@@ -17,9 +17,11 @@ export function readTheme(raw: string | null): Theme | null {
 
 /**
  * Runs before the page paints (inline in <head>): your choice, else the device's. It only reads THEME_KEY and only
- * accepts "light" or "dark". (When a Content-Security-Policy is added, this script's hash must be allowed.)
+ * accepts "light" or "dark". (When a Content-Security-Policy is added, this script's hash must be allowed.) The key
+ * is written out plainly, not built from a value (#32 P32: code scanning flags script text built from values);
+ * a test checks it's THEME_KEY.
  */
-export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
+export const themeScript = `(function(){try{var t=localStorage.getItem("magnolia:theme");var d=t==="dark"||(t!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 function isDark(): boolean {
   return document.documentElement.classList.contains("dark");

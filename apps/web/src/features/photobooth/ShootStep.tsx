@@ -372,6 +372,10 @@ export function useShoot({
     partnerHas,
     /** Seconds to the next photo (rounded up), while a run is going. */
     secondsLeft: msLeft === null ? null : Math.ceil(msLeft / 1000),
+    /** The same, exactly (the countdown bar drains smoothly from it, #32 P22). */
+    msLeft,
+    /** When the next photo is taken (room clock): one bar per photo. */
+    nextAt: next,
     nextNumber,
     /** The room's clock at the last tick. */
     now,
@@ -491,7 +495,7 @@ export function PhotoSlots({
   return (
     <ol
       aria-label="Photos"
-      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[13rem] lg:grid-cols-2" : "lg:w-[9rem] lg:grid-cols-1"}` : ""}`}
+      className={`mt-3 flex flex-nowrap justify-center gap-2 ${column ? `lg:mt-0 lg:grid lg:justify-start ${count > 4 ? "lg:w-[17rem] lg:grid-cols-2" : "lg:w-[12rem] lg:grid-cols-1"}` : ""}`}
     >
       {Array.from({ length: count }, (_, i) => {
         const mine = photos.get(i);
@@ -633,12 +637,37 @@ export function ShootSettingsBar({
   );
 }
 
+/**
+ * One sweep from full to empty over the whole countdown (#32 P22): started where the countdown is when it
+ * appears, then left to the browser (no restart every second).
+ */
+function DrainingBar({ msLeft, totalMs }: { msLeft: number; totalMs: number }) {
+  const [start] = useState(() => ({ left: Math.min(msLeft, totalMs), total: totalMs }));
+  return (
+    <div
+      className="countdown-drain h-full origin-left bg-primary"
+      style={{
+        animationDuration: `${start.total}ms`,
+        animationDelay: `${start.left - start.total}ms`,
+      }}
+    />
+  );
+}
+
 /** Over the cameras: the 3 / 2 / 1, and the flash (#17 P11, P14). */
 export function CountdownOverlay({
   secondsLeft,
+  msLeft = null,
+  totalMs = 0,
+  photoAt = null,
   flash,
 }: {
   secondsLeft: number | null;
+  /** Exactly how long until the photo, and the whole countdown: the bar drains once, smoothly (#32 P22). */
+  msLeft?: number | null;
+  totalMs?: number;
+  /** The photo this countdown is for (a new bar for each photo). */
+  photoAt?: number | null;
   flash: number | null;
 }) {
   const reduced = usePrefersReducedMotion();
@@ -649,12 +678,13 @@ export function CountdownOverlay({
         <div
           data-testid="countdown-bar"
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-3.5 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
+          className="pointer-events-none absolute inset-x-0 -top-6 z-20 h-1.5 overflow-hidden rounded-full bg-secondary"
         >
-          <div
-            key={secondsLeft}
-            className={`h-full origin-left bg-primary ${reduced ? "" : "countdown-drain"}`}
-          />
+          {reduced || msLeft === null || totalMs <= 0 ? (
+            <div className="h-full bg-primary" />
+          ) : (
+            <DrainingBar key={photoAt ?? 0} msLeft={msLeft} totalMs={totalMs} />
+          )}
         </div>
       )}
       {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (

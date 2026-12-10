@@ -41,7 +41,8 @@ const passHumanCheck = () =>
   fireEvent.click(screen.getByRole("button", { name: "pass human check" }));
 
 describe("CreateBoothDialog", () => {
-  const create = () => screen.getByRole("button", { name: /create room|creating/i });
+  // (The button says "Create" since #32 P5; "Creating…" while busy.)
+  const create = () => screen.getByRole("button", { name: /^(create|creating…)$/i });
 
   it("waits for the human check before you can create", () => {
     render(<CreateBoothDialog open onClose={() => {}} />);
@@ -93,7 +94,7 @@ describe("CreateBoothDialog", () => {
 describe("JoinBoothDialog", () => {
   const codeInput = () => screen.getByLabelText("Room code");
   const join = () =>
-    act(async () => fireEvent.click(screen.getByRole("button", { name: /join room|checking/i })));
+    act(async () => fireEvent.click(screen.getByRole("button", { name: /^(join|checking…)$/i }))); // ("Join" since #32 P6)
 
   it("#06 P7: the Create pop-up's focus starts on the name field (not the Close button)", () => {
     render(<CreateBoothDialog open onClose={() => {}} />);
@@ -131,17 +132,19 @@ describe("JoinBoothDialog", () => {
     expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
-  it("a wrong code stays in the pop-up with the attempts left", async () => {
+  it("a wrong code stays in the pop-up with the attempts left (changed by #32 P6: the wording)", async () => {
     checkRoom.mockResolvedValue({ ok: false, problem: "room-not-found", attemptsLeft: 2 });
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "ZZZZZZ" } });
     await join();
     expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText(/No room with that code.*2 attempts left/)).toBeInTheDocument();
+    expect(
+      screen.getByText("No room with that code, check with your partner (2 tries left)"),
+    ).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
 
     fireEvent.change(codeInput(), { target: { value: "ZZZZZY" } }); // typing clears the message
-    expect(screen.queryByText(/attempts left/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/tries left/)).not.toBeInTheDocument();
   });
 
   it("a busy network shows the human check, then retries with its token", async () => {
@@ -156,20 +159,21 @@ describe("JoinBoothDialog", () => {
     expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
-  it("explains short codes only after trying to join (without asking the server)", async () => {
+  it("explains short codes only after trying to join (without asking the server) (changed by #32 P6: the wording)", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "abc" } });
     expect(codeInput()).not.toHaveAttribute("aria-invalid");
     await join();
     expect(checkRoom).not.toHaveBeenCalled();
     expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText(/6 characters, like ABC-DEF/)).toBeInTheDocument();
+    expect(screen.getByText("Codes are 6 characters")).toBeInTheDocument();
   });
 
-  it("points out characters codes never use straight away", async () => {
+  it("points out a code that can't be right straight away, without saying which characters codes leave out (changed by #32 P6)", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "ab0" } });
-    expect(screen.getByText(/never use 0, O, 1 or I/)).toBeInTheDocument();
+    expect(screen.getByText("That isn't a room code, check with your partner")).toBeInTheDocument();
+    expect(screen.queryByText(/0, O, 1|never use/)).not.toBeInTheDocument();
     await join();
     expect(checkRoom).not.toHaveBeenCalled();
   });

@@ -1,9 +1,10 @@
 "use client";
 
 import { ROLL_MS } from "@magnolia/shared";
-import { ArrowRight, Clock, Shuffle, Users, type LucideIcon } from "lucide-react";
+import { Clock, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { button, panel } from "@/components/ui/styles";
+import { DifferNote } from "@/features/photobooth/LayoutStep";
 
 /** One activity as the lobby shows it. */
 export interface PickerActivity {
@@ -133,6 +134,7 @@ export function ActivityPicker({
   onReady,
   roll,
   onRandom,
+  clash = false,
   clockOffset = 0,
   headingRef,
 }: {
@@ -145,6 +147,8 @@ export function ActivityPicker({
   partnerName: string;
   onPick: (id: string) => void;
   ready: { me: boolean; partner: boolean };
+  /** You both selected different ones (#32 P12). */
+  clash?: boolean;
   onReady: (ready: boolean) => void;
   roll: { activity: string; at: number } | null;
   onRandom: () => void;
@@ -170,8 +174,6 @@ export function ActivityPicker({
   const agree = !alone && mine === theirs;
   const who = partnerName || "your partner";
   const Who = partnerName || "Your partner";
-  // "Go to Sam's pick" / "Go to your partner's pick" (mid-sentence).
-  const whose = partnerName ? `${partnerName}'s` : "your partner's";
   const groupOf = (id: string) => byId(id).group;
   const list = shownTab === "all" ? activities : activities.filter((x) => x.group === shownTab);
 
@@ -241,7 +243,7 @@ export function ActivityPicker({
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
+            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
@@ -279,7 +281,7 @@ export function ActivityPicker({
                   // Coming soon: shown, not pickable (#30 P22).
                   aria-disabled={rolling || !x.available || undefined}
                   onClick={() => !rolling && x.available && onPick(x.id)}
-                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "press-primary bg-primary text-primary-foreground" : isMine ? "bg-card shadow-[0_0_0_2px_var(--primary-edge),0_4px_0_var(--edge)]" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
+                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-edge)]" : isMine ? "bg-card outline-2 -outline-offset-2 outline-primary-edge" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>
@@ -313,12 +315,12 @@ export function ActivityPicker({
               <Clock aria-hidden className="size-4" /> {a.time}
             </span>
           </p>
-          <div className="mt-auto flex flex-col gap-1.5 pt-4">
+          <div className="mt-auto flex flex-col gap-[11px] pt-4">
             {alone ? (
               <p className="text-sm text-muted-foreground">
                 Send your partner the link (top right) to start
               </p>
-            ) : agree ? (
+            ) : (
               <>
                 <button
                   type="button"
@@ -337,27 +339,25 @@ export function ActivityPicker({
                   aria-label="Ready"
                   className="min-h-5 text-sm text-muted-foreground"
                 >
-                  {a.available
-                    ? ready.me
-                      ? `Waiting for ${who}…`
-                      : ready.partner
-                        ? `${Who} is ready`
-                        : ""
-                    : ""}
-                </p>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onPick(theirs!)}
-                  className={`${button.secondary} h-14 w-full text-base`}
-                >
-                  Go to {whose} pick: {byId(theirs!).name}{" "}
-                  <ArrowRight aria-hidden className="size-4" />
-                </button>
-                <p className="min-h-5 text-sm text-muted-foreground">
-                  Pick the same activity to start
+                  {!agree || clash ? (
+                    <DifferNote
+                      who={Who}
+                      what={byId(theirs!).name}
+                      selected={ready.partner}
+                      clash={clash}
+                      onGo={() => onPick(theirs!)}
+                    />
+                  ) : a.available ? (
+                    ready.me ? (
+                      `Waiting for ${who}`
+                    ) : ready.partner ? (
+                      `${Who} selected ${a.name}`
+                    ) : (
+                      ""
+                    )
+                  ) : (
+                    ""
+                  )}
                 </p>
               </>
             )}

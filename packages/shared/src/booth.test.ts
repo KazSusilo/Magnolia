@@ -45,6 +45,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       left: "host",
       step: "lobby",
       ready: { host: false, guest: false },
+      // #32 P12: nobody has selected different ones.
+      clash: false,
       // #17 P6: the Get ready settings start on 1 by 1 with a 3 s timer, Halves; no photos yet.
       shoot: {
         timer: 3,
@@ -117,6 +119,7 @@ describe("booth messages", () => {
     left: "guest",
     step: "layout",
     ready: { host: true, guest: false },
+    clash: false,
     shoot,
     pick: [],
     frame: "white",

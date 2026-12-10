@@ -22,8 +22,14 @@ const edge = async (l: Locator) => {
 async function whilePressed<T>(page: Page, l: Locator, read: () => Promise<T>): Promise<T> {
   await l.hover();
   await page.mouse.down();
-  await page.waitForTimeout(250);
-  const v = await read();
+  // (Read once the press has finished moving: a slow machine can still be mid-transition after 250 ms.)
+  let v = await read();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(100);
+    const next = await read();
+    if (JSON.stringify(next) === JSON.stringify(v)) break;
+    v = next;
+  }
   await page.mouse.move(0, 0);
   await page.mouse.up();
   await page.waitForTimeout(200);

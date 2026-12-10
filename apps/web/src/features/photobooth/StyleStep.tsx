@@ -166,7 +166,9 @@ export function StyleStep({
           : "",
       ].filter(Boolean)
     : [];
-  const choiceLine = done && goAgainShown ? doneChoiceLine(booth, you, partnerName, alone) : "";
+  // (A clash always shows, even before you download: it only arises once you both chose; #32 P42.)
+  const choiceLine =
+    done && (goAgainShown || booth.clash) ? doneChoiceLine(booth, you, partnerName, alone) : "";
 
   // Done (Style), or the Done screen's two choices once you've downloaded (#19 P10, #25 P1): Back to lobby and Go
   // again, both of you; below everything.

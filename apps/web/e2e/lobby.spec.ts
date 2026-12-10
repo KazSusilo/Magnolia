@@ -74,16 +74,16 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link)", async ({
+  test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link; #32 P43: the code copies the code)", async ({
     page,
     context,
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
     const code = await createBooth(page, "Alex");
-    const chip = page.getByRole("button", { name: `Room ${code}: copy the invite link` });
-    await chip.click();
-    await expect(chip.getByTestId("copied-tick")).toBeVisible();
-    await expect(chip).toContainText("Link copied");
+    await page.getByRole("button", { name: `Room ${code}: copy the code` }).click();
+    const bar = page.getByRole("banner");
+    await expect(bar.getByTestId("copied-tick")).toBeVisible();
+    await expect(bar).toContainText("Code copied");
   });
 
   test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo)", async ({

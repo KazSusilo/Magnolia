@@ -63,14 +63,16 @@ test.describe("photobooth lobby", () => {
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
 
-  test("join explains a bad code instead of navigating (changed by #32 P6: 'Codes are 6 characters')", async ({
+  test("join explains a bad code instead of navigating (changed by #32 P6, P39: 'No room with that code')", async ({
     page,
   }) => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog", { name: "Join a room" });
     await dialog.getByLabel("Room code").fill("abc");
     await dialog.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(dialog.getByText("Codes are 6 characters", { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText("No room with that code, check with your partner", { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
 
@@ -248,7 +250,7 @@ test.describe("photobooth lobby", () => {
     }).toPass({ timeout: 3_000 });
   });
 
-  test("copy link puts the room URL on the clipboard (changed by #30 P7: the room chip is the copy button)", async ({
+  test("copy link puts the room URL on the clipboard (changed by #30 P7: the room chip is the copy button; #32 P43: its link icon)", async ({
     page,
     context,
     browserName,
@@ -257,9 +259,8 @@ test.describe("photobooth lobby", () => {
     test.skip(browserName !== "chromium", "Clipboard reading is Chrome-only in Playwright");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const code = await createBooth(page, "Alex");
-    const chip = page.getByRole("button", { name: `Room ${code}: copy the invite link` });
-    await chip.click();
-    await expect(chip.getByTestId("copied-tick")).toBeVisible();
+    await page.getByRole("button", { name: "Copy the invite link" }).click();
+    await expect(page.getByRole("banner").getByTestId("copied-tick")).toBeVisible();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toMatch(new RegExp(`/room/${code.replace("-", "")}$`));
   });

@@ -162,6 +162,10 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   Download and Lobby / Again, and checks nothing outside an item draws a ring into the gap. It also checks Swap
   sides and the cameras don't move when you press Snap or during the countdown, and that the bar is one 3 s
   animation.
+- **How things react is measured (round 4):** `e2e/polish32r4.spec.ts` reads the computed `transform` while the
+  mouse is held down (an action sinks 4 px: `matrix(1, 0, 0, 1, 0, 4)`; a choice shrinks: `matrix(0.97, …)`), the
+  raised edge from `box-shadow` (4 px, yellow or not), and the hover `filter`. Stop keeping the newest photo is
+  checked by stopping right after a photo and seeing it stay.
 - **Mockup screenshots:** `e2e/screenshots-32.spec.ts` lives on the throwaway branch only (it made the spec's
   pictures).
 - **Known gaps:** the lobby's "Select while you differ" can't happen in the real app yet (one activity can be

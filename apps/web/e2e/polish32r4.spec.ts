@@ -43,7 +43,10 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   );
   // …a thing you choose shrinks, keeping it.
   const pill = page.getByRole("radio", { name: /^Photobooth/ });
-  const [t, e] = await whilePressed(page, pill, async () => [await style(pill, "transform"), await edge(pill)]);
+  const [t, e] = await whilePressed(page, pill, async () => [
+    await style(pill, "transform"),
+    await edge(pill),
+  ]);
   expect(t).toMatch(/^matrix\(0\.97, 0, 0, 0\.97/);
   expect(e).toBe(4);
   // The chip: only the half you press sinks.
@@ -78,18 +81,24 @@ test("@media P46: tapping a photo stops a Timed run at once on your screen, keep
 }) => {
   test.setTimeout(120_000);
   const sienna = await together(page, browser);
-  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Turn on camera" }).click();
+  for (const p of [page, sienna.page])
+    await p.getByRole("button", { name: "Turn on camera" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
   await expect(page.getByText("You both picked")).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   await page.getByRole("button", { name: "1 by 1" }).click(); // Timed, 3 s
-  await expect(sienna.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute("aria-pressed", "false");
+  await expect(sienna.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   const slots = page.getByTestId("shoot-photos").getByRole("listitem");
   // The first photo has just been taken: tap it straight away.
-  await expect(page.getByRole("heading", { name: "Photo 2 of 4" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Photo 2 of 4" })).toBeVisible({
+    timeout: 15_000,
+  });
   await slots.first().getByRole("button").click();
   // Your countdown freezes at once…
   await expect(page.getByTestId("countdown-bar")).toHaveCount(0, { timeout: 300 });
@@ -104,7 +113,9 @@ test("@media P46: tapping a photo stops a Timed run at once on your screen, keep
   await expect(page.getByTestId("shoot-big")).toHaveCount(0);
   expect(await style(slots.first(), "boxShadow")).not.toMatch(/0px 0px 0px 3px/);
   // Stop right after a photo keeps it too (it used to be dropped).
-  await expect(page.getByRole("heading", { name: "Photo 3 of 4" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Photo 3 of 4" })).toBeVisible({
+    timeout: 15_000,
+  });
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByTestId("countdown-bar")).toHaveCount(0, { timeout: 300 });
   await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 2_000 });

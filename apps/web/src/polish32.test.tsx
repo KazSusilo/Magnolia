@@ -135,9 +135,9 @@ describe("P7: local time is off until you turn it on", () => {
 });
 
 describe("P9, P13: wording", () => {
-  it("Photobooth's lobby line", () => {
+  it("Photobooth's lobby line (changed by #32 P41: 'and create')", () => {
     expect(LOBBY_ACTIVITIES[0]!.line).toBe(
-      "Take photos together, pick your favourites, create memories to keep",
+      "Take photos together, pick your favourites, and create memories to keep",
     );
   });
   it("the layouts' lines; '6 taken', '4 kept'", () => {
@@ -228,12 +228,12 @@ describe("P12: the lobby while you differ", () => {
     fireEvent.click(screen.getByRole("button", { name: "Doodle" }));
     expect(p.onPick).toHaveBeenCalledWith("draw");
   });
-  it("P10: your pick alone is outlined inside the item (no ring outside it eating the gaps)", () => {
+  it("P10: your pick alone shows just your dot: no ring, no outline, nothing outside it eating the gaps (changed by #32 P44)", () => {
     picker();
     const mine = screen.getByRole("radio", { name: /^Photobooth/ });
-    expect(mine).toHaveClass("outline-2", "-outline-offset-2");
-    // (review: Tailwind's outline-none sets the outline's style to none, so with it the outline never draws.)
-    expect(mine).not.toHaveClass("outline-none");
+    expect(mine).toHaveAttribute("data-mine");
+    expect(mine).not.toHaveAttribute("data-theirs"); // (the gold ring is only for a pick you share)
+    expect(mine.className).not.toMatch(/outline-2|outline-primary/);
     expect(mine.className).not.toMatch(/shadow-\[0_0_0_/);
   });
   it("'Sam selected Doodle' once Sam has; the clash: 'You both need to pick the same one'", () => {

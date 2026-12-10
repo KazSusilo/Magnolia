@@ -48,7 +48,7 @@ export function RoomChip({ code, link }: { code: string; link: string }) {
               title="Copy the code"
               className={`${part} press flex-1 justify-center rounded-l-full bg-secondary pr-2 pl-3 text-secondary-foreground sm:pl-4`}
             >
-              <span className="hidden text-muted-foreground sm:inline">Room</span>
+              <span className="hidden text-muted-foreground sm:inline">Room </span>
               <span data-testid="room-code" className="code-legible">
                 {code}
               </span>

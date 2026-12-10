@@ -85,8 +85,9 @@ const sent = (ws: FakeSocket, type: string) => ws.messages.filter((m) => m.type 
 const activities = () => screen.getByRole("radiogroup", { name: "What shall we do?" });
 const card = (name: RegExp) => within(activities()).getByRole("radio", { name });
 const topBar = () => screen.getByRole("banner");
-const chip = () =>
-  within(topBar()).getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
+// (#32 P43: the chip is two buttons, the code and the link icon.)
+const chip = () => within(topBar()).getByRole("button", { name: "Room ABC-DEF: copy the code" });
+const linkIcon = () => within(topBar()).getByRole("button", { name: "Copy the invite link" });
 
 describe("#20 P1, P2: the lobby", () => {
   it("P1: alone, you're in the lobby: 'What shall we do?' (changed by #30 P13: for screen readers only), the activities, no steps bar", async () => {
@@ -201,10 +202,10 @@ describe("#20 P3: ready up together", () => {
     expect(screen.queryByRole("heading", { name: "What shall we do?" })).not.toBeInTheDocument();
   });
 
-  it("alone: no Ready, just the line about sending the link (changed by #30)", async () => {
+  it("alone: no Ready, just the line about sending the room code (changed by #30, #32 P41)", async () => {
     await renderRoom(lobby(), { alone: true });
     expect(screen.queryByRole("button", { name: "Ready" })).not.toBeInTheDocument();
-    expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
+    expect(screen.getByText("Send your partner the room code to start")).toBeInTheDocument();
   });
 });
 
@@ -269,34 +270,42 @@ describe("#20 P5, P6: the top bar", () => {
     }
   });
 
-  it("P6 (changed by #30 P7): in an activity, clicking the code copies the room's link; ✓ Link copied for 1.6 s (read aloud as Invite link copied)", async () => {
+  it("P6 (changed by #30 P7, #32 P43): in an activity, the link icon copies the room's link; ✓ Link copied for 1.6 s (read aloud as Invite link copied)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await renderRoom(lobby({ step: "layout" }));
-    const code = chip();
-    expect(code).toHaveTextContent("ABC-DEF");
+    expect(chip()).toHaveTextContent("ABC-DEF");
     await act(async () => {
-      fireEvent.click(code);
+      fireEvent.click(linkIcon());
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
-    expect(code).toHaveTextContent("Link copied");
+    expect(within(topBar()).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(topBar()).toHaveTextContent("Link copied");
     expect(within(topBar()).getByText("Invite link copied")).toHaveClass("sr-only"); // (said to screen readers)
-    expect(code).toHaveAccessibleName("Room ABC-DEF: copy the invite link"); // (the button's name doesn't change)
     act(() => vi.advanceTimersByTime(1_599));
-    expect(within(code).getByTestId("copied-tick")).toBeInTheDocument();
+    expect(within(topBar()).getByTestId("copied-tick")).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1));
-    expect(within(code).queryByTestId("copied-tick")).not.toBeInTheDocument();
-    expect(code).toHaveTextContent("ABC-DEF");
+    expect(within(topBar()).queryByTestId("copied-tick")).not.toBeInTheDocument();
+    expect(chip()).toHaveTextContent("ABC-DEF");
     expect(within(topBar()).queryByText("Invite link copied")).not.toBeInTheDocument();
   });
 
-  it("P5 (changed by #30 P7): in the lobby, alone, the same button copies the room's link", async () => {
-    await renderRoom(lobby(), { alone: true });
+  it("#32 P43: the code itself copies just the code; ✓ Code copied", async () => {
+    await renderRoom(lobby({ step: "layout" }));
     await act(async () => {
       fireEvent.click(chip());
     });
+    expect(writeText).toHaveBeenCalledWith("ABC-DEF");
+    expect(topBar()).toHaveTextContent("Code copied");
+    expect(within(topBar()).getByText("Room code copied")).toHaveClass("sr-only");
+  });
+
+  it("P5 (changed by #30 P7, #32 P43): in the lobby, alone, the same link icon copies the room's link", async () => {
+    await renderRoom(lobby(), { alone: true });
+    await act(async () => {
+      fireEvent.click(linkIcon());
+    });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    expect(chip()).toHaveTextContent("Link copied");
+    expect(topBar()).toHaveTextContent("Link copied");
   });
 
   it("P5: no Share button, even on a phone with a share sheet", async () => {
@@ -384,12 +393,12 @@ describe("#20 P9: your partner drops out mid-activity", () => {
     expect(screen.getByRole("heading", { name: "Choose layout" })).toBeInTheDocument();
   });
 
-  it("in the lobby, a partner leaving is just 'Waiting…' again (you're back to inviting) (changed by #30: the new words)", async () => {
+  it("in the lobby, a partner leaving is just 'Waiting…' again (you're back to inviting) (changed by #30: the new words; #32 P41)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, { type: "peer-left", role: "guest" });
     expect(screen.getByTestId("partner-tile")).toHaveTextContent(
       /^Waiting for your partner…Waiting…$/,
     );
-    expect(screen.getByText("Send your partner the link (top right) to start")).toBeInTheDocument();
+    expect(screen.getByText("Send your partner the room code to start")).toBeInTheDocument();
   });
 });

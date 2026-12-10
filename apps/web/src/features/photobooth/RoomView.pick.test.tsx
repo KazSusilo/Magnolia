@@ -420,11 +420,11 @@ describe("#18 P6, P7: putting photos on the card", () => {
     );
   });
 
-  it("the photos per row: 4 cut 3 (2 rows), Grid 3 (2 rows), Polaroid 3", async () => {
+  it("the photos per row: 2 for every layout (changed by #32 P47: bigger photos)", async () => {
     for (const [layout, cols, photos] of [
-      ["4-cut", 3, 6],
-      ["grid", 3, 6],
-      ["polaroid", 3, 3],
+      ["4-cut", 2, 6],
+      ["grid", 2, 6],
+      ["polaroid", 2, 3],
     ] as const) {
       const b = picking(Array(layout === "polaroid" ? 1 : 4).fill(null), { layout });
       b.shoot = { ...b.shoot, photos: Array(photos).fill("host") };

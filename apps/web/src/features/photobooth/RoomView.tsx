@@ -887,12 +887,35 @@ function TheShoot({
   const count = photoCount(shown.layout);
   const done = shown.shoot.screen === "done";
   const [big, setBig] = useState<number | null>(null);
-  // The big photo closes when the shoot carries on (either of you pressed Snap / Continue): #32 round 4.
+  // The big photo closes when the shoot carries on (either of you pressed Snap / Continue): #32 P46.
   const runStart = shown.shoot.run?.startedAt ?? null;
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (runStart !== null) setBig(null);
   }, [runStart]);
+  // Stopping (#32 P46): your countdown freezes at once; the stop reaches the room once the newest photo is 1 s old,
+  // since the room keeps only photos that old (#17 P21), so the newest one is never dropped. Stop and looking at a
+  // photo both do this.
+  const [stopping, setStopping] = useState<number | null>(null);
+  useEffect(() => {
+    // (A new run, or the room's stop arriving, ends it.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStopping(null);
+  }, [runStart]);
+  const stopKeepingNewest = () => {
+    if (!run || stopping === runStart) return;
+    setStopping(runStart);
+    const secs = secondsPerPhoto(shown.shoot);
+    let last: number | null = null;
+    for (let j = 0; j < run.count; j++) {
+      const at = photoMoment(run, secs, j);
+      if (at <= shoot.now) last = at;
+    }
+    const wait = last === null ? 0 : Math.max(0, last + LIMITS.photoGraceMs + 50 - shoot.now);
+    if (wait === 0) onStop();
+    else setTimeout(onStop, wait);
+  };
+  const frozen = stopping !== null && stopping === runStart;
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).
   const run = shown.shoot.run;
   const countingDown = shoot.secondsLeft !== null && shoot.secondsLeft <= 3;
@@ -927,8 +950,8 @@ function TheShoot({
           <div data-testid="shoot-stage" className="relative">
             <PhotoFrame booth={shown} tiles={tiles} maxHeight={SHOOT_CAMERAS_HEIGHT}>
               <CountdownOverlay
-                secondsLeft={run ? shoot.secondsLeft : null}
-                msLeft={run ? shoot.msLeft : null}
+                secondsLeft={run && !frozen ? shoot.secondsLeft : null}
+                msLeft={run && !frozen ? shoot.msLeft : null}
                 totalMs={secondsPerPhoto(shown.shoot) * 1000}
                 photoAt={shoot.nextAt}
                 flash={shoot.flash}
@@ -958,7 +981,8 @@ function TheShoot({
                     <button
                       type="button"
                       className={`${button.secondary} h-11 min-w-32 justify-center`}
-                      onClick={onStop}
+                      onClick={stopKeepingNewest}
+                      disabled={frozen}
                     >
                       Stop
                     </button>
@@ -1002,20 +1026,8 @@ function TheShoot({
               partnerName={partnerName}
               selected={big}
               onSelect={(i) => {
-                // Looking at a photo during a Timed run stops it, as if you'd pressed Stop (#32 round 4), once
-                // the newest photo is 1 s old: the room keeps only photos at least that old (#17 P21), so the one
-                // you're looking at is never dropped.
-                if (run && !shown.shoot.oneByOne) {
-                  const secs = secondsPerPhoto(shown.shoot);
-                  let last: number | null = null;
-                  for (let j = 0; j < run.count; j++) {
-                    const at = photoMoment(run, secs, j);
-                    if (at <= shoot.now) last = at;
-                  }
-                  const wait = last === null ? 0 : Math.max(0, last + LIMITS.photoGraceMs + 50 - shoot.now);
-                  if (wait === 0) onStop();
-                  else setTimeout(onStop, wait);
-                }
+                // Looking at a photo during a Timed run stops it, like Stop (#32 P46).
+                if (run && !shown.shoot.oneByOne) stopKeepingNewest();
                 setBig((b) => (b === i ? null : i));
               }}
               column

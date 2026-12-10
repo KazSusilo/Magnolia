@@ -85,17 +85,17 @@ describe("RoomView: in the room", () => {
     expect(screen.getByTestId("room-status")).toHaveTextContent("Your partner is here!");
   });
 
-  it("copies the link (changed by #30 P7: the room code is the copy button)", async () => {
+  it("copies the link (changed by #30 P7: the room code is the copy button; #32 P43: its link icon)", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
-    const chip = screen.getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
     await act(async () => {
-      fireEvent.click(chip);
+      fireEvent.click(screen.getByRole("button", { name: "Copy the invite link" }));
     });
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
-    expect(chip).toHaveTextContent("Link copied");
-    expect(within(chip).getByTestId("copied-tick")).toBeInTheDocument();
+    const bar = screen.getByRole("banner");
+    expect(bar).toHaveTextContent("Link copied");
+    expect(within(bar).getByTestId("copied-tick")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
   });
 
@@ -629,15 +629,15 @@ describe("#12 P15: the Lost connection screen", () => {
 });
 
 describe("#06 P9: Copy code and Share while you wait alone", () => {
-  it("#06 P9 (#20 P6: the code itself copies; changed by #30 P7: it copies the room link): clicking it copies the link; 'Link copied' for 1.6 s, then goes back", async () => {
+  it("#06 P9 (#20 P6: the code itself copies; changed by #30 P7: it copies the room link; #32 P43: the link icon does): clicking it copies the link; 'Link copied' for 1.6 s, then goes back", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     await renderInRoom();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      const chip = screen.getByRole("button", { name: "Room ABC-DEF: copy the invite link" });
+      const chip = screen.getByRole("banner");
       await act(async () => {
-        fireEvent.click(chip);
+        fireEvent.click(screen.getByRole("button", { name: "Copy the invite link" }));
       });
       expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/room/ABCDEF`);
       expect(chip).toHaveTextContent("Link copied");

@@ -618,10 +618,9 @@ describe("#17 P12: 1 by 1", () => {
       ),
       by: "guest",
     });
-    // The button never leaves: during the countdown it's Stop.
+    // The button never leaves: during the countdown it's Stop (pressing it: the next test, #32 P46).
     expect(screen.queryByRole("button", { name: "Snap" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
     await later(2_000);
     expect(screen.getByTestId("countdown")).toHaveTextContent(/^1$/); // 3, 2, 1
     expect(captures).toHaveLength(0);
@@ -633,6 +632,30 @@ describe("#17 P12: 1 by 1", () => {
     // Once it counts (no message from the room needed): Snap again.
     await later(1_000);
     expect(screen.getByRole("button", { name: "Snap" })).toBeEnabled();
+  });
+
+  it("Stop during the countdown (before its photo): sent at once; your countdown freezes straight away (changed by #32 P46)", async () => {
+    const ws = await renderShoot(booth({}, { oneByOne: true, timer: 3, screen: "shooting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Snap" }));
+    server(ws, {
+      type: "booth",
+      booth: booth(
+        {},
+        {
+          oneByOne: true,
+          timer: 3,
+          screen: "shooting",
+          run: { startedAt: Date.now(), count: 1, sides: [] },
+        },
+      ),
+      by: "guest",
+    });
+    expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
+    expect(screen.queryByTestId("countdown-bar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("countdown")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeDisabled(); // (once is enough)
   });
 });
 

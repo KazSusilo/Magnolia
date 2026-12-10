@@ -1163,7 +1163,17 @@ off until you turn it on, and Select that works while you two differ. Spec: [`do
    whole countdown, started where the countdown is, so a late arrival joins it midway.
 5. **A screen-reader label lost in the mockup** (the line under Select) was caught by the older tests while
    updating them: put back.
-6. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
+6. **Round 4, after the user tried the PR:** another round of mockups on its own throwaway branch. The big one
+   was a rule for how things react, worked out with the user screen by screen: buttons that do something sink by
+   their edge; things you choose from or open shrink a little (so a list's gaps never move); "selected" is a gold
+   ring, not a yellow fill; plain links only darken. Under that, every raised edge became 4 px (yellow ones were 5,
+   so a button grew as it turned yellow). Also: the code box never hints at which characters codes use, even while
+   you type; the room chip copies the code or the link; Lobby vs Again on Done is a clash like Layout's.
+7. **Stopping a shoot used to throw away the newest photo** if it was under a second old (the room's rule, so both
+   browsers surely have it). With "tap a photo to stop" that meant tapping a photo could delete it. Now Stop and
+   tapping both wait out that second before telling the room, and your countdown freezes straight away. The user
+   wants both screens to freeze at once too: that's #33, before 1.0.
+8. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
    plainly, and a test checks it's the same key.
 
 **Numbers:** shared 208, web 704, realtime 453 tests; e2e 374 in every browser and lane (the one failure, the new phone test asking Firefox for a camera permission it doesn't take, fixed in the test), and the 15 changed e2e files 3× (360 runs, all passed); mutation testing: **58 planted, 58 caught** (56 at first: a short name couldn't show Swap sides moving, and the theme check read the script's result rather than its source; both sharpened); 1 independent review: 2 real bugs (your pick's outline never drew in the lobby; Random and a partner leaving kept the clash), the phone overflowing at 390 px, "1/6" for screen readers, and a wrong claim in the spec (that a gap stops Select spam), all fixed or corrected with a test first; about 105 older tests updated to the spec, each marked "(changed by #32 Pn)".

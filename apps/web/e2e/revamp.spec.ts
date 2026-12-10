@@ -60,20 +60,23 @@ test.describe("#30 P15: each of you picks", () => {
 });
 
 test.describe("#30 P7: the room code is the copy button", () => {
-  test("pressing it copies the room link and says Link copied", async ({
+  test("pressing the link icon copies the room link and says Link copied; the code copies the code (changed by #32 P43)", async ({
     page,
     context,
     browserName,
   }) => {
     test.skip(browserName !== "chromium", "reading the clipboard back needs Chrome's permission");
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await createBooth(page, "Alex");
-    const chip = page.getByRole("button", { name: /copy the invite link/ });
-    await chip.click();
+    const code = await createBooth(page, "Alex");
+    const chip = page.getByRole("banner");
+    await page.getByRole("button", { name: "Copy the invite link" }).click();
     await expect(chip).toContainText("Link copied");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe(page.url());
     await expect(chip).not.toContainText("Link copied", { timeout: 3000 });
+    await page.getByRole("button", { name: `Room ${code}: copy the code` }).click();
+    await expect(chip).toContainText("Code copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
   });
 });
 

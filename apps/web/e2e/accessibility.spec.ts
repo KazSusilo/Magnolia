@@ -31,13 +31,14 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
   });
 
-  test("join pop-up, including the error states (changed by #32 P6: the error never lists the left-out characters)", async ({
+  test("join pop-up, including the error states (changed by #32 P6, P39: nothing while you type, 'No room…' on Join)", async ({
     page,
   }) => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Room code").fill("ab0");
-    await dialog.getByText(/That isn't a room code/).waitFor();
+    await dialog.getByRole("button", { name: "Join", exact: true }).click();
+    await dialog.getByText(/No room with that code/).waitFor();
     await expectAccessible(page);
 
     await dialog.getByLabel("Room code").fill("ZZZZZZ");

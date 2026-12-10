@@ -76,10 +76,10 @@ describe("P39: the code box says nothing about what codes are made of", () => {
       expect(dialog).toHaveTextContent("6 characters");
       expect(dialog).not.toHaveTextContent(/never use|isn't a room code|Codes are/);
     }
-    fireEvent.click(within(dialog).getByRole("button", { name: "Join", exact: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Join" }));
     expect(dialog).toHaveTextContent("No room with that code, check with your partner");
     fireEvent.change(box, { target: { value: "ABC" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Join", exact: true }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Join" }));
     expect(dialog).toHaveTextContent("No room with that code, check with your partner");
   });
 });
@@ -271,7 +271,7 @@ describe("P44: picks shrink and get a gold ring only when shared", () => {
 describe("P44: quiet links", () => {
   it("'Sienna is looking at Classic': the shortcut is underlined, not bold, darker on hover", async () => {
     await inRoom({ ...DEFAULT_BOOTH, step: "layout", layouts: { host: "grid", guest: "4-cut" } });
-    const shortcut = screen.getByRole("button", { name: "Classic", exact: true });
+    const shortcut = screen.getByRole("button", { name: "Classic" });
     expect(shortcut).toHaveClass("underline", "hover:text-foreground");
     expect(shortcut).not.toHaveClass("font-bold");
   });

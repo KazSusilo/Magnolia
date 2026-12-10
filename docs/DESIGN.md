@@ -335,6 +335,14 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 
 ### Since #32 (polish)
 
+- **How things react (round 4):** buttons that do something sink by their 4 px edge when pressed (`.press`);
+  things you choose from or open shrink to 97% (`.shrink`: picks, tabs, Get ready's tiles, Pick's photos, the home
+  and Photobooth cards); "selected" is a gold ring drawn inside (`.pick-pill` with `data-mine` + `data-theirs`; 1 by
+  1 on; the shoot's photo shown big); plain links darken only. A hover tint on everything pressable, only with a
+  mouse (`@media (hover: hover)`): darker; in dark mode lighter, and yellow deeper. Every raised edge is 4 px.
+- **Stopping keeps the newest photo:** Stop and tapping a photo (during a Timed run) wait until the newest photo is
+  1 s old before telling the room (`photoGraceMs`), and freeze your countdown at once.
+
 - **Select while you differ** (lobby, Layout, Style): your Select is for your own pick and counts; changing your
   pick clears only yours; both selected on different ones → the room clears both and sets `booth.clash` ("You both
   need to pick the same one") until either of you picks or selects again. Your partner's pick shows as "Sienna is
@@ -710,3 +718,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 128 | Local time off by default                                                                                                         | On (#30)                                                                  | The user                                                                                                                                 |
 | 129 | Grid: thinner gaps, the same edge                                                                                                 | The same border everywhere                                                | The user: the border inside looked too thick                                                                                             |
 | 130 | Real-code mockups on a throwaway branch, screenshotted for the spec                                                               | Drawings                                                                  | Corrections land once, on the real thing                                                                                                 |
+| 131 | Press down for actions, shrink for choices, gold ring for selected, quiet links                                                   | One press style for everything                                            | The user, screen by screen (round 4)                                                                                                     |
+| 132 | Every raised edge 4 px                                                                                                            | Yellow 5 px                                                               | A button grew as it turned yellow                                                                                                        |
+| 133 | Stop waits (at most 1 s) to keep the newest photo                                                                                 | Drop a photo under 1 s old                                                | Tapping a photo to stop would have deleted it                                                                                            |
+| 134 | The code box never hints at what codes contain                                                                                    | A live "codes never use 0, O, 1, I"                                       | The user: it narrows a guesser's search                                                                                                  |

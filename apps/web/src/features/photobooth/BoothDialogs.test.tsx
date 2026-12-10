@@ -159,22 +159,25 @@ describe("JoinBoothDialog", () => {
     expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
-  it("explains short codes only after trying to join (without asking the server) (changed by #32 P6: the wording)", async () => {
+  it("a short code: only on Join, without asking the server, 'No room with that code' (changed by #32 P6, P39: the wording)", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "abc" } });
     expect(codeInput()).not.toHaveAttribute("aria-invalid");
     await join();
     expect(checkRoom).not.toHaveBeenCalled();
     expect(codeInput()).toHaveAttribute("aria-invalid", "true");
-    expect(screen.getByText("Codes are 6 characters")).toBeInTheDocument();
+    expect(screen.getByText("No room with that code, check with your partner")).toBeInTheDocument();
   });
 
-  it("points out a code that can't be right straight away, without saying which characters codes leave out (changed by #32 P6)", async () => {
+  it("a code that can't be right: nothing while you type, 'No room with that code' on Join, never which characters codes leave out (changed by #32 P6, P39)", async () => {
     render(<JoinBoothDialog open onClose={() => {}} />);
     fireEvent.change(codeInput(), { target: { value: "ab0" } });
-    expect(screen.getByText("That isn't a room code, check with your partner")).toBeInTheDocument();
-    expect(screen.queryByText(/0, O, 1|never use/)).not.toBeInTheDocument();
+    expect(codeInput()).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByText("6 characters")).toBeInTheDocument();
+    expect(screen.queryByText(/0, O, 1|never use|isn't a room code/)).not.toBeInTheDocument();
     await join();
     expect(checkRoom).not.toHaveBeenCalled();
+    expect(codeInput()).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("No room with that code, check with your partner")).toBeInTheDocument();
   });
 });

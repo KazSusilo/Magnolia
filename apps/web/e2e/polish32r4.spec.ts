@@ -68,7 +68,9 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   const grid = page.getByRole("radio", { name: /^Grid/ });
   await grid.hover();
   await page.waitForTimeout(250);
-  expect(await style(grid, "filter")).toBe("brightness(0.95)");
+  // Only with a mouse: a touchscreen (the iPhone lane) never gets a stuck tint after a tap.
+  const mouse = await page.evaluate(() => matchMedia("(hover: hover)").matches);
+  expect(await style(grid, "filter")).toBe(mouse ? "brightness(0.95)" : "none");
   await page.mouse.move(0, 0);
   await page.waitForTimeout(250);
   expect(await style(grid, "filter")).toMatch(/none|brightness\(1\)/);

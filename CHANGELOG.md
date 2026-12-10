@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/KazSusilo/Magnolia/compare/v0.2.3...v0.2.4) (2026-12-10)
+
+
+### Features
+
+* the new look (Fusion), dark mode, picking together, local time ([#30](https://github.com/KazSusilo/Magnolia/issues/30)) ([#30](https://github.com/KazSusilo/Magnolia/issues/30)) ([e89711e](https://github.com/KazSusilo/Magnolia/commit/e89711ed1f2616f44cfb43c7940dd8406f01651e))
+
 ## [0.2.3](https://github.com/KazSusilo/Magnolia/compare/v0.2.2...v0.2.3) (2026-12-08)
 
 

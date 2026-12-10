@@ -37,15 +37,17 @@ async function together(page: Page, browser: import("@playwright/test").Browser)
 }
 
 test.describe("#20 the lobby", () => {
-  test("P1, P3: you both start in the lobby; both press Ready: you're both on the Photobooth's Layout", async ({
+  test("P1, P3: you both start in the lobby; both press Ready: you're both on the Photobooth's Layout (changed by #32 W, P12: 'Waiting for Sam', 'Alex selected Photobooth')", async ({
     page,
     browser,
   }) => {
     const { sam } = await together(page, browser);
     for (const p of [page, sam.page]) await expect(lobbyHeading(p)).toBeVisible();
     await page.getByRole("button", { name: "Ready" }).click();
-    await expect(page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Sam…");
-    await expect(sam.page.getByRole("status", { name: "Ready" })).toHaveText("Alex is ready");
+    await expect(page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Sam");
+    await expect(sam.page.getByRole("status", { name: "Ready" })).toHaveText(
+      "Alex selected Photobooth",
+    );
     await sam.page.getByRole("button", { name: "Ready" }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
@@ -108,7 +110,7 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby)", async ({
+  test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby; by #32 P8: it shows just your name)", async ({
     page,
     browser,
   }) => {
@@ -127,7 +129,8 @@ test.describe("#20 the lobby", () => {
       0,
     );
     await expect(sam.page.getByRole("button", { name: /colour/i })).toHaveCount(0);
-    await expect(sam.page.getByTestId("self-tile")).toContainText("You (Sam)");
+    await expect(sam.page.getByTestId("self-tile")).toContainText("Sam");
+    await expect(sam.page.getByTestId("self-tile")).not.toContainText("You (Sam)");
     await sam.page.reload();
     await expect(sam.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
     await expect.poll(() => tileColour(sam.page, "self-tile")).toBe(violet);

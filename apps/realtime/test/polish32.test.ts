@@ -219,3 +219,40 @@ describe("#32 P18: no going back from the shoot", () => {
     expect((await roomBooth(room.code)).step).toBe("shoot");
   });
 });
+
+describe("#32 review: the clash never outlives its reason", () => {
+  async function clashInLobby() {
+    vi.spyOn(activityRules, "availableIds").mockReturnValue(["photobooth", "draw", "word-chain"]);
+    const room = await roomWithHost({ guest: true, lobby: true });
+    const lobby = await roomBooth(room.code);
+    room.host.send({ type: "set-activity", activity: "draw" });
+    await until(room.guest, (b) => b.picks.host === "draw");
+    later(1000);
+    room.host.send({ type: "set-ready", ready: true, layout: lobby.layout, activity: "draw" });
+    room.guest.send({
+      type: "set-ready",
+      ready: true,
+      layout: lobby.layout,
+      activity: "photobooth",
+    });
+    await until(room.host, (b) => b.clash);
+    later(1000);
+    return room;
+  }
+
+  it("Random lands you both on the same one: the clash clears", async () => {
+    const room = await clashInLobby();
+    room.guest.send({ type: "roll" });
+    const b = await until(room.host, (b) => b.roll !== null);
+    expect(b.picks.host).toBe(b.picks.guest);
+    expect(b.clash).toBe(false);
+  });
+
+  it("your partner leaves: the clash clears", async () => {
+    const room = await clashInLobby();
+    room.guest.send({ type: "leave" });
+    await room.guest.waitForClose();
+    await settle();
+    expect((await roomBooth(room.code)).clash).toBe(false);
+  });
+});

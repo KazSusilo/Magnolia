@@ -62,7 +62,7 @@ for (const size of SIZES) {
         await alex.page.goto("/photobooth?action=create");
         const dialog = alex.page.getByRole("dialog", { name: "Create a room" });
         await dialog.getByLabel(/your name/i).fill("Alex");
-        await dialog.getByRole("button", { name: "Create room" }).click();
+        await dialog.getByRole("button", { name: "Create", exact: true }).click();
         await expect(alex.page).toHaveURL(/\/room\//);
         const code = (await alex.page.getByTestId("room-code").textContent())!.trim();
         await look(alex.page, `lobby-alone-${size.name}-${theme}`);

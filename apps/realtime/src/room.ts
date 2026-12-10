@@ -322,6 +322,8 @@ export class Room extends DurableObject<Env> {
               picks: { host: landed, guest: landed },
               ready: NOBODY_READY,
               roll: { activity: landed, at: Date.now() },
+              // (You both land on the same one: nothing to clash about, review.)
+              clash: false,
             };
           },
           { gap: "roll" },
@@ -1009,8 +1011,9 @@ export class Room extends DurableObject<Env> {
             : stopShoot(current.booth, silentSince, roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (current.booth.ready.host || current.booth.ready.guest) {
-        const booth = { ...current.booth, ready: NOBODY_READY };
+      } else if (current.booth.ready.host || current.booth.ready.guest || current.booth.clash) {
+        // (Your partner gone: no Selects, and no clash left on screen; review.)
+        const booth = { ...current.booth, ready: NOBODY_READY, clash: false };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       }

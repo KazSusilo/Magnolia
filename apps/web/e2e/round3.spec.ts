@@ -45,7 +45,7 @@ test("@media P41: the cameras are the same size on Get ready and during the shoo
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   const before = await box(page, "photo-frame");
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-  await expect(page.getByRole("heading", { name: /Photo 1 of/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Photo 1 of \d$/ })).toHaveText(/^1\/\d$/); // (#32 P20: "1/6", read as "Photo 1 of 6")
   const after = await box(page, "photo-frame");
   expect(Math.abs(after.width - before.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);

@@ -196,7 +196,7 @@ test.describe("being in a booth together", () => {
 });
 
 test.describe("P1–P3: your name, on your name tag", () => {
-  test("rename yourself from your tag: your partner sees it at once; Esc closes, back on your tag; clicking away closes (changed by #30 P10: the tag menu saves as you type, so there's no Enter to save or Esc to cancel)", async ({
+  test("rename yourself from your tag: your partner sees it at once; Esc closes, back on your tag; clicking away closes (changed by #30 P10: the tag menu saves as you type, so there's no Enter to save or Esc to cancel; by #32 P8: the tag shows just your name)", async ({
     page,
     browser,
   }) => {
@@ -212,12 +212,12 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(box).toHaveValue("Alex");
     await expect(box).toBeFocused();
     await page.keyboard.type("Lex"); // the name was selected, so this replaces it
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
+    await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
     await expect(samSeesAlex).toContainText("Lex");
     // Esc closes the menu (the name stays: it's already saved) and focus goes back to your tag.
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
+    await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
     await expect(ownTag(page, "host")).toBeFocused();
 
     // Keyboard only: Enter on the tag opens the menu; Esc closes it, back on the tag.
@@ -232,7 +232,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await expect(box).toBeFocused();
     await page.keyboard.type("x".repeat(30));
     await expect(box).toHaveValue("x".repeat(24));
-    await expect(ownTag(page, "host")).toHaveText(`You (${"x".repeat(24)})`, VISIBLE);
+    await expect(ownTag(page, "host")).toHaveText("x".repeat(24), VISIBLE);
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
     await expect(ownTag(page, "host")).toBeFocused();
@@ -243,19 +243,19 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.keyboard.type("Alexa");
     await page.getByTestId("pick-panel").getByRole("heading", { name: "Photobooth" }).click();
     await expect(box).toHaveCount(0);
-    await expect(ownTag(page, "host")).toHaveText("You (Alexa)", VISIBLE);
+    await expect(ownTag(page, "host")).toHaveText("Alexa", VISIBLE);
     await expect(samSeesAlex).toContainText("Alexa");
     await sam.context.close();
   });
 
-  test("works while you wait alone, and the lobby remembers your new name next time (changed by #30 P10: saves as you type)", async ({
+  test("works while you wait alone, and the lobby remembers your new name next time (changed by #30 P10: saves as you type; by #32 P8: just your name)", async ({
     page,
   }) => {
     await createBooth(page, "Alex");
     await ownTag(page, "host").click();
     await page.keyboard.type("Lex");
     await page.keyboard.press("Escape");
-    await expect(ownTag(page, "host")).toHaveText("You (Lex)", VISIBLE);
+    await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
     await leaveBooth(page);
     await expect(page).toHaveURL(/\/photobooth$/);
     await page.goto("/photobooth?action=create");
@@ -286,7 +286,7 @@ test.describe("P8: a code that leaked: leave and make a new booth", () => {
 });
 
 test.describe("wrong codes", () => {
-  test("counts down, then blocks for 15 minutes (even a correct code)", async ({
+  test("counts down, then blocks for 15 minutes (even a correct code) (changed by #32 P6: the new wording, 'tries')", async ({
     page,
     browser,
   }) => {
@@ -296,15 +296,19 @@ test.describe("wrong codes", () => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog", { name: "Join a room" });
     const box = dialog.getByLabel("Room code");
-    const join = dialog.getByRole("button", { name: "Join room" });
+    const join = dialog.getByRole("button", { name: "Join", exact: true });
     const wrong = ["ZZZZZZ", "ZZZZZY", "ZZZZZX", "ZZZZZW", "ZZZZZV"];
 
     await box.fill(wrong[0]!);
     await join.click();
     await expect(
-      dialog.getByText("No room with that code. Check it with your partner.", { exact: true }),
+      dialog.getByText("No room with that code, check with your partner", { exact: true }),
     ).toBeVisible();
-    for (const [i, left] of ["3 attempts left", "2 attempts left", "1 attempt left"].entries()) {
+    for (const [i, left] of [
+      "\\(3 tries left\\)",
+      "\\(2 tries left\\)",
+      "\\(1 try left\\)",
+    ].entries()) {
       await box.fill(wrong[i + 1]!);
       await join.click();
       await expect(dialog.getByText(new RegExp(left))).toBeVisible();
@@ -321,7 +325,7 @@ test.describe("wrong codes", () => {
   });
 });
 
-test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil (changed by #30 P9: the tag starts with your colour dot)", async ({
+test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil (changed by #30 P9: the tag starts with your colour dot; by #32 P8: just your name)", async ({
   page,
   isMobile,
 }) => {
@@ -333,7 +337,7 @@ test("P1: at rest your tag fits your name (no empty space); on hover it widens t
     tag.evaluate((button) => {
       const range = document.createRange();
       range.selectNodeContents(
-        [...button.querySelectorAll("span")].find((s) => s.textContent === "You (Alex)")!,
+        [...button.querySelectorAll("span")].find((s) => s.textContent === "Alex")!,
       );
       const t = range.getBoundingClientRect();
       const dot = button.querySelector("span[aria-hidden]")!.getBoundingClientRect();
@@ -382,7 +386,7 @@ test.describe("privacy and names on screen", () => {
     await sam.context.close();
   });
 
-  test("#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs", async ({
+  test("#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs (changed by #32 P8: your tag shows just the name)", async ({
     page,
     browser,
   }) => {
@@ -396,7 +400,7 @@ test.describe("privacy and names on screen", () => {
 
     await expect(page.getByTestId("room-status")).toHaveText(`${evil} is here!`);
     await expect(page.getByTestId("partner-tile")).toContainText(evil);
-    await expect(ownTag(sam.page, "guest")).toHaveText(`You (${evil})`, VISIBLE);
+    await expect(ownTag(sam.page, "guest")).toHaveText(evil, VISIBLE);
 
     for (const p of [page, sam.page]) {
       await expect(p.locator('img[src="x"]')).toHaveCount(0);

@@ -36,7 +36,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await sam.context.close();
   });
 
-  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too)", async ({
+  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut)", async ({
     page,
     browser,
   }) => {
@@ -46,16 +46,17 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("radio", { name: /^Grid/ }).click();
     await chosen(sam.page, /^Grid$/);
-    // Alex: still on the 4 cut, Sam's pick marked, and no Select until they agree.
+    // Alex: still on the 4 cut, Sam's pick marked; Select still there (#32 P16), and Sam's pick named under it.
     await chosen(page, /^Classic$/);
     await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    await expect(page.getByRole("button", { name: "Select" })).toHaveCount(0);
-    await expect(page.getByText("Choose the same layout to start")).toBeVisible();
-    // Alex goes to Sam's choice: both on the Grid, with who made it so.
-    await page.getByRole("button", { name: /Go to Sam's choice: Grid/ }).click();
+    await expect(page.getByRole("button", { name: "Select" })).toBeEnabled();
+    await expect(page.getByText("Sam is looking at Grid")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Go to/ })).toHaveCount(0);
+    // Alex goes to Sam's choice (the "Grid" in that line): both on the Grid, with who made it so.
+    await page.getByRole("button", { name: "Grid", exact: true }).click();
     await chosen(page, /^Grid$/);
     await chosen(sam.page, /^Grid$/);
     await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
@@ -99,7 +100,7 @@ test.describe("Ready: moving on together", () => {
   const step = (p: Page) =>
     p.getByRole("list", { name: "Photobooth steps" }).locator('[aria-current="step"]');
 
-  test("both press Ready: both screens move to the Shoot step; Back returns you both to Layout", async ({
+  test("both press Ready: both screens move to the Shoot step; no Back from it (changed by #32 P15: 'Alex selected Classic', 'Waiting for Sam'; by #32 P18: no Back)", async ({
     page,
     browser,
   }) => {
@@ -108,17 +109,19 @@ test.describe("Ready: moving on together", () => {
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
     await page.getByRole("button", { name: "Select" }).click();
-    await expect(sam.page.getByText("Alex is ready")).toBeVisible();
-    await expect(page.getByText("Waiting for Sam…")).toBeVisible();
+    await expect(sam.page.getByText("Alex selected Classic")).toBeVisible();
+    await expect(page.getByText("Waiting for Sam", { exact: true })).toBeVisible();
     await sam.page.getByRole("button", { name: "Select" }).click();
     for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
-    await sam.page.getByRole("button", { name: "Back", exact: true }).click();
-    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Layout/);
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+      await expect(p.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+    }
     await sam.context.close();
   });
 });
 
-test("P9: the Ready button stays still when pressed; its message goes on a line under it", async ({
+test("P9: the Ready button stays still when pressed; its message goes on a line under it (changed by #32 W: no …)", async ({
   page,
   browser,
 }) => {
@@ -133,7 +136,7 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const before = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
   await page.getByRole("button", { name: "Select" }).click();
   const status = page.getByRole("status", { name: "Ready" });
-  await expect(status).toHaveText("Waiting for Sam…");
+  await expect(status).toHaveText("Waiting for Sam");
   // Buttons lift 2px while hovered (easing in over 0.15 s): that's hover feedback, not moving. Measure at rest.
   await page.mouse.move(0, 0);
   await page.evaluate(() =>
@@ -236,7 +239,7 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
         for (const waiting of [false, true]) {
           if (waiting) await page.getByRole("button", { name: "Select" }).click();
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
-            waiting ? "Waiting for Sam…" : "",
+            waiting ? "Waiting for Sam" : "",
           );
           const at = `${width}×${height}${waiting ? ", waiting" : ""}`;
           const { list, panel } = await underTheVideos(at);
@@ -258,7 +261,7 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
   });
 });
 
-test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person", async ({
+test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person (changed by #32 P18: no Back from Get ready, so nobody-ready is checked there)", async ({
   page,
   browser,
 }) => {
@@ -306,12 +309,10 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
     await expectColor(p, "host", alexColor);
     await expectColor(p, "guest", samColor);
   }
-  // Changes closer together than half a second are ignored by design; a test is faster than any person.
-  await page.waitForTimeout(600);
-  await sam.page.getByRole("button", { name: "Back", exact: true }).click();
   for (const p of [page, sam.page]) {
-    await expect(p.getByRole("button", { name: "Select" })).toBeVisible(); // not "Deselect"
+    await expect(p.getByRole("button", { name: "Ready", exact: true })).toBeVisible(); // not "Not ready"
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
+    await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   }
   await sam.context.close();
 });

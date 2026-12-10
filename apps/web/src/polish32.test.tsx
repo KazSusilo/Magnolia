@@ -226,6 +226,14 @@ describe("P12: the lobby while you differ", () => {
     fireEvent.click(screen.getByRole("button", { name: "Doodle" }));
     expect(p.onPick).toHaveBeenCalledWith("draw");
   });
+  it("P10: your pick alone is outlined inside the item (no ring outside it eating the gaps)", () => {
+    picker();
+    const mine = screen.getByRole("radio", { name: /^Photobooth/ });
+    expect(mine).toHaveClass("outline-2", "-outline-offset-2");
+    // (review: Tailwind's outline-none sets the outline's style to none, so with it the outline never draws.)
+    expect(mine).not.toHaveClass("outline-none");
+    expect(mine.className).not.toMatch(/shadow-\[0_0_0_/);
+  });
   it("'Sam selected Doodle' once Sam has; the clash: 'You both need to pick the same one'", () => {
     picker({ ready: { me: false, partner: true } });
     expect(screen.getByText(/Sam selected/)).toHaveTextContent("Sam selected Doodle");
@@ -398,9 +406,12 @@ describe("P18–P20: the shoot", () => {
   });
   it("shooting: '1/6' and Snap", async () => {
     await inRoom(shootBooth("shooting"));
-    expect(screen.getByRole("heading", { name: "1/6" })).toBeInTheDocument();
+    // On screen "1/6"; screen readers hear "Photo 1 of 6" (review: "1/6" can be read as a fraction or a date).
+    const heading = screen.getByRole("heading", { name: "Photo 1 of 6" });
+    expect(heading).toHaveTextContent(/^1\/6$/);
     expect(screen.getByRole("button", { name: "Snap" })).toBeInTheDocument();
-    expect(screen.queryByText(/Take photo|Photo 1 of/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Take photo/)).not.toBeInTheDocument();
+    expect(document.body.innerHTML).not.toMatch(/Take photo/);
   });
 });
 

@@ -281,7 +281,7 @@ export function ActivityPicker({
                   // Coming soon: shown, not pickable (#30 P22).
                   aria-disabled={rolling || !x.available || undefined}
                   onClick={() => !rolling && x.available && onPick(x.id)}
-                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-edge)]" : isMine ? "bg-card outline-2 -outline-offset-2 outline-primary-edge" : "bg-card"} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
+                  className={`press flex items-center gap-2.5 rounded-full px-4 text-left text-sm font-extrabold focus-visible:ring-2 focus-visible:ring-ring ${lit === x.id ? "roll-on" : ""} ${both ? "bg-primary text-primary-foreground shadow-[0_4px_0_var(--primary-edge)]" : isMine ? "bg-card outline-2 -outline-offset-2 outline-primary-edge" : "bg-card outline-none"} ${both ? "outline-none" : ""} ${!x.available && !isMine && !isTheirs && lit !== x.id ? "text-muted-foreground" : ""}`}
                 >
                   {Icon && <Icon aria-hidden className="size-4 shrink-0" />}
                   <span className="min-w-0 flex-1 truncate">{x.name}</span>

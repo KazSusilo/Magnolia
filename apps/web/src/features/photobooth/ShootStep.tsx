@@ -609,14 +609,14 @@ export function ShootSettingsBar({
   const unselected = "bg-card text-ink-soft hover:bg-secondary";
   return (
     <div data-testid="settings-row" className="flex flex-nowrap justify-center gap-1.5">
-      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Take photo). */}
+      {/* The timer: click to cycle 3 → 5 → 10, in either mode (1 by 1: after you both press Snap). */}
       <button
         type="button"
         data-testid="timer"
         aria-label={`Timer: ${timer} seconds`}
         title={
           oneByOne
-            ? `${timer} seconds after you both press Take photo`
+            ? `${timer} seconds after you both press Snap`
             : `${timer} seconds between photos`
         }
         className={`${tile} ${unselected}`}

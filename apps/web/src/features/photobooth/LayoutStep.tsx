@@ -422,7 +422,7 @@ export function ReadyBox({
   gap?: string;
   partnerName: string;
   onReady: (ready: boolean) => void;
-  /** The button's name ("Ready", "I'm ready", "Take photo", "Continue"); pressed, it's "Not ready". */
+  /** The button's name ("Ready", "Select", "Snap", "Continue"); pressed, it's "Not ready". */
   label?: string;
   /** Its name once pressed (press again to take it back). */
   pressedLabel?: string;

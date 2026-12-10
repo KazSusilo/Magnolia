@@ -7,7 +7,10 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const box = async (p: Page, sel: ReturnType<Page["getByTestId"]>) => (await sel.boundingBox())!;
 /** The bottom of a button including its raised edge (the lip under it, 4–5 px). */
 const lip = (s: string) => {
-  const m = /(?:^|,\s*)(?:rgba?\([^)]*\)\s+)?0px\s+(\d+(?:\.\d+)?)px\s+0px(?:\s+0px)?(?:\s+rgba?\([^)]*\))?\s*(?:,|$)/.exec(s);
+  const m =
+    /(?:^|,\s*)(?:rgba?\([^)]*\)\s+)?0px\s+(\d+(?:\.\d+)?)px\s+0px(?:\s+0px)?(?:\s+rgba?\([^)]*\))?\s*(?:,|$)/.exec(
+      s,
+    );
   return m ? Number(m[1]) : 0;
 };
 
@@ -36,8 +39,11 @@ test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; 
     }),
   );
   // No ring outside an item (it would eat into the gap): any ring is drawn inside (inset) or as an outline.
-  for (const s of shapes) expect(s.shadow).not.toMatch(/(^|,\s*)(rgba?\([^)]*\)\s+)?0px 0px 0px [1-9]/);
-  const visible = shapes.slice(1).map((s, i) => s.top - (shapes[i]!.bottom + lip(shapes[i]!.shadow)));
+  for (const s of shapes)
+    expect(s.shadow).not.toMatch(/(^|,\s*)(rgba?\([^)]*\)\s+)?0px 0px 0px [1-9]/);
+  const visible = shapes
+    .slice(1)
+    .map((s, i) => s.top - (shapes[i]!.bottom + lip(shapes[i]!.shadow)));
   for (const g of visible) expect(Math.abs(g - visible[0]!)).toBeLessThanOrEqual(1);
   // Under Ready: the same 6 px as the lines above it.
   const ready = page.getByRole("button", { name: "Ready" });
@@ -59,7 +65,10 @@ test("P12, P15, P16: Layout while you differ, between two people", async ({ page
   await expect(page.getByText("Sienna is looking at Classic")).toBeVisible();
   // P15: Select lines up with the panel's text.
   const select = (await page.getByRole("button", { name: "Select" }).boundingBox())!;
-  const name = (await page.getByTestId("layout-panel").getByText("Grid", { exact: true }).boundingBox())!;
+  const name = (await page
+    .getByTestId("layout-panel")
+    .getByText("Grid", { exact: true })
+    .boundingBox())!;
   expect(Math.abs(select.x - name.x)).toBeLessThanOrEqual(1);
   await sienna.page.getByRole("button", { name: "Select" }).click();
   await expect(page.getByText("Sienna selected Classic")).toBeVisible();
@@ -81,7 +90,8 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 }) => {
   test.setTimeout(150_000);
   const sienna = await together(page, browser);
-  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Turn on camera" }).click();
+  for (const p of [page, sienna.page])
+    await p.getByRole("button", { name: "Turn on camera" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
   await expect(page.getByText("You both picked")).toBeVisible();
@@ -100,7 +110,7 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   expect(Math.round((await tag.boundingBox())!.height)).toBe(30);
 
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
-  await expect(page.getByRole("heading", { name: "1/4" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Photo 1 of 4" })).toBeVisible();
   const swap = page.getByRole("button", { name: "Swap sides" });
   const before = (await swap.boundingBox())!;
   await sienna.page.getByRole("button", { name: "Snap" }).click();
@@ -114,27 +124,39 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   const camsDuring = await box(page, frame);
   expect(Math.abs(camsDuring.y - cams.y)).toBeLessThanOrEqual(1);
   // P23: the bar close under "1/4" (16 px, was ~37).
-  const heading = (await page.getByRole("heading", { name: "1/4" }).boundingBox())!;
+  const heading = (await page.getByRole("heading", { name: "Photo 1 of 4" }).boundingBox())!;
   const barBox = (await bar.boundingBox())!;
   expect(barBox.y - (heading.y + heading.height)).toBeLessThanOrEqual(20);
   // P22: one animation over the whole countdown (3 s), not one per second.
-  expect(
-    await bar.locator("> div").evaluate((e) => getComputedStyle(e).animationDuration),
-  ).toBe("3s");
+  expect(await bar.locator("> div").evaluate((e) => getComputedStyle(e).animationDuration)).toBe(
+    "3s",
+  );
   for (let n = 2; n <= 4; n++) {
-    await expect(page.getByRole("heading", { name: `${n}/4` })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: `Photo ${n} of 4` })).toBeVisible({
+      timeout: 15_000,
+    });
     for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Snap" }).click();
   }
-  await expect(page.getByRole("heading", { name: "Pick your photos" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+    timeout: 30_000,
+  });
   for (const photo of [1, 2])
     await page.getByRole("button", { name: new RegExp(`^Photo ${photo}\\b`) }).click();
-  await expect(page.getByRole("list", { name: "Your photos" }).getByText("Sending…")).toHaveCount(0, {
-    timeout: 20_000,
-  });
+  await expect(page.getByRole("list", { name: "Your photos" }).getByText("Sending…")).toHaveCount(
+    0,
+    {
+      timeout: 20_000,
+    },
+  );
   await sienna.page.getByRole("button", { name: "Next" }).click({ timeout: 30_000 });
   await expect(page.getByText("Sienna is ready")).toBeVisible();
   // P35: the photos → Next, and Next (past its edge) → its line, the same gap.
-  const list = (await page.getByRole("list", { name: "Your photos" }).boundingBox())!;
+  // (From the photos themselves: the list has 6 px of padding round them.)
+  const photoBoxes = await page
+    .getByRole("list", { name: "Your photos" })
+    .getByRole("button")
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().bottom));
+  const list = { y: 0, height: Math.max(...photoBoxes) };
   const next = page.getByRole("button", { name: "Next" });
   const nb = (await next.boundingBox())!;
   const nextLip = lip(await next.evaluate((e) => getComputedStyle(e).boxShadow));
@@ -149,7 +171,10 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   // P30: every gap under a button the same (12 px past its edge); before and after downloading.
   const download = page.getByRole("button", { name: "Download" });
   await expect(download).toBeEnabled({ timeout: 20_000 });
-  const gapUnder = async (button: ReturnType<Page["getByRole"]>, below: ReturnType<Page["getByText"]>) => {
+  const gapUnder = async (
+    button: ReturnType<Page["getByRole"]>,
+    below: ReturnType<Page["getByText"]>,
+  ) => {
     const b = (await button.boundingBox())!;
     const l = lip(await button.evaluate((e) => getComputedStyle(e).boxShadow));
     return (await below.boundingBox())!.y - (b.y + b.height + l);
@@ -167,8 +192,37 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   expect(Math.abs(lb.y - (db.y + db.height + dl) - 12)).toBeLessThanOrEqual(1.5);
   expect(Math.abs((await gapUnder(lobby, reminder)) - 12)).toBeLessThanOrEqual(1.5);
   await page.getByRole("button", { name: "Again" }).click();
-  const waiting = page.getByText("Waiting for Sienna");
+  const waiting = page
+    .getByTestId("done-actions")
+    .locator("p[aria-hidden]", { hasText: "Waiting for Sienna" });
   expect(Math.abs((await gapUnder(lobby, waiting)) - 12)).toBeLessThanOrEqual(1.5);
   expect((await waiting.boundingBox())!.x).toBeCloseTo(lb.x, 0);
   await sienna.context.close();
+});
+
+test("@media review: on a phone (390 px), Get ready never scrolls sideways, even waiting for a 24-character name", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    permissions: ["camera", "microphone"],
+  });
+  const page = await ctx.newPage();
+  const code = await createBooth(page, "Alexandra-Catherine Rose");
+  const sienna = await newPerson(browser);
+  await joinBooth(sienna.page, code, "Sienna-Marguerite Annabe");
+  await expect(page.getByTestId("room-status")).toContainText("is here!");
+  for (const p of [page, sienna.page])
+    await p.getByRole("button", { name: "Turn on camera" }).click();
+  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
+  await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
+  const sideways = () =>
+    page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(await sideways()).toBe(false);
+  await page.getByRole("button", { name: "Ready" }).click();
+  await expect(page.getByText("Waiting for Sienna-Marguerite Annabe")).toBeVisible();
+  expect(await sideways()).toBe(false);
+  await sienna.context.close();
+  await ctx.close();
 });

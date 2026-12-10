@@ -95,10 +95,15 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   await sam.context.close();
 });
 
-test("P30: the local time only in the lobby (not on Layout)", async ({ browser }) => {
+test("P30: the local time only in the lobby (not on Layout) (changed by #32 P7: Sam turns it on first)", async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({ timezoneId: "Asia/Seoul" });
   const page = await ctx.newPage();
   const sam = await together(page, browser);
+  await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
+  await sam.page.getByRole("switch", { name: /Show my local time/ }).click();
+  await sam.page.keyboard.press("Escape");
   await expect(page.getByTestId("partner-tile").getByTitle(/local time/)).toBeVisible();
   await startPhotobooth(page, sam.page);
   await expect(page.getByTitle(/local time/)).toHaveCount(0);

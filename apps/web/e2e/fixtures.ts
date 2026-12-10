@@ -59,7 +59,7 @@ export async function joinBooth(page: Page, code: string, name: string) {
 export async function leaveBooth(page: Page) {
   await page.getByRole("button", { name: "Leave room" }).click();
   await page
-    .getByRole("dialog", { name: "Leave the room?" })
+    .getByRole("dialog", { name: "Leave room" })
     .getByRole("button", { name: "Leave" })
     .click();
 }

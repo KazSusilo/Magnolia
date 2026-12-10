@@ -875,6 +875,8 @@ function TheShoot({
         <h2
           ref={headingRef}
           tabIndex={-1}
+          // (Read as "Photo 1 of 6": "1/6" can be read as a fraction or a date; review.)
+          aria-label={done ? undefined : `Photo ${shoot.nextNumber} of ${count}`}
           className="text-center text-2xl font-black tracking-tight outline-none"
         >
           {done ? `All ${count} photos taken` : `${shoot.nextNumber}/${count}`}
@@ -906,7 +908,7 @@ function TheShoot({
               <ControlsRow
                 left={null}
                 middle={
-                  // The shoot button never disappears: Stop while a countdown runs; else Take photo / Continue /
+                  // The shoot button never disappears: Stop while a countdown runs; else Snap / Continue /
                   // Ready.
                   run && shoot.secondsLeft === null ? (
                     // In the second after the last photo of a run (until it counts): greyed, never Stop.
@@ -1049,11 +1051,14 @@ function ControlsRow({
   return (
     <div
       data-testid="shoot-controls"
-      // (The middle is one fixed width, so Snap / Stop / Not ready never push Swap sides about: #32 P21.)
-      className="mt-5 grid grid-cols-[1fr_10rem_1fr] items-start gap-3"
+      // (From 640 px the middle is one fixed width, so Snap / Stop / Not ready never push Swap sides about: #32
+      // P21. On a phone the row wraps instead, never wider than the screen; review.)
+      className="mt-5 flex flex-wrap items-start justify-center gap-3 sm:grid sm:grid-cols-[1fr_10rem_1fr]"
     >
       <div className="flex justify-end">{left}</div>
-      <div className="flex flex-col items-center gap-1 text-center">{middle}</div>
+      <div className="flex max-w-full min-w-0 flex-col items-center gap-1 text-center [&_[role=status]]:max-w-full [&_[role=status]]:truncate">
+        {middle}
+      </div>
       <div className="flex justify-start">{right}</div>
     </div>
   );

@@ -24,25 +24,27 @@ test.describe("accessibility", () => {
 
   test("create pop-up", async ({ page }) => {
     await page.goto("/photobooth?action=create");
-    const create = page.getByRole("dialog").getByRole("button", { name: "Create room" });
+    const create = page.getByRole("dialog").getByRole("button", { name: "Create", exact: true });
     // Scan once the human check has passed and the button has finished fading in from "disabled".
     await expect(create).toBeEnabled();
     await expect(create).toHaveCSS("opacity", "1");
     await expectAccessible(page);
   });
 
-  test("join pop-up, including the error states", async ({ page }) => {
+  test("join pop-up, including the error states (changed by #32 P6: the error never lists the left-out characters)", async ({
+    page,
+  }) => {
     await page.goto("/photobooth?action=join");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Room code").fill("ab0");
-    await dialog.getByText(/never use 0, O, 1 or I/).waitFor();
+    await dialog.getByText(/That isn't a room code/).waitFor();
     await expectAccessible(page);
 
     await dialog.getByLabel("Room code").fill("ZZZZZZ");
-    await dialog.getByRole("button", { name: "Join room" }).click();
+    await dialog.getByRole("button", { name: "Join", exact: true }).click();
     await dialog.getByText(/No room with that code/).waitFor();
     // Scan once Join room has finished fading back in from "disabled" (mid-fade, it reads as low contrast).
-    const join = dialog.getByRole("button", { name: "Join room" });
+    const join = dialog.getByRole("button", { name: "Join", exact: true });
     await expect(join).toBeEnabled();
     await expect(join).toHaveCSS("opacity", "1");
     await expectAccessible(page);

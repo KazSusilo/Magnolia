@@ -198,8 +198,12 @@ Streak / Colour Match.
 - **Cost:** no new messages; "Select while you differ" reuses the existing ready message under its 250 ms gap.
   Nothing new to store. Free.
 - **Finding things:** the join hint gives away less than before. Codes and the 5-tries limit are unchanged.
-- **Bothering the partner:** pressing Select on a different pick resets both to not ready; it's the same message
-  as Ready, so the existing per-seat gap stops spamming.
+- **Bothering the partner:** pressing Select on a different pick resets both to not ready. Select has no gap of
+  its own (two Selects at the same instant must both count), so a modified browser could re-select every 50 ms
+  and keep clearing its partner's Select and flickering the clash line, within the room's message budget (20 a
+  second, 1,000 an hour per seat). It can't move anyone on, cost anything or reach anyone else; the honest app
+  sends one per click. Accepted for 1.0 (the partner can leave); if it's ever abused, a 250 ms per-seat Select gap
+  on the lobby, Layout and Style (the independent review's suggestion).
 - **Growth:** nothing new on the server.
 - **Many at once:** both press Select on different picks at the same instant → the room handles them one at a
   time; the second sees the first's different pick and clears both, with the clash (tested). A Select names the
@@ -233,3 +237,7 @@ Streak / Colour Match.
   forget to download your card"; Leave room's new text (P34).
 - 2026-12-10: round 3: "is looking at" (not "picked": too close to "selected"); Polaroid's band shorter; the Grid
   drawing reads as four; the shoot's buttons further from the cameras; Pick's and Done's gaps even (P35–P37).
+- 2026-12-10: the independent review: your pick's outline in the lobby never drew (Tailwind's `outline-none`
+  cancelled it; fixed, with a test); Random and a partner leaving now clear the clash; the shoot's controls wrap on
+  a phone instead of scrolling sideways (a 390 px test); "1/6" is read as "Photo 1 of 6"; the cost section's claim
+  that a gap stops Select spam was wrong (corrected).

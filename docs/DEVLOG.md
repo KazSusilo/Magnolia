@@ -1134,7 +1134,7 @@ again under the tag, the chip's missing space): all fixed.
 
 ## 24. Polish before 1.0: wording, even spacing, Select while you differ
 
-**When:** _(merge date)_ · **PR:** #32 · **Tag:** `progress/32-polish` · **Version:** _(next release)_
+**When:** merged 2026-12-10 · **PR:** #32 · **Tag:** `progress/32-polish` · **Version:** 0.2.5
 
 **What:** The user tried #30 end to end and listed what still felt off. New words everywhere ("Be together,
 wherever"; "Snap"; "1/6"; "Sienna is looking at Classic"), four activities (Doodle, Word Chain, Colour Match coming
@@ -1172,7 +1172,7 @@ off until you turn it on, and Select that works while you two differ. Spec: [`do
 7. **Stopping a shoot used to throw away the newest photo** if it was under a second old (the room's rule, so both
    browsers surely have it). With "tap a photo to stop" that meant tapping a photo could delete it. Now Stop and
    tapping both wait out that second before telling the room, and your countdown freezes straight away. The user
-   wants both screens to freeze at once too: that's #33, before 1.0.
+   wants both screens to freeze at once too: that became #34 (#33 was the automatic 0.2.5 release).
 8. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
    plainly, and a test checks it's the same key.
 

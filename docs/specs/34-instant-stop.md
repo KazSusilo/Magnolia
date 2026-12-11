@@ -32,7 +32,8 @@ No new screens; nothing looks different, it just happens sooner.
     clear message if they differ (so an upgrade can't silently test with the wrong browsers).
   - The camera-and-sound lane still gets its silent virtual sound device (pulseaudio); in the image that is one
     small package, not the whole browser dependency set.
-- **P2. The camera-and-sound lane is split in 2** (`--shard=1/2`, `2/2`), like the main lane is split in 3.
+- **P2. More machines side by side:** the camera-and-sound lane is split in 3 and the main lane in 4 (was 1 and
+  3). Machines are free for a public repo.
 - **P3. Nothing is skipped:** the same tests run as before (the totals per lane are compared before and after;
   numbers in the PR).
 - **P3b. The press test is steady.** #32's "every edge is 4 px…" browser test failed on main once (iPhone lane,
@@ -97,4 +98,8 @@ No new screens; nothing looks different, it just happens sooner.
 
 ## Changes
 
-- (none yet)
+- **2026-12-10, first CI run:** in the image, setup fell to about 55 s a job, but the slowest jobs still took
+  5½ min: Playwright splits by test, not by how long each takes (the camera lane's halves took 4.6 and 1.6 min).
+  P2 changed from "camera lane in 2" to "camera lane in 3, main lane in 4".
+- **The image is pinned by its sha256** (threat review): a moved tag can't change what runs.
+- **The look job stays on GitHub's machine:** its pictures depend on that machine's fonts.

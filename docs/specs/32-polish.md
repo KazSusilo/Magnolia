@@ -217,7 +217,7 @@ Wording rule for this PR (W): **no full stop at the end of any line we change**,
   Stop. **Stop and tapping a photo both keep the newest photo:** if it's less than 1 s old, the stop goes to the room
   once it's 1 s old (the room only keeps photos that old, so both of you have it, #17 P21); your countdown freezes
   at once. Pressing Snap, Continue or Ready, or the shoot carrying on, closes the big photo. After the last photo
-  you go straight to Pick, as before. (Both screens freezing at once is #33.)
+  you go straight to Pick, as before. (Both screens freezing at once is #34.)
 - **P47.** Pick's photo list is two to a row (bigger photos, about 160 px wide at 1280 px).
 
 ### Housekeeping
@@ -298,4 +298,4 @@ Streak / Colour Match.
   codes say nothing while you type; "Optional"; wording; Lobby vs Again is a clash; the chip copies the code or the
   link; one rule for how things react: press down, shrink, gold ring, quiet links, a hover tint, 4 px edges;
   the pointing hand; the shoot's big photo stops a Timed run and keeps the newest photo; bigger Pick photos).
-  Freezing both screens at once on a stop became #33 (the user wants it in 1.0).
+  Freezing both screens at once on a stop became #34 (the user wants it in 1.0).

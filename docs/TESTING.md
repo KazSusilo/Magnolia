@@ -155,6 +155,21 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #34 (instant stop, faster CI)
+
+- **Which photos a stop keeps** is tested at the exact boundaries (on the moment, 0.1 s and 0.999 s after: kept;
+  1 ms before: not) in shared `instantStop34.test.ts` and realtime `shoot.test.ts` ("#34 instant stop"), with the
+  dropout and camera-off reasons keeping the 1 s rule.
+- **A browser whose clock is behind or ahead** is faked in web `RoomView.shoot.test.tsx` ("#34 instant stop"): the
+  room's stop arrives 0.1 s before this browser's photo moment (it takes the photo then), or 0.1 s after a photo
+  the room didn't keep (it's thrown away).
+- **Both screens freeze together:** `e2e/instantStop34.spec.ts` (two real browsers, @media) checks the partner's
+  countdown is gone within 0.5 s of the press, and both keep the photo.
+- **Press tests wait for the value they expect** (`settles`, up to 2 s) instead of "two equal readings in a
+  row", which could be two readings before the press had started moving (it failed once on main, iPhone lane).
+- **CI:** `.github/scripts/playwright-image.mjs` fails the run if Playwright's image and `@playwright/test`
+  differ (checked by hand against a copy of the workflow with the wrong version).
+
 ### #32 (polish)
 
 - **Spacing is measured, not eyeballed:** `e2e/polish32.spec.ts` measures the visible gaps (a button's box plus

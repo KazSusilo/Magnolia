@@ -62,14 +62,22 @@ describe("limits", () => {
       // Video
       maxSdpBytes: 12_288,
       maxCandidateLength: 1024,
-      videoMaxBitrate: 1_500_000,
+      // Call quality (#38 P1–P3, P8: one set of numbers; changed by #38 from 1.5 Mbit/s)
+      callBitrate720Bps: 2_500_000,
+      callBitrate1080Bps: 4_000_000,
+      stepUpOverBps: 4_500_000, // (was 5: Chrome reports at most ~5.1–5.6 at the 720p cap)
+      stepUpAfterMs: 5_000,
+      stepUpNotBeforeMs: 6_000,
+      stepDownUnderBps: 4_000_000,
+      stepDownAfterMs: 3_000,
+      stepUpHoldMs: 10_000,
+      sizeLabelMs: 3_000,
       maxIceRestarts: 3,
       maxPartnerSessionsPerMinute: 5,
       // Later PRs
       turnMonthlyCutoffGb: 900,
       turnCredentialTtlSeconds: 7200, // 2 h
       turnCredentialRequestsPerHour: 5,
-      maxVideoBitrateBps: 2_000_000,
     });
   });
 });

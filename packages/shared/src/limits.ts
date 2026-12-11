@@ -148,8 +148,24 @@ export const LIMITS = {
   maxSdpBytes: 12 * 1024,
   /** Max length of one network-path candidate line. Real ones are under 300 characters. */
   maxCandidateLength: 1024,
-  /** Video quality cap (bits per second). Plenty for a 720p call; also caps relay usage once the relay exists. */
-  videoMaxBitrate: 1_500_000,
+  /**
+   * Call quality (#38). Direct video costs nothing, so these are for smoothness, not cost. A call starts at 720p
+   * (capped at 2.5 Mbit/s, the browsers' own default) and steps up to 1080p (4 Mbit/s) once the browser says it
+   * can send over 4.5 Mbit/s for 5 s in a row, never in a new or reconnected call's first 6 s; it steps back down
+   * after 3 s under 4 Mbit/s, then waits 10 s before stepping up again (the 4–4.5 gap and the wait stop
+   * flip-flops: each step makes the camera switch size). Phones stay at 720p. The label for a step shows 3 s.
+   * Measured: at the 720p cap Chrome reports at most ~5.1–5.6 Mbit/s (about 2.2× what it sends), so the step-up
+   * must stay well under that.
+   */
+  callBitrate720Bps: 2_500_000,
+  callBitrate1080Bps: 4_000_000,
+  stepUpOverBps: 4_500_000,
+  stepUpAfterMs: 5_000,
+  stepUpNotBeforeMs: 6_000,
+  stepDownUnderBps: 4_000_000,
+  stepDownAfterMs: 3_000,
+  stepUpHoldMs: 10_000,
+  sizeLabelMs: 3_000,
   /** Automatic video reconnects (ICE restarts) per video connection, in total; then "Try again". */
   maxIceRestarts: 3,
   /** New video sessions accepted from a partner per minute (each makes your browser rebuild the call). */
@@ -161,6 +177,4 @@ export const LIMITS = {
   /** TURN credential lifetime and refresh cap. */
   turnCredentialTtlSeconds: 2 * 60 * 60,
   turnCredentialRequestsPerHour: 5,
-  /** Video call bitrate cap (~720p). Photos are captured separately at full resolution. */
-  maxVideoBitrateBps: 2_000_000,
 } as const;

@@ -238,23 +238,23 @@ describe("P10, P11: signal bars (her upload held back: on her tile)", () => {
     expect(bars()).not.toBeInTheDocument();
   });
 
-  it("hover or tap: the note (in the photobooth: photos aren't affected)", async () => {
+  it("hover or tap: the note (off Shoot: just the connection; changed by #38 P11)", async () => {
     renderWith([s(180)]);
     await tick();
     expect(screen.queryByText(/connection is weak/)).not.toBeInTheDocument();
     fireEvent.mouseEnter(bars()!);
-    expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("Sienna's connection is weak")).toBeVisible();
     fireEvent.mouseLeave(bars()!);
     expect(screen.queryByText(/connection is weak/)).not.toBeInTheDocument();
     fireEvent.click(bars()!);
-    expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("Sienna's connection is weak")).toBeVisible();
   });
 
   it("the note is drawn above the tag, not inside it (the tag cuts off what doesn't fit: a long name's …)", async () => {
     renderWith([s(180)]);
     await tick();
     fireEvent.click(bars()!);
-    const note = screen.getByText("Sienna's connection is weak, photos aren't affected");
+    const note = screen.getByText("Sienna's connection is weak");
     const tag = screen.getByTestId("partner-tile").querySelector("[data-name-tag]")!;
     expect(tag).toContainElement(bars());
     expect(tag).not.toContainElement(note);
@@ -267,9 +267,9 @@ describe("P10, P11: signal bars (her upload held back: on her tile)", () => {
     renderWith([s(180), s(400), s(720)]);
     await tick();
     fireEvent.click(bars()!);
-    expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("Sienna's connection is weak")).toBeVisible();
     await tick();
-    expect(screen.getByText("Sienna's connection is okay, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("Sienna's connection is okay")).toBeVisible();
     await tick();
     expect(screen.getByText("Sienna's connection is good")).toBeVisible();
   });
@@ -322,7 +322,7 @@ describe("P10, P11: the bars go on the tile of whoever's connection is the probl
     expect(barsIn(self())).toHaveAccessibleName("Your connection: weak");
     expect(barsIn(theirs())).toBeNull();
     fireEvent.click(barsIn(self())!);
-    expect(screen.getByText("Your connection is weak, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("Your connection is weak")).toBeVisible(); // (Layout: #38 P11)
   });
 
   it("not known yet (she hasn't said): on both tiles, 'The connection'", async () => {
@@ -331,7 +331,7 @@ describe("P10, P11: the bars go on the tile of whoever's connection is the probl
     expect(barsIn(self())).toHaveAccessibleName("The connection: weak");
     expect(barsIn(theirs())).toHaveAccessibleName("The connection: weak");
     fireEvent.click(barsIn(theirs())!);
-    expect(screen.getByText("The connection is weak, photos aren't affected")).toBeVisible();
+    expect(screen.getByText("The connection is weak")).toBeVisible(); // (Layout: #38 P11)
   });
 
   it("your own upload held back (what you send is poor): on your tile after 2 s, 'Your connection'", async () => {

@@ -108,8 +108,8 @@ export interface Placed {
 }
 
 /**
- * The bars' note (P11): whose connection and what the bars say; in the photobooth, red and yellow add that photos
- * aren't affected. On the Shoot step it opens by itself for red or yellow.
+ * The bars' note (P11): whose connection and what the bars say; on the Shoot step, where photos are taken, red and
+ * yellow add that photos aren't affected (#38 P11: only there), and it opens by itself.
  */
 export function signalNote(
   who: string,
@@ -119,7 +119,7 @@ export function signalNote(
 ): { text: string; autoOpen: boolean } {
   const name = whose === "you" ? "Your" : whose === "unknown" ? "The" : `${who}'s`;
   const said = `${name} connection is ${BARS_SAID[bars]}`;
-  const photos = step !== "lobby" && bars < 3;
+  const photos = step === "shoot" && bars < 3;
   return {
     text: photos ? `${said}, photos aren't affected` : said,
     autoOpen: step === "shoot" && bars < 3,

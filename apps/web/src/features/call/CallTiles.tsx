@@ -7,6 +7,7 @@ import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import type { SizeLabelText } from "./quality";
 import { BARS_SAID, signalNote, type Bars, type Placed } from "./signal";
 import { TagMenu, type TagMenuProps } from "./TagMenu";
 
@@ -139,6 +140,7 @@ function Tile({
   tagExtra,
   cornerNote,
   topNote,
+  sizeLabel,
   children,
 }: {
   /** After the name in the tag: your partner's signal bars (#36 P10). */
@@ -147,6 +149,8 @@ function Tile({
   cornerNote?: ReactNode;
   /** At the top of the tile (the bars' note on the Shoot step: clear of the countdown, #36 P11). */
   topNote?: ReactNode;
+  /** "1080p" / "720p" for 3 s when your partner's picture steps (#38 P6); gives way to a top note. */
+  sizeLabel?: SizeLabelText | null;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -191,7 +195,8 @@ function Tile({
       />
       <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
-      {tagExtra}
+      {/* (Your own tag in the lobby is a button: the bars, a button too, go beside it instead; found in #38.) */}
+      {!menu && tagExtra}
     </>
   );
   const holdable = !!menu && onHold;
@@ -220,6 +225,14 @@ function Tile({
         {children}
       </div>
       {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
+      {sizeLabel && !topNote && (
+        <span
+          data-testid="size-label"
+          className="absolute top-2.5 left-2.5 z-10 inline-flex h-7 items-center rounded-full bg-black/60 px-2.5 text-xs font-bold text-white tabular-nums backdrop-blur-md sm:h-9 sm:px-3"
+        >
+          {sizeLabel}
+        </span>
+      )}
       {topNote && (
         <div
           data-testid="tile-top-note"
@@ -246,7 +259,13 @@ function Tile({
           >
             {tagBody}
           </TagMenu>
-        ) : (
+        ) : null}
+        {menu && tagExtra ? (
+          <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-on-video px-2 sm:h-9 sm:px-2.5">
+            {tagExtra}
+          </span>
+        ) : null}
+        {menu ? null : (
           <span data-name-tag="" className={tagClass}>
             {tagBody}
           </span>
@@ -543,9 +562,12 @@ export function PartnerTile({
   fill,
   step = "lobby",
   signal = null,
+  sizeLabel = null,
 }: {
   /** Signal bars on their tile, when it's their connection (or not known yet; #36 P10). */
   signal?: Placed | null;
+  /** "1080p" / "720p" for 3 s when their picture steps (#38 P6). */
+  sizeLabel?: SizeLabelText | null;
   /** Where you are (#36 P11): the signal note says photos aren't affected in the photobooth, and opens on Shoot. */
   step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
@@ -610,13 +632,15 @@ export function PartnerTile({
       offset={offset}
       whose={`${who}'s`}
       fill={fill}
+      sizeLabel={sizeLabel}
       {...barsUi}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
-            Couldn&apos;t connect video. Some networks block it.
+            Couldn&apos;t connect video. Some networks (offices, schools, etc.) block it. Please try
+            on another network.
           </p>
           <button
             type="button"
@@ -698,12 +722,18 @@ function useAutoOpenOnce(when: boolean): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!when || done.current) return;
-    done.current = true;
+    const since = Date.now();
     setOpen(true);
-    const t = setTimeout(() => setOpen(false), 4_000);
-    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.)
+    const t = setTimeout(() => {
+      done.current = true;
+      setOpen(false);
+    }, 4_000);
+    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.) It counts as shown unless
+    // it was stopped straight away: React's strict mode (the development server) starts every effect, stops it and
+    // starts it again at once, which must not use up the "once" (found while previewing #38).
     return () => {
       clearTimeout(t);
+      if (Date.now() - since > 50) done.current = true;
       setOpen(false);
     };
   }, [when]);

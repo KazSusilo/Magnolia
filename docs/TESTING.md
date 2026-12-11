@@ -155,6 +155,24 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #38 (call quality)
+
+- **Pure rules, every boundary:** `quality.test.ts` feeds one fake reading a second (5.1, 4.2 and 3.9 Mbit/s, and
+  exactly 4.5 and 4) and checks the second it steps; the label's 2-reading hold, 3 s and 10 s gap; phone
+  detection; the development switch off in production.
+- **The controller** (`call.test.ts`, #38): the camera really switching (the fake camera's size), Shoot keeping
+  1080p, camera off/on, refusals (once, 3 times, a late size report), a call ending at 1080p, a reconnect, a hung
+  reading.
+- **Sharp from the start** (`e2e/quality38.spec.ts`, Chrome and Firefox): a real call's first picture is 720p
+  within 3 s (it fails with the setting off: 180p).
+- **Invalid HTML fails tests:** `vitest.setup.ts` fails any unit test where React warns about nesting (a button
+  inside a button), since React only logs it (found by the user trying #38).
+- **Real browsers** (`e2e/quality38.spec.ts`, Chrome): a call steps up by itself and the other screen shows
+  "1080p" in the dark pill. **Sam runs in a second browser:** two contexts of one browser share one test camera,
+  which can't change size (as #27 found). **Gaps:** stepping down needs a slow network (unit tests and the
+  development switch by hand); Firefox doesn't report upload speed (stays 720p); real devices and networks come
+  with the deploy.
+
 ### #36 (polish round 5)
 
 - **Signal bars** are tested in three layers: the rules (`signal.test.ts`: every threshold at its boundary, the

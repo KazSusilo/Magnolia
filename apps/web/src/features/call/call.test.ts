@@ -59,6 +59,13 @@ interface FakeLink {
   closed: boolean;
   /** Times it was told the camera's size changed (#27). */
   fits: number;
+  /** How fast it says it can send (#38), and the call sizes it was told. */
+  bps: number | null;
+  sizes: number[];
+  /** The next speed reading never answers (#38 review). */
+  hang?: boolean;
+  /** "Keep the size" turned on and off (#38 P12). */
+  keeps: boolean[];
 }
 
 let links: FakeLink[];
@@ -71,7 +78,16 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
     openCamera: extra.openCamera ?? (() => Promise.resolve(cameraResult)),
     newSession: () => `mine${String(++sessions).padStart(12, "0")}`,
     createLink: (opts) => {
-      const l: FakeLink = { opts, streams: [], handled: [], closed: false, fits: 0 };
+      const l: FakeLink = {
+        opts,
+        streams: [],
+        handled: [],
+        closed: false,
+        fits: 0,
+        bps: null,
+        sizes: [],
+        keeps: [],
+      };
       links.push(l);
       opts.onState("connecting");
       return {
@@ -85,6 +101,16 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
         },
         fitVideo: () => {
           l.fits++;
+        },
+        uploadBps: () =>
+          l.hang
+            ? ((l.hang = false), new Promise<number | null>(() => {}))
+            : Promise.resolve(l.bps),
+        setCallSize: (size) => {
+          l.sizes.push(size);
+        },
+        setKeepSize: (on) => {
+          l.keeps.push(on);
         },
       };
     },
@@ -511,7 +537,16 @@ describe("audit fixes (tests written before the fix)", () => {
       openCamera: () => new Promise((r) => (answer = r)),
       newSession: () => `mine${String(++sessions).padStart(12, "0")}`,
       createLink: (opts) => {
-        links.push({ opts, streams: [], handled: [], closed: false, fits: 0 });
+        links.push({
+          opts,
+          streams: [],
+          handled: [],
+          closed: false,
+          fits: 0,
+          bps: null,
+          sizes: [],
+          keeps: [],
+        });
         return {
           session: opts.session,
           setLocalStream: () => {},
@@ -807,5 +842,326 @@ describe("#36 review: what the partner's browser says is kept off the screen's s
     expect(c.partnerInfo()).toEqual({});
     links[1]!.opts.onPartnerCamera?.(720);
     expect(c.partnerInfo()).toEqual({ camera: 720 });
+  });
+});
+
+describe("#38 P2–P5: the call steps between 720p and 1080p by itself", () => {
+  /** In a call with Sam (connected unless told otherwise); returns the camera's video track and the link. */
+  async function inCall(extra: Partial<CallDeps> = {}, connect = true) {
+    const camera = new FakeStream();
+    cameraResult = { ok: true, stream: asStream(camera), hasMic: true };
+    const { c, room } = controller(fakeRoom(), extra);
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin(), "guest");
+    const l = links[0]!;
+    if (connect) act(() => l.opts.onState("connected"));
+    return { c, room, track: camera.getVideoTracks()[0] as FakeTrack, l };
+  }
+  const seconds = (n: number) =>
+    act(async () => void (await vi.advanceTimersByTimeAsync(n * 1000)));
+  const height = (t: FakeTrack) => t.getSettings().height;
+
+  it("fast upload: after 6 s the camera goes to 1080p and the call is sent at 1080p", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(5);
+      expect(l.sizes).not.toContain(1080);
+      expect(height(track)).toBe(720);
+      await seconds(2);
+      expect(height(track)).toBe(1080);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("then slow: back to 720p, camera and call (off the Shoot step)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(7);
+      l.bps = 3_000_000;
+      await seconds(4);
+      expect(l.sizes.at(-1)).toBe(720);
+      expect(height(track)).toBe(720);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P7: on the Shoot step the camera stays at 1080p for the photos while the call steps down", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, track, l } = await inCall();
+      c.setCameraSize("photo");
+      l.bps = 5_100_000;
+      await seconds(7);
+      l.bps = 3_000_000;
+      await seconds(4);
+      expect(l.sizes.at(-1)).toBe(720);
+      expect(height(track)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P4: camera off and on again: back to 720p, and 6 s before stepping up", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(7);
+      expect(l.sizes.at(-1)).toBe(1080);
+      act(() => c.setCamera(false));
+      act(() => c.setCamera(true));
+      expect(l.sizes.at(-1)).toBe(720);
+      await seconds(5);
+      expect(l.sizes.at(-1)).toBe(720);
+      await seconds(2);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a camera that can't do 1080p smoothly: the call stays at 720p", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      track.fpsAt1080 = 15;
+      l.bps = 5_100_000;
+      await seconds(10);
+      expect(l.sizes).not.toContain(1080);
+      expect(height(track)).toBe(720);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a camera that refuses 1080p once (busy elsewhere): 720p, tries again after the 10 s wait, then steps up", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      track.refuses = true;
+      l.bps = 5_100_000;
+      await seconds(8); // tried at 6 s: refused
+      expect(l.sizes).not.toContain(1080);
+      track.refuses = false;
+      await seconds(8); // 16 s: still within 10 s of the refusal (at ~7 s)
+      expect(l.sizes).not.toContain(1080);
+      await seconds(6); // past the wait: tried again, works
+      expect(height(track)).toBe(1080);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refused 3 times: stops trying with this camera (no camera switch every 15 s)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      let tries = 0;
+      const apply = track.applyConstraints.bind(track);
+      track.applyConstraints = async (c) => {
+        if ((c.height as { ideal?: number })?.ideal === 1080) tries++;
+        return apply(c);
+      };
+      track.refuses = true;
+      l.bps = 5_100_000;
+      await seconds(120);
+      expect(tries).toBe(3);
+      expect(l.sizes).not.toContain(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a camera that reports its new size late: checked again 1 s after the switch", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall();
+      const apply = track.applyConstraints.bind(track);
+      track.applyConstraints = async (c) => {
+        const before = { ...track.settings };
+        await apply(c);
+        const after = { ...track.settings };
+        track.settings = before; // (the browser says the old size for half a second)
+        setTimeout(() => (track.settings = after), 500);
+      };
+      l.bps = 5_100_000;
+      await seconds(9);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("review: the call ends at 1080p (partner leaves): the camera goes back to 720p", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, room, track, l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(7);
+      expect(height(track)).toBe(1080);
+      act(() => room.emit({ type: "peer-left", role: "guest" }));
+      await seconds(1);
+      expect(height(track)).toBe(720);
+      // …and a Shoot step and back, alone: 720p afterwards (#27: 1080p only on Shoot).
+      c.setCameraSize("photo");
+      await seconds(1);
+      c.setCameraSize("call");
+      await seconds(1);
+      expect(height(track)).toBe(720);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("review: camera off and on clears the 3-refusal limit", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, track, l } = await inCall();
+      track.refuses = true;
+      l.bps = 5_100_000;
+      await seconds(60); // refused 3 times: given up
+      track.refuses = false;
+      act(() => c.setCamera(false));
+      act(() => c.setCamera(true));
+      await seconds(8);
+      expect(height(track)).toBe(1080);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("review: a reconnect (connecting, then connected again) goes back to 720p with the 6 s settle", async () => {
+    vi.useFakeTimers();
+    try {
+      const { l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(7);
+      expect(l.sizes.at(-1)).toBe(1080);
+      act(() => l.opts.onState("connecting"));
+      act(() => l.opts.onState("connected"));
+      expect(l.sizes.at(-1)).toBe(720);
+      await seconds(5);
+      expect(l.sizes.at(-1)).toBe(720);
+      await seconds(2);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("review: a speed reading that never answers is given up after 2 s (stepping carries on)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { l } = await inCall({}, false);
+      l.bps = 5_100_000;
+      l.hang = true; // (the first reading never answers)
+      act(() => l.opts.onState("connected"));
+      await seconds(12);
+      expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P12: keep the size for the first 10 s of a call, then the usual way", async () => {
+    vi.useFakeTimers();
+    try {
+      const { l } = await inCall();
+      expect(l.keeps).toEqual([true]);
+      await seconds(9.9);
+      expect(l.keeps).toEqual([true]);
+      await seconds(0.1);
+      expect(l.keeps).toEqual([true, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P12: again for 10 s after a step up to 1080p", async () => {
+    vi.useFakeTimers();
+    try {
+      const { l } = await inCall();
+      l.bps = 5_100_000;
+      await seconds(7); // stepped up at 6 s: the 10 s start again then
+      expect(l.keeps.at(-1)).toBe(true);
+      await seconds(10); // 17 s: over
+      const at = l.keeps.length;
+      expect(l.sizes.at(-1)).toBe(1080);
+      expect(l.keeps.at(-1)).toBe(false);
+      // A fresh step up (down, wait, up again):
+      l.bps = 3_000_000;
+      await seconds(4);
+      l.bps = 5_100_000;
+      await seconds(16);
+      expect(l.sizes.at(-1)).toBe(1080);
+      expect(l.keeps.slice(at)).toContain(true);
+      expect(l.keeps.at(-1)).toBe(true); // (still within its 10 s)
+      await seconds(10);
+      expect(l.keeps.at(-1)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P12: camera back on and a reconnect start the 10 s again; a call that ends stops it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, l } = await inCall();
+      await seconds(11);
+      act(() => c.setCamera(false));
+      act(() => c.setCamera(true));
+      expect(l.keeps.at(-1)).toBe(true);
+      await seconds(11);
+      expect(l.keeps.at(-1)).toBe(false);
+      act(() => l.opts.onState("connecting"));
+      act(() => l.opts.onState("connected"));
+      expect(l.keeps.at(-1)).toBe(true);
+      c.destroy();
+      const n = l.keeps.length;
+      await seconds(20);
+      expect(l.keeps.length).toBe(n);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("P5: on a phone it never steps up", async () => {
+    vi.useFakeTimers();
+    try {
+      const { track, l } = await inCall({ isPhone: () => true });
+      l.bps = 50_000_000;
+      await seconds(30);
+      expect(l.sizes).not.toContain(1080);
+      expect(height(track)).toBe(720);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("no stepping before the call connects, or after you leave", async () => {
+    vi.useFakeTimers();
+    try {
+      const { c, l } = await inCall({}, false);
+      l.bps = 9_000_000;
+      await seconds(20); // still connecting
+      expect(l.sizes).not.toContain(1080);
+      act(() => l.opts.onState("connected"));
+      c.destroy();
+      const told = l.sizes.length;
+      await seconds(20);
+      expect(l.sizes.length).toBe(told);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

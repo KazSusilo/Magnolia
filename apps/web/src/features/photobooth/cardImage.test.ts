@@ -75,29 +75,29 @@ describe("#19 P2: the frame, drawn", () => {
     for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#8a2c4f");
   });
 
-  it("Gradient: top to bottom, the host's pink to the guest's blue; white text", () => {
+  it("Gradient: top to bottom, the host's pink to the guest's blue; white text (changed by #36 P3: deeper blue)", () => {
     const { ctx, calls, stops } = recorder();
     drawCard(ctx, twoCut("gradient"));
     const fill = calls[0]!.fill as { gradient: number[] };
     expect(fill.gradient).toEqual([0, 0, 0, 2510]);
     expect(stops).toEqual([
       [0, "#e8579c"],
-      [1, "#4a86e8"],
+      [1, "#2f62d6"],
     ]);
     for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#ffffff");
   });
 });
 
 describe("#20 P15, P17: Gradient is the couple's own colours", () => {
-  it("the host's colour at the top, the guest's at the bottom (Teal and Yellow); the text the more readable ink", () => {
+  it("the host's colour at the top, the guest's at the bottom (Lime and Baby Blue); the text the more readable ink (changed by #36 P3: Teal and Yellow are gone)", () => {
     const { ctx, calls, stops } = recorder();
-    drawCard(ctx, { ...twoCut("gradient"), colours: { host: "teal", guest: "yellow" } });
+    drawCard(ctx, { ...twoCut("gradient"), colours: { host: "lime", guest: "baby-blue" } });
     expect(stops).toEqual([
-      [0, "#14b8a6"],
-      [1, "#facc15"],
+      [0, "#a3e635"],
+      [1, "#7cc4f5"],
     ]);
-    // White reads at 1.5:1 on the yellow; Teal's ink #0f766e at least 2.2:1 on both.
-    for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#0f766e");
+    // White reads at about 1.5:1 on the lime; the darker ink (Baby Blue's #1d6aa0) at least 3:1 on both.
+    for (const t of calls.filter((c) => c.op === "fillText")) expect(t.fill).toBe("#1d6aa0");
   });
 
   it("pink and blue (the starting colours) keep white text", () => {

@@ -52,8 +52,8 @@ describe("#19 P2: the 8 styles", () => {
     expect(frameLook(frame)).toEqual({ fill: [fill], text });
   });
 
-  it("Gradient: the host's colour at the top fading to the guest's (pink to blue today), white text", () => {
-    expect(frameLook("gradient")).toEqual({ fill: ["#e8579c", "#4a86e8"], text: "#ffffff" });
+  it("Gradient: the host's colour at the top fading to the guest's (pink to blue today), white text (changed by #36 P3: deeper blue)", () => {
+    expect(frameLook("gradient")).toEqual({ fill: ["#e8579c", "#2f62d6"], text: "#ffffff" });
   });
 });
 

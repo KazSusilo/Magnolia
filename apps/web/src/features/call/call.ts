@@ -9,6 +9,7 @@ import {
   type OpenResult,
 } from "./media";
 import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
+import type { VideoSample } from "./signal";
 
 export interface CallState {
   /** Your own camera and mic (null until you turn your camera on). */
@@ -33,6 +34,8 @@ export interface CallState {
   photoChannel: RTCDataChannel | null;
   /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
   notice: "new-person" | null;
+  /** Your partner's camera's short side, from their browser (#36 Decision 4); unknown until it arrives. */
+  partnerCamera?: number;
 }
 
 export const INITIAL: CallState = {
@@ -55,7 +58,7 @@ const SWITCH_GIVE_UP_MS = 3_000;
 const REFIT_AFTER_MS = 1_000;
 
 export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
-  Partial<Pick<PeerLink, "fitVideo">>;
+  Partial<Pick<PeerLink, "fitVideo" | "videoSample">>;
 
 export interface CallDeps {
   openCamera: () => Promise<OpenResult>;
@@ -207,6 +210,11 @@ export class CallController {
     });
   }
 
+  /** Your partner's incoming video right now, for the signal bars (#36 P10); null without a connection. */
+  async videoSample(): Promise<VideoSample | null> {
+    return (await this.link?.videoSample?.()) ?? null;
+  }
+
   setMic(on: boolean) {
     const local = this.state.local;
     if (!local || !this.state.hasMic) return;
@@ -332,6 +340,9 @@ export class CallController {
         onChannel: (channel) => {
           if (isCurrent()) this.set({ photoChannel: channel });
         },
+        onPartnerCamera: (partnerCamera) => {
+          if (isCurrent()) this.set({ partnerCamera });
+        },
       });
     } catch {
       // No video support in this browser (or it refused): say so instead of breaking the room.
@@ -375,7 +386,7 @@ export class CallController {
     const link = this.link;
     this.link = null;
     link?.close();
-    this.set({ remote: null, link: "idle", photoChannel: null });
+    this.set({ remote: null, link: "idle", photoChannel: null, partnerCamera: undefined });
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

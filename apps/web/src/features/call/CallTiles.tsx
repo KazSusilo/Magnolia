@@ -7,6 +7,7 @@ import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import { BARS_SAID, SignalMeter, signalNote, type Bars } from "./signal";
 import { TagMenu, type TagMenuProps } from "./TagMenu";
 
 type Accent = "pink" | "blue";
@@ -76,8 +77,19 @@ function TimePill({ offset, whose }: { offset: number; whose: string }) {
   );
 }
 
-/** Camera off (#30 P8b): the person's outline in a soft tint of their colour, with a small badge. */
-function CameraOffPicture({ colour, label }: { colour: string; label: string }) {
+/**
+ * Camera off (#30 P8b): the person's outline in a soft tint of their colour, with a small badge. (Your own has no
+ * badge, #36 P7: your camera button already says it.)
+ */
+function CameraOffPicture({
+  colour,
+  label,
+  badge = true,
+}: {
+  colour: string;
+  label: string;
+  badge?: boolean;
+}) {
   return (
     <div
       role="img"
@@ -97,9 +109,11 @@ function CameraOffPicture({ colour, label }: { colour: string; label: string }) 
           fill={`color-mix(in oklch, ${colour} 30%, var(--muted))`}
         />
       </svg>
-      <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
-        <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
-      </span>
+      {badge && (
+        <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
+          <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
+        </span>
+      )}
     </div>
   );
 }
@@ -122,8 +136,11 @@ function Tile({
   fill = false,
   buttons,
   onHold,
+  tagExtra,
   children,
 }: {
+  /** After the name in the tag: your partner's signal bars (#36 P10). */
+  tagExtra?: ReactNode;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -168,6 +185,7 @@ function Tile({
       />
       <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
+      {tagExtra}
     </>
   );
   const holdable = !!menu && onHold;
@@ -426,7 +444,7 @@ export function SelfTile({
       color={color}
       palette={palette}
       label={label}
-      muted={!!call.local && call.hasMic && !call.mic}
+      // (#36 P7: no muted icon on your own tag; your mic button says it.)
       speaking={speaking && !!call.local}
       role={role}
       testId="self-tile"
@@ -454,7 +472,9 @@ export function SelfTile({
       {call.local ? (
         <>
           <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
-          {!call.camera && <CameraOffPicture colour={colour} label="Your camera is off" />}
+          {!call.camera && (
+            <CameraOffPicture colour={colour} label="Your camera is off" badge={false} />
+          )}
         </>
       ) : (
         <Message>
@@ -498,7 +518,10 @@ export function PartnerTile({
   role,
   offset,
   fill,
+  step = "lobby",
 }: {
+  /** Where you are (#36 P11): the signal note says photos aren't affected in the photobooth, and opens on Shoot. */
+  step?: "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
   call: CallState;
@@ -520,6 +543,14 @@ export function PartnerTile({
 }) {
   // The name tag says "Waiting…" until they join, then their name.
   const label = present ? partnerName || "Partner" : "Waiting…";
+  const theirCameraOn = call.partnerMedia?.camera ?? false;
+  const bars = useSignalBars(
+    controller,
+    present && theirCameraOn && !!call.remote && call.link !== "failed",
+    call.partnerCamera,
+  );
+  const note = signalNote(partnerName || "Your partner", step);
+  const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
   if (!present) {
     return (
       <Tile
@@ -540,7 +571,6 @@ export function PartnerTile({
       </Tile>
     );
   }
-  const theirCameraOn = call.partnerMedia?.camera ?? false;
   const who = partnerName || "Your partner";
   const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
   return (
@@ -556,6 +586,11 @@ export function PartnerTile({
       offset={offset}
       whose={`${who}'s`}
       fill={fill}
+      tagExtra={
+        bars !== null ? (
+          <SignalBars bars={bars} who={who} note={note.text} forcedOpen={autoOpen} />
+        ) : null
+      }
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
@@ -586,5 +621,108 @@ export function PartnerTile({
         </Message>
       ) : null}
     </Tile>
+  );
+}
+
+/** Reads your partner's incoming video once a second while there's a picture, and says what the bars show (P10). */
+function useSignalBars(
+  controller: CallController | null,
+  on: boolean,
+  partnerCamera: number | undefined,
+): Bars | null {
+  const [bars, setBars] = useState<Bars | null>(null);
+  const camera = useRef(partnerCamera);
+  useEffect(() => {
+    camera.current = partnerCamera;
+  }, [partnerCamera]);
+  useEffect(() => {
+    if (!on || !controller) return;
+    const meter = new SignalMeter();
+    let gone = false;
+    const id = setInterval(() => {
+      void controller.videoSample().then((sample) => {
+        if (!gone) setBars(meter.next(sample, Date.now(), camera.current ?? 720));
+      });
+    }, 1_000);
+    return () => {
+      gone = true;
+      clearInterval(id);
+      setBars(null);
+    };
+  }, [controller, on]);
+  return bars;
+}
+
+/** True for 4 s the first time `when` turns true (the note opening by itself on Shoot, P11); never again. */
+function useAutoOpenOnce(when: boolean): boolean {
+  const done = useRef(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!when || done.current) return;
+    done.current = true;
+    setOpen(true);
+    const t = setTimeout(() => setOpen(false), 4_000);
+    return () => clearTimeout(t);
+  }, [when]);
+  return open;
+}
+
+const BAR_COLOUR: Record<Bars, string> = {
+  1: "var(--signal-weak)",
+  2: "var(--signal-fair)",
+  3: "var(--signal-good)",
+};
+
+/**
+ * Signal bars in your partner's tag (#36 P10): red 1, yellow 2, green 3, the number saying it too. Hover or tap:
+ * the note (P11).
+ */
+function SignalBars({
+  bars,
+  who,
+  note,
+  forcedOpen,
+}: {
+  bars: Bars;
+  who: string;
+  note: string;
+  forcedOpen: boolean;
+}) {
+  const [hover, setHover] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  const open = hover || tapped || forcedOpen;
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        data-bars={bars}
+        aria-label={`${who}'s connection: ${BARS_SAID[bars]}`}
+        aria-expanded={open}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onClick={() => setTapped((t) => !t)}
+        className="inline-flex h-4 items-end gap-[2px] rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {[1, 2, 3].map((i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="w-[3px] rounded-sm"
+            style={{
+              height: 4 + i * 3,
+              background: i <= bars ? BAR_COLOUR[bars] : "rgb(0 0 0 / 0.18)",
+            }}
+          />
+        ))}
+      </button>
+      {open && (
+        <span
+          role="status"
+          className="absolute bottom-full left-1/2 mb-2 w-max max-w-56 -translate-x-1/2 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold whitespace-normal text-popover-foreground shadow-lg"
+        >
+          {note}
+        </span>
+      )}
+    </span>
   );
 }

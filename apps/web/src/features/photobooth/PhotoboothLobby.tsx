@@ -4,7 +4,6 @@ import { ArrowLeft, Camera, Ticket } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useRef, type ReactNode } from "react";
-import { button } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
 import { CreateBoothDialog } from "./CreateBoothDialog";
 import { JoinBoothDialog } from "./JoinBoothDialog";

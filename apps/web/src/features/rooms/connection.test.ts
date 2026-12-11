@@ -1205,26 +1205,26 @@ describe("#20 review: what the room refuses is put back on your screen", () => {
     return s;
   };
 
-  it("a colour the room didn't take (inside its 250 ms gap): your screen goes back to the room's", async () => {
+  it("a colour the room didn't take (inside its 250 ms gap): your screen goes back to the room's (changed by #36 P3: Lime for Teal)", async () => {
     const { conn, ws } = await inLobby();
-    conn.setColour("teal");
-    expect(stateOf(conn).colourWish).toBe("teal");
+    conn.setColour("lime");
+    expect(stateOf(conn).colourWish).toBe("lime");
     ws.serverSend({ type: "error", code: "rate-limited", message: "Too quick.", about: "colour" });
     expect(stateOf(conn).colourWish).toBeNull();
   });
 
-  it("a colour refused (your partner's): back to the room's, with no booth message needed", async () => {
+  it("a colour refused (your partner's): back to the room's, with no booth message needed (changed by #36 P3: Lime for Teal)", async () => {
     const { conn, ws } = await inLobby();
-    conn.setColour("teal");
+    conn.setColour("lime");
     ws.serverSend({ type: "error", code: "not-allowed", message: "Taken.", about: "colour" });
     expect(stateOf(conn).colourWish).toBeNull();
   });
 
-  it("a refusal about something else (an activity) doesn't touch your colour", async () => {
+  it("a refusal about something else (an activity) doesn't touch your colour (changed by #36 P3: Lime for Teal)", async () => {
     const { conn, ws } = await inLobby();
-    conn.setColour("teal");
+    conn.setColour("lime");
     ws.serverSend({ type: "error", code: "not-allowed", message: "No.", about: "activity" });
-    expect(stateOf(conn).colourWish).toBe("teal");
+    expect(stateOf(conn).colourWish).toBe("lime");
   });
 
   it("a name refused (the activity started before it arrived): your tag goes back to the room's name", async () => {

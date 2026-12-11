@@ -478,6 +478,8 @@ function InRoom({
       speaking={!!partner && partnerSpeaking}
       role={partnerRole}
       offset={inLobby ? state.booth.times[partnerRole] : null}
+      // (#36 P11: the signal note's wording, and whether it opens by itself.)
+      step={state.booth.step}
     />
   );
 

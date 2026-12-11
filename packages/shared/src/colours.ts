@@ -3,16 +3,17 @@ import { z } from "zod";
 /**
  * Each person's colour (#20 P13): set in the lobby, shown on their tag, their camera's outline and glow, the
  * Gradient style and their cursor. `ink` is a darker shade for text, `tint` a pale one for the tag. In the user's
- * order.
+ * order (#36 P3: Yellow and Teal gone, Baby Blue and Lime in; Blue and Green a little deeper so they don't blur
+ * into them).
  */
 export const COLOURS = [
-  { id: "blue", name: "Blue", colour: "#4a86e8", ink: "#2a5fc0", tint: "#e3edfc" },
+  { id: "blue", name: "Blue", colour: "#2f62d6", ink: "#1e4bb0", tint: "#e0e9fc" },
   { id: "pink", name: "Pink", colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" },
-  { id: "yellow", name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
-  { id: "green", name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
-  { id: "violet", name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
   { id: "red", name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
-  { id: "teal", name: "Teal", colour: "#14b8a6", ink: "#0f766e", tint: "#ccfbf1" },
+  { id: "green", name: "Green", colour: "#16a34a", ink: "#166534", tint: "#dcfce7" },
+  { id: "violet", name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
+  { id: "baby-blue", name: "Baby Blue", colour: "#7cc4f5", ink: "#1d6aa0", tint: "#e3f3fd" },
+  { id: "lime", name: "Lime", colour: "#a3e635", ink: "#4d7c0f", tint: "#f0fbd5" },
   { id: "orange", name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
 ] as const;
 

@@ -30,6 +30,7 @@ spec is the agreement for one PR.
 | #30                     | [The new look (Fusion), dark mode, picking together](30-ui-revamp.md)                               | Implemented in #30                          |
 | #32                     | [Polish before 1.0: wording, spacing, Select while you differ](32-polish.md)                        | Implemented in #32                          |
 | #34                     | [Faster checks, and Stop freezes both screens at once](34-instant-stop.md)                          | Implemented in #34                          |
+| #36                     | [Polish round 5: halo, countdown, colours, signal bars](36-polish-r5.md)                            | Implemented in #36                          |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

@@ -32,7 +32,8 @@ describe("#20 the lobby's messages", () => {
 
   it("P12, P16: a colour change, and a remembered colour in the hello: only the 8", () => {
     expect(
-      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "teal" })),
+      // (changed by #36 P3: Teal is gone, so Lime stands in for a valid colour)
+      parseClientMessage(JSON.stringify({ type: "set-colour", colour: "lime" })),
     ).not.toBeNull();
     expect(
       parseClientMessage(JSON.stringify({ type: "set-colour", colour: "#14b8a6" })),
@@ -62,7 +63,7 @@ describe("#20 the lobby's messages", () => {
       parseServerMessage(
         JSON.stringify({ type: "booth", booth: { ...DEFAULT_BOOTH, colours }, by: "host", at: 1 }),
       );
-    expect(booth({ host: "teal", guest: null })).not.toBeNull();
+    expect(booth({ host: "lime", guest: null })).not.toBeNull(); // (changed by #36 P3: Teal is gone)
     expect(booth({ host: "#ff0000", guest: null })).toBeNull();
   });
 });

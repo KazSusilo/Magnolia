@@ -380,8 +380,9 @@ describe("#11 extra fail-closed, privacy and Turnstile checks", () => {
     await host.next("peer-joined");
     // Do something that's kept with the booth (the layout and sides are saved when the last one leaves).
     // (#20: a colour, in the lobby; the names are in the booth too while you're here.)
-    host.send({ type: "set-colour", colour: "teal" });
-    for (;;) if ((await guest.next("booth")).booth.colours.host === "teal") break;
+    // (changed by #36 P3: Teal is gone, so Lime.)
+    host.send({ type: "set-colour", colour: "lime" });
+    for (;;) if ((await guest.next("booth")).booth.colours.host === "lime") break;
     guest.send({ type: "leave" });
     await guest.waitForClose();
     host.send({ type: "leave" });

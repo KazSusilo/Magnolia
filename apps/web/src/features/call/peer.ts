@@ -1,4 +1,5 @@
 import { LIMITS, type Signal } from "@magnolia/shared";
+import type { VideoSample } from "./signal";
 
 /**
  * Free public "what's my address?" servers (STUN). They only help the two browsers find each other; the video
@@ -11,6 +12,24 @@ export type LinkState = "connecting" | "connected" | "failed" | "closed";
 
 /** Early candidates kept per link (a real call has ~5–20). */
 const MAX_PENDING_CANDIDATES = 50;
+/** The info channel's messages are tiny ({"t":"camera","short":720}); anything longer is ignored. */
+const MAX_INFO_CHARS = 100;
+/** The largest camera short side believed (8K). */
+const MAX_CAMERA_SHORT = 4320;
+
+/** A camera size from the partner's browser: `{"t":"camera","short":N}`, N a whole number 1–4320; else null. */
+function parseCameraSize(data: unknown): number | null {
+  if (typeof data !== "string" || data.length > MAX_INFO_CHARS) return null;
+  try {
+    const m = JSON.parse(data) as { t?: unknown; short?: unknown };
+    const n = m?.t === "camera" ? m.short : null;
+    return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CAMERA_SHORT
+      ? n
+      : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface PeerLinkOptions {
   /**
@@ -23,6 +42,8 @@ export interface PeerLinkOptions {
   onState: (state: LinkState) => void;
   /** The photo channel (#18), once it opens; null when it closes. */
   onChannel?: (channel: RTCDataChannel | null) => void;
+  /** Your partner's camera's short side, from their browser (#36 Decision 4). */
+  onPartnerCamera?: (shortSide: number) => void;
   iceServers?: RTCIceServer[];
   createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
   now?: () => number;
@@ -48,6 +69,10 @@ export class PeerLink {
   readonly remoteSession: string;
   private readonly pc: RTCPeerConnection;
   private readonly channel: RTCDataChannel | null = null;
+  /** #36 Decision 4: each browser tells the other its camera's size (its own channel, beside the photos'). */
+  private readonly info: RTCDataChannel | null = null;
+  /** The last video statistics read (to tell how long since a new frame). */
+  private lastVideo: { frames: number; at: number; stillSince: number } | null = null;
   private readonly opts: PeerLinkOptions;
   private readonly isOfferer: boolean;
   private local: MediaStream | null = null;
@@ -127,8 +152,63 @@ export class PeerLink {
       };
       channel.onclose = () => this.opts.onChannel?.(null);
       this.channel = channel;
+      const info = this.pc.createDataChannel("info", { negotiated: true, id: 1, ordered: true });
+      info.onopen = () => this.sendCameraSize();
+      info.onmessage = (e) => {
+        const n = parseCameraSize(e.data);
+        if (n !== null && !this.closed) this.opts.onPartnerCamera?.(n);
+      };
+      this.info = info;
     } catch {
       // No data channels in this browser: the call still works; photos stay previews.
+    }
+  }
+
+  /**
+   * Your partner's incoming video right now (#36 P10), from the browser's own call statistics: its short side,
+   * frames a second, and how long since a new frame. Null while no video is arriving.
+   */
+  async videoSample(): Promise<VideoSample | null> {
+    if (this.closed) return null;
+    type Inbound = {
+      type?: string;
+      kind?: string;
+      frameWidth?: number;
+      frameHeight?: number;
+      framesPerSecond?: number;
+      framesDecoded?: number;
+      timestamp: number;
+    };
+    let v: Inbound | undefined;
+    try {
+      const report = await this.pc.getStats();
+      report.forEach((r: Inbound) => {
+        if (r.type === "inbound-rtp" && r.kind === "video") v = r;
+      });
+    } catch {
+      return null;
+    }
+    if (!v || !v.frameWidth || !v.frameHeight) return null;
+    const frames = v.framesDecoded ?? 0;
+    const last = this.lastVideo;
+    const stillSince = last && last.frames === frames ? last.stillSince : v.timestamp;
+    this.lastVideo = { frames, at: v.timestamp, stillSince };
+    return {
+      shortSide: Math.min(v.frameWidth, v.frameHeight),
+      fps: v.framesPerSecond ?? 0,
+      msSinceFrame: v.timestamp - stillSince,
+    };
+  }
+
+  /** Tells your partner's browser your camera's short side (when the channel opens, and whenever it changes). */
+  private sendCameraSize() {
+    const track = this.local?.getVideoTracks()[0];
+    const { width, height } = track?.getSettings() ?? {};
+    if (this.closed || this.info?.readyState !== "open" || !width || !height) return;
+    try {
+      this.info.send(JSON.stringify({ t: "camera", short: Math.min(width, height) }));
+    } catch {
+      // The channel just closed: the next one says it again.
     }
   }
 
@@ -137,12 +217,14 @@ export class PeerLink {
     if (this.closed) return;
     this.local = stream;
     this.attachToTransceivers();
+    this.sendCameraSize();
   }
 
   /** The camera's size changed (#27: 1080p on the Shoot step): send it at 720p at most again. */
   fitVideo() {
     const video = this.senders.get("video");
     if (!this.closed && video) void capBitrate(video, this.attached.get("video"));
+    this.sendCameraSize();
   }
 
   /** A setup message from the partner (already checked by the room and our schemas). */
@@ -193,6 +275,11 @@ export class PeerLink {
       this.channel.onopen = null;
       this.channel.onclose = null;
       this.channel.close();
+    }
+    if (this.info) {
+      this.info.onopen = null;
+      this.info.onmessage = null;
+      this.info.close();
     }
     this.opts.onChannel?.(null);
     this.pc.close();

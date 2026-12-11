@@ -333,6 +333,24 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
 
+### Since #36 (polish round 5)
+
+- **Colours:** Blue, Pink, Red, Green, Violet, Baby Blue (`baby-blue`), Lime, Orange (Yellow and Teal gone; Blue
+  and Green deeper). The pale ones (Baby Blue, Lime) get a dark tick and cross in the menu.
+- **The halo** mixes with white in both themes (dark mode's mix with the page shifted the hue).
+- **The countdown** is Nunito with an SVG-filter outline (`#countdown-outline`: grown by 3 px, minus the number),
+  so nothing is drawn inside the numbers.
+- **Your tag:** the pencil always shows where you can edit it; your tag and the camera and mic buttons lift 2 px
+  on hover and push back down when pressed; the colour circles shrink when pressed and tint on hover.
+- **Your own video** has no "Camera off" pill and no muted icon (your buttons show both); your partner's keeps both.
+- **Layout's previews** follow dark mode, like Pick's. **"Magnolia" and the date** are only on Done.
+- **Signal bars** (`features/call/signal.ts`): once a second your browser reads your partner's incoming video from
+  its own call statistics (short side, frames a second, time since a frame). Red under 360p, under 12 fps or frozen
+  1 s; green at full size (720p, or their camera's most) and 20+ fps; yellow between. A drop shows after 2 s; good
+  again: green for 2 s, then gone; a new picture shows at once. Hover or tap: "Sienna's connection is weak, photos
+  aren't affected" (just "…is weak" in the lobby); on Shoot it opens by itself once. Each browser tells the other
+  its camera's short side over a second agreed data channel (`info`, id 1), never through the room.
+
 ### Since #34 (instant stop, faster CI)
 
 - **Stop is instant on both screens:** Stop (or tapping a photo in a Timed run) goes to the room at once; both
@@ -739,3 +757,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 135 | Stop keeps every photo whose moment has come (room's clock), sent at once                                                         | Wait until the newest photo is 1 s old (#32)                              | Both screens freeze together; a browser missing its half takes it when the stop arrives                                                  |
 | 136 | Dropouts and camera-off keep the 1 s rule                                                                                         | Instant for every stop                                                    | The person who left can't send their half: a newer photo would be half-empty                                                             |
 | 137 | Browser tests in Playwright's image, pinned by sha256, version checked                                                            | Install the browsers' system packages each run (once stalled 13 min)      | Faster and steadier; the pin means the image can't change under us                                                                       |
+| 138 | Dark halo mixed with white (like light mode)                                                                                      | Mix with the dark page (#30)                                              | The dark mix shifted hues (green and lime looked teal)                                                                                   |
+| 139 | Countdown outline from an SVG filter                                                                                              | A text stroke; another font                                               | A stroke traces overlapping strokes inside numbers; the filter keeps Nunito                                                              |
+| 140 | Signal bars judge the picture (size, fps, freezes), in the browser                                                                | Network stats (loss, delay); nothing                                      | What you see is the picture; no server cost                                                                                              |
+| 141 | Green = 720p at 20+ fps, or the camera's most                                                                                     | 30 fps; 540p                                                              | A dim room slows cameras to ~15–24 fps on fine internet; 540p hides a real drop                                                          |
+| 142 | Camera size over a direct data channel                                                                                            | Through the room; not at all                                              | Free and private; without it an old webcam shows yellow forever                                                                          |

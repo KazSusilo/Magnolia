@@ -251,7 +251,6 @@ export function ActivityPicker({
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
               const isTheirs = !rolling && !alone && theirs === x.id;
-              const both = isMine && isTheirs;
               const Icon = x.icon;
               return (
                 <button

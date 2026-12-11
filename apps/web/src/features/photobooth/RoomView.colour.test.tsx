@@ -11,6 +11,7 @@ import { RoomView } from "./RoomView";
 /**
  * #20 your colour (tests written from docs/specs/20-lobby.md before the code). The colours are the spec's,
  * written out. The camera and the video link are pretend ones.
+ * (changed by #36 P3: the new list and hexes; Teal and Yellow are gone, so Lime and Baby Blue stand in.)
  */
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/features/rooms/Turnstile", () => ({ Turnstile: () => null }));
@@ -111,7 +112,7 @@ describe("#20 P11 (changed by #30 P10: the brush is gone; your colour is in your
 });
 
 describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)", () => {
-  it("'Your colour', the 8 named in order, yours ticked, your partner's crossed out (changed by #30 P10)", async () => {
+  it("'Your colour', the 8 named in order, yours ticked, your partner's crossed out (changed by #30 P10) (changed by #36 P3: the new order)", async () => {
     await renderRoom();
     openMenu();
     const names = within(colours())
@@ -120,11 +121,11 @@ describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)"
     expect(names).toEqual([
       "Blue, Sam's colour",
       "Pink",
-      "Yellow",
+      "Red",
       "Green",
       "Violet",
-      "Red",
-      "Teal",
+      "Baby Blue",
+      "Lime",
       "Orange",
     ]);
     expect(swatch("Pink")).toHaveAttribute("aria-checked", "true");
@@ -134,13 +135,13 @@ describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)"
     expect(swatch("Blue, Sam's colour")).not.toBeDisabled();
   });
 
-  it("choosing one tells the room and changes it at once on your screen (your outline) (changed by #30 P10)", async () => {
+  it("choosing one tells the room and changes it at once on your screen (your outline) (changed by #30 P10) (changed by #36 P3)", async () => {
     const ws = await renderRoom();
     openMenu();
-    fireEvent.click(swatch("Teal"));
-    expect(sent(ws, "set-colour")).toEqual([{ type: "set-colour", colour: "teal" }]);
-    expect(personColour(selfTile())).toBe("#14b8a6");
-    expect(swatch("Teal")).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(swatch("Lime"));
+    expect(sent(ws, "set-colour")).toEqual([{ type: "set-colour", colour: "lime" }]);
+    expect(personColour(selfTile())).toBe("#a3e635");
+    expect(swatch("Lime")).toHaveAttribute("aria-checked", "true");
     // It stays open while you try them.
     expect(colours()).toBeInTheDocument();
   });
@@ -195,29 +196,29 @@ describe("#20 P12: the panel (changed by #30 P10: the colours in your tag menu)"
 });
 
 describe("#20 P21: at most one colour change per 250 ms", () => {
-  it("clicking fast: the first at once, then the last one you clicked (not every one) (changed by #30 P10: in the tag menu)", async () => {
+  it("clicking fast: the first at once, then the last one you clicked (not every one) (changed by #30 P10: in the tag menu) (changed by #36 P3)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const ws = await renderRoom();
     openMenu();
-    fireEvent.click(swatch("Teal"));
+    fireEvent.click(swatch("Lime"));
     fireEvent.click(swatch("Red"));
     fireEvent.click(swatch("Green"));
-    expect(sent(ws, "set-colour").map((m) => m.colour)).toEqual(["teal"]);
+    expect(sent(ws, "set-colour").map((m) => m.colour)).toEqual(["lime"]);
     // Your screen shows the last one at once.
-    expect(personColour(selfTile())).toBe("#22c55e");
+    expect(personColour(selfTile())).toBe("#16a34a");
     act(() => vi.advanceTimersByTime(250));
-    expect(sent(ws, "set-colour").map((m) => m.colour)).toEqual(["teal", "green"]);
+    expect(sent(ws, "set-colour").map((m) => m.colour)).toEqual(["lime", "green"]);
   });
 });
 
 describe("#20 P14: the room's answer wins", () => {
-  it("refused (your partner got there first): yours goes back to the room's (changed by #30 P10: in the tag menu)", async () => {
+  it("refused (your partner got there first): yours goes back to the room's (changed by #30 P10: in the tag menu) (changed by #36 P3)", async () => {
     const ws = await renderRoom();
     openMenu();
-    fireEvent.click(swatch("Teal"));
+    fireEvent.click(swatch("Lime"));
     server(ws, {
       type: "booth",
-      booth: lobby({ colours: { host: "pink", guest: "teal" } }),
+      booth: lobby({ colours: { host: "pink", guest: "lime" } }),
       by: "guest",
     });
     server(ws, {
@@ -227,13 +228,13 @@ describe("#20 P14: the room's answer wins", () => {
       about: "colour",
     });
     expect(personColour(selfTile())).toBe("#e8579c");
-    expect(swatch("Teal, Sam's colour")).toHaveAttribute("aria-disabled", "true");
+    expect(swatch("Lime, Sam's colour")).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("(review) refused with no booth message at all: yours still goes back to the room's (changed by #30 P10: in the tag menu)", async () => {
+  it("(review) refused with no booth message at all: yours still goes back to the room's (changed by #30 P10: in the tag menu) (changed by #36 P3)", async () => {
     const ws = await renderRoom();
     openMenu();
-    fireEvent.click(swatch("Teal"));
+    fireEvent.click(swatch("Lime"));
     server(ws, { type: "error", code: "not-allowed", message: "No.", about: "colour" });
     expect(personColour(selfTile())).toBe("#e8579c");
   });
@@ -250,41 +251,41 @@ describe("#20 P14: the room's answer wins", () => {
 });
 
 describe("#20 P15: where your colour shows", () => {
-  it("your tag: a dot in your colour (changed by #30: the tag is the pill with the person's colour dot); your outline (the halo) the colour", async () => {
+  it("your tag: a dot in your colour (changed by #30: the tag is the pill with the person's colour dot); your outline (the halo) the colour (changed by #36 P3: deeper green)", async () => {
     await renderRoom(lobby({ colours: { host: "green", guest: "orange" } }));
     const dot = (tile: HTMLElement) =>
       tag(tile).querySelector<HTMLElement>('[aria-hidden="true"]')!;
-    expect(personColour(selfTile())).toBe("#22c55e");
+    expect(personColour(selfTile())).toBe("#16a34a");
     expect(dot(selfTile()).style.background).toBe("var(--person-color)");
     expect(personColour(partnerTile())).toBe("#f97316");
     expect(dot(partnerTile()).style.background).toBe("var(--person-color)");
   });
 
-  it("the guest sees the same colours (each person's own, not 'me pink')", async () => {
+  it("the guest sees the same colours (each person's own, not 'me pink') (changed by #36 P3: deeper green)", async () => {
     await renderRoom(lobby({ colours: { host: "green", guest: "orange" } }), { me: guest });
     expect(personColour(selfTile())).toBe("#f97316");
-    expect(personColour(partnerTile())).toBe("#22c55e");
+    expect(personColour(partnerTile())).toBe("#16a34a");
   });
 
-  it("before a colour is known (an older room): the starting colours", async () => {
+  it("before a colour is known (an older room): the starting colours (changed by #36 P3: deeper blue)", async () => {
     await renderRoom(lobby({ colours: { host: null, guest: null } }));
     expect(personColour(selfTile())).toBe("#e8579c");
-    expect(personColour(partnerTile())).toBe("#4a86e8");
+    expect(personColour(partnerTile())).toBe("#2f62d6");
   });
 
-  it("in an activity too (Layout)", async () => {
-    await renderRoom(lobby({ step: "layout", colours: { host: "red", guest: "teal" } }));
+  it("in an activity too (Layout) (changed by #36 P3: Lime for Teal)", async () => {
+    await renderRoom(lobby({ step: "layout", colours: { host: "red", guest: "lime" } }));
     expect(personColour(selfTile())).toBe("#ef4444");
-    expect(personColour(partnerTile())).toBe("#14b8a6");
+    expect(personColour(partnerTile())).toBe("#a3e635");
   });
 
-  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small swatch, under its own tab) (changed by #32 P27, P28: the Special tab; a rounded square)", async () => {
+  it("the Gradient style's preview is your two colours, the host's at the top (changed by #30 P38: a small swatch, under its own tab) (changed by #32 P27, P28: the Special tab; a rounded square) (changed by #36 P3: Lime and Baby Blue)", async () => {
     await renderRoom(
       lobby({
         step: "style",
         layout: "2-cut",
         pick: [0, 1],
-        colours: { host: "teal", guest: "yellow" },
+        colours: { host: "lime", guest: "baby-blue" },
         shoot: { ...DEFAULT_BOOTH.shoot, screen: "done", photos: ["host", "host", "host", "host"] },
       }),
       { me: guest },
@@ -297,9 +298,9 @@ describe("#20 P15: where your colour shows", () => {
     const preview = radio.querySelector<HTMLElement>("[data-swatch]")!;
     expect(preview).not.toHaveClass("rounded-full");
     const bg = preview.style.background || preview.style.backgroundImage;
-    expect(bg.indexOf("#14b8a6") >= 0 || bg.indexOf("rgb(20, 184, 166)") >= 0).toBe(true);
-    const host = Math.max(bg.indexOf("#14b8a6"), bg.indexOf("rgb(20, 184, 166)"));
-    const guestAt = Math.max(bg.indexOf("#facc15"), bg.indexOf("rgb(250, 204, 21)"));
+    expect(bg.indexOf("#a3e635") >= 0 || bg.indexOf("rgb(163, 230, 53)") >= 0).toBe(true);
+    const host = Math.max(bg.indexOf("#a3e635"), bg.indexOf("rgb(163, 230, 53)"));
+    const guestAt = Math.max(bg.indexOf("#7cc4f5"), bg.indexOf("rgb(124, 196, 245)"));
     expect(host).toBeLessThan(guestAt);
   });
 });
@@ -312,20 +313,20 @@ describe("#20 review: the panel and the keyboard", () => {
     expect(queryColours()).not.toBeInTheDocument();
   });
 
-  it("moving between its own buttons keeps it open (changed by #30 P10: the tag menu)", async () => {
+  it("moving between its own buttons keeps it open (changed by #30 P10: the tag menu) (changed by #36 P3)", async () => {
     await renderRoom();
     openMenu();
     await act(async () => swatch("Pink").focus());
-    await act(async () => swatch("Teal").focus());
+    await act(async () => swatch("Lime").focus());
     expect(colours()).toBeInTheDocument();
   });
 });
 
 describe("#20 review: before your partner arrives", () => {
-  it("their empty tile isn't in your colour (you chose Blue: theirs shows the next free one)", async () => {
+  it("their empty tile isn't in your colour (you chose Blue: theirs shows the next free one) (changed by #36 P3: deeper blue)", async () => {
     await renderRoom(lobby({ colours: { host: "blue", guest: null } }), { alone: true });
-    expect(personColour(selfTile())).toBe("#4a86e8");
-    expect(personColour(partnerTile())).not.toBe("#4a86e8");
+    expect(personColour(selfTile())).toBe("#2f62d6");
+    expect(personColour(partnerTile())).not.toBe("#2f62d6");
   });
 });
 

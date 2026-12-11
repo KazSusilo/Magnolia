@@ -5,6 +5,8 @@ import { Check, Pencil, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+/** The pale colours, whose tick and cross are dark (white wouldn't show on them). */
+const PALE = new Set<string>(["baby-blue", "lime"]);
 export interface TagMenuProps {
   name: string;
   onRename: (name: string) => void;
@@ -141,19 +143,19 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
                 title={theirs ? `${who}'s colour` : c.name}
                 aria-disabled={theirs || undefined}
                 onClick={() => !theirs && menu.onColour(c.id)}
-                className={`grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover ${theirs ? "cursor-not-allowed opacity-45" : ""}`}
+                className={`swatch shrink grid size-7 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-popover ${theirs ? "cursor-not-allowed opacity-45" : ""}`}
                 style={{ background: c.colour }}
               >
                 {mine && (
                   <Check
                     aria-hidden
-                    className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`}
+                    className={`size-4 ${PALE.has(c.id) ? "text-neutral-900" : "text-white"}`}
                   />
                 )}
                 {theirs && (
                   <X
                     aria-hidden
-                    className={`size-4 ${c.id === "yellow" ? "text-neutral-900" : "text-white"}`}
+                    className={`size-4 ${PALE.has(c.id) ? "text-neutral-900" : "text-white"}`}
                   />
                 )}
               </button>

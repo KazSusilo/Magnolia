@@ -90,7 +90,7 @@ describe("your tile", () => {
     expect(video.srcObject).toBe(local);
   });
 
-  it("camera off: says so (changed by #30 P8b: your outline, a 'Camera off' badge); your muted mic shows on your tag", () => {
+  it("camera off: says so to screen readers (changed by #30 P8b: your outline, a 'Camera off' badge) (changed by #36 P7: no 'Camera off' pill and no muted icon on your own tile; your buttons show both)", () => {
     render(
       <SelfTile
         call={{
@@ -106,8 +106,8 @@ describe("your tile", () => {
       />,
     );
     const pic = screen.getByRole("img", { name: "Your camera is off" });
-    expect(within(pic).getByText("Camera off")).toBeInTheDocument();
-    expect(screen.getByLabelText("muted")).toBeInTheDocument();
+    expect(within(pic).queryByText("Camera off")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("muted")).not.toBeInTheDocument();
   });
 });
 

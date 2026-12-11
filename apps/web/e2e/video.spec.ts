@@ -174,9 +174,13 @@ test.describe("video call", { tag: "@media" }, () => {
     await expect(
       sam.page.getByTestId("partner-tile").getByLabel("muted", { exact: true }),
     ).toHaveCount(0);
+    // Sam has a mic, muted: Alex sees it on Sam's tile (changed by #36 P7: Sam's own tile no longer shows it).
     await expect(
       sam.page.getByTestId("self-tile").getByLabel("muted", { exact: true }),
-    ).toHaveCount(1); // Sam has a mic, muted
+    ).toHaveCount(0);
+    await expect(page.getByTestId("partner-tile").getByLabel("muted", { exact: true })).toHaveCount(
+      1,
+    );
     await sam.context.close();
   });
 
@@ -200,7 +204,7 @@ test.describe("video call", { tag: "@media" }, () => {
     browser,
   }) => {
     const pink = "rgb(232, 87, 156)";
-    const blue = "rgb(74, 134, 232)";
+    const blue = "rgb(47, 98, 214)"; // (changed by #36 P3: a deeper blue, #2f62d6)
     const shadow = (p: Page, id: string) =>
       p.getByTestId(id).evaluate((el) => getComputedStyle(el).boxShadow);
     /** Waits until the tile is glowing, in exactly this colour. */

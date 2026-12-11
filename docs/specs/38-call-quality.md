@@ -190,3 +190,7 @@ Relayed calls: always 720p at 1.5 Mbit/s.
   also clears the 3-refusal limit (P2's "turned on again"). The label waits until a new size has held for 2
   readings (~1 s), at most one label every 10 s, so Chrome's own brief dips (1080p to ~810p for a moment) or a
   partner's browser flipping sizes can't keep it flashing. A speed reading that hangs is given up after 2 s.
+- 2026-12-11, found while previewing every state for the user: the Shoot note (#36 P11) never opened by itself on
+  the development server when the tile appeared with the bars already up (arriving on Shoot): React's strict mode
+  starts each effect, stops it and starts it again, and the first start counted as "shown". Fixed (a stop within
+  50 ms doesn't count); the real site was never affected. Test: `quality38.test.tsx` (strict mode).

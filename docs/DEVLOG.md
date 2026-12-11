@@ -1300,10 +1300,13 @@ first idea, for filming. Spec: [`specs/38-call-quality.md`](specs/38-call-qualit
    Shoot step), the 3-refusal limit not cleared by turning the camera off and on, the label able to flash for
    Chrome's own brief dips (it now needs 2 readings and shows at most once every 10 s) and a hung speed reading
    stopping the stepping (given up after 2 s). All fixed with a failing test first.
-6. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
+6. **A #36 bug found while previewing:** asked to see every state, the preview showed the Shoot note never
+   opening by itself on the development server (React's strict mode runs each effect twice there, and the first
+   run used up the "once"). The real site was fine; fixed with a failing strict-mode test first.
+7. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
    laptop; Alex is on a phone in that test now (phones stay at 720p), so #27's promises are still checked.
 
-**Numbers:** shared 215, web 844, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
+**Numbers:** shared 215, web 845, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
 test and the changed #27 test 3× each in Chrome and Firefox, 24/24); mutation testing **29 planted, 29 caught**
 (one more was equivalent and replaced); 1 independent review (2 medium, 4 small: 5 fixed with a failing test
 first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.

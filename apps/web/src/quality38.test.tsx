@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallController, CallState } from "@/features/call/call";
@@ -108,6 +109,33 @@ describe("#38 P6: '1080p' / '720p' on your partner's video for 3 s when their pi
     const tile = screen.getByTestId("partner-tile");
     expect(within(tile).getByTestId("tile-top-note")).toBeInTheDocument();
     expect(label()).toBeNull();
+  });
+});
+
+describe("found while previewing #38: the Shoot note opens by itself on the development server too", () => {
+  // The development server runs React's strict mode, which starts every effect, stops it and starts it again; the
+  // "open once" note counted the first start as shown, so it never opened there (#36 P11; the real site was fine).
+  it("in strict mode, arriving on Shoot with the bars already up: the note opens at the top, closes after 4 s", async () => {
+    render(
+      <StrictMode>
+        <PartnerTile
+          call={call}
+          controller={null}
+          accent="blue"
+          palette={BLUE}
+          partnerName="Sienna"
+          present
+          signal={{ bars: 1, whose: "partner" }}
+          step="shoot"
+        />
+      </StrictMode>,
+    );
+    const tile = screen.getByTestId("partner-tile");
+    expect(within(tile).getByTestId("tile-top-note")).toHaveTextContent(
+      "Sienna's connection is weak, photos aren't affected",
+    );
+    for (let k = 0; k < 4; k++) await tick();
+    expect(within(tile).queryByTestId("tile-top-note")).toBeNull();
   });
 });
 

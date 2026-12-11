@@ -115,7 +115,7 @@ realtime server, limits and deploy built for it make every later activity much c
   so reconnecting doesn't reset it: one storage write per departure); over either, that connection is closed and the website shows "Too much
   activity" instead of reconnecting (which would loop). That caps one booth at ~100 requests and ~40 minutes of
   server time an hour. Before hello, anything but hello closes the connection. Video restarts: 3 per connection,
-  then "Try again". Video quality capped at 1.5 Mbit/s (also caps relay data later).
+  then "Try again". Video quality capped at 2.5 Mbit/s at 720p, 4 Mbit/s at 1080p (#38; was 1.5).
 - **The host's setup always has a sound slot and a video slot**, and the guest answers "send and receive" on both,
   so either track can be swapped in later without a new setup (which only the host could start).
 - **The speaking glow** (like Discord's ring): a tile glows in that **person's own colour** (for now the host
@@ -189,8 +189,8 @@ realtime server, limits and deploy built for it make every later activity much c
   failing stops it (photos kept); coming back mid-shoot stops it too.
 - **Sharper photos, the same call (#27):** the camera is asked for 1080p (1920 × 1080, 30 frames a second) only on
   the Shoot step, from leaving Layout until Pick or Back, following the step on your screen; everywhere else
-  720p, so the camera works harder only for the shoot. The call is still sent at 720p at most
-  (`scaleResolutionDownBy`, refitted after each switch and once more 1 s later) with the same 1.5 Mbit/s cap. A
+  720p, so the camera works harder only for the shoot. The call is sent at its own size (720p, or 1080p once it
+  steps up: #38) (`scaleResolutionDownBy`, refitted after each switch and once more 1 s later). A
   camera that gives 1080p at under 24 frames a second goes back to 720p (smooth video first); a switch that
   hangs is given up after 3 s. Each half is at most 960 × 1080 (a phone held upright is shrunk to fit too). One
   camera shared by two windows of one browser can't change size for one of them: both stay at 720p.
@@ -332,6 +332,25 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   each browser runs its own clock. Never saved (removed with the names when the room is stored).
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
+
+### Since #38 (call quality)
+
+- **Calls adapt** (`features/call/quality.ts`, run by `call.ts` once a second while connected): a direct call
+  starts at 720p (2.5 Mbit/s cap, the browsers' default) and steps up to 1080p (4 Mbit/s) after the browser's
+  `availableOutgoingBitrate` (the network path in use) is over 4.5 Mbit/s for 5 s in a row, not before 6 s into a
+  new or reconnected call; down after 3 s under 4, then 10 s before stepping up again. Chrome reports at most
+  ~2.2× what it's sending (~5.1–5.6 at the 720p cap), hence 4.5. Firefox doesn't report it: its calls stay at 720p.
+  Phones always 720p. Stepping up switches the camera to 1080p first (only once it really gives 1080p at 24+ fps,
+  checked again 1 s later); refused: 720p, another try after 10 s, at most 3 per camera (turning it off and on
+  clears that). A call that ends goes back to 720p; on Shoot the camera stays 1080p for the photos (#27).
+- **The label:** "1080p" / "720p" in a dark glass pill (like the local time) at the top left of your partner's
+  video for 3 s when the picture you receive steps (counted from 720p; a new size must hold 2 readings; at most
+  once every 10 s; hidden while the Shoot note is there).
+- **"Couldn't connect video.** Some networks (like offices or schools) block it. Try again, or try another network
+  (like home Wi-Fi or phone data)." No relay yet (designed in the #38 spec, postponed: Cloudflare needs a card).
+- **Testing aid:** on the development server only, `localStorage["magnolia:dev:uploadMbps"]` pretends your upload
+  speed (the real site ignores it). One camera shared by two windows of one browser stays at one size, so trying
+  1080p by hand needs two devices.
 
 ### Since #36 (polish round 5)
 
@@ -769,3 +788,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 140 | Signal bars judge the picture (size, fps, freezes), in the browser                                                                | Network stats (loss, delay); nothing                                      | What you see is the picture; no server cost                                                                                              |
 | 141 | Green = 720p at 20+ fps, or the camera's most                                                                                     | 30 fps; 540p                                                              | A dim room slows cameras to ~15–24 fps on fine internet; 540p hides a real drop                                                          |
 | 142 | Camera size over a direct data channel                                                                                            | Through the room; not at all                                              | Free and private; without it an old webcam shows yellow forever                                                                          |
+| 143 | Direct calls step 720p ↔ 1080p by the browser's own upload estimate (#38)                                                         | Always 720p (#27); always 1080p                                           | Direct video is free; 1080p only when the upload has room, phones stay at 720p                                                           |
+| 144 | Step up over 4.5 Mbit/s (5 s), down under 4 (3 s), 10 s wait                                                                      | Over 5 (agreed first); 15 s wait                                          | Measured: Chrome reports at most ~2.2× what it sends (~5.1–5.6 at 720p); the gap and the wait stop flip-flops                            |
+| 145 | "1080p" / "720p" label, dark glass pill, 3 s                                                                                      | "HD"; white pill with arrows; text only                                   | 720p is HD too; matches the local time (video info); the user's pick from 3 mockups                                                      |
+| 146 | Relay (TURN) postponed (#38)                                                                                                      | Build it with a card on file                                              | Cloudflare needs a card and has no spending limit or usage email for it; the design is kept in the #38 spec                              |
+| 147 | Real-browser quality test with Sam in a second browser                                                                            | Two contexts of one browser                                               | A shared camera stays at one size, so it could never step up                                                                             |

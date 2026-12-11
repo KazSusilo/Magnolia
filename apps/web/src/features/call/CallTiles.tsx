@@ -7,6 +7,7 @@ import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import type { SizeLabelText } from "./quality";
 import { BARS_SAID, signalNote, type Bars, type Placed } from "./signal";
 import { TagMenu, type TagMenuProps } from "./TagMenu";
 
@@ -139,6 +140,7 @@ function Tile({
   tagExtra,
   cornerNote,
   topNote,
+  sizeLabel,
   children,
 }: {
   /** After the name in the tag: your partner's signal bars (#36 P10). */
@@ -147,6 +149,8 @@ function Tile({
   cornerNote?: ReactNode;
   /** At the top of the tile (the bars' note on the Shoot step: clear of the countdown, #36 P11). */
   topNote?: ReactNode;
+  /** "1080p" / "720p" for 3 s when your partner's picture steps (#38 P6); gives way to a top note. */
+  sizeLabel?: SizeLabelText | null;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -220,6 +224,14 @@ function Tile({
         {children}
       </div>
       {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
+      {sizeLabel && !topNote && (
+        <span
+          data-testid="size-label"
+          className="absolute top-2.5 left-2.5 z-10 inline-flex h-7 items-center rounded-full bg-black/60 px-2.5 text-xs font-bold text-white tabular-nums backdrop-blur-md sm:h-9 sm:px-3"
+        >
+          {sizeLabel}
+        </span>
+      )}
       {topNote && (
         <div
           data-testid="tile-top-note"
@@ -543,9 +555,12 @@ export function PartnerTile({
   fill,
   step = "lobby",
   signal = null,
+  sizeLabel = null,
 }: {
   /** Signal bars on their tile, when it's their connection (or not known yet; #36 P10). */
   signal?: Placed | null;
+  /** "1080p" / "720p" for 3 s when their picture steps (#38 P6). */
+  sizeLabel?: SizeLabelText | null;
   /** Where you are (#36 P11): the signal note says photos aren't affected in the photobooth, and opens on Shoot. */
   step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
@@ -610,13 +625,15 @@ export function PartnerTile({
       offset={offset}
       whose={`${who}'s`}
       fill={fill}
+      sizeLabel={sizeLabel}
       {...barsUi}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
-            Couldn&apos;t connect video. Some networks block it.
+            Couldn&apos;t connect video. Some networks (like offices or schools) block it. Try
+            again, or try another network (like home Wi-Fi or phone data).
           </p>
           <button
             type="button"

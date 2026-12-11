@@ -241,7 +241,7 @@ describe("your partner's tile", () => {
         present
       />,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(/Couldn't connect video/);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Couldn't connect video/); // (wording: #38 P9)
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(c.retry).toHaveBeenCalled();
   });

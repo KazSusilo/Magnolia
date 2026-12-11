@@ -1,9 +1,11 @@
 import { LIMITS, type Signal } from "@magnolia/shared";
+import type { CallSize } from "./quality";
 import type { VideoSample } from "./signal";
 
 /**
  * Free public "what's my address?" servers (STUN). They only help the two browsers find each other; the video
- * itself goes directly between them. A relay (TURN) for strict networks comes in the next PR.
+ * itself goes directly between them. A relay (TURN) for strict networks is designed (docs/specs/38-call-quality.md)
+ * but not built yet.
  */
 // Only Cloudflare's: we already rely on Cloudflare, and every STUN server you use sees your IP address.
 export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.cloudflare.com:3478" }];
@@ -88,6 +90,8 @@ export class PeerLink {
   private readonly isOfferer: boolean;
   private local: MediaStream | null = null;
   private closed = false;
+  /** The size the call is sent at (#38): 720p to start, 1080p when the upload has room. */
+  private size: CallSize = 720;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
   /** Which of our tracks is on each slot. */
@@ -284,11 +288,51 @@ export class PeerLink {
     this.sendCameraSize();
   }
 
-  /** The camera's size changed (#27: 1080p on the Shoot step): send it at 720p at most again. */
+  /** The camera's size changed (#27: 1080p on the Shoot step): fitted to the call's size again. */
   fitVideo() {
     const video = this.senders.get("video");
-    if (!this.closed && video) void capBitrate(video, this.attached.get("video"));
+    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), this.size);
     this.sendCameraSize();
+  }
+
+  /** The call's size (#38 P1, P2): 720p at up to 2.5 Mbit/s, or 1080p at up to 4 Mbit/s. */
+  setCallSize(size: CallSize) {
+    this.size = size;
+    const video = this.senders.get("video");
+    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), size);
+  }
+
+  /**
+   * How fast the browser says it can send right now (#38 P2), from the network path in use (its "available
+   * outgoing bitrate"); null when it doesn't say (Firefox) or there's no connection.
+   */
+  async uploadBps(): Promise<number | null> {
+    if (this.closed) return null;
+    type Report = {
+      type?: string;
+      selectedCandidatePairId?: string;
+      state?: string;
+      nominated?: boolean;
+      availableOutgoingBitrate?: number;
+    };
+    const pairs = new Map<string, Report>();
+    let selected: string | undefined;
+    let fallback: Report | undefined;
+    try {
+      (await this.pc.getStats()).forEach((r: Report, id: string) => {
+        if (r.type === "transport" && r.selectedCandidatePairId)
+          selected = r.selectedCandidatePairId;
+        if (r.type === "candidate-pair") {
+          pairs.set(id, r);
+          if (r.nominated && r.state === "succeeded") fallback = r;
+        }
+      });
+    } catch {
+      return null;
+    }
+    const pair = (selected && pairs.get(selected)) || fallback;
+    const bps = pair?.availableOutgoingBitrate;
+    return typeof bps === "number" && Number.isFinite(bps) ? bps : null;
   }
 
   /** A setup message from the partner (already checked by the room and our schemas). */
@@ -365,7 +409,7 @@ export class PeerLink {
       this.attached.set(track.kind, track);
       void t.sender.replaceTrack(track);
       this.senders.set(track.kind, t.sender);
-      if (track.kind === "video") void capBitrate(t.sender, track);
+      if (track.kind === "video") void capBitrate(t.sender, track, this.size);
     }
   }
 
@@ -396,7 +440,7 @@ export class PeerLink {
     if (state === "connected") {
       // Some browsers only accept the quality cap once connected: apply it (again) now.
       const video = this.senders.get("video");
-      if (video) void capBitrate(video, this.attached.get("video"));
+      if (video) void capBitrate(video, this.attached.get("video"), this.size);
       return this.opts.onState("connected");
     }
     if (state === "failed") {
@@ -415,27 +459,31 @@ export class PeerLink {
   }
 }
 
-/** The call's own size: at most 720 on the short side (#27 P2: the camera may be at 1080p for the photos). */
-const CALL_SHORT_SIDE = 720;
-
-/** How much to shrink a camera picture for the call: 1 (as is) up to 720p, never made bigger. */
-export function callScale(track: MediaStreamTrack | undefined): number {
-  const s = track?.getSettings?.() ?? {};
-  const short = Math.min(s.width ?? 0, s.height ?? 0);
-  return short > CALL_SHORT_SIDE ? short / CALL_SHORT_SIDE : 1;
+/**
+ * How much to shrink a camera picture for the call: 1 (as is) up to the call's size (720 or 1080 on the short
+ * side, #27 P2, #38), never made bigger.
+ */
+export function callScale(track: MediaStreamTrack | undefined, size: CallSize = 720): number {
+  const st = track?.getSettings?.() ?? {};
+  const short = Math.min(st.width ?? 0, st.height ?? 0);
+  return short > size ? short / size : 1;
 }
 
 /**
- * Caps video quality so a call never uses more than ~1.5 Mbit/s (and, later, relay data), and sends it at 720p
- * at most, whatever size the camera is at (#27 P2).
+ * Caps the video: 720p at up to 2.5 Mbit/s, or 1080p at up to 4 Mbit/s (#38 P1, P2), whatever size the camera is
+ * at (#27 P2: it may be at 1080p for the photos while the call is at 720p).
  */
-async function capBitrate(sender: RTCRtpSender, track?: MediaStreamTrack) {
+async function capBitrate(
+  sender: RTCRtpSender,
+  track: MediaStreamTrack | undefined,
+  size: CallSize,
+) {
   try {
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     for (const e of params.encodings) {
-      e.maxBitrate = LIMITS.videoMaxBitrate;
-      e.scaleResolutionDownBy = callScale(track);
+      e.maxBitrate = size === 1080 ? LIMITS.callBitrate1080Bps : LIMITS.callBitrate720Bps;
+      e.scaleResolutionDownBy = callScale(track, size);
     }
     await sender.setParameters(params);
   } catch {

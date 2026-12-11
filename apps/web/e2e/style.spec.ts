@@ -176,11 +176,19 @@ test.describe("@media style", () => {
     await sam.context.close();
   });
 
-  test("#27 P1, P2: the camera is 1080p only on the Shoot step; what Sam receives stays at most 720p", async ({
-    page,
+  test("#27 P1, P2: the camera is 1080p only on the Shoot step; what Sam receives stays at most 720p (changed by #38: Alex on a phone)", async ({
+    browser,
     playwright,
   }) => {
     test.setTimeout(120_000);
+    // (Changed by #38: a fast laptop call now steps up to 1080p by itself, Shoot or not (#38 P2), and its camera
+    // goes to 1080p with it. On a phone the call always stays at 720p (#38 P5), so #27's promises still hold there:
+    // Alex is on a phone.)
+    const alexContext = await browser.newContext({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+    const page = await alexContext.newPage();
     // Sam in a browser of their own: two pages of one browser share its one camera, and a shared camera can't
     // change size for one of them (found while building #27; as on one laptop with two windows). Real couples each
     // have their own camera.

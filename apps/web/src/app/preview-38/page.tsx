@@ -2,7 +2,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import type { CallState } from "@/features/call/call";
-import { PartnerTile } from "@/features/call/CallTiles";
+import { PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import type { SizeLabelText } from "@/features/call/quality";
 import type { Placed } from "@/features/call/signal";
 
@@ -151,6 +151,45 @@ function Sheet({ dark }: { dark: boolean }) {
           </Case>
           <Case title="6. Normal" note="Most of the time: nothing extra on the video.">
             <Tile remote={v} testId="normal" />
+          </Case>
+          <Case
+            title="7. Your own video, lobby, your upload weak (fixed)"
+            note="Your bars now sit beside your tag (which opens your menu), not inside it."
+          >
+            <div data-case="self">
+              <SelfTile
+                call={{
+                  local: v,
+                  starting: false,
+                  problem: null,
+                  camera: true,
+                  mic: false,
+                  hasMic: true,
+                  audio: null,
+                  remote: null,
+                  partnerMedia: null,
+                  link: "connected",
+                  photoChannel: null,
+                  notice: null,
+                }}
+                controller={null}
+                accent="pink"
+                palette={{ colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" }}
+                label="Noah"
+                menu={{
+                  name: "Noah",
+                  onRename: () => {},
+                  colour: "pink",
+                  partnerColour: "blue",
+                  partnerName: "Sienna",
+                  onColour: () => {},
+                  showTime: false,
+                  onShowTime: () => {},
+                }}
+                signal={{ bars: 1, whose: "you" }}
+                step="lobby"
+              />
+            </div>
           </Case>
         </div>
       </div>

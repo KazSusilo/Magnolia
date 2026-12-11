@@ -99,16 +99,17 @@ function Both({
   controller,
   callState,
   step,
+  mine = true,
 }: {
   controller: CallController;
   callState: CallState;
   step: "lobby" | "layout" | "shoot";
+  mine?: boolean;
 }) {
+  // (#36 review: the partner's camera size and "held back" are read from the controller each second, not state.)
   const bars = useConnectionBars(controller, {
-    mine: true,
+    mine,
     theirs: callState.partnerMedia?.camera ?? false,
-    partnerCamera: callState.partnerCamera,
-    partnerHeld: callState.partnerHeld,
   });
   return (
     <>
@@ -152,27 +153,28 @@ function renderBoth(
   let i = 0;
   let j = 0;
   const sending = over.sending ?? [{ sample: good, held: false }];
+  const held = over.partnerHeld === "unsaid" ? undefined : (over.partnerHeld ?? true);
   const controller = {
     videoSample: async () => samples[Math.min(i++, samples.length - 1)] ?? null,
     sendingSample: async () => sending[Math.min(j++, sending.length - 1)] ?? null,
+    // (By default her browser says she's held back, so a weak picture is hers: on her tile.)
+    partnerInfo: () => ({ camera: over.partnerCamera, held }),
   } as unknown as CallController;
-  return render(
-    <Both
-      controller={controller}
-      step={over.where ?? "layout"}
-      callState={{
-        ...call,
-        local: {} as MediaStream,
-        camera: true,
-        remote: {} as MediaStream,
-        link: "connected",
-        partnerMedia: { camera: over.camera ?? true, mic: true, hasMic: true },
-        partnerCamera: over.partnerCamera,
-        // (By default her browser says she's held back, so a weak picture is hers: on her tile.)
-        partnerHeld: over.partnerHeld === "unsaid" ? undefined : (over.partnerHeld ?? true),
-      }}
-    />,
-  );
+  const props = (mine: boolean) => ({
+    controller,
+    mine,
+    step: over.where ?? "layout",
+    callState: {
+      ...call,
+      local: {} as MediaStream,
+      camera: true,
+      remote: {} as MediaStream,
+      link: "connected" as const,
+      partnerMedia: { camera: over.camera ?? true, mic: true, hasMic: true },
+    },
+  });
+  const view = render(<Both {...props(true)} />);
+  return { ...view, setMine: (mine: boolean) => view.rerender(<Both {...props(mine)} />) };
 }
 const renderWith = renderBoth;
 
@@ -368,5 +370,66 @@ describe("P10, P11: the bars go on the tile of whoever's connection is the probl
     await tick();
     const note = screen.getByText("Sienna's connection is weak, photos aren't affected");
     expect(within(theirs()).getByTestId("tile-top-note")).toContainElement(note);
+  });
+});
+
+describe("#36 review fixes", () => {
+  const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+  const s = (shortSide: number, fps = 30): VideoSample => ({ shortSide, fps, msSinceFrame: 0 });
+  const theirs = () => screen.getByTestId("partner-tile");
+  const self = () => screen.getByTestId("self-tile");
+  const barsIn = (tile: HTMLElement) => within(tile).queryByRole("button", { name: /connection/ });
+
+  it("on Shoot, a note that opened by itself closes when the picture recovers within its 4 s (it used to stay open)", async () => {
+    renderBoth([s(180), s(720)], { where: "shoot" });
+    await tick();
+    expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
+    await tick(); // (green after 1 s)
+    expect(screen.queryByText(/connection is/)).not.toBeInTheDocument();
+  });
+
+  it("bars that vanish under the mouse don't leave the note to pop up next time", async () => {
+    renderBoth([s(180), s(720), s(720), s(720), s(300), s(300), s(300)]);
+    await tick();
+    fireEvent.mouseEnter(barsIn(theirs())!); // (hovering: the note shows)
+    await tick();
+    await tick();
+    await tick(); // (green 2 s: the bars go, still under the mouse)
+    expect(barsIn(theirs())).toBeNull();
+    await tick();
+    await tick();
+    await tick(); // (a 2 s drop: back)
+    expect(barsIn(theirs())).not.toBeNull();
+    expect(screen.queryByText(/connection is/)).not.toBeInTheDocument();
+  });
+
+  it("nothing going out any more (the call dropped): your own bars go, they don't freeze", async () => {
+    renderBoth([s(720)], {
+      camera: false,
+      sending: [
+        { sample: s(180), held: true },
+        { sample: s(180), held: true },
+        { sample: s(180), held: true },
+        null,
+      ],
+    });
+    await tick();
+    await tick();
+    await tick();
+    expect(barsIn(self())).not.toBeNull();
+    await tick();
+    expect(barsIn(self())).toBeNull();
+  });
+
+  it("turning your own camera off and on doesn't restart your partner's bars (no green flash)", async () => {
+    const { setMine } = renderBoth([s(720)]);
+    await tick();
+    await tick();
+    await tick(); // (good from the start: green 2 s, then gone)
+    expect(barsIn(theirs())).toBeNull();
+    setMine(false);
+    setMine(true);
+    await tick();
+    expect(barsIn(theirs())).toBeNull();
   });
 });

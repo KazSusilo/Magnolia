@@ -34,10 +34,6 @@ export interface CallState {
   photoChannel: RTCDataChannel | null;
   /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
   notice: "new-person" | null;
-  /** Your partner's camera's short side, from their browser (#36 Decision 4); unknown until it arrives. */
-  partnerCamera?: number;
-  /** Whether your partner's browser holds back its own picture for bandwidth (#36 P10); unknown until it says. */
-  partnerHeld?: boolean;
 }
 
 export const INITIAL: CallState = {
@@ -104,6 +100,7 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
+  private partner: { camera?: number; held?: boolean } = {};
   /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
   private cameraSize: CameraSize = "call";
   /** Camera size changes, one at a time, the latest wins. */
@@ -210,6 +207,14 @@ export class CallController {
         if (!this.destroyed) this.link?.fitVideo?.();
       }, REFIT_AFTER_MS);
     });
+  }
+
+  /**
+   * What your partner's browser has said (#36): its camera's short side and whether it holds back its own picture
+   * for bandwidth; empty until it says, and again with each new connection.
+   */
+  partnerInfo(): { camera?: number; held?: boolean } {
+    return { ...this.partner };
   }
 
   /** Your partner's incoming video right now, for the signal bars (#36 P10); null without a connection. */
@@ -348,11 +353,12 @@ export class CallController {
         onChannel: (channel) => {
           if (isCurrent()) this.set({ photoChannel: channel });
         },
-        onPartnerCamera: (partnerCamera) => {
-          if (isCurrent()) this.set({ partnerCamera });
+        // (#36 review: kept off the state, so a flood of these re-renders nothing; read once a second.)
+        onPartnerCamera: (camera) => {
+          if (isCurrent()) this.partner = { ...this.partner, camera };
         },
-        onPartnerHeld: (partnerHeld) => {
-          if (isCurrent()) this.set({ partnerHeld });
+        onPartnerHeld: (held) => {
+          if (isCurrent()) this.partner = { ...this.partner, held };
         },
       });
     } catch {
@@ -401,9 +407,8 @@ export class CallController {
       remote: null,
       link: "idle",
       photoChannel: null,
-      partnerCamera: undefined,
-      partnerHeld: undefined,
     });
+    this.partner = {};
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

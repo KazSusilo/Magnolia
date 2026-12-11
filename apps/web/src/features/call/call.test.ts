@@ -778,3 +778,34 @@ describe("#27 P1, P2 (review): switching the camera's size during a call", () =>
     }
   });
 });
+
+describe("#36 review: what the partner's browser says is kept off the screen's state", () => {
+  it("a flood of 'held back' and camera-size messages notifies nobody; the latest is there to read", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin(), "guest");
+    let notified = 0;
+    c.subscribe(() => notified++);
+    for (let i = 0; i < 10_000; i++) {
+      links[0]!.opts.onPartnerHeld?.(i % 2 === 0);
+      links[0]!.opts.onPartnerCamera?.(480 + (i % 2));
+    }
+    expect(notified).toBe(0);
+    expect(c.partnerInfo()).toEqual({ held: false, camera: 481 });
+  });
+
+  it("forgotten with the connection; an older connection's messages are ignored", async () => {
+    const { c, room } = controller();
+    room.emit({ type: "welcome", you: host, peers: [guest] });
+    await c.turnOnCamera();
+    room.signal(theyJoin("theirs0000000001"), "guest");
+    links[0]!.opts.onPartnerHeld?.(true);
+    room.signal(theyJoin("theirs0000000002"), "guest");
+    expect(c.partnerInfo()).toEqual({});
+    links[0]!.opts.onPartnerHeld?.(true);
+    expect(c.partnerInfo()).toEqual({});
+    links[1]!.opts.onPartnerCamera?.(720);
+    expect(c.partnerInfo()).toEqual({ camera: 720 });
+  });
+});

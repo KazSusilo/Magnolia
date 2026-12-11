@@ -658,8 +658,10 @@ function useBarsUi(signal: Placed | null, who: string, step: Step) {
   const [tapped, setTapped] = useState(false);
   useEffect(() => {
     // (Once the bars go, a tap's note goes with them: it doesn't pop up by itself next time.)
+    if (bars !== null) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (bars === null) setTapped(false);
+    setTapped(false);
+    setHovered(false); // (they vanished under the mouse: no mouseleave came; #36 review)
   }, [bars]);
   const open = bars !== null && (hovered || tapped || autoOpen);
   const bubble = (
@@ -699,7 +701,11 @@ function useAutoOpenOnce(when: boolean): boolean {
     done.current = true;
     setOpen(true);
     const t = setTimeout(() => setOpen(false), 4_000);
-    return () => clearTimeout(t);
+    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.)
+    return () => {
+      clearTimeout(t);
+      setOpen(false);
+    };
   }, [when]);
   return open;
 }

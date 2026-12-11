@@ -1249,4 +1249,16 @@ their picture is weak ("photos aren't affected"). Spec: [`docs/specs/36-polish-r
 7. **The ripple:** removing Yellow and Teal and deepening Blue and Green touched 14 older test files (every one
    marked "changed by #36").
 
-**Numbers:** _(filled at the end)_
+8. **Whose connection?** The user noticed the bars always blamed the partner. A blurry picture can be your
+   partner's upload, your download, or neither; each browser knows whether it's holding back its own picture
+   (the browser's statistics say "limited by bandwidth") and now tells the other, so the bars go on the tile of
+   whoever's connection it is ("Your connection…", "Sienna's connection…", both tiles when not known yet). Mocked
+   up for every case first, including the Shoot step.
+9. **The independent review found a real flood risk:** a modified partner browser sending thousands of tiny
+   messages a second would have re-rendered the whole room for each one. Those values now stay off the screen's
+   state and are read once a second; four smaller bugs fixed with it (each with a failing test first).
+
+**Numbers:** shared 215, web 783, realtime 461 tests; e2e 396 in every browser and lane; mutation testing **32
+planted, 32 caught** (one more was equivalent: the "camera off" check exists in three places, so removing one
+changes nothing); 1 independent review (1 medium, 1 real bug, 4 small: all fixed with a failing test first; 1 left
+for real devices); the look pictures for the lobby, colour menu and Layout remade by CI and checked.

@@ -103,7 +103,7 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 - **Bothering the partner:** a modified browser could claim a smaller camera, so its weak picture shows green on
   your side: it only hides its own bars. It could also always say "sending fine", so a weak picture is blamed on
   your download: annoying, but only a wrong word on a hint (nothing else changes); only `true`/`false` is
-  accepted. It can't show bars on anyone else's tag or change what's sent. The camera
+  accepted. A flood of these messages costs a parse each and no re-render (read once a second). It can't show bars on anyone else's tag or change what's sent. The camera
   size is a small number, checked (a whole number, 1–4320), anything else ignored.
 - **Growth:** no change (per-browser only).
 - **Many at once:** the room already refuses two people holding one colour at once; the new list doesn't change that.
@@ -134,3 +134,11 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   (both tiles when not known yet); the notes say only whose (the user: "drop 'sees you less clearly'").
 - **The bars' colours are tokens** (`--signal-weak`, `--signal-fair`, `--signal-good` in `globals.css`), per #30's
   "colours only as tokens" rule (a test caught them written as codes).
+- **Independent review:** a flood of camera-size or "held back" messages from a modified partner browser
+  re-rendered the whole room once per message (enough to freeze a tab): those values are now kept off the screen's
+  state and read once a second (a test sends 10,000: nothing re-renders). Also fixed: a note that opened by itself
+  on Shoot could stay open if the picture recovered within 4 s; bars that vanished under the mouse left the note
+  to pop up next time; your own bars could freeze after the call dropped; turning your camera off and on restarted
+  your partner's bars. **Gap:** whether Chrome's "limited by bandwidth" also fires when our own 1.5 Mbit/s cap is
+  what limits a call: checked on real devices with the deploy.
+

@@ -469,11 +469,10 @@ function InRoom({
   );
   // Signal bars (#36 P10): on whoever's tile it is.
   const signal = useConnectionBars(callController, {
-    mine: !!call.local && call.camera,
+    // (Only while connected: nothing goes out otherwise; #36 review.)
+    mine: !!call.local && call.camera && call.link === "connected",
     theirs:
       !!partner && !!call.remote && (call.partnerMedia?.camera ?? false) && call.link !== "failed",
-    partnerCamera: call.partnerCamera,
-    partnerHeld: call.partnerHeld,
   });
   const partnerTile = (shape?: TileShape) => (
     <PartnerTile

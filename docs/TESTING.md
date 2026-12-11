@@ -161,7 +161,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   2 s delay, green then gone, a new picture), the readings (`peer36.test.ts`: a fake connection's statistics; the
   camera-size channel, with junk refused), and both tiles together (`polishR5.test.tsx`: fake readings a second apart for what you receive and send, which tile the bars go on, the note's wording, opening by itself once on Shoot at the top of the tile). In real browsers the e2e only checks the bars are gone once
   the picture is good: a weak network can't be made on demand there. **Gap:** real weak networks (phones on
-  data) come with the deploy.
+  data) come with the deploy, including whether Chrome's "limited by bandwidth" also fires when our own 1.5 Mbit/s
+  cap is the limit (it would blame the sender's upload too often).
 - **Looks** are checked from computed styles in `e2e/polishR5.spec.ts`: the halo's colour equal in both themes,
   the countdown's `filter`, the 2 px lift, the colour circles' press and hover, the pencil without hover, Layout's
   previews in dark mode.

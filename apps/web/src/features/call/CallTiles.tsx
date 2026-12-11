@@ -632,8 +632,8 @@ export function PartnerTile({
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>
-            Couldn&apos;t connect video. Some networks (like offices or schools) block it. Try
-            again, or try another network (like home Wi-Fi or phone data).
+            Couldn&apos;t connect video. Some networks (offices, schools, etc.) block it. Please try
+            on another network.
           </p>
           <button
             type="button"

@@ -59,9 +59,8 @@ When a call can't connect (no relay yet), the message gets a tip:
 - **P7. Photos are unchanged:** always at the camera's best (1080p), whatever the call sends.
 - **P8. One set of numbers:** the two duplicate call caps in `limits.ts` (1.5 and 2 Mbit/s) become the 720p and
   1080p caps above.
-- **P9. "Couldn't connect video"** says: "Couldn't connect video. Some networks (like offices or schools) block
-  it. Try again, or try another network (like home Wi-Fi or phone data)." (Phone data can be the strict one
-  too, so it isn't the only suggestion.)
+- **P9. "Couldn't connect video"** says: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." with the **Try again** button under it (the
+  user's wording, 2026-12-11).
 
 **Docs**
 
@@ -200,3 +199,4 @@ Relayed calls: always 720p at 1.5 Mbit/s.
   50 ms doesn't count); the real site was never affected. Test: `quality38.test.tsx` (strict mode).
 - 2026-12-11, from the user: "photos aren't affected" showed on Pick (and every photobooth step after the lobby,
   as #36 P11 said); photos are only taken on Shoot, so it's Shoot only now (P11).
+- 2026-12-11: P9 in the user's words: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." (Try again stays).

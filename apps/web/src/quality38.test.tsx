@@ -140,7 +140,7 @@ describe("found while previewing #38: the Shoot note opens by itself on the deve
 });
 
 describe("#38 P9: 'Couldn't connect video' says what to try", () => {
-  it("try again, or another network (like home Wi-Fi or phone data)", () => {
+  it("in the user's words, with Try again under it", () => {
     render(
       <PartnerTile
         call={{ ...call, link: "failed" }}
@@ -151,7 +151,8 @@ describe("#38 P9: 'Couldn't connect video' says what to try", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn't connect video. Some networks (like offices or schools) block it. Try again, or try another network (like home Wi-Fi or phone data).",
+      "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network.",
     );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });

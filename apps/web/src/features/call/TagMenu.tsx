@@ -169,12 +169,12 @@ function MenuBody({ menu, phoneControls }: { menu: TagMenuProps; phoneControls?:
           role="switch"
           aria-checked={menu.showTime}
           onClick={() => menu.onShowTime(!menu.showTime)}
-          className="flex w-full items-center justify-between gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="toggle flex w-full items-center justify-between gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="text-sm font-bold">Show my local time</span>
           <span
             aria-hidden
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${menu.showTime ? "bg-foreground" : "bg-edge"}`}
+            className={`toggle-track relative h-6 w-10 shrink-0 rounded-full ${menu.showTime ? "bg-foreground" : "bg-edge"}`}
           >
             <span
               className={`absolute top-0.5 size-5 rounded-full bg-background shadow transition-[left] ${menu.showTime ? "left-[18px]" : "left-0.5"}`}

@@ -48,14 +48,19 @@ export class SignalMeter {
   private phase: "start" | "showing" | "green" | "hidden" = "start";
   private since = 0;
   private badSince: number | null = null;
+  private shown: Bars | null = null;
 
+  /**
+   * The next reading (null: none this second, e.g. the statistics skipped a beat: what's shown stays, nothing
+   * restarts). Their camera off or the call ending is the caller's to handle (a new meter for the next picture).
+   */
   next(sample: VideoSample | null, now: number, partnerCamera: number): Bars | null {
-    if (!sample) {
-      this.phase = "start";
-      this.badSince = null;
-      return null;
-    }
-    const grade = gradeOf(sample, partnerCamera);
+    if (!sample) return this.shown;
+    this.shown = this.step(gradeOf(sample, partnerCamera), now);
+    return this.shown;
+  }
+
+  private step(grade: Bars, now: number): Bars | null {
     if (this.phase === "hidden") {
       if (grade === 3) {
         this.badSince = null;

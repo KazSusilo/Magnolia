@@ -35,7 +35,8 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   - Each colour has a readable text shade and a soft tint (for names and the lobby), checked for contrast.
 - **P4. Picking a colour, and the camera and mic buttons, react like everything else (#32's rules).** A colour
   circle shrinks while pressed and tints on hover (mouse only); one your partner has stays greyed and doesn't
-  react. The camera and mic buttons lift on hover and push back down while pressed.
+  react. The camera and mic buttons lift on hover and push back down while pressed. The "Show my local time"
+  switch's track tints on hover and shrinks a little while pressed (added after trying it: it had nothing).
 - **P5. A slightly bigger lift.** Your name tag and the camera and mic buttons lift 2 px on hover (was 1 px), with
   a matching shadow.
 - **P6. The pencil always shows on your tag** where you can edit it (the lobby), not only on hover; the lift on
@@ -55,6 +56,8 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   - Hidden while it's good. A drop must last **2 s** before the bars show (no flicker); at the start of a call they
     show straight away. Once good again: green for **2 s**, then gone. Worse of size and smoothness wins.
   - Not shown when your partner's camera is off (no picture to judge).
+  - A reading that comes back empty (the browser's statistics skip a beat) changes nothing: what's shown stays,
+    and green still lasts its full 2 s (after trying it: the bars seemed to vanish too soon).
   - Size is the picture's short side (a phone held upright counts the same as a laptop).
   - The number of bars says it too (not just the colour), and screen readers hear "Sienna's connection: weak /
     okay / good".
@@ -63,8 +66,6 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   connection is weak, photos aren't affected"**, yellow **"Sienna's connection is okay, photos aren't
   affected"**, green **"Sienna's connection is good"**; in the lobby without the photos part. On the Shoot step the
   note opens by itself the first time the bars show red or yellow (for 4 s).
-- **P12. Style starts on Black in dark mode** (White in light mode, as today): arriving at Style in dark mode, your
-  pick starts as Black. Once you pick another, it's yours (coming back to Style starts from the theme again).
 
 ## Not in scope
 
@@ -104,7 +105,6 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 | P6       | web unit + e2e (pencil visible without hover in the lobby)                                                                                                                                               |
 | P7       | web unit (own tile: no pill, no muted icon; partner's: both; screen-reader labels)                                                                                                                       |
 | P8       | e2e (Layout sketch white in dark mode)                                                                                                                                                                   |
-| P12      | web unit (dark: Black on arriving at Style; light: nothing sent; not again after you pick)                                                                                                               |
 | P9       | web unit (Style band empty; Done band has both); download test unchanged                                                                                                                                 |
 | P10, P11 | web unit with faked call statistics (each threshold and its boundary, the 2 s delay, green then gone, camera off, short side, the note's wording in and outside the photobooth, auto-open once on Shoot) |
 
@@ -113,7 +113,9 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 - **While building:** red is "under 360p, or under their camera's most if that's smaller" (a 240p camera isn't
   red forever).
 - **After trying it (the user):** the note was cut off by the tag (the tag hides what doesn't fit, for long
-  names): it's drawn above the tag now (P11). Layout's previews back to white in dark mode (P8). New P12: Style
-  starts on Black in dark mode.
+  names): it's drawn above the tag now (P11). Layout's previews back to white in dark mode (P8). A P12 (Style
+  starts on Black in dark mode) was added, then dropped by the user ("it can always start White"). The note says
+  weak / okay / good. Empty readings no longer clear the bars; the 2 s of green is tested to the half second. The
+  local time switch got its hover and press.
 - **The bars' colours are tokens** (`--signal-weak`, `--signal-fair`, `--signal-good` in `globals.css`), per #30's
   "colours only as tokens" rule (a test caught them written as codes).

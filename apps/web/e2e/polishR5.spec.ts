@@ -71,6 +71,18 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
     await lime.hover();
     await settles(() => css(lime, "filter")).toBe("brightness(0.95)");
   }
+  // The local time switch: its track shrinks while pressed and tints on hover (added after trying it).
+  const track = page
+    .getByRole("switch", { name: "Show my local time" })
+    .locator("span[aria-hidden]");
+  const toggle = page.getByRole("switch", { name: "Show my local time" });
+  await whilePressed(page, toggle, () =>
+    settles(() => css(track, "transform")).toMatch(/^matrix\(0\.9/),
+  );
+  if (await mouse(page)) {
+    await toggle.hover();
+    await settles(() => css(track, "filter")).toMatch(/^brightness\(0\.9/);
+  }
   // Sienna's colour (Blue) is greyed and doesn't react.
   const blue = page.getByRole("radio", { name: /^Blue/ });
   await whilePressed(page, blue, () => settles(() => css(blue, "transform")).toBe("none"));

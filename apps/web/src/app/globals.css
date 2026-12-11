@@ -297,6 +297,18 @@
 .tag-pencil {
   width: 14px;
 }
+/* The local time switch (#36 P4): its track shrinks a little while pressed (a choice). */
+.toggle-track {
+  transition:
+    background-color 150ms ease,
+    transform 110ms ease,
+    filter 90ms ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toggle:active .toggle-track {
+    transform: scale(0.92);
+  }
+}
 @media (hover: hover) {
   .tag-lift {
     transition:
@@ -310,6 +322,13 @@
   .tag-lift:active {
     transform: none;
     box-shadow: none;
+  }
+  /* The local time switch (#36 P4): its track tints on hover. */
+  .toggle:hover .toggle-track {
+    filter: brightness(0.92);
+  }
+  .dark .toggle:hover .toggle-track {
+    filter: brightness(1.15);
   }
   /* The colour circles (#36 P4): a tint on hover, like everything you can press; not your partner's. */
   .swatch:not([aria-disabled="true"]):hover {

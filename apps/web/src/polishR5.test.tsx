@@ -140,6 +140,28 @@ describe("P10, P11: signal bars on your partner's tag", () => {
     expect(bars()).not.toBeInTheDocument();
   });
 
+  it("green stays for 2 s before going (checked every half second; changed after trying it)", async () => {
+    renderWith([s(180), s(720), s(720), s(720), s(720)]);
+    const half = () => act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    await tick(); // 1 s: red
+    await tick(); // 2 s: green
+    expect(bars()).toHaveAttribute("data-bars", "3");
+    for (let i = 0; i < 3; i++) {
+      await half(); // 2.5, 3, 3.5 s: still green
+      expect(bars()).toHaveAttribute("data-bars", "3");
+    }
+    await half(); // 4 s: 2 s of green, gone
+    expect(bars()).not.toBeInTheDocument();
+  });
+
+  it("an empty reading in the middle keeps the bars (changed after trying it)", async () => {
+    renderWith([s(180), null, s(180)]);
+    await tick();
+    expect(bars()).toHaveAttribute("data-bars", "1");
+    await tick();
+    expect(bars()).toHaveAttribute("data-bars", "1");
+  });
+
   it("good from the start, at their camera's most (480p): green, then gone", async () => {
     renderWith([s(480), s(480), s(480), s(480)], { partnerCamera: 480 });
     await tick();

@@ -120,10 +120,19 @@ describe("#36 P10: when the bars show (one reading a second)", () => {
     ).toEqual([null, null, 1, 2, 3, 2, 3, 3, null]);
   });
 
-  it("no picture (their camera off): nothing shown, and the next picture counts as a new start", () => {
+  it("an empty reading (the statistics skipped a beat) changes nothing: green still lasts its full 2 s (changed after trying it)", () => {
     const m = new SignalMeter();
-    run(m, 0, [at(720), at(720), at(720)]);
-    expect(m.next(null, 10_000, 720)).toBeNull();
-    expect(m.next(at(200), 11_000, 720)).toBe(1); // (camera back on: straight away)
+    expect(m.next(at(200), 0, 720)).toBe(1);
+    expect(m.next(null, 1_000, 720)).toBe(1); // (kept, not cleared)
+    expect(m.next(at(720), 2_000, 720)).toBe(3);
+    expect(m.next(null, 3_000, 720)).toBe(3);
+    expect(m.next(at(720), 3_999, 720)).toBe(3); // (1.999 s of green)
+    expect(m.next(at(720), 4_000, 720)).toBeNull(); // (2 s: gone)
+  });
+
+  it("before any picture: nothing shown", () => {
+    const m = new SignalMeter();
+    expect(m.next(null, 0, 720)).toBeNull();
+    expect(m.next(at(200), 1_000, 720)).toBe(1); // (the first picture: straight away)
   });
 });

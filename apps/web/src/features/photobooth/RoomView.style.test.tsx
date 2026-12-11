@@ -392,54 +392,6 @@ describe("#19 P3: one shared choice", () => {
   });
 });
 
-describe("#36 P12: Style starts on Black in dark mode", () => {
-  afterEach(() => document.documentElement.classList.remove("dark"));
-
-  it("dark mode: arriving at Style, your pick becomes Black (once)", async () => {
-    document.documentElement.classList.add("dark");
-    keptFromTheShoot([0, 1, 2, 3]);
-    const ws = await renderRoom(styling());
-    expect(sent(ws, "set-frame")).toEqual([{ type: "set-frame", frame: "black" }]);
-    // You then pick White on purpose: it stays White (not Black again).
-    server(ws, {
-      type: "booth",
-      booth: styling({ frame: "white", frames: { host: "black", guest: "white" } }),
-      by: "host",
-    });
-    // (Style changes are spaced 250 ms apart, so this one goes a moment after the Black.)
-    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    fireEvent.click(frameButton("White, Sam's pick"));
-    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
-    server(ws, { type: "booth", booth: styling(), by: "host" });
-    expect(sent(ws, "set-frame")).toEqual([
-      { type: "set-frame", frame: "black" },
-      { type: "set-frame", frame: "white" },
-    ]);
-  });
-
-  it("light mode: nothing sent (it starts on White, as before)", async () => {
-    keptFromTheShoot([0, 1, 2, 3]);
-    const ws = await renderRoom(styling());
-    expect(sent(ws, "set-frame")).toEqual([]);
-  });
-
-  it("dark mode, but you'd already picked another style (e.g. back after a reload): kept", async () => {
-    document.documentElement.classList.add("dark");
-    keptFromTheShoot([0, 1, 2, 3]);
-    const ws = await renderRoom(
-      styling({ frame: "white", frames: { host: "mint", guest: "white" } }),
-    );
-    expect(sent(ws, "set-frame")).toEqual([]);
-  });
-
-  it("dark mode on Done: nothing sent", async () => {
-    document.documentElement.classList.add("dark");
-    keptFromTheShoot([0, 1, 2, 3]);
-    const ws = await renderRoom(finished());
-    expect(sent(ws, "set-frame")).toEqual([]);
-  });
-});
-
 describe("#19 P4: Done, together", () => {
   it("Select names the frame you saw; then it waits for Sam (changed by #32 P29: 'Select'; W: no '…')", async () => {
     keptFromTheShoot([0, 1, 2, 3]);

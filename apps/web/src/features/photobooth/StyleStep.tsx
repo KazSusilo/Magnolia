@@ -15,7 +15,7 @@ import {
   type LayoutId,
   type Role,
 } from "@magnolia/shared";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { button } from "@/components/ui/styles";
 import { makeCardInBrowser, saveFileInBrowser, type CardRequest } from "./cardImage";
 import { ReadyBox, differNote } from "./LayoutStep";
@@ -94,17 +94,6 @@ export function StyleStep({
   // Go again appears once you've downloaded (#19 P10).
   const [downloaded, setDownloaded] = useState(false);
   const partner = you === "host" ? "guest" : "host";
-  // #36 P12: arriving at Style in dark mode, your pick starts as Black (the room starts everyone on White). Once
-  // per arrival, and only if you hadn't picked another style already.
-  const startedOnTheme = useRef(false);
-  useEffect(() => {
-    if (done || startedOnTheme.current) return;
-    startedOnTheme.current = true;
-    const dark = document.documentElement.classList.contains("dark");
-    if (dark && (booth.frames?.[you] ?? booth.frame) === "white") onFrame("black");
-    // (Only on arriving: later changes are yours.)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done]);
 
   // Download needs every photo on the card here at full quality (#19 P8).
   const sideOf = (p: number) => booth.shoot.photos[p] ?? booth.left;

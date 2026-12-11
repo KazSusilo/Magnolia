@@ -1214,7 +1214,7 @@ planted, 7 caught**; CI's slowest job **4:37** (was about 5–6 min, once 16), m
 
 ## 26. Polish round 5: halo, countdown, colours, signal bars
 
-**When:** _(merge date)_ · **PR:** #36 · **Tag:** `progress/36-polish-r5` · **Version:** _(next release)_
+**When:** merged 2026-12-11 · **PR:** #36 · **Tag:** `progress/36-polish-r5` · **Version:** 0.2.7
 
 **What:** The user tried #32 and #34 and listed what still felt off. In dark mode the halo is the same pastel ring
 as in light; the countdown's outline has no lines inside the numbers; the colours are Blue, Pink, Red, Green,
@@ -1262,3 +1262,48 @@ their picture is weak ("photos aren't affected"). Spec: [`docs/specs/36-polish-r
 planted, 32 caught** (one more was equivalent: the "camera off" check exists in three places, so removing one
 changes nothing); 1 independent review (1 medium, 1 real bug, 4 small: all fixed with a failing test first; 1 left
 for real devices); the look pictures for the lobby, colour menu and Layout remade by CI and checked.
+
+## 27. Call quality that adapts (and the relay, designed and postponed)
+
+**When:** _(merge date)_ · **PR:** #38 · **Tag:** `progress/38-call-quality` · **Version:** _(next release)_
+
+**What:** Direct calls start at 720p (now capped at 2.5 Mbit/s, up from 1.5) and step up to 1080p (4 Mbit/s) by
+themselves when the upload has room, and back down when it doesn't; your partner's video says "1080p" or "720p"
+for 3 s when it steps. "Couldn't connect video" now says what to try. `docs/FILMING.md` tells the story from the
+first idea, for filming. Spec: [`specs/38-call-quality.md`](specs/38-call-quality.md).
+
+**Story beats:**
+
+1. **The relay, worked out with the user, then postponed.** This PR started as the relay (TURN) for strict
+   networks. The user pushed on every number: why a 5 s wait (ICE already tries direct first, so passes now come
+   with the call), what a "pass" is, why stop at 750 GB of 1,000. The worst case had been miscounted (one pass's
+   rate, not times the number of passes), and bits were mixed with bytes (1.5 Mbit/s is ~0.2 MB a second, ~1.44 GB
+   per relayed call-hour both ways). The design grew a per-pass speed rule (60 MB a minute), 12 GB per network a
+   day, 50 relayed passes at once and an 875 GB stop with the math written out. Then Cloudflare turned out to need
+   a card for its relay, with no spending limit and no usage email for it, and the user postponed it ("until I know
+   exactly what I'm doing"). The whole design is kept in the spec's "Later: the relay", with the extra safeguards
+   the user asked for (the server deleting the relay key at the stop, a separate watchdog, the card's own limit).
+2. **Quality numbers:** the browsers' own default (2.5 Mbit/s at 720p) for direct calls, which cost nothing; 1080p
+   at 4; a 10 s wait after a step down (the user: "maybe 10 s instead of 15"); "1080p" / "720p" rather than "HD"
+   (720p is HD too). Three label looks mocked up in real code (branch `exp/quality-label`); the user picked the
+   dark glass pill, like the local time, no arrows.
+3. **Measuring a real Chrome changed two numbers.** Chrome never reports much more upload than ~2.2× the cap it's
+   sending at (5.1–5.6 Mbit/s at the 720p cap), so a 5 Mbit/s step-up sat on that ceiling: one real call stepped
+   up, the next never did. It's 4.5 now (still above 1080p's 4). And a call's picture arrives tiny (180p) and
+   sharpens over ~10 s, so the label never saw "720p" first and never said "1080p"; it now counts from 720p,
+   where every call starts.
+4. **A shared camera can't change size.** Two people in one browser (and two windows on one laptop) share one
+   camera, which Chrome keeps at one size: the real-browser test now runs Sam in a browser of their own (as #27's
+   did). One refusal had also turned 1080p off for the whole call; now it retries after 10 s, up to 3 times, and
+   checks the camera again 1 s after a switch (some browsers report the new size late).
+5. **The independent review** found the camera left at 1080p after a call ended at 1080p (then even off the
+   Shoot step), the 3-refusal limit not cleared by turning the camera off and on, the label able to flash for
+   Chrome's own brief dips (it now needs 2 readings and shows at most once every 10 s) and a hung speed reading
+   stopping the stepping (given up after 2 s). All fixed with a failing test first.
+6. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
+   laptop; Alex is on a phone in that test now (phones stay at 720p), so #27's promises are still checked.
+
+**Numbers:** shared 215, web 844, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
+test and the changed #27 test 3× each in Chrome and Firefox, 24/24); mutation testing **29 planted, 29 caught**
+(one more was equivalent and replaced); 1 independent review (2 medium, 4 small: 5 fixed with a failing test
+first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.

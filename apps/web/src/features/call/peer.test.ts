@@ -189,7 +189,7 @@ describe("PeerLink", () => {
   it("caps the video quality (also caps relay data later)", async () => {
     link().setLocalStream(asStream(new FakeStream(["video"])));
     await flush();
-    expect(FakePc.last.params.encodings[0]?.maxBitrate).toBe(LIMITS.videoMaxBitrate);
+    expect(FakePc.last.params.encodings[0]?.maxBitrate).toBe(LIMITS.callBitrate720Bps);
   });
 
   it("only accepts setup messages from the partner session it was made for", async () => {
@@ -264,7 +264,7 @@ describe("PeerLink", () => {
       const video = FakePc.last.transceivers.find((t) => t.receiver.track.kind === "video")!;
       expect(video.sender.replaceTrack).toHaveBeenLastCalledWith(withCamera.getVideoTracks()[0]);
       expect(sent.filter((x) => x.kind === "description").length).toBe(before);
-      expect(FakePc.last.params.encodings[0]?.maxBitrate).toBe(1_500_000); // quality cap applies to it too
+      expect(FakePc.last.params.encodings[0]?.maxBitrate).toBe(2_500_000); // quality cap applies to it too (changed by #38: was 1.5 Mbit/s)
     });
   }
 
@@ -441,11 +441,11 @@ describe("#27 P2: the call is sent at 720p at most, whatever the camera gives", 
   };
   const sent = () => FakePc.last.params.encodings[0]!;
 
-  it("a 1080p camera is sent at 2/3 size (1280 × 720), with the same 1.5 Mbit/s cap", async () => {
+  it("a 1080p camera is sent at 2/3 size (1280 × 720), with the 720p cap (changed by #38: 2.5 Mbit/s)", async () => {
     link().setLocalStream(asStream(camera(1920, 1080)));
     await flush();
     expect(sent().scaleResolutionDownBy).toBe(1.5);
-    expect(sent().maxBitrate).toBe(1_500_000);
+    expect(sent().maxBitrate).toBe(2_500_000);
   });
 
   it("boundary: a 720p camera is sent as is", async () => {
@@ -479,6 +479,6 @@ describe("#27 P2: the call is sent at 720p at most, whatever the camera gives", 
     l.fitVideo();
     await flush();
     expect(sent().scaleResolutionDownBy).toBe(1);
-    expect(sent().maxBitrate).toBe(1_500_000);
+    expect(sent().maxBitrate).toBe(2_500_000); // (changed by #38: was 1.5 Mbit/s)
   });
 });

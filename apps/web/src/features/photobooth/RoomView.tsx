@@ -491,6 +491,7 @@ function InRoom({
       // (#36 P11: the signal note's wording, and whether it opens by itself.)
       step={state.booth.step}
       signal={signal.partner}
+      sizeLabel={signal.partnerSize}
     />
   );
 

@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CallController } from "./call";
+import { SizeLabel, type SizeLabelText } from "./quality";
 import { SignalMeter, placeBars, type Placed } from "./signal";
 
-type Both = { you: Placed | null; partner: Placed | null };
-const NONE: Both = { you: null, partner: null };
+/** The bars for both tiles, and the "1080p" / "720p" label for your partner's (#38 P6). */
+type Both = { you: Placed | null; partner: Placed | null; partnerSize: SizeLabelText | null };
+const NONE: Both = { you: null, partner: null, partnerSize: null };
 const same = (a: Placed | null, b: Placed | null) =>
   a === b || (!!a && !!b && a.bars === b.bars && a.whose === b.whose);
 
@@ -24,8 +26,11 @@ export function useConnectionBars(
   // restart your partner's).
   const incoming = useRef(new SignalMeter());
   const outgoing = useRef(new SignalMeter({ startHidden: true }));
+  const sizeLabel = useRef(new SizeLabel());
   useEffect(() => {
-    if (theirs) incoming.current = new SignalMeter();
+    if (!theirs) return;
+    incoming.current = new SignalMeter();
+    sizeLabel.current.restart(); // (a new picture: its first size isn't a step)
   }, [theirs]);
   useEffect(() => {
     if (mine) outgoing.current = new SignalMeter({ startHidden: true });
@@ -55,9 +60,16 @@ export function useConnectionBars(
         } else if (mine) {
           outgoing.current = new SignalMeter({ startHidden: true });
         }
-        const next = placeBars({ incoming: inBars, outgoing: outBars, partnerHeld: held });
+        const next = {
+          ...placeBars({ incoming: inBars, outgoing: outBars, partnerHeld: held }),
+          partnerSize: theirs ? sizeLabel.current.next(got?.shortSide ?? null, now) : null,
+        };
         setPlaced((was) =>
-          same(was.you, next.you) && same(was.partner, next.partner) ? was : next,
+          same(was.you, next.you) &&
+          same(was.partner, next.partner) &&
+          was.partnerSize === next.partnerSize
+            ? was
+            : next,
         );
       });
     }, 1_000);

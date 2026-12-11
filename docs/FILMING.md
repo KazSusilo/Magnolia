@@ -1,0 +1,489 @@
+# Filming Magnolia: the story so far
+
+This is the script outline for a video about how Magnolia was built, from the first idea to now, one chapter at a
+time. Each chapter has a **Goal**, the **Key moments** worth telling, what to **Show on screen**, and **Where it's
+recorded** in the repo, so every claim can be shown, not just told.
+
+The public record is all in the repo: [`DEVLOG.md`](DEVLOG.md) (the story of each PR), [`DESIGN.md`](DESIGN.md)
+(the decisions and why), [`docs/specs/`](specs/) (each PR's agreement, with its Decisions and Changes logs),
+[`docs/progress/`](progress/) (screenshots), the `progress/*` tags (to run the site as it was) and the `exp/*`
+branches (the mockup rounds, never merged). The raw mockup code beyond those branches and the chat history are
+kept privately, outside the repo.
+
+To run any point in time: `git switch --detach <tag> && pnpm install && pnpm dev`, then `git switch main`.
+
+---
+
+## Chapter 0: The first idea
+
+**Goal:** A photobooth that two people in different places can use together in seconds, for long-distance couples,
+growing later into drawing, questions and mini-games.
+
+**Key moments**
+
+- The first idea came from a friend's single-purpose photobooth app, LDRbooth. Taking it apart found what to keep
+  (a tiny server that only introduces the browsers) and what to fix: blurry partner photos from compressed video,
+  two strips that differ, countdown timing skew, a free server that sleeps for a minute, fragile reconnects.
+- System design before any code: video goes **directly between the two browsers** (WebRTC), so it never touches
+  our servers; a small realtime server (Cloudflare Workers, one Durable Object per room) only runs the rooms.
+- "I almost picked LiveKit, then saw what it costs at scale": direct video for 1:1 calls needs no media server.
+- Every free tier checked against the official docs. Cloudflare fails instead of billing; the relay (TURN) is the
+  only thing that can bill, so it gets a hard cutoff.
+- A risk review and 17 abuse guardrails agreed, all numbers in one file (`packages/shared/src/limits.ts`).
+- **The MVP is the photobooth**, deployed and done well; other activities reuse the rooms, video and server.
+- Ways of working: small PRs, tests at every level from day one, screenshots and progress tags on every PR.
+
+**Show on screen:** LDRbooth's live site next to the list of weaknesses; the architecture diagram in `DESIGN.md`
+§5 ("video never touches our servers"); the cost table in §7; `limits.ts`; the decision log in §11.
+
+**Where it's recorded:** DEVLOG "Phase 0: Design" (0.1 to 0.6); `DESIGN.md` §1 to §5, §7 and §11.
+
+---
+
+## Chapter 1: A skeleton and a home page (#1)
+
+**Goal:** A monorepo with tests and CI from day one, then the first real page.
+
+**Key moments**
+
+- The skeleton: `apps/web` (Next.js), `apps/realtime` (the Cloudflare Worker), `packages/shared`; 21 tests at
+  launch. Newest package versions didn't all fit together (Vitest, TypeScript, ESLint 9 then 10).
+- First push to GitHub: password login isn't allowed any more, so the `gh` CLI was set up.
+- #1, the home page: graph-paper background, handwritten headings (Caveat), pink and blue as the two partners'
+  colours, an activity grid with Photobooth live and the rest "Coming soon". Chosen from options (grid style,
+  heading font, what pink and blue mean).
+- Screenshot review caught "Coming soon" tags overlapping the row above on phones.
+
+**Show on screen:** flip `v0.0.0` (a plain "Magnolia" page) to `v0.1.0`; hover the Photobooth card; narrow the
+window for the phone layout; the first green CI run in the Actions tab.
+
+**Where it's recorded:** DEVLOG entries 1 and 2; `docs/specs/01-home-page.md`; tags `v0.0.0`, `v0.1.0`.
+
+---
+
+## Chapter 2: The invisible setup (#2, #3, #4, #5, #7, #9, #10)
+
+**Goal:** Security scanning, versioning, a test setup and a design doc, before the hard parts.
+
+**Key moments**
+
+- #2: CodeQL, Dependabot, `SECURITY.md` with a threat model, a PR checklist. "Are three tools enough for
+  security?" No: they're one layer of seven.
+- #3, #4, #5: release-please first proposed **1.0.0** (#3, closed). #4 fixed the config, and #5 created `v0.1.0`.
+  Decision: stay on 0.x until the MVP, one minor version per finished feature.
+- #7, "the alerts nobody saw": 5 open alerts on `main` that every PR check had missed, because PR scans only flag
+  new problems. Fixed, and every PR now reports repo-wide alert counts. Lesson: green checks are not the same as
+  secure.
+- #9: coverage minimums, browser tests in Chrome, Firefox, Safari and iPhone, accessibility scans. The first run
+  caught the pink and blue labels below the contrast minimum.
+- #10: the design phase written up as `DESIGN.md`, and this project's dev log started: "I'd forget the invisible
+  work, so I made the project document itself."
+
+**Show on screen:** the Security tab (closed alerts); the Releases page; closed #3 next to #4; #9's Checks page
+with the coverage table; `docs/TESTING.md`.
+
+**Where it's recorded:** DEVLOG entries 3, 4, 6, 7 and 8; `docs/specs/setup-prs.md`; tags `progress/09-test-infra`,
+`progress/10-design-devlog`.
+
+---
+
+## Chapter 3: The photobooth lobby (#6)
+
+**Goal:** A `/photobooth` page to create or join a booth, with a room page waiting for your partner.
+
+**Key moments**
+
+- Create and Join as pop-ups (short tasks), the room as a real page.
+- A typo-friendly code box: `hhh ggg` becomes `HHH-GGG`, and it explains `0/O/1/I`.
+- Layout and shot style became a **group decision inside the room**, so Create stays one tap. The whole booth
+  flow was designed here: Layout, Shoot, Pick, Frame, Done.
+
+**Show on screen:** open both pop-ups, type a code, type a `0` for the error, press Back to close.
+
+**Where it's recorded:** DEVLOG entry 5; `docs/specs/06-photobooth-lobby.md`; `docs/progress/06-photobooth-lobby/`;
+tag `progress/06-photobooth-lobby`.
+
+---
+
+## Chapter 4: Real rooms on the server, the riskiest part (#11)
+
+**Goal:** The realtime server really creates and runs rooms, with every abuse limit enforced and tested.
+
+**Key moments**
+
+- "Does per-IP even make sense?" Schools and mobile carriers put many people behind one address, so the answer
+  became **layered limits** (the "club entrance" analogy).
+- "What about an 80,000-student school on one IP?" The fix wasn't a bigger number but **challenge instead of
+  block**: a quick human check, not a lockout.
+- Mutation testing (breaking the code on purpose) found an untested second line of defence.
+- The security review found a race: 120 simultaneous guesses all got answers instead of 50. Fixed, and the test
+  was run against the old code to prove it (120 of 120 before, 50 of 120 after).
+- "Kicking is pointless if they have the code" led to Refresh room, and "who even is the host?"
+- The knock feature (a new device asks to be let in) was built, tested, then **cut**: "if a code leaks, the room
+  is cooked anyway". Deleting a whole feature made the design simpler.
+- "$5 plan? I thought we weren't paying." We aren't: the free plan fails instead of billing.
+
+**Show on screen:** the server test run (test names read like a spec); the smoke test (an evil site refused, the
+4, 3, 2, 1 attempts countdown, then the block); the burst test before and after. No UI change in this one.
+
+**Where it's recorded:** DEVLOG entry 9 (15 story beats); `docs/specs/11-realtime-rooms.md`; tag
+`progress/11-realtime-rooms`.
+
+---
+
+## Chapter 5: The website joins real rooms (#12)
+
+**Goal:** Create, Join and the room page talk to the real server, with a screen for every way a booth can end.
+
+**Key moments**
+
+- "The tests hit our own rate limits": every test browser is 127.0.0.1, so a localhost-only switch makes each
+  test device its own network, instead of loosening the limits.
+- The two-person test found a real server bug on its first run (renaming right after joining was refused).
+- Hand-testing found a fairness bug (an old link counted as a wrong guess) and a role swap (both pressed Leave,
+  the host came back as the partner).
+- Three independent reviews: no security holes, but reliability and cost fixes, including a rejoin pass that had
+  reopened the very cost hole just closed.
+- Losing Wi-Fi in a real browser: the page took a minute to notice; now "Reconnecting..." at once.
+
+**Show on screen:** two windows (normal and incognito): create in one, join from the other; close a tab and
+watch "waiting"; Rejoin; wrong codes for the countdown; `pnpm test:e2e` with several people joining each other.
+
+**Where it's recorded:** DEVLOG entry 10; `docs/specs/12-web-rooms.md`; `docs/progress/12-web-rooms/`; tag
+`progress/12-web-rooms`.
+
+---
+
+## Chapter 6: The live video call (#13)
+
+**Goal:** See each other: video directly between the two browsers, consent first, costing us nothing.
+
+**Key moments**
+
+- "Will it cost us?" Cloudflare's real rules checked first; a booth costs at most about 100 requests an hour.
+- A privacy gap in the first version: your browser shared your network address before you clicked anything. Now
+  **consent first**, with a test that counts the video connections (zero before your click).
+- A Chrome-only race when both pressed the button at once: removed by having the host always start.
+- A spec audit found 4 bugs mutation testing had missed, including **no sound from the guest** and a limit that
+  lived in memory Cloudflare unloads. Tests first from here on.
+- Sound-only was built, then removed: "it's a photobooth, not a call app". **Camera first**: the mic is never
+  asked for.
+- Mirroring, settled by a heart (two halves meeting in the middle), then settled again by the photo strip: like a
+  real photobooth, host left, guest right, everyone mirrored, the same picture on both screens.
+
+**Show on screen:** two windows; one turns the camera on, then the other; mute, camera off, leave and come back,
+reload; the speaking glow.
+
+**Where it's recorded:** DEVLOG entry 11 (17 story beats); `docs/specs/13-video-call.md`;
+`docs/progress/13-video-call/`; tag `progress/13-video-call`.
+
+---
+
+## Chapter 7: The booth screen and choosing the layout (#14)
+
+**Goal:** The photobooth's first step: five layouts, Swap sides, both press Ready.
+
+**Key moments**
+
+- The room is the referee: a click asks the room, and both screens show its answer, so they can't disagree.
+- An old Firefox failure turned out to be our own flood limit kicking an honest user; the website now paces its
+  own messages to 80% of the room's limit.
+- Trying it changed the screen: no scrolling for the main action, videos left and steps right.
+- The panel didn't line up with the videos; measured instead of guessed, then CI on Linux was 18 px off.
+- The first spec written before the code: every PR starts with one from here.
+
+**Show on screen:** alone with the big code; together with the steps panel; a partner choosing Grid; Swap sides.
+
+**Where it's recorded:** DEVLOG entry 12; `docs/specs/14-booth-layout.md`; `docs/progress/14-booth-layout/`; tag
+`progress/14-booth-layout`.
+
+---
+
+## Chapter 8: Booth polish: your name on your tag; Refresh room removed (#15)
+
+**Goal:** Edit your name right where it's shown, and remove Refresh room everywhere.
+
+**Key moments**
+
+- Removing Refresh room reached into the protocol, the server and two "you were moved" screens.
+- The accessibility check: voice-control users say what they see, so the tag is "You (Alex), edit your name".
+- Invisible characters in names (a zero-width space, a right-to-left override) are now removed, while couples'
+  emoji stay whole.
+- CodeQL caught a slow regex: 2.2 s on one huge name. Now a plain scan, tested with 200,000 characters.
+
+**Show on screen:** hover and edit the name tag; the 1440 px layout with bigger cards.
+
+**Where it's recorded:** DEVLOG entry 13; `docs/specs/15-booth-polish.md`; `docs/progress/15-booth-polish/`; tag
+`progress/15-booth-polish`.
+
+---
+
+## Chapter 9: Reliable browser tests, and specs for the past (#16)
+
+**Goal:** Fix the flaky Safari tests at their cause, and write specs for #1 to #13.
+
+**Key moments**
+
+- The Safari mystery: 33 to 48 tests stuck at once on a busy Mac. The bot-check stand-in moved to a tiny local
+  server, and the page gives up after 15 s with a clear message.
+- Proof under load: the full suite with every CPU core busy (load average 132).
+- Specs written after the fact found about 35 promises no test proved; their new tests found 2 real bugs.
+- The last hang was the dev server, so local runs now test the production build too.
+
+**Show on screen:** the specs index; a test named after its promise (`"#11 P22: ..."`); the stuck human check
+message.
+
+**Where it's recorded:** DEVLOG entry 14; `docs/specs/16-test-reliability-and-specs.md`, `docs/specs/README.md`;
+tag `progress/16-test-reliability-and-specs`.
+
+---
+
+## Chapter 10: The Shoot step (#17)
+
+**Goal:** The heart of the photobooth: Get ready, a synced countdown, and each of you taking your photo at once.
+
+**Key moments**
+
+- The room as referee, with no timers: a shoot is a start time and a count, so a 60 s shoot is a handful of
+  messages and never keeps the room awake.
+- Designed while trying it: fifteen rounds in the spec's Changes log (timer or not, Halves vs Full, six layouts
+  down to four, no retakes because the extras are the retakes).
+- Leaving the booth lost your photos; now they're kept in the browser.
+- A flaky cause fixed at the cause: the test server was calling Cloudflare over the internet.
+
+**Show on screen:** Get ready for each layout, the countdown, the flash, the first photo.
+
+**Where it's recorded:** DEVLOG entry 15; `docs/specs/17-shoot.md`; `docs/progress/17-shoot/`; tag
+`progress/17-shoot`.
+
+---
+
+## Chapter 11: Pick, choosing photos together (#18)
+
+**Goal:** Each photo goes straight to your partner's browser, then you choose them together on one card.
+
+**Key moments**
+
+- Sending and Pick became one PR (the owner's call: sending only matters once you can pick).
+- The bad partner again: a small file claiming to be 65535 x 65535 could have frozen the tab, so the JPEG's own
+  header is read first.
+- A fix that broke something, caught by a test: photos sent twice.
+- The screenshots caught a card 0 px wide.
+- The card became the main thing, drawn like a real strip at its real proportions.
+
+**Show on screen:** each layout empty and filled; dragging a photo onto the card.
+
+**Where it's recorded:** DEVLOG entry 16; `docs/specs/18-pick.md`; `docs/progress/18-pick/`; tag `progress/18-pick`.
+
+---
+
+## Chapter 12: Style and Download, start to finish (#19)
+
+**Goal:** Choose the frame together, each download your own card, and go again. The photobooth works end to end.
+
+**Key moments**
+
+- Frames kept basic: White, Black, and Gradient (a blend of the two people's colours).
+- The date is the host's, so both copies match across time zones.
+- Writing the tests caught a promise that couldn't hold (print shapes vs the card on screen): the download is
+  exactly the card you see.
+- A double-clicked Done could count as Go again; Go again is now its own message.
+- Release 0.2.0 (#8), the release PR that had waited for the photobooth, merged after this.
+
+**Show on screen:** the 8 styles, a Done screen, the downloaded JPEGs side by side.
+
+**Where it's recorded:** DEVLOG entry 17; `docs/specs/19-style.md`; `docs/progress/19-style/` (with `download-*.jpg`);
+tag `progress/19-style`.
+
+---
+
+## Chapter 13: The lobby: meet, choose, ready up; your own colour (#20)
+
+**Goal:** A room starts in a lobby with the activities as cards, and each person picks their own colour.
+
+**Key moments**
+
+- The spec took the most rounds yet, with sketches for the first time.
+- Partner cursors were built, worked in two real browsers, then removed after trying it.
+- A privacy promise caught a bug: names would have been written to storage. The saved copy now has no names.
+- The independent review found 7 real bugs (a dropped colour click stayed wrong all session, among others).
+
+**Show on screen:** the lobby alone and together; the colour panel; a partner leaving.
+
+**Where it's recorded:** DEVLOG entry 18; `docs/specs/20-lobby.md`; `docs/progress/20-lobby/`; tag
+`progress/20-lobby`.
+
+---
+
+## Chapter 14: Housekeeping: faster, steadier CI (#21, #24)
+
+**Goal:** Cut CI from about 12 minutes to about 4 to 5, without deleting tests.
+
+**Key moments**
+
+- A Dependabot update (#21) failed CI, but not because of the update: a slow test on GitHub's machines.
+- Where the 12 minutes went: browser tests queuing on one machine. Now four machines side by side.
+- One test waited 15 real seconds; now it moves the page's clock forward, and still fails if the wait is wrong.
+
+**Show on screen:** a CI run before and after.
+
+**Where it's recorded:** DEVLOG entry 19. No tag (nothing changes in the app).
+
+---
+
+## Chapter 15: Back to the lobby; rooms at /room/CODE (#25)
+
+**Goal:** After a round, go back to the lobby together; clearer room links and wording.
+
+**Key moments**
+
+- "Both, or either?" Kept "both of you": going back clears the photos, so one press could cost your partner
+  their card.
+- A privacy gap from #19 closed: a stranger taking your partner's seat mid-round gets none of the round's photos.
+- The independent review: a stranger could still _send_ photos onto your card. Fixed with a failing test first.
+
+**Show on screen:** the Done screen's two choices; "Alex wants to go back to the lobby"; back in the lobby.
+
+**Where it's recorded:** DEVLOG entry 20; `docs/specs/25-back-to-room.md`; `docs/progress/25-back-to-room/`; tag
+`progress/25-back-to-room`.
+
+---
+
+## Chapter 16: Sharper photos (#27)
+
+**Goal:** A 1080p camera only for the Shoot step, and cards sized so every photo lands dot for dot.
+
+**Key moments**
+
+- "Could it be just for the shoot?" (the owner): the camera works harder only for that minute.
+- "Are the cards really exact, or off by half a dot?" A table in the spec shows the math.
+- The independent review: a phone held upright gives a half too tall for the partner's browser, so photos would
+  never have arrived.
+- "How can I tell it's actually better?" A test camera playing 1-dot stripes: detail **32.1 at 720p, 253.7 at
+  1080p** (of 255).
+
+**Show on screen:** the downloaded cards from `progress/19-style` next to `progress/27-sharper-photos`.
+
+**Where it's recorded:** DEVLOG entry 21; `docs/specs/27-sharper-photos.md`; `docs/progress/27-sharper-photos/`; tag
+`progress/27-sharper-photos`.
+
+---
+
+## Chapter 17: The new look, Fusion (#29, #30)
+
+**Goal:** Every screen redesigned, chosen from nine rounds of mockups, plus dark mode and picking together.
+
+**Key moments**
+
+- #29: "Would shadcn alone make it look polished?" No: it gives building blocks, not a design. Five design skills
+  were researched, read at the source and copied in pinned; others skipped (a prebuilt binary run by hooks, a
+  remotely served one).
+- Nine rounds of mockups (Airmail, Booth, Scrapbook, Playdate, Toybox, Dusk, then Fusion refined five times).
+  What stuck: yellow pressable buttons, a high-contrast "selected" look, the handwritten font for the logo only.
+  The halo won over the underline once the mockups showed both.
+- The spec's sketches are the mockups' screenshots ("true to the sketch").
+- Random and the group tabs were built and hidden, so they aren't forgotten.
+- Local time, but only an offset ("+540"), with no permission or location.
+- The independent review found a frozen lobby (a Random roll that stopped forever).
+- The look locked in with screenshot comparisons, made on CI's Linux machine.
+
+**Show on screen:** the mockup rounds; `progress/27-sharper-photos` then `progress/30-ui-revamp`, light and dark.
+
+**Where it's recorded:** DEVLOG entries 22 and 23; `docs/DESIGN-WORKFLOW.md`; `docs/specs/30-ui-revamp.md` and
+`docs/specs/30-ui-revamp/`; `docs/progress/30-ui-revamp/`; branch `exp/ui-directions` (rounds 8 and 9 on top); tag
+`progress/30-ui-revamp`.
+
+---
+
+## Chapter 18: Polish before 1.0 (#32)
+
+**Goal:** Everything that still felt off after trying #30: wording, even spacing, a steadier shoot, Select while
+you differ.
+
+**Key moments**
+
+- Mockups in real code: a throwaway branch and a script screenshotting every screen with two pretend people
+  (Noah and Sienna).
+- "Picked" read too much like "selected", so "Sienna is looking at Classic".
+- Why gaps looked uneven: the "selected" ring and the buttons' raised edge were eating into them.
+- Round 4: one rule for how things react (actions sink, choices shrink, "selected" is a gold ring).
+- Stopping a shoot could delete the newest photo; the fix led to #34.
+
+**Show on screen:** the spec's screenshots in order (home to leave); the round 4 pictures (`p-*`).
+
+**Where it's recorded:** DEVLOG entry 24; `docs/specs/32-polish.md` and `docs/specs/32-polish/`; branches
+`exp/polish-mockups` (rounds 1 to 3) and `exp/polish-round4`; tag `progress/32-polish`.
+
+---
+
+## Chapter 19: Stop freezes both screens at once (#34)
+
+**Goal:** Stop freezes both screens together and still keeps the newest photo; faster CI.
+
+**Key moments**
+
+- Why the stop waited: the room kept only photos at least 1 s old. Now it keeps every photo whose moment has come,
+  and a browser a little behind takes its half when the stop arrives.
+- A step stalled for 13 minutes on Ubuntu's servers; now the tests run in Playwright's own image, pinned by its
+  sha256 (a tag can be moved, a sha256 can't).
+- One test ran three photo shoots one after another (53 s); now side by side (21 s).
+
+**Show on screen:** two screens freezing together on Stop; CI's slowest job, 4:37.
+
+**Where it's recorded:** DEVLOG entry 25; `docs/specs/34-instant-stop.md`; tag `progress/34-instant-stop`.
+
+---
+
+## Chapter 20: Polish round 5: halo, countdown, colours, signal bars (#36)
+
+**Goal:** The last round of look fixes, plus signal bars saying when a picture is weak.
+
+**Key moments**
+
+- Mockups first in real code: four halos, sixteen countdowns, three ways to show the tag can be edited.
+- Why the dark halo looked wrong: mixing in OKLCH also mixes the hue (green came out teal).
+- Why the countdown had lines inside: rounded fonts draw numbers from overlapping strokes; an SVG filter traces
+  only the outer shape.
+- Signal bars: "when it's bad it shows up, when it's good, green then disappear".
+- "Whose connection?" The bars always blamed the partner; now they go on the tile of whoever's connection it is.
+- The independent review found a flood risk (a modified browser re-rendering the room thousands of times a second).
+
+**Show on screen:** the spec's screenshots (halo, countdown, colours, signal bars); light and dark.
+
+**Where it's recorded:** DEVLOG entry 26; `docs/specs/36-polish-r5.md` and `docs/specs/36-polish-r5/`; branch
+`exp/polish-round5`; tag `progress/36-polish-r5`.
+
+---
+
+## Chapter 21: Call quality that adapts, and the relay that waited (#38, in progress)
+
+**Goal:** Direct calls look as good as the connection allows, up to 1080p. The relay (TURN) for strict networks
+was designed in full, then postponed.
+
+**Key moments**
+
+- The owner asked why the relay design wasn't tighter. We worked through the math together:
+  - bits vs bytes: 8 bits make a byte, so 1.5 Mbit/s is about 0.2 MB a second;
+  - an honest relayed call is about **1.44 GB per hour**, both directions together;
+  - a pass (the relay's login) abused by a modified browser could push about 100 Mbit/s;
+  - the first version of the worst case forgot to multiply by the number of passes, caught while working it
+    through (about 2 GB per pass before it's caught, times 50 passes, is 100 GB).
+- The design grew: a per-pass speed rule (more than **60 MB a minute** is cancelled), **12 GB per network per
+  day**, at most **50 relayed passes at once**, and a monthly stop at **875 GB** (under the free 1,000 GB).
+- Then a surprise: Cloudflare requires a card on file for its relay, with **no spending limit and no usage
+  email**. The owner postponed the relay; the full design is kept in the spec under "Later: the relay".
+- What shipped instead, for direct calls:
+  - calls step between **720p (2.5 Mbit/s)** and **1080p (4 Mbit/s)** by the upload speed;
+  - a "1080p" or "720p" label for 3 s when your partner's picture changes size: option A (a dark glass pill) of
+    three mockups;
+  - a clearer "Couldn't connect video" message with a tip (some networks block it; try another network).
+- A surprise found by measuring in a real Chrome: the browser never reports much more upload than about **2.2
+  times the cap it's sending at** (a 2.5 Mbit/s cap reports about 5.5). So the 5 Mbit/s step-up threshold sits
+  just under that ceiling: set it higher and a call would never step up.
+
+**Show on screen:** the three label mockups side by side; a call stepping up to 1080p and the label appearing;
+the relay math in the spec; the "Couldn't connect video" message.
+
+**Where it's recorded:** `docs/specs/38-call-quality.md` (Decisions, Changes, "Later: the relay");
+`docs/specs/38-call-quality/` (label options A, B, C); branch `exp/quality-label`; the DEVLOG entry and the
+`progress/38-call-quality` tag come when it merges.

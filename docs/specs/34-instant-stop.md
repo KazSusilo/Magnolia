@@ -103,5 +103,7 @@ No new screens; nothing looks different, it just happens sooner.
 - **2026-12-10, first CI run:** in the image, setup fell to about 55 s a job, but the slowest jobs still took
   5½ min: Playwright splits by test, not by how long each takes (the camera lane's halves took 4.6 and 1.6 min).
   P2 changed from "camera lane in 2" to "camera lane in 3, main lane in 4".
+- **Measured (third run):** slowest job 4:37 (camera and sound), main browser tests at most 3:59; P4's "about
+  4 min" is close. The rest is the camera tests themselves (a later PR could speed them).
 - **The image is pinned by its sha256** (threat review): a moved tag can't change what runs.
 - **The look job stays on GitHub's machine:** its pictures depend on that machine's fonts.

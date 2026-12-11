@@ -1210,4 +1210,4 @@ photo is still kept. The browser tests run in Playwright's own image, on more ma
 
 **Numbers:** shared 214, web 724, realtime 461 tests; e2e 380 in every browser and lane, the changed e2e files 3×
 with no retries (24 runs, all passed), the press test 10× in four browsers (40 of 40); mutation testing **7
-planted, 7 caught**; CI's slowest job _(time)_ (was about 5–6 min, once 16).
+planted, 7 caught**; CI's slowest job **4:37** (was about 5–6 min, once 16), main browser tests at most 3:59, no retries.

@@ -1240,7 +1240,10 @@ their picture is weak ("photos aren't affected"). Spec: [`docs/specs/36-polish-r
    the other its camera's size, straight between them.
 5. **A raw colour slipped in:** the bars' red, yellow and green were written as colour codes in a component; the
    #30 "colours only as tokens" test caught it (found by the helper updating the older tests). They're tokens now.
-6. **The ripple:** removing Yellow and Teal and deepening Blue and Green touched 14 older test files (every one
+6. **After trying it:** the bars' note was cut off: the tag hides what doesn't fit (for long names), and the note
+   was inside it; it's drawn above the tag now, with a test that it's outside. Layout's dark previews looked odd
+   to the user, so they're white again (Pick's stay dark), and Style now starts on Black in dark mode.
+7. **The ripple:** removing Yellow and Teal and deepening Blue and Green touched 14 older test files (every one
    marked "changed by #36").
 
 **Numbers:** _(filled at the end)_

@@ -343,7 +343,9 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Your tag:** the pencil always shows where you can edit it; your tag and the camera and mic buttons lift 2 px
   on hover and push back down when pressed; the colour circles shrink when pressed and tint on hover.
 - **Your own video** has no "Camera off" pill and no muted icon (your buttons show both); your partner's keeps both.
-- **Layout's previews** follow dark mode, like Pick's. **"Magnolia" and the date** are only on Done.
+- **Layout's previews** stay white in dark mode (tried dark: the user preferred white there); Pick's are dark.
+  **"Magnolia" and the date** are only on Done. **Style starts on Black in dark mode** (your browser picks it on
+  arriving, if your pick is still the room's White), White in light.
 - **Signal bars** (`features/call/signal.ts`): once a second your browser reads your partner's incoming video from
   its own call statistics (short side, frames a second, time since a frame). Red under 360p, under 12 fps or frozen
   1 s; green at full size (720p, or their camera's most) and 20+ fps; yellow between. A drop shows after 2 s; good

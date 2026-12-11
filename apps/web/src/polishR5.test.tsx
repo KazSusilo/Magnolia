@@ -168,6 +168,19 @@ describe("P10, P11: signal bars on your partner's tag", () => {
     expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
   });
 
+  it("the note is drawn above the tag, not inside it (the tag cuts off what doesn't fit: a long name's …)", async () => {
+    renderWith([s(180)]);
+    await tick();
+    fireEvent.click(bars()!);
+    const note = screen.getByText("Sienna's connection is weak, photos aren't affected");
+    const tag = screen.getByTestId("partner-tile").querySelector("[data-name-tag]")!;
+    expect(tag).toContainElement(bars());
+    expect(tag).not.toContainElement(note);
+    expect(
+      screen.getByTestId("partner-tile").querySelector("[data-testid=tile-corner]"),
+    ).toContainElement(note);
+  });
+
   it("in the lobby the note is just the connection", async () => {
     renderWith([s(180)], { where: "lobby" });
     await tick();

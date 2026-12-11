@@ -77,12 +77,15 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
   await sienna.context.close();
 });
 
-test("P8: Layout's previews are dark in dark mode (white in light)", async ({ page, browser }) => {
+test("P8: Layout's previews stay white in dark mode (changed after trying it)", async ({
+  page,
+  browser,
+}) => {
   const sienna = await together(page, browser, { inDark: true });
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
   const sketch = page.locator("[data-layout-sketch]").first();
-  expect(await css(sketch, "background-color")).not.toBe("rgb(255, 255, 255)");
+  expect(await css(sketch, "background-color")).toBe("rgb(255, 255, 255)");
   await sienna.context.close();
 });
 

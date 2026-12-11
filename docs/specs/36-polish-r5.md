@@ -43,8 +43,8 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 - **P7. Your own video is less cluttered:** no "Camera off" pill and no muted-mic icon in your tag (your buttons in
   the corner already show both). Your partner's video keeps both (they have no buttons on it). Screen readers
   still hear "Your camera is off" and your mic button's state.
-- **P8. Layout's previews follow dark mode:** in dark mode the strip and card sketches are dark like Pick's (the
-  card `neutral-900`, the photo spaces `neutral-800`).
+- **P8. Layout's previews stay white in dark mode** (changed after trying it: the user found black ones looked
+  odd there); Pick's preview stays dark in dark mode, as today.
 - **P9. "Magnolia" and the date appear only on Done.** Style's preview band is empty (like Pick's), so Done's
   preview is the finished card. The download is unchanged (always with both).
 - **P10. Signal bars on your partner's tag when their picture is weak.** Your browser checks your partner's
@@ -58,7 +58,9 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   - Size is the picture's short side (a phone held upright counts the same as a laptop).
   - The number of bars says it too (not just the colour), and screen readers hear "Sienna's connection: weak /
     getting better / good".
-- **P11. The bars explain themselves.** Hovering or tapping them shows a short note: in the photobooth **"Sienna's
+- **P12. Style starts on Black in dark mode** (White in light mode, as today): arriving at Style in dark mode, your
+  pick starts as Black. Once you pick another, it's yours (coming back to Style starts from the theme again).
+- **P11. The bars explain themselves.** The note is drawn above the tag, never cut off by it. Hovering or tapping them shows a short note: in the photobooth **"Sienna's
   connection is weak, photos aren't affected"**; elsewhere **"Sienna's connection is weak"**. On the Shoot step
   the note opens by itself the first time the bars appear (for 4 s).
 
@@ -99,7 +101,8 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 | P4, P5   | e2e (computed transform/filter on hover and press, mouse only)                                                                                                                                           |
 | P6       | web unit + e2e (pencil visible without hover in the lobby)                                                                                                                                               |
 | P7       | web unit (own tile: no pill, no muted icon; partner's: both; screen-reader labels)                                                                                                                       |
-| P8       | e2e (Layout sketch background in dark mode)                                                                                                                                                              |
+| P8       | e2e (Layout sketch white in dark mode)                                                                                                                                                                   |
+| P12      | web unit (dark: Black on arriving at Style; light: nothing sent; not again after you pick)                                                                                                               |
 | P9       | web unit (Style band empty; Done band has both); download test unchanged                                                                                                                                 |
 | P10, P11 | web unit with faked call statistics (each threshold and its boundary, the 2 s delay, green then gone, camera off, short side, the note's wording in and outside the photobooth, auto-open once on Shoot) |
 
@@ -107,5 +110,8 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 
 - **While building:** red is "under 360p, or under their camera's most if that's smaller" (a 240p camera isn't
   red forever).
+- **After trying it (the user):** the note was cut off by the tag (the tag hides what doesn't fit, for long
+  names): it's drawn above the tag now (P11). Layout's previews back to white in dark mode (P8). New P12: Style
+  starts on Black in dark mode.
 - **The bars' colours are tokens** (`--signal-weak`, `--signal-fair`, `--signal-good` in `globals.css`), per #30's
   "colours only as tokens" rule (a test caught them written as codes).

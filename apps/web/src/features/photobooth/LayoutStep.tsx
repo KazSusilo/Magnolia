@@ -120,15 +120,15 @@ export function LayoutSketch({
         data-real-border-share={(
           Math.floor(CARD_FRAME[id].border * plan.width) / plan.width
         ).toFixed(5)}
-        // (#36 P8: dark in dark mode, like Pick's.)
+        // (#36 P8: white in dark mode too; the user tried dark ones and preferred white here.)
         data-layout-sketch=""
-        className={`relative block bg-white dark:bg-neutral-900 ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "ring-[1.5px] ring-foreground/70"}`}
+        className={`relative block bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "ring-[1.5px] ring-foreground/70"}`}
         style={{ width: `${plan.width * k}rem`, height: `${plan.height * k}rem` }}
       >
         {plan.photos.map((ph, i) => (
           <span
             key={i}
-            className={`absolute bg-neutral-300 dark:bg-neutral-800 ${big ? "" : "box-border border border-white dark:border-neutral-900"}`}
+            className={`absolute bg-neutral-300 ${big ? "" : "box-border border border-white"}`}
             style={{
               left: pct(ph.x, plan.width),
               top: pct(ph.y, plan.height),

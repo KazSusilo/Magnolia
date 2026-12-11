@@ -137,10 +137,13 @@ function Tile({
   buttons,
   onHold,
   tagExtra,
+  cornerNote,
   children,
 }: {
   /** After the name in the tag: your partner's signal bars (#36 P10). */
   tagExtra?: ReactNode;
+  /** Above the tag (the bars' note, #36 P11): outside it, since the tag cuts off what doesn't fit. */
+  cornerNote?: ReactNode;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -219,6 +222,7 @@ function Tile({
         // (Never under your mic and camera buttons: the tag shortens instead.)
         className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "@min-[16rem]:max-w-[calc(100%-6.5rem)]" : ""}`}
       >
+        {cornerNote}
         {menu ? (
           <TagMenu
             menu={menu}
@@ -551,6 +555,14 @@ export function PartnerTile({
   );
   const note = signalNote(partnerName || "Your partner", step);
   const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
+  const [hovered, setHovered] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  useEffect(() => {
+    // (Once the bars go, a tap's note goes with them: it doesn't pop up by itself next time.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (bars === null) setTapped(false);
+  }, [bars]);
+  const noteOpen = bars !== null && (hovered || tapped || autoOpen);
   if (!present) {
     return (
       <Tile
@@ -588,7 +600,23 @@ export function PartnerTile({
       fill={fill}
       tagExtra={
         bars !== null ? (
-          <SignalBars bars={bars} who={who} note={note.text} forcedOpen={autoOpen} />
+          <SignalBars
+            bars={bars}
+            who={who}
+            open={noteOpen}
+            onHover={setHovered}
+            onTap={() => setTapped((t) => !t)}
+          />
+        ) : null
+      }
+      cornerNote={
+        noteOpen ? (
+          <span
+            role="status"
+            className="absolute bottom-full left-0 mb-2 w-max max-w-56 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
+          >
+            {note.text}
+          </span>
         ) : null
       }
     >
@@ -675,54 +703,43 @@ const BAR_COLOUR: Record<Bars, string> = {
 
 /**
  * Signal bars in your partner's tag (#36 P10): red 1, yellow 2, green 3, the number saying it too. Hover or tap:
- * the note (P11).
+ * the note (P11), drawn by the tile above the tag.
  */
 function SignalBars({
   bars,
   who,
-  note,
-  forcedOpen,
+  open,
+  onHover,
+  onTap,
 }: {
   bars: Bars;
   who: string;
-  note: string;
-  forcedOpen: boolean;
+  open: boolean;
+  onHover: (on: boolean) => void;
+  onTap: () => void;
 }) {
-  const [hover, setHover] = useState(false);
-  const [tapped, setTapped] = useState(false);
-  const open = hover || tapped || forcedOpen;
   return (
-    <span className="relative inline-flex">
-      <button
-        type="button"
-        data-bars={bars}
-        aria-label={`${who}'s connection: ${BARS_SAID[bars]}`}
-        aria-expanded={open}
-        onMouseEnter={() => setHover(true)}
-        onMouseLeave={() => setHover(false)}
-        onClick={() => setTapped((t) => !t)}
-        className="inline-flex h-4 items-end gap-[2px] rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {[1, 2, 3].map((i) => (
-          <span
-            key={i}
-            aria-hidden
-            className="w-[3px] rounded-sm"
-            style={{
-              height: 4 + i * 3,
-              background: i <= bars ? BAR_COLOUR[bars] : "rgb(0 0 0 / 0.18)",
-            }}
-          />
-        ))}
-      </button>
-      {open && (
+    <button
+      type="button"
+      data-bars={bars}
+      aria-label={`${who}'s connection: ${BARS_SAID[bars]}`}
+      aria-expanded={open}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onClick={onTap}
+      className="inline-flex h-4 shrink-0 items-end gap-[2px] rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {[1, 2, 3].map((i) => (
         <span
-          role="status"
-          className="absolute bottom-full left-1/2 mb-2 w-max max-w-56 -translate-x-1/2 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold whitespace-normal text-popover-foreground shadow-lg"
-        >
-          {note}
-        </span>
-      )}
-    </span>
+          key={i}
+          aria-hidden
+          className="w-[3px] rounded-sm"
+          style={{
+            height: 4 + i * 3,
+            background: i <= bars ? BAR_COLOUR[bars] : "rgb(0 0 0 / 0.18)",
+          }}
+        />
+      ))}
+    </button>
   );
 }

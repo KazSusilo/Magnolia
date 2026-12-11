@@ -553,7 +553,7 @@ export function PartnerTile({
     present && theirCameraOn && !!call.remote && call.link !== "failed",
     call.partnerCamera,
   );
-  const note = signalNote(partnerName || "Your partner", step);
+  const note = signalNote(partnerName || "Your partner", step, bars ?? 1);
   const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
   const [hovered, setHovered] = useState(false);
   const [tapped, setTapped] = useState(false);

@@ -349,8 +349,8 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Signal bars** (`features/call/signal.ts`): once a second your browser reads your partner's incoming video from
   its own call statistics (short side, frames a second, time since a frame). Red under 360p, under 12 fps or frozen
   1 s; green at full size (720p, or their camera's most) and 20+ fps; yellow between. A drop shows after 2 s; good
-  again: green for 2 s, then gone; a new picture shows at once. Hover or tap: "Sienna's connection is weak, photos
-  aren't affected" (just "…is weak" in the lobby); on Shoot it opens by itself once. Each browser tells the other
+  again: green for 2 s, then gone; a new picture shows at once. Hover or tap: the note says the same ("Sienna's connection is weak / okay, photos aren't
+  affected", "…is good"; no photos part in the lobby); on Shoot it opens by itself once, for red or yellow. Each browser tells the other
   its camera's short side over a second agreed data channel (`info`, id 1), never through the room.
 
 ### Since #34 (instant stop, faster CI)

@@ -129,7 +129,7 @@ describe("P10, P11: signal bars on your partner's tag", () => {
     expect(bars()).toHaveAccessibleName("Sienna's connection: weak");
     expect(bars()).toHaveAttribute("data-bars", "1");
     await tick();
-    expect(bars()).toHaveAccessibleName("Sienna's connection: getting better");
+    expect(bars()).toHaveAccessibleName("Sienna's connection: okay"); // (changed after trying it: weak / okay / good)
     expect(bars()).toHaveAttribute("data-bars", "2");
     await tick();
     expect(bars()).toHaveAccessibleName("Sienna's connection: good");
@@ -179,6 +179,17 @@ describe("P10, P11: signal bars on your partner's tag", () => {
     expect(
       screen.getByTestId("partner-tile").querySelector("[data-testid=tile-corner]"),
     ).toContainElement(note);
+  });
+
+  it("the note follows the bars: weak, okay, good (changed after trying it: it said weak when green)", async () => {
+    renderWith([s(180), s(400), s(720)]);
+    await tick();
+    fireEvent.click(bars()!);
+    expect(screen.getByText("Sienna's connection is weak, photos aren't affected")).toBeVisible();
+    await tick();
+    expect(screen.getByText("Sienna's connection is okay, photos aren't affected")).toBeVisible();
+    await tick();
+    expect(screen.getByText("Sienna's connection is good")).toBeVisible();
   });
 
   it("in the lobby the note is just the connection", async () => {

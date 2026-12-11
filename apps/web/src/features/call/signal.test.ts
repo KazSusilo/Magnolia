@@ -1,19 +1,31 @@
 import { describe, expect, it } from "vitest";
 import { SignalMeter, gradeOf, signalNote } from "./signal";
 
-describe("#36 P11: the note", () => {
-  it("in the photobooth: photos aren't affected; elsewhere just the connection", () => {
-    for (const step of ["layout", "shoot", "pick", "style", "done"] as const)
-      expect(signalNote("Sienna", step).text).toBe(
+describe("#36 P11: the note says what the bars say (changed after trying it: it said weak when green)", () => {
+  it("in the photobooth: weak / okay (photos aren't affected), good", () => {
+    for (const step of ["layout", "shoot", "pick", "style", "done"] as const) {
+      expect(signalNote("Sienna", step, 1).text).toBe(
         "Sienna's connection is weak, photos aren't affected",
       );
-    expect(signalNote("Sienna", "lobby").text).toBe("Sienna's connection is weak");
+      expect(signalNote("Sienna", step, 2).text).toBe(
+        "Sienna's connection is okay, photos aren't affected",
+      );
+      expect(signalNote("Sienna", step, 3).text).toBe("Sienna's connection is good");
+    }
   });
 
-  it("opens by itself only on the Shoot step", () => {
-    expect(signalNote("Sienna", "shoot").autoOpen).toBe(true);
+  it("in the lobby: just the connection", () => {
+    expect(signalNote("Sienna", "lobby", 1).text).toBe("Sienna's connection is weak");
+    expect(signalNote("Sienna", "lobby", 2).text).toBe("Sienna's connection is okay");
+    expect(signalNote("Sienna", "lobby", 3).text).toBe("Sienna's connection is good");
+  });
+
+  it("opens by itself only on the Shoot step, and only for red or yellow", () => {
+    expect(signalNote("Sienna", "shoot", 1).autoOpen).toBe(true);
+    expect(signalNote("Sienna", "shoot", 2).autoOpen).toBe(true);
+    expect(signalNote("Sienna", "shoot", 3).autoOpen).toBe(false);
     for (const step of ["lobby", "layout", "pick", "style", "done"] as const)
-      expect(signalNote("Sienna", step).autoOpen).toBe(false);
+      expect(signalNote("Sienna", step, 1).autoOpen).toBe(false);
   });
 });
 

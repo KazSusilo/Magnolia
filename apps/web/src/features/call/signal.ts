@@ -88,12 +88,22 @@ export class SignalMeter {
 
 type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
 
-/** The bars' note (P11): in the photobooth, that photos aren't affected; on the Shoot step it opens by itself. */
-export function signalNote(who: string, step: Step): { text: string; autoOpen: boolean } {
-  return step === "lobby"
-    ? { text: `${who}'s connection is weak`, autoOpen: false }
-    : { text: `${who}'s connection is weak, photos aren't affected`, autoOpen: step === "shoot" };
-}
+/** What the bars say, in words (the note and screen readers; changed after trying it: weak, okay, good). */
+export const BARS_SAID: Record<Bars, string> = { 1: "weak", 2: "okay", 3: "good" };
 
-/** What screen readers hear for each number of bars. */
-export const BARS_SAID: Record<Bars, string> = { 1: "weak", 2: "getting better", 3: "good" };
+/**
+ * The bars' note (P11): what they say; in the photobooth, red and yellow add that photos aren't affected. On the
+ * Shoot step it opens by itself for red or yellow.
+ */
+export function signalNote(
+  who: string,
+  step: Step,
+  bars: Bars,
+): { text: string; autoOpen: boolean } {
+  const said = `${who}'s connection is ${BARS_SAID[bars]}`;
+  const photos = step !== "lobby" && bars < 3;
+  return {
+    text: photos ? `${said}, photos aren't affected` : said,
+    autoOpen: step === "shoot" && bars < 3,
+  };
+}

@@ -57,12 +57,14 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   - Not shown when your partner's camera is off (no picture to judge).
   - Size is the picture's short side (a phone held upright counts the same as a laptop).
   - The number of bars says it too (not just the colour), and screen readers hear "Sienna's connection: weak /
-    getting better / good".
+    okay / good".
+- **P11. The bars explain themselves.** The note is drawn above the tag, never cut off by it, and says what the
+  bars say (changed after trying it: it said "weak" even when green). In the photobooth: red **"Sienna's
+  connection is weak, photos aren't affected"**, yellow **"Sienna's connection is okay, photos aren't
+  affected"**, green **"Sienna's connection is good"**; in the lobby without the photos part. On the Shoot step the
+  note opens by itself the first time the bars show red or yellow (for 4 s).
 - **P12. Style starts on Black in dark mode** (White in light mode, as today): arriving at Style in dark mode, your
   pick starts as Black. Once you pick another, it's yours (coming back to Style starts from the theme again).
-- **P11. The bars explain themselves.** The note is drawn above the tag, never cut off by it. Hovering or tapping them shows a short note: in the photobooth **"Sienna's
-  connection is weak, photos aren't affected"**; elsewhere **"Sienna's connection is weak"**. On the Shoot step
-  the note opens by itself the first time the bars appear (for 4 s).
 
 ## Not in scope
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6](https://github.com/KazSusilo/Magnolia/compare/v0.2.5...v0.2.6) (2026-12-11)
+
+
+### Features
+
+* Stop freezes both screens at once; faster, steadier CI ([#34](https://github.com/KazSusilo/Magnolia/issues/34)) ([#34](https://github.com/KazSusilo/Magnolia/issues/34)) ([d827b63](https://github.com/KazSusilo/Magnolia/commit/d827b635f1a503c9dae6146f87b4d365bcecbc5b))
+
 ## [0.2.5](https://github.com/KazSusilo/Magnolia/compare/v0.2.4...v0.2.5) (2026-12-10)
 
 

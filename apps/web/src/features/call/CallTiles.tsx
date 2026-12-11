@@ -7,7 +7,7 @@ import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
-import { BARS_SAID, SignalMeter, signalNote, type Bars } from "./signal";
+import { BARS_SAID, signalNote, type Bars, type Placed } from "./signal";
 import { TagMenu, type TagMenuProps } from "./TagMenu";
 
 type Accent = "pink" | "blue";
@@ -138,12 +138,15 @@ function Tile({
   onHold,
   tagExtra,
   cornerNote,
+  topNote,
   children,
 }: {
   /** After the name in the tag: your partner's signal bars (#36 P10). */
   tagExtra?: ReactNode;
   /** Above the tag (the bars' note, #36 P11): outside it, since the tag cuts off what doesn't fit. */
   cornerNote?: ReactNode;
+  /** At the top of the tile (the bars' note on the Shoot step: clear of the countdown, #36 P11). */
+  topNote?: ReactNode;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -217,6 +220,14 @@ function Tile({
         {children}
       </div>
       {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
+      {topNote && (
+        <div
+          data-testid="tile-top-note"
+          className="absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-1.25rem)]"
+        >
+          {topNote}
+        </div>
+      )}
       <div
         data-testid="tile-corner"
         // (Never under your mic and camera buttons: the tag shortens instead.)
@@ -422,7 +433,13 @@ export function SelfTile({
   menu,
   offset,
   fill,
+  signal = null,
+  step = "lobby",
 }: {
+  /** Signal bars on your tile, when it's your connection (or not known yet; #36 P10). */
+  signal?: Placed | null;
+  /** Where you are (#36 P11: the note's wording, and whether it opens by itself). */
+  step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
   call: CallState;
@@ -442,8 +459,10 @@ export function SelfTile({
   offset?: number | null;
 }) {
   const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
+  const barsUi = useBarsUi(signal, label, step);
   return (
     <Tile
+      {...barsUi}
       accent={accent}
       color={color}
       palette={palette}
@@ -523,9 +542,12 @@ export function PartnerTile({
   offset,
   fill,
   step = "lobby",
+  signal = null,
 }: {
+  /** Signal bars on their tile, when it's their connection (or not known yet; #36 P10). */
+  signal?: Placed | null;
   /** Where you are (#36 P11): the signal note says photos aren't affected in the photobooth, and opens on Shoot. */
-  step?: "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
+  step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
   call: CallState;
@@ -548,21 +570,11 @@ export function PartnerTile({
   // The name tag says "Waiting…" until they join, then their name.
   const label = present ? partnerName || "Partner" : "Waiting…";
   const theirCameraOn = call.partnerMedia?.camera ?? false;
-  const bars = useSignalBars(
-    controller,
-    present && theirCameraOn && !!call.remote && call.link !== "failed",
-    call.partnerCamera,
+  const barsUi = useBarsUi(
+    present && theirCameraOn ? signal : null,
+    partnerName || "Your partner",
+    step,
   );
-  const note = signalNote(partnerName || "Your partner", step, bars ?? 1);
-  const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
-  const [hovered, setHovered] = useState(false);
-  const [tapped, setTapped] = useState(false);
-  useEffect(() => {
-    // (Once the bars go, a tap's note goes with them: it doesn't pop up by itself next time.)
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (bars === null) setTapped(false);
-  }, [bars]);
-  const noteOpen = bars !== null && (hovered || tapped || autoOpen);
   if (!present) {
     return (
       <Tile
@@ -598,27 +610,7 @@ export function PartnerTile({
       offset={offset}
       whose={`${who}'s`}
       fill={fill}
-      tagExtra={
-        bars !== null ? (
-          <SignalBars
-            bars={bars}
-            who={who}
-            open={noteOpen}
-            onHover={setHovered}
-            onTap={() => setTapped((t) => !t)}
-          />
-        ) : null
-      }
-      cornerNote={
-        noteOpen ? (
-          <span
-            role="status"
-            className="absolute bottom-full left-0 mb-2 w-max max-w-56 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
-          >
-            {note.text}
-          </span>
-        ) : null
-      }
+      {...barsUi}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
@@ -652,33 +644,50 @@ export function PartnerTile({
   );
 }
 
-/** Reads your partner's incoming video once a second while there's a picture, and says what the bars show (P10). */
-function useSignalBars(
-  controller: CallController | null,
-  on: boolean,
-  partnerCamera: number | undefined,
-): Bars | null {
-  const [bars, setBars] = useState<Bars | null>(null);
-  const camera = useRef(partnerCamera);
+type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
+
+/**
+ * The bars and their note for one tile (#36 P10, P11): the bars in the tag; the note above the tag on hover or
+ * tap, or by itself once on Shoot (then at the top of the tile, clear of the countdown).
+ */
+function useBarsUi(signal: Placed | null, who: string, step: Step) {
+  const bars = signal?.bars ?? null;
+  const note = signalNote(who, step, bars ?? 1, signal?.whose ?? "partner");
+  const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
+  const [hovered, setHovered] = useState(false);
+  const [tapped, setTapped] = useState(false);
   useEffect(() => {
-    camera.current = partnerCamera;
-  }, [partnerCamera]);
-  useEffect(() => {
-    if (!on || !controller) return;
-    const meter = new SignalMeter();
-    let gone = false;
-    const id = setInterval(() => {
-      void controller.videoSample().then((sample) => {
-        if (!gone) setBars(meter.next(sample, Date.now(), camera.current ?? 720));
-      });
-    }, 1_000);
-    return () => {
-      gone = true;
-      clearInterval(id);
-      setBars(null);
-    };
-  }, [controller, on]);
-  return bars;
+    // (Once the bars go, a tap's note goes with them: it doesn't pop up by itself next time.)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (bars === null) setTapped(false);
+  }, [bars]);
+  const open = bars !== null && (hovered || tapped || autoOpen);
+  const bubble = (
+    <span
+      role="status"
+      className="block w-max max-w-56 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
+    >
+      {note.text}
+    </span>
+  );
+  const name = signal?.whose === "you" ? "Your" : signal?.whose === "unknown" ? "The" : `${who}'s`;
+  return {
+    tagExtra:
+      bars !== null ? (
+        <SignalBars
+          bars={bars}
+          name={name}
+          open={open}
+          onHover={setHovered}
+          onTap={() => setTapped((t) => !t)}
+        />
+      ) : null,
+    cornerNote:
+      open && step !== "shoot" ? (
+        <span className="absolute bottom-full left-0 mb-2">{bubble}</span>
+      ) : null,
+    topNote: open && step === "shoot" ? bubble : null,
+  };
 }
 
 /** True for 4 s the first time `when` turns true (the note opening by itself on Shoot, P11); never again. */
@@ -707,13 +716,14 @@ const BAR_COLOUR: Record<Bars, string> = {
  */
 function SignalBars({
   bars,
-  who,
+  name,
   open,
   onHover,
   onTap,
 }: {
   bars: Bars;
-  who: string;
+  /** "Your", "Sienna's" or "The". */
+  name: string;
   open: boolean;
   onHover: (on: boolean) => void;
   onTap: () => void;
@@ -722,7 +732,7 @@ function SignalBars({
     <button
       type="button"
       data-bars={bars}
-      aria-label={`${who}'s connection: ${BARS_SAID[bars]}`}
+      aria-label={`${name} connection: ${BARS_SAID[bars]}`}
       aria-expanded={open}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}

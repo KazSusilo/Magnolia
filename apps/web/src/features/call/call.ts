@@ -36,6 +36,8 @@ export interface CallState {
   notice: "new-person" | null;
   /** Your partner's camera's short side, from their browser (#36 Decision 4); unknown until it arrives. */
   partnerCamera?: number;
+  /** Whether your partner's browser holds back its own picture for bandwidth (#36 P10); unknown until it says. */
+  partnerHeld?: boolean;
 }
 
 export const INITIAL: CallState = {
@@ -58,7 +60,7 @@ const SWITCH_GIVE_UP_MS = 3_000;
 const REFIT_AFTER_MS = 1_000;
 
 export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
-  Partial<Pick<PeerLink, "fitVideo" | "videoSample">>;
+  Partial<Pick<PeerLink, "fitVideo" | "videoSample" | "sendingSample" | "cameraShort">>;
 
 export interface CallDeps {
   openCamera: () => Promise<OpenResult>;
@@ -215,6 +217,12 @@ export class CallController {
     return (await this.link?.videoSample?.()) ?? null;
   }
 
+  /** What you're sending, and whether it's held back for bandwidth (#36 P10); null without a connection. */
+  async sendingSample(): Promise<{ sample: VideoSample; held: boolean; camera?: number } | null> {
+    const s = (await this.link?.sendingSample?.()) ?? null;
+    return s && { ...s, camera: this.link?.cameraShort?.() };
+  }
+
   setMic(on: boolean) {
     const local = this.state.local;
     if (!local || !this.state.hasMic) return;
@@ -343,6 +351,9 @@ export class CallController {
         onPartnerCamera: (partnerCamera) => {
           if (isCurrent()) this.set({ partnerCamera });
         },
+        onPartnerHeld: (partnerHeld) => {
+          if (isCurrent()) this.set({ partnerHeld });
+        },
       });
     } catch {
       // No video support in this browser (or it refused): say so instead of breaking the room.
@@ -386,7 +397,13 @@ export class CallController {
     const link = this.link;
     this.link = null;
     link?.close();
-    this.set({ remote: null, link: "idle", photoChannel: null, partnerCamera: undefined });
+    this.set({
+      remote: null,
+      link: "idle",
+      photoChannel: null,
+      partnerCamera: undefined,
+      partnerHeld: undefined,
+    });
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

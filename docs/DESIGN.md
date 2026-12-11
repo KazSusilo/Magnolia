@@ -346,12 +346,17 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Your own video** has no "Camera off" pill and no muted icon (your buttons show both); your partner's keeps both.
 - **Layout's previews** stay white in dark mode (tried dark: the user preferred white there); Pick's are dark.
   **"Magnolia" and the date** are only on Done.
-- **Signal bars** (`features/call/signal.ts`): once a second your browser reads your partner's incoming video from
-  its own call statistics (short side, frames a second, time since a frame). Red under 360p, under 12 fps or frozen
+- **Signal bars** (`features/call/signal.ts`, `useConnectionBars.ts`): once a second your browser reads, from its
+  own call statistics, what it receives of your partner (short side, frames a second, time since a frame) and what
+  it sends (and whether it's holding that back for bandwidth: your upload). Red under 360p, under 12 fps or frozen
   1 s; green at full size (720p, or their camera's most) and 20+ fps; yellow between. A drop shows after 2 s; good
-  again: green for 2 s, then gone; a new picture shows at once. Hover or tap: the note says the same ("Sienna's connection is weak / okay, photos aren't
-  affected", "…is good"; no photos part in the lobby); on Shoot it opens by itself once, for red or yellow. Each browser tells the other
-  its camera's short side over a second agreed data channel (`info`, id 1), never through the room.
+  again: green for 2 s, then gone; a new picture shows at once; an empty reading changes nothing. **On whoever's
+  tile it is:** each browser tells the other whether its upload is held back (`{"t":"sending","held":…}` on the
+  `info` channel, id 1, beside the camera size; never the room). A poor picture from a partner who's held back is
+  theirs ("Sienna's connection"); from one who's sending fine, it's your download ("Your connection"); not known
+  yet, both tiles ("The connection"); your own upload held back, yours. The note: "… is weak / okay, photos aren't
+  affected" / "… is good" (no photos part in the lobby); on hover or tap, above the tag; on Shoot it opens by
+  itself once for red or yellow, at the top of the tile.
 
 ### Since #34 (instant stop, faster CI)
 

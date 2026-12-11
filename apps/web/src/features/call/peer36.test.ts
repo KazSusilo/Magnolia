@@ -188,3 +188,103 @@ describe("#36 P10: reading your partner's incoming video", () => {
     expect(await link.videoSample()).toBeNull();
   });
 });
+
+describe("#36 P10: whether your own upload is held back, and telling your partner", () => {
+  const outbound = (s: Record<string, unknown>) => ({ type: "outbound-rtp", kind: "video", ...s });
+
+  it("what you're sending (short side, frames a second) and whether the browser holds it back for bandwidth", async () => {
+    const { link, pc } = setup();
+    pc.stats.set(
+      "o",
+      outbound({
+        frameWidth: 640,
+        frameHeight: 360,
+        framesPerSecond: 24,
+        qualityLimitationReason: "bandwidth",
+        timestamp: 1,
+      }),
+    );
+    expect(await link.sendingSample()).toEqual({
+      sample: { shortSide: 360, fps: 24, msSinceFrame: 0 },
+      held: true,
+    });
+    pc.stats.set(
+      "o",
+      outbound({
+        frameWidth: 1280,
+        frameHeight: 720,
+        framesPerSecond: 30,
+        qualityLimitationReason: "cpu",
+        timestamp: 2,
+      }),
+    );
+    expect((await link.sendingSample())!.held).toBe(false); // (only bandwidth counts: that's the connection)
+  });
+
+  it("nothing going out: nothing to judge", async () => {
+    const { link } = setup();
+    expect(await link.sendingSample()).toBeNull();
+  });
+
+  it("tells your partner when it changes (not every second), once the channel is open", async () => {
+    const { link, pc, info } = setup();
+    info.open();
+    const held = () =>
+      info.sent.map((d) => JSON.parse(d as string)).filter((m) => m.t === "sending");
+    pc.stats.set(
+      "o",
+      outbound({
+        frameWidth: 640,
+        frameHeight: 360,
+        framesPerSecond: 24,
+        qualityLimitationReason: "bandwidth",
+        timestamp: 1,
+      }),
+    );
+    await link.sendingSample();
+    await link.sendingSample();
+    pc.stats.set(
+      "o",
+      outbound({
+        frameWidth: 1280,
+        frameHeight: 720,
+        framesPerSecond: 30,
+        qualityLimitationReason: "none",
+        timestamp: 2,
+      }),
+    );
+    await link.sendingSample();
+    expect(held()).toEqual([
+      { t: "sending", held: true },
+      { t: "sending", held: false },
+    ]);
+  });
+
+  it("theirs arrives: passed on; only true or false (attack: anything else ignored)", () => {
+    const got: boolean[] = [];
+    let pc!: FakePc;
+    new PeerLink({
+      polite: false,
+      session: "mySession000001",
+      remoteSession: "theirSession0001",
+      send: () => {},
+      onRemoteStream: () => {},
+      onState: () => {},
+      onPartnerHeld: (h) => got.push(h),
+      createPeerConnection: () => (pc = new FakePc()) as unknown as RTCPeerConnection,
+    });
+    const info = pc.channels.find((c) => c.label === "info")!;
+    info.open();
+    const say = (data: unknown) => info.onmessage?.({ data });
+    say(JSON.stringify({ t: "sending", held: true }));
+    say(JSON.stringify({ t: "sending", held: false }));
+    for (const bad of [
+      JSON.stringify({ t: "sending", held: "yes" }),
+      JSON.stringify({ t: "sending", held: 1 }),
+      JSON.stringify({ t: "sending" }),
+      JSON.stringify({ t: "sending", held: true, pad: "x".repeat(200) }),
+    ])
+      say(bad);
+    expect(got).toEqual([true, false]);
+  });
+});

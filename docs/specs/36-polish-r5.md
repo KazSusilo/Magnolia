@@ -48,7 +48,7 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   odd there); Pick's preview stays dark in dark mode, as today.
 - **P9. "Magnolia" and the date appear only on Done.** Style's preview band is empty (like Pick's), so Done's
   preview is the finished card. The download is unchanged (always with both).
-- **P10. Signal bars on your partner's tag when their picture is weak.** Your browser checks your partner's
+- **P10. Signal bars when a picture is weak.** Your browser checks your partner's
   incoming video once a second (all in your browser: nothing sent anywhere, no cost).
   - **Red, 1 bar:** under 360p, or under 12 frames a second, or no new frame for 1 s.
   - **Yellow, 2 bars:** 360p up to just under full, or 12–19 frames a second.
@@ -61,11 +61,23 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   - Size is the picture's short side (a phone held upright counts the same as a laptop).
   - The number of bars says it too (not just the colour), and screen readers hear "Sienna's connection: weak /
     okay / good".
+  - **On the tile of whoever's connection is the problem** (changed after trying it: it always blamed the partner).
+    Each browser also knows whether it's holding back its _own_ picture because its upload is slow (the browser's
+    statistics say "limited by bandwidth"), and tells the other over the direct `info` channel (free, never the
+    room). Then:
+    - Your upload is held back: bars on **your** tile ("Your connection"), graded from what you're sending; on
+      Sienna's screen, bars on your tile there ("Noah's connection").
+    - What you receive is poor and Sienna says she's held back: bars on **her** tile ("Sienna's connection").
+    - What you receive is poor and Sienna says she's sending fine: your download: bars on **your** tile ("Your
+      connection"); nothing on her screen.
+    - Not known yet (her browser hasn't said, e.g. the first moments): bars on **both** tiles ("The connection").
+    - Both held back: each on its own tile.
 - **P11. The bars explain themselves.** The note is drawn above the tag, never cut off by it, and says what the
-  bars say (changed after trying it: it said "weak" even when green). In the photobooth: red **"Sienna's
-  connection is weak, photos aren't affected"**, yellow **"Sienna's connection is okay, photos aren't
-  affected"**, green **"Sienna's connection is good"**; in the lobby without the photos part. On the Shoot step the
-  note opens by itself the first time the bars show red or yellow (for 4 s).
+  bars say (changed after trying it: it said "weak" even when green) and whose connection it is: **"Your
+  connection…"**, **"Sienna's connection…"**, or **"The connection…"** when not known yet. In the photobooth: red
+  "… is weak, photos aren't affected", yellow "… is okay, photos aren't affected", green "… is good"; in the lobby
+  without the photos part. On the Shoot step the note opens by itself the first time the bars show red or yellow
+  (for 4 s), at the top of the tile (so it doesn't cover the countdown).
 
 ## Not in scope
 
@@ -85,11 +97,13 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
 
 ## Cost and abuse
 
-- **Cost:** none. The bars read the browser's own call statistics; the camera size (Decision 4) goes over the
-  direct connection between your browsers. No new room message, storage or server time.
+- **Cost:** none. The bars read the browser's own call statistics; the camera size (Decision 4) and the "held
+  back" flag go over the direct connection between your browsers. No new room message, storage or server time.
 - **Finding things:** nothing new reachable.
 - **Bothering the partner:** a modified browser could claim a smaller camera, so its weak picture shows green on
-  your side: it only hides its own bars. It can't show bars on anyone else's tag or change what's sent. The camera
+  your side: it only hides its own bars. It could also always say "sending fine", so a weak picture is blamed on
+  your download: annoying, but only a wrong word on a hint (nothing else changes); only `true`/`false` is
+  accepted. It can't show bars on anyone else's tag or change what's sent. The camera
   size is a small number, checked (a whole number, 1–4320), anything else ignored.
 - **Growth:** no change (per-browser only).
 - **Many at once:** the room already refuses two people holding one colour at once; the new list doesn't change that.
@@ -116,6 +130,7 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   names): it's drawn above the tag now (P11). Layout's previews back to white in dark mode (P8). A P12 (Style
   starts on Black in dark mode) was added, then dropped by the user ("it can always start White"). The note says
   weak / okay / good. Empty readings no longer clear the bars; the 2 s of green is tested to the half second. The
-  local time switch got its hover and press.
+  local time switch got its hover and press. The bars go on the tile of whoever's connection is the problem
+  (both tiles when not known yet); the notes say only whose (the user: "drop 'sees you less clearly'").
 - **The bars' colours are tokens** (`--signal-weak`, `--signal-fair`, `--signal-good` in `globals.css`), per #30's
   "colours only as tokens" rule (a test caught them written as codes).

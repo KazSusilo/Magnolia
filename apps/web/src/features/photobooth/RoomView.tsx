@@ -33,6 +33,7 @@ import { useRoomConnection } from "@/features/rooms/useRoomConnection";
 import type { CallController, CallDeps, CallState } from "@/features/call/call";
 import { PartnerTile, SelfTile, type Palette, type TileShape } from "@/features/call/CallTiles";
 import { useCall } from "@/features/call/useCall";
+import { useConnectionBars } from "@/features/call/useConnectionBars";
 import { useSpeaking } from "@/features/call/speaking";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
@@ -462,8 +463,18 @@ function InRoom({
       }
       // Your local time only in the lobby (#30 P30: it distracts while you pose).
       offset={inLobby ? state.booth.times[state.you.role] : null}
+      step={state.booth.step}
+      signal={signal.you}
     />
   );
+  // Signal bars (#36 P10): on whoever's tile it is.
+  const signal = useConnectionBars(callController, {
+    mine: !!call.local && call.camera,
+    theirs:
+      !!partner && !!call.remote && (call.partnerMedia?.camera ?? false) && call.link !== "failed",
+    partnerCamera: call.partnerCamera,
+    partnerHeld: call.partnerHeld,
+  });
   const partnerTile = (shape?: TileShape) => (
     <PartnerTile
       {...shape}
@@ -480,6 +491,7 @@ function InRoom({
       offset={inLobby ? state.booth.times[partnerRole] : null}
       // (#36 P11: the signal note's wording, and whether it opens by itself.)
       step={state.booth.step}
+      signal={signal.partner}
     />
   );
 

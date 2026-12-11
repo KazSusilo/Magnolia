@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallController, CallState } from "@/features/call/call";
 import { PartnerTile, SelfTile } from "@/features/call/CallTiles";
+import { useConnectionBars } from "@/features/call/useConnectionBars";
 import type { VideoSample } from "@/features/call/signal";
 import { CountdownOverlay } from "@/features/photobooth/ShootStep";
 import { rememberedColour } from "@/features/rooms/colourMemory";
@@ -90,35 +91,92 @@ describe("P2: the countdown's outline has nothing inside the numbers", () => {
   });
 });
 
-describe("P10, P11: signal bars on your partner's tag", () => {
-  /** Your partner in the call with their camera on; their video's readings come from `samples` (one a second). */
-  function renderWith(
-    samples: Array<VideoSample | null>,
-    over: { where?: "lobby" | "layout" | "shoot"; partnerCamera?: number; camera?: boolean } = {},
-  ) {
-    let i = 0;
-    const controller = {
-      videoSample: async () => samples[Math.min(i++, samples.length - 1)] ?? null,
-    } as unknown as CallController;
-    return render(
+type Sending = { sample: VideoSample; held: boolean } | null;
+const good: VideoSample = { shortSide: 720, fps: 30, msSinceFrame: 0 };
+
+/** Both tiles, as the room shows them, with the bars placed by whose connection it is (#36 P10). */
+function Both({
+  controller,
+  callState,
+  step,
+}: {
+  controller: CallController;
+  callState: CallState;
+  step: "lobby" | "layout" | "shoot";
+}) {
+  const bars = useConnectionBars(controller, {
+    mine: true,
+    theirs: callState.partnerMedia?.camera ?? false,
+    partnerCamera: callState.partnerCamera,
+    partnerHeld: callState.partnerHeld,
+  });
+  return (
+    <>
+      <SelfTile
+        call={callState}
+        controller={controller}
+        accent="pink"
+        palette={PINK}
+        label="Noah"
+        signal={bars.you}
+        step={step}
+      />
       <PartnerTile
-        call={{
-          ...call,
-          local: {} as MediaStream,
-          remote: {} as MediaStream,
-          link: "connected",
-          partnerMedia: { camera: over.camera ?? true, mic: true, hasMic: true },
-          partnerCamera: over.partnerCamera,
-        }}
+        call={callState}
         controller={controller}
         accent="blue"
         palette={BLUE}
         partnerName="Sienna"
         present
-        step={over.where ?? "layout"}
-      />,
-    );
-  }
+        signal={bars.partner}
+        step={step}
+      />
+    </>
+  );
+}
+
+/**
+ * You and Sienna, both cameras on. What you receive of her comes from `samples`, what you send from `sending`
+ * (one a second); `partnerHeld` is what her browser said about its own upload (undefined: not said yet).
+ */
+function renderBoth(
+  samples: Array<VideoSample | null>,
+  over: {
+    where?: "lobby" | "layout" | "shoot";
+    partnerCamera?: number;
+    camera?: boolean;
+    partnerHeld?: boolean | "unsaid";
+    sending?: Sending[];
+  } = {},
+) {
+  let i = 0;
+  let j = 0;
+  const sending = over.sending ?? [{ sample: good, held: false }];
+  const controller = {
+    videoSample: async () => samples[Math.min(i++, samples.length - 1)] ?? null,
+    sendingSample: async () => sending[Math.min(j++, sending.length - 1)] ?? null,
+  } as unknown as CallController;
+  return render(
+    <Both
+      controller={controller}
+      step={over.where ?? "layout"}
+      callState={{
+        ...call,
+        local: {} as MediaStream,
+        camera: true,
+        remote: {} as MediaStream,
+        link: "connected",
+        partnerMedia: { camera: over.camera ?? true, mic: true, hasMic: true },
+        partnerCamera: over.partnerCamera,
+        // (By default her browser says she's held back, so a weak picture is hers: on her tile.)
+        partnerHeld: over.partnerHeld === "unsaid" ? undefined : (over.partnerHeld ?? true),
+      }}
+    />,
+  );
+}
+const renderWith = renderBoth;
+
+describe("P10, P11: signal bars (her upload held back: on her tile)", () => {
   const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
   const bars = () => screen.queryByRole("button", { name: /^Sienna's connection/ });
   const s = (shortSide: number, fps = 30): VideoSample => ({ shortSide, fps, msSinceFrame: 0 });
@@ -239,5 +297,76 @@ describe("P10, P11: signal bars on your partner's tag", () => {
     for (let i = 0; i < 6; i++) await tick();
     expect(bars()).toBeInTheDocument();
     expect(screen.queryByText(/connection is weak/)).not.toBeInTheDocument();
+  });
+});
+
+describe("P10, P11: the bars go on the tile of whoever's connection is the problem (changed after trying it)", () => {
+  const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+  const s = (shortSide: number, fps = 30): VideoSample => ({ shortSide, fps, msSinceFrame: 0 });
+  const self = () => screen.getByTestId("self-tile");
+  const theirs = () => screen.getByTestId("partner-tile");
+  const barsIn = (tile: HTMLElement) => within(tile).queryByRole("button", { name: /connection/ });
+
+  it("her picture is poor and she says she's held back: on her tile, 'Sienna's connection'", async () => {
+    renderBoth([s(180)], { partnerHeld: true });
+    await tick();
+    expect(barsIn(theirs())).toHaveAccessibleName("Sienna's connection: weak");
+    expect(barsIn(self())).toBeNull();
+  });
+
+  it("her picture is poor but she says she's sending fine: your download, on your tile, 'Your connection'", async () => {
+    renderBoth([s(180)], { partnerHeld: false });
+    await tick();
+    expect(barsIn(self())).toHaveAccessibleName("Your connection: weak");
+    expect(barsIn(theirs())).toBeNull();
+    fireEvent.click(barsIn(self())!);
+    expect(screen.getByText("Your connection is weak, photos aren't affected")).toBeVisible();
+  });
+
+  it("not known yet (she hasn't said): on both tiles, 'The connection'", async () => {
+    renderBoth([s(180)], { partnerHeld: "unsaid" });
+    await tick();
+    expect(barsIn(self())).toHaveAccessibleName("The connection: weak");
+    expect(barsIn(theirs())).toHaveAccessibleName("The connection: weak");
+    fireEvent.click(barsIn(theirs())!);
+    expect(screen.getByText("The connection is weak, photos aren't affected")).toBeVisible();
+  });
+
+  it("your own upload held back (what you send is poor): on your tile after 2 s, 'Your connection'", async () => {
+    renderBoth([good], {
+      sending: [
+        { sample: s(180), held: true },
+        { sample: s(180), held: true },
+        { sample: s(180), held: true },
+      ],
+    });
+    await tick();
+    await tick();
+    expect(barsIn(self())).toBeNull(); // (a drop of your own must last 2 s)
+    await tick();
+    expect(barsIn(self())).toHaveAccessibleName("Your connection: weak");
+  });
+
+  it("your upload not held back: nothing on your tile, even with a small picture going out", async () => {
+    renderBoth([good], { sending: [{ sample: s(180), held: false }] });
+    for (let i = 0; i < 4; i++) await tick();
+    expect(barsIn(self())).toBeNull();
+  });
+
+  it("both held back: each on its own tile", async () => {
+    renderBoth([s(180)], {
+      partnerHeld: true,
+      sending: [{ sample: s(180), held: true }],
+    });
+    for (let i = 0; i < 3; i++) await tick();
+    expect(barsIn(self())).toHaveAccessibleName("Your connection: weak");
+    expect(barsIn(theirs())).toHaveAccessibleName("Sienna's connection: weak");
+  });
+
+  it("on Shoot the note opens by itself at the top of the tile (clear of the countdown)", async () => {
+    renderBoth([s(180)], { partnerHeld: true, where: "shoot" });
+    await tick();
+    const note = screen.getByText("Sienna's connection is weak, photos aren't affected");
+    expect(within(theirs()).getByTestId("tile-top-note")).toContainElement(note);
   });
 });

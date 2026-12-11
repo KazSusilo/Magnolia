@@ -17,15 +17,22 @@ const MAX_INFO_CHARS = 100;
 /** The largest camera short side believed (8K). */
 const MAX_CAMERA_SHORT = 4320;
 
-/** A camera size from the partner's browser: `{"t":"camera","short":N}`, N a whole number 1–4320; else null. */
-function parseCameraSize(data: unknown): number | null {
+/**
+ * A message on the info channel: `{"t":"camera","short":N}` (N a whole number 1–4320) or
+ * `{"t":"sending","held":true|false}`; anything else (or over 100 characters) is null.
+ */
+function parseInfo(data: unknown): { camera: number } | { held: boolean } | null {
   if (typeof data !== "string" || data.length > MAX_INFO_CHARS) return null;
   try {
-    const m = JSON.parse(data) as { t?: unknown; short?: unknown };
-    const n = m?.t === "camera" ? m.short : null;
-    return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CAMERA_SHORT
-      ? n
-      : null;
+    const m = JSON.parse(data) as { t?: unknown; short?: unknown; held?: unknown };
+    if (m?.t === "camera") {
+      const n = m.short;
+      return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_CAMERA_SHORT
+        ? { camera: n }
+        : null;
+    }
+    if (m?.t === "sending" && typeof m.held === "boolean") return { held: m.held };
+    return null;
   } catch {
     return null;
   }
@@ -44,6 +51,8 @@ export interface PeerLinkOptions {
   onChannel?: (channel: RTCDataChannel | null) => void;
   /** Your partner's camera's short side, from their browser (#36 Decision 4). */
   onPartnerCamera?: (shortSide: number) => void;
+  /** Whether your partner's browser holds back its own picture for bandwidth (#36 P10). */
+  onPartnerHeld?: (held: boolean) => void;
   iceServers?: RTCIceServer[];
   createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
   now?: () => number;
@@ -73,6 +82,8 @@ export class PeerLink {
   private readonly info: RTCDataChannel | null = null;
   /** The last video statistics read (to tell how long since a new frame). */
   private lastVideo: { frames: number; at: number; stillSince: number } | null = null;
+  /** What we last told our partner about our own upload (null: nothing yet). */
+  private toldHeld: boolean | null = null;
   private readonly opts: PeerLinkOptions;
   private readonly isOfferer: boolean;
   private local: MediaStream | null = null;
@@ -153,10 +164,15 @@ export class PeerLink {
       channel.onclose = () => this.opts.onChannel?.(null);
       this.channel = channel;
       const info = this.pc.createDataChannel("info", { negotiated: true, id: 1, ordered: true });
-      info.onopen = () => this.sendCameraSize();
+      info.onopen = () => {
+        this.sendCameraSize();
+        this.toldHeld = null; // (a new channel: say it again on the next reading)
+      };
       info.onmessage = (e) => {
-        const n = parseCameraSize(e.data);
-        if (n !== null && !this.closed) this.opts.onPartnerCamera?.(n);
+        const m = parseInfo(e.data);
+        if (!m || this.closed) return;
+        if ("camera" in m) this.opts.onPartnerCamera?.(m.camera);
+        else this.opts.onPartnerHeld?.(m.held);
       };
       this.info = info;
     } catch {
@@ -198,6 +214,54 @@ export class PeerLink {
       fps: v.framesPerSecond ?? 0,
       msSinceFrame: v.timestamp - stillSince,
     };
+  }
+
+  /**
+   * What you're sending right now (#36 P10): its short side and frames a second, and whether the browser holds it
+   * back for bandwidth (your upload). Tells your partner's browser when that changes. Null while nothing goes out.
+   */
+  async sendingSample(): Promise<{ sample: VideoSample; held: boolean } | null> {
+    if (this.closed) return null;
+    type Outbound = {
+      type?: string;
+      kind?: string;
+      frameWidth?: number;
+      frameHeight?: number;
+      framesPerSecond?: number;
+      qualityLimitationReason?: string;
+    };
+    let o: Outbound | undefined;
+    try {
+      (await this.pc.getStats()).forEach((r: Outbound) => {
+        if (r.type === "outbound-rtp" && r.kind === "video") o = r;
+      });
+    } catch {
+      return null;
+    }
+    if (!o || !o.frameWidth || !o.frameHeight) return null;
+    const held = o.qualityLimitationReason === "bandwidth";
+    if (held !== this.toldHeld && this.info?.readyState === "open") {
+      try {
+        this.info.send(JSON.stringify({ t: "sending", held }));
+        this.toldHeld = held;
+      } catch {
+        // The channel just closed: said again on the next one.
+      }
+    }
+    return {
+      sample: {
+        shortSide: Math.min(o.frameWidth, o.frameHeight),
+        fps: o.framesPerSecond ?? 0,
+        msSinceFrame: 0,
+      },
+      held,
+    };
+  }
+
+  /** Your camera's short side (for grading what you send), or undefined. */
+  cameraShort(): number | undefined {
+    const { width, height } = this.local?.getVideoTracks()[0]?.getSettings() ?? {};
+    return width && height ? Math.min(width, height) : undefined;
   }
 
   /** Tells your partner's browser your camera's short side (when the channel opens, and whenever it changes). */

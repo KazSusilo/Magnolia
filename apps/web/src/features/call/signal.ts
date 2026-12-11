@@ -45,7 +45,11 @@ export function gradeOf(s: VideoSample, partnerCamera: number): Bars {
  * picture.
  */
 export class SignalMeter {
-  private phase: "start" | "showing" | "green" | "hidden" = "start";
+  private phase: "start" | "showing" | "green" | "hidden";
+  /** `startHidden`: no showing straight away at the start (your own upload: nothing until it's held back 2 s). */
+  constructor({ startHidden = false }: { startHidden?: boolean } = {}) {
+    this.phase = startHidden ? "hidden" : "start";
+  }
   private since = 0;
   private badSince: number | null = null;
   private shown: Bars | null = null;
@@ -96,19 +100,61 @@ type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
 /** What the bars say, in words (the note and screen readers; changed after trying it: weak, okay, good). */
 export const BARS_SAID: Record<Bars, string> = { 1: "weak", 2: "okay", 3: "good" };
 
+/** Whose connection the bars are about (P10): yours, your partner's, or not known yet. */
+export type Whose = "you" | "partner" | "unknown";
+export interface Placed {
+  bars: Bars;
+  whose: Whose;
+}
+
 /**
- * The bars' note (P11): what they say; in the photobooth, red and yellow add that photos aren't affected. On the
- * Shoot step it opens by itself for red or yellow.
+ * The bars' note (P11): whose connection and what the bars say; in the photobooth, red and yellow add that photos
+ * aren't affected. On the Shoot step it opens by itself for red or yellow.
  */
 export function signalNote(
   who: string,
   step: Step,
   bars: Bars,
+  whose: Whose,
 ): { text: string; autoOpen: boolean } {
-  const said = `${who}'s connection is ${BARS_SAID[bars]}`;
+  const name = whose === "you" ? "Your" : whose === "unknown" ? "The" : `${who}'s`;
+  const said = `${name} connection is ${BARS_SAID[bars]}`;
   const photos = step !== "lobby" && bars < 3;
   return {
     text: photos ? `${said}, photos aren't affected` : said,
     autoOpen: step === "shoot" && bars < 3,
+  };
+}
+
+const worse = (a: Bars | null, b: Bars | null): Bars | null =>
+  a === null ? b : b === null ? a : (Math.min(a, b) as Bars);
+
+/**
+ * Which tile the bars go on (P10), whoever's connection is the problem. `incoming`: what you receive of your
+ * partner; `outgoing`: what you send, only while your browser holds it back for bandwidth; `partnerHeld`: what
+ * their browser said about its own upload (undefined: not said yet).
+ */
+export function placeBars({
+  incoming,
+  outgoing,
+  partnerHeld,
+}: {
+  incoming: Bars | null;
+  outgoing: Bars | null;
+  partnerHeld: boolean | undefined;
+}): { you: Placed | null; partner: Placed | null } {
+  // Poor arriving while they're sending fine: your download. Not known: both of you.
+  const yourDownload = incoming !== null && partnerHeld === false ? incoming : null;
+  const unknown = incoming !== null && partnerHeld === undefined ? incoming : null;
+  const yours = worse(outgoing, worse(yourDownload, unknown));
+  return {
+    you:
+      yours === null
+        ? null
+        : { bars: yours, whose: outgoing !== null || yourDownload !== null ? "you" : "unknown" },
+    partner:
+      incoming === null || partnerHeld === false
+        ? null
+        : { bars: incoming, whose: partnerHeld ? "partner" : "unknown" },
   };
 }

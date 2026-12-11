@@ -1,31 +1,95 @@
 import { describe, expect, it } from "vitest";
-import { SignalMeter, gradeOf, signalNote } from "./signal";
+import { SignalMeter, gradeOf, placeBars, signalNote } from "./signal";
 
 describe("#36 P11: the note says what the bars say (changed after trying it: it said weak when green)", () => {
   it("in the photobooth: weak / okay (photos aren't affected), good", () => {
     for (const step of ["layout", "shoot", "pick", "style", "done"] as const) {
-      expect(signalNote("Sienna", step, 1).text).toBe(
+      expect(signalNote("Sienna", step, 1, "partner").text).toBe(
         "Sienna's connection is weak, photos aren't affected",
       );
-      expect(signalNote("Sienna", step, 2).text).toBe(
+      expect(signalNote("Sienna", step, 2, "partner").text).toBe(
         "Sienna's connection is okay, photos aren't affected",
       );
-      expect(signalNote("Sienna", step, 3).text).toBe("Sienna's connection is good");
+      expect(signalNote("Sienna", step, 3, "partner").text).toBe("Sienna's connection is good");
     }
   });
 
   it("in the lobby: just the connection", () => {
-    expect(signalNote("Sienna", "lobby", 1).text).toBe("Sienna's connection is weak");
-    expect(signalNote("Sienna", "lobby", 2).text).toBe("Sienna's connection is okay");
-    expect(signalNote("Sienna", "lobby", 3).text).toBe("Sienna's connection is good");
+    expect(signalNote("Sienna", "lobby", 1, "partner").text).toBe("Sienna's connection is weak");
+    expect(signalNote("Sienna", "lobby", 2, "partner").text).toBe("Sienna's connection is okay");
+    expect(signalNote("Sienna", "lobby", 3, "partner").text).toBe("Sienna's connection is good");
   });
 
   it("opens by itself only on the Shoot step, and only for red or yellow", () => {
-    expect(signalNote("Sienna", "shoot", 1).autoOpen).toBe(true);
-    expect(signalNote("Sienna", "shoot", 2).autoOpen).toBe(true);
-    expect(signalNote("Sienna", "shoot", 3).autoOpen).toBe(false);
+    expect(signalNote("Sienna", "shoot", 1, "partner").autoOpen).toBe(true);
+    expect(signalNote("Sienna", "shoot", 2, "partner").autoOpen).toBe(true);
+    expect(signalNote("Sienna", "shoot", 3, "partner").autoOpen).toBe(false);
     for (const step of ["lobby", "layout", "pick", "style", "done"] as const)
-      expect(signalNote("Sienna", step, 1).autoOpen).toBe(false);
+      expect(signalNote("Sienna", step, 1, "partner").autoOpen).toBe(false);
+  });
+});
+
+describe("#36 P11: whose connection the note names (changed after trying it)", () => {
+  it("yours, hers, or not known yet", () => {
+    expect(signalNote("Sienna", "layout", 1, "you").text).toBe(
+      "Your connection is weak, photos aren't affected",
+    );
+    expect(signalNote("Sienna", "layout", 1, "unknown").text).toBe(
+      "The connection is weak, photos aren't affected",
+    );
+    expect(signalNote("Sienna", "lobby", 2, "you").text).toBe("Your connection is okay");
+    expect(signalNote("Sienna", "lobby", 3, "unknown").text).toBe("The connection is good");
+  });
+});
+
+describe("#36 P10: which tile the bars go on", () => {
+  it("what you receive is poor: hers if she's held back; yours if she's sending fine; both if not known", () => {
+    expect(placeBars({ incoming: 1, outgoing: null, partnerHeld: true })).toEqual({
+      you: null,
+      partner: { bars: 1, whose: "partner" },
+    });
+    expect(placeBars({ incoming: 1, outgoing: null, partnerHeld: false })).toEqual({
+      you: { bars: 1, whose: "you" },
+      partner: null,
+    });
+    expect(placeBars({ incoming: 2, outgoing: null, partnerHeld: undefined })).toEqual({
+      you: { bars: 2, whose: "unknown" },
+      partner: { bars: 2, whose: "unknown" },
+    });
+  });
+
+  it("your own upload held back: yours; with a poor download too, the worse of the two", () => {
+    expect(placeBars({ incoming: null, outgoing: 2, partnerHeld: true })).toEqual({
+      you: { bars: 2, whose: "you" },
+      partner: null,
+    });
+    expect(placeBars({ incoming: 1, outgoing: 2, partnerHeld: false })).toEqual({
+      you: { bars: 1, whose: "you" },
+      partner: null,
+    });
+    // Not known yet and you're held back: yours is yours; hers says "The connection".
+    expect(placeBars({ incoming: 1, outgoing: 2, partnerHeld: undefined })).toEqual({
+      you: { bars: 1, whose: "you" },
+      partner: { bars: 1, whose: "unknown" },
+    });
+  });
+
+  it("nothing weak: nothing shown", () => {
+    expect(placeBars({ incoming: null, outgoing: null, partnerHeld: undefined })).toEqual({
+      you: null,
+      partner: null,
+    });
+  });
+});
+
+describe("#36 P10: your own upload's meter starts hidden", () => {
+  it("good from the start: never shown (no green flash on your tile); a held-back drop shows after 2 s", () => {
+    const m = new SignalMeter({ startHidden: true });
+    const at = (shortSide: number) => ({ shortSide, fps: 30, msSinceFrame: 0 });
+    expect(m.next(at(720), 0, 720)).toBeNull();
+    expect(m.next(at(200), 1_000, 720)).toBeNull();
+    expect(m.next(at(200), 2_000, 720)).toBeNull();
+    expect(m.next(at(200), 3_000, 720)).toBe(1);
   });
 });
 

@@ -159,8 +159,7 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 - **Signal bars** are tested in three layers: the rules (`signal.test.ts`: every threshold at its boundary, the
   2 s delay, green then gone, a new picture), the readings (`peer36.test.ts`: a fake connection's statistics; the
-  camera-size channel, with junk refused), and the tile (`polishR5.test.tsx`: fake readings a second apart, the
-  note's wording, opening by itself once on Shoot). In real browsers the e2e only checks the bars are gone once
+  camera-size channel, with junk refused), and both tiles together (`polishR5.test.tsx`: fake readings a second apart for what you receive and send, which tile the bars go on, the note's wording, opening by itself once on Shoot at the top of the tile). In real browsers the e2e only checks the bars are gone once
   the picture is good: a weak network can't be made on demand there. **Gap:** real weak networks (phones on
   data) come with the deploy.
 - **Looks** are checked from computed styles in `e2e/polishR5.spec.ts`: the halo's colour equal in both themes,

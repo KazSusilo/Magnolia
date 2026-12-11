@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.8](https://github.com/KazSusilo/Magnolia/compare/v0.2.7...v0.2.8) (2026-12-11)
+
+
+### Features
+
+* call quality that adapts (720p to 1080p) + label; FILMING.md; relay designed for later ([#38](https://github.com/KazSusilo/Magnolia/issues/38)) ([a3fa3d0](https://github.com/KazSusilo/Magnolia/commit/a3fa3d08e7f6b9a05a2a135ec0c9f9ad0011cce4))
+
 ## [0.2.7](https://github.com/KazSusilo/Magnolia/compare/v0.2.6...v0.2.7) (2026-12-11)
 
 

@@ -1,6 +1,6 @@
 # 34: Faster checks, and Stop freezes both screens at once
 
-**Status:** Draft · **PR:** #34 · **Tag:** `progress/34-instant-stop`
+**Status:** Implemented in #34 · **PR:** #34 · **Tag:** `progress/34-instant-stop`
 
 ## Goal
 
@@ -87,14 +87,16 @@ No new screens; nothing looks different, it just happens sooner.
 
 ## Test plan
 
-| Promise | Where                                                                                          |
-| ------- | ---------------------------------------------------------------------------------------------- |
-| P1–P4   | the workflow itself (CI run, job times and test totals in the PR)                              |
-| P5      | e2e (two browsers: the partner's countdown freezes within 0.5 s); web unit (no delay)          |
-| P6      | shared unit (`finishShoot` boundaries: 0 ms, 100 ms, 999 ms after, 1 ms before); realtime; e2e |
-| P7      | realtime (leave / silent keep the 1 s rule)                                                    |
-| P8      | realtime (both at once, twice, on the moment)                                                  |
-| P9      | web unit / e2e                                                                                 |
+| Promise | Tests                                                                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `.github/scripts/playwright-image.mjs` (runs in every browser job; checked by hand against a workflow with the wrong version); the CI runs themselves |
+| P2–P4   | the CI runs (job times and test totals in the PR)                                                                                                     |
+| P3b     | `e2e/polish32r4.spec.ts` (`settles`), 10× in four browsers                                                                                            |
+| P5      | web `RoomView.shoot.test.tsx` "#34 instant stop" (sent at once); `e2e/instantStop34.spec.ts` (partner frozen within 0.5 s)                            |
+| P6      | shared `instantStop34.test.ts` (0 ms, 0.1 s, 0.999 s after; 1 ms before); realtime `shoot.test.ts` "#34 instant stop"; web (clock behind, ahead); e2e |
+| P7      | shared `instantStop34.test.ts` (left, connection, camera-off); realtime `shoot.test.ts` (leaving, camera off 0.5 s after a photo)                     |
+| P8      | realtime `shoot.test.ts` (both at once, three stops)                                                                                                  |
+| P9      | unchanged; #17's and #32's 1-by-1 tests still pass                                                                                                    |
 
 ## Changes
 

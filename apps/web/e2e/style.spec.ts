@@ -375,18 +375,19 @@ test.describe("@media style", () => {
   }) => {
     test.setTimeout(200_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    const strip = await toStyle(page, browser, /^Classic/, [2, 5, 1, 4]);
-    await strip.sam.context.close();
     const other = await browser.newContext();
     const page2 = await other.newPage();
     await page2.setViewportSize({ width: 1280, height: 800 });
-    const polaroid = await toStyle(page2, browser);
-    await polaroid.sam.context.close();
     const third = await browser.newContext();
     const page3 = await third.newPage();
     await page3.setViewportSize({ width: 1280, height: 800 });
-    const grid = await toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]);
-    await grid.sam.context.close();
+    // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)
+    const [strip, polaroid, grid] = await Promise.all([
+      toStyle(page, browser, /^Classic/, [2, 5, 1, 4]),
+      toStyle(page2, browser),
+      toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]),
+    ]);
+    for (const b of [strip, polaroid, grid]) await b.sam.context.close();
     // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
     expect(strip.card!.height).toBeGreaterThan(580);
     expect(grid.card!.width).toBeLessThan(1280 * 0.5);

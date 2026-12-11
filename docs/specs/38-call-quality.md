@@ -65,6 +65,9 @@ When a call can't connect (no relay yet), the message gets a tip:
 
 **Docs**
 
+- **P11. "Photos aren't affected" only on Shoot** (changes #36 P11, which said it on every photobooth step):
+  photos are only taken on Shoot, so elsewhere the note is just "Sienna's connection is weak / okay". On Shoot:
+  "…, photos aren't affected" (red or yellow), and it still opens by itself there.
 - **P10. `docs/FILMING.md`:** the story from the first idea to now, chapter by chapter, for filming (public: no
   private paths or personal details).
 
@@ -103,6 +106,7 @@ When a call can't connect (no relay yet), the message gets a tip:
 | P8          | shared `limits.test.ts`; web `peer.test.ts`, `peer38.test.ts`                                                                                                                                                                                                                                           |
 | P9          | web `quality38.test.tsx`                                                                                                                                                                                                                                                                                |
 | P10         | web `filming38.test.ts` (chapters, no private paths)                                                                                                                                                                                                                                                    |
+| P11         | web `signal.test.ts` (every step), `polishR5.test.tsx` (the notes off Shoot, changed by #38)                                                                                                                                                                                                            |
 | Testing aid | web `quality.test.ts` (the development switch: used in development, ignored in production, junk ignored)                                                                                                                                                                                                |
 
 ## Later: the relay (designed 2026-12-11, not built)
@@ -194,3 +198,5 @@ Relayed calls: always 720p at 1.5 Mbit/s.
   the development server when the tile appeared with the bars already up (arriving on Shoot): React's strict mode
   starts each effect, stops it and starts it again, and the first start counted as "shown". Fixed (a stop within
   50 ms doesn't count); the real site was never affected. Test: `quality38.test.tsx` (strict mode).
+- 2026-12-11, from the user: "photos aren't affected" showed on Pick (and every photobooth step after the lobby,
+  as #36 P11 said); photos are only taken on Shoot, so it's Shoot only now (P11).

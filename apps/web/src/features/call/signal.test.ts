@@ -2,14 +2,22 @@ import { describe, expect, it } from "vitest";
 import { SignalMeter, gradeOf, placeBars, signalNote } from "./signal";
 
 describe("#36 P11: the note says what the bars say (changed after trying it: it said weak when green)", () => {
-  it("in the photobooth: weak / okay (photos aren't affected), good", () => {
-    for (const step of ["layout", "shoot", "pick", "style", "done"] as const) {
-      expect(signalNote("Sienna", step, 1, "partner").text).toBe(
-        "Sienna's connection is weak, photos aren't affected",
-      );
-      expect(signalNote("Sienna", step, 2, "partner").text).toBe(
-        "Sienna's connection is okay, photos aren't affected",
-      );
+  // (Changed by #38 P11: "photos aren't affected" only on Shoot, where photos are taken; it was every photobooth
+  // step.)
+  it("on Shoot: weak / okay (photos aren't affected), good", () => {
+    expect(signalNote("Sienna", "shoot", 1, "partner").text).toBe(
+      "Sienna's connection is weak, photos aren't affected",
+    );
+    expect(signalNote("Sienna", "shoot", 2, "partner").text).toBe(
+      "Sienna's connection is okay, photos aren't affected",
+    );
+    expect(signalNote("Sienna", "shoot", 3, "partner").text).toBe("Sienna's connection is good");
+  });
+
+  it("#38 P11: every other step (Layout, Pick, Style, Done): just the connection", () => {
+    for (const step of ["layout", "pick", "style", "done"] as const) {
+      expect(signalNote("Sienna", step, 1, "partner").text).toBe("Sienna's connection is weak");
+      expect(signalNote("Sienna", step, 2, "partner").text).toBe("Sienna's connection is okay");
       expect(signalNote("Sienna", step, 3, "partner").text).toBe("Sienna's connection is good");
     }
   });
@@ -31,12 +39,13 @@ describe("#36 P11: the note says what the bars say (changed after trying it: it 
 
 describe("#36 P11: whose connection the note names (changed after trying it)", () => {
   it("yours, hers, or not known yet", () => {
-    expect(signalNote("Sienna", "layout", 1, "you").text).toBe(
+    expect(signalNote("Sienna", "shoot", 1, "you").text).toBe(
       "Your connection is weak, photos aren't affected",
     );
-    expect(signalNote("Sienna", "layout", 1, "unknown").text).toBe(
+    expect(signalNote("Sienna", "shoot", 1, "unknown").text).toBe(
       "The connection is weak, photos aren't affected",
     );
+    expect(signalNote("Sienna", "pick", 1, "you").text).toBe("Your connection is weak"); // (#38 P11)
     expect(signalNote("Sienna", "lobby", 2, "you").text).toBe("Your connection is okay");
     expect(signalNote("Sienna", "lobby", 3, "unknown").text).toBe("The connection is good");
   });

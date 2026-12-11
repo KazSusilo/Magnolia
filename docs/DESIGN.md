@@ -348,6 +348,8 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   once every 10 s; hidden while the Shoot note is there).
 - **"Couldn't connect video.** Some networks (like offices or schools) block it. Try again, or try another network
   (like home Wi-Fi or phone data)." No relay yet (designed in the #38 spec, postponed: Cloudflare needs a card).
+- **"Photos aren't affected"** is added to the bars' note only on Shoot, where photos are taken (was every
+  photobooth step, #36); elsewhere the note just names whose connection it is.
 - **Testing aid:** on the development server only, `localStorage["magnolia:dev:uploadMbps"]` pretends your upload
   speed (the real site ignores it). One camera shared by two windows of one browser stays at one size, so trying
   1080p by hand needs two devices.

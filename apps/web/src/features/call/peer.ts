@@ -92,6 +92,8 @@ export class PeerLink {
   private closed = false;
   /** The size the call is sent at (#38): 720p to start, 1080p when the upload has room. */
   private size: CallSize = 720;
+  /** Keep the picture at full size, squeezed harder rather than shrunk (#38 P12: the first seconds). */
+  private keepSize = false;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
   /** Which of our tracks is on each slot. */
@@ -291,15 +293,27 @@ export class PeerLink {
   /** The camera's size changed (#27: 1080p on the Shoot step): fitted to the call's size again. */
   fitVideo() {
     const video = this.senders.get("video");
-    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), this.size);
+    if (!this.closed && video)
+      void capBitrate(video, this.attached.get("video"), this.size, this.keepSize);
     this.sendCameraSize();
+  }
+
+  /**
+   * Keep the size (#38 P12): while on, the browser keeps the picture at full size and squeezes it harder when data
+   * is short (instead of sending it tiny and enlarging it over ~12 s); off: its usual way (smooth first).
+   */
+  setKeepSize(on: boolean) {
+    this.keepSize = on;
+    const video = this.senders.get("video");
+    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), this.size, on);
   }
 
   /** The call's size (#38 P1, P2): 720p at up to 2.5 Mbit/s, or 1080p at up to 4 Mbit/s. */
   setCallSize(size: CallSize) {
     this.size = size;
     const video = this.senders.get("video");
-    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), size);
+    if (!this.closed && video)
+      void capBitrate(video, this.attached.get("video"), size, this.keepSize);
   }
 
   /**
@@ -409,7 +423,7 @@ export class PeerLink {
       this.attached.set(track.kind, track);
       void t.sender.replaceTrack(track);
       this.senders.set(track.kind, t.sender);
-      if (track.kind === "video") void capBitrate(t.sender, track, this.size);
+      if (track.kind === "video") void capBitrate(t.sender, track, this.size, this.keepSize);
     }
   }
 
@@ -440,7 +454,7 @@ export class PeerLink {
     if (state === "connected") {
       // Some browsers only accept the quality cap once connected: apply it (again) now.
       const video = this.senders.get("video");
-      if (video) void capBitrate(video, this.attached.get("video"), this.size);
+      if (video) void capBitrate(video, this.attached.get("video"), this.size, this.keepSize);
       return this.opts.onState("connected");
     }
     if (state === "failed") {
@@ -477,6 +491,7 @@ async function capBitrate(
   sender: RTCRtpSender,
   track: MediaStreamTrack | undefined,
   size: CallSize,
+  keepSize = false,
 ) {
   try {
     const params = sender.getParameters();
@@ -485,6 +500,9 @@ async function capBitrate(
       e.maxBitrate = size === 1080 ? LIMITS.callBitrate1080Bps : LIMITS.callBitrate720Bps;
       e.scaleResolutionDownBy = callScale(track, size);
     }
+    // (#38 P12; a browser that doesn't know it ignores it.)
+    (params as RTCRtpSendParameters & { degradationPreference?: string }).degradationPreference =
+      keepSize ? "maintain-resolution" : "maintain-framerate";
     await sender.setParameters(params);
   } catch {
     // Some browsers only allow this after the call connects; the browser's own default still applies.

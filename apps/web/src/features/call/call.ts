@@ -60,7 +60,13 @@ export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" 
   Partial<
     Pick<
       PeerLink,
-      "fitVideo" | "videoSample" | "sendingSample" | "cameraShort" | "uploadBps" | "setCallSize"
+      | "fitVideo"
+      | "videoSample"
+      | "sendingSample"
+      | "cameraShort"
+      | "uploadBps"
+      | "setCallSize"
+      | "setKeepSize"
     >
   >;
 
@@ -97,6 +103,8 @@ const defaultDeps: CallDeps = {
 const QUALITY_EVERY_MS = 1_000;
 /** A camera that refused 1080p this many times isn't asked again (#38 P2): no camera switch every 15 s. */
 const MAX_REFUSALS = 3;
+/** Full size from the start for this long (#38 P12), then the browser's usual way. */
+const KEEP_SIZE_MS = 10_000;
 /** A speed reading that hasn't answered by then is skipped (#38 review). */
 const READING_GIVE_UP_MS = 2_000;
 
@@ -131,6 +139,7 @@ export class CallController {
   private callSize: CallSize = 720;
   private readonly stepper: QualityStepper;
   private qualityTimer: ReturnType<typeof setInterval> | null = null;
+  private keepTimer: ReturnType<typeof setTimeout> | null = null;
   private stepping = false;
   /** Times this camera refused 1080p (#38 P2); after 3, the call stays at 720p with it. */
   private refusals = 0;
@@ -284,6 +293,7 @@ export class CallController {
     if (on && this.qualityTimer) {
       this.stepper.restart(Date.now());
       this.stepTo(720);
+      this.keepSizeFor10s();
     }
   }
 
@@ -466,12 +476,26 @@ export class CallController {
     this.stopQuality();
     this.stepper.restart(Date.now());
     this.stepTo(720);
+    this.keepSizeFor10s();
     this.qualityTimer = setInterval(() => void this.stepOnce(), QUALITY_EVERY_MS);
   }
 
   private stopQuality() {
     if (this.qualityTimer) clearInterval(this.qualityTimer);
     this.qualityTimer = null;
+    if (this.keepTimer) clearTimeout(this.keepTimer);
+    this.keepTimer = null;
+  }
+
+  /** Full size from the first second (#38 P12): for 10 s, then the browser's usual way. */
+  private keepSizeFor10s() {
+    const link = this.link;
+    if (this.keepTimer) clearTimeout(this.keepTimer);
+    link?.setKeepSize?.(true);
+    this.keepTimer = setTimeout(() => {
+      this.keepTimer = null;
+      if (this.link === link && !this.destroyed) link?.setKeepSize?.(false);
+    }, KEEP_SIZE_MS);
   }
 
   private async stepOnce() {
@@ -511,11 +535,11 @@ export class CallController {
     const still = () => this.callSize === 1080 && this.link === link && !this.destroyed;
     this.applyCameraSize((got) => {
       if (!still()) return;
-      if (got === "photo") return link?.setCallSize?.(1080);
+      if (got === "photo") return this.steppedUp(link);
       // Some browsers report the new size late: look again in a moment before giving up.
       setTimeout(() => {
         if (!still()) return;
-        if (atPhotoSize(this.state.local?.getVideoTracks()[0])) return link?.setCallSize?.(1080);
+        if (atPhotoSize(this.state.local?.getVideoTracks()[0])) return this.steppedUp(link);
         // Refused (busy in another window, or a camera that can't): 720p, and another try after the 10 s wait;
         // after 3 refusals, not with this camera again.
         this.refusals++;
@@ -523,6 +547,12 @@ export class CallController {
         this.stepTo(720);
       }, REFIT_AFTER_MS);
     });
+  }
+
+  /** Now at 1080p: sent at its size, full size from the first frame for 10 s (#38 P12). */
+  private steppedUp(link: LinkHandle | null) {
+    link?.setCallSize?.(1080);
+    this.keepSizeFor10s();
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

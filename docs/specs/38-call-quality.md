@@ -62,6 +62,14 @@ When a call can't connect (no relay yet), the message gets a tip:
 - **P9. "Couldn't connect video"** says: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." with the **Try again** button under it (the
   user's wording, 2026-12-11).
 
+- **P12. Sharp from the start.** For the first **10 s** of a call (new, reconnected, or your camera back on) and
+  for 10 s after each step up to 1080p, the browser keeps the picture at full size and squeezes it harder instead of
+  shrinking it (`degradationPreference: "maintain-resolution"`); after that, the browser's usual way
+  (`"maintain-framerate"`: smooth first, smaller if it must). Measured in Chrome: 720p from the first half second
+  instead of after ~12.5 s (180p, 270p, 360p, 540p, then 720p). The same amount of data either way; a weak
+  connection looks blocky or choppy for those 10 s instead of tiny. The connection bars are unchanged (the user).
+  - Boundary: 9.9 s into the call: still full size; 10 s: back to the usual way.
+
 **Docs**
 
 - **P11. "Photos aren't affected" only on Shoot** (changes #36 P11, which said it on every photobooth step):
@@ -107,6 +115,7 @@ When a call can't connect (no relay yet), the message gets a tip:
 | P9          | web `quality38.test.tsx`                                                                                                                                                                                                                                                                                |
 | P10         | web `filming38.test.ts` (chapters, no private paths)                                                                                                                                                                                                                                                    |
 | P11         | web `signal.test.ts` (every step), `polishR5.test.tsx` (the notes off Shoot, changed by #38)                                                                                                                                                                                                            |
+| P12         | web `peer38.test.ts` (the setting on the video, kept across size changes), `call.test.ts` (10 s at the start, after a step up, camera back on, a reconnect; cleared when the call ends); e2e `quality38.spec.ts` (a real call's first pictures are 720p)                                                |
 | Testing aid | web `quality.test.ts` (the development switch: used in development, ignored in production, junk ignored)                                                                                                                                                                                                |
 
 ## Later: the relay (designed 2026-12-11, not built)
@@ -206,3 +215,7 @@ Relayed calls: always 720p at 1.5 Mbit/s.
 - 2026-12-11, from the user trying it: "a button cannot be inside a button" (Next.js warning). Your own bars (#36)
   were inside your tag, a button in the lobby; they sit beside it now, in their own small pill. Every unit test now
   fails on invalid HTML nesting (`vitest.setup.ts`). Test: `quality38.test.tsx`.
+- 2026-12-11, from the user trying it ("it takes a while for the quality to look good"): Chrome starts every call
+  at 180p and enlarges it over ~12 s. Measured three fixes; "keep the size" gave 720p in 0.5 s ("balanced" was
+  worse; a higher start speed changed nothing). Used for 10 s at the start and after each step up (the user chose
+  10 s over 5: going back while the speed estimate is still climbing could shrink the picture again) (P12).

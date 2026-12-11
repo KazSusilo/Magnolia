@@ -1309,10 +1309,17 @@ first idea, for filming. Spec: [`specs/38-call-quality.md`](specs/38-call-qualit
    #36, your own bars sat inside your tag, which is a button in the lobby (it opens your menu). The bars now sit
    just beside your tag in their own small pill, and every unit test now fails on invalid HTML nesting (React
    only warned in the console, so no test had noticed).
-9. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
-   laptop; Alex is on a phone in that test now (phones stay at 720p), so #27's promises are still checked.
+9. **"It takes a while to look good":** the user noticed every call starting blurry. Chrome starts each call at
+   180p and enlarges it in steps over ~12 s, which is also why the connection bars showed red at the start of
+   every call. Three fixes were measured in a real Chrome; telling the browser to keep the picture's size gave
+   720p in half a second with the same amount of data ("balanced" was worse; a higher start speed changed
+   nothing). Used for the first 10 s of a call and after each step up (the user picked 10 s over 5), then the
+   browser's usual way. A real-browser test checks the first picture is 720p in Chrome and Firefox, and fails
+   with the fix turned off.
+10. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
+    laptop; Alex is on a phone in that test now (phones stay at 720p), so #27's promises are still checked.
 
-**Numbers:** shared 215, web 847, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
+**Numbers:** shared 215, web 852, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
 test and the changed #27 test 3× each in Chrome and Firefox, 24/24); mutation testing **29 planted, 29 caught**
 (one more was equivalent and replaced); 1 independent review (2 medium, 4 small: 5 fixed with a failing test
 first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.

@@ -163,6 +163,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **The controller** (`call.test.ts`, #38): the camera really switching (the fake camera's size), Shoot keeping
   1080p, camera off/on, refusals (once, 3 times, a late size report), a call ending at 1080p, a reconnect, a hung
   reading.
+- **Sharp from the start** (`e2e/quality38.spec.ts`, Chrome and Firefox): a real call's first picture is 720p
+  within 3 s (it fails with the setting off: 180p).
 - **Invalid HTML fails tests:** `vitest.setup.ts` fails any unit test where React warns about nesting (a button
   inside a button), since React only logs it (found by the user trying #38).
 - **Real browsers** (`e2e/quality38.spec.ts`, Chrome): a call steps up by itself and the other screen shows

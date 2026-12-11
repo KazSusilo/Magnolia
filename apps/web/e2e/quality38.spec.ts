@@ -80,3 +80,27 @@ test.describe("#38 call quality", { tag: "@media" }, () => {
     await other.close();
   });
 });
+
+test.describe("#38 P12: sharp from the start", { tag: "@media" }, () => {
+  test.beforeEach(({ browserName }) => {
+    test.skip(browserName !== "chromium" && browserName !== "firefox", "Needs a test camera");
+    test.setTimeout(60_000);
+  });
+
+  test("a new call's picture arrives at full size (720p) within 3 s, not tiny first", async ({
+    page,
+    browser,
+    browserName,
+  }) => {
+    const code = await createBooth(page, "Alex");
+    const context = await browser.newContext();
+    const samPage = await context.newPage();
+    await joinBooth(samPage, code, "Sam");
+    await page.getByRole("button", { name: "Turn on camera" }).click();
+    await samPage.getByRole("button", { name: "Turn on camera" }).click();
+    await expectPlaying(page, "partner-video");
+    console.log(`${browserName}: first picture ${await partnerShort(page)}p`);
+    await expect.poll(() => partnerShort(page), { timeout: 3_000 }).toBeGreaterThanOrEqual(720);
+    await context.close();
+  });
+});

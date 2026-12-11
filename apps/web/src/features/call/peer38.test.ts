@@ -6,7 +6,10 @@ import { PeerLink } from "./peer";
  * #38 P1, P2, P8 (written from docs/specs/38-call-quality.md before the code): the call's two sizes and their
  * caps, and how fast the browser says it can send.
  */
-type Params = { encodings: Array<{ maxBitrate?: number; scaleResolutionDownBy?: number }> };
+type Params = {
+  encodings: Array<{ maxBitrate?: number; scaleResolutionDownBy?: number }>;
+  degradationPreference?: string;
+};
 
 class FakePc {
   stats = new Map<string, Record<string, unknown>>();
@@ -144,5 +147,29 @@ describe("#38 P2: how fast the browser says it can send", () => {
     expect(await link.uploadBps()).toBeNull();
     link.close();
     expect(await link.uploadBps()).toBeNull();
+  });
+});
+
+describe("#38 P12: keep the size at the start (full size, squeezed harder, instead of shrunk)", () => {
+  it("on: the video keeps its size; off: the browser's usual way (smooth first)", async () => {
+    const { link, pc } = setup();
+    link.setKeepSize(true);
+    await flush();
+    expect(pc.params.degradationPreference).toBe("maintain-resolution");
+    link.setKeepSize(false);
+    await flush();
+    expect(pc.params.degradationPreference).toBe("maintain-framerate");
+  });
+
+  it("kept when the call's size or the camera changes", async () => {
+    const { link, pc } = setup();
+    link.setKeepSize(true);
+    link.setCallSize(1080);
+    await flush();
+    expect(pc.params.degradationPreference).toBe("maintain-resolution");
+    link.fitVideo();
+    await flush();
+    expect(pc.params.degradationPreference).toBe("maintain-resolution");
+    expect(sent(pc).maxBitrate).toBe(4_000_000);
   });
 });

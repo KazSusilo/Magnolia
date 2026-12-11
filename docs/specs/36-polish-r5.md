@@ -141,4 +141,3 @@ Real-code mockups (throwaway branch `exp/polish-round5`), the options the user c
   to pop up next time; your own bars could freeze after the call dropped; turning your camera off and on restarted
   your partner's bars. **Gap:** whether Chrome's "limited by bandwidth" also fires when our own 1.5 Mbit/s cap is
   what limits a call: checked on real devices with the deploy.
-

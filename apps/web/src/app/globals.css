@@ -36,6 +36,10 @@
   --edge: #d6ccff;
   --grid-minor-line: rgb(124 92 255 / 0.06);
   --grid-major-line: rgb(124 92 255 / 0.11);
+  /* Signal bars (#36 P10): weak, getting better, good. */
+  --signal-weak: #ef4444;
+  --signal-fair: #eab308;
+  --signal-good: #16a34a;
   /* Text in a person's colour on a light background, and alerts. */
   --pink-ink: #b3264f;
   --blue-ink: #2a5fc0;
@@ -261,11 +265,9 @@
 
 /* The halo (P8): a pale ring in the person's colour; while they talk, full colour and a gentle pulse. */
 .halo {
-  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 32%, var(--background));
+  /* (#36 P1: mixed with white in dark mode too: mixing with the dark page pulled green and lime towards purple.) */
+  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 32%, #ffffff);
   transition: box-shadow 150ms ease;
-}
-.dark .halo {
-  box-shadow: 0 0 0 5px color-mix(in oklch, var(--person-color) 55%, var(--background));
 }
 .talk-halo {
   box-shadow: 0 0 0 5px var(--person-color);
@@ -288,41 +290,52 @@
   }
 }
 
-/* Your tag (P9): it lifts on hover and the pencil slides out; on touch screens the pencil always shows. */
+/*
+ * Your tag (P9): the pencil always shows where you can edit it (#36 P6: hover-only hid that it could be). Your tag
+ * and the camera and mic buttons lift 2 px on hover (#36 P5) and push back down while pressed (#36 P4).
+ */
 .tag-pencil {
   width: 14px;
 }
+/* The local time switch (#36 P4): its track shrinks a little while pressed (a choice). */
+.toggle-track {
+  transition:
+    background-color 150ms ease,
+    transform 110ms ease,
+    filter 90ms ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toggle:active .toggle-track {
+    transform: scale(0.92);
+  }
+}
 @media (hover: hover) {
-  .tag-pencil {
-    width: 0;
-    /* Cancels the tag's own gap (6 px, 8 px from 640 px) so a tag at rest just fits its name. */
-    margin-left: -6px;
-    opacity: 0;
-    transition:
-      width 160ms ease,
-      margin 160ms ease,
-      opacity 120ms ease;
-  }
-  @media (min-width: 640px) {
-    .tag-pencil {
-      margin-left: -8px;
-    }
-  }
-  .group:hover .tag-pencil,
-  .group:focus-visible .tag-pencil,
-  .group[data-state="open"] .tag-pencil {
-    width: 14px;
-    margin-left: 0;
-    opacity: 1;
-  }
   .tag-lift {
     transition:
       transform 140ms ease,
       box-shadow 140ms ease;
   }
   .tag-lift:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 3px 0 rgb(0 0 0 / 0.18);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 0 rgb(0 0 0 / 0.18);
+  }
+  .tag-lift:active {
+    transform: none;
+    box-shadow: none;
+  }
+  /* The local time switch (#36 P4): its track tints on hover. */
+  .toggle:hover .toggle-track {
+    filter: brightness(0.92);
+  }
+  .dark .toggle:hover .toggle-track {
+    filter: brightness(1.15);
+  }
+  /* The colour circles (#36 P4): a tint on hover, like everything you can press; not your partner's. */
+  .swatch:not([aria-disabled="true"]):hover {
+    filter: brightness(0.95);
+  }
+  .dark .swatch:not([aria-disabled="true"]):hover {
+    filter: brightness(1.15);
   }
 }
 
@@ -347,13 +360,16 @@
   }
 }
 
-/* The countdown (#30 P26): a see-through number (an outline), a third of the photo's height; the bar drains. */
-.countdown-ghost {
+/*
+ * The countdown (#30 P26): a see-through number (an outline), a third of the photo's height; the bar drains. The
+ * outline is drawn by an SVG filter (the number grown by 3 px, minus the number) so it traces only the outer shape:
+ * a text stroke also traced the font's overlapping strokes inside the numbers (#36 P2).
+ */
+.countdown-clean {
   font-size: min(9rem, 30cqh);
   line-height: 1;
-  color: transparent;
-  -webkit-text-stroke: 3px rgb(255 255 255 / 0.9);
-  text-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+  color: white;
+  filter: url(#countdown-outline);
 }
 @media (prefers-reduced-motion: no-preference) {
   .countdown-drain {

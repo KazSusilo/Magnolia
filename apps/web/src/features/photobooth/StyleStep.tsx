@@ -241,11 +241,21 @@ export function StyleStep({
           className="flex items-center justify-between font-hand"
           style={{ height: cqw(look.band), lineHeight: 1 }}
         >
-          <span className="font-bold" style={{ fontSize: cqw(look.text) }}>
-            Magnolia
+          {/* (#36 P9: only on Done, so Done's preview is the finished card; the band stays there on Style, empty.) */}
+          <span
+            className={`font-bold ${done ? "" : "invisible"}`}
+            aria-hidden={!done}
+            style={{ fontSize: cqw(look.text) }}
+          >
+            {done ? "Magnolia" : ""}
           </span>
-          <span data-card-date="" className="font-date" style={{ fontSize: cqw(look.text * 0.72) }}>
-            {formatCardDate(date)}
+          <span
+            data-card-date=""
+            className="font-date"
+            aria-hidden={!done}
+            style={{ fontSize: cqw(look.text * 0.72) }}
+          >
+            {done ? formatCardDate(date) : ""}
           </span>
         </div>
       </div>
@@ -513,7 +523,6 @@ export function StyleChooser({
         {list.map((f) => {
           const isMine = mine === f;
           const isTheirs = theirs === f;
-          const both = isMine && (isTheirs || theirs === null);
           return (
             <button
               key={f}

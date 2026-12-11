@@ -113,7 +113,7 @@ describe("booth messages", () => {
     layouts: { host: "grid", guest: "grid" },
     frames: { host: "white", guest: "black" },
     pickBy: [],
-    colours: { host: "pink", guest: "teal" },
+    colours: { host: "pink", guest: "lime" }, // (changed by #36 P3: Teal is gone)
     names: { host: "Alex", guest: null },
     layout: "grid",
     left: "guest",

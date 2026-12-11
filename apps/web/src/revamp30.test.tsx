@@ -27,7 +27,8 @@ const call: CallState = {
   notice: null,
 };
 const PINK = { colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" };
-const BLUE = { colour: "#4a86e8", ink: "#2a5fc0", tint: "#e3edfc" };
+// (changed by #36 P3: Blue is a little deeper.)
+const BLUE = { colour: "#2f62d6", ink: "#1e4bb0", tint: "#e0e9fc" };
 
 afterEach(() => {
   vi.useRealTimers();
@@ -236,10 +237,15 @@ describe("P9, P10: your tag opens your menu (name, colour, local time)", () => {
     const box = screen.getByRole("textbox", { name: "Your name" });
     fireEvent.change(box, { target: { value: "Ally" } });
     expect(m.onRename).toHaveBeenCalledWith("Ally");
-    fireEvent.click(screen.getByRole("radio", { name: "Teal" }));
-    expect(m.onColour).toHaveBeenCalledWith("teal");
+    // (changed by #36 P3: Teal is gone, so Lime.)
+    fireEvent.click(screen.getByRole("radio", { name: "Lime" }));
+    expect(m.onColour).toHaveBeenCalledWith("lime");
     // Your partner's colour is crossed out (never the same colour).
-    expect(screen.getByRole("radio", { name: /Blue/ })).toHaveAttribute("aria-disabled", "true");
+    // (changed by #36 P3: /Blue/ would now match Baby Blue too, so the partner's Blue by its full name.)
+    expect(screen.getByRole("radio", { name: "Blue, Sam's colour" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     fireEvent.click(screen.getByRole("switch", { name: /Show my local time/ }));
     expect(m.onShowTime).toHaveBeenCalledWith(false);
   });
@@ -354,7 +360,7 @@ function picker(p: Partial<React.ComponentProps<typeof ActivityPicker>> = {}) {
     mine: "photobooth",
     theirs: "photobooth",
     myColour: "#e8579c",
-    partnerColour: "#4a86e8",
+    partnerColour: "#2f62d6", // (changed by #36 P3: deeper blue)
     partnerName: "Sam",
     onPick: vi.fn(),
     ready: { me: false, partner: false },
@@ -646,8 +652,9 @@ describe("#30 review: the colours are one Tab stop with arrow keys", () => {
       "radio",
     );
     expect(swatches.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
-    fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" }); // Blue, then Pink is Sam's, so Yellow
-    expect(onColour).toHaveBeenCalledWith("yellow");
+    // (changed by #36 P3: the new order: Blue, then Pink is Sam's, so Red; was Yellow.)
+    fireEvent.keyDown(swatches[0]!, { key: "ArrowRight" });
+    expect(onColour).toHaveBeenCalledWith("red");
   });
 });
 
@@ -681,11 +688,11 @@ describe("#30 P27: flat buttons on the video", () => {
 });
 
 describe("#30 P26: the countdown doesn't hide you", () => {
-  it("a see-through number (an outline, not a solid block) and a draining bar along the top", () => {
+  it("a see-through number (an outline, not a solid block) and a draining bar along the top (changed by #36 P2: the clean outline)", () => {
     render(<CountdownOverlay secondsLeft={3} flash={null} />);
     const n = screen.getByTestId("countdown");
     expect(n).toHaveTextContent("3");
-    expect(n).toHaveClass("countdown-ghost");
+    expect(n).toHaveClass("countdown-clean");
     expect(screen.getByTestId("countdown-bar")).toBeInTheDocument();
   });
 

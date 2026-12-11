@@ -325,24 +325,20 @@ test.describe("wrong codes", () => {
   });
 });
 
-test("P1: at rest your tag fits your name (no empty space); on hover it widens to show the pencil (changed by #30 P9: the tag starts with your colour dot; by #32 P8: just your name)", async ({
+test("P1: your tag fits what it shows (no empty space): your dot, name and pencil, at rest and on hover alike (changed by #30 P9: the tag starts with your colour dot; by #32 P8: just your name; by #36 P6: the pencil always shows)", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Hover is a mouse thing");
   await createBooth(page, "Alex");
   const tag = ownTag(page, "host");
-  // The space before and after what the tag shows (its colour dot, then the name), inside the tag's edges.
+  // The space before and after what the tag shows (its colour dot … the pencil), inside the tag's edges.
   const gaps = () =>
     tag.evaluate((button) => {
-      const range = document.createRange();
-      range.selectNodeContents(
-        [...button.querySelectorAll("span")].find((s) => s.textContent === "Alex")!,
-      );
-      const t = range.getBoundingClientRect();
+      const pencil = button.querySelector(".tag-pencil")!.getBoundingClientRect();
       const dot = button.querySelector("span[aria-hidden]")!.getBoundingClientRect();
       const b = button.getBoundingClientRect();
-      return { before: dot.left - b.left, after: b.right - t.right, width: b.width };
+      return { before: dot.left - b.left, after: b.right - pencil.right, width: b.width };
     });
   const settle = () =>
     page.evaluate(() =>
@@ -360,8 +356,8 @@ test("P1: at rest your tag fits your name (no empty space); on hover it widens t
   await tag.hover();
   await settle();
   const hovered = await gaps();
-  expect(hovered.width).toBeGreaterThan(rest.width + 8); // it widens…
-  expect(hovered.after).toBeGreaterThan(hovered.before + 8); // …to make room for the pencil after the name
+  // (#36 P6: the pencil is there already, so hovering only lifts the tag; it doesn't widen.)
+  expect(Math.abs(hovered.width - rest.width)).toBeLessThanOrEqual(1);
 });
 
 test.describe("privacy and names on screen", () => {

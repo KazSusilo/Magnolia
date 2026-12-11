@@ -8,18 +8,22 @@ import {
   startingColour,
 } from "./colours";
 
-/** #20 P13, P14, P17: the 8 colours, written out from the spec (not read from the code). */
+/**
+ * #20 P13, P14, P17: the 8 colours, written out from the spec (not read from the code). (Changed by #36 P3: Blue,
+ * Pink, Red, Green, Violet, Baby Blue, Lime, Orange; Yellow and Teal gone; Blue and Green deeper.)
+ */
 const SPEC = [
-  { name: "Blue", colour: "#4a86e8", ink: "#2a5fc0", tint: "#e3edfc" },
+  { name: "Blue", colour: "#2f62d6", ink: "#1e4bb0", tint: "#e0e9fc" },
   { name: "Pink", colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" },
-  { name: "Yellow", colour: "#facc15", ink: "#a16207", tint: "#fef9c3" },
-  { name: "Green", colour: "#22c55e", ink: "#15803d", tint: "#dcfce7" },
-  { name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
   { name: "Red", colour: "#ef4444", ink: "#b91c1c", tint: "#fee2e2" },
-  { name: "Teal", colour: "#14b8a6", ink: "#0f766e", tint: "#ccfbf1" },
+  { name: "Green", colour: "#16a34a", ink: "#166534", tint: "#dcfce7" },
+  { name: "Violet", colour: "#a78bfa", ink: "#6d28d9", tint: "#ede9fe" },
+  { name: "Baby Blue", colour: "#7cc4f5", ink: "#1d6aa0", tint: "#e3f3fd" },
+  { name: "Lime", colour: "#a3e635", ink: "#4d7c0f", tint: "#f0fbd5" },
   { name: "Orange", colour: "#f97316", ink: "#c2410c", tint: "#ffedd5" },
 ];
-const id = (name: string) => name.toLowerCase();
+/** (#36: lowercase, a hyphen for the space: "baby-blue".) */
+const id = (name: string) => name.toLowerCase().replace(" ", "-");
 
 /** WCAG contrast, worked out here independently of the code. */
 function luminance(hex: string) {
@@ -44,7 +48,19 @@ describe("#20 the 8 colours", () => {
 
   it("P13: only those 8 ids are colours (attack: anything else is refused)", () => {
     for (const s of SPEC) expect(ColourIdSchema.safeParse(id(s.name)).success).toBe(true);
-    for (const bad of ["purple", "Pink", "#e8579c", "", "gold", 3, null]) {
+    // (#36 P3: Yellow and Teal are gone, so a remembered one is refused too.)
+    for (const bad of [
+      "purple",
+      "Pink",
+      "#e8579c",
+      "",
+      "gold",
+      3,
+      null,
+      "yellow",
+      "teal",
+      "baby blue",
+    ]) {
       expect(ColourIdSchema.safeParse(bad).success).toBe(false);
     }
   });
@@ -57,19 +73,19 @@ describe("#20 the 8 colours", () => {
   it("P13: colourOf gives the colour's values (an unset colour is the seat's starting one)", () => {
     expect(colourOf("violet")).toMatchObject({ colour: "#a78bfa", ink: "#6d28d9" });
     expect(colourOf(null, "host").colour).toBe("#e8579c");
-    expect(colourOf(null, "guest").colour).toBe("#4a86e8");
+    expect(colourOf(null, "guest").colour).toBe("#2f62d6");
   });
 });
 
 describe("#20 P14 never the same colour, on arriving", () => {
   it("you get your remembered colour when it's free (or nobody else is here yet)", () => {
-    expect(arrivalColour("guest", "teal", "pink")).toBe("teal");
+    expect(arrivalColour("guest", "lime", "pink")).toBe("lime");
     expect(arrivalColour("host", "blue", null)).toBe("blue");
   });
 
   it("no remembered colour: your starting one, when it's free", () => {
     expect(arrivalColour("host", undefined, null)).toBe("pink");
-    expect(arrivalColour("guest", undefined, "teal")).toBe("blue");
+    expect(arrivalColour("guest", undefined, "lime")).toBe("blue");
   });
 
   it("a clash gives the first free colour in the list, starting from your starting colour", () => {
@@ -77,15 +93,15 @@ describe("#20 P14 never the same colour, on arriving", () => {
     expect(arrivalColour("guest", "pink", "pink")).toBe("blue");
     // Guest with nothing remembered, the host is Blue: from Blue on, the next free is Pink.
     expect(arrivalColour("guest", undefined, "blue")).toBe("pink");
-    // Host remembers Teal, the guest is Teal: the host's Pink is free.
-    expect(arrivalColour("host", "teal", "teal")).toBe("pink");
-    // Host with nothing remembered, the guest is Pink: from Pink on, the next is Yellow.
-    expect(arrivalColour("host", undefined, "pink")).toBe("yellow");
+    // Host remembers Lime, the guest is Lime: the host's Pink is free.
+    expect(arrivalColour("host", "lime", "lime")).toBe("pink");
+    // Host with nothing remembered, the guest is Pink: from Pink on, the next is Red (changed by #36 P3).
+    expect(arrivalColour("host", undefined, "pink")).toBe("red");
   });
 
   it("boundary: the colour right after yours in the list, and never your partner's in any case", () => {
-    // The host remembers Pink, the guest is Pink: from Pink on, the next is Yellow.
-    expect(arrivalColour("host", "pink", "pink")).toBe("yellow");
+    // The host remembers Pink, the guest is Pink: from Pink on, the next is Red (changed by #36 P3).
+    expect(arrivalColour("host", "pink", "pink")).toBe("red");
     // Every result is never the partner's, for every combination.
     for (const role of ["host", "guest"] as const) {
       for (const mine of [undefined, ...SPEC.map((s) => id(s.name))]) {
@@ -113,8 +129,12 @@ describe("#20 P17 Gradient's text stays readable", () => {
     }
   });
 
-  it("pink and blue keep white (it reads better than either ink); yellow and teal get ink", () => {
+  it("pink and blue keep white (it reads better than either ink); lime and baby blue get ink (changed by #36 P3)", () => {
     expect(gradientText("pink", "blue")).toBe("#ffffff");
-    expect(gradientText("yellow", "teal")).not.toBe("#ffffff");
+    expect(gradientText("lime", "baby-blue")).not.toBe("#ffffff");
+  });
+
+  it("#36 P3: each colour's ink reads on its tint (4.5:1 or more)", () => {
+    for (const s of SPEC) expect(contrast(s.ink, s.tint)).toBeGreaterThanOrEqual(4.5);
   });
 });

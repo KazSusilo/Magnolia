@@ -120,6 +120,8 @@ export function LayoutSketch({
         data-real-border-share={(
           Math.floor(CARD_FRAME[id].border * plan.width) / plan.width
         ).toFixed(5)}
+        // (#36 P8: white in dark mode too; the user tried dark ones and preferred white here.)
+        data-layout-sketch=""
         className={`relative block bg-white ${big ? "shadow-[0_0_0_2px_var(--border),0_24px_40px_-24px_rgb(0_0_0/0.45)]" : "ring-[1.5px] ring-foreground/70"}`}
         style={{ width: `${plan.width * k}rem`, height: `${plan.height * k}rem` }}
       >
@@ -230,7 +232,6 @@ export function LayoutChooser({
             {LAYOUTS.map((l, index) => {
               const isMine = mine === l.id;
               const isTheirs = theirs === l.id;
-              const both = isMine && isTheirs;
               return (
                 <button
                   key={l.id}

@@ -86,27 +86,27 @@ test.describe("#20 the lobby", () => {
     await expect(bar).toContainText("Code copied");
   });
 
-  test("P12, P14, P15: Alex picks Teal: Sam sees it on Alex's video at once, and Teal is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo)", async ({
+  test("P12, P14, P15: Alex picks Lime: Sam sees it on Alex's video at once, and Lime is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo) (changed by #36 P3: Teal is gone, Lime instead)", async ({
     page,
     browser,
   }) => {
-    const teal = "rgb(20, 184, 166)";
+    const lime = "rgb(163, 230, 53)";
     const { sam } = await together(page, browser);
     await page.getByRole("button", { name: /edit your name and colour/ }).click();
-    await page.getByRole("radio", { name: "Teal", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "Teal", exact: true })).toHaveAttribute(
+    await page.getByRole("radio", { name: "Lime", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "Lime", exact: true })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await expect.poll(() => tileColour(page, "self-tile")).toBe(teal);
-    await expect.poll(() => tileColour(sam.page, "partner-tile")).toBe(teal);
+    await expect.poll(() => tileColour(page, "self-tile")).toBe(lime);
+    await expect.poll(() => tileColour(sam.page, "partner-tile")).toBe(lime);
     await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
-    const taken = sam.page.getByRole("radio", { name: "Teal, Alex's colour" });
+    const taken = sam.page.getByRole("radio", { name: "Lime, Alex's colour" });
     await expect(taken).toHaveAttribute("aria-disabled", "true");
     // Tapping it anyway changes nothing (force: it's marked disabled, so Playwright would otherwise wait).
     await taken.click({ force: true });
     await expect(taken).toHaveAttribute("aria-checked", "false");
-    await expect.poll(() => tileColour(sam.page, "self-tile")).not.toBe(teal);
+    await expect.poll(() => tileColour(sam.page, "self-tile")).not.toBe(lime);
     await sam.context.close();
   });
 
@@ -167,7 +167,8 @@ test.describe("#20 review: on a phone-sized screen", () => {
     await page.getByRole("button", { name: /edit your name and colour/ }).click();
     const targets = [
       page.getByRole("textbox", { name: "Your name" }),
-      ...["Pink", "Blue", "Teal", "Violet"].map((name) =>
+      // (changed by #36 P3: Teal is gone, so Lime.)
+      ...["Pink", "Blue", "Lime", "Violet"].map((name) =>
         page.getByRole("radio", { name, exact: true }),
       ),
       page.getByRole("switch", { name: /Show my local time/ }),

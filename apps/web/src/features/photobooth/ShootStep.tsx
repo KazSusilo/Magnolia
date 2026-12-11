@@ -720,14 +720,26 @@ export function CountdownOverlay({
         </div>
       )}
       {secondsLeft !== null && secondsLeft <= 3 && secondsLeft > 0 && (
-        // A medium, see-through number: an outline, so you still see yourselves (#30 P26).
-        <div
-          data-testid="countdown"
-          aria-hidden
-          className="countdown-ghost pointer-events-none absolute inset-0 z-20 grid place-items-center font-black"
-        >
-          {secondsLeft}
-        </div>
+        // A medium, see-through number: an outline, so you still see yourselves (#30 P26), with nothing inside it
+        // (#36 P2: see .countdown-clean).
+        <>
+          <svg aria-hidden width="0" height="0" className="absolute">
+            <filter id="countdown-outline">
+              <feMorphology in="SourceAlpha" operator="dilate" radius="3" result="grown" />
+              <feComposite in="grown" in2="SourceAlpha" operator="out" result="ring" />
+              <feFlood floodColor="white" floodOpacity="0.92" />
+              <feComposite in2="ring" operator="in" />
+              <feDropShadow dx="0" dy="2" stdDeviation="5" floodOpacity="0.2" />
+            </filter>
+          </svg>
+          <div
+            data-testid="countdown"
+            aria-hidden
+            className="countdown-clean pointer-events-none absolute inset-0 z-20 grid place-items-center font-black"
+          >
+            {secondsLeft}
+          </div>
+        </>
       )}
       {flash !== null && (
         <div

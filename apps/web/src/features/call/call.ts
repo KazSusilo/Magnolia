@@ -9,6 +9,7 @@ import {
   type OpenResult,
 } from "./media";
 import { PeerLink, newSessionId, type LinkState, type PeerLinkOptions } from "./peer";
+import type { VideoSample } from "./signal";
 
 export interface CallState {
   /** Your own camera and mic (null until you turn your camera on). */
@@ -55,7 +56,7 @@ const SWITCH_GIVE_UP_MS = 3_000;
 const REFIT_AFTER_MS = 1_000;
 
 export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" | "close"> &
-  Partial<Pick<PeerLink, "fitVideo">>;
+  Partial<Pick<PeerLink, "fitVideo" | "videoSample" | "sendingSample" | "cameraShort">>;
 
 export interface CallDeps {
   openCamera: () => Promise<OpenResult>;
@@ -99,6 +100,7 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
+  private partner: { camera?: number; held?: boolean } = {};
   /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
   private cameraSize: CameraSize = "call";
   /** Camera size changes, one at a time, the latest wins. */
@@ -205,6 +207,25 @@ export class CallController {
         if (!this.destroyed) this.link?.fitVideo?.();
       }, REFIT_AFTER_MS);
     });
+  }
+
+  /**
+   * What your partner's browser has said (#36): its camera's short side and whether it holds back its own picture
+   * for bandwidth; empty until it says, and again with each new connection.
+   */
+  partnerInfo(): { camera?: number; held?: boolean } {
+    return { ...this.partner };
+  }
+
+  /** Your partner's incoming video right now, for the signal bars (#36 P10); null without a connection. */
+  async videoSample(): Promise<VideoSample | null> {
+    return (await this.link?.videoSample?.()) ?? null;
+  }
+
+  /** What you're sending, and whether it's held back for bandwidth (#36 P10); null without a connection. */
+  async sendingSample(): Promise<{ sample: VideoSample; held: boolean; camera?: number } | null> {
+    const s = (await this.link?.sendingSample?.()) ?? null;
+    return s && { ...s, camera: this.link?.cameraShort?.() };
   }
 
   setMic(on: boolean) {
@@ -332,6 +353,13 @@ export class CallController {
         onChannel: (channel) => {
           if (isCurrent()) this.set({ photoChannel: channel });
         },
+        // (#36 review: kept off the state, so a flood of these re-renders nothing; read once a second.)
+        onPartnerCamera: (camera) => {
+          if (isCurrent()) this.partner = { ...this.partner, camera };
+        },
+        onPartnerHeld: (held) => {
+          if (isCurrent()) this.partner = { ...this.partner, held };
+        },
       });
     } catch {
       // No video support in this browser (or it refused): say so instead of breaking the room.
@@ -375,7 +403,12 @@ export class CallController {
     const link = this.link;
     this.link = null;
     link?.close();
-    this.set({ remote: null, link: "idle", photoChannel: null });
+    this.set({
+      remote: null,
+      link: "idle",
+      photoChannel: null,
+    });
+    this.partner = {};
   }
 
   /** "I'm in the call (this session), camera on/off, mic on/off." Never sent before you join the call. */

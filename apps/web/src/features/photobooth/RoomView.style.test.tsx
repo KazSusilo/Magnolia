@@ -321,11 +321,11 @@ describe("#19 P2: the frames", () => {
     expect(styleCard()).toHaveStyle({ background: "#1b1c1f", color: "#ffffff" });
   });
 
-  it("Gradient: pink at the top to blue at the bottom, white text", async () => {
+  it("Gradient: pink at the top to blue at the bottom, white text (changed by #36 P3: deeper blue)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     await renderRoom(styling({ frame: "gradient" }));
     expect(styleCard().style.background).toMatch(
-      /linear-gradient\((to bottom, )?(#e8579c|rgb\(232, 87, 156\)),? ?(0%)?, ?(#4a86e8|rgb\(74, 134, 232\))/,
+      /linear-gradient\((to bottom, )?(#e8579c|rgb\(232, 87, 156\)),? ?(0%)?, ?(#2f62d6|rgb\(47, 98, 214\))/,
     );
     expect(styleCard()).toHaveStyle({ color: "#ffffff" });
   });
@@ -684,9 +684,22 @@ describe("#19 P11: the Done screen is yours, even alone", () => {
 });
 
 describe("#19 P9: the card's date is the host's", () => {
-  it("the card shows the room's date (the host's), the same for both of you", async () => {
+  it("the card shows the room's date (the host's), the same for both of you (changed by #36 P9: on Done)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
-    await renderRoom(styling({ date: "2026-12-06" }), guest);
+    await renderRoom(finished({ date: "2026-12-06" }), guest);
+    expect(within(styleCard()).getByText("Dec 6, 2026")).toBeInTheDocument();
+  });
+
+  it("#36 P9: Magnolia and the date only on Done; Style's band is empty", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(styling({ date: "2026-12-06" }));
+    expect(within(styleCard()).queryByText("Magnolia")).not.toBeInTheDocument();
+    expect(within(styleCard()).queryByText("Dec 6, 2026")).not.toBeInTheDocument();
+    cleanup();
+    FakeSocket.reset();
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished({ date: "2026-12-06" }));
+    expect(within(styleCard()).getByText("Magnolia")).toBeInTheDocument();
     expect(within(styleCard()).getByText("Dec 6, 2026")).toBeInTheDocument();
   });
 

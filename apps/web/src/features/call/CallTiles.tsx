@@ -7,6 +7,7 @@ import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
 import { MEDIA_PROBLEM_MESSAGES } from "./media";
+import { BARS_SAID, signalNote, type Bars, type Placed } from "./signal";
 import { TagMenu, type TagMenuProps } from "./TagMenu";
 
 type Accent = "pink" | "blue";
@@ -76,8 +77,19 @@ function TimePill({ offset, whose }: { offset: number; whose: string }) {
   );
 }
 
-/** Camera off (#30 P8b): the person's outline in a soft tint of their colour, with a small badge. */
-function CameraOffPicture({ colour, label }: { colour: string; label: string }) {
+/**
+ * Camera off (#30 P8b): the person's outline in a soft tint of their colour, with a small badge. (Your own has no
+ * badge, #36 P7: your camera button already says it.)
+ */
+function CameraOffPicture({
+  colour,
+  label,
+  badge = true,
+}: {
+  colour: string;
+  label: string;
+  badge?: boolean;
+}) {
   return (
     <div
       role="img"
@@ -97,9 +109,11 @@ function CameraOffPicture({ colour, label }: { colour: string; label: string }) 
           fill={`color-mix(in oklch, ${colour} 30%, var(--muted))`}
         />
       </svg>
-      <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
-        <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
-      </span>
+      {badge && (
+        <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
+          <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
+        </span>
+      )}
     </div>
   );
 }
@@ -122,8 +136,17 @@ function Tile({
   fill = false,
   buttons,
   onHold,
+  tagExtra,
+  cornerNote,
+  topNote,
   children,
 }: {
+  /** After the name in the tag: your partner's signal bars (#36 P10). */
+  tagExtra?: ReactNode;
+  /** Above the tag (the bars' note, #36 P11): outside it, since the tag cuts off what doesn't fit. */
+  cornerNote?: ReactNode;
+  /** At the top of the tile (the bars' note on the Shoot step: clear of the countdown, #36 P11). */
+  topNote?: ReactNode;
   /** Fill the box it's in (the photo's shape, #17 P4) instead of the usual 4:3. */
   fill?: boolean;
   accent: Accent;
@@ -168,6 +191,7 @@ function Tile({
       />
       <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
+      {tagExtra}
     </>
   );
   const holdable = !!menu && onHold;
@@ -196,11 +220,20 @@ function Tile({
         {children}
       </div>
       {typeof offset === "number" && whose && <TimePill offset={offset} whose={whose} />}
+      {topNote && (
+        <div
+          data-testid="tile-top-note"
+          className="absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-1.25rem)]"
+        >
+          {topNote}
+        </div>
+      )}
       <div
         data-testid="tile-corner"
         // (Never under your mic and camera buttons: the tag shortens instead.)
         className={`absolute bottom-2 left-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-1 sm:bottom-2.5 sm:left-2.5 ${buttons ? "@min-[16rem]:max-w-[calc(100%-6.5rem)]" : ""}`}
       >
+        {cornerNote}
         {menu ? (
           <TagMenu
             menu={menu}
@@ -400,7 +433,13 @@ export function SelfTile({
   menu,
   offset,
   fill,
+  signal = null,
+  step = "lobby",
 }: {
+  /** Signal bars on your tile, when it's your connection (or not known yet; #36 P10). */
+  signal?: Placed | null;
+  /** Where you are (#36 P11: the note's wording, and whether it opens by itself). */
+  step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
   call: CallState;
@@ -420,13 +459,15 @@ export function SelfTile({
   offset?: number | null;
 }) {
   const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
+  const barsUi = useBarsUi(signal, label, step);
   return (
     <Tile
+      {...barsUi}
       accent={accent}
       color={color}
       palette={palette}
       label={label}
-      muted={!!call.local && call.hasMic && !call.mic}
+      // (#36 P7: no muted icon on your own tag; your mic button says it.)
       speaking={speaking && !!call.local}
       role={role}
       testId="self-tile"
@@ -454,7 +495,9 @@ export function SelfTile({
       {call.local ? (
         <>
           <Video stream={call.local} self hidden={!call.camera} testId="self-video" />
-          {!call.camera && <CameraOffPicture colour={colour} label="Your camera is off" />}
+          {!call.camera && (
+            <CameraOffPicture colour={colour} label="Your camera is off" badge={false} />
+          )}
         </>
       ) : (
         <Message>
@@ -498,7 +541,13 @@ export function PartnerTile({
   role,
   offset,
   fill,
+  step = "lobby",
+  signal = null,
 }: {
+  /** Signal bars on their tile, when it's their connection (or not known yet; #36 P10). */
+  signal?: Placed | null;
+  /** Where you are (#36 P11): the signal note says photos aren't affected in the photobooth, and opens on Shoot. */
+  step?: Step;
   /** See TileShape: shown in the photo's shape (#17). */
   fill?: boolean;
   call: CallState;
@@ -520,6 +569,12 @@ export function PartnerTile({
 }) {
   // The name tag says "Waiting…" until they join, then their name.
   const label = present ? partnerName || "Partner" : "Waiting…";
+  const theirCameraOn = call.partnerMedia?.camera ?? false;
+  const barsUi = useBarsUi(
+    present && theirCameraOn ? signal : null,
+    partnerName || "Your partner",
+    step,
+  );
   if (!present) {
     return (
       <Tile
@@ -540,7 +595,6 @@ export function PartnerTile({
       </Tile>
     );
   }
-  const theirCameraOn = call.partnerMedia?.camera ?? false;
   const who = partnerName || "Your partner";
   const colour = palette?.colour ?? (color === NO_COLOR ? ACCENT_COLOUR[accent] : color);
   return (
@@ -556,6 +610,7 @@ export function PartnerTile({
       offset={offset}
       whose={`${who}'s`}
       fill={fill}
+      {...barsUi}
     >
       {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
       {call.link === "failed" ? (
@@ -586,5 +641,121 @@ export function PartnerTile({
         </Message>
       ) : null}
     </Tile>
+  );
+}
+
+type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
+
+/**
+ * The bars and their note for one tile (#36 P10, P11): the bars in the tag; the note above the tag on hover or
+ * tap, or by itself once on Shoot (then at the top of the tile, clear of the countdown).
+ */
+function useBarsUi(signal: Placed | null, who: string, step: Step) {
+  const bars = signal?.bars ?? null;
+  const note = signalNote(who, step, bars ?? 1, signal?.whose ?? "partner");
+  const autoOpen = useAutoOpenOnce(bars !== null && note.autoOpen);
+  const [hovered, setHovered] = useState(false);
+  const [tapped, setTapped] = useState(false);
+  useEffect(() => {
+    // (Once the bars go, a tap's note goes with them: it doesn't pop up by itself next time.)
+    if (bars !== null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTapped(false);
+    setHovered(false); // (they vanished under the mouse: no mouseleave came; #36 review)
+  }, [bars]);
+  const open = bars !== null && (hovered || tapped || autoOpen);
+  const bubble = (
+    <span
+      role="status"
+      className="block w-max max-w-56 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
+    >
+      {note.text}
+    </span>
+  );
+  const name = signal?.whose === "you" ? "Your" : signal?.whose === "unknown" ? "The" : `${who}'s`;
+  return {
+    tagExtra:
+      bars !== null ? (
+        <SignalBars
+          bars={bars}
+          name={name}
+          open={open}
+          onHover={setHovered}
+          onTap={() => setTapped((t) => !t)}
+        />
+      ) : null,
+    cornerNote:
+      open && step !== "shoot" ? (
+        <span className="absolute bottom-full left-0 mb-2">{bubble}</span>
+      ) : null,
+    topNote: open && step === "shoot" ? bubble : null,
+  };
+}
+
+/** True for 4 s the first time `when` turns true (the note opening by itself on Shoot, P11); never again. */
+function useAutoOpenOnce(when: boolean): boolean {
+  const done = useRef(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!when || done.current) return;
+    done.current = true;
+    setOpen(true);
+    const t = setTimeout(() => setOpen(false), 4_000);
+    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.)
+    return () => {
+      clearTimeout(t);
+      setOpen(false);
+    };
+  }, [when]);
+  return open;
+}
+
+const BAR_COLOUR: Record<Bars, string> = {
+  1: "var(--signal-weak)",
+  2: "var(--signal-fair)",
+  3: "var(--signal-good)",
+};
+
+/**
+ * Signal bars in your partner's tag (#36 P10): red 1, yellow 2, green 3, the number saying it too. Hover or tap:
+ * the note (P11), drawn by the tile above the tag.
+ */
+function SignalBars({
+  bars,
+  name,
+  open,
+  onHover,
+  onTap,
+}: {
+  bars: Bars;
+  /** "Your", "Sienna's" or "The". */
+  name: string;
+  open: boolean;
+  onHover: (on: boolean) => void;
+  onTap: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-bars={bars}
+      aria-label={`${name} connection: ${BARS_SAID[bars]}`}
+      aria-expanded={open}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+      onClick={onTap}
+      className="inline-flex h-4 shrink-0 items-end gap-[2px] rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {[1, 2, 3].map((i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="w-[3px] rounded-sm"
+          style={{
+            height: 4 + i * 3,
+            background: i <= bars ? BAR_COLOUR[bars] : "rgb(0 0 0 / 0.18)",
+          }}
+        />
+      ))}
+    </button>
   );
 }

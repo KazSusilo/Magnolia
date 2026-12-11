@@ -397,7 +397,8 @@ describe("#18 P1: the photo channel", () => {
   it("both sides make the same pre-agreed channel (id 0) at the start, so it's in the first setup", () => {
     for (const polite of [false, true]) {
       link(polite);
-      expect(FakePc.last.channels).toHaveLength(1);
+      // (Changed by #36: a second, "info", channel beside it, id 1, for the camera's size.)
+      expect(FakePc.last.channels.map((c) => c.label)).toEqual(["photos", "info"]);
       expect(FakePc.last.channels[0]!.init).toMatchObject({
         negotiated: true,
         id: 0,

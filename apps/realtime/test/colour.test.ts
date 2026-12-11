@@ -78,11 +78,11 @@ describe("#20 P13, P14: your colour when you arrive", () => {
     expect((await roomBooth(room.code)).colours).toEqual({ host: "pink", guest: "blue" });
   });
 
-  it("P16: your remembered colour (sent in your hello) when it's free", async () => {
-    const { code, host, welcome } = await hostAlone("teal");
-    expect(welcome.booth.colours.host).toBe("teal");
+  it("P16: your remembered colour (sent in your hello) when it's free (changed by #36 P3: Teal is gone, Lime instead)", async () => {
+    const { code, host, welcome } = await hostAlone("lime");
+    expect(welcome.booth.colours.host).toBe("lime");
     const guest = await joined(code, person(), { name: "Sam", colour: "violet" });
-    expect((await guest.next("welcome")).booth.colours).toEqual({ host: "teal", guest: "violet" });
+    expect((await guest.next("welcome")).booth.colours).toEqual({ host: "lime", guest: "violet" });
     expect((await host.next("booth")).booth.colours.guest).toBe("violet");
   });
 
@@ -109,14 +109,14 @@ describe("#20 P13, P14: your colour when you arrive", () => {
 });
 
 describe("#20 P12: choosing a colour in the lobby", () => {
-  it("either of you changes your own; both see it, with who changed it", async () => {
+  it("either of you changes your own; both see it, with who changed it (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send(colour("teal"));
+    room.guest.send(colour("lime"));
     let msg = await room.host.next("booth");
-    while (msg.booth.colours.guest !== "teal") msg = await room.host.next("booth");
-    expect(msg).toMatchObject({ by: "guest", booth: { colours: { host: "pink", guest: "teal" } } });
+    while (msg.booth.colours.guest !== "lime") msg = await room.host.next("booth");
+    expect(msg).toMatchObject({ by: "guest", booth: { colours: { host: "pink", guest: "lime" } } });
     let own = await room.guest.next("booth");
-    while (own.booth.colours.guest !== "teal") own = await room.guest.next("booth");
+    while (own.booth.colours.guest !== "lime") own = await room.guest.next("booth");
     expect(own.by).toBe("guest");
   });
 
@@ -147,22 +147,22 @@ describe("#20 P14: never the same colour", () => {
     expect((await roomBooth(room.code)).colours).toEqual({ host: "pink", guest: "blue" });
   });
 
-  it("both clicking the same free colour at the same instant: the room keeps the first", async () => {
+  it("both clicking the same free colour at the same instant: the room keeps the first (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(colour("teal"));
-    room.guest.send(colour("teal"));
-    await untilBoth(room, (b) => b.colours.host === "teal");
+    room.host.send(colour("lime"));
+    room.guest.send(colour("lime"));
+    await untilBoth(room, (b) => b.colours.host === "lime");
     expect((await room.guest.next("error")).code).toBe("not-allowed");
     await settle();
-    expect((await roomBooth(room.code)).colours).toEqual({ host: "teal", guest: "blue" });
+    expect((await roomBooth(room.code)).colours).toEqual({ host: "lime", guest: "blue" });
   });
 
-  it("the colour your partner just left is free again", async () => {
+  it("the colour your partner just left is free again (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(colour("teal"));
-    await untilBoth(room, (b) => b.colours.host === "teal");
+    room.host.send(colour("lime"));
+    await untilBoth(room, (b) => b.colours.host === "lime");
     room.guest.send(colour("pink"));
-    expect((await untilBoth(room, (b) => b.colours.guest === "pink")).colours.host).toBe("teal");
+    expect((await untilBoth(room, (b) => b.colours.guest === "pink")).colours.host).toBe("lime");
   });
 });
 
@@ -174,7 +174,7 @@ describe("#20 P21: a colour change is cheap and checked", () => {
     expect((await roomBooth(room.code)).colours.host).toBe("pink");
   });
 
-  it("at most one per 250 ms each: a second within 250 ms doesn't count; at 250 ms it does", async () => {
+  it("at most one per 250 ms each: a second within 250 ms doesn't count; at 250 ms it does (changed by #36 P3: Yellow is gone, Baby Blue instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(colour("red"));
     await untilBoth(room, (b) => b.colours.host === "red");
@@ -183,8 +183,10 @@ describe("#20 P21: a colour change is cheap and checked", () => {
     await settle();
     expect((await roomBooth(room.code)).colours.host).toBe("red");
     later(1);
-    room.host.send(colour("yellow"));
-    expect((await untilBoth(room, (b) => b.colours.host === "yellow")).colours.host).toBe("yellow");
+    room.host.send(colour("baby-blue"));
+    expect((await untilBoth(room, (b) => b.colours.host === "baby-blue")).colours.host).toBe(
+      "baby-blue",
+    );
   });
 
   it("the gap is your own: your partner's change at the same moment counts", async () => {
@@ -195,7 +197,7 @@ describe("#20 P21: a colour change is cheap and checked", () => {
     expect(b.colours).toEqual({ host: "red", guest: "green" });
   });
 
-  it("colour changes write nothing to storage and set no alarms", async () => {
+  it("colour changes write nothing to storage and set no alarms (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     const writes: string[] = [];
     await runInDurableObject(roomStub(room.code), async (_instance, state) => {
@@ -208,8 +210,8 @@ describe("#20 P21: a colour change is cheap and checked", () => {
         }) as never);
       }
     });
-    room.host.send(colour("teal"));
-    await untilBoth(room, (b) => b.colours.host === "teal");
+    room.host.send(colour("lime"));
+    await untilBoth(room, (b) => b.colours.host === "lime");
     later(300);
     room.guest.send(colour("violet"));
     await untilBoth(room, (b) => b.colours.guest === "violet");
@@ -228,9 +230,9 @@ describe("#20 P10: name and colour only in the lobby", () => {
     });
   });
 
-  it("attack: in an activity, the room refuses a colour change", async () => {
+  it("attack: in an activity, the room refuses a colour change (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true });
-    room.guest.send(colour("teal"));
+    room.guest.send(colour("lime"));
     expect((await room.guest.next("error")).code).toBe("not-allowed");
     await settle();
     expect((await roomBooth(room.code)).colours.guest).toBe("blue");
@@ -245,10 +247,10 @@ describe("#20 P10: name and colour only in the lobby", () => {
     expect(room.host.messages.filter((m) => m.type === "peer-updated")).toEqual([]);
   });
 
-  it("a reconnect in an activity keeps the name and colour the room has for your seat", async () => {
+  it("a reconnect in an activity keeps the name and colour the room has for your seat (changed by #36 P3: Teal is gone, Lime instead)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send(colour("teal"));
-    await untilBoth(room, (b) => b.colours.guest === "teal");
+    room.guest.send(colour("lime"));
+    await untilBoth(room, (b) => b.colours.guest === "lime");
     await startPhotobooth(room);
     room.guest.ws.close(1000, "reload");
     await room.guest.waitForClose();
@@ -259,7 +261,7 @@ describe("#20 P10: name and colour only in the lobby", () => {
     });
     const welcome = await back.next("welcome");
     expect(welcome.you.name).toBe("Sam");
-    expect(welcome.booth.colours.guest).toBe("teal");
+    expect(welcome.booth.colours.guest).toBe("lime");
     const seen = await room.host.next("peer-joined");
     expect(seen.peer.name).toBe("Sam");
   });
@@ -311,25 +313,25 @@ describe("#20 review: the room always answers a colour change", () => {
 });
 
 describe("#20 review: in an activity, a seat's colour stays (P10)", () => {
-  async function tealGuestInActivity() {
+  async function limeGuestInActivity() {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send(colour("teal"));
-    await untilBoth(room, (b) => b.colours.guest === "teal");
+    room.guest.send(colour("lime"));
+    await untilBoth(room, (b) => b.colours.guest === "lime");
     await startPhotobooth(room);
     return room;
   }
 
-  it("attack: rejoining without the seat key (a takeover) can't bring a new colour", async () => {
-    const room = await tealGuestInActivity();
+  it("attack: rejoining without the seat key (a takeover) can't bring a new colour (changed by #36 P3: Teal is gone, Lime instead)", async () => {
+    const room = await limeGuestInActivity();
     room.guest.ws.close(1000, "bye");
     await room.guest.waitForClose();
     await room.host.next("peer-left");
     const other = await joined(room.code, person(), { name: "Sam", colour: "red" });
-    expect((await other.next("welcome")).booth.colours.guest).toBe("teal");
+    expect((await other.next("welcome")).booth.colours.guest).toBe("lime");
   });
 
-  it("after you've both left mid-activity, coming back with another remembered colour keeps the room's", async () => {
-    const room = await tealGuestInActivity();
+  it("after you've both left mid-activity, coming back with another remembered colour keeps the room's (changed by #36 P3: Teal is gone, Lime instead)", async () => {
+    const room = await limeGuestInActivity();
     for (const who of [room.guest, room.host]) {
       who.ws.close(1000, "bye");
       await who.waitForClose();
@@ -342,6 +344,6 @@ describe("#20 review: in an activity, a seat's colour stays (P10)", () => {
       name: "Sam",
       colour: "red",
     });
-    expect((await guest.next("welcome")).booth.colours.guest).toBe("teal");
+    expect((await guest.next("welcome")).booth.colours.guest).toBe("lime");
   });
 });

@@ -1180,7 +1180,7 @@ off until you turn it on, and Select that works while you two differ. Spec: [`do
 
 ## 25. Stop freezes both screens at once; faster, steadier CI
 
-**When:** _(merge date)_ · **PR:** #34 · **Tag:** `progress/34-instant-stop` · **Version:** _(next release)_
+**When:** merged 2026-12-11 · **PR:** #34 · **Tag:** `progress/34-instant-stop` · **Version:** 0.2.6
 
 **What:** Pressing Stop (or tapping a photo in a Timed shoot) now freezes both screens together, and the newest
 photo is still kept. The browser tests run in Playwright's own image, on more machines side by side. Spec:
@@ -1211,3 +1211,54 @@ photo is still kept. The browser tests run in Playwright's own image, on more ma
 **Numbers:** shared 214, web 724, realtime 461 tests; e2e 380 in every browser and lane, the changed e2e files 3×
 with no retries (24 runs, all passed), the press test 10× in four browsers (40 of 40); mutation testing **7
 planted, 7 caught**; CI's slowest job **4:37** (was about 5–6 min, once 16), main browser tests at most 3:59, no retries.
+
+## 26. Polish round 5: halo, countdown, colours, signal bars
+
+**When:** _(merge date)_ · **PR:** #36 · **Tag:** `progress/36-polish-r5` · **Version:** _(next release)_
+
+**What:** The user tried #32 and #34 and listed what still felt off. In dark mode the halo is the same pastel ring
+as in light; the countdown's outline has no lines inside the numbers; the colours are Blue, Pink, Red, Green,
+Violet, Baby Blue, Lime, Orange; the colour circles and the camera and mic buttons react like everything else;
+the pencil always shows on your tag; your own video has no "Camera off" pill or muted icon; Layout's previews are
+dark in dark mode; "Magnolia" and the date appear only on Done; and signal bars on your partner's tag say when
+their picture is weak ("photos aren't affected"). Spec: [`docs/specs/36-polish-r5.md`](specs/36-polish-r5.md).
+
+**Story beats:**
+
+1. **Mockups first, in real code** (throwaway branch `exp/polish-round5`): four halos, sixteen countdowns, three
+   kinds of "still sharpening", three ways to show the tag can be edited. The user chose; the screenshots are in
+   the spec.
+2. **Why the dark halo looked wrong:** it mixed each colour with the dark purple page in OKLCH, which also mixes
+   the _hue_: green and lime came out teal, pink went purple. Mixing with white, as in light mode, keeps the hue.
+3. **Why the countdown had lines inside:** Nunito (like most rounded fonts) draws some numbers from overlapping
+   strokes, and a text outline traces every stroke. An SVG filter (the number grown by 3 px, minus the number)
+   traces only the outer shape, so the same font comes out clean.
+4. **Signal bars:** first "only while the call starts", then the user: "a general thing: when it's bad it shows
+   up, when it's good, green then disappear". Thresholds discussed (no standard exists; big apps judge the
+   network, not the picture): green is the full 720p at 20+ frames a second (not 30: a dim room slows the camera
+   on perfect internet). A camera that can't do 720p would have shown yellow forever, so each browser now tells
+   the other its camera's size, straight between them.
+5. **A raw colour slipped in:** the bars' red, yellow and green were written as colour codes in a component; the
+   #30 "colours only as tokens" test caught it (found by the helper updating the older tests). They're tokens now.
+6. **After trying it:** the bars' note was cut off: the tag hides what doesn't fit (for long names), and the note
+   was inside it; it's drawn above the tag now, with a test that it's outside. Layout's dark previews looked odd
+   to the user, so they're white again (Pick's stay dark). Style starting on Black in dark mode was built and then
+   dropped ("it can always start White"). The note now says weak, okay or good. The bars seemed to vanish too
+   soon: an empty reading (the browser's statistics skip a beat) cleared them; now it changes nothing, and the
+   2 s of green is tested to the half second. The local time switch had no hover or press; it does now.
+7. **The ripple:** removing Yellow and Teal and deepening Blue and Green touched 14 older test files (every one
+   marked "changed by #36").
+
+8. **Whose connection?** The user noticed the bars always blamed the partner. A blurry picture can be your
+   partner's upload, your download, or neither; each browser knows whether it's holding back its own picture
+   (the browser's statistics say "limited by bandwidth") and now tells the other, so the bars go on the tile of
+   whoever's connection it is ("Your connection…", "Sienna's connection…", both tiles when not known yet). Mocked
+   up for every case first, including the Shoot step.
+9. **The independent review found a real flood risk:** a modified partner browser sending thousands of tiny
+   messages a second would have re-rendered the whole room for each one. Those values now stay off the screen's
+   state and are read once a second; four smaller bugs fixed with it (each with a failing test first).
+
+**Numbers:** shared 215, web 783, realtime 461 tests; e2e 396 in every browser and lane; mutation testing **32
+planted, 32 caught** (one more was equivalent: the "camera off" check exists in three places, so removing one
+changes nothing); 1 independent review (1 medium, 1 real bug, 4 small: all fixed with a failing test first; 1 left
+for real devices); the look pictures for the lobby, colour menu and Layout remade by CI and checked.

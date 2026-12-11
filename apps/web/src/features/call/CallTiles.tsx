@@ -715,12 +715,18 @@ function useAutoOpenOnce(when: boolean): boolean {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!when || done.current) return;
-    done.current = true;
+    const since = Date.now();
     setOpen(true);
-    const t = setTimeout(() => setOpen(false), 4_000);
-    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.)
+    const t = setTimeout(() => {
+      done.current = true;
+      setOpen(false);
+    }, 4_000);
+    // (Gone early, e.g. the picture recovered: closed too, never stuck open; #36 review.) It counts as shown unless
+    // it was stopped straight away: React's strict mode (the development server) starts every effect, stops it and
+    // starts it again at once, which must not use up the "once" (found while previewing #38).
     return () => {
       clearTimeout(t);
+      if (Date.now() - since > 50) done.current = true;
       setOpen(false);
     };
   }, [when]);

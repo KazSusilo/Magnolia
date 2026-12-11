@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/KazSusilo/Magnolia/compare/v0.2.6...v0.2.7) (2026-12-11)
+
+
+### Features
+
+* polish round 5: halo, countdown, colours, signal bars ([#36](https://github.com/KazSusilo/Magnolia/issues/36)) ([2a5fe1a](https://github.com/KazSusilo/Magnolia/commit/2a5fe1a30d8e8593e3be33efafa3bf8d080b8d8c))
+
 ## [0.2.6](https://github.com/KazSusilo/Magnolia/compare/v0.2.5...v0.2.6) (2026-12-11)
 
 

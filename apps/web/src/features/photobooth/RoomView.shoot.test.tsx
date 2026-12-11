@@ -781,3 +781,48 @@ describe("#27 P1: 1080p only on the Shoot step", () => {
     expect(cameraSize()).toBe("1280x720");
   });
 });
+
+describe("#34 instant stop", () => {
+  const timed = () =>
+    booth(
+      {},
+      { timer: 3, screen: "shooting", run: { startedAt: Date.now(), count: 4, sides: [] } },
+    );
+  const stopped = (photos: Array<"host" | "guest">) =>
+    booth({}, { timer: 3, screen: "shooting", photos, stopped: { by: "guest", reason: "stop" } });
+
+  it("P5: Stop 0.2 s after a photo is sent at once (no waiting for it to be 1 s old)", async () => {
+    const ws = await renderShoot(timed());
+    await later(3_200);
+    expect(captures).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(ws.messages.at(-1)).toEqual({ type: "stop-shoot", reason: "stop" });
+  });
+
+  it("P6: the room keeps a photo this browser hadn't taken yet (its clock a little behind): taken the moment the stop arrives", async () => {
+    const ws = await renderShoot(timed());
+    await later(2_900);
+    expect(captures).toHaveLength(0);
+    server(ws, { type: "booth", booth: stopped(["host"]), by: "guest" });
+    await later(0);
+    expect(captures).toHaveLength(1);
+    expect(within(slots()[0]!).getByRole("button")).toBeInTheDocument();
+  });
+
+  it("P6: a photo this browser took that the room didn't keep (its clock a little ahead) is thrown away", async () => {
+    const ws = await renderShoot(timed());
+    await later(3_100);
+    expect(captures).toHaveLength(1);
+    server(ws, { type: "booth", booth: stopped([]), by: "guest" });
+    await later(0);
+    expect(within(slots()[0]!).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("P6: a stop before the first photo's moment takes nothing", async () => {
+    const ws = await renderShoot(timed());
+    await later(1_000);
+    server(ws, { type: "booth", booth: stopped([]), by: "guest" });
+    await later(5_000);
+    expect(captures).toHaveLength(0);
+  });
+});

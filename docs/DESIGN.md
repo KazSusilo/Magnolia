@@ -333,6 +333,19 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
 - **Phones (< 640 px):** no time and no buttons on the videos (a small mic-off icon in the tag); press and hold
   your video (or tap your tag) for the tag menu.
 
+### Since #34 (instant stop, faster CI)
+
+- **Stop is instant on both screens:** Stop (or tapping a photo in a Timed run) goes to the room at once; both
+  countdowns freeze as soon as the room's stop reaches them. The room keeps every photo whose moment has come on
+  its own clock, however recent (a stop 0.1 s after photo 3 keeps photo 3); a browser that hasn't taken its half
+  yet (its clock a little behind) takes it when the stop arrives, and one that took a photo the room didn't keep
+  throws it away. Leaving, a dropout or a camera turned off keep the 1 s rule (`photoGraceMs`): that person's half
+  may never come.
+- **CI:** the browser tests run in Playwright's own image (pinned by its sha256; a step checks its version matches
+  `@playwright/test`), so nothing is installed from Ubuntu's package servers except the sound lane's small
+  `pulseaudio`. The camera-and-sound lane is split across 3 machines and the main lane across 4. The look job stays on GitHub's machine (its
+  pictures depend on that machine's fonts).
+
 ### Since #32 (polish)
 
 - **How things react (round 4):** buttons that do something sink by their 4 px edge when pressed (`.press`);
@@ -341,7 +354,8 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   1 on; the shoot's photo shown big); plain links darken only. A hover tint on everything pressable, only with a
   mouse (`@media (hover: hover)`): darker; in dark mode lighter, and yellow deeper. Every raised edge is 4 px.
 - **Stopping keeps the newest photo:** Stop and tapping a photo (during a Timed run) wait until the newest photo is
-  1 s old before telling the room (`photoGraceMs`), and freeze your countdown at once.
+  1 s old before telling the room (`photoGraceMs`), and freeze your countdown at once. (Changed by #34: the stop
+  goes at once, and the room keeps the photo without the wait.)
 
 - **Select while you differ** (lobby, Layout, Style): your Select is for your own pick and counts; changing your
   pick clears only yours; both selected on different ones → the room clears both and sets `booth.clash` ("You both
@@ -722,3 +736,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 132 | Every raised edge 4 px                                                                                                            | Yellow 5 px                                                               | A button grew as it turned yellow                                                                                                        |
 | 133 | Stop waits (at most 1 s) to keep the newest photo                                                                                 | Drop a photo under 1 s old                                                | Tapping a photo to stop would have deleted it                                                                                            |
 | 134 | The code box never hints at what codes contain                                                                                    | A live "codes never use 0, O, 1, I"                                       | The user: it narrows a guesser's search                                                                                                  |
+| 135 | Stop keeps every photo whose moment has come (room's clock), sent at once                                                         | Wait until the newest photo is 1 s old (#32)                              | Both screens freeze together; a browser missing its half takes it when the stop arrives                                                  |
+| 136 | Dropouts and camera-off keep the 1 s rule                                                                                         | Instant for every stop                                                    | The person who left can't send their half: a newer photo would be half-empty                                                             |
+| 137 | Browser tests in Playwright's image, pinned by sha256, version checked                                                            | Install the browsers' system packages each run (once stalled 13 min)      | Faster and steadier; the pin means the image can't change under us                                                                       |

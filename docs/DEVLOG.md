@@ -1134,7 +1134,7 @@ again under the tag, the chip's missing space): all fixed.
 
 ## 24. Polish before 1.0: wording, even spacing, Select while you differ
 
-**When:** _(merge date)_ · **PR:** #32 · **Tag:** `progress/32-polish` · **Version:** _(next release)_
+**When:** merged 2026-12-10 · **PR:** #32 · **Tag:** `progress/32-polish` · **Version:** 0.2.5
 
 **What:** The user tried #30 end to end and listed what still felt off. New words everywhere ("Be together,
 wherever"; "Snap"; "1/6"; "Sienna is looking at Classic"), four activities (Doodle, Word Chain, Colour Match coming
@@ -1172,8 +1172,42 @@ off until you turn it on, and Select that works while you two differ. Spec: [`do
 7. **Stopping a shoot used to throw away the newest photo** if it was under a second old (the room's rule, so both
    browsers surely have it). With "tap a photo to stop" that meant tapping a photo could delete it. Now Stop and
    tapping both wait out that second before telling the room, and your countdown freezes straight away. The user
-   wants both screens to freeze at once too: that's #33, before 1.0.
+   wants both screens to freeze at once too: that became #34 (#33 was the automatic 0.2.5 release).
 8. **The code-scanning alert from #30** (the dark-mode script built from a value): the key is now written
    plainly, and a test checks it's the same key.
 
 **Numbers (round 4):** shared 208, web 720, realtime 456 tests; e2e 380 in every browser and lane, the 6 changed e2e files 3× (141 runs, all passed); round 4's mutation testing **13 planted, 13 caught**; the older tests' update caught a real bug (the room chip had lost its space again: "RoomGCC-TBD", flagged by the accessibility check). **Numbers (rounds 1–3):** shared 208, web 704, realtime 453 tests; e2e 374 in every browser and lane (the one failure, the new phone test asking Firefox for a camera permission it doesn't take, fixed in the test), and the 15 changed e2e files 3× (360 runs, all passed); mutation testing: **58 planted, 58 caught** (56 at first: a short name couldn't show Swap sides moving, and the theme check read the script's result rather than its source; both sharpened); 1 independent review: 2 real bugs (your pick's outline never drew in the lobby; Random and a partner leaving kept the clash), the phone overflowing at 390 px, "1/6" for screen readers, and a wrong claim in the spec (that a gap stops Select spam), all fixed or corrected with a test first; about 105 older tests updated to the spec, each marked "(changed by #32 Pn)".
+
+## 25. Stop freezes both screens at once; faster, steadier CI
+
+**When:** _(merge date)_ · **PR:** #34 · **Tag:** `progress/34-instant-stop` · **Version:** _(next release)_
+
+**What:** Pressing Stop (or tapping a photo in a Timed shoot) now freezes both screens together, and the newest
+photo is still kept. The browser tests run in Playwright's own image, on more machines side by side. Spec:
+[`docs/specs/34-instant-stop.md`](specs/34-instant-stop.md).
+
+**Story beats:**
+
+1. **Why the stop waited:** the room kept only photos at least 1 s old, so #32 held your stop back until the
+   newest photo was that old, and your partner's countdown ran on meanwhile. The 1 s was there so both browsers
+   had taken their half. Now the room keeps every photo whose moment has come on its own clock, and a browser
+   that hasn't taken its half yet (its clock a little behind) takes it when the stop arrives. A dropout or a
+   camera turned off keep the 1 s rule: that person's half may never come.
+2. **The red X on main after #33** was a test of ours, not the app: the press test took two equal readings
+   _before_ the button had started moving as "finished" (only on the slow emulated iPhone). It now waits for the
+   value it expects; 40 of 40 in four browsers.
+3. **CI:** the step that installed the browsers' system packages once stalled for 13 minutes on Ubuntu's servers.
+   In Playwright's image it's gone (setup about 55 s a job). The first run still took 5½ min on its slowest
+   machine: Playwright splits tests between machines evenly by number, not by how long they take. More machines
+   (free for a public repo): 4 for the main lane, 3 for camera and sound.
+4. **The image is pinned by its sha256** (threat review): a tag can be moved; the sha256 can't. A step fails the
+   run if its version stops matching `@playwright/test`.
+5. **One test held a camera machine to 5½ min:** "the cameras are the same size on Pick and Style" did three
+   whole photo shoots one after another (53 s locally; a test can't be split between machines). The three booths
+   now run side by side in the same test: the same checks, 21 s.
+6. **A false alarm while mutation testing:** the full browser run happened while bugs were being planted, so the
+   new e2e test failed once; re-run alone 3× with no retries, all passed.
+
+**Numbers:** shared 214, web 724, realtime 461 tests; e2e 380 in every browser and lane, the changed e2e files 3×
+with no retries (24 runs, all passed), the press test 10× in four browsers (40 of 40); mutation testing **7
+planted, 7 caught**; CI's slowest job **4:37** (was about 5–6 min, once 16), main browser tests at most 3:59, no retries.

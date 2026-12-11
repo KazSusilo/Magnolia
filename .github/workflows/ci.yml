@@ -52,13 +52,19 @@ jobs:
   # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
   # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/3
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
+    # downloaded from Ubuntu's package servers (that step once stalled for 13 minutes). Its version must match
+    # @playwright/test: the first step checks. Pinned to its exact contents (the sha256), so the tag can't be moved
+    # under us; upgrading Playwright means a new tag and its sha256.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -67,19 +73,13 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Browsers (kept between runs, per Playwright version)
-        uses: actions/cache@v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox webkit
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @magnolia/web exec playwright install-deps chromium firefox webkit
+      - run: node .github/scripts/playwright-image.mjs
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/3
+          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/4
           --project=chromium --project=firefox --project=webkit --project=iphone
+        # (Firefox refuses to start when $HOME belongs to another user, as GitHub's does inside a container.)
+        env:
+          HOME: /root
       # Always keep the report (with traces of any retried test), not only when the run fails: a test that passed
       # on its retry is still a problem to diagnose.
       - uses: actions/upload-artifact@v7
@@ -90,7 +90,8 @@ jobs:
           retention-days: 7
 
   # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures
-  # come from the "Update screenshots" workflow (never from a Mac: fonts render differently).
+  # come from the "Update screenshots" workflow (never from a Mac: fonts render differently). It stays on GitHub's
+  # own machine (not Playwright's image, #34): its pictures depend on that machine's fonts.
   look:
     name: The look (screenshot comparisons, Chrome)
     runs-on: ubuntu-latest
@@ -130,12 +131,19 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
-  # The camera and sound tests (@media): their own machine, one test at a time on purpose (sound measurement is
-  # sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
+  # The camera and sound tests (@media): their own machines, one test at a time on each on purpose (sound
+  # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
+  # Split in 3 (#34 P2), in Playwright's image like the others (#34 P1).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox)
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -144,28 +152,27 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Browsers (kept between runs, per Playwright version)
-        uses: actions/cache@v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-media-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium firefox
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @magnolia/web exec playwright install-deps chromium firefox
+      - run: node .github/scripts/playwright-image.mjs
       # GitHub's Linux machines have no sound device (every real computer does). Without one, Firefox never runs
-      # its sound processing, so the tests that check sound arriving can't hear anything. A silent virtual one.
+      # its sound processing, so the tests that check sound arriving can't hear anything. A silent virtual one
+      # (one small package: the browsers' own needs are already in the image).
       - name: Start a virtual sound device
         run: |
-          sudo apt-get install -y --no-install-recommends pulseaudio
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends pulseaudio
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=virtual
           pactl set-default-sink virtual
-      - run: pnpm --filter @magnolia/web exec playwright test --project=chromium-media --project=firefox-media
+        env:
+          HOME: /root
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/3
+          --project=chromium-media --project=firefox-media
+        env:
+          HOME: /root
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-media
+          name: playwright-report-media-${{ matrix.shard }}
           path: apps/web/playwright-report
           retention-days: 7

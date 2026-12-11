@@ -28,22 +28,25 @@ export function nextPhotoAt(b: BoothState, now: number): number | null {
   return null;
 }
 
-/** Photos of the run taken at least `photoGraceMs` before `at` (the ones that count if it stops at `at`). */
-function countedBy(b: BoothState, run: ShootRun, at: number): number {
+/** Photos of the run taken at least `grace` ms before `at` (the ones that count if it stops at `at`). */
+function countedBy(b: BoothState, run: ShootRun, at: number, grace: number): number {
   let n = 0;
-  while (n < run.count && at - photoMoment(run, secondsPerPhoto(b.shoot), n) >= LIMITS.photoGraceMs)
-    n++;
+  while (n < run.count && at - photoMoment(run, secondsPerPhoto(b.shoot), n) >= grace) n++;
   return n;
 }
 
 /**
- * Ends the run at `at`: the photos taken at least 1 s before count (each with the sides at its moment), later
+ * Ends the run at `at`: the photos taken at least `grace` before count (1 s unless said) (each with the sides at its moment), later
  * ones are dropped on both screens. Done once all the layout's photos are in.
  */
-export function finishShoot(b: BoothState, at: number): BoothState {
+export function finishShoot(
+  b: BoothState,
+  at: number,
+  grace: number = LIMITS.photoGraceMs,
+): BoothState {
   const run = b.shoot.run;
   if (!run) return b;
-  const n = countedBy(b, run, at);
+  const n = countedBy(b, run, at, grace);
   const sides = Array.from({ length: n }, (_, j) => run.sides[j] ?? b.left);
   const photos = [...b.shoot.photos, ...sides];
   const done = photos.length >= photoCount(b.layout);
@@ -105,7 +108,10 @@ export function stopShoot(
   reason: NonNullable<BoothState["shoot"]["stopped"]>["reason"],
 ): BoothState {
   if (!b.shoot.run) return b;
-  const after = finishShoot(b, at);
+  // Stop (or tapping a photo) keeps every photo whose moment has come, however recent: both browsers are there to
+  // take their half, and one that hasn't yet takes it when the stop arrives (#34 P6). Leaving, a dropout or a
+  // camera turned off keep the 1 s rule: that person's half may never come (#34 P7).
+  const after = finishShoot(b, at, reason === "stop" ? 0 : LIMITS.photoGraceMs);
   // Before any photo, back to Get ready (the settings and Back again; #17 P19).
   const screen = after.shoot.photos.length === 0 ? "get-ready" : after.shoot.screen;
   return {

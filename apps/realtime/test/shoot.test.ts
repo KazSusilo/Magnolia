@@ -218,13 +218,19 @@ describe("#17 the shoot (Timed)", () => {
     expect(b.shoot.screen).toBe("shooting");
   });
 
-  it("P21: a stop 0.9 s after a photo drops it (on both screens)", async () => {
+  it("P21 (changed by #34 P6): a Stop 0.9 s after a photo keeps it; 1 ms before a photo doesn't", async () => {
     const room = await atGetReady();
     await bothReady(room);
     await untilBoth(room, (b) => b.shoot.run !== null);
     later(10_900);
     room.host.send({ type: "stop-shoot", reason: "stop" });
-    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual([]);
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual(["host"]);
+    later(5_000);
+    await bothReady(room);
+    const run = await untilBoth(room, (b) => b.shoot.run !== null);
+    later(run.shoot.run!.startedAt + 10_000 - 1 - now); // 1 ms before the next photo
+    room.guest.send({ type: "stop-shoot", reason: "stop" });
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual(["host"]);
   });
 
   it("P19: Continue (both Ready) carries on from the next photo, with a full timer", async () => {
@@ -329,6 +335,66 @@ describe("#17 the shoot (Timed)", () => {
     room.host.send({ type: "step-back" });
     await settle();
     expect((await roomBooth(room.code)).step).toBe("shoot");
+  });
+});
+
+describe("#34 instant stop", () => {
+  it("P6: a Stop 0.1 s after a photo keeps it, and it's sent to both at once", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(20_100);
+    room.guest.send({ type: "stop-shoot", reason: "stop" });
+    const b = await untilBoth(room, (b) => b.shoot.run === null);
+    expect(b.shoot.photos).toEqual(["host", "host"]);
+    expect(b.shoot.stopped).toEqual({ by: "guest", reason: "stop" });
+  });
+
+  it("P6: exactly on a photo's moment: kept", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(10_000);
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual(["host"]);
+  });
+
+  it("P7: your partner leaving 0.5 s after a photo still drops it (their half can't come)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(10_500);
+    room.guest.ws.close(1000, "bye");
+    let b: Booth;
+    do b = (await room.host.next("booth")).booth;
+    while (b.shoot.run !== null);
+    expect(b.shoot.photos).toEqual([]);
+  });
+
+  it("P7: camera off 0.5 s after a photo drops it (the 1 s rule)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(10_500);
+    room.host.send({ type: "stop-shoot", reason: "camera-off" });
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual([]);
+  });
+
+  it("P8: both pressing Stop at the same instant, and twice: one stop, the same photos", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(10_200);
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    room.guest.send({ type: "stop-shoot", reason: "stop" });
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    const b = await untilBoth(room, (b) => b.shoot.run === null);
+    expect(b.shoot.photos).toEqual(["host"]);
+    later(3_000);
+    await settle();
+    const after = await roomBooth(room.code);
+    expect(after.shoot.photos).toEqual(["host"]);
+    expect(after.shoot.run).toBeNull();
   });
 });
 

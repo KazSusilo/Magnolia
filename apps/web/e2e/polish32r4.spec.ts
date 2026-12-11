@@ -18,23 +18,22 @@ const edge = async (l: Locator) => {
   const m = /0px (\d+(?:\.\d+)?)px 0px/.exec(await style(l, "boxShadow"));
   return m ? Number(m[1]) : 0;
 };
-/** While the mouse is held down on it. */
-async function whilePressed<T>(page: Page, l: Locator, read: () => Promise<T>): Promise<T> {
+/**
+ * Runs `check` while the mouse is held down on it. (#34 P3b: each check waits for the value it expects, up to
+ * 2 s: "two equal readings in a row" could be two readings before the press had even started moving.)
+ */
+async function whilePressed(page: Page, l: Locator, check: () => Promise<unknown>) {
   await l.hover();
   await page.mouse.down();
-  // (Read once the press has finished moving: a slow machine can still be mid-transition after 250 ms.)
-  let v = await read();
-  for (let i = 0; i < 20; i++) {
-    await page.waitForTimeout(100);
-    const next = await read();
-    if (JSON.stringify(next) === JSON.stringify(v)) break;
-    v = next;
+  try {
+    await check();
+  } finally {
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
   }
-  await page.mouse.move(0, 0);
-  await page.mouse.up();
-  await page.waitForTimeout(200);
-  return v;
 }
+const settles = <T>(read: () => Promise<T>) => expect.poll(read, { timeout: 2_000 });
 
 test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hover tints", async ({
   page,
@@ -43,27 +42,25 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   const sienna = await together(page, browser);
   const ready = page.getByRole("button", { name: "Ready" });
   expect(await edge(ready)).toBe(4);
-  // An action sinks by its edge…
-  expect(await whilePressed(page, ready, () => style(ready, "transform"))).toBe(
-    "matrix(1, 0, 0, 1, 0, 4)",
+  // An action sinks by its edge… (#34 P3b: waits for it to get there, however slow the machine)
+  await whilePressed(page, ready, () =>
+    settles(() => style(ready, "transform")).toBe("matrix(1, 0, 0, 1, 0, 4)"),
   );
   // …a thing you choose shrinks, keeping it.
   const pill = page.getByRole("radio", { name: /^Photobooth/ });
-  const [t, e] = await whilePressed(page, pill, async () => [
-    await style(pill, "transform"),
-    await edge(pill),
-  ]);
-  expect(t).toMatch(/^matrix\(0\.97, 0, 0, 0\.97/);
-  expect(e).toBe(4);
+  await whilePressed(page, pill, async () => {
+    await settles(() => style(pill, "transform")).toMatch(/^matrix\(0\.97, 0, 0, 0\.97/);
+    expect(await edge(pill)).toBe(4);
+  });
   // The chip: only the half you press sinks.
   const codeHalf = page.getByRole("button", { name: /copy the code/ });
   const linkHalf = page.getByRole("button", { name: "Copy the invite link" });
-  expect(
-    await whilePressed(page, codeHalf, async () => [
+  await whilePressed(page, codeHalf, () =>
+    settles(async () => [
       await style(codeHalf, "transform"),
       await style(linkHalf, "transform"),
-    ]),
-  ).toEqual(["matrix(1, 0, 0, 1, 0, 4)", "none"]);
+    ]).toEqual(["matrix(1, 0, 0, 1, 0, 4)", "none"]),
+  );
   await ready.click();
   const notReady = page.getByRole("button", { name: "Not ready" });
   expect(await edge(notReady)).toBe(4);

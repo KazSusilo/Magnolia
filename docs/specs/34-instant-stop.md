@@ -71,7 +71,9 @@ No new screens; nothing looks different, it just happens sooner.
    keeping today's 1 s wait. _Recommendation:_ the former; it's what makes the stop instant.
 2. **Dropouts keep the 1 s rule** (recommended): the person who left can't send their half, so a newer photo would
    be half-empty.
-3. **CI image:** Playwright's official image (recommended; it's what Playwright documents for CI and is free) versus
+3. **A Stop in the last instant before a photo** (~0.1–0.3 s, the network delay): the photo is kept. _Answer:_
+   keep it (the user: too close to tell, and there are always more photos to take).
+4. **CI image:** Playwright's official image (recommended; it's what Playwright documents for CI and is free) versus
    keeping the apt install with a retry.
 
 ## Cost and abuse

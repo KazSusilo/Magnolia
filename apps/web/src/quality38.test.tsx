@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallController, CallState } from "@/features/call/call";
-import { PartnerTile } from "@/features/call/CallTiles";
+import { PartnerTile, SelfTile } from "@/features/call/CallTiles";
 import { useConnectionBars } from "@/features/call/useConnectionBars";
 import type { VideoSample } from "@/features/call/signal";
 
@@ -140,7 +140,7 @@ describe("found while previewing #38: the Shoot note opens by itself on the deve
 });
 
 describe("#38 P9: 'Couldn't connect video' says what to try", () => {
-  it("try again, or another network (like home Wi-Fi or phone data)", () => {
+  it("in the user's words, with Try again under it", () => {
     render(
       <PartnerTile
         call={{ ...call, link: "failed" }}
@@ -151,7 +151,44 @@ describe("#38 P9: 'Couldn't connect video' says what to try", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Couldn't connect video. Some networks (like offices or schools) block it. Try again, or try another network (like home Wi-Fi or phone data).",
+      "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network.",
     );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("found while trying #38: no button inside a button (your own tag in the lobby is a button)", () => {
+  const menu = {
+    name: "Noah",
+    onRename: vi.fn(),
+    colour: "pink" as const,
+    partnerColour: null,
+    partnerName: "Sienna",
+    onColour: vi.fn(),
+    showTime: true,
+    onShowTime: vi.fn(),
+  };
+  const PINK = { colour: "#e8579c", ink: "#b3264f", tint: "#ffe3ee" };
+
+  it("your own tile, lobby, your upload held back: the bars show, but not inside your tag's button", () => {
+    render(
+      <SelfTile
+        call={{ ...call, local: {} as MediaStream }}
+        controller={null}
+        accent="pink"
+        palette={PINK}
+        label="Noah"
+        menu={menu}
+        signal={{ bars: 1, whose: "you" }}
+        step="lobby"
+      />,
+    );
+    const bars = screen.getByRole("button", { name: "Your connection: weak" });
+    expect(bars.parentElement?.closest("button")).toBeNull();
+    expect(document.querySelectorAll("button button")).toHaveLength(0);
+    // Tapping the bars opens the note, not your name and colour menu.
+    act(() => bars.click());
+    expect(screen.getByText("Your connection is weak")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Your name" })).not.toBeInTheDocument();
   });
 });

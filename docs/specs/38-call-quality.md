@@ -59,12 +59,14 @@ When a call can't connect (no relay yet), the message gets a tip:
 - **P7. Photos are unchanged:** always at the camera's best (1080p), whatever the call sends.
 - **P8. One set of numbers:** the two duplicate call caps in `limits.ts` (1.5 and 2 Mbit/s) become the 720p and
   1080p caps above.
-- **P9. "Couldn't connect video"** says: "Couldn't connect video. Some networks (like offices or schools) block
-  it. Try again, or try another network (like home Wi-Fi or phone data)." (Phone data can be the strict one
-  too, so it isn't the only suggestion.)
+- **P9. "Couldn't connect video"** says: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." with the **Try again** button under it (the
+  user's wording, 2026-12-11).
 
 **Docs**
 
+- **P11. "Photos aren't affected" only on Shoot** (changes #36 P11, which said it on every photobooth step):
+  photos are only taken on Shoot, so elsewhere the note is just "Sienna's connection is weak / okay". On Shoot:
+  "…, photos aren't affected" (red or yellow), and it still opens by itself there.
 - **P10. `docs/FILMING.md`:** the story from the first idea to now, chapter by chapter, for filming (public: no
   private paths or personal details).
 
@@ -75,12 +77,13 @@ When a call can't connect (no relay yet), the message gets a tip:
 
 ## Decisions
 
-| Question                   | Answer (and who decided)                                                                                                                                                                                                                    |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build the relay now?       | No: Cloudflare needs a card for it and offers no spending limit or usage email for it (usage emails need a paid plan and don't list the relay). Skipped for now; the design is kept below. User, 2026-12-11.                                |
-| Direct quality             | 720p 2.5 Mbit/s, 1080p 4 Mbit/s; up over 4.5 for 5 s (not before 6 s; was 5, changed after measuring Chrome), down under 4 for 3 s, 10 s before stepping up again. User, 2026-12-11 (changes the 4/3 Mbit/s and 10 s agreed on 2026-12-10). |
-| Label                      | "1080p" and "720p", 3 s each (not "HD": 720p is HD too); option A, the dark glass pill, no arrows; skipped while the connection note shows. User, 2026-12-11.                                                                               |
-| "Couldn't connect" wording | As in P9. User, 2026-12-11.                                                                                                                                                                                                                 |
+| Question                                | Answer (and who decided)                                                                                                                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Build the relay now?                    | No: Cloudflare needs a card for it and offers no spending limit or usage email for it (usage emails need a paid plan and don't list the relay). Skipped for now; the design is kept below. User, 2026-12-11.                                                       |
+| Direct quality                          | 720p 2.5 Mbit/s, 1080p 4 Mbit/s; up over 4.5 for 5 s (not before 6 s; was 5, changed after measuring Chrome), down under 4 for 3 s, 10 s before stepping up again. User, 2026-12-11 (changes the 4/3 Mbit/s and 10 s agreed on 2026-12-10).                        |
+| Step-up 4.5 or 5? Caps on direct calls? | 4.5 with 2.5 Mbit/s at 720p and 4 at 1080p (option a). Direct calls cost us nothing, but the caps keep each couple's upload sensible; browsers' own default is 2.5 for any picture 720p and up, so without ours 1080p would look barely sharper. User, 2026-12-11. |
+| Label                                   | "1080p" and "720p", 3 s each (not "HD": 720p is HD too); option A, the dark glass pill, no arrows; skipped while the connection note shows. User, 2026-12-11.                                                                                                      |
+| "Couldn't connect" wording              | As in P9. User, 2026-12-11.                                                                                                                                                                                                                                        |
 
 ## Cost and abuse (the 5 questions)
 
@@ -103,6 +106,7 @@ When a call can't connect (no relay yet), the message gets a tip:
 | P8          | shared `limits.test.ts`; web `peer.test.ts`, `peer38.test.ts`                                                                                                                                                                                                                                           |
 | P9          | web `quality38.test.tsx`                                                                                                                                                                                                                                                                                |
 | P10         | web `filming38.test.ts` (chapters, no private paths)                                                                                                                                                                                                                                                    |
+| P11         | web `signal.test.ts` (every step), `polishR5.test.tsx` (the notes off Shoot, changed by #38)                                                                                                                                                                                                            |
 | Testing aid | web `quality.test.ts` (the development switch: used in development, ignored in production, junk ignored)                                                                                                                                                                                                |
 
 ## Later: the relay (designed 2026-12-11, not built)
@@ -194,3 +198,11 @@ Relayed calls: always 720p at 1.5 Mbit/s.
   the development server when the tile appeared with the bars already up (arriving on Shoot): React's strict mode
   starts each effect, stops it and starts it again, and the first start counted as "shown". Fixed (a stop within
   50 ms doesn't count); the real site was never affected. Test: `quality38.test.tsx` (strict mode).
+- 2026-12-11, from the user: "photos aren't affected" showed on Pick (and every photobooth step after the lobby,
+  as #36 P11 said); photos are only taken on Shoot, so it's Shoot only now (P11).
+- 2026-12-11: P9 in the user's words: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." (Try again stays).
+- 2026-12-11: the user confirmed 4.5 and the caps (option a). Screenshots of every state as built (from the real
+  components, a preview page on `exp/quality-label`): `38-call-quality/as-built-light.png`, `as-built-dark.png`.
+- 2026-12-11, from the user trying it: "a button cannot be inside a button" (Next.js warning). Your own bars (#36)
+  were inside your tag, a button in the lobby; they sit beside it now, in their own small pill. Every unit test now
+  fails on invalid HTML nesting (`vitest.setup.ts`). Test: `quality38.test.tsx`.

@@ -1303,10 +1303,16 @@ first idea, for filming. Spec: [`specs/38-call-quality.md`](specs/38-call-qualit
 6. **A #36 bug found while previewing:** asked to see every state, the preview showed the Shoot note never
    opening by itself on the development server (React's strict mode runs each effect twice there, and the first
    run used up the "once"). The real site was fine; fixed with a failing strict-mode test first.
-7. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
+7. **"Photos aren't affected" on Pick:** the user spotted it outside Shoot; #36 had put it on every photobooth
+   step, but photos are only taken on Shoot, so it's Shoot only now.
+8. **"Is it really ready?"** Trying it, the user saw Next.js's warning "a button cannot be inside a button": since
+   #36, your own bars sat inside your tag, which is a button in the lobby (it opens your menu). The bars now sit
+   just beside your tag in their own small pill, and every unit test now fails on invalid HTML nesting (React
+   only warned in the console, so no test had noticed).
+9. **#27's own test changed:** "what Sam receives stays at most 720p on Shoot" isn't true any more on a fast
    laptop; Alex is on a phone in that test now (phones stay at 720p), so #27's promises are still checked.
 
-**Numbers:** shared 215, web 845, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
+**Numbers:** shared 215, web 847, realtime 461 tests; e2e 397 in every browser and lane (the new real-browser
 test and the changed #27 test 3× each in Chrome and Firefox, 24/24); mutation testing **29 planted, 29 caught**
 (one more was equivalent and replaced); 1 independent review (2 medium, 4 small: 5 fixed with a failing test
 first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.

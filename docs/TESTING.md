@@ -163,6 +163,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **The controller** (`call.test.ts`, #38): the camera really switching (the fake camera's size), Shoot keeping
   1080p, camera off/on, refusals (once, 3 times, a late size report), a call ending at 1080p, a reconnect, a hung
   reading.
+- **Invalid HTML fails tests:** `vitest.setup.ts` fails any unit test where React warns about nesting (a button
+  inside a button), since React only logs it (found by the user trying #38).
 - **Real browsers** (`e2e/quality38.spec.ts`, Chrome): a call steps up by itself and the other screen shows
   "1080p" in the dark pill. **Sam runs in a second browser:** two contexts of one browser share one test camera,
   which can't change size (as #27 found). **Gaps:** stepping down needs a slow network (unit tests and the

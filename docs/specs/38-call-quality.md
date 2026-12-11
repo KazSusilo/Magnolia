@@ -203,3 +203,6 @@ Relayed calls: always 720p at 1.5 Mbit/s.
 - 2026-12-11: P9 in the user's words: "Couldn't connect video. Some networks (offices, schools, etc.) block it. Please try on another network." (Try again stays).
 - 2026-12-11: the user confirmed 4.5 and the caps (option a). Screenshots of every state as built (from the real
   components, a preview page on `exp/quality-label`): `38-call-quality/as-built-light.png`, `as-built-dark.png`.
+- 2026-12-11, from the user trying it: "a button cannot be inside a button" (Next.js warning). Your own bars (#36)
+  were inside your tag, a button in the lobby; they sit beside it now, in their own small pill. Every unit test now
+  fails on invalid HTML nesting (`vitest.setup.ts`). Test: `quality38.test.tsx`.

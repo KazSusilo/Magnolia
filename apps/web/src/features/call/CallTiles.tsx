@@ -195,7 +195,8 @@ function Tile({
       />
       <span className="truncate">{label}</span>
       {muted && <MicOff aria-label="muted" className="size-3.5 shrink-0 text-destructive" />}
-      {tagExtra}
+      {/* (Your own tag in the lobby is a button: the bars, a button too, go beside it instead; found in #38.) */}
+      {!menu && tagExtra}
     </>
   );
   const holdable = !!menu && onHold;
@@ -258,7 +259,13 @@ function Tile({
           >
             {tagBody}
           </TagMenu>
-        ) : (
+        ) : null}
+        {menu && tagExtra ? (
+          <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-on-video px-2 sm:h-9 sm:px-2.5">
+            {tagExtra}
+          </span>
+        ) : null}
+        {menu ? null : (
           <span data-name-tag="" className={tagClass}>
             {tagBody}
           </span>

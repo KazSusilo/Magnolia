@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
 afterEach(() => {
   cleanup();
@@ -48,3 +48,21 @@ if (typeof HTMLMediaElement !== "undefined") {
     writable: true,
   });
 }
+
+// Invalid HTML nesting (a button inside a button, a <div> inside a <p>…) fails the test that caused it: React only
+// warns in the console, which is how it slipped through until the user saw it while trying #38.
+const NESTING = /cannot be a descendant of|cannot contain a nested|cannot be a child of/;
+let nesting: string[] = [];
+const realError = console.error;
+beforeEach(() => {
+  nesting = [];
+  console.error = (...args: unknown[]) => {
+    const text = args.map(String).join(" ");
+    if (NESTING.test(text)) nesting.push(text.slice(0, 200));
+    realError(...args);
+  };
+});
+afterEach(() => {
+  console.error = realError;
+  if (nesting.length) throw new Error(`Invalid HTML nesting: ${nesting[0]}`);
+});

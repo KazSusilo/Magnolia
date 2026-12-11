@@ -11,6 +11,7 @@ import {
   settleShoot,
   type BoothState,
   type Role,
+  type ShootRun,
   type ShootSettings,
 } from "@magnolia/shared";
 import { Pointer, Timer } from "lucide-react";
@@ -163,6 +164,40 @@ export function useShoot({
     live.current = { booth, canTake, deps, clockOffset, code };
   });
 
+  // Takes photo `index` now: your half, and what you saw of your partner (their half's preview; #18 sends the real one).
+  const take = useCallback(
+    (index: number, left: "host" | "guest", t: number) => {
+      const { booth: b, deps: d } = live.current;
+      const aspect = LAYOUTS.find((l) => l.id === b.layout)!.photoAspect;
+      setTakenAt(t);
+      setFlash(t);
+      void d.capture(aspect, "you").then((photo) => {
+        if (!photo) return;
+        const url = d.toUrl(photo);
+        const old = latest.current.get(index)?.url;
+        if (old) d.revoke(old); // (one sent back while yours was landing)
+        changePhotos((m) => new Map(m).set(index, { ...m.get(index), url, you: photo, left }));
+        void d.store.save(live.current.code, index, { left, you: photo });
+      });
+      void d.capture(aspect, "partner").then((photo) => {
+        if (!photo || latest.current.get(index)?.partnerFull) return; // (their real one is here)
+        const partnerUrl = d.toUrl(photo);
+        changePhotos((m) => {
+          const mine = m.get(index);
+          return new Map(m).set(index, {
+            url: mine?.url ?? "",
+            ...mine,
+            partnerUrl,
+            partner: photo,
+            left,
+          });
+        });
+        void d.store.save(live.current.code, index, { left, partner: photo });
+      });
+    },
+    [changePhotos],
+  );
+
   // Photo images are released from memory once they aren't shown (dropped, starting over, leaving the page).
   useEffect(
     () => () => {
@@ -247,7 +282,7 @@ export function useShoot({
     const timerSeconds = secondsPerPhoto(booth.shoot);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
-      const { booth: b, canTake: ok, deps: d, clockOffset: offset } = live.current;
+      const { booth: b, canTake: ok, clockOffset: offset } = live.current;
       const t = Date.now() + offset;
       for (let j = 0; j < run.count; j++) {
         const at = photoMoment(run, timerSeconds, j);
@@ -255,35 +290,7 @@ export function useShoot({
         if (at > t || handled.current.has(key)) continue;
         handled.current.add(key);
         if (!ok || t - at > LATE_MS) continue; // (camera off, offline, or the tab slept through it)
-        const index = base + j;
-        const left = b.left;
-        const aspect = LAYOUTS.find((l) => l.id === b.layout)!.photoAspect;
-        setTakenAt(t);
-        setFlash(t);
-        void d.capture(aspect, "you").then((photo) => {
-          if (!photo) return;
-          const url = d.toUrl(photo);
-          const old = latest.current.get(index)?.url;
-          if (old) d.revoke(old); // (one sent back while yours was landing)
-          changePhotos((m) => new Map(m).set(index, { ...m.get(index), url, you: photo, left }));
-          void d.store.save(live.current.code, index, { left, you: photo });
-        });
-        // What you saw of your partner at the same moment: their half's preview (#18 sends the real one).
-        void d.capture(aspect, "partner").then((photo) => {
-          if (!photo || latest.current.get(index)?.partnerFull) return; // (their real one is here)
-          const partnerUrl = d.toUrl(photo);
-          changePhotos((m) => {
-            const mine = m.get(index);
-            return new Map(m).set(index, {
-              url: mine?.url ?? "",
-              ...mine,
-              partnerUrl,
-              partner: photo,
-              left,
-            });
-          });
-          void d.store.save(live.current.code, index, { left, partner: photo });
-        });
+        take(base + j, b.left, t);
       }
       setNow(t);
       // Wake at the next whole second before the next photo (for the countdown), or at the photo itself.
@@ -299,7 +306,26 @@ export function useShoot({
     };
     tick();
     return () => clearTimeout(timeout);
-  }, [run, base, booth.shoot, changePhotos]);
+  }, [run, base, booth.shoot, take]);
+
+  // The room's stop can keep a photo whose moment this browser hasn't reached yet (its clock a little behind, or
+  // the message crossed): take it now, so both halves exist (#34 P6).
+  const lastRun = useRef<{ run: ShootRun; base: number; timer: number } | null>(null);
+  useEffect(() => {
+    const before = lastRun.current;
+    lastRun.current = run ? { run, base, timer: secondsPerPhoto(booth.shoot) } : null;
+    if (run || !before) return;
+    const { canTake: ok, booth: b, clockOffset: offset } = live.current;
+    const t = Date.now() + offset;
+    for (let j = 0; before.base + j < base && j < before.run.count; j++) {
+      const key = `${before.run.startedAt}:${j}`;
+      if (handled.current.has(key)) continue;
+      handled.current.add(key);
+      const at = photoMoment(before.run, before.timer, j);
+      if (!ok || t - at > LATE_MS) continue;
+      take(before.base + j, b.shoot.photos[before.base + j] ?? b.left, t);
+    }
+  }, [run, base, booth.shoot, take]);
 
   // Keep only the photos the room counts (a stop right after a photo drops it on both screens; P21).
   const counted = run ? base + run.count : base;

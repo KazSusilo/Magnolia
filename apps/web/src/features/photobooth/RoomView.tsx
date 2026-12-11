@@ -14,8 +14,6 @@ import {
   type Role,
   type ShootSettings,
   secondsPerPhoto,
-  photoMoment,
-  LIMITS,
 } from "@magnolia/shared";
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
@@ -893,8 +891,8 @@ function TheShoot({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (runStart !== null) setBig(null);
   }, [runStart]);
-  // Stopping (#32 P46): your countdown freezes at once; the stop reaches the room once the newest photo is 1 s old,
-  // since the room keeps only photos that old (#17 P21), so the newest one is never dropped. Stop and looking at a
+  // Stopping (#32 P46, #34 P5): your countdown freezes at once and the stop goes to the room at once; the room
+  // keeps every photo whose moment has come (#34 P6), so the newest one is never dropped. Stop and looking at a
   // photo both do this.
   const [stopping, setStopping] = useState<number | null>(null);
   useEffect(() => {
@@ -905,15 +903,7 @@ function TheShoot({
   const stopKeepingNewest = () => {
     if (!run || stopping === runStart) return;
     setStopping(runStart);
-    const secs = secondsPerPhoto(shown.shoot);
-    let last: number | null = null;
-    for (let j = 0; j < run.count; j++) {
-      const at = photoMoment(run, secs, j);
-      if (at <= shoot.now) last = at;
-    }
-    const wait = last === null ? 0 : Math.max(0, last + LIMITS.photoGraceMs + 50 - shoot.now);
-    if (wait === 0) onStop();
-    else setTimeout(onStop, wait);
+    onStop();
   };
   const frozen = stopping !== null && stopping === runStart;
   // As of now (a countdown whose photo has just been taken is over here at once, before the room says so).

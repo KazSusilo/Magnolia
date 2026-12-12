@@ -217,6 +217,7 @@ export class CallController {
     this.mySession = this.deps.newSession();
     this.announce();
     this.connectIfBothIn();
+    this.watchCamera(result.stream);
     // Turned on on the Shoot step: straight to 1080p (#27 P1).
     if (this.cameraSize === "photo") this.applyCameraSize();
   }
@@ -282,9 +283,45 @@ export class CallController {
     this.announce();
   }
 
+  /**
+   * A camera that stops by itself (a phone call, unplugged, permission taken away) is camera off (#42 P4): your
+   * partner is told, a shoot in progress stops (RoomView), and the call stays, so the photos still go over it (review).
+   * Your camera button opens it again.
+   */
+  private watchCamera(stream: MediaStream) {
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (this.destroyed || this.state.local !== stream) return;
+      this.setCamera(false);
+    });
+  }
+
+  /** The camera stopped by itself: open it again, and send it on the same call (#42 P4). */
+  private async reopenCamera() {
+    if (this.state.starting || this.destroyed) return;
+    this.set({ starting: true, problem: null });
+    const result = await this.deps.openCamera();
+    if (this.destroyed || !this.state.local) {
+      if (result.ok) stopStream(result.stream);
+      return;
+    }
+    if (!result.ok) return this.set({ starting: false, problem: result.problem });
+    const old = this.state.local;
+    for (const t of result.stream.getAudioTracks()) t.enabled = this.state.mic;
+    this.set({ starting: false, local: result.stream, hasMic: result.hasMic });
+    stopStream(old);
+    this.watchCamera(result.stream);
+    this.link?.setLocalStream(result.stream);
+    if (this.cameraSize === "photo") this.applyCameraSize();
+    this.setCamera(true);
+  }
+
   setCamera(on: boolean) {
     const local = this.state.local;
     if (!local) return;
+    if (on && local.getVideoTracks()[0]?.readyState === "ended") {
+      void this.reopenCamera();
+      return;
+    }
     for (const t of local.getVideoTracks()) t.enabled = on;
     this.set({ camera: on });
     this.announce();

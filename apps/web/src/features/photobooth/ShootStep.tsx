@@ -471,14 +471,20 @@ export function PhotoPair({
         ? `Photo ${index + 1}, your half`
         : `Photo ${index + 1}, ${partnerName || "your partner"}'s half${photo?.partnerFull ? "" : " (preview)"}`;
     return (
-      <div
+      <span
         key={who}
         data-testid={who === "you" ? "your-half" : "partner-half"}
-        className={`relative overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"}`}
+        className={`relative block overflow-hidden ${who === "you" ? "bg-ink/10" : "bg-ink/5"}`}
       >
         {url ? (
+          // (#42 P5: the image doesn't start a drag of its own: on Pick the button around it does, to move it.)
           // eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
-          <img src={url} alt={name} className="absolute inset-0 size-full object-cover" />
+          <img
+            src={url}
+            alt={name}
+            draggable={false}
+            className="absolute inset-0 size-full object-cover"
+          />
         ) : (
           photo && (
             <span className="grid size-full place-items-center p-1 text-center text-[0.6rem] text-ink-soft">
@@ -486,13 +492,14 @@ export function PhotoPair({
             </span>
           )
         )}
-      </div>
+      </span>
     );
   };
+  // (Spans, not divs: on Pick this sits inside a button, which may only hold inline content: #42 P15.)
   return (
-    <div className="grid size-full grid-cols-2">
+    <span className="grid size-full grid-cols-2">
       {left === you ? [half("you"), half("partner")] : [half("partner"), half("you")]}
-    </div>
+    </span>
   );
 }
 

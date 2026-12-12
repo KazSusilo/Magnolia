@@ -1,5 +1,5 @@
 import type { Browser, Locator, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
 
 /** #36 polish round 5 in real browsers (written from docs/specs/36-polish-r5.md before the code). */
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -86,6 +86,12 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
   // Sienna's colour (Blue) is greyed and doesn't react.
   const blue = page.getByRole("radio", { name: /^Blue/ });
   await whilePressed(page, blue, () => settles(() => css(blue, "transform")).toBe("none"));
+  if (await mouse(page)) {
+    // #36 P4: no hover tint on it either (a free one tints: Lime above).
+    await blue.hover();
+    await page.waitForTimeout(300); // (longer than the tint's 90 ms fade)
+    expect(await css(blue, "filter")).toBe("none");
+  }
   await sienna.context.close();
 });
 
@@ -109,8 +115,17 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   const sienna = await together(page, browser);
   for (const p of [page, sienna.page])
     await p.getByRole("button", { name: "Turn on camera" }).click();
+  // #36 P10: the signal bars show straight away at the start of the call (on either tile, by whose connection it
+  // is), then settle: gone once the picture is good (green for 2 s first). First they must really appear, so the
+  // "gone" below can't pass just because they never showed.
+  const bars = page
+    .locator("[data-testid=self-tile], [data-testid=partner-tile]")
+    .getByRole("button", { name: /connection/ });
+  await expect(bars.first()).toBeVisible({ timeout: 15_000 });
+  await expect(bars).toHaveCount(0, { timeout: 20_000 });
   // The camera and mic buttons lift 2 px on hover and push back down while pressed.
   const cameraButton = page.getByTestId("tile-buttons").getByRole("button").last();
+  const micButton = page.getByTestId("tile-buttons").getByTestId("mic-toggle");
   if (await mouse(page)) {
     await cameraButton.hover();
     await settles(() => css(cameraButton, "transform")).toBe("matrix(1, 0, 0, 1, 0, -2)");
@@ -118,10 +133,13 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
     await whilePressed(page, cameraButton, () =>
       settles(() => css(cameraButton, "transform")).toBe("none"),
     );
+    // #36 P5: your mic button lifts the same 2 px as your tag and camera button (released off it: still muted).
+    await micButton.hover();
+    await settles(() => css(micButton, "transform")).toBe("matrix(1, 0, 0, 1, 0, -2)");
+    await whilePressed(page, micButton, () =>
+      settles(() => css(micButton, "transform")).toBe("none"),
+    );
   }
-  // The signal bars: whatever they showed at the start, they're gone once the picture is good.
-  const bars = page.getByTestId("partner-tile").getByRole("button", { name: /connection/ });
-  await expect(bars).toHaveCount(0, { timeout: 20_000 });
   // The countdown.
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
@@ -134,5 +152,133 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   await expect(number).toBeVisible({ timeout: 5_000 });
   expect(await css(number, "filter")).toContain("url(");
   expect(await css(number, "-webkit-text-stroke-width")).toBe("0px");
+  // #36 P2 (DESIGN: "Nunito with an SVG-filter outline, #countdown-outline"): that filter, in Nunito.
+  expect(await css(number, "filter")).toContain("#countdown-outline");
+  expect(await page.locator("filter#countdown-outline").count()).toBe(1);
+  expect(await css(number, "font-family")).toMatch(/Nunito/);
+  await sienna.context.close();
+});
+
+/** #36 P3: the eight colours, in order, from the spec. */
+const COLOURS = [
+  ["Blue", "#2f62d6"],
+  ["Pink", "#e8579c"],
+  ["Red", "#ef4444"],
+  ["Green", "#16a34a"],
+  ["Violet", "#a78bfa"],
+  ["Baby Blue", "#7cc4f5"],
+  ["Lime", "#a3e635"],
+  ["Orange", "#f97316"],
+] as const;
+const rgb = (hex: string) =>
+  `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
+/** A computed value once it has stopped changing (the halo fades over 150 ms). */
+async function steady(read: () => Promise<string>) {
+  let was = await read();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 250));
+    const now = await read();
+    if (now === was) return now;
+    was = now;
+  }
+}
+
+test("@media #36 P1, P3: every colour's halo (Green and Lime too): the same pastel ring in dark as in light; full colour while you talk", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const halo = (p: Page) => css(p.getByTestId("self-tile"), "box-shadow");
+  /** Alone in a booth, camera on (muted): picks each colour and reads its resting halo. */
+  async function restingHalos(p: Page) {
+    await createBooth(p, "Noah");
+    await p.getByRole("button", { name: "Turn on camera" }).click();
+    await expect(p.getByTestId("mic-toggle")).toHaveAccessibleName("Unmute");
+    await p.getByRole("button", { name: /edit your name and colour/ }).click();
+    const out: string[] = [];
+    for (const [name] of COLOURS) {
+      const swatch = p.getByRole("radio", { name, exact: true });
+      await swatch.click();
+      await expect(swatch).toHaveAttribute("aria-checked", "true");
+      await expect(p.getByTestId("self-tile")).toHaveAttribute("data-speaking", "false");
+      out.push(await steady(() => halo(p)));
+    }
+    await p.keyboard.press("Escape");
+    return out;
+  }
+  const light = await restingHalos(page);
+  // Each colour its own ring (none left on the last one), and a pastel: never the full colour while quiet.
+  expect(new Set(light).size).toBe(COLOURS.length);
+  COLOURS.forEach(([, hex], i) => expect(light[i]).not.toContain(rgb(hex)));
+
+  const other = await browser.newContext();
+  await other.addInitScript(() => localStorage.setItem("magnolia:theme", "dark"));
+  const darkPage = await other.newPage();
+  await darkPage.setViewportSize({ width: 1280, height: 800 });
+  const darkHalos = await restingHalos(darkPage);
+  await expect(darkPage.locator("html")).toHaveClass(/dark/);
+  COLOURS.forEach(([name], i) => expect(darkHalos[i], `${name} in dark mode`).toBe(light[i]));
+  await other.close();
+
+  // Talking: the full colour, whichever colour you have.
+  await page.getByTestId("mic-toggle").click();
+  await page.getByRole("button", { name: /edit your name and colour/ }).click();
+  for (const [name, hex] of COLOURS) {
+    const swatch = page.getByRole("radio", { name, exact: true });
+    await swatch.click();
+    await expect(swatch).toHaveAttribute("aria-checked", "true");
+    await expect
+      .poll(() => halo(page), {
+        message: `${name} while talking`,
+        timeout: 15_000,
+        intervals: [100],
+      })
+      .toContain(rgb(hex));
+  }
+});
+
+/** A colour like "rgb(23, 23, 23)" or "oklch(0.205 0 0)": is it dark? */
+const isDark = (colour: string) => {
+  const ok = /^oklch\(([\d.]+)/.exec(colour);
+  if (ok) return Number(ok[1]) < 0.35;
+  const [r, g, b] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+  return r! < 80 && g! < 80 && b! < 80;
+};
+
+test("@media #36 P8: Pick's card preview is dark in dark mode (Layout's stay white)", async ({
+  page,
+  browser,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Needs a fake camera: Chrome (as pick.spec.ts)");
+  test.setTimeout(90_000);
+  await dark(page);
+  const code = await createBooth(page, "Noah");
+  await page.getByRole("button", { name: "Turn on camera" }).click();
+  const sienna = await newPerson(browser);
+  await sienna.context.addInitScript(() => localStorage.setItem("magnolia:theme", "dark"));
+  await joinBooth(sienna.page, code, "Sienna");
+  await startPhotobooth(page, sienna.page);
+  await sienna.page.getByRole("button", { name: "Turn on camera" }).click();
+  for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /Polaroid/ }).click();
+  for (const p of [page, sienna.page])
+    await expect(p.getByRole("radio", { name: /Polaroid/ })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
+  await page.getByRole("button", { name: "1 by 1" }).click(); // (automatic, 3 s)
+  await expect(sienna.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
+  await expect(page.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  const card = await css(page.getByTestId("pick-card"), "background-color");
+  expect(card).not.toBe("rgb(255, 255, 255)");
+  expect(isDark(card), `Pick's card is ${card}`).toBe(true);
   await sienna.context.close();
 });

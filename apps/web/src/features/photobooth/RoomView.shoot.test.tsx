@@ -573,12 +573,12 @@ describe("#17 the shoot (Timed)", () => {
     expect(screen.getByText("Sam left, so the shoot stopped")).toBeInTheDocument();
   });
 
-  it("P20: turning your camera off mid-shoot stops it", async () => {
+  it("P20: your camera can't be turned off mid-shoot (changed by #42 P2: its button is hidden; one that dies still stops it)", async () => {
     const ws = await renderShoot(running());
+    expect(screen.queryByTestId("camera-toggle")).not.toBeInTheDocument();
     await act(async () => {
-      fireEvent.click(screen.getByTestId("camera-toggle"));
+      cameras.at(-1)!.getVideoTracks()[0]!.endByItself();
     });
-    // (Alongside the "camera off" message to your partner's browser.)
     expect(ws.messages.filter((m) => m.type === "stop-shoot")).toEqual([
       { type: "stop-shoot", reason: "camera-off" },
     ]);

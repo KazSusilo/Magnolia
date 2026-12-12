@@ -27,6 +27,19 @@ export class FakeTrack {
   stop() {
     this.readyState = "ended";
   }
+  private listeners = new Map<string, Set<() => void>>();
+  addEventListener(type: string, fn: () => void) {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(fn);
+  }
+  removeEventListener(type: string, fn: () => void) {
+    this.listeners.get(type)?.delete(fn);
+  }
+  /** The browser stops the camera by itself (#42 P4: a phone call, unplugged, permission taken away). */
+  endByItself() {
+    this.readyState = "ended";
+    for (const fn of this.listeners.get("ended") ?? []) fn();
+  }
 }
 
 export class FakeStream {

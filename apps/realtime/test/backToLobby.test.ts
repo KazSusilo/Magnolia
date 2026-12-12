@@ -1,4 +1,4 @@
-import { env, runInDurableObject } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   bothPickLayout,
@@ -205,9 +205,9 @@ describe("#25 P2: Back to lobby needs both of you", () => {
 });
 
 describe("#25 P3: alone on the Done screen", () => {
-  it("your partner left: Back to lobby works on your own", async () => {
+  it("your partner left (Leave): Back to lobby works on your own (changed by #42 P13: a dropped connection waits 30 s)", async () => {
     const room = await finished();
-    room.guest.ws.close(1000, "left");
+    room.guest.send({ type: "leave" });
     await room.host.next("peer-left");
     room.host.send(backToLobby());
     expect((await until(room.host, (b) => b.step !== "done")).step).toBe("lobby");
@@ -423,5 +423,104 @@ describe("#30 P32: back in the lobby, your local times are still there", () => {
     room.guest.send(backToLobby());
     const b = await untilBoth(room, (b) => b.step === "lobby");
     expect(b.times).toEqual({ host: 540, guest: -300 });
+  });
+});
+
+describe("#42 P13: Back to lobby alone waits for a partner whose connection dropped", () => {
+  async function dropped() {
+    const room = await finished();
+    room.guest.ws.close(1001, "wifi"); // no Leave: their Wi-Fi blipped
+    await room.host.next("peer-left");
+    return room;
+  }
+
+  it("right away: nothing moves (their photos aren't wiped during a blip)", async () => {
+    const room = await dropped();
+    room.host.send(backToLobby());
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
+  it("boundary: still on Done at 29 s; in the lobby once they've been gone 30 s", async () => {
+    const room = await dropped();
+    room.host.send(backToLobby());
+    await settle();
+    later(29_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect((await roomBooth(room.code)).step).toBe("done");
+    later(1_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect((await until(room.host, (b) => b.step !== "done")).step).toBe("lobby");
+  });
+
+  it("pressed after the 30 s: works at once", async () => {
+    const room = await dropped();
+    later(31_000);
+    room.host.send(backToLobby());
+    expect((await until(room.host, (b) => b.step !== "done")).step).toBe("lobby");
+  });
+
+  it("they come back within 30 s: it needs them again (both of you, as usual)", async () => {
+    const room = await dropped();
+    room.host.send(backToLobby());
+    later(10_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    later(25_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
+  const alarmAt = (code: string) =>
+    runInDurableObject(roomStub(code), (_i, state) => state.storage.getAlarm());
+
+  it("the room sets its alarm for the 30 s (review: the test above passed without it)", async () => {
+    const room = await dropped();
+    const droppedAt = now;
+    room.host.send(backToLobby());
+    await settle();
+    expect(await alarmAt(room.code)).toBe(droppedAt + 30_000);
+  });
+
+  it("review: alone on Done and never pressing Back to lobby, the alarm isn't set in the past again and again", async () => {
+    const room = await dropped();
+    later(31_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect(await alarmAt(room.code)).toBeGreaterThan(now + 60_000);
+  });
+
+  it("review: a reload (a new connection to your seat) still waits for the 30 s", async () => {
+    const room = await dropped();
+    const again = await joined(room.code, room.hostPerson, { seatKey: room.hostKey, name: "Alex" });
+    await again.next("welcome");
+    again.send(backToLobby());
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
+  it("once they're back, the room forgets they dropped (a stale time can't linger)", async () => {
+    const room = await dropped();
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    await settle();
+    const drops = await runInDurableObject(roomStub(room.code), async (_i, state) =>
+      state
+        .getWebSockets()
+        .filter((w) => w.readyState === WebSocket.OPEN)
+        .map((w) => (w.deserializeAttachment() as { partnerDroppedAt?: number }).partnerDroppedAt),
+    );
+    expect(drops.filter((d) => d !== undefined)).toEqual([]);
+  });
+
+  it("taken back before the 30 s: nothing happens at 30 s", async () => {
+    const room = await dropped();
+    room.host.send(backToLobby());
+    await settle();
+    room.host.send(backToLobby(false));
+    await settle();
+    later(31_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect((await roomBooth(room.code)).step).toBe("done");
   });
 });

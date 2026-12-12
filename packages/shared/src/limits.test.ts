@@ -30,6 +30,7 @@ describe("limits", () => {
       maxSessionMs: 28_800_000, // 8 h
       seatKeyIdleMs: 1_800_000, // 30 min
       rejoinCardMs: 300_000, // 5 min
+      partnerDropWaitMs: 30_000, // #42 P13
       helloTimeoutMs: 10_000, // 10 s
       retiredCodeTtlMs: 86_400_000, // 24 h
       nameChangeIntervalMs: 1000,

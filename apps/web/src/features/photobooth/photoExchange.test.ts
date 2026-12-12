@@ -655,3 +655,18 @@ describe("#25 P9: someone new in your partner's seat (withhold)", () => {
     expect(b.got).toHaveLength(1);
   });
 });
+
+describe("#42 P15: the photos don't take over the video code's close handler", () => {
+  it("the video code's own 'closed' still runs once the photos use the channel, and is put back after", () => {
+    const [ca] = channelPair();
+    let videoSawClose = 0;
+    ca.onclose = () => videoSawClose++;
+    const original = ca.onclose;
+    const { ex } = browser();
+    ex.attach(ca);
+    ca.onclose?.();
+    expect(videoSawClose).toBe(1);
+    ex.attach(null);
+    expect(ca.onclose).toBe(original);
+  });
+});

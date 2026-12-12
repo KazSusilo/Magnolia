@@ -300,6 +300,19 @@ describe("P10, P11: signal bars (her upload held back: on her tile)", () => {
     expect(bars()).toBeInTheDocument();
     expect(screen.queryByText(/connection is weak/)).not.toBeInTheDocument();
   });
+
+  it("#36 P11: on Shoot the note that opened by itself is still open at 3.5 s and closed at 4 s (the bars still red)", async () => {
+    renderWith(Array(8).fill(s(180)), { where: "shoot" });
+    const note = () => screen.queryByText("Sienna's connection is weak, photos aren't affected");
+    const after = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    await tick(); // (the first reading: red, the note opens by itself)
+    expect(note()).toBeVisible();
+    await after(3_500);
+    expect(note()).toBeVisible();
+    await after(500); // (4 s open)
+    expect(note()).not.toBeInTheDocument();
+    expect(bars()).toHaveAttribute("data-bars", "1"); // (closed by time, not because the picture recovered)
+  });
 });
 
 describe("P10, P11: the bars go on the tile of whoever's connection is the problem (changed after trying it)", () => {

@@ -81,6 +81,11 @@ export const LIMITS = {
    * empty booth lasts, so it (almost) never points at a booth that has closed. Browser-side only: no cost.
    */
   rejoinCardMs: 5 * 60 * 1000,
+  /**
+   * Alone on Done, Back to lobby (which starts a new round and clears this one's photos) waits this long after your
+   * partner's connection dropped (#42 P13): a Wi-Fi blip doesn't wipe their photos before they download.
+   */
+  partnerDropWaitMs: 30 * 1000,
   /** A new connection must say hello (name, seat key) within this time. */
   helloTimeoutMs: 10 * 1000,
   /**

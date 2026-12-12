@@ -1,6 +1,6 @@
 # 40: Server limits that hold (hardening, part 1 of 3)
 
-**Status:** Approved (2026-12-12), in progress · **PR:** #40 · **Tag:** `progress/40-server-limits`
+**Status:** Implemented in #40 · **PR:** #40 · **Tag:** `progress/40-server-limits`
 
 ## Goal
 
@@ -16,12 +16,15 @@ Part 2 (#41) is what couples would hit in the website; part 3 (#42) is the deplo
 
 **Server time**
 
-- **P1. Rooms can't be kept awake by a drip.** Each message a room receives counts the time it keeps the room
-  awake: the time since the room's previous message, at most **10 s**. A room may be kept awake at most **20
-  minutes in any hour** and **60 minutes in a day**. Past it, the room closes its connections with "This room has
-  been very busy. Please come back in N minutes." (the website shows it). Replaces "wake-ups per seat per hour",
-  which a message every 9 s never triggered.
-  - Attack: a message every 9 s from someone alone: cut off after 20 minutes awake.
+- **P1. Rooms can't be kept awake by a drip.** Each message a room receives, and each visit while someone's
+  connected (a code check, a connection), counts the time it keeps the room awake: the time since the room's
+  previous one, at most **10 s**. A room may be kept awake at most **20 minutes in each hour** (counted from its
+  first message) and **60 minutes in all**. Past the hour's 20 minutes, the room closes its connections with "This
+  room has been very busy. Please come back in N minutes." (the website shows it), and it isn't removed while
+  it waits. Past 60 minutes (or an hour's limit that would outlast the booth's 8 hours) the booth ends: "This room
+  has ended", start a new one. Replaces "wake-ups per seat per hour", which a message every 9 s never triggered.
+  - Attack: a message every 9 s from someone alone: cut off after 20 minutes awake. A code check every 12 s on
+    your own booth: the same.
   - Boundary: 20 min of awake time: still open; one more message past it: closed. A burst of 100 messages within
     a second counts about 1 s, not 100 × 10 s.
   - Real use: a date's messages come in short bursts (picking, Ready, the shoot); the logs (P10) will show real
@@ -32,11 +35,14 @@ Part 2 (#41) is what couples would hit in the website; part 3 (#42) is the deplo
 - **P2. Saying "please do the bot check" is cheap, and repeat offenders are stopped.** Past **50** code checks
   from one network in 10 minutes, a check without a bot check is refused **without writing anything** (it reads
   the count instead of adding and giving back). Bot checks that **fail** are counted on their own: **100** in 10
-  minutes from one network, or **5** from one device, and that network or device gets no code checks and no room
-  creation for 10 minutes. (A _missing_ bot check isn't counted: it's the website's normal first try on a busy
+  minutes from one network, or **5** from one device. That device gets no code checks and no room creation for 10
+  minutes; that network, for 10 minutes, needs a passed bot check for every code check and new room, and its
+  made-up answers are refused without being counted again (a campus or phone carrier's real people still get
+  through). (A _missing_ bot check isn't counted: it's the website's normal first try on a busy
   network, and counting it would pause a whole campus.) Plus at most **30 code checks a minute** per network.
   - Attack: 25,000 tokenless checks used to cost 2 writes each (add, give back); now none. Made-up bot-check
-    answers cost a write each until 100, then the network is stopped.
+    answers cost a write each until 100, then none. A limiter's cleanup alarm is set once (it used to move, a write,
+    with every new counter).
   - Replaces: failed bot checks counted only per network (20 per 10 min), which let one person's broken browser
     block a whole campus (first audit).
 - **P3. Daily caps, and junk costs nothing.** A WebSocket join is checked for a valid room code and device ID
@@ -45,7 +51,8 @@ Part 2 (#41) is what couples would hit in the website; part 3 (#42) is the deplo
   the network (first audit: a campus Wi-Fi blip locked couples out). One seat may sit down at most **60 times an
   hour**. The room no longer saves its details or budgets when nothing changed, and sets its alarm only when the
   time changes.
-  - Attack: junk connections to made-up codes cost no writes; a reconnect loop is stopped at 60 an hour.
+  - Attack: badly formed codes or device IDs cost no writes; a well-formed made-up code is a wrong guess (counted
+    like one: a code check and a wrong code); a reconnect loop is stopped at 60 an hour.
   - Real use: a date uses 5–20 connections; 2,000 a day per network leaves room for a busy campus.
 - **P4. IPv6 can't make one person look like thousands.** For IPv6, every counted action (rooms created, code
   checks, connections, failed bot checks) adds to three counters at once: the household (/64, the limits above),
@@ -55,7 +62,8 @@ Part 2 (#41) is what couples would hit in the website; part 3 (#42) is the deplo
   - Real use: a home is one household; a big shared network (a campus, a carrier) at worst sees a bot check.
 - **P5. The brake keeps dates going.** Once Cloudflare's own figures for today reach **90%** of any allowance,
   the server stops **new** rooms and **new** code checks ("Magnolia is very busy today. Please try again after
-  HH:MM.", the local time of 00:00 UTC), while everyone already in a room carries on. Each copy of the server keeps
+  HH:MM.", the local time of 00:00 UTC), while everyone already in a room carries on, and so does joining a booth someone is
+  already in (your partner waiting for you). Each copy of the server keeps
   the figures in memory and reads Cloudflare's usage analytics (a read-only token, set at the deploy) at most every
   5 minutes (not one shared object: asked on every check, it would itself stay awake all day, ~80% of the server
   time). Without the token (on your laptop, in tests) the brake is off. The query itself is written at the deploy
@@ -130,13 +138,22 @@ What #40 gives, and what's left for after the deploy:
 | Connections per network per day | 2,000 (user, 2026-12-12)                                                                                       |
 | IPv6 wider groups               | /56 at 4× and /48 at 20× the household limits; over them, the bot check rather than a block (user, 2026-12-12) |
 | Logs now, analytics later       | Server log lines in #40; PostHog after the deploy (user, 2026-12-12)                                           |
-| Room awake limits               | _Proposed:_ 20 min an hour, 60 min a day (see Cost and abuse)                                                  |
+| Room awake limits               | 20 min an hour, 60 min in all (user, approved with the spec, 2026-12-12)                                       |
 
 ## Cost and abuse (the 5 questions)
 
-- **Cost:** never a bill (free plan, no card, no relay). Each refusal now costs at most 2 requests and no writes;
-  a junk connection, no writes. The new counters (IPv6 floor and building) add up to 2 writes per counted IPv6
-  action; the brake reads Cloudflare's figures at most every 5 minutes (outside our allowance).
+- **Cost:** never a bill (free plan, no card, no relay). A refusal writes nothing (asking for a bot check, a
+  stopped device or network, a full counter, a badly formed code). It still costs requests: 1 to the server and
+  1–5 to the counters (IPv4: device + network; IPv6: device + household, floor, building), so a flood of refusals
+  from one address is stopped only by the edge rate-limit rule at the deploy (#42). A counted IPv6 action writes
+  its three counters (household, floor, building) instead of one, and a successful IPv6 room creation makes ~10
+  counter requests (each level looked at, then counted). The brake reads Cloudflare's figures at most every 5
+  minutes (outside our allowance).
+- **Still open (review):** wrong-code checks under the free 50 per 10 minutes cost ~2 writes each (the check and
+  the wrong code), so about 5 IPv4 addresses, or one IPv6 /48 (its building allows 1,000 free checks per 10
+  minutes), can still use up the day's writes. When that happens the brake (P5) stops new rooms and checks at 90%
+  and dates in progress carry on: downtime for new dates, not a bill. A daily cap on code checks per network, or
+  smaller floor/building multipliers, would close it: a decision for the user (asked with the PR).
 - **What still can't be prevented on the free plan:** someone passing the bot check by hand for many rooms. With
   P1, each room can burn at most 60 awake minutes a day (450 GB-s), so using up the day's 13,000 GB-s takes about
   **26 rooms**, each needing a bot check, from different devices and networks (30 rooms per device, the network
@@ -144,6 +161,9 @@ What #40 gives, and what's left for after the deploy:
   their allowance. Going further would mean a paid plan or closing the busiest rooms at the brake: left for
   after real numbers.
 - **Finding things:** nothing new to find; the logs hold no IPs, device IDs, codes or names.
+- **Bothering the partner (accepted):** awake time is the room's, so someone with the code (a leaked code, or a
+  partner) can use it up by connecting or checking over and over, closing the booth for the hour, or ending it.
+  The way out is the same as for any leaked code: a new booth (a new code).
 - **Bothering the partner:** P7 stops a stranger with the code from blocking your partner's return.
 - **Growth:** at 10× the dates, the logs and Cloudflare's figures show it before the brake; the brake protects
   dates in progress either way.
@@ -170,3 +190,10 @@ What #40 gives, and what's left for after the deploy:
 - 2026-12-12, before the tests: only _failed_ bot checks are counted (a missing one is the website's normal first
   try; counting it would pause a busy campus); the brake's figures are kept per server copy, not in one shared
   object (that object would stay awake all day); the analytics query is written at the deploy.
+- 2026-12-12, after the independent review (each with a failing test first): visits (code checks, connections)
+  count toward a room's awake time, not just messages (a check every 12 s kept a room awake for free); 60 minutes
+  ends the booth instead of "come back in 22 hours" (it ends at 8 hours anyway); a network stopped for made-up bot
+  check answers still lets a real pass through (campuses, phone carriers); a limiter's cleanup alarm is set once
+  (a write saved per new counter); under the brake, joining a booth someone is already in still works (a date in
+  progress); "any hour" is each hour from the room's first message; the cost claims corrected; still open: wrong-code
+  checks' writes from many addresses (see Cost and abuse).

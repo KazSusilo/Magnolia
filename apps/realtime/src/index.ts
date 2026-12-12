@@ -140,10 +140,15 @@ function verifyHuman(env: Env, token: string, ip: string): Promise<boolean> {
   return verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url);
 }
 
-/** The brake (#40 P5): a refusal while it's on, else null. */
-async function braked(env: Env, origin: string): Promise<Response | null> {
+/**
+ * The brake (#40 P5): a refusal while it's on, else null. Joining a booth someone is already in (your partner
+ * waiting for you) is a date in progress, so it goes on (review).
+ */
+async function braked(env: Env, origin: string, code?: string): Promise<Response | null> {
   const ms = await brakeFor(env);
-  return ms > 0 ? apiError("busy-today", origin, { retryAfterSeconds: toSeconds(ms) }) : null;
+  if (ms <= 0) return null;
+  if (code && (await env.ROOMS.get(env.ROOMS.idFromName(code)).occupied())) return null;
+  return apiError("busy-today", origin, { retryAfterSeconds: toSeconds(ms) });
 }
 
 /** A device stopped for failing the bot check 5 times (#40 P2), else null. */
@@ -171,7 +176,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     limit: LIMITS.roomsCreatedPerIpPerDay * level.scale,
     windowMs: DAY_MS,
     perMinute: 0,
-    blocks: ["bot-fails"],
+    challengeBlocks: ["bot-fails"],
   });
   const refusal = (r: NonNullable<Awaited<ReturnType<typeof gateAll>>>) => {
     if ("refused" in r.answer && r.answer.refused === "blocked") {
@@ -181,16 +186,23 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
       });
     }
     logLimit("roomsCreatedPerIpPerDay", r.level.scope);
-    const retry = "retryAfterMs" in r.answer ? r.answer.retryAfterMs : 0;
+    const retry = ("retryAfterMs" in r.answer ? r.answer.retryAfterMs : 0) ?? 0;
     return apiError("too-many-rooms", origin, { retryAfterSeconds: toSeconds(retry) });
   };
 
-  // A stopped or full network is refused before Turnstile is even asked (made-up answers would be free to send).
+  // A full network is refused before Turnstile is even asked. One stopped for made-up bot-check answers (#40 P2)
+  // still lets a real pass through (a campus, a phone carrier), but its failures aren't counted again (no writes).
+  let stoppedFor = 0;
   for (const level of levels) {
-    const answer = await level.stub.gate(rooms(level), true, false);
-    if (!("ok" in answer)) return refusal({ level, answer });
+    const answer = await level.stub.gate(rooms(level), false, false);
+    if ("needsBotCheck" in answer) stoppedFor = Math.max(stoppedFor, answer.retryAfterMs ?? 0);
+    else if (!("ok" in answer)) return refusal({ level, answer });
   }
   if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+    if (stoppedFor > 0) {
+      logLimit("failedBotChecksPerNetwork", "network");
+      return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(stoppedFor) });
+    }
     await recordBotFailure(device, levels);
     return apiError("bot-check-failed", origin);
   }
@@ -261,7 +273,7 @@ async function guardJoin(
   allowFull = false,
 ): Promise<{ room: RoomStub; device: LimiterStub } | Response> {
   if (!isValidRoomCode(code)) return apiError("bad-request", origin);
-  const brake = await braked(env, origin);
+  const brake = await braked(env, origin, code);
   if (brake) return brake;
 
   const device = await limiterFor(env, "device", deviceId);
@@ -276,7 +288,8 @@ async function guardJoin(
     windowMs: LIMITS.codeCheckIpWindowMs,
     perMinute: LIMITS.codeChecksPerNetworkPerMinute * level.scale,
     softAt: LIMITS.codeChecksPerIpBeforeChallenge * level.scale,
-    blocks: level === levels[0] ? ["bot-fails", wrongKey] : ["bot-fails"],
+    blocks: level === levels[0] ? [wrongKey] : [],
+    challengeBlocks: ["bot-fails"],
   });
 
   let botChecked = false;
@@ -286,11 +299,19 @@ async function guardJoin(
     const { level, answer } = refused;
     if ("needsBotCheck" in answer) {
       if (botChecked) return apiError("challenge-required", origin); // (a race: counted meanwhile)
+      const limit = answer.blockedBy ? "failedBotChecksPerNetwork" : "codeChecksPerIpBeforeChallenge";
       if (!turnstileToken) {
-        logLimit("codeChecksPerIpBeforeChallenge", level.scope);
+        logLimit(limit, level.scope);
         return apiError("challenge-required", origin);
       }
       if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+        // A network already stopped: refused, and not counted again (no writes); else counted (#40 P2).
+        if (answer.blockedBy) {
+          logLimit(limit, level.scope);
+          return apiError("too-many-attempts", origin, {
+            retryAfterSeconds: toSeconds(answer.retryAfterMs ?? 0),
+          });
+        }
         await recordBotFailure(device, levels);
         return apiError("challenge-required", origin);
       }
@@ -299,9 +320,7 @@ async function guardJoin(
     }
     const limit =
       answer.refused === "blocked"
-        ? answer.key === wrongKey
-          ? "wrongCodesPerDevice"
-          : "failedBotChecksPerNetwork"
+        ? "wrongCodesPerDevice"
         : answer.refused === "minute"
           ? "codeChecksPerNetworkPerMinute"
           : "codeChecksPerIpHardLimit";
@@ -392,7 +411,7 @@ async function joinRoom(
 
   // No pass: counted against the network (30 a minute, 2,000 a day), then treated like a check. On a busy network
   // this answers challenge-required, so the WebSocket can't be used to guess codes around the challenge.
-  const brake = await braked(env, origin);
+  const brake = await braked(env, origin, code);
   if (brake) return brake;
   const levels = await levelsFor(request, env, deviceId);
   const refused = await gateAll(
@@ -415,7 +434,7 @@ async function joinRoom(
     // A floor or building over its limit: the website does a code check (with the bot check) instead.
     if (level.scope !== "network") return apiError("challenge-required", origin);
     return apiError("too-many-connections", origin, {
-      retryAfterSeconds: toSeconds("retryAfterMs" in answer ? answer.retryAfterMs : 0),
+      retryAfterSeconds: toSeconds(("retryAfterMs" in answer ? answer.retryAfterMs : 0) ?? 0),
     });
   }
   const guarded = await guardJoin(request, env, origin, code, deviceId, undefined, true);

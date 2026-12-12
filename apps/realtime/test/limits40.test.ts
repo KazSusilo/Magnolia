@@ -1,5 +1,5 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { CLOSE_CODES, generateDeviceId } from "@magnolia/shared";
+import { CLOSE_CODES, MAX_PHOTOS, generateDeviceId } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readJson } from "../src/http";
 import { hashIdentity, networkBuckets } from "../src/identity";
@@ -48,6 +48,22 @@ async function storedText(stub: DurableObjectStub) {
   return runInDurableObject(stub, async (_o, state) =>
     JSON.stringify([...(await state.storage.list()).entries()]),
   );
+}
+
+/** Counts a Durable Object's storage writes (put, delete, deleteAll, setAlarm) from now on. */
+async function countWrites(stub: DurableObjectStub) {
+  const writes: string[] = [];
+  await runInDurableObject(stub, async (_i, state) => {
+    const storage = state.storage as unknown as Record<string, (...a: unknown[]) => unknown>;
+    for (const name of ["put", "delete", "deleteAll", "setAlarm"]) {
+      const real = storage[name]!.bind(state.storage);
+      storage[name] = (...args: unknown[]) => {
+        writes.push(name === "put" || name === "delete" ? `${name}:${String(args[0])}` : name);
+        return real(...args);
+      };
+    }
+  });
+  return writes;
 }
 
 /** Pretends a bucket has used `count` of a counter this window (plus, optionally, `minute` in the current minute). */
@@ -177,7 +193,9 @@ describe("#40 P1: rooms can't be kept awake by a drip (20 min an hour, 60 min a 
     await runDurableObjectAlarm(roomStub(code));
     expect(await (await check(code, hostPerson)).json()).toMatchObject({ error: "room-busy" });
     // …and the room itself refuses, even if the front door were bypassed.
-    const direct = await roomStub(code).fetch("http://room/", { headers: { Upgrade: "websocket" } });
+    const direct = await roomStub(code).fetch("http://room/", {
+      headers: { Upgrade: "websocket" },
+    });
     expect(direct.status).toBe(429);
   });
 
@@ -190,7 +208,7 @@ describe("#40 P1: rooms can't be kept awake by a drip (20 min an hour, 60 min a 
     expect((await host.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
   });
 
-  it("an hour after it started counting, the room opens again; after 60 awake minutes in a day it stays closed for the day", async () => {
+  it("an hour after it started counting, the room opens again; after 60 awake minutes the booth ends (it can't outlast its 8 hours)", async () => {
     const { code, hostKey, hostPerson, host } = await roomWithHost();
     const start = now;
     await drip(code, 0, 140, 9_000);
@@ -200,13 +218,27 @@ describe("#40 P1: rooms can't be kept awake by a drip (20 min an hour, 60 min a 
       const back = await joined(code, hostPerson, { seatKey: hostKey });
       await back.next("welcome");
       expect(await drip(code, 0, 140, 9_000)).toBeLessThan(140);
-      expect((await back.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
+      // The third time is the 60th minute: the booth is over ("This room has ended", start a new one).
+      expect((await back.waitForClose()).code).toBe(
+        hour === 1 ? CLOSE_CODES.roomBusy : CLOSE_CODES.sessionEnded,
+      );
     }
-    now = start + 3 * HOUR + 1000;
-    const res = await check(code, hostPerson);
-    const body = (await res.json()) as { error: string; retryAfterSeconds: number };
-    expect(body.error).toBe("room-busy");
-    expect(body.retryAfterSeconds).toBeGreaterThan(20 * 3600);
+    expect(await (await check(code, hostPerson)).json()).toMatchObject({ error: "room-ended" });
+    expect(lines.find((l) => l.event === "room-ended")).toMatchObject({ endedBy: "busy" });
+  });
+
+  it("visits count too (review): checking a booth's code every 12 s, from many networks, makes it busy after ~20 minutes", async () => {
+    const { code, host } = await roomWithHost();
+    let answer = "";
+    let checks = 0;
+    for (; checks < 140; checks++) {
+      now += 12_000;
+      answer = ((await (await check(code, person())).json()) as { error?: string }).error ?? "open";
+      if (answer === "room-busy") break;
+    }
+    expect(answer).toBe("room-busy");
+    expect(checks).toBeGreaterThan(110); // ~20 minutes of 10 s each
+    expect((await host.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
   });
 
   it("a normal date (bursts, quiet minutes) is untouched: 2 hours of 5 bursts of 20 messages every 10 minutes", async () => {
@@ -236,12 +268,17 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     const ip = newIp();
     await fill("ip", ip, "code-checks", 50);
     const net = await limiterOf("ip", ip);
-    const before = await storedText(net);
-    for (let i = 0; i < 20; i++) {
-      const res = await check("ZZZZZZ", person(ip));
+    const writes = await countWrites(net);
+    const people = Array.from({ length: 20 }, () => person(ip));
+    const deviceWrites = await Promise.all(
+      people.map(async (p) => countWrites(await limiterOf("device", p.deviceId))),
+    );
+    for (const p of people) {
+      const res = await check("ZZZZZZ", p);
       expect(await res.json()).toMatchObject({ error: "challenge-required" });
     }
-    expect(await storedText(net)).toBe(before);
+    expect(writes).toEqual([]);
+    expect(deviceWrites.flat()).toEqual([]);
     expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404); // a person passes
   });
 
@@ -266,7 +303,9 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
       });
     }
     await check("ZZZZZZ", person(ip), "bad"); // the 100th
-    const calls = turnstile.mock.calls.length;
+    // Stopped for 10 minutes: every check and every new room needs a real bot-check pass, even under 50 checks…
+    const net = await limiterOf("ip", ip);
+    const writes = await countWrites(net);
     const res = await check("ZZZZZZ", person(ip), "bad");
     expect(res.status).toBe(429);
     const body = (await res.json()) as { error: string; retryAfterSeconds: number };
@@ -274,8 +313,28 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     expect(body.retryAfterSeconds).toBeGreaterThan(9 * 60);
     expect(body.retryAfterSeconds).toBeLessThanOrEqual(10 * 60);
     expect((await createRoom(person(ip), "bad")).status).toBe(429);
-    expect(turnstile.mock.calls.length).toBe(calls);
+    expect(await (await check("ZZZZZZ", person(ip))).json()).toMatchObject({
+      error: "challenge-required",
+    });
+    expect(writes).toEqual([]); // …and made-up answers meanwhile write nothing
     expect(limitLines("failedBotChecksPerNetwork").length).toBeGreaterThan(0);
+    // …but a real person on that network (a campus, a phone carrier) still gets through.
+    turnstile.mockImplementation(async () => Response.json({ success: true }));
+    expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
+    expect((await createRoom(person(ip))).status).toBe(201);
+  });
+
+  it("wrong-code checks from many devices set the network's cleanup alarm once, not every time (review)", async () => {
+    const ip = newIp();
+    await check("ZZZZZZ", person(ip));
+    const writes = await countWrites(await limiterOf("ip", ip));
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    for (let i = 0; i < 10; i++) {
+      now += 2500;
+      await check("ZZZZZZ", person(ip));
+    }
+    expect(writes.filter((w) => w === "setAlarm")).toEqual([]);
   });
 
   it("99 failed bot checks from one network: not stopped yet", async () => {
@@ -624,13 +683,28 @@ describe("#40 P5: the brake at 90% keeps dates going", () => {
   it("new code checks are refused, but a date in progress carries on (messages, a reload, a reconnect)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true }); // made before the brake
     figures = { ...low, gbSeconds: 12_000 };
+    // (Someone else checking it: it's a date in progress, so it isn't braked; it's just full.)
     expect(await (await checkWith(room.code, person())).json()).toMatchObject({
-      error: "busy-today",
+      error: "room-full",
     });
     // The host reloads: their check uses their rejoin pass.
     expect((await checkWith(room.code, room.hostPerson)).status).toBe(200);
     room.host.send({ type: "set-name", name: "Al" });
     expect((await room.guest.next("peer-updated")).peer.name).toBe("Al");
+  });
+
+  it("…and a guest joining their host, who's already waiting in the booth, gets in; an empty or made-up booth doesn't", async () => {
+    const host = person();
+    const { code, hostKey } = await newRoomWithKey(host); // (no token: no brake for the setup)
+    const waiting = await joined(code, host, { seatKey: hostKey });
+    await waiting.next("welcome");
+    const empty = await newRoom();
+    figures = { ...low, gbSeconds: 12_000 };
+    expect((await checkWith(code, person())).status).toBe(200);
+    expect(await (await checkWith(empty, person())).json()).toMatchObject({ error: "busy-today" });
+    expect(await (await checkWith("ZZZZZZ", person())).json()).toMatchObject({
+      error: "busy-today",
+    });
   });
 
   it("reads the figures at most every 5 minutes", async () => {
@@ -845,7 +919,7 @@ describe("#40 P8: small fixes", () => {
     });
   });
 
-  it("the worst-case connection record stays under Cloudflare's 2,048-byte limit", async () => {
+  it("a lobby with the longest names stays well under Cloudflare's 2,048-byte connection record limit", async () => {
     const long = "😀".repeat(24); // the longest name, 4 bytes a character
     const room = await roomWithHost({ guest: true, lobby: true, hostName: long });
     room.guest.send({ type: "set-name", name: long });
@@ -860,8 +934,83 @@ describe("#40 P8: small fixes", () => {
           (ws) => new TextEncoder().encode(JSON.stringify(ws.deserializeAttachment())).byteLength,
         ),
     );
-    // (Measured in JSON, a little bigger than Cloudflare's own encoding; the booth's biggest card adds ~200 B.)
-    for (const size of sizes) expect(size + 400).toBeLessThan(2048);
+    // (Measured in JSON, a little bigger than Cloudflare's own encoding.)
+    for (const size of sizes) expect(size).toBeLessThan(1500);
+  });
+
+  it("the worst case (every field at its largest) is accepted by Cloudflare's own 2,048-byte check (review)", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    const big = 9_999_999_999_999;
+    await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      const ws = state.getWebSockets().find((w) => w.readyState === WebSocket.OPEN)!;
+      const a = ws.deserializeAttachment() as Record<string, unknown> & {
+        booth: Record<string, unknown>;
+      };
+      const long = "😀".repeat(24);
+      const worst = {
+        ...a,
+        device: "d".repeat(64),
+        name: long,
+        lastSeenAt: big,
+        connectedAt: big,
+        lastNameAt: big,
+        bucket: { tokens: 49.999999999, refilledAt: big },
+        budget: { count: 999_999, seatings: 999, resetAt: big },
+        boothVersion: 999_999_999,
+        boothChangedAt: Object.fromEntries(
+          [
+            "layout",
+            "sides",
+            "step",
+            "frame",
+            "activity",
+            "colour-host",
+            "colour-guest",
+            "pick-host",
+            "pick-guest",
+            "layout-host",
+            "layout-guest",
+            "frame-host",
+            "frame-guest",
+            "time-host",
+            "time-guest",
+            "roll",
+          ].map((k) => [k, big]),
+        ),
+        usage: {
+          v: 999_999_999,
+          lastAt: big,
+          hour: { ms: big, resetAt: big },
+          day: { ms: big, resetAt: big },
+          busyUntil: big,
+          messages: 999_999_999,
+          awakeMs: big,
+          writes: 999_999_999,
+          reconnects: 999_999,
+          seatsUsed: 15,
+        },
+        booth: {
+          ...a.booth,
+          names: { host: long, guest: long },
+          times: { host: -720, guest: 840 },
+          roll: { activity: "photobooth", at: big },
+          date: "2030-12-31",
+          pick: Array(4).fill(MAX_PHOTOS - 1),
+          pickBy: Array(4).fill("guest"),
+          newPerson: { host: true, guest: true },
+          clash: true,
+          choice: "lobby",
+          shoot: {
+            ...(a.booth.shoot as object),
+            photos: Array(MAX_PHOTOS).fill("guest"),
+            run: { startedAt: big, count: MAX_PHOTOS, sides: Array(MAX_PHOTOS).fill("guest") },
+            stopped: { by: "guest", reason: "connection" },
+          },
+        },
+      };
+      expect(() => ws.serializeAttachment(worst)).not.toThrow();
+      ws.serializeAttachment(a); // (put it back)
+    });
   });
 });
 

@@ -1365,12 +1365,20 @@ refusal (and every room's end) writes a log line with nothing personal in it. Sp
    bodies stop at 8 KB even without a size header; wrong codes count per device and network, so a stranger with
    your device ID can't lock you out; an old remembered colour (Yellow) no longer disconnects you; a takeover
    doesn't inherit the last person's local time.
-8. **The ripple:** 22 older tests changed because #40 changed their numbers on purpose (30 code checks a minute,
+8. **The independent review** (a fresh reviewer given only the spec and the code) found two highs, each fixed
+   with a failing test first: a code check every 12 s kept a booth awake for free (only messages were charged),
+   so visits now count too; and every new counter moved the limiter's cleanup alarm (a write each time), now set
+   once. Also: 60 awake minutes now ends the booth (it said "come back in 22 hours" to a booth that ends at 8); a
+   network stopped for made-up bot-check answers still lets a real person through; under the brake, a guest can
+   still join the host who's waiting for them. One thing stays open, for the user to decide: wrong-code checks
+   under the free 50 still cost ~2 writes each, so a handful of addresses (or one IPv6 /48) can still reach the
+   brake.
+9. **The ripple:** 22 older tests changed because #40 changed their numbers on purpose (30 code checks a minute,
    100 / 5 failed bot checks, wake-ups replaced by awake time, a newcomer replacing a silent one), each updated
    with a "(#40 …)" note. A shared test now accepts an unknown colour in hello.
-9. **What's still possible, said out loud:** on the free plan, someone solving bot checks by hand for about **26
-   rooms** (instead of 4) from different devices and networks can still use a day's server time. The brake stops
-   new rooms at 90%; going further means a paid plan, left for after real numbers. The brake's analytics query and
-   the counters' own server time can only be checked on the real Cloudflare (#42).
+10. **What's still possible, said out loud:** on the free plan, someone solving bot checks by hand for about **26
+    rooms** (instead of 4) from different devices and networks can still use a day's server time. The brake stops
+    new rooms at 90%; going further means a paid plan, left for after real numbers. The brake's analytics query and
+    the counters' own server time can only be checked on the real Cloudflare (#42).
 
 **Numbers:** shared 215, web 857, realtime 514 tests; e2e: TBD; mutations: TBD; reviews: TBD.

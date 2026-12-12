@@ -110,15 +110,20 @@ export interface GateRule {
   perMinute: number;
   /** From this many events in the window, a passed bot check is needed (undefined: never). */
   softAt?: number;
-  /** Failure blocks to check first (e.g. "bot-fails"), each a GuessState key. */
+  /** Failure blocks to check first (e.g. a device's wrong codes), each a GuessState key: refused while blocked. */
   blocks?: string[];
+  /**
+   * Blocks that ask for a passed bot check instead of refusing (#40 P2, review: a network stopped for made-up bot
+   * check answers still lets a real person through).
+   */
+  challengeBlocks?: string[];
 }
 
 export type GateAnswer =
   | { ok: true; next: RatedWindow }
   | { refused: "blocked"; key: string; retryAfterMs: number }
   | { refused: "window" | "minute"; retryAfterMs: number }
-  | { needsBotCheck: true };
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
 
 /**
  * One check of a counter (#40): blocked → full window → full minute → needs a bot check → counted. Nothing is written
@@ -134,6 +139,10 @@ export function gate(
   for (const key of rule.blocks ?? []) {
     const ms = blockedFor(blocks[key], now);
     if (ms > 0) return { refused: "blocked", key, retryAfterMs: ms };
+  }
+  for (const key of rule.challengeBlocks ?? []) {
+    const ms = blockedFor(blocks[key], now);
+    if (ms > 0 && !botChecked) return { needsBotCheck: true, blockedBy: key, retryAfterMs: ms };
   }
   const window =
     !current || now >= current.resetAt ? { count: 0, resetAt: now + rule.windowMs } : current;

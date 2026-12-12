@@ -17,7 +17,7 @@ export type GateResult =
   | { ok: true }
   | { refused: "blocked"; key: string; retryAfterMs: number }
   | { refused: "window" | "minute"; retryAfterMs: number }
-  | { needsBotCheck: true };
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
 
 /**
  * Rate-limit counters for ONE identity (a hashed device ID or a hashed IP address). One instance per
@@ -100,7 +100,9 @@ export class Limiter extends DurableObject<Env> {
   async gate(rule: GateRule, botChecked: boolean, count = true): Promise<GateResult> {
     const now = Date.now();
     const blocks: Record<string, GuessState | undefined> = {};
-    for (const key of rule.blocks ?? []) blocks[key] = await this.ctx.storage.get<GuessState>(key);
+    for (const key of [...(rule.blocks ?? []), ...(rule.challengeBlocks ?? [])]) {
+      blocks[key] = await this.ctx.storage.get<GuessState>(key);
+    }
     const answer = gate(
       await this.ctx.storage.get<RatedWindow>(rule.name),
       blocks,
@@ -144,9 +146,12 @@ export class Limiter extends DurableObject<Env> {
     else await this.ctx.storage.setAlarm(latest);
   }
 
+  /**
+   * Makes sure a cleanup alarm is set. Only when there's none (each set is a storage write: review, every new
+   * counter used to move it): when it goes off, `alarm()` moves it to the latest expiry.
+   */
   private async scheduleCleanup(at: number) {
-    const current = await this.ctx.storage.getAlarm();
-    if (current === null || current < at) await this.ctx.storage.setAlarm(at);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(at);
   }
 }
 

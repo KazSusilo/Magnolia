@@ -15,7 +15,7 @@ export interface RoomSummary {
   messages: number;
   writes: number;
   reconnects: number;
-  endedBy: "empty" | "8-hours";
+  endedBy: "empty" | "8-hours" | "busy";
 }
 
 /** A room ended: what it really cost. */

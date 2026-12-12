@@ -520,6 +520,8 @@ tuned on real traffic.
 - Found while building: a busy room would have been deleted after 5 empty minutes, so "This room has been very
   busy. Please come back in N minutes." would have pointed at nothing. A busy room now counts as empty only from
   when it opens again.
+- The independent review found two holes the tests hadn't: a code check every 12 s kept a booth awake for free,
+  and every new counter cost an extra write. Both fixed with a failing test first, along with three smaller ones.
 - What's still possible on the free plan, said out loud: someone solving bot checks by hand for about **26
   rooms** (instead of 4) can still use a day's server time. The brake stops new rooms at 90%.
 

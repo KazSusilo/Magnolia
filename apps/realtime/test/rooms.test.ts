@@ -224,10 +224,11 @@ describe("checking codes", () => {
       for (let i = 0; i < LIMITS.failedBotChecksPerNetwork; i++) {
         await check("ZZZZZZ", person(ip), "bad-token");
       }
-      const callsBefore = turnstile.mock.calls.length;
       const res = await check("ZZZZZZ", person(ip), "bad-token");
       expect(res.status).toBe(429);
-      expect(turnstile.mock.calls.length).toBe(callsBefore); // Turnstile wasn't even called
+      // (changed by #40 review: Turnstile is still asked, so a real person on that network gets through)
+      turnstile.mockImplementation(async () => Response.json({ success: true }));
+      expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     });
 
     it("past 200 attempts the network is blocked, even with valid human checks", async () => {

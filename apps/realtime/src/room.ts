@@ -219,6 +219,11 @@ export class Room extends DurableObject<Env> {
     return true;
   }
 
+  /** Someone is in the booth (#40 P5: under the brake, their partner may still join: a date in progress). */
+  async occupied(): Promise<boolean> {
+    return (await this.meta()) !== undefined && this.seated().length > 0;
+  }
+
   /** Milliseconds until a busy room opens again (#40 P1), 0 if it isn't busy. */
   async busyFor(): Promise<number> {
     const u = await this.usage();
@@ -231,7 +236,7 @@ export class Room extends DurableObject<Env> {
       const retired = await this.retired();
       return retired && retired.until > Date.now() ? retired.reason : "not-found";
     }
-    if ((await this.usage()).busyUntil > Date.now()) return "busy";
+    if (await this.chargeVisit()) return (await this.meta()) ? "busy" : "ended";
     // Silent connections don't count (but aren't removed here: that happens quietly when someone joins).
     const live = this.seated().filter((ws) => !this.isStale(ws, Date.now()));
     return live.length >= meta.maxParticipants ? "full" : "open";
@@ -245,9 +250,7 @@ export class Room extends DurableObject<Env> {
     const meta = await this.meta();
     if (!meta) return new Response("Room not found", { status: 404 });
 
-    if ((await this.usage()).busyUntil > Date.now()) {
-      return new Response("Room is busy", { status: 429 });
-    }
+    if (await this.chargeVisit()) return new Response("Room is busy", { status: 429 });
     // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
     // connection still looks alive). A newcomer takes the slot from one that hasn't said hello (#40 P7: a
     // stranger with the code holding it silently can't keep your partner out for 10 s at a time).
@@ -801,8 +804,24 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.open()) ws.serializeAttachment({ ...attachment(ws), usage: u });
   }
 
-  /** Counts one message's awake time (#40 P1). True if the room is now (or still) busy. */
-  private chargeAwake(u: Usage, now: number): boolean {
+  /**
+   * A visit (a code check, a connection) wakes the room too, so it's charged like a message (review: a check every
+   * 12 s kept a room awake for free). Only while someone's connected: that's when the usage is kept without a
+   * write (and when a quiet room's wake-ups cost the most). True if the room is busy.
+   */
+  private async chargeVisit(): Promise<boolean> {
+    const u = await this.usage();
+    if (this.open().length === 0) return u.busyUntil > Date.now();
+    if (this.chargeAwake(u, Date.now(), false)) {
+      await this.closeBusy(u);
+      return true;
+    }
+    this.shareUsage(u);
+    return false;
+  }
+
+  /** Counts one message's (or visit's) awake time (#40 P1). True if the room is now (or still) busy. */
+  private chargeAwake(u: Usage, now: number, message = true): boolean {
     if (u.busyUntil > now) return true;
     const gap = u.lastAt
       ? Math.min(Math.max(0, now - u.lastAt), LIMITS.awakeGapMs)
@@ -812,7 +831,7 @@ export class Room extends DurableObject<Env> {
     u.hour.ms += gap;
     u.day.ms += gap;
     u.awakeMs += gap;
-    u.messages++;
+    if (message) u.messages++;
     u.lastAt = now;
     u.v++;
     const overDay = u.day.ms > LIMITS.roomAwakeMsPerDay;
@@ -822,8 +841,26 @@ export class Room extends DurableObject<Env> {
     return true;
   }
 
-  /** Closes everyone out of a room that's been kept awake too long, saying how long until it opens again. */
+  /**
+   * Closes everyone out of a room that's been kept awake too long, saying how long until it opens again. If that's
+   * past the booth's 8 hours (always, for the day's 60 minutes), the booth ends instead (review: "come back in 22
+   * hours" to a booth that ends at 8 couldn't be acted on).
+   */
   private async closeBusy(u: Usage) {
+    const meta = await this.meta();
+    if (meta && u.busyUntil >= meta.createdAt + LIMITS.maxSessionMs) {
+      this.shareUsage(u);
+      for (const ws of this.open()) {
+        ws.serializeAttachment({ ...attachment(ws), state: "closed" });
+        try {
+          ws.close(CLOSE_CODES.sessionEnded, "Booth very busy");
+        } catch {
+          // already gone
+        }
+      }
+      await this.retire("ended", "busy", meta);
+      return;
+    }
     const seconds = Math.ceil(Math.max(0, u.busyUntil - Date.now()) / 1000);
     this.shareUsage(u);
     for (const ws of this.open()) {

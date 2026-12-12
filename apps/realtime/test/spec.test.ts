@@ -153,17 +153,15 @@ describe("creating rooms", () => {
     expect((await body(failed)).error).toBe("bot-check-failed");
   });
 
-  it("after 100 failed bot checks per network (#40 P2; was 20), Turnstile isn't even called", async () => {
+  it("after 100 failed bot checks per network (#40 P2; was 20), made-up answers are refused (not counted again)", async () => {
     const spy = mockTurnstile(false);
     const ip = newIp();
     for (let i = 0; i < 100; i++) {
       expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
     }
-    const calls = spy.mock.calls.length;
-    expect(calls).toBe(100);
+    expect(spy.mock.calls.length).toBe(100);
     const res = await createRoom(person(ip));
-    expect(res.status).toBeGreaterThanOrEqual(400);
-    expect(spy.mock.calls.length).toBe(calls);
+    expect(res.status).toBe(429); // (#40 review: Turnstile is still asked, so a real person gets through)
   });
 
   it("refuses other origins and missing origins on every endpoint", async () => {
@@ -728,12 +726,10 @@ describe("#11 extra boundaries (literal numbers from the spec)", () => {
       expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
     }
     expect(spy.mock.calls.length).toBe(100);
-    c.advance(10 * MIN - 1000); // 9 min 59 s: still capped, Turnstile not called
+    c.advance(10 * MIN - 1000); // 9 min 59 s: still stopped (made-up answers refused)
     expect((await createRoom(person(ip))).status).toBe(429);
-    expect(spy.mock.calls.length).toBe(100);
-    c.advance(2000); // just past 10 min: Turnstile is asked again
+    c.advance(2000); // just past 10 min: an ordinary failed bot check again
     expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
-    expect(spy.mock.calls.length).toBe(101);
   });
 
   it("#11 P22: a burst of 50: hello plus 49 messages at one instant stays connected; one more gets 4029", async () => {

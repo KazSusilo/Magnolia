@@ -600,8 +600,10 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
   check (with the bot check), and room creation is refused. Rotating through a /48's 65,536 households hits the
   building's limit in about a minute; a home is one household. IPv4: one counter (the address), unchanged.
 - **Failed bot checks (#40):** only checks that _fail_ (a made-up answer) are counted: 100 per network in 10
-  minutes (IPv6 floor 400, building 2,000) or 5 per device, and that network or device gets no code checks and no
-  room creation for 10 minutes (Turnstile isn't even asked meanwhile). A _missing_ bot check isn't counted: it's
+  minutes (IPv6 floor 400, building 2,000) or 5 per device. That device gets no code checks and no room creation for
+  10 minutes; that network needs a passed bot check for every check and new room for 10 minutes, and its made-up
+  answers meanwhile are refused without being counted again (no writes), so real people on a campus or a phone
+  carrier still get through (review). A _missing_ bot check isn't counted: it's
   the website's normal first try on a busy network, and counting it would pause a whole campus. Replaces #11's 20
   failed checks per IP, which let one person's broken browser block a campus.
 - **Join passes:** a successful check gives that device a one-time pass to open that room's WebSocket within 2
@@ -611,12 +613,15 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
   campus Wi-Fi blip can't lock couples out. A badly formed code or device ID is refused before anything is counted
   or saved.
 - **Creating rooms:** every create needs Turnstile, so the per-network backstop (2,000/day) only stops paid CAPTCHA
-  farms. A stopped or full network is refused before Turnstile is even asked.
-- **Server time per room (#40):** each message the room receives counts the time since the room's previous message,
-  at most 10 s (a quiet room sleeps after about that), so a burst of 100 messages in a second counts about 1 s. A
-  room may be kept awake at most 20 minutes an hour and 60 minutes a day; past it, the room closes everyone's
-  connections with "This room has been very busy. Please come back in N minutes." and turns people away until then.
-  A busy room counts as empty only from when it opens again, so it's still there to come back to. Replaces #11's
+  farms. A full network is refused before Turnstile is even asked; a stopped one (made-up answers) needs a real pass.
+- **Server time per room (#40):** each message the room receives, and each visit while someone's connected (a code
+  check, a connection: the review found a check every 12 s kept a room awake for free), counts the time since the
+  room's previous one, at most 10 s (a quiet room sleeps after about that), so a burst of 100 messages in a second
+  counts about 1 s. A room may be kept awake at most 20 minutes in each hour (from its first message) and 60 minutes
+  in all. Past the hour's 20, the room closes everyone's connections with "This room has been very busy. Please come
+  back in N minutes." and turns people away until then; a busy room counts as empty only from when it opens again,
+  so it's still there to come back to. Past 60 (or an hour's limit that would outlast the booth's 8 hours), the
+  booth ends ("This room has ended", start a new one). Replaces #11's
   wake-ups per seat, which a message every 9 s never triggered. One seat may also sit down (a join, a reconnect, a
   reload) at most 60 times an hour, so a reconnect loop can't burn writes.
 - **The brake (#40):** once Cloudflare's own figures for today reach 90% of any free allowance (either request
@@ -879,3 +884,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 157 | A newcomer takes the hello slot from a connection that hasn't said hello                                                          | Refuse the newcomer (#11)                                                 | A stranger with the code could keep your partner from coming back, 10 s at a time                                                                                                          |
 | 158 | Test bot-check keys and a short or example salt refused off 127.0.0.1                                                             | Trust the deploy checklist                                                | A copy-pasted development setting can't reach the real site                                                                                                                                |
 | 159 | Log lines now (each refusal, each room's summary); PostHog after the deploy                                                       | Analytics now; nothing until launch                                       | The limits get tuned on real numbers; no IPs, device IDs, codes or names in them (the user)                                                                                                |
+| 160 | A visit (code check, connection) to a booth with someone in it counts toward its awake time                                       | Only messages                                                             | The review found a check every 12 s kept a room awake for free                                                                                                                             |
+| 161 | 60 awake minutes (or an hour's limit past the 8 hours) ends the booth                                                             | "Come back in N minutes"                                                  | A booth ends at 8 hours: "come back in 22 hours" couldn't be acted on (review)                                                                                                             |
+| 162 | A network stopped for made-up bot-check answers still lets a real pass through (made-up ones not counted again)                   | No checks at all from it for 10 min                                       | A campus or phone carrier's real people aren't shut out by one script (review)                                                                                                             |
+| 163 | Under the brake, joining a booth someone is already in still works                                                                | All new code checks stopped                                               | Your partner waiting for you is a date in progress (review; easy to revert)                                                                                                                |

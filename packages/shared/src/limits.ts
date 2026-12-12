@@ -106,8 +106,9 @@ export const LIMITS = {
 
   // --- Bot checks (#40 P2) ---
   /**
-   * Bot checks that FAIL (a made-up answer), per network and per device, in 10 minutes. At the limit that network
-   * or device gets no code checks and no room creation for 10 minutes, and Turnstile isn't even asked. A MISSING bot
+   * Bot checks that FAIL (a made-up answer), per network and per device, in 10 minutes. At the limit that device
+   * gets no code checks and no room creation for 10 minutes; that network needs a passed bot check for each (its
+   * made-up answers are refused and not counted again, so real people there still get through). A MISSING bot
    * check isn't counted: it's the website's normal first try on a busy network (counting it would pause a campus).
    */
   failedBotChecksPerNetwork: 100,

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.10](https://github.com/KazSusilo/Magnolia/compare/v0.2.9...v0.2.10) (2026-12-12)
+
+
+### Features
+
+* what couples could hit (hardening 2 of 3) ([#42](https://github.com/KazSusilo/Magnolia/issues/42)) ([c1bd80e](https://github.com/KazSusilo/Magnolia/commit/c1bd80e60bf344ac106ce1aa4a5330168a63b33e))
+
 ## [0.2.9](https://github.com/KazSusilo/Magnolia/compare/v0.2.8...v0.2.9) (2026-12-12)
 
 

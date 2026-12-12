@@ -129,7 +129,11 @@ describe("joining a room", () => {
       join(code, person()),
     ]);
     for (const r of results) {
-      if (r.socket) expect((await r.socket.waitForClose()).code).toBe(CLOSE_CODES.roomFull);
+      // (#40 P7: a newcomer may take the waiting slot from one that hadn't said hello yet: closed 4015.)
+      if (r.socket)
+        expect([CLOSE_CODES.roomFull, CLOSE_CODES.helloTimedOut]).toContain(
+          (await r.socket.waitForClose()).code,
+        );
       else expect(r.res.status).toBe(409);
     }
     expect(host.closed).toBeNull();

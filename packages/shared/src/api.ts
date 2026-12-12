@@ -42,6 +42,10 @@ export const API_ERRORS = [
   "too-many-attempts",
   "too-many-connections",
   "not-configured",
+  /** #40 P1: this room has been kept awake too long; come back in `retryAfterSeconds`. */
+  "room-busy",
+  /** #40 P5: Magnolia is near today's free allowance; no new rooms or checks until 00:00 UTC (`retryAfterSeconds`). */
+  "busy-today",
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
 

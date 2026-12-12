@@ -37,18 +37,33 @@ describe("limits", () => {
       pickChangeGapMs: 250, // #30 P15: at most one pick change per 250 ms each
       timeChangeGapMs: 250, // #30 P11: at most one local-time change per 250 ms each
       rollGapMs: 3000, // #30 P17: one Random roll per room every 3 s
-      // Bot checks
-      failedBotChecksPerIp: 20,
+      codeChecksPerNetworkPerMinute: 30, // #40 P2
+      // Bot checks (#40 P2: failed ones only, per network and per device; then 10 min blocked)
+      failedBotChecksPerNetwork: 100,
+      failedBotChecksPerDevice: 5,
       failedBotCheckWindowMs: 600_000, // 10 min
+      failedBotCheckBlockMs: 600_000, // 10 min
+      // IPv6 (#40 P4): floor /56 and building /48
+      ipv6FloorScale: 4,
+      ipv6BuildingScale: 20,
       // Connections and messages
       connectionsPerIpPerMinute: 30,
+      connectionsPerNetworkPerDay: 2000, // #40 P3
       messagesPerSecond: 20,
       messageBurst: 50,
       maxMessageBytes: 16_384,
       seatMessagesPerHour: 1000,
-      seatWakesPerHour: 120,
+      seatingsPerSeatPerHour: 60, // #40 P3
+      roomAwakeMsPerHour: 1_200_000, // #40 P1: 20 min
+      roomAwakeMsPerDay: 3_600_000, // #40 P1: 60 min
       boothChangeGapMs: 500,
-      wakeGapMs: 10_000, // 10 s
+      awakeGapMs: 10_000, // #40 P1: a message keeps a room awake at most 10 s
+      // The brake (#40 P5)
+      brakeAt: 0.9,
+      brakeReadEveryMs: 300_000, // 5 min
+      freeRequestsPerDay: 100_000,
+      freeGbSecondsPerDay: 13_000,
+      freeRowsWrittenPerDay: 100_000,
       // The shoot (#17)
       photoGraceMs: 1000, // a photo counts only if a stop came at least 1 s after it
       swapLockMs: 1000, // no Swap sides in the last 1 s before a photo

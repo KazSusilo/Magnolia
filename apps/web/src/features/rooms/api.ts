@@ -132,6 +132,19 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
       return "Can't reach Magnolia right now. Check your connection and try again.";
     case "not-configured":
       return "Rooms aren't set up on this site yet.";
+    case "room-busy":
+      return `This room has been very busy. Please come back ${
+        f.retryAfterSeconds ? `in ${formatWait(f.retryAfterSeconds)}` : "later"
+      }.`;
+    case "busy-today": {
+      // (#40 P5) until 00:00 UTC, shown in your own time.
+      if (!f.retryAfterSeconds) return "Magnolia is very busy today. Please try again later.";
+      const at = new Date(Date.now() + f.retryAfterSeconds * 1000).toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
+      return `Magnolia is very busy today. Please try again after ${at}.`;
+    }
     default:
       return "Something went wrong. Please try again.";
   }

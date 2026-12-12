@@ -153,14 +153,14 @@ describe("creating rooms", () => {
     expect((await body(failed)).error).toBe("bot-check-failed");
   });
 
-  it("after 20 failed bot checks per network, Turnstile isn't even called", async () => {
+  it("after 100 failed bot checks per network (#40 P2; was 20), Turnstile isn't even called", async () => {
     const spy = mockTurnstile(false);
     const ip = newIp();
-    for (let i = 0; i < LIMITS.failedBotChecksPerIp; i++) {
+    for (let i = 0; i < 100; i++) {
       expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
     }
     const calls = spy.mock.calls.length;
-    expect(calls).toBe(LIMITS.failedBotChecksPerIp);
+    expect(calls).toBe(100);
     const res = await createRoom(person(ip));
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(spy.mock.calls.length).toBe(calls);
@@ -254,8 +254,9 @@ describe("per-network code checks (50 free → challenge → 200 block)", () => 
     const code = await newRoom();
     const ip = newIp();
     const p = person(ip);
-    // Real codes count too.
+    // Real codes count too. (At most 30 a minute since #40 P2, so 2.5 s apart.)
     for (let i = 0; i < LIMITS.codeChecksPerIpBeforeChallenge; i++) {
+      c.advance(2500);
       expect((await check(code, person(ip))).status).toBe(200);
     }
     const challenged = await check(code, p);
@@ -719,20 +720,20 @@ describe("signal relay", () => {
 });
 
 describe("#11 extra boundaries (literal numbers from the spec)", () => {
-  it("#11 P3: the failed-bot-check cap lifts after 10 minutes (Turnstile is called again)", async () => {
+  it("#11 P3: the failed-bot-check cap lifts after 10 minutes (Turnstile is called again; #40 P2: 100 per network)", async () => {
     const spy = mockTurnstile(false);
     const c = clock();
     const ip = newIp();
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 100; i++) {
       expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
     }
-    expect(spy.mock.calls.length).toBe(20);
+    expect(spy.mock.calls.length).toBe(100);
     c.advance(10 * MIN - 1000); // 9 min 59 s: still capped, Turnstile not called
     expect((await createRoom(person(ip))).status).toBe(429);
-    expect(spy.mock.calls.length).toBe(20);
+    expect(spy.mock.calls.length).toBe(100);
     c.advance(2000); // just past 10 min: Turnstile is asked again
     expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
-    expect(spy.mock.calls.length).toBe(21);
+    expect(spy.mock.calls.length).toBe(101);
   });
 
   it("#11 P22: a burst of 50: hello plus 49 messages at one instant stays connected; one more gets 4029", async () => {
@@ -813,19 +814,16 @@ describe("budgets", () => {
     },
   );
 
-  // Spec ambiguity (category b): the server counts a seat's FIRST message of the hour as a wake-up (its budget
-  // starts with lastAt = 0), even right after hello. So wake #1 is "wake0000" below.
   it(
-    "120 wake-ups per seat per hour: the 120th is fine, the 121st closes (4029); survives reconnects; resets after an hour",
+    "#40 P1 (replaces the 120 wake-ups): the room's awake time survives a reconnect, closes the room (4030) at 20 minutes, and resets after an hour",
     { timeout: 60000 },
     async () => {
       mockTurnstile();
       const c = clock();
       const r = await roomWithHost({ guest: true });
-      r.host.send(media("wake0000"));
-      await r.guest.next("signal");
+      // Each message 11 s after the last keeps the room awake 10 s (the most one message counts).
       for (let i = 1; i <= 60; i++) {
-        c.advance(LIMITS.wakeGapMs + 1000);
+        c.advance(11_000);
         r.host.send(media(`wake${String(i).padStart(4, "0")}`));
         await r.guest.next("signal");
       }
@@ -834,27 +832,25 @@ describe("budgets", () => {
       await stayAlive(r.guest);
       const h2 = await joined(r.code, r.hostPerson, { seatKey: r.hostKey });
       await h2.next("welcome");
-      h2.send(media("burstnotwake")); // within the gap of the hello: not a wake
-      await r.guest.next("signal");
-      // wake0000 already counted as wake #1 (see the note above), so 119 gap-separated messages make 120.
-      for (let i = 61; i < LIMITS.seatWakesPerHour; i++) {
-        c.advance(LIMITS.wakeGapMs + 1000);
+      let sent = 0;
+      for (let i = 61; i <= 130 && !h2.closed; i++) {
+        c.advance(11_000);
         h2.send(media(`wake${String(i).padStart(4, "0")}`));
         await Promise.race([r.guest.next("signal"), h2.waitForClose()]);
-        expect(h2.closed).toBeNull();
+        sent++;
       }
-      expect(h2.closed).toBeNull();
-      c.advance(LIMITS.wakeGapMs + 1000);
-      h2.send(media("wake0120")); // the 121st wake
-      expect((await h2.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
-      expect(r.guest.closed).toBeNull();
+      // ~60 messages before (600 s) + the hellos: the room closes before 120 in all.
+      expect(sent).toBeLessThan(62);
+      expect((await h2.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
+      expect((await r.guest.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
       c.advance(HOUR + MIN);
-      await stayAlive(r.guest);
       const h3 = await joined(r.code, r.hostPerson, { seatKey: r.hostKey });
       await h3.next("welcome");
-      c.advance(LIMITS.wakeGapMs + 1000);
+      const g3 = await joined(r.code, r.guestPerson, { seatKey: r.guestKey });
+      await g3.next("welcome");
+      c.advance(11_000);
       h3.send(media("wakeAfterReset"));
-      expect((await r.guest.next("signal")).signal.session).toBe("wakeAfterReset");
+      expect((await g3.next("signal")).signal.session).toBe("wakeAfterReset");
     },
   );
 

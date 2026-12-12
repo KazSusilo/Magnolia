@@ -312,6 +312,16 @@ describe("RoomView: before and after", () => {
     });
   }
 
+  it("#40 P1: closed because the room has been very busy → says when to come back, with Try again", async () => {
+    const ws = await renderInRoom();
+    act(() => ws.serverClose(CLOSE_CODES.roomBusy, "Room busy 1200"));
+    expect(
+      screen.getByRole("heading", { name: "This room has been very busy" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Please come back in 20 minutes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
   it("'Use it here instead' takes the booth back from the other tab", async () => {
     const ws = await renderInRoom();
     act(() => ws.serverClose(CLOSE_CODES.replaced));

@@ -638,6 +638,11 @@ Accounts and couple pairing (one account is enough; guests via code) · saved ga
 · shared backgrounds and face filters (on-device person segmentation) · more frame art · Draw Together, Questions,
 Mini-games · iOS app (`apps/mobile` in the same monorepo, versioned separately).
 
+**Later: analytics and tuning the limits.** #40 adds server log lines (each refusal, each room's summary); the
+deploy turns on Cloudflare's Workers Logs to keep them; PostHog (free, no card) for website events comes after the
+deploy; the limits are tuned about a week after launch. The plan is in
+[the #40 spec](specs/40-server-limits.md#later-analytics-so-the-limits-get-tuned-on-real-numbers).
+
 **Later:** see your partner's cursor (over the same direct channel as the photos, so it costs nothing).
 
 **"Hide my location" (later, with guest mode).** A personal toggle that forces your side of the call through the

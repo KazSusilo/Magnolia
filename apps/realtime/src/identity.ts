@@ -1,3 +1,5 @@
+import { LIMITS } from "@magnolia/shared";
+
 /**
  * Who is calling, for rate limits only. IPs and device IDs are hashed with a secret salt before use, so
  * nothing stored can be turned back into an address or ID.
@@ -38,6 +40,39 @@ export function ipBucket(ip: string): string {
     .join(":")}::/64`;
 }
 
+/** Where a network's counters are kept: its own bucket, and for IPv6 its wider groups too (#40 P4). */
+export interface NetworkBucket {
+  /** What the counter is keyed by (hashed before use): an IPv4 address or an IPv6 prefix like "2001:db8::/48". */
+  bucket: string;
+  /** How many times the household limits apply at this level. */
+  scale: number;
+  scope: "network" | "floor" | "building";
+}
+
+/**
+ * IPv4 (or anything that isn't plain IPv6): one bucket. IPv6: its household (/64, the limits as they are), its floor
+ * (/56: 4×) and its building (/48: 20×), so rotating through a /48's 65,536 households doesn't give 65,536 budgets.
+ */
+export function networkBuckets(ip: string): NetworkBucket[] {
+  const household = ipBucket(ip);
+  if (!household.endsWith("::/64")) return [{ bucket: household, scale: 1, scope: "network" }];
+  const h = expandIpv6(ip)!;
+  const hex = (n: number) => n.toString(16);
+  return [
+    { bucket: household, scale: 1, scope: "network" },
+    {
+      bucket: `${hex(h[0]!)}:${hex(h[1]!)}:${hex(h[2]!)}:${hex(h[3]! & 0xff00)}::/56`,
+      scale: LIMITS.ipv6FloorScale,
+      scope: "floor",
+    },
+    {
+      bucket: `${hex(h[0]!)}:${hex(h[1]!)}:${hex(h[2]!)}::/48`,
+      scale: LIMITS.ipv6BuildingScale,
+      scope: "building",
+    },
+  ];
+}
+
 /** Parses an IPv6 address (incl. "::" shorthand and an embedded IPv4 tail) into 8 numbers, or null. */
 function expandIpv6(ip: string): number[] | null {
   let address = ip.split("%")[0]!.toLowerCase(); // drop a zone index like "%eth0"
@@ -68,6 +103,12 @@ export async function limiterName(env: Env, kind: IdentityKind, value: string): 
 
 export async function limiterFor(env: Env, kind: IdentityKind, value: string) {
   return env.LIMITER.get(env.LIMITER.idFromName(await limiterName(env, kind, value)));
+}
+
+/** The Limiter for one network bucket (already grouped: see `networkBuckets`). */
+export async function limiterForBucket(env: Env, bucket: string) {
+  const name = `ip:${await hashIdentity(env.IP_HASH_SALT, "ip", bucket)}`;
+  return env.LIMITER.get(env.LIMITER.idFromName(name));
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);

@@ -190,14 +190,24 @@ describe("defense in depth: the room checks for itself", () => {
     expect(res.webSocket).toBeNull();
   });
 
-  it("a full room refuses a direct join (both seats plus the one waiting slot taken)", async () => {
+  it("a full room holds at most one newcomer saying hello (#40 P7: the next one replaces a silent one)", async () => {
     const { code } = await roomWithHost({ guest: true });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
     const waiting = await stub.fetch("http://room/", { headers: { Upgrade: "websocket" } });
     expect(waiting.status).toBe(101); // one newcomer may connect and say hello (then gets turned away)
     waiting.webSocket!.accept();
-    const res = await stub.fetch("http://room/", { headers: { Upgrade: "websocket" } });
-    expect(res.status).toBe(409);
+    const closed = new Promise<number>((r) =>
+      waiting.webSocket!.addEventListener("close", (e) => r(e.code)),
+    );
+    const next = await stub.fetch("http://room/", { headers: { Upgrade: "websocket" } });
+    expect(next.status).toBe(101);
+    expect(await closed).toBe(CLOSE_CODES.helloTimedOut);
+    const open = await runInDurableObject(
+      stub,
+      async (_o, state) =>
+        state.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN).length,
+    );
+    expect(open).toBe(3); // the two seated, and one newcomer
   });
 
   it("creating an existing room again is refused (codes can't be hijacked)", async () => {
@@ -297,13 +307,18 @@ describe("room lifetimes", () => {
     for (let i = 0; i < LIMITS.wrongCodesPerDevice; i++) await check("ZZZZZZ", who);
     expect((await check(code, who)).status).toBe(429);
 
-    // Jump the device's block to "15 minutes later".
-    const hash = await hashIdentity(env.IP_HASH_SALT, "device", who.deviceId);
+    // Jump the device's block to "15 minutes later". (Since #40 P8 it's kept per device and network: in the
+    // network's counters, under the device's hash.)
+    const hash = await hashIdentity(env.IP_HASH_SALT, "ip", who.ip);
     await runInDurableObject(
-      env.LIMITER.get(env.LIMITER.idFromName(`device:${hash}`)),
+      env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`)),
       async (_obj, state) => {
-        const guesses = (await state.storage.get<{ blockedUntil?: number }>("wrong-codes"))!;
-        await state.storage.put("wrong-codes", { ...guesses, blockedUntil: Date.now() - 1 });
+        const keys = [...(await state.storage.list()).keys()].filter((k) =>
+          k.startsWith("wrong-codes:"),
+        );
+        expect(keys).toHaveLength(1);
+        const guesses = (await state.storage.get<{ blockedUntil?: number }>(keys[0]!))!;
+        await state.storage.put(keys[0]!, { ...guesses, blockedUntil: Date.now() - 1 });
       },
     );
 
@@ -316,9 +331,19 @@ describe("room lifetimes", () => {
     await check("ZZZZZZ", person(ip));
     const name = `ip:${await hashIdentity(env.IP_HASH_SALT, "ip", ip)}`;
     const stub = env.LIMITER.get(env.LIMITER.idFromName(name));
+    // Every expiry in the past (a counter's window and its minute, a wrong-code count, a block).
+    const expired = (value: unknown): unknown =>
+      value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value).map(([k, v]) => [
+              k,
+              k === "resetAt" || k === "blockedUntil" ? 0 : expired(v),
+            ]),
+          )
+        : value;
     await runInDurableObject(stub, async (_obj, state) => {
-      for (const [key, value] of await state.storage.list<{ resetAt: number }>()) {
-        await state.storage.put(key, { ...value, resetAt: 0 });
+      for (const [key, value] of await state.storage.list()) {
+        await state.storage.put(key, expired(value));
       }
     });
     await runDurableObjectAlarm(stub);
@@ -437,7 +462,8 @@ describe("#11 extra fail-closed, privacy and Turnstile checks", () => {
       const hash = await hashIdentity(env.IP_HASH_SALT, "ip", who.ip);
       const fails = await runInDurableObject(
         env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`)),
-        async (_obj, state) => (await state.storage.get<{ count: number }>("bot-fails"))?.count,
+        async (_obj, state) =>
+          (await state.storage.get<{ failures?: { count: number } }>("bot-fails"))?.failures?.count,
       );
       expect(fails).toBe(1);
     },

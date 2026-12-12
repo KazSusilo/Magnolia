@@ -13,6 +13,9 @@ declare namespace Cloudflare {
     TURNSTILE_VERIFY_URL?: string;
     /** Local automated tests only (see networkKey): "true" counts each device as its own network. */
     LOCAL_DEV_IP_LIMITS_PER_DEVICE?: string;
+    /** #40 P5, set at the deploy: a read-only Cloudflare analytics token and the account ID. Without them, no brake. */
+    CF_ANALYTICS_TOKEN?: string;
+    CF_ACCOUNT_ID?: string;
   }
   interface Exports {
     default: Fetcher;

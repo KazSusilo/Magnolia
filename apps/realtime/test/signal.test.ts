@@ -181,7 +181,7 @@ describe("video setup messages: abuse", () => {
   });
 });
 
-describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-box, tests written before the fix)", () => {
+describe("the per-seat budgets: 1,000 messages an hour (black-box, tests written before the fix; wake-ups replaced by #40 P1)", () => {
   /**
    * Sends `count` setup messages from the seated person in `seat`, `gapMs` apart on a pretend clock. With
    * `unload`, each message goes to a brand-new Room object on the same storage and connections: what
@@ -235,29 +235,13 @@ describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-b
     expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
   });
 
-  it("wake-up 120 is fine; wake-up 121 disconnects that seat", async () => {
+  it("#40 P1 (replaces #11's wake-ups, which this drip never triggered): messages 9.9 s apart now close the room (4030) after ~20 minutes", async () => {
     const { code, host, guest } = await roomWithHost({ guest: true, lobby: true });
-    expect(await send(code, GUEST, 120, { gapMs: 11_000 })).toBe(120);
-    await settle();
-    expect(guest.closed).toBeNull();
-    await send(code, GUEST, 1, { gapMs: 11_000, startAt: Date.now() + 120 * 11_000 });
-    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
-    expect(host.closed).toBeNull();
-  });
-
-  it("the slow-drip attack: one message every 11 s, with the room unloaded in between, is still stopped at 121", async () => {
-    const { code, guest } = await roomWithHost({ guest: true, lobby: true });
-    expect(await send(code, GUEST, 121, { gapMs: 11_000, unload: true })).toBe(121);
-    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
-  });
-
-  it("a burst of messages close together counts as one wake-up", async () => {
-    const { code, guest } = await roomWithHost({ guest: true, lobby: true });
-    const start = Date.now();
-    await send(code, GUEST, 120, { gapMs: 11_000, startAt: start }); // at the wake-up limit…
-    await send(code, GUEST, 30, { gapMs: 200, startAt: start + 120 * 11_000 }); // …but the room is awake
-    await settle();
-    expect(guest.closed).toBeNull();
+    const sent = await send(code, GUEST, 130, { gapMs: 9_900 });
+    expect(sent).toBeGreaterThan(115); // ~19 minutes of it go through…
+    expect(sent).toBeLessThan(130); // …then the room is closed
+    expect((await guest.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
+    expect((await host.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
   });
 
   it("every kind of message counts, even malformed ones (they cost us the same to receive)", async () => {
@@ -278,7 +262,7 @@ describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-b
     expect((await again.waitForClose()).code).toBe(CLOSE_CODES.tooManyMessages);
   });
 
-  it("…but both budgets start fresh after an hour", async () => {
+  it("…but the budget starts fresh after an hour", async () => {
     const { code, guest } = await roomWithHost({ guest: true, lobby: true });
     const start = Date.now();
     await send(code, GUEST, 1000, { gapMs: 100, startAt: start });
@@ -301,23 +285,6 @@ describe("the per-seat budgets: 1,000 messages and 120 wake-ups an hour (black-b
     stranger.send({ type: "signal", signal: candidate }); // message 1,001 for this seat
     expect((await stranger.waitForClose()).code).toBe(4029);
     expect(host.closed).toBeNull();
-  });
-
-  it("#11 P24: a wake-up is a gap over 10 s: 121 messages 9.9 s apart stay connected", async () => {
-    const { code, guest } = await roomWithHost({ guest: true, lobby: true });
-    expect(await send(code, GUEST, 121, { gapMs: 9_900 })).toBe(121); // just under the 10 s gap
-    await settle();
-    expect(guest.closed).toBeNull();
-  });
-
-  it("#11 P24: …but 10.5 s apart, message 120 is fine and the 121st closes the seat", async () => {
-    const { code, guest } = await roomWithHost({ guest: true, lobby: true });
-    const start = Date.now();
-    expect(await send(code, GUEST, 120, { gapMs: 10_500, startAt: start })).toBe(120);
-    await settle();
-    expect(guest.closed).toBeNull();
-    await send(code, GUEST, 1, { gapMs: 10_500, startAt: start + 120 * 10_500 });
-    expect((await guest.waitForClose()).code).toBe(4029);
   });
 
   it("well under budget, a normal call's setup traffic goes through untouched", async () => {

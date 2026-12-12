@@ -430,7 +430,9 @@ function InRoom({
   const runKey = shown.shoot.run ? shown.shoot.run.startedAt : null;
   const running = runKey !== null;
   const stopRef = useRef(onStopShoot);
-  stopRef.current = onStopShoot;
+  useEffect(() => {
+    stopRef.current = onStopShoot;
+  });
   const stoppedRun = useRef<number | null>(null);
   const stopOnce = useCallback(
     (why: "camera-off" | "connection") => {

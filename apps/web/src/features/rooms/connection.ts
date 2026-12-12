@@ -37,7 +37,8 @@ export type EndReason =
   | "replaced" // you opened this room in another tab or device
   | "left"
   | "unreachable" // gave up reconnecting
-  | "too-busy"; // this seat sent too much, so the server closed it: don't auto-reconnect (that would loop)
+  | "too-busy" // this seat sent too much, so the server closed it: don't auto-reconnect (that would loop)
+  | "room-busy"; // #40 P1: the room has been kept awake too long; `failure.retryAfterSeconds` says when to come back
 
 export type RoomState =
   | { phase: "checking" }
@@ -142,6 +143,7 @@ const DEFINITE_ENDINGS = new Set<string>([
   "room-ended",
   "room-full",
   "challenge-required", // shown as the human check, then you're back in
+  "room-busy", // #40 P1: retrying only wakes the room again; it says when to come back
 ]);
 
 /** Close codes that mean "don't come back": everything else is treated as a dropped connection. */
@@ -543,6 +545,8 @@ export class RoomConnection {
         if (this.everJoined && !DEFINITE_ENDINGS.has(result.problem))
           return this.scheduleReconnect();
         if (result.problem === "challenge-required") return this.set({ phase: "challenge" });
+        // (#40 P1) the room has been very busy: say when to come back, don't keep retrying.
+        if (result.problem === "room-busy") return this.end("room-busy", result);
         if (["room-not-found", "room-ended"].includes(result.problem)) {
           forgetRoom(this.code);
         }
@@ -603,7 +607,7 @@ export class RoomConnection {
       this.onMessage(event.data);
     });
     socket.addEventListener("close", (event) => {
-      if (this.socket === socket) this.onClose(event.code);
+      if (this.socket === socket) this.onClose(event.code, event.reason);
     });
   }
 
@@ -696,7 +700,7 @@ export class RoomConnection {
     }
   }
 
-  private onClose(code: number) {
+  private onClose(code: number, reason = "") {
     // A direct reconnect that never got in: the next try checks the code, to learn the real reason.
     if (this.lastAttemptDirect && !this.welcomed) this.reconnectViaCheck = true;
     this.lastAttemptDirect = false;
@@ -708,6 +712,15 @@ export class RoomConnection {
     if (code === CLOSE_CODES.roomNotFound) {
       forgetRoom(this.code);
       return this.end("failed", { ok: false, problem: "room-not-found" });
+    }
+    if (code === CLOSE_CODES.roomBusy) {
+      // (#40 P1) the reason ends with the seconds until the room opens again; your seat key is kept.
+      const seconds = Number(/(\d+)\s*$/.exec(reason)?.[1]);
+      return this.end("room-busy", {
+        ok: false,
+        problem: "room-busy",
+        ...(Number.isFinite(seconds) ? { retryAfterSeconds: seconds } : {}),
+      });
     }
     const final = FINAL_CLOSES[code];
     if (final) {

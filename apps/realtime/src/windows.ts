@@ -95,6 +95,89 @@ export function recordWrongCode(
   return { next: { failures }, blocked: false, attemptsLeft, retryAfterMs: 0 };
 }
 
+/** A window with a per-minute cap inside it (one stored row: #40 P2, P3). */
+export interface RatedWindow extends Window {
+  minute?: Window;
+  day?: Window;
+}
+
+export interface GateRule {
+  /** The counter's name. */
+  name: string;
+  /** Events per window (the long one), and its length. */
+  limit: number;
+  windowMs: number;
+  /** Events per minute (0: no per-minute cap). */
+  perMinute: number;
+  /** Events per 24 hours, kept in the same row (undefined: no daily cap). */
+  perDay?: number;
+  /** From this many events in the window, a passed bot check is needed (undefined: never). */
+  softAt?: number;
+  /** Failure blocks to check first (e.g. a device's wrong codes), each a GuessState key: refused while blocked. */
+  blocks?: string[];
+  /**
+   * Blocks that ask for a passed bot check instead of refusing (#40 P2, review: a network stopped for made-up bot
+   * check answers still lets a real person through).
+   */
+  challengeBlocks?: string[];
+}
+
+export type GateAnswer =
+  | { ok: true; next: RatedWindow }
+  | { refused: "blocked"; key: string; retryAfterMs: number }
+  | { refused: "window" | "minute" | "day"; retryAfterMs: number }
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
+
+/**
+ * One check of a counter (#40): blocked → full window → full minute → needs a bot check → counted. Nothing is written
+ * unless the answer is ok (the caller stores `next`).
+ */
+export function gate(
+  current: RatedWindow | undefined,
+  blocks: Record<string, GuessState | undefined>,
+  now: number,
+  rule: GateRule,
+  botChecked: boolean,
+): GateAnswer {
+  for (const key of rule.blocks ?? []) {
+    const ms = blockedFor(blocks[key], now);
+    if (ms > 0) return { refused: "blocked", key, retryAfterMs: ms };
+  }
+  for (const key of rule.challengeBlocks ?? []) {
+    const ms = blockedFor(blocks[key], now);
+    if (ms > 0 && !botChecked) return { needsBotCheck: true, blockedBy: key, retryAfterMs: ms };
+  }
+  const window =
+    !current || now >= current.resetAt ? { count: 0, resetAt: now + rule.windowMs } : current;
+  if (window.count >= rule.limit) return { refused: "window", retryAfterMs: window.resetAt - now };
+  const minute =
+    !window.minute || now >= window.minute.resetAt
+      ? { count: 0, resetAt: now + 60_000 }
+      : window.minute;
+  if (rule.perMinute > 0 && minute.count >= rule.perMinute) {
+    return { refused: "minute", retryAfterMs: minute.resetAt - now };
+  }
+  const day =
+    !window.day || now >= window.day.resetAt ? { count: 0, resetAt: now + 86_400_000 } : window.day;
+  if (rule.perDay !== undefined && day.count >= rule.perDay) {
+    return { refused: "day", retryAfterMs: day.resetAt - now };
+  }
+  if (rule.softAt !== undefined && window.count >= rule.softAt && !botChecked) {
+    return { needsBotCheck: true };
+  }
+  return {
+    ok: true,
+    next: {
+      count: window.count + 1,
+      resetAt: window.resetAt,
+      ...(rule.perMinute > 0
+        ? { minute: { count: minute.count + 1, resetAt: minute.resetAt } }
+        : {}),
+      ...(rule.perDay !== undefined ? { day: { count: day.count + 1, resetAt: day.resetAt } } : {}),
+    },
+  };
+}
+
 /** Token bucket for message rate: `rate` tokens per second, holding at most `burst`. */
 export interface Bucket {
   tokens: number;

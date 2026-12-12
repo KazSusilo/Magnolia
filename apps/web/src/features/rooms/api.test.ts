@@ -110,6 +110,31 @@ describe("problemMessage: plain-English reasons", () => {
     );
   });
 
+  it("#40 P1: a room that's been very busy says when to come back", () => {
+    expect(problemMessage({ problem: "room-busy", retryAfterSeconds: 1200 })).toBe(
+      "This room has been very busy. Please come back in 20 minutes.",
+    );
+    expect(problemMessage({ problem: "room-busy" })).toBe(
+      "This room has been very busy. Please come back later.",
+    );
+  });
+
+  it("#40 P5: the brake says the local time it opens again (00:00 UTC)", () => {
+    const now = Date.UTC(2030, 0, 1, 18, 30);
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    const at = new Date(Date.UTC(2030, 0, 2)).toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    expect(problemMessage({ problem: "busy-today", retryAfterSeconds: 5.5 * 3600 })).toBe(
+      `Magnolia is very busy today. Please try again after ${at}.`,
+    );
+    expect(problemMessage({ problem: "busy-today" })).toBe(
+      "Magnolia is very busy today. Please try again later.",
+    );
+    vi.restoreAllMocks();
+  });
+
   it("has a message for every reason", () => {
     for (const problem of [
       "room-full",

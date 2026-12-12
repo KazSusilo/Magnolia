@@ -7,20 +7,32 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
 } from "@magnolia/shared";
+import { brakeFor } from "./brake";
+import { configured } from "./config";
 import { apiError, checkOrigin, corsHeaders, json, readJson, toSeconds } from "./http";
-import { clientIp, limiterFor, networkKey } from "./identity";
+import {
+  clientIp,
+  hashIdentity,
+  limiterFor,
+  limiterForBucket,
+  networkBuckets,
+  networkKey,
+} from "./identity";
 import { generateSecret, sha256Hex } from "./keys";
+import type { GateResult } from "./limiter";
+import { logLimit, type LimitScope } from "./log";
 import { siteverifyUrl, verifyTurnstile } from "./turnstile";
+import type { GateRule } from "./windows";
 
 export { Limiter } from "./limiter";
 export { Room } from "./room";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MINUTE_MS = 60 * 1000;
 
 /**
  * Public HTTP API (anonymous users, no login), protected in layers, cheapest checks first:
- * origin → request format → bot check (create only) → per-device limits → per-IP backstop.
+ * origin → settings → request format → the brake → bot check (create; busy networks) → per-device and per-network
+ * limits (IPv6: household, floor and building, #40 P4).
  *
  *   GET  /health               liveness
  *   POST /rooms                create a room
@@ -40,7 +52,7 @@ export default {
         : apiError("forbidden-origin", null);
     }
     if (!origin) return apiError("forbidden-origin", null);
-    if (!env.IP_HASH_SALT || !env.TURNSTILE_SECRET_KEY) return apiError("not-configured", origin);
+    if (!configured(env, url)) return apiError("not-configured", origin);
 
     if (url.pathname === "/rooms" && request.method === "POST") {
       return createRoom(request, env, origin);
@@ -65,29 +77,86 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 type LimiterStub = DurableObjectStub<import("./limiter").Limiter>;
+type RoomStub = DurableObjectStub<import("./room").Room>;
+
+/** One level of a network's counters: the network itself, and for IPv6 its floor and building (#40 P4). */
+interface Level {
+  stub: LimiterStub;
+  scale: number;
+  scope: LimitScope;
+}
+
+async function levelsFor(request: Request, env: Env, deviceId: string): Promise<Level[]> {
+  return Promise.all(
+    networkBuckets(networkKey(request, env, deviceId)).map(async (b) => ({
+      stub: await limiterForBucket(env, b.bucket),
+      scale: b.scale,
+      scope: b.scope,
+    })),
+  );
+}
 
 /**
- * Verifies a Turnstile token, but stops calling Turnstile at all once this network has failed too many
- * checks (failed checks would otherwise be free for an attacker while costing us requests).
+ * Checks a counter at every level and, if every level allows it, counts it at each. One network (IPv4): one call.
+ * IPv6: a look at every level first, so a refusal at the building doesn't leave the household counted.
  */
-async function verifyHuman(
-  env: Env,
-  ipLimiter: LimiterStub,
-  token: string,
-  ip: string,
-): Promise<"ok" | "failed" | { tooMany: number }> {
-  // Only failures are counted (and only after they happen), so lots of real people passing the check at
-  // the same moment on a busy network are never slowed down. This caps cost over time, not exact bursts.
-  if (await ipLimiter.isFull("bot-fails", LIMITS.failedBotChecksPerIp)) {
-    return { tooMany: LIMITS.failedBotCheckWindowMs };
+async function gateAll(
+  levels: Level[],
+  ruleFor: (level: Level) => GateRule,
+  botChecked: boolean,
+): Promise<{ level: Level; answer: Exclude<GateResult, { ok: true }> } | null> {
+  const run = async (count: boolean) => {
+    for (const level of levels) {
+      const answer = await level.stub.gate(ruleFor(level), botChecked, count);
+      if (!("ok" in answer)) return { level, answer };
+    }
+    return null;
+  };
+  if (levels.length === 1) return run(true);
+  return (await run(false)) ?? (await run(true));
+}
+
+/** The bot check said no: counted per device (5) and per network level (100 × its scale) (#40 P2). */
+async function recordBotFailure(device: LimiterStub, levels: Level[]) {
+  const policy = (limit: number) => ({
+    limit,
+    windowMs: LIMITS.failedBotCheckWindowMs,
+    blockMs: LIMITS.failedBotCheckBlockMs,
+  });
+  await device.recordWrongCode(policy(LIMITS.failedBotChecksPerDevice), "bot-fails");
+  for (const level of levels) {
+    await level.stub.recordWrongCode(
+      policy(LIMITS.failedBotChecksPerNetwork * level.scale),
+      "bot-fails",
+    );
   }
+}
+
+function verifyHuman(env: Env, token: string, ip: string): Promise<boolean> {
   const url = siteverifyUrl(
     env.TURNSTILE_VERIFY_URL,
     env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true",
   );
-  if (await verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url)) return "ok";
-  await ipLimiter.consume("bot-fails", LIMITS.failedBotChecksPerIp, LIMITS.failedBotCheckWindowMs);
-  return "failed";
+  return verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url);
+}
+
+/**
+ * The brake (#40 P5): a refusal while it's on, else null. Joining a booth someone is already in (your partner
+ * waiting for you) is a date in progress, so it goes on (review).
+ */
+async function braked(env: Env, origin: string, code?: string): Promise<Response | null> {
+  const ms = await brakeFor(env);
+  if (ms <= 0) return null;
+  if (code && (await env.ROOMS.get(env.ROOMS.idFromName(code)).occupied())) return null;
+  return apiError("busy-today", origin, { retryAfterSeconds: toSeconds(ms) });
+}
+
+/** A device stopped for failing the bot check 5 times (#40 P2), else null. */
+async function deviceStopped(device: LimiterStub, origin: string): Promise<Response | null> {
+  const ms = await device.codeBlockedFor("bot-fails");
+  if (ms <= 0) return null;
+  logLimit("failedBotChecksPerDevice", "device");
+  return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(ms) });
 }
 
 async function createRoom(request: Request, env: Env, origin: string): Promise<Response> {
@@ -95,27 +164,60 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   if (!parsed.success || !isValidDeviceId(parsed.data.deviceId))
     return apiError("bad-request", origin);
   const { deviceId, turnstileToken } = parsed.data;
-  const ip = clientIp(request);
-  const ipLimiter = await limiterFor(env, "ip", networkKey(request, env, deviceId));
-
-  // Bot check first, so scripts are refused before they touch anyone's room counters.
-  const human = await verifyHuman(env, ipLimiter, turnstileToken, ip);
-  if (human === "failed") return apiError("bot-check-failed", origin);
-  if (human !== "ok") {
-    return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(human.tooMany) });
-  }
+  const brake = await braked(env, origin);
+  if (brake) return brake;
 
   const device = await limiterFor(env, "device", deviceId);
+  const stopped = await deviceStopped(device, origin);
+  if (stopped) return stopped;
+  const levels = await levelsFor(request, env, deviceId);
+  const rooms = (level: Level): GateRule => ({
+    name: "rooms",
+    limit: LIMITS.roomsCreatedPerIpPerDay * level.scale,
+    windowMs: DAY_MS,
+    perMinute: 0,
+    challengeBlocks: ["bot-fails"],
+  });
+  const refusal = (r: NonNullable<Awaited<ReturnType<typeof gateAll>>>) => {
+    if ("refused" in r.answer && r.answer.refused === "blocked") {
+      logLimit("failedBotChecksPerNetwork", r.level.scope);
+      return apiError("too-many-attempts", origin, {
+        retryAfterSeconds: toSeconds(r.answer.retryAfterMs),
+      });
+    }
+    logLimit("roomsCreatedPerIpPerDay", r.level.scope);
+    const retry = ("retryAfterMs" in r.answer ? r.answer.retryAfterMs : 0) ?? 0;
+    return apiError("too-many-rooms", origin, { retryAfterSeconds: toSeconds(retry) });
+  };
+
+  // A full network is refused before Turnstile is even asked. One stopped for made-up bot-check answers (#40 P2)
+  // still lets a real pass through (a campus, a phone carrier), but its failures aren't counted again (no writes).
+  let stoppedFor = 0;
+  for (const level of levels) {
+    const answer = await level.stub.gate(rooms(level), false, false);
+    if ("needsBotCheck" in answer) stoppedFor = Math.max(stoppedFor, answer.retryAfterMs ?? 0);
+    else if (!("ok" in answer)) return refusal({ level, answer });
+  }
+  if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+    if (stoppedFor > 0) {
+      logLimit("failedBotChecksPerNetwork", "network");
+      return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(stoppedFor) });
+    }
+    await recordBotFailure(device, levels);
+    return apiError("bot-check-failed", origin);
+  }
+
   const byDevice = await device.consume("rooms", LIMITS.roomsCreatedPerDevicePerDay, DAY_MS);
   if (!byDevice.allowed) {
+    logLimit("roomsCreatedPerDevicePerDay", "device");
     return apiError("too-many-rooms", origin, {
       retryAfterSeconds: toSeconds(byDevice.retryAfterMs),
     });
   }
-  const byIp = await ipLimiter.consume("rooms", LIMITS.roomsCreatedPerIpPerDay, DAY_MS);
-  if (!byIp.allowed) {
+  const byNetwork = await gateAll(levels, rooms, true);
+  if (byNetwork) {
     await device.refund("rooms"); // the person didn't get a room, so it doesn't count against them
-    return apiError("too-many-rooms", origin, { retryAfterSeconds: toSeconds(byIp.retryAfterMs) });
+    return refusal(byNetwork);
   }
 
   // The creator's seat key gets them back into the host seat. The room only ever stores its hash.
@@ -133,20 +235,32 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     }
   }
   await device.refund("rooms");
-  await ipLimiter.refund("rooms");
+  for (const level of levels) await level.stub.refund("rooms");
   return json({ error: "try-again" }, 503, origin);
 }
 
-type RoomStub = DurableObjectStub<import("./room").Room>;
+/** The room's answer for someone coming in, or null when they may (open, or full: the room decides seats). */
+async function roomRefusal(
+  room: RoomStub,
+  status: Awaited<ReturnType<RoomStub["status"]>>,
+  origin: string,
+): Promise<Response | null> {
+  if (status === "not-found") return apiError("room-not-found", origin);
+  if (status === "ended") return apiError("room-ended", origin);
+  if (status === "busy") {
+    logLimit("roomAwakeMsPerHour", "room");
+    return apiError("room-busy", origin, { retryAfterSeconds: toSeconds(await room.busyFor()) });
+  }
+  return null;
+}
 
 /**
- * Shared by /check and /ws: blocks, then looks the room up, recording a wrong code if it doesn't exist.
- * Returns the room stub when it can be joined, or an error response.
+ * Shared by /check and /ws without a pass: blocks, then looks the room up, recording a wrong code if it doesn't
+ * exist. Returns the room stub when it can be joined, or an error response.
  *
- * Per-IP limits go allow → challenge → block: the first `codeChecksPerIpBeforeChallenge` checks in a
- * window need nothing extra, then each attempt needs a valid Turnstile token (so busy shared networks keep
- * working while scripts are stopped), and past `codeChecksPerIpHardLimit` checks are refused. Every check
- * counts (right, wrong or old codes), so a script can't hammer one known code for free.
+ * Per-network limits go allow → challenge → block (#40 P2): up to 50 checks in 10 minutes need nothing extra,
+ * then each needs a passed bot check (asking for one writes nothing), past 200 they're refused, and at most 30 a
+ * minute. Every check counts (right, wrong or old codes), so a script can't hammer one known code for free.
  */
 async function guardJoin(
   request: Request,
@@ -159,56 +273,99 @@ async function guardJoin(
   allowFull = false,
 ): Promise<{ room: RoomStub; device: LimiterStub } | Response> {
   if (!isValidRoomCode(code)) return apiError("bad-request", origin);
+  const brake = await braked(env, origin, code);
+  if (brake) return brake;
 
-  const ip = clientIp(request);
   const device = await limiterFor(env, "device", deviceId);
-  const ipLimiter = await limiterFor(env, "ip", networkKey(request, env, deviceId));
+  const stopped = await deviceStopped(device, origin);
+  if (stopped) return stopped;
+  const levels = await levelsFor(request, env, deviceId);
+  // Wrong codes are counted per device AND network (#40 P8), in the network's counters, under the device's hash.
+  const wrongKey = `wrong-codes:${(await hashIdentity(env.IP_HASH_SALT, "device", deviceId)).slice(0, 32)}`;
+  const checks = (level: Level): GateRule => ({
+    name: "code-checks",
+    limit: LIMITS.codeChecksPerIpHardLimit * level.scale,
+    windowMs: LIMITS.codeCheckIpWindowMs,
+    perMinute: LIMITS.codeChecksPerNetworkPerMinute * level.scale,
+    perDay: LIMITS.codeChecksPerNetworkPerDay * level.scale,
+    softAt: LIMITS.codeChecksPerIpBeforeChallenge * level.scale,
+    blocks: level === levels[0] ? [wrongKey] : [],
+    challengeBlocks: ["bot-fails"],
+  });
 
-  // A correct code is still refused while blocked, so blocking can't be bypassed.
-  const blocked = await device.codeBlockedFor();
-  if (blocked > 0)
-    return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(blocked) });
-
-  // Count this check against the network's budget BEFORE looking the room up, in one atomic step, so a
-  // burst of simultaneous checks can't all slip past before any of them is counted. Only a failed challenge
-  // gives it back.
-  const reserved = await ipLimiter.consume(
-    "code-checks",
-    LIMITS.codeChecksPerIpHardLimit,
-    LIMITS.codeCheckIpWindowMs,
-  );
-  if (!reserved.allowed) {
-    return apiError("too-many-attempts", origin, {
-      retryAfterSeconds: toSeconds(reserved.retryAfterMs),
-    });
-  }
-  const attemptsThisWindow = LIMITS.codeChecksPerIpHardLimit - reserved.remaining;
-  if (attemptsThisWindow > LIMITS.codeChecksPerIpBeforeChallenge) {
-    const human = turnstileToken ? await verifyHuman(env, ipLimiter, turnstileToken, ip) : "failed";
-    if (human !== "ok") {
-      await ipLimiter.refund("code-checks"); // a failed challenge doesn't use up the network's budget
-      return typeof human === "object"
-        ? apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(human.tooMany) })
-        : apiError("challenge-required", origin);
+  let botChecked = false;
+  for (;;) {
+    const refused = await gateAll(levels, checks, botChecked);
+    if (!refused) break;
+    const { level, answer } = refused;
+    if ("needsBotCheck" in answer) {
+      if (botChecked) return apiError("challenge-required", origin); // (a race: counted meanwhile)
+      const limit = answer.blockedBy
+        ? "failedBotChecksPerNetwork"
+        : "codeChecksPerIpBeforeChallenge";
+      if (!turnstileToken) {
+        logLimit(limit, level.scope);
+        return apiError("challenge-required", origin);
+      }
+      if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+        // A network already stopped: refused, and not counted again (no writes); else counted (#40 P2).
+        if (answer.blockedBy) {
+          logLimit(limit, level.scope);
+          return apiError("too-many-attempts", origin, {
+            retryAfterSeconds: toSeconds(answer.retryAfterMs ?? 0),
+          });
+        }
+        await recordBotFailure(device, levels);
+        return apiError("challenge-required", origin);
+      }
+      botChecked = true;
+      continue;
     }
+    const limit =
+      answer.refused === "blocked"
+        ? "wrongCodesPerDevice"
+        : answer.refused === "minute"
+          ? "codeChecksPerNetworkPerMinute"
+          : answer.refused === "day"
+            ? "codeChecksPerNetworkPerDay"
+            : "codeChecksPerIpHardLimit";
+    logLimit(limit, limit === "wrongCodesPerDevice" ? "device" : level.scope);
+    return apiError("too-many-attempts", origin, {
+      retryAfterSeconds: toSeconds(answer.retryAfterMs),
+    });
   }
 
   const room = env.ROOMS.get(env.ROOMS.idFromName(code));
   const status = await room.status();
   if (status === "full" && !allowFull) return apiError("room-full", origin);
   // A real code that has been retired: someone with an old link, not a guess, so it isn't counted.
-  if (status === "ended") return apiError("room-ended", origin);
+  if (status === "ended" || status === "busy") return (await roomRefusal(room, status, origin))!;
   if (status === "not-found") {
-    const result = await device.recordWrongCode({
-      limit: LIMITS.wrongCodesPerDevice,
-      windowMs: LIMITS.wrongCodeWindowMs,
-      blockMs: LIMITS.wrongCodeBlockMs,
-    });
+    const result = await levels[0]!.stub.recordWrongCode(
+      {
+        limit: LIMITS.wrongCodesPerDevice,
+        windowMs: LIMITS.wrongCodeWindowMs,
+        blockMs: LIMITS.wrongCodeBlockMs,
+      },
+      wrongKey,
+    );
+    if (result.blocked) logLimit("wrongCodesPerDevice", "device");
     return result.blocked
       ? apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(result.retryAfterMs) })
       : apiError("room-not-found", origin, { attemptsLeft: result.attemptsLeft });
   }
   return { room, device };
+}
+
+/** Someone who has had a seat in this booth (a reload, a reconnect): "ok" if their rejoin pass lets them in. */
+async function rejoinPass(device: LimiterStub, code: string): Promise<boolean> {
+  const answer = await device.useRejoinPass(
+    code,
+    LIMITS.rejoinsPerDevicePerRoom,
+    LIMITS.rejoinWindowMs,
+  );
+  if (answer === "too-many") logLimit("rejoinsPerDevicePerRoom", "device");
+  return answer === "ok";
 }
 
 async function checkRoom(
@@ -219,17 +376,14 @@ async function checkRoom(
   deviceId: string,
   turnstileToken?: string,
 ) {
-  // Someone who has had a seat in this booth (a reload, the Rejoin card): no counted check needed.
+  // Someone who has had a seat in this booth (a reload, the Rejoin card): no counted check needed, and the brake
+  // doesn't stop them (a date in progress carries on).
   if (isValidRoomCode(code)) {
     const device = await limiterFor(env, "device", deviceId);
-    if (
-      (await device.useRejoinPass(code, LIMITS.rejoinsPerDevicePerRoom, LIMITS.rejoinWindowMs)) ===
-      "ok"
-    ) {
-      const status = await env.ROOMS.get(env.ROOMS.idFromName(code)).status();
-      if (status === "ended") return apiError("room-ended", origin);
-      if (status === "not-found") return apiError("room-not-found", origin);
-      return json({ status: "open" }, 200, origin); // even if "full": their seat key decides
+    if (await rejoinPass(device, code)) {
+      const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+      const refused = await roomRefusal(room, await room.status(), origin);
+      return refused ?? json({ status: "open" }, 200, origin); // even if "full": their seat key decides
     }
   }
   const guarded = await guardJoin(request, env, origin, code, deviceId, turnstileToken);
@@ -249,35 +403,45 @@ async function joinRoom(
   if (request.headers.get("Upgrade") !== "websocket") {
     return new Response("Expected a WebSocket upgrade", { status: 426 });
   }
-  if (!isValidDeviceId(deviceId)) return apiError("bad-request", origin);
+  // Junk (a made-up device ID or a badly formed code) is refused before anything is counted (#40 P3).
+  if (!isValidDeviceId(deviceId) || !isValidRoomCode(code)) return apiError("bad-request", origin);
 
-  const connections = await (
-    await limiterFor(env, "ip", networkKey(request, env, deviceId))
-  ).consume("connections", LIMITS.connectionsPerIpPerMinute, MINUTE_MS);
-  if (!connections.allowed) {
+  // Normal path: the website checked this code moments ago, or you're back in your own booth: not counted.
+  const device = await limiterFor(env, "device", deviceId);
+  if ((await device.useJoinPass(code)) || (await rejoinPass(device, code))) {
+    const room = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const refused = await roomRefusal(room, await room.status(), origin);
+    return refused ?? room.fetch(request); // the room decides seats (incl. "full")
+  }
+
+  // No pass: counted against the network (30 a minute, 2,000 a day), then treated like a check. On a busy network
+  // this answers challenge-required, so the WebSocket can't be used to guess codes around the challenge.
+  const brake = await braked(env, origin, code);
+  if (brake) return brake;
+  const levels = await levelsFor(request, env, deviceId);
+  const refused = await gateAll(
+    levels,
+    (level) => ({
+      name: "connections",
+      limit: LIMITS.connectionsPerNetworkPerDay * level.scale,
+      windowMs: DAY_MS,
+      perMinute: LIMITS.connectionsPerIpPerMinute * level.scale,
+    }),
+    false,
+  );
+  if (refused) {
+    const { level, answer } = refused;
+    const limit =
+      "refused" in answer && answer.refused === "window"
+        ? "connectionsPerNetworkPerDay"
+        : "connectionsPerIpPerMinute";
+    logLimit(limit, level.scope);
+    // A floor or building over its limit: the website does a code check (with the bot check) instead.
+    if (level.scope !== "network") return apiError("challenge-required", origin);
     return apiError("too-many-connections", origin, {
-      retryAfterSeconds: toSeconds(connections.retryAfterMs),
+      retryAfterSeconds: toSeconds(("retryAfterMs" in answer ? answer.retryAfterMs : 0) ?? 0),
     });
   }
-
-  if (!isValidRoomCode(code)) return apiError("bad-request", origin);
-
-  // Normal path: the website checked this code moments ago, so use that pass instead of counting again.
-  const device = await limiterFor(env, "device", deviceId);
-  const admitted =
-    (await device.useJoinPass(code)) ||
-    (await device.useRejoinPass(code, LIMITS.rejoinsPerDevicePerRoom, LIMITS.rejoinWindowMs)) ===
-      "ok";
-  if (admitted) {
-    const room = env.ROOMS.get(env.ROOMS.idFromName(code));
-    const status = await room.status();
-    if (status === "not-found") return apiError("room-not-found", origin); // gone since the check
-    if (status === "ended") return apiError("room-ended", origin);
-    return room.fetch(request); // the room decides seats (incl. "full")
-  }
-
-  // No pass: treat it like a check. On a busy network this answers challenge-required, so the WebSocket
-  // can't be used to guess codes around the challenge.
   const guarded = await guardJoin(request, env, origin, code, deviceId, undefined, true);
   if (guarded instanceof Response) return guarded;
   return guarded.room.fetch(request);

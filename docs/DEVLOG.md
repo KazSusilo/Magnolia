@@ -1265,7 +1265,7 @@ for real devices); the look pictures for the lobby, colour menu and Layout remad
 
 ## 27. Call quality that adapts (and the relay, designed and postponed)
 
-**When:** _(merge date)_ · **PR:** #38 · **Tag:** `progress/38-call-quality` · **Version:** _(next release)_
+**When:** merged 2026-12-11 · **PR:** #38 · **Tag:** `progress/38-call-quality` · **Version:** 0.2.8
 
 **What:** Direct calls start at 720p (now capped at 2.5 Mbit/s, up from 1.5) and step up to 1080p (4 Mbit/s) by
 themselves when the upload has room, and back down when it doesn't; your partner's video says "1080p" or "720p"
@@ -1323,3 +1323,62 @@ first idea, for filming. Spec: [`specs/38-call-quality.md`](specs/38-call-qualit
 test and the changed #27 test 3× each in Chrome and Firefox, 24/24); mutation testing **29 planted, 29 caught**
 (one more was equivalent and replaced); 1 independent review (2 medium, 4 small: 5 fixed with a failing test
 first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.
+
+## 28. Server limits that hold (hardening, part 1 of 3)
+
+**When:** _(merge date)_ · **PR:** #40 · **Tag:** `progress/40-server-limits` · **Version:** _(next release)_
+
+**What:** The realtime server can't be used up by one person any more. Each room may be kept awake at most 20
+minutes an hour and 60 a day ("This room has been very busy. Please come back in N minutes."); asking for the bot
+check costs no storage writes, and failed bot checks stop the network or device that sends them; connections are
+capped per network per day; IPv6 is counted per household, floor and building; a brake at 90% of any daily
+allowance stops new rooms while dates in progress carry on; test values are refused on the real site; and every
+refusal (and every room's end) writes a log line with nothing personal in it. Spec:
+[`specs/40-server-limits.md`](specs/40-server-limits.md).
+
+**Story beats:**
+
+1. **A second verification round.** After #38 merged (2026-12-11 22:44 UTC), five independent reviewers went
+   over the whole app before the deploy. They found **3 high issues**. The hardening was split into three PRs:
+   **#40** the server, **#41** what couples hit in the website, **#42** the deploy.
+2. **The 9-second drip.** A "wake-up" only counted a message more than 10 s after the seat's previous one, so a
+   message every 9 s kept a room awake all hour and never counted. Server time (13,000 GB-s a day) is the
+   tightest free allowance: a room awake for an hour uses ~450 GB-s, so **4 such rooms** could use the whole day
+   and take Magnolia down for everyone until 00:00 UTC (no bill: the free plan just stops). Now every message
+   counts the time since the room's last one, at most 10 s (a burst of 100 messages in a second counts about 1 s).
+3. **The user's decisions:** a **brake at 90%** of any allowance (no new rooms or code checks until 00:00 UTC,
+   dates in progress carry on); **2,000 connections** per network a day; IPv6 counted per household, floor
+   (**4×**) and building (**20×**), with a bot check rather than a block; **logs now, PostHog after the deploy**;
+   room awake time **20 minutes an hour and 60 a day**, a best guess to tune on real logs.
+4. **Two spec corrections before any tests.** A _missing_ bot check isn't counted: it's the website's normal first
+   try on a busy campus, and counting it would pause the whole campus (only _failed_ ones count: 100 per network or
+   5 per device in 10 minutes). And the brake isn't one shared object: asked on every check, that object would
+   itself stay awake all day and burn ~80% of the server time. Each copy of the server keeps the figures in memory
+   and reads Cloudflare's own at most every 5 minutes instead.
+5. **Found while building:** a busy room would have been deleted after 5 empty minutes, so "Please come back in N
+   minutes" would have pointed at nothing. A busy room now counts as empty only from when it opens again.
+6. **Refusals got cheap.** Past 50 code checks, a check without a bot check used to be counted and given back (2
+   writes); now it only reads. Junk connections to made-up codes write nothing; the room saves its details only
+   when something changed and moves its alarm only earlier (each alarm set counts as a write). Tests prove it by
+   comparing a counter's whole storage before and after.
+7. **The first audit's leftovers:** a silent connection can't hold the hello slot against your partner; request
+   bodies stop at 8 KB even without a size header; wrong codes count per device and network, so a stranger with
+   your device ID can't lock you out; an old remembered colour (Yellow) no longer disconnects you; a takeover
+   doesn't inherit the last person's local time.
+8. **The independent review** (a fresh reviewer given only the spec and the code) found two highs, each fixed
+   with a failing test first: a code check every 12 s kept a booth awake for free (only messages were charged),
+   so visits now count too; and every new counter moved the limiter's cleanup alarm (a write each time), now set
+   once. Also: 60 awake minutes now ends the booth (it said "come back in 22 hours" to a booth that ends at 8); a
+   network stopped for made-up bot-check answers still lets a real person through; under the brake, a guest can
+   still join the host who's waiting for them. The last one, wrong-code checks under the free 50 costing ~2
+   writes each (a handful of addresses could still reach the brake), the user closed straight away: "just do it
+   now, we can make that assumption and see what the logs say": 500 code checks per network a day.
+9. **The ripple:** 22 older tests changed because #40 changed their numbers on purpose (30 code checks a minute,
+   100 / 5 failed bot checks, wake-ups replaced by awake time, a newcomer replacing a silent one), each updated
+   with a "(#40 …)" note. A shared test now accepts an unknown colour in hello.
+10. **What's still possible, said out loud:** on the free plan, someone solving bot checks by hand for about **26
+    rooms** (instead of 4) from different devices and networks can still use a day's server time. The brake stops
+    new rooms at 90%; going further means a paid plan, left for after real numbers. The brake's analytics query and
+    the counters' own server time can only be checked on the real Cloudflare (#42).
+
+**Numbers:** shared 215, web 857, realtime 522 tests; e2e: 399 passed, twice (none flaky); mutations: 42 planted, 42 caught; reviews: an independent review (2 high, 4 medium, 3 low; all fixed but one small race), a threat review.

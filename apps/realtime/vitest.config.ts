@@ -10,7 +10,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           ALLOWED_ORIGINS: "http://127.0.0.1:3000",
-          IP_HASH_SALT: "test-salt",
+          IP_HASH_SALT: "test-salt-0123456789abcdef0123456789abcdef",
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
         },
       },

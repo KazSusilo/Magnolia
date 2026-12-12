@@ -123,7 +123,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     name: NameSchema,
     seatKey: SeatKeySchema.optional(),
     /** The colour this browser remembers (#20 P16); the room may give you another if it's taken (P14). */
-    colour: ColourIdSchema.optional(),
+    // (#40 P8: a colour the room no longer has, e.g. Yellow removed in #36, is ignored instead of refusing hello.)
+    colour: ColourIdSchema.optional().catch(undefined),
     /** Your local time (#30 P11): your UTC offset in minutes, or null to not show it. */
     offset: TimeOffsetSchema.nullable().optional(),
   }),
@@ -209,6 +210,8 @@ export const CLOSE_CODES = {
   /** Nothing heard from this connection for too long; its seat was freed (reconnect to get it back). */
   noResponse: 4016,
   tooManyMessages: 4029,
+  /** The room has been kept awake too long (#40 P1); the reason ends with the seconds until it opens again. */
+  roomBusy: 4030,
 } as const;
 
 function parseJson<T>(schema: z.ZodType<T>, raw: unknown): T | null {

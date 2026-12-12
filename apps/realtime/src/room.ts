@@ -30,6 +30,7 @@ import {
   type Signal,
 } from "@magnolia/shared";
 import { limiterFor } from "./identity";
+import { logLimit, logRoomEnded, type RoomSummary } from "./log";
 import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
 
@@ -51,6 +52,44 @@ interface RoomMeta {
   /** The booth's layout and sides, saved when the last person leaves (while anyone's here, see Attachment). */
   booth?: BoothState;
   boothVersion?: number;
+  /** What the room has cost so far (#40 P1, P10), saved with the details whenever they're saved anyway. */
+  usage?: Usage;
+}
+
+/**
+ * What a room has cost (#40): its awake time this hour and today (P1), and its totals for the summary line (P10).
+ * The newest copy (highest `v`) is kept in the connections' attachments (no storage write per message) and saved
+ * with the room's details when the last person leaves.
+ */
+interface Usage {
+  v: number;
+  /** When the room last received a message. */
+  lastAt: number;
+  hour: { ms: number; resetAt: number };
+  day: { ms: number; resetAt: number };
+  /** Kept awake too long: closed to everyone until then (0: open). */
+  busyUntil: number;
+  messages: number;
+  awakeMs: number;
+  writes: number;
+  reconnects: number;
+  /** Which seats have been sat in (a bit per seat), so a seat's second seating counts as a reconnect. */
+  seatsUsed: number;
+}
+
+function newUsage(): Usage {
+  return {
+    v: 0,
+    lastAt: 0,
+    hour: { ms: 0, resetAt: 0 },
+    day: { ms: 0, resetAt: 0 },
+    busyUntil: 0,
+    messages: 0,
+    awakeMs: 0,
+    writes: 0,
+    reconnects: 0,
+    seatsUsed: 0,
+  };
 }
 
 /**
@@ -79,6 +118,8 @@ interface Attachment {
   boothVersion?: number;
   /** When the layout, sides and step each last changed (for the half-second gap, per kind; Ready doesn't count). */
   boothChangedAt?: ChangedAt;
+  /** The room's usage, as of this connection's last message (see Usage). */
+  usage?: Usage;
 }
 
 /**
@@ -104,11 +145,10 @@ type GapKind =
   | "roll";
 type ChangedAt = Partial<Record<GapKind, number>>;
 
-/** Messages and wake-ups a seat has used this hour. */
+/** Messages and seatings (sitting down: a join, a reconnect, a reload) a seat has used this hour. */
 interface Budget {
   count: number;
-  wakes: number;
-  lastAt: number;
+  seatings: number;
   resetAt: number;
 }
 
@@ -118,14 +158,13 @@ function strictest(budgets: Array<Budget | undefined>, now: number): Budget | un
   if (live.length === 0) return undefined;
   return {
     count: Math.max(...live.map((b) => b.count)),
-    wakes: Math.max(...live.map((b) => b.wakes)),
-    lastAt: Math.max(...live.map((b) => b.lastAt)),
+    seatings: Math.max(...live.map((b) => b.seatings ?? 0)),
     resetAt: Math.min(...live.map((b) => b.resetAt)),
   };
 }
 
-/** "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). */
-export type RoomStatus = "open" | "full" | "not-found" | "ended";
+/** "ended": the code was real but is retired (see LIMITS.retiredCodeTtlMs). "busy": kept awake too long (#40 P1). */
+export type RoomStatus = "open" | "full" | "not-found" | "ended" | "busy";
 
 /** Kept for a day after a room ends, instead of the room itself. */
 interface Retired {
@@ -136,6 +175,7 @@ interface Retired {
 const HOST_SEAT = 0;
 const NOBODY_READY: BoothState["ready"] = { host: false, guest: false };
 const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 /**
  * One instance per room code, with `maxParticipants` seats (seat 0 is the host's). Each seat has one secret
@@ -147,6 +187,9 @@ const HOUR_MS = 60 * 60 * 1000;
  * Uses the WebSocket Hibernation API, so a quiet room costs nothing while sockets stay open.
  */
 export class Room extends DurableObject<Env> {
+  /** Storage writes since the usage was last saved (for the summary line; approximate if the room is unloaded). */
+  private writes = 0;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Answer keep-alive pings without waking the room.
@@ -163,16 +206,28 @@ export class Room extends DurableObject<Env> {
     const max = Math.min(Math.max(2, maxParticipants), LIMITS.absoluteMaxParticipants);
     const seats: Seat[] = Array.from({ length: max }, () => ({ keyHash: null }));
     seats[HOST_SEAT] = { keyHash: hostKeyHash };
+    if (code) await this.ctx.storage.put("code", code);
     await this.ctx.storage.put<RoomMeta>("meta", {
       createdAt: now,
       maxParticipants: max,
       emptySince: now,
       seats,
       hostArrived: false,
+      usage: { ...newUsage(), writes: code ? 2 : 1 },
     });
-    if (code) await this.ctx.storage.put("code", code);
     await this.scheduleAlarm();
     return true;
+  }
+
+  /** Someone is in the booth (#40 P5: under the brake, their partner may still join: a date in progress). */
+  async occupied(): Promise<boolean> {
+    return (await this.meta()) !== undefined && this.seated().length > 0;
+  }
+
+  /** Milliseconds until a busy room opens again (#40 P1), 0 if it isn't busy. */
+  async busyFor(): Promise<number> {
+    const u = await this.usage();
+    return Math.max(0, u.busyUntil - Date.now());
   }
 
   async status(): Promise<RoomStatus> {
@@ -181,6 +236,7 @@ export class Room extends DurableObject<Env> {
       const retired = await this.retired();
       return retired && retired.until > Date.now() ? retired.reason : "not-found";
     }
+    if (await this.chargeVisit()) return (await this.meta()) ? "busy" : "ended";
     // Silent connections don't count (but aren't removed here: that happens quietly when someone joins).
     const live = this.seated().filter((ws) => !this.isStale(ws, Date.now()));
     return live.length >= meta.maxParticipants ? "full" : "open";
@@ -194,10 +250,16 @@ export class Room extends DurableObject<Env> {
     const meta = await this.meta();
     if (!meta) return new Response("Room not found", { status: 404 });
 
+    if (await this.chargeVisit()) return new Response("Room is busy", { status: 429 });
     // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
-    // connection still looks alive).
+    // connection still looks alive). A newcomer takes the slot from one that hasn't said hello (#40 P7: a
+    // stranger with the code holding it silently can't keep your partner out for 10 s at a time).
     if (this.open().length >= meta.maxParticipants + 1) {
-      return new Response("Room is full", { status: 409 });
+      const silent = this.open().find((ws) => attachment(ws).state === "pending");
+      if (!silent) return new Response("Room is full", { status: 409 });
+      silent.serializeAttachment({ ...attachment(silent), state: "closed" });
+      silent.close(CLOSE_CODES.helloTimedOut, "Replaced while silent");
+      logLimit("helloTimeoutMs", "room");
     }
 
     const now = Date.now();
@@ -219,12 +281,21 @@ export class Room extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const me = attachment(ws);
     if (me.state === "closed") return;
+    // The room's awake time (#40 P1): every message, from anyone, counts the time since the room's previous one
+    // (at most 10 s). Past 20 minutes an hour or 60 a day, everyone is closed out until the window ends.
+    const usage = await this.usage(me);
+    me.usage = usage;
+    if (this.chargeAwake(usage, Date.now())) {
+      ws.serializeAttachment(me);
+      return this.closeBusy(usage);
+    }
     const token = takeToken(me.bucket, Date.now(), LIMITS.messagesPerSecond, LIMITS.messageBurst);
     me.bucket = token.next;
     me.lastSeenAt = Date.now();
     const allowed = token.allowed && this.takeSeatBudget(me);
     ws.serializeAttachment(me);
     if (!allowed) {
+      logLimit(token.allowed ? "seatMessagesPerHour" : "messageBurst", "seat");
       ws.close(CLOSE_CODES.tooManyMessages, "Too many messages");
       await this.left(ws, me);
       return;
@@ -234,6 +305,7 @@ export class Room extends DurableObject<Env> {
       // Before hello, the only valid message is hello: anything else closes the connection.
       if (me.state === "pending") return ws.close(CLOSE_CODES.badMessage, "Say hello first");
       const tooBig = byteLength(message) > LIMITS.maxMessageBytes;
+      if (tooBig) logLimit("maxMessageBytes", "seat");
       send(ws, {
         type: "error",
         code: "bad-message",
@@ -656,7 +728,10 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     const current = await this.currentBooth();
     const gapMs = gap ? gapFor(gap) : 0;
-    if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) return "gap";
+    if (gap && now - (current.changedAt[gap] ?? 0) < gapMs) {
+      logLimit(gapName(gap), "seat");
+      return "gap";
+    }
     const booth = change(current.booth);
     if (JSON.stringify(booth) === JSON.stringify(current.booth)) return "same";
     const changedAt = gap ? { ...current.changedAt, [gap]: now } : current.changedAt;
@@ -702,13 +777,102 @@ export class Room extends DurableObject<Env> {
     if (me.state !== "seated") return true;
     const now = Date.now();
     if (!me.budget || now >= me.budget.resetAt) {
-      me.budget = { count: 0, wakes: 0, lastAt: 0, resetAt: now + HOUR_MS };
+      me.budget = { count: 0, seatings: 0, resetAt: now + HOUR_MS };
     }
-    const b = me.budget;
-    b.count++;
-    if (now - b.lastAt > LIMITS.wakeGapMs) b.wakes++;
-    b.lastAt = now;
-    return b.count <= LIMITS.seatMessagesPerHour && b.wakes <= LIMITS.seatWakesPerHour;
+    me.budget.count++;
+    return me.budget.count <= LIMITS.seatMessagesPerHour;
+  }
+
+  /**
+   * The room's usage: the newest copy among the connections (and `also`, e.g. one that's leaving) and the saved
+   * details. A room made before #40 starts from nothing.
+   */
+  private async usage(...also: Array<Attachment | undefined>): Promise<Usage> {
+    let best = (await this.meta())?.usage;
+    for (const a of [...this.ctx.getWebSockets().map(attachment), ...also]) {
+      if (a?.usage && (!best || a.usage.v > best.v)) best = a.usage;
+    }
+    return structuredClone(best ?? newUsage());
+  }
+
+  /** Gives every open connection the newest usage (so it survives whoever leaves next). */
+  private shareUsage(u: Usage, me?: Attachment) {
+    u.writes += this.writes;
+    this.writes = 0;
+    u.v++;
+    if (me) me.usage = u;
+    for (const ws of this.open()) ws.serializeAttachment({ ...attachment(ws), usage: u });
+  }
+
+  /**
+   * A visit (a code check, a connection) wakes the room too, so it's charged like a message (review: a check every
+   * 12 s kept a room awake for free). Only while someone's connected: that's when the usage is kept without a
+   * write (and when a quiet room's wake-ups cost the most). True if the room is busy.
+   */
+  private async chargeVisit(): Promise<boolean> {
+    const u = await this.usage();
+    if (this.open().length === 0) return u.busyUntil > Date.now();
+    if (this.chargeAwake(u, Date.now(), false)) {
+      await this.closeBusy(u);
+      return true;
+    }
+    this.shareUsage(u);
+    return false;
+  }
+
+  /** Counts one message's (or visit's) awake time (#40 P1). True if the room is now (or still) busy. */
+  private chargeAwake(u: Usage, now: number, message = true): boolean {
+    if (u.busyUntil > now) return true;
+    const gap = u.lastAt
+      ? Math.min(Math.max(0, now - u.lastAt), LIMITS.awakeGapMs)
+      : LIMITS.awakeGapMs;
+    if (now >= u.hour.resetAt) u.hour = { ms: 0, resetAt: now + HOUR_MS };
+    if (now >= u.day.resetAt) u.day = { ms: 0, resetAt: now + DAY_MS };
+    u.hour.ms += gap;
+    u.day.ms += gap;
+    u.awakeMs += gap;
+    if (message) u.messages++;
+    u.lastAt = now;
+    u.v++;
+    const overDay = u.day.ms > LIMITS.roomAwakeMsPerDay;
+    if (!overDay && u.hour.ms <= LIMITS.roomAwakeMsPerHour) return false;
+    u.busyUntil = overDay ? u.day.resetAt : u.hour.resetAt;
+    logLimit(overDay ? "roomAwakeMsPerDay" : "roomAwakeMsPerHour", "room");
+    return true;
+  }
+
+  /**
+   * Closes everyone out of a room that's been kept awake too long, saying how long until it opens again. If that's
+   * past the booth's 8 hours (always, for the day's 60 minutes), the booth ends instead (review: "come back in 22
+   * hours" to a booth that ends at 8 couldn't be acted on).
+   */
+  private async closeBusy(u: Usage) {
+    const meta = await this.meta();
+    if (meta && u.busyUntil >= meta.createdAt + LIMITS.maxSessionMs) {
+      this.shareUsage(u);
+      for (const ws of this.open()) {
+        ws.serializeAttachment({ ...attachment(ws), state: "closed" });
+        try {
+          ws.close(CLOSE_CODES.sessionEnded, "Booth very busy");
+        } catch {
+          // already gone
+        }
+      }
+      await this.retire("ended", "busy", meta);
+      return;
+    }
+    const seconds = Math.ceil(Math.max(0, u.busyUntil - Date.now()) / 1000);
+    this.shareUsage(u);
+    for (const ws of this.open()) {
+      const a = attachment(ws);
+      ws.serializeAttachment({ ...a, state: "closed" });
+      try {
+        ws.close(CLOSE_CODES.roomBusy, `Room busy ${seconds}`);
+      } catch {
+        // already gone
+      }
+      if (a.state === "seated") await this.left(ws, a);
+    }
   }
 
   /**
@@ -749,12 +913,13 @@ export class Room extends DurableObject<Env> {
 
     if (now >= meta.createdAt + LIMITS.maxSessionMs) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.sessionEnded, "Session ended");
-      await this.retire("ended");
+      await this.retire("ended", "8-hours", meta);
       return;
     }
     for (const ws of this.open()) {
       const a = attachment(ws);
       if (a.state === "pending" && now >= a.connectedAt + LIMITS.helloTimeoutMs) {
+        logLimit("helloTimeoutMs", "room");
         ws.close(CLOSE_CODES.helloTimedOut, "No hello received");
       }
     }
@@ -764,7 +929,7 @@ export class Room extends DurableObject<Env> {
       now >= meta.emptySince + LIMITS.emptyRoomTtlMs
     ) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.roomNotFound, "Room closed");
-      await this.retire("ended");
+      await this.retire("ended", "empty", meta);
       return;
     }
     await this.scheduleAlarm();
@@ -809,6 +974,7 @@ export class Room extends DurableObject<Env> {
         (s) => s.keyHash !== null && sameHash(givenHash, s.keyHash),
       );
       if (seat >= 0) {
+        if (await this.tooManySeatings(ws, seat)) return;
         // Replace an older connection in this seat (another tab, or one that dropped silently). It's marked
         // closed first, so its late close event doesn't tell the partner "they left".
         for (const other of this.inSeat(seat, ws)) {
@@ -831,10 +997,30 @@ export class Room extends DurableObject<Env> {
       ws.close(CLOSE_CODES.roomFull, "Room is full");
       return;
     }
+    if (await this.tooManySeatings(ws, seat)) return;
     // Someone else held this seat (with a key we're now revoking): their partner should know it's a new person.
     const takeover = meta.seats[seat]!.keyHash !== null;
     meta.seats[seat] = { keyHash: newKeyHash };
     return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover, hello.offset);
+  }
+
+  /** This seat's budget as it stands: from its other connections, or as saved when someone last left it. */
+  private async seatBudget(seat: number, ws: WebSocket): Promise<Budget | undefined> {
+    const saved = await this.ctx.storage.get<Record<number, Budget>>("budgets");
+    const previous = this.ctx
+      .getWebSockets()
+      .filter((o) => o !== ws && attachment(o).seat === seat)
+      .map((o) => attachment(o).budget);
+    return strictest([saved?.[seat], ...previous], Date.now());
+  }
+
+  /** One seat sits down at most 60 times an hour (#40 P3): a reconnect loop costs writes. Closes the newcomer. */
+  private async tooManySeatings(ws: WebSocket, seat: number): Promise<boolean> {
+    const budget = await this.seatBudget(seat, ws);
+    if ((budget?.seatings ?? 0) < LIMITS.seatingsPerSeatPerHour) return false;
+    logLimit("seatingsPerSeatPerHour", "seat");
+    ws.close(CLOSE_CODES.tooManyMessages, "Too many reconnects");
+    return true;
   }
 
   private async seatAs(
@@ -851,13 +1037,17 @@ export class Room extends DurableObject<Env> {
     me.state = "seated";
     me.seat = seat;
     // Taking a seat back (reconnect, reload, takeover) continues its hourly budget: from the seat's previous
-    // connection if it's still around, or from what was saved when it left.
-    const saved = await this.ctx.storage.get<Record<number, Budget>>("budgets");
-    const previous = this.ctx
-      .getWebSockets()
-      .filter((o) => o !== ws && attachment(o).seat === seat)
-      .map((o) => attachment(o).budget);
-    me.budget = strictest([saved?.[seat], ...previous], Date.now());
+    // connection if it's still around, or from what was saved when it left. Sitting down counts (#40 P3).
+    const budget = (await this.seatBudget(seat, ws)) ?? {
+      count: 0,
+      seatings: 0,
+      resetAt: Date.now() + HOUR_MS,
+    };
+    me.budget = { ...budget, seatings: budget.seatings + 1 };
+    const usage = await this.usage(me);
+    const bit = 1 << seat;
+    if (usage.seatsUsed & bit) usage.reconnects++;
+    usage.seatsUsed |= bit;
     let current = await this.currentBooth(ws);
     let booth = current.booth;
     if (booth.shoot.run) {
@@ -900,8 +1090,14 @@ export class Room extends DurableObject<Env> {
       ...(onTheirs && booth.step === "style"
         ? { frames: { ...booth.frames, [role]: booth.frames[partner] } }
         : {}),
-      // Your local time as this browser says it (#30 P11); an older browser that doesn't say keeps the seat's.
-      times: offset === undefined ? booth.times : { ...booth.times, [role]: offset },
+      // Your local time as this browser says it (#30 P11); an older browser that doesn't say keeps the seat's,
+      // unless someone new took the seat (#40 P8: they don't inherit the last person's time).
+      times:
+        offset !== undefined
+          ? { ...booth.times, [role]: offset }
+          : takeover
+            ? { ...booth.times, [role]: null }
+            : booth.times,
       colours: { ...booth.colours, [role]: colour },
       names: { ...booth.names, [role]: me.name },
       // Someone new in this seat after this round's photos were taken (#25 P9): they aren't theirs. (Your partner
@@ -917,13 +1113,22 @@ export class Room extends DurableObject<Env> {
     me.booth = current.booth;
     me.boothVersion = current.version;
     me.boothChangedAt = current.changedAt;
-    ws.serializeAttachment(me);
 
-    await this.ctx.storage.put<RoomMeta>("meta", {
+    // Saved only when something changed (#40 P3): a new key, the first arrival, or the room no longer empty.
+    const next: RoomMeta = {
       ...meta,
       emptySince: null,
       hostArrived: meta.hostArrived || seat === HOST_SEAT,
-    });
+    };
+    const stored = await this.meta();
+    if (JSON.stringify({ ...stored, usage: null }) !== JSON.stringify({ ...next, usage: null })) {
+      this.writes++;
+      usage.writes += this.writes;
+      this.writes = 0;
+      await this.ctx.storage.put<RoomMeta>("meta", { ...next, usage });
+    }
+    this.shareUsage(usage, me);
+    ws.serializeAttachment(me);
     await this.scheduleAlarm();
 
     send(ws, {
@@ -960,6 +1165,7 @@ export class Room extends DurableObject<Env> {
       return refuse(ws, "Names can only be changed in the lobby.", "name");
     }
     if (now - me.lastNameAt < LIMITS.nameChangeIntervalMs) {
+      logLimit("nameChangeIntervalMs", "seat");
       send(ws, { type: "error", code: "rate-limited", message: "Changing names too quickly." });
       return;
     }
@@ -999,12 +1205,19 @@ export class Room extends DurableObject<Env> {
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
   private async left(ws: WebSocket, me: Attachment, silentSince?: number) {
-    // Keep the seat's budget for whoever takes the seat next (one storage write per departure).
+    // Keep the seat's budget for whoever takes the seat next (one storage write per departure, and none when it
+    // hasn't changed: #40 P3).
     if (me.state === "seated" && me.budget) {
       const saved = (await this.ctx.storage.get<Record<number, Budget>>("budgets")) ?? {};
       const kept = strictest([saved[me.seat!], me.budget], Date.now());
-      if (kept) await this.ctx.storage.put("budgets", { ...saved, [me.seat!]: kept });
+      if (kept && JSON.stringify(kept) !== JSON.stringify(saved[me.seat!])) {
+        this.writes++;
+        await this.ctx.storage.put("budgets", { ...saved, [me.seat!]: kept });
+      }
     }
+    // The room's usage stays with whoever's still here, or with the details below.
+    const usage = await this.usage(me);
+    this.shareUsage(usage);
     // Not if a newer connection already took this seat (that person is still here).
     if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
       for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
@@ -1026,10 +1239,13 @@ export class Room extends DurableObject<Env> {
     }
     const meta = await this.meta();
     if (meta && this.seated(ws).length === 0 && meta.emptySince === null) {
-      // The last one out: keep the booth's layout and sides for when they come back (same write as before).
+      // The last one out: keep the booth's layout and sides for when they come back (same write as before). A busy
+      // room (#40 P1) counts as empty only from when it opens again, so it's still there to come back to.
+      usage.writes += 1;
       await this.ctx.storage.put<RoomMeta>("meta", {
         ...meta,
-        emptySince: Date.now(),
+        usage,
+        emptySince: Math.max(Date.now(), usage.busyUntil),
         // Never names or local times in storage (#11 P30, #30 P11): they're only kept while someone's here.
         ...(me.booth
           ? {
@@ -1083,7 +1299,10 @@ export class Room extends DurableObject<Env> {
     return (await this.ctx.storage.get<string>("code")) ?? null;
   }
 
-  /** Sets the alarm to the earliest upcoming deadline. */
+  /**
+   * Makes sure the alarm goes off by the earliest upcoming deadline. Only moved earlier (each set is a storage
+   * write, #40 P3): an alarm that goes off early just sets the next one.
+   */
   private async scheduleAlarm() {
     const meta = await this.meta();
     if (!meta) return;
@@ -1093,11 +1312,32 @@ export class Room extends DurableObject<Env> {
       const a = attachment(ws);
       if (a.state === "pending") deadlines.push(a.connectedAt + LIMITS.helloTimeoutMs);
     }
-    await this.ctx.storage.setAlarm(Math.min(...deadlines));
+    const at = Math.min(...deadlines);
+    const current = await this.ctx.storage.getAlarm();
+    if (current !== null && current <= at && current > Date.now()) return;
+    this.writes++;
+    await this.ctx.storage.setAlarm(at);
   }
 
   /** Deletes the room, keeping only a small "ended" note for a day (then that's deleted too). */
-  private async retire(reason: Retired["reason"]) {
+  private async retire(
+    reason: Retired["reason"],
+    endedBy?: RoomSummary["endedBy"],
+    meta?: RoomMeta,
+  ) {
+    if (meta && endedBy) {
+      // What the room really cost (#40 P10): no code, names, IPs or device IDs.
+      const u = await this.usage();
+      logRoomEnded({
+        openMin: Math.round((Date.now() - meta.createdAt) / 60_000),
+        awakeSec: Math.round(u.awakeMs / 1000),
+        messages: u.messages,
+        // (+ the three writes below: delete, the ended note, its alarm)
+        writes: u.writes + this.writes + 3,
+        reconnects: u.reconnects,
+        endedBy,
+      });
+    }
     const until = Date.now() + LIMITS.retiredCodeTtlMs;
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put<Retired>("retired", { reason, until });
@@ -1196,6 +1436,15 @@ function withLobby(b: BoothState): BoothState {
 /** A Random roll is still playing (#30 P17): picks and Ready wait for it. */
 function rolling(b: BoothState, now: number): boolean {
   return b.roll !== null && now < b.roll.at + ROLL_MS;
+}
+
+/** The limit's name (in limits.ts) for a kind of change's gap, for the log line (#40 P9). */
+function gapName(kind: GapKind): string {
+  if (kind === "roll") return "rollGapMs";
+  if (kind.startsWith("colour")) return "colourChangeGapMs";
+  if (kind.startsWith("time")) return "timeChangeGapMs";
+  if (kind.startsWith("pick") || kind.includes("-")) return "pickChangeGapMs";
+  return "boothChangeGapMs";
 }
 
 /** How long each kind of change waits after the last one of its kind. */

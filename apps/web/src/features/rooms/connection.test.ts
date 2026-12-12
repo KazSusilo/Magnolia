@@ -316,6 +316,18 @@ describe("drops and reconnecting", () => {
     });
   });
 
+  it("#40 P1: …and a reconnect told the room is busy ends the same way (not retried)", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    check.mockResolvedValue({ ok: false, problem: "room-busy", retryAfterSeconds: 600 });
+    await directReconnectFails(ws);
+    expect(conn.getState()).toMatchObject({
+      phase: "ended",
+      reason: "room-busy",
+      failure: { problem: "room-busy", retryAfterSeconds: 600 },
+    });
+  });
+
   it("spreads reconnects out by up to ±30% (so everyone doesn't retry at the same instant)", async () => {
     const at = (random: number) => {
       const t = manualTimers();
@@ -489,6 +501,20 @@ describe("the server closing the connection on purpose", () => {
     const ws = await inRoom(conn);
     ws.serverClose(CLOSE_CODES.tooManyMessages);
     expect(conn.getState()).toEqual({ phase: "ended", reason: "too-busy" });
+    expect(timers.delays()).toEqual([]);
+    expect(getSeatKey(CODE)).toBe(KEY);
+  });
+
+  it("#40 P1: closed because the room has been very busy: ends as 'room-busy' with the wait, no reconnecting, key kept", async () => {
+    saveSeatKey(CODE, KEY);
+    const conn = connect();
+    const ws = await inRoom(conn);
+    ws.serverClose(CLOSE_CODES.roomBusy, "Room busy 1200");
+    expect(conn.getState()).toEqual({
+      phase: "ended",
+      reason: "room-busy",
+      failure: { ok: false, problem: "room-busy", retryAfterSeconds: 1200 },
+    });
     expect(timers.delays()).toEqual([]);
     expect(getSeatKey(CODE)).toBe(KEY);
   });

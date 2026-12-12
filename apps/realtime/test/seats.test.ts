@@ -445,22 +445,22 @@ describe("creating rooms: fairness and cost", () => {
     expect(count).toBe(0);
   });
 
-  it(`after ${LIMITS.failedBotChecksPerIp} failed bot checks a network is refused without even calling Turnstile`, async () => {
+  it(`after ${LIMITS.failedBotChecksPerNetwork} failed bot checks a network's made-up answers are refused (a real one still works: #40 review)`, async () => {
     vi.restoreAllMocks();
     const turnstile = mockTurnstile(false);
     const ip = newIp();
-    for (let i = 0; i < LIMITS.failedBotChecksPerIp; i++) {
+    for (let i = 0; i < LIMITS.failedBotChecksPerNetwork; i++) {
       expect((await createRoom(person(ip), "fake")).status).toBe(403);
     }
-    const calls = turnstile.mock.calls.length;
     const res = await createRoom(person(ip), "fake");
     expect(res.status).toBe(429);
-    expect(turnstile.mock.calls.length).toBe(calls);
+    turnstile.mockImplementation(async () => Response.json({ success: true }));
+    expect((await createRoom(person(ip))).status).toBe(201);
   });
 
   it("successful bot checks never count toward that cap", async () => {
     const ip = newIp();
-    for (let i = 0; i < LIMITS.failedBotChecksPerIp + 5; i++) {
+    for (let i = 0; i < LIMITS.failedBotChecksPerNetwork + 5; i++) {
       expect((await createRoom(person(ip))).status).toBe(201);
     }
   });

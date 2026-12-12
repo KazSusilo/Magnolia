@@ -54,6 +54,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   "too-many-attempts": 429,
   "too-many-connections": 429,
   "not-configured": 503,
+  "room-busy": 429,
+  "busy-today": 503,
 };
 
 const MESSAGES: Record<ApiErrorCode, string> = {
@@ -69,6 +71,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   "too-many-attempts": "Too many wrong codes. Please try again later.",
   "too-many-connections": "Too many connection attempts. Please wait a moment.",
   "not-configured": "The server isn't set up correctly.",
+  "room-busy": "This room has been very busy. Please come back later.",
+  "busy-today": "Magnolia is very busy today. Please try again later.",
 };
 
 export function apiError(
@@ -85,14 +89,34 @@ export function apiError(
 
 export const toSeconds = (ms: number) => Math.ceil(ms / 1000);
 
-/** Reads a small JSON body (refuses anything over `maxBytes`). Returns undefined if invalid. */
+/**
+ * Reads a small JSON body, refusing anything over `maxBytes`. Returns undefined if invalid. The body is read with
+ * a hard stop (#40 P8): a missing or lying size header can't make us read megabytes.
+ */
 export async function readJson(request: Request, maxBytes = 8 * 1024): Promise<unknown> {
   const declared = Number(request.headers.get("Content-Length") ?? "0");
-  if (declared > maxBytes) return undefined;
-  const text = await request.text();
-  if (text.length > maxBytes) return undefined;
+  if (declared > maxBytes || !request.body) return undefined;
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return undefined;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
   try {
-    return JSON.parse(text);
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return undefined;
   }

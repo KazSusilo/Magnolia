@@ -2,13 +2,22 @@ import { DurableObject } from "cloudflare:workers";
 import {
   blockedFor,
   consume,
+  gate,
   recordWrongCode,
   refund,
+  type GateRule,
   type GuessPolicy,
   type GuessResult,
   type GuessState,
+  type RatedWindow,
   type Window,
 } from "./windows";
+
+export type GateResult =
+  | { ok: true }
+  | { refused: "blocked"; key: string; retryAfterMs: number }
+  | { refused: "window" | "minute" | "day"; retryAfterMs: number }
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
 
 /**
  * Rate-limit counters for ONE identity (a hashed device ID or a hashed IP address). One instance per
@@ -84,19 +93,41 @@ export class Limiter extends DurableObject<Env> {
     return (await this.consume(`rejoins:${code}`, limit, windowMs)).allowed ? "ok" : "too-many";
   }
 
-  /** Milliseconds this identity is still blocked from trying room codes (0 = not blocked). */
-  async codeBlockedFor(): Promise<number> {
-    return blockedFor(await this.ctx.storage.get<GuessState>("wrong-codes"), Date.now());
+  /**
+   * Checks a counter (#40): its blocks, its window, its minute, whether it needs a bot check, all in one call. With
+   * `count`, an ok answer is recorded (one write); every refusal, and a `count: false` look, writes nothing.
+   */
+  async gate(rule: GateRule, botChecked: boolean, count = true): Promise<GateResult> {
+    const now = Date.now();
+    const blocks: Record<string, GuessState | undefined> = {};
+    for (const key of [...(rule.blocks ?? []), ...(rule.challengeBlocks ?? [])]) {
+      blocks[key] = await this.ctx.storage.get<GuessState>(key);
+    }
+    const answer = gate(
+      await this.ctx.storage.get<RatedWindow>(rule.name),
+      blocks,
+      now,
+      rule,
+      botChecked,
+    );
+    if (!("ok" in answer)) return answer;
+    if (count) {
+      await this.ctx.storage.put(rule.name, answer.next);
+      await this.scheduleCleanup(answer.next.resetAt);
+    }
+    return { ok: true };
   }
 
-  async recordWrongCode(policy: GuessPolicy): Promise<GuessResult> {
+  /** Milliseconds this identity is still blocked by a failure counter (0 = not blocked). */
+  async codeBlockedFor(key = "wrong-codes"): Promise<number> {
+    return blockedFor(await this.ctx.storage.get<GuessState>(key), Date.now());
+  }
+
+  /** Records a failure (a wrong code, a failed bot check): at the policy's limit, the key is blocked. */
+  async recordWrongCode(policy: GuessPolicy, key = "wrong-codes"): Promise<GuessResult> {
     const now = Date.now();
-    const result = recordWrongCode(
-      await this.ctx.storage.get<GuessState>("wrong-codes"),
-      now,
-      policy,
-    );
-    await this.ctx.storage.put("wrong-codes", result.next);
+    const result = recordWrongCode(await this.ctx.storage.get<GuessState>(key), now, policy);
+    await this.ctx.storage.put(key, result.next);
     await this.scheduleCleanup(
       Math.max(result.next.blockedUntil ?? 0, result.next.failures?.resetAt ?? 0),
     );
@@ -115,13 +146,19 @@ export class Limiter extends DurableObject<Env> {
     else await this.ctx.storage.setAlarm(latest);
   }
 
+  /**
+   * Makes sure a cleanup alarm is set. Only when there's none (each set is a storage write: review, every new
+   * counter used to move it): when it goes off, `alarm()` moves it to the latest expiry.
+   */
   private async scheduleCleanup(at: number) {
-    const current = await this.ctx.storage.getAlarm();
-    if (current === null || current < at) await this.ctx.storage.setAlarm(at);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(at);
   }
 }
 
 function expiry(value: Window | GuessState): number {
-  if ("resetAt" in value) return value.resetAt;
+  if ("resetAt" in value) {
+    const r = value as RatedWindow;
+    return Math.max(r.resetAt, r.minute?.resetAt ?? 0, r.day?.resetAt ?? 0);
+  }
   return Math.max(value.blockedUntil ?? 0, value.failures?.resetAt ?? 0);
 }

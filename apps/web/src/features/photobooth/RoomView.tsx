@@ -266,6 +266,14 @@ function Ended({
         ),
       },
       left: { title: "You left the room", text: "", actions: createNew },
+      "room-busy": {
+        title: "This room has been very busy",
+        text: problemMessage({
+          problem: "room-busy",
+          retryAfterSeconds: state.failure?.retryAfterSeconds,
+        }).replace(/^This room has been very busy\. /, ""),
+        actions: tryAgain,
+      },
       "too-busy": {
         title: "Too much activity",
         text: "This room received more messages than it allows. Wait a little, then try again.",

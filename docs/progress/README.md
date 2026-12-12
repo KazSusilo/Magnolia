@@ -25,6 +25,7 @@ git switch main   # back to the latest
 | #17 | The Shoot step                                   | [17-shoot](17-shoot/)                       |
 | #18 | Pick: photos sent to your partner, then chosen   | [18-pick](18-pick/)                         |
 | #19 | Style (3 frames), Done, and the downloaded cards | [19-style](19-style/)                       |
+| #40 | Server limits: the two new messages              | [40-server-limits](40-server-limits/)       |
 
 The full story, including work with no screenshots (design, security, testing), is in [`../DEVLOG.md`](../DEVLOG.md).
 

@@ -11,6 +11,7 @@ import {
   newIp,
   newRoom,
   person,
+  pacedClock,
 } from "./helpers";
 
 beforeEach(() => {
@@ -172,10 +173,12 @@ describe("checking codes", () => {
     const SOFT = LIMITS.codeChecksPerIpBeforeChallenge;
     const HARD = LIMITS.codeChecksPerIpHardLimit;
 
-    it("the first 50 wrong codes from a network need nothing extra", async () => {
+    it("the first 50 wrong codes from a network need nothing extra (at most 30 a minute: #40 P2)", async () => {
       const ip = newIp();
+      const clock = pacedClock();
       let notFound = 0;
       for (let i = 0; i < SOFT; i++) {
+        clock.tick();
         if ((await check("ZZZZZZ", person(ip))).status === 404) notFound++;
       }
       expect(notFound).toBe(SOFT);
@@ -218,13 +221,14 @@ describe("checking codes", () => {
       const turnstile = mockTurnstile(false);
       const ip = newIp();
       await fillIpCounter(ip, "code-checks", SOFT);
-      for (let i = 0; i < LIMITS.failedBotChecksPerIp; i++) {
+      for (let i = 0; i < LIMITS.failedBotChecksPerNetwork; i++) {
         await check("ZZZZZZ", person(ip), "bad-token");
       }
-      const callsBefore = turnstile.mock.calls.length;
       const res = await check("ZZZZZZ", person(ip), "bad-token");
       expect(res.status).toBe(429);
-      expect(turnstile.mock.calls.length).toBe(callsBefore); // Turnstile wasn't even called
+      // (changed by #40 review: Turnstile is still asked, so a real person on that network gets through)
+      turnstile.mockImplementation(async () => Response.json({ success: true }));
+      expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     });
 
     it("past 200 attempts the network is blocked, even with valid human checks", async () => {
@@ -235,21 +239,34 @@ describe("checking codes", () => {
       expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
     });
 
-    it("a burst of 120 simultaneous guesses gets exactly 50 answers; the rest are asked for a human check", async () => {
+    it("a burst of 120 simultaneous guesses gets exactly 30 answers (#40 P2: 30 a minute); the rest wait", async () => {
       const ip = newIp();
       const results = await Promise.all(
         Array.from({ length: 120 }, (_, i) =>
           check(`ZZZ${"ABCDEFGHJK"[i % 10]}${"MNPQRSTUVW"[Math.floor(i / 10) % 10]}Z`, person(ip)),
         ),
       );
-      expect(results.filter((r) => r.status === 404)).toHaveLength(SOFT);
-      expect(results.filter((r) => r.status === 403)).toHaveLength(120 - SOFT);
+      expect(results.filter((r) => r.status === 404)).toHaveLength(30);
+      expect(results.filter((r) => r.status === 429)).toHaveLength(90);
+    });
+
+    it("…and spread over minutes, exactly 50 answers before the human check", async () => {
+      const ip = newIp();
+      const clock = pacedClock();
+      let answered = 0;
+      for (let i = 0; i < SOFT + 5; i++) {
+        clock.tick();
+        if ((await check("ZZZZZZ", person(ip))).status === 404) answered++;
+      }
+      expect(answered).toBe(SOFT);
     });
 
     it("correct codes count too: a script can't hammer one known code for free", async () => {
       const ip = newIp();
       const code = await newRoom();
+      const clock = pacedClock();
       for (let i = 0; i < SOFT; i++) {
+        clock.tick();
         expect((await check(code, person(ip))).status).toBe(200);
       }
       const res = await check(code, person(ip));
@@ -278,8 +295,10 @@ describe("checking codes", () => {
 
     it("IPv6: rotating addresses inside one /64 shares one budget; another /64 is unaffected", async () => {
       const prefix = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}:1`;
+      const clock = pacedClock();
       let answered = 0;
       for (let i = 0; i < SOFT; i++) {
+        clock.tick();
         const res = await check("ZZZZZZ", person(`${prefix}::${(i + 1).toString(16)}`));
         if (res.status === 404) answered++;
       }
@@ -307,11 +326,12 @@ async function roomsCount(kind: "device" | "ip", value: string): Promise<number>
 }
 
 describe("#11 room-creation counters and body size", () => {
-  it("#11 P2: a failed bot check doesn't use up the room counters (5 failures: device and network still 0)", async () => {
+  it("#11 P2: a failed bot check doesn't use up the room counters (4 failures: device and network still 0)", async () => {
+    // (4, not 5: since #40 P2 the 5th failed bot check stops the device for 10 minutes.)
     vi.restoreAllMocks();
     mockTurnstile(false);
     const who = person();
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 4; i++) {
       const res = await createRoom(who);
       expect(res.status).toBe(403);
     }

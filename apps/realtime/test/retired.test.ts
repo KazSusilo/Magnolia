@@ -1,7 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { check, join, mockTurnstile, newIp, newRoom, person } from "./helpers";
+import { check, join, mockTurnstile, newIp, newRoom, pacedClock, person } from "./helpers";
 
 beforeEach(() => {
   mockTurnstile(true);
@@ -58,7 +58,9 @@ describe("old links to an ended booth (P7: the only kind of retired code left)",
   it("old links do count toward the network's check budget (like every check), so they can't be hammered for free", async () => {
     const ip = newIp();
     const old = await endedCode();
+    const clock = pacedClock(); // (#40 P2: at most 30 checks a minute)
     for (let i = 0; i < LIMITS.codeChecksPerIpBeforeChallenge; i++) {
+      clock.tick();
       expect((await check(old, person(ip))).status).toBe(410);
     }
     expect(await (await check(old, person(ip))).json()).toMatchObject({

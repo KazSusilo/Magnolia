@@ -41,9 +41,12 @@ describe("#20 the lobby's messages", () => {
     expect(
       parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "violet" })),
     ).toMatchObject({ colour: "violet" });
-    expect(
-      parseClientMessage(JSON.stringify({ type: "hello", name: "Alex", colour: "gold" })),
-    ).toBeNull();
+    // (changed by #40 P8: a colour not on the list is ignored in the hello, so an old browser still gets in)
+    const hello = parseClientMessage(
+      JSON.stringify({ type: "hello", name: "Alex", colour: "gold" }),
+    );
+    expect(hello).toMatchObject({ type: "hello", name: "Alex" });
+    expect(hello && "colour" in hello ? hello.colour : undefined).toBeUndefined();
   });
 
   it("a booth saved before #20 (no activity, colours or names) still reads, with the defaults", () => {

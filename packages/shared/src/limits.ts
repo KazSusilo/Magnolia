@@ -3,22 +3,28 @@
  *
  * Limits are layered: what a normal person might ever see is counted per DEVICE (an anonymous random ID
  * stored in their browser), so people sharing a network (schools, offices, mobile carriers) don't affect
- * each other. A much more generous per-IP backstop stops one machine pretending to be many devices.
- * Creating rooms also needs a Turnstile bot check.
+ * each other. A much more generous per-network backstop (an IPv4 address; for IPv6 its household, floor and
+ * building: #40) stops one machine pretending to be many devices. Creating rooms also needs a Turnstile bot
+ * check, each room's awake time is capped, and the brake (#40) stops new rooms and code checks near the day's
+ * free allowances.
  */
 export const LIMITS = {
   // --- Creating rooms ---
   /** Rooms one device can create per 24 hours. */
   roomsCreatedPerDevicePerDay: 30,
   /**
-   * Backstop: rooms one IP address (or IPv6 /64) can create per 24 hours. Every create already needs a
+   * Backstop: rooms one IP address (or IPv6 /64, with 4× per /56 and 20× per /48: #40) can create per 24
+   * hours. Every create already needs a
    * Turnstile check, so this only stops paid CAPTCHA-solving farms; it's high so big shared networks
    * (campuses, offices, mobile carriers) never notice.
    */
   roomsCreatedPerIpPerDay: 2000,
 
   // --- Wrong room codes ---
-  /** Wrong codes a device may try. The last one triggers the block. */
+  /**
+   * Wrong codes a device may try. The last one triggers the block. Counted per device AND network together (#40),
+   * so a stranger who learns your device ID can't lock you out from elsewhere.
+   */
   wrongCodesPerDevice: 5,
   /** Wrong codes are counted over this window, starting from the first wrong code. */
   wrongCodeWindowMs: 15 * 60 * 1000,
@@ -28,8 +34,9 @@ export const LIMITS = {
   showAttemptsLeftAt: 3,
   /**
    * Per-network backstop for ALL code checks (right, wrong, or old codes), allow → challenge → block. Up to
-   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a Turnstile
-   * token (real people pass, scripts can't); past `codeChecksPerIpHardLimit` checks are refused. Counting
+   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a passed
+   * Turnstile check (real people pass, scripts can't; asking for one writes nothing, #40); past
+   * `codeChecksPerIpHardLimit` checks are refused; and at most `codeChecksPerNetworkPerMinute` a minute. Counting
    * every check (not just wrong ones) stops a script hammering one known code to burn the free tier. People
    * who've had a seat reconnect and reload with a rejoin pass (within `rejoinsPerDevicePerRoom`), so these
    * limits don't touch them; on a busy shared network, a first join may need the quick human check.
@@ -56,7 +63,10 @@ export const LIMITS = {
   /** People per room. Photobooth uses 2; the server supports up to 4. */
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
-  /** How long a room stays open with nobody in it (covers reloads and reconnects). */
+  /**
+   * How long a room stays open with nobody in it (covers reloads and reconnects). A room closed for being busy
+   * (#40) counts as empty only from when it opens again, so it's still there to come back to.
+   */
   emptyRoomTtlMs: 5 * 60 * 1000,
   /** A room closes this long after it was created. */
   maxSessionMs: 8 * 60 * 60 * 1000,
@@ -88,14 +98,46 @@ export const LIMITS = {
   /** Random (#30 P17): one roll per room every 3 s (either of you). */
   rollGapMs: 3000,
 
-  // --- Bot checks ---
-  /** Failed Turnstile checks one IP may make per window before we stop even calling Turnstile. */
-  failedBotChecksPerIp: 20,
+  /**
+   * Code checks per network per minute (#40 P2), on top of the 10-minute limits above: a script can't use the
+   * 50 free checks in one burst.
+   */
+  codeChecksPerNetworkPerMinute: 30,
+  /**
+   * Code checks per network per day (the user, after the #40 review): wrong-code checks under the free 50 still
+   * cost ~2 writes each, so without it a handful of addresses could use up the day's writes. A couple uses 2–5;
+   * reloads and reconnects with a rejoin pass don't count. The logs show if real networks hit it.
+   */
+  codeChecksPerNetworkPerDay: 500,
+
+  // --- Bot checks (#40 P2) ---
+  /**
+   * Bot checks that FAIL (a made-up answer), per network and per device, in 10 minutes. At the limit that device
+   * gets no code checks and no room creation for 10 minutes; that network needs a passed bot check for each (its
+   * made-up answers are refused and not counted again, so real people there still get through). A MISSING bot
+   * check isn't counted: it's the website's normal first try on a busy network (counting it would pause a campus).
+   */
+  failedBotChecksPerNetwork: 100,
+  failedBotChecksPerDevice: 5,
   failedBotCheckWindowMs: 10 * 60 * 1000,
+  failedBotCheckBlockMs: 10 * 60 * 1000,
+
+  // --- IPv6 (#40 P4) ---
+  /**
+   * An IPv6 network's counters are kept for its household (/64, the limits here), its floor (/56, this many times
+   * them) and its building (/48). Over the floor or building limit, a code check needs the bot check, a room or a
+   * connection without a pass is refused, and failed bot checks block it. IPv4: one counter (the address).
+   */
+  ipv6FloorScale: 4,
+  ipv6BuildingScale: 20,
 
   // --- Connections and messages ---
-  /** WebSocket connection attempts per IP per minute. */
+  /**
+   * WebSocket connections per network, per minute and per day (#40 P3). Connections with a pass (just checked the
+   * code, or back in your own booth) aren't counted.
+   */
   connectionsPerIpPerMinute: 30,
+  connectionsPerNetworkPerDay: 2000,
   /** Messages per connection: sustained rate and short burst. */
   messagesPerSecond: 20,
   messageBurst: 50,
@@ -108,19 +150,36 @@ export const LIMITS = {
    * connection). Over the limit, that seat's connection is closed (and the website doesn't auto-reconnect).
    */
   seatMessagesPerHour: 1000,
+  /** Times one seat may sit down (join, reconnect, reload) per hour (#40 P3): a reconnect loop costs writes. */
+  seatingsPerSeatPerHour: 60,
   /**
-   * "Wake-ups" per SEAT per hour: messages arriving more than `wakeGapMs` after that seat's previous one. A room
-   * sleeps (costs no server time) between bursts, but even one message every ~10 s keeps it awake, and server
-   * time (13,000 GB-s a day) is the tightest free limit: one room awake all hour uses ~460 GB-s. 120 wake-ups an
-   * hour keep a room awake at most ~20 min an hour per seat. Normal use is a handful of bursts.
+   * Server time a ROOM may use (#40 P1, replacing #11's wake-ups per seat, which a message every 9 s never
+   * triggered). Each message the room receives counts the time since the room's previous one, at most
+   * `awakeGapMs` (a quiet room sleeps after ~10 s, costing nothing). Server time (13,000 GB-s a day) is the
+   * tightest free allowance: one room awake for an hour uses ~450 GB-s. Past either limit the room closes its
+   * connections and turns people away until the window ends ("This room has been very busy").
    */
-  seatWakesPerHour: 120,
+  roomAwakeMsPerHour: 20 * 60 * 1000,
+  roomAwakeMsPerDay: 60 * 60 * 1000,
   /**
    * Booth changes (layout, Swap sides) closer together than this are ignored: nobody can flicker their partner's
    * screen, and two people clicking at the same instant can't fight (the first one wins).
    */
   boothChangeGapMs: 500,
-  wakeGapMs: 10 * 1000,
+  /** The longest a message keeps a room awake (#40 P1): roughly how long Cloudflare keeps a quiet room in memory. */
+  awakeGapMs: 10 * 1000,
+
+  // --- The brake (#40 P5) ---
+  /**
+   * Once Cloudflare's own figures for today reach this share of any free allowance, no new rooms or code checks
+   * until 00:00 UTC (dates in progress carry on). The figures are read at most every `brakeReadEveryMs`.
+   */
+  brakeAt: 0.9,
+  brakeReadEveryMs: 5 * 60 * 1000,
+  /** The free allowances (Cloudflare Workers Free, per day; verified 2026-12-12). */
+  freeRequestsPerDay: 100_000,
+  freeGbSecondsPerDay: 13_000,
+  freeRowsWrittenPerDay: 100_000,
 
   // --- The shoot (#17) ---
   /**

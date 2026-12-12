@@ -57,6 +57,20 @@ export async function fillIpCounter(ip: string, name: "rooms" | "code-checks", c
   });
 }
 
+/**
+ * #40 P2 allows at most 30 code checks a minute per network: a pretend clock that moves 2.5 s on each `tick()`, for
+ * tests that make dozens of checks from one network. (Restored by `vi.restoreAllMocks()`.)
+ */
+export function pacedClock() {
+  let now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  return {
+    tick(ms = 2500) {
+      now += ms;
+    },
+  };
+}
+
 /** Makes Turnstile's verification endpoint answer `success` (no real network calls in tests). */
 export function mockTurnstile(success = true) {
   const realFetch = globalThis.fetch;

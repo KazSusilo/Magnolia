@@ -143,6 +143,9 @@ export class PhotoExchange {
     this.opts.onPartnerHas?.(null);
   }
 
+  /** The channel's close handler from before it was attached (the video code's), to run and put back. */
+  private channelClose: (() => void) | null = null;
+
   /** The channel to your partner (a new one after a reconnect), or null. */
   attach(ch: PhotoChannelLike | null) {
     if (this.destroyed || ch === this.ch) return;
@@ -152,7 +155,11 @@ export class PhotoExchange {
     ch.binaryType = "arraybuffer";
     ch.bufferedAmountLowThreshold = LIMITS.photoBufferBytes / 4;
     ch.onmessage = (e) => this.onMessage(ch, e.data);
+    // (#42 P15: the video code's own close handler, if any, still runs, and is put back on detach.)
+    const before = ch.onclose;
+    this.channelClose = before;
     ch.onclose = () => {
+      before?.();
       if (this.ch === ch) this.detach();
     };
     this.sayHave();
@@ -183,9 +190,10 @@ export class PhotoExchange {
     const ch = this.ch;
     if (ch) {
       ch.onmessage = null;
-      ch.onclose = null;
+      ch.onclose = this.channelClose;
       ch.onbufferedamountlow = null;
     }
+    this.channelClose = null;
     this.ch = null;
     this.partner = null;
     this.sent.clear();

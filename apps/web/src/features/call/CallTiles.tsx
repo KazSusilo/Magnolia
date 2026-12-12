@@ -274,7 +274,9 @@ function Tile({
       {buttons && (
         <div
           data-testid="tile-buttons"
-          className="absolute right-2.5 bottom-2.5 z-10 hidden gap-1.5 sm:flex"
+          // Past the lobby, on phones too, at the tile's top right (#42 P3, option A); in the lobby, phones have them
+          // in your tag's menu.
+          className={`absolute right-2.5 bottom-2.5 z-10 gap-1.5 ${menu ? "hidden sm:flex" : "flex max-sm:top-2 max-sm:right-2 max-sm:bottom-auto"}`}
         >
           {buttons}
         </div>
@@ -454,7 +456,10 @@ export function SelfTile({
   fill,
   signal = null,
   step = "lobby",
+  shooting = false,
 }: {
+  /** A shoot is running (#42 P2): your camera stays on until it stops, so its button is hidden. */
+  shooting?: boolean;
   /** Signal bars on your tile, when it's your connection (or not known yet; #36 P10). */
   signal?: Placed | null;
   /** Where you are (#36 P11: the note's wording, and whether it opens by itself). */
@@ -496,7 +501,7 @@ export function SelfTile({
         call.local ? (
           <>
             <MicButton call={call} controller={controller} inMenu />
-            <CameraButton call={call} controller={controller} inMenu />
+            {!shooting && <CameraButton call={call} controller={controller} inMenu />}
           </>
         ) : undefined
       }
@@ -507,7 +512,7 @@ export function SelfTile({
         // 🎙 📷 (#20 P7; #30: the colour is in your tag menu now).
         <>
           <MicButton call={call} controller={controller} />
-          <CameraButton call={call} controller={controller} />
+          {!shooting && <CameraButton call={call} controller={controller} />}
         </>
       }
     >

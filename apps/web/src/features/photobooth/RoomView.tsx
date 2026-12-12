@@ -18,7 +18,14 @@ import {
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
@@ -234,6 +241,9 @@ function Ended({
               {tryAgain}
               {joinAnother}
             </>
+          ) : state.failure?.problem === "busy-today" ? (
+            // (#42 P14: no new rooms until 00:00 UTC; joining a partner who's waiting still works.)
+            joinAnother
           ) : (
             <>
               {createNew}
@@ -414,16 +424,38 @@ function InRoom({
     stepHeading.current?.focus();
   }, [screenKey]);
 
-  // Mid-shoot, your camera going off, or the video connection to your partner failing, stops it (#17 P20).
-  const running = !!state.booth.shoot.run;
+  // Mid-shoot, your camera going off (it died: #42 P4), or the video connection to your partner failing, stops it
+  // (#17 P20). The run as on your screen (over after its last photo, before the room says so), and one Stop per run
+  // (#42 P6: it used to be sent again on every screen update while the connection was down).
+  const runKey = shown.shoot.run ? shown.shoot.run.startedAt : null;
+  const running = runKey !== null;
+  const stopRef = useRef(onStopShoot);
+  stopRef.current = onStopShoot;
+  const stoppedRun = useRef<number | null>(null);
+  const stopOnce = useCallback(
+    (why: "camera-off" | "connection") => {
+      if (runKey === null || stoppedRun.current === runKey) return;
+      stoppedRun.current = runKey;
+      stopRef.current(why);
+    },
+    [runKey],
+  );
   const cameraWasOn = useRef(call.camera);
   useEffect(() => {
-    if (running && cameraWasOn.current && !call.camera) onStopShoot("camera-off");
+    if (running && cameraWasOn.current && !call.camera) stopOnce("camera-off");
     cameraWasOn.current = call.camera;
-  }, [running, call.camera, onStopShoot]);
+  }, [running, call.camera, stopOnce]);
   useEffect(() => {
-    if (running && call.link === "failed") onStopShoot("connection");
-  }, [running, call.link, onStopShoot]);
+    if (running && call.link === "failed") stopOnce("connection");
+  }, [running, call.link, stopOnce]);
+  // Your camera off with your Ready in (Get ready, or between photos in 1 by 1): taken back, so a shoot never runs
+  // without you (#42 P1).
+  const myReady = shown.step === "shoot" && !running && shown.ready[state.you.role];
+  const readyCameraWasOn = useRef(call.camera);
+  useEffect(() => {
+    if (readyCameraWasOn.current && !call.camera && myReady) onReady(false);
+    readyCameraWasOn.current = call.camera;
+  }, [call.camera, myReady, onReady]);
 
   // The lobby (#20): where you meet, set your name and colour, and choose what to do.
   const inLobby = shown.step === "lobby";
@@ -473,6 +505,8 @@ function InRoom({
       offset={inLobby ? state.booth.times[state.you.role] : null}
       step={state.booth.step}
       signal={signal.you}
+      // (#42 P2: your camera stays on until the shoot stops.)
+      shooting={running}
     />
   );
   // Signal bars (#36 P10): on whoever's tile it is.

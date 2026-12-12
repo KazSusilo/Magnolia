@@ -338,7 +338,16 @@ export function PickStep({
                   <li key={i} className="flex flex-col gap-1">
                     <button
                       type="button"
-                      aria-label={`Photo ${i + 1}`}
+                      // (#42 P7: what it is, for screen readers.)
+                      aria-label={`Photo ${i + 1}${
+                        s.lost
+                          ? ", lost"
+                          : onCard
+                            ? `, in slot ${slot + 1}`
+                            : !s.whole
+                              ? ", still arriving"
+                              : ""
+                      }`}
                       aria-pressed={selected?.photo === i && selected.from === null}
                       disabled={!pickable}
                       draggable={pickable}

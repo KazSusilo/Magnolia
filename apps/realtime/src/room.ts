@@ -120,6 +120,11 @@ interface Attachment {
   boothChangedAt?: ChangedAt;
   /** The room's usage, as of this connection's last message (see Usage). */
   usage?: Usage;
+  /**
+   * When this person's partner's connection dropped (no Leave), until they're back (#42 P13): Back to lobby alone
+   * waits `partnerDropWaitMs` from then, so a Wi-Fi blip doesn't wipe their photos.
+   */
+  partnerDroppedAt?: number;
 }
 
 /**
@@ -315,8 +320,10 @@ export class Room extends DurableObject<Env> {
     }
 
     if (msg.type === "leave") {
+      // Marked closed first, so its close event isn't handled as a second departure (a dropped one).
+      ws.serializeAttachment({ ...me, state: "closed" });
       ws.close(1000, "Left the room");
-      await this.left(ws, me);
+      await this.left(ws, me, undefined, true);
       return;
     }
     if (me.state === "pending") {
@@ -651,7 +658,10 @@ export class Room extends DurableObject<Env> {
     };
     const here = this.seated();
     const bothHere = here.filter((w) => !this.isStale(w, now)).length >= 2;
-    const alone = here.length < 2;
+    // Alone: your partner left with Leave, or dropped at least 30 s ago (#42 P13: a blip doesn't wipe their photos).
+    const alone =
+      here.length < 2 &&
+      (me.partnerDroppedAt === undefined || now - me.partnerDroppedAt >= LIMITS.partnerDropWaitMs);
     const agreed = ready.host && ready.guest && bothHere;
     if (!agreed && !(choice === "lobby" && alone && ready[role])) return next;
     // A new round: the layout and sides you had, your colours and names; the round's card and photos are gone.
@@ -911,6 +921,22 @@ export class Room extends DurableObject<Env> {
       return;
     }
 
+    // Done, alone, Back to lobby pressed, and your partner has been gone 30 s: off to the lobby (#42 P13).
+    for (const ws of this.seated()) {
+      const a = attachment(ws);
+      const b = a.booth;
+      if (
+        this.seated().length === 1 &&
+        a.partnerDroppedAt !== undefined &&
+        now - a.partnerDroppedAt >= LIMITS.partnerDropWaitMs &&
+        b?.step === "done" &&
+        b.choice === "lobby" &&
+        b.ready[roleOf(a)]
+      ) {
+        await this.changeBooth(ws, a, (current) => this.doneChoice(current, a, "lobby", true, now));
+      }
+    }
+
     if (now >= meta.createdAt + LIMITS.maxSessionMs) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.sessionEnded, "Session ended");
       await this.retire("ended", "8-hours", meta);
@@ -1142,6 +1168,10 @@ export class Room extends DurableObject<Env> {
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
+      // (They're back, or someone's here: no partner waiting to come back, #42 P13.)
+      const a = attachment(o);
+      if (a.partnerDroppedAt !== undefined)
+        o.serializeAttachment({ ...a, partnerDroppedAt: undefined });
     }
 
     // This device may reconnect to this room without a code check until the room's time is up.
@@ -1204,7 +1234,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
-  private async left(ws: WebSocket, me: Attachment, silentSince?: number) {
+  private async left(ws: WebSocket, me: Attachment, silentSince?: number, deliberate = false) {
     // Keep the seat's budget for whoever takes the seat next (one storage write per departure, and none when it
     // hasn't changed: #40 P3).
     if (me.state === "seated" && me.budget) {
@@ -1220,7 +1250,12 @@ export class Room extends DurableObject<Env> {
     this.shareUsage(usage);
     // Not if a newer connection already took this seat (that person is still here).
     if (me.state === "seated" && this.inSeat(me.seat!, ws).length === 0) {
-      for (const other of this.seated(ws)) send(other, { type: "peer-left", role: roleOf(me) });
+      for (const other of this.seated(ws)) {
+        send(other, { type: "peer-left", role: roleOf(me) });
+        // Dropped (not Leave): remembered by whoever's still here (#42 P13), no storage write.
+        const a = attachment(other);
+        other.serializeAttachment({ ...a, partnerDroppedAt: deliberate ? undefined : Date.now() });
+      }
       const current = await this.currentBooth(ws);
       if (current.booth.shoot.run) {
         // A dropout stops the shoot (photos kept); a silent one counts up to when they were last heard.
@@ -1311,6 +1346,10 @@ export class Room extends DurableObject<Env> {
     for (const ws of this.open()) {
       const a = attachment(ws);
       if (a.state === "pending") deadlines.push(a.connectedAt + LIMITS.helloTimeoutMs);
+      // On Done, alone after a dropout: Back to lobby may go on its own at 30 s (#42 P13).
+      if (a.state === "seated" && a.partnerDroppedAt !== undefined && a.booth?.step === "done") {
+        deadlines.push(a.partnerDroppedAt + LIMITS.partnerDropWaitMs);
+      }
     }
     const at = Math.min(...deadlines);
     const current = await this.ctx.storage.getAlarm();

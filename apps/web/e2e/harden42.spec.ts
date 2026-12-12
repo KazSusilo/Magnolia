@@ -116,7 +116,8 @@ test.describe("@media #42 P3 on a phone", () => {
     await expect(tile.getByTestId("mic-toggle")).toBeVisible();
     await expect(tile.getByTestId("camera-toggle")).toBeVisible();
     await tile.getByTestId("camera-toggle").tap();
-    await expect(tile.getByText("Your camera is off")).toBeVisible();
+    await expect(tile.getByTestId("camera-toggle")).toHaveAttribute("aria-pressed", "false");
+    await expect(tile.getByRole("button", { name: "Turn camera on" })).toBeVisible();
     await sam.context.close();
     await context.close();
   });

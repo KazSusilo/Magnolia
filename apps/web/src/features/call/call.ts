@@ -217,6 +217,14 @@ export class CallController {
     this.mySession = this.deps.newSession();
     this.announce();
     this.connectIfBothIn();
+    // A camera that stops by itself (a phone call, unplugged, permission taken away) is camera off (#42 P4): your
+    // partner is told, the call leaves, and "Turn on camera" comes back (a shoot in progress stops: RoomView).
+    const stream = result.stream;
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (this.destroyed || this.state.local !== stream) return;
+      this.setCamera(false);
+      this.leaveCall();
+    });
     // Turned on on the Shoot step: straight to 1080p (#27 P1).
     if (this.cameraSize === "photo") this.applyCameraSize();
   }

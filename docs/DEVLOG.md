@@ -1381,4 +1381,4 @@ refusal (and every room's end) writes a log line with nothing personal in it. Sp
     new rooms at 90%; going further means a paid plan, left for after real numbers. The brake's analytics query and
     the counters' own server time can only be checked on the real Cloudflare (#42).
 
-**Numbers:** shared 215, web 857, realtime 514 tests; e2e: TBD; mutations: TBD; reviews: TBD.
+**Numbers:** shared 215, web 857, realtime 522 tests; e2e: 399 passed, twice (none flaky); mutations: 42 planted, 42 caught; reviews: an independent review (2 high, 4 medium, 3 low; all fixed but one small race), a threat review.

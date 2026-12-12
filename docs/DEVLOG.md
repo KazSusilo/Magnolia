@@ -1326,7 +1326,7 @@ first, 1 kept on purpose: a reconnect shows "720p"); 3 label mockups.
 
 ## 28. Server limits that hold (hardening, part 1 of 3)
 
-**When:** _(merge date)_ · **PR:** #40 · **Tag:** `progress/40-server-limits` · **Version:** _(next release)_
+**When:** merged 2026-12-12 · **PR:** #40 · **Tag:** `progress/40-server-limits` · **Version:** 0.2.9
 
 **What:** The realtime server can't be used up by one person any more. Each room may be kept awake at most 20
 minutes an hour and 60 a day ("This room has been very busy. Please come back in N minutes."); asking for the bot
@@ -1382,3 +1382,37 @@ refusal (and every room's end) writes a log line with nothing personal in it. Sp
     the counters' own server time can only be checked on the real Cloudflare (#42).
 
 **Numbers:** shared 215, web 857, realtime 522 tests; e2e: 399 passed, twice (none flaky); mutations: 42 planted, 42 caught; reviews: an independent review (2 high, 4 medium, 3 low; all fixed but one small race), a threat review.
+
+## 29. What couples could hit (hardening, part 2 of 3)
+
+**When:** _(merge date)_ · **PR:** #42 · **Tag:** `progress/42-couple-hardening` · **Version:** _(next release)_
+
+**What:** A shoot can't run without your camera any more: turning it off takes back your Ready, and once the
+countdown starts your camera button is hidden until the shoot stops. Phones have mic and camera buttons on every
+step. A camera that dies by itself counts as camera off. Back to lobby on Done waits 30 s for a partner whose Wi-Fi
+blipped, so their photos aren't wiped. Plus a few small fixes found by the second review.
+
+**Story beats:**
+
+1. After #40 merged (2026-12-12 08:37 UTC), the website half of the second review: two highs. **Ready, then camera
+   off:** the countdown took every photo without you, and Pick could never be finished (no Back there). **Phones:**
+   past the lobby there were no mic or camera controls at all, so a phone that joined muted stayed muted.
+2. The user tried the first one in two Chrome windows and decided the fix: camera off takes back your Ready, and
+   "they can't turn it off mid shoot, unless they press stop". Lost photos stay lost ("that's why they have extra
+   photos to retake"), so no way out of Pick was added.
+3. **Mockups** (real code on `exp/couple-hardening-mockups`): A, the two round buttons on your tile (top right on
+   phones), or B, your tag opens a small menu. The user went with A: one tap, always visible, the same buttons as
+   on a computer; B's menu covered Ready.
+4. **"Wdym it gets cancelled?"** The user's own try at dragging a photo already on the card worked. The real-browser
+   test didn't: the image inside the slot started its own drag, which the card's "no saving" guard cancelled. The
+   image no longer starts drags of its own.
+5. **Stop, again and again:** with the video link down mid-shoot, Stop was sent on every screen update (6 times in
+   the test). Now once per shoot, and based on the shoot as on your screen (over after its last photo).
+6. **Back to lobby during a blip:** alone on Done, Back to lobby (a new round, this one's photos gone) worked the
+   moment your partner's connection dropped. Now a dropped partner (not Leave) is remembered in your connection's
+   record, and Back to lobby goes ahead only once they've been gone 30 s (an alarm does it if you pressed it
+   before). Fixing it also fixed an old one: Leave was handled twice (the close after it counted as a dropout).
+7. **Split:** the spec grew past one PR, so the partner-browser protections (the message budget, photo resends,
+   keeping the first copy, huge or slow photos, the camera size flip-flop) became the next PR.
+
+**Numbers:** shared TBD, web TBD, realtime TBD tests; e2e: TBD; mutations: TBD; reviews: TBD.

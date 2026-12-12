@@ -16,11 +16,15 @@ const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 let cameras: FakeStream[];
 let links: PeerLinkOptions[];
+let linkClosed: number;
+let streamsSent: unknown[];
 
 beforeEach(() => {
   FakeSocket.reset();
   cameras = [];
   links = [];
+  linkClosed = 0;
+  streamsSent = [];
   vi.useFakeTimers({ now: 1_000_000 });
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
     value: () => Promise.resolve(),
@@ -90,9 +94,9 @@ async function renderRoom(b: BoothState = booth(), you: Peer = host) {
           links.push(opts);
           return {
             session: opts.session,
-            setLocalStream: () => {},
+            setLocalStream: (s: unknown) => void streamsSent.push(s),
             handle: async () => {},
-            close: () => {},
+            close: () => void linkClosed++,
           };
         },
       }}
@@ -181,10 +185,24 @@ describe("#42 P2: your camera stays on during the shoot", () => {
 });
 
 describe("#42 P4: a camera that dies is noticed", () => {
-  it("the camera stops by itself: 'Turn on camera' comes back", async () => {
-    await renderRoom(booth());
+  it("the camera stops by itself: it's off, and your camera button opens it again (review: the call stays)", async () => {
+    const ws = await renderRoom(booth());
+    server(ws, {
+      type: "signal",
+      from: "guest",
+      signal: { kind: "media", session: "samsession1", camera: true, mic: false },
+    });
     await cameraDies();
-    expect(screen.getByRole("button", { name: "Turn on camera" })).toBeInTheDocument();
+    const button = screen.getByTestId("camera-toggle");
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    // The video connection (and the photos going over it) stays up.
+    expect(linkClosed).toBe(0);
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(cameras).toHaveLength(2); // a fresh camera…
+    expect(streamsSent.at(-1)).toBe(cameras[1]); // …sent on the same call
+    expect(screen.getByTestId("camera-toggle")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("…mid-shoot: the shoot stops (as turning the camera off did)", async () => {
@@ -194,10 +212,22 @@ describe("#42 P4: a camera that dies is noticed", () => {
   });
 
   it("…and your partner's browser is told your camera is off", async () => {
-    await renderRoom(booth());
-    const camera = cameras.at(-1)!;
+    const ws = await renderRoom(booth());
     await cameraDies();
-    expect(camera.getTracks().every((t) => t.readyState === "ended")).toBe(true);
+    const media = ws.messages.filter(
+      (m) => m.type === "signal" && (m as { signal: { kind: string } }).signal.kind === "media",
+    ) as Array<{ signal: { camera: boolean } }>;
+    expect(media.at(-1)?.signal.camera).toBe(false);
+  });
+});
+
+describe("#42 P1/P2 review: a shoot that starts anyway with your camera off stops", () => {
+  it("your camera off as Sam's Ready lands (the room started the shoot): one Stop, and your camera button is there", async () => {
+    const ws = await renderRoom(booth({ ready: { host: true, guest: false } }));
+    await cameraOff();
+    server(ws, { type: "booth", booth: running(), by: "guest" });
+    expect(sent(ws, "stop-shoot")).toEqual([{ type: "stop-shoot", reason: "camera-off" }]);
+    expect(screen.getByTestId("camera-toggle")).toBeInTheDocument();
   });
 });
 
@@ -218,10 +248,11 @@ describe("#42 P6: Stop is sent once per shoot", () => {
   });
 
   it("the camera dies mid-shoot: one Stop, even as the room's updates keep coming", async () => {
-    const ws = await renderRoom(running());
+    const startedAt = Date.now();
+    const ws = await renderRoom(running(startedAt));
     await cameraDies();
     for (let i = 0; i < 3; i++) {
-      server(ws, { type: "booth", booth: running(Date.now() - 1000), by: "guest" });
+      server(ws, { type: "booth", booth: running(startedAt), by: "guest" });
       await later(100);
     }
     expect(sent(ws, "stop-shoot")).toHaveLength(1);

@@ -472,6 +472,33 @@ describe("#42 P13: Back to lobby alone waits for a partner whose connection drop
     expect((await roomBooth(room.code)).step).toBe("done");
   });
 
+  const alarmAt = (code: string) =>
+    runInDurableObject(roomStub(code), (_i, state) => state.storage.getAlarm());
+
+  it("the room sets its alarm for the 30 s (review: the test above passed without it)", async () => {
+    const room = await dropped();
+    const droppedAt = now;
+    room.host.send(backToLobby());
+    await settle();
+    expect(await alarmAt(room.code)).toBe(droppedAt + 30_000);
+  });
+
+  it("review: alone on Done and never pressing Back to lobby, the alarm isn't set in the past again and again", async () => {
+    const room = await dropped();
+    later(31_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect(await alarmAt(room.code)).toBeGreaterThan(now + 60_000);
+  });
+
+  it("review: a reload (a new connection to your seat) still waits for the 30 s", async () => {
+    const room = await dropped();
+    const again = await joined(room.code, room.hostPerson, { seatKey: room.hostKey, name: "Alex" });
+    await again.next("welcome");
+    again.send(backToLobby());
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("done");
+  });
+
   it("taken back before the 30 s: nothing happens at 30 s", async () => {
     const room = await dropped();
     room.host.send(backToLobby());

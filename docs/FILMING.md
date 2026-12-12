@@ -532,3 +532,26 @@ code or name in it; the math in the spec's "Cost and abuse".
 **Where it's recorded:** the DEVLOG entry; `docs/specs/40-server-limits.md` (Decisions, Changes, Cost and abuse);
 no mockups in this PR (nothing new to look at but one message); the `progress/40-server-limits` tag comes when it
 merges.
+
+## Chapter 23: What couples could hit (#42, hardening part 2 of 3)
+
+**Goal:** No date gets stuck or spoiled in the website: a shoot always has both cameras, phones always have their
+controls, and a Wi-Fi blip on Done doesn't wipe anyone's photos.
+
+**Key moments**
+
+- The owner reproduced the worst one in two browser windows: Ready, camera off, and the countdown took every photo
+  without them, then Pick couldn't be finished. Their fix: camera off takes back your Ready, and the camera can't
+  be turned off mid-shoot (only Stop ends it).
+- "Lost is lost": no way out of Pick for missing photos, because the extra photos are the retakes.
+- Mockups for phones: A (buttons on your tile) won over B (a menu behind your name).
+- "Wdym it gets cancelled?": the owner's drag on the card worked by hand, but the real-browser test found the image
+  starting its own drag. Small fix, and the test keeps it fixed.
+- The spec grew too big, so it was split: the partner-browser protections are the next PR.
+
+**Show on screen:** the two Chrome windows reproducing Ready + camera off; the mockups A and B on a phone; the
+countdown with the camera button gone; Back to lobby waiting for a partner who dropped.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/42-couple-hardening.md` (Decisions, Changes) and its
+screenshots in `docs/specs/42-couple-hardening/`; the mockup branch `exp/couple-hardening-mockups`; the
+`progress/42-couple-hardening` tag when it merges.

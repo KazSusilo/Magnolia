@@ -440,11 +440,13 @@ function InRoom({
     },
     [runKey],
   );
-  const cameraWasOn = useRef(call.camera);
+  // (Also a shoot that starts with your camera already off: your partner's Ready landed just before yours was taken
+  // back; review.)
+  // (A camera that's there but off: not before it's been turned on, e.g. a page loading mid-shoot.)
+  const cameraOff = !!call.local && !call.camera;
   useEffect(() => {
-    if (running && cameraWasOn.current && !call.camera) stopOnce("camera-off");
-    cameraWasOn.current = call.camera;
-  }, [running, call.camera, stopOnce]);
+    if (running && cameraOff) stopOnce("camera-off");
+  }, [running, cameraOff, stopOnce]);
   useEffect(() => {
     if (running && call.link === "failed") stopOnce("connection");
   }, [running, call.link, stopOnce]);

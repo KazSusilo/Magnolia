@@ -21,9 +21,9 @@ Real-code mockups on `exp/couple-hardening-mockups`; the options are in `docs/sp
 
 **The shoot**
 
-- **P1. A shoot never runs without your camera.** Turning your camera off clears your Ready (on Layout, Get ready,
-  and between photos in 1 by 1). While your camera is off, Ready on Get ready can't be pressed, and says why ("Turn
-  your camera on to take photos"). So a shoot only starts with both cameras on.
+- **P1. A shoot never runs without your camera.** Turning your camera off clears your Ready (on Get ready, and
+  between photos in 1 by 1). While your camera is off, Ready on Get ready can't be pressed, and says why ("Turn
+  on your camera to take photos"). So a shoot only starts with both cameras on.
   - The bug it fixes: Ready, then camera off: the countdown took every photo without you and Pick couldn't be
     finished.
 - **P2. Your camera stays on during the shoot.** From the moment a countdown starts until the shoot stops (Stop,
@@ -33,8 +33,8 @@ Real-code mockups on `exp/couple-hardening-mockups`; the options are in `docs/sp
   controls (A: buttons at your tile's top right), on every step. Camera off on a phone in the lobby isn't a dead end: Get
   ready's note says to turn it on, and the control is there.
 - **P4. A camera that dies is noticed.** If your camera stops by itself (a phone call, an unplugged webcam,
-  permission taken away), it's treated as camera off: the "Turn on camera" button comes back, and a shoot in
-  progress stops ("Your camera stopped, so the shoot stopped"), like turning it off.
+  permission taken away), it's treated as camera off: your partner is told, a shoot in progress stops (as turning
+  it off does), the call stays (so photos still go over it), and your camera button opens it again.
   - Lost photos stay lost (decided by the user: the extra photos are the retakes; no "shoot again" on Pick).
 - **P5. Moving a photo already on the card works** in Chrome, Firefox and Safari (a real-browser test; the user's
   try in Chrome worked, so this is a check, fixed only if a browser fails it).
@@ -117,6 +117,14 @@ Workers Logs, the brake's key, GitHub settings. PostHog after the deploy.
 | P15, review gaps | web unit and e2e as listed                                                                                                                   |
 
 ## Changes
+
+- 2026-12-12, after the independent review (each with a failing test first): a shoot that starts anyway with your
+  camera off (your partner's Ready landed just before yours was taken back) stops, and the camera button is hidden
+  only while the camera is on; a camera that dies keeps the call (and the photos going over it) and your camera
+  button opens it again; Back to lobby's 30 s alarm is set only while it's to come (it looped when nobody pressed
+  it) and is set when you press it; a reload or second tab in your seat still waits the 30 s. P4's message is the
+  camera-off one ("…turned their camera off, so the shoot stopped"). Still possible, accepted: if both of you
+  drop on Done, whoever's back first doesn't wait.
 
 - 2026-12-12, while writing the tests: split; P8–P12 (partner protections) go to the next PR, so this one stays
   one thing (the shoot and the camera, plus three small fixes).

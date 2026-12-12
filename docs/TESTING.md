@@ -157,6 +157,19 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #42 (what couples could hit)
+
+- `apps/web/src/features/photobooth/RoomView.harden42.test.tsx`: the camera off / Ready rules, the camera button
+  during a shoot, phones' buttons (by their classes: jsdom has no screen sizes), one Stop per shoot (a failed video
+  link through a pretend link), the brake's screen. A pretend camera can now stop by itself
+  (`FakeTrack.endByItself()` in `src/test/fakeMedia.ts`), as a phone call or an unplugged webcam does.
+- `apps/web/e2e/harden42.spec.ts` (Chrome and Firefox, the camera lane): Ready then camera off, the countdown without
+  a camera button, dragging a photo already on the card (it failed in a real Chrome before the fix), and a phone
+  screen's buttons.
+- Known gap: a camera stopping by itself can't be caused in a real browser test (`stop()` doesn't fire "ended"), so
+  it's covered by unit tests only; Safari has no test camera, so the card drag there is checked by hand at the
+  deploy.
+
 ### #40 (server limits)
 
 - **One file per promise set:** `apps/realtime/test/limits40.test.ts`, one `describe` per promise (P1 to P10), in

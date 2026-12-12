@@ -501,7 +501,9 @@ export function SelfTile({
         call.local ? (
           <>
             <MicButton call={call} controller={controller} inMenu />
-            {!shooting && <CameraButton call={call} controller={controller} inMenu />}
+            {!(shooting && call.camera) && (
+              <CameraButton call={call} controller={controller} inMenu />
+            )}
           </>
         ) : undefined
       }
@@ -512,7 +514,8 @@ export function SelfTile({
         // 🎙 📷 (#20 P7; #30: the colour is in your tag menu now).
         <>
           <MicButton call={call} controller={controller} />
-          {!shooting && <CameraButton call={call} controller={controller} />}
+          {/* (Hidden only while it's on: a camera that's off mid-shoot can always be turned back on.) */}
+          {!(shooting && call.camera) && <CameraButton call={call} controller={controller} />}
         </>
       }
     >

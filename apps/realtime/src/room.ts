@@ -522,7 +522,7 @@ export class Room extends DurableObject<Env> {
         });
       case "set-ready":
         // No half-second gap: two Readys at the same instant must both count.
-        return this.changeBooth(
+        await this.changeBooth(
           ws,
           me,
           (current) => {
@@ -625,6 +625,9 @@ export class Room extends DurableObject<Env> {
           },
           { gap: false },
         );
+        // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13).
+        if (me.partnerDroppedAt !== undefined) await this.scheduleAlarm();
+        return;
     }
   }
 
@@ -1070,6 +1073,15 @@ export class Room extends DurableObject<Env> {
       resetAt: Date.now() + HOUR_MS,
     };
     me.budget = { ...budget, seatings: budget.seatings + 1 };
+    // A reload or a second tab in your seat keeps "your partner dropped at…" (#42 P13, review), so it still waits.
+    const droppedAt = this.ctx
+      .getWebSockets()
+      .filter((o) => o !== ws && attachment(o).seat === seat)
+      .map((o) => attachment(o).partnerDroppedAt)
+      .find((t) => t !== undefined);
+    if (droppedAt !== undefined && !others.some((o) => attachment(o).seat !== seat)) {
+      me.partnerDroppedAt = droppedAt;
+    }
     const usage = await this.usage(me);
     const bit = 1 << seat;
     if (usage.seatsUsed & bit) usage.reconnects++;
@@ -1347,8 +1359,18 @@ export class Room extends DurableObject<Env> {
       const a = attachment(ws);
       if (a.state === "pending") deadlines.push(a.connectedAt + LIMITS.helloTimeoutMs);
       // On Done, alone after a dropout: Back to lobby may go on its own at 30 s (#42 P13).
-      if (a.state === "seated" && a.partnerDroppedAt !== undefined && a.booth?.step === "done") {
-        deadlines.push(a.partnerDroppedAt + LIMITS.partnerDropWaitMs);
+      // (Only while it's still to come and Back to lobby is pressed: a deadline in the past would set the alarm again
+      // and again; review.)
+      const at =
+        a.partnerDroppedAt === undefined ? 0 : a.partnerDroppedAt + LIMITS.partnerDropWaitMs;
+      if (
+        a.state === "seated" &&
+        at > Date.now() &&
+        a.booth?.step === "done" &&
+        a.booth.choice === "lobby" &&
+        a.booth.ready[roleOf(a)]
+      ) {
+        deadlines.push(at);
       }
     }
     const at = Math.min(...deadlines);

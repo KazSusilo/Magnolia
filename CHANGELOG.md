@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.9](https://github.com/KazSusilo/Magnolia/compare/v0.2.8...v0.2.9) (2026-12-12)
+
+
+### Features
+
+* server limits that hold (hardening 1 of 3) ([#40](https://github.com/KazSusilo/Magnolia/issues/40)) ([a058c56](https://github.com/KazSusilo/Magnolia/commit/a058c564c7ad680ae0e86016498fbd9ff49d4f84))
+
 ## [0.2.8](https://github.com/KazSusilo/Magnolia/compare/v0.2.7...v0.2.8) (2026-12-11)
 
 

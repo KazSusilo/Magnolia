@@ -73,6 +73,7 @@ async function fill(
   name: string,
   count: number,
   minute?: number,
+  day?: number,
 ) {
   const stub = await limiterOf(kind, bucket);
   await runInDurableObject(stub, async (_o, state) => {
@@ -80,6 +81,7 @@ async function fill(
       count,
       resetAt: Date.now() + HOUR,
       ...(minute !== undefined ? { minute: { count: minute, resetAt: Date.now() + MIN } } : {}),
+      ...(day !== undefined ? { day: { count: day, resetAt: Date.now() + 20 * HOUR } } : {}),
     });
   });
 }
@@ -322,6 +324,41 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     turnstile.mockImplementation(async () => Response.json({ success: true }));
     expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     expect((await createRoom(person(ip))).status).toBe(201);
+  });
+
+  it("at most 500 code checks a day per network (user, after the review): the 500th is fine, the 501st waits hours, even with a bot check", async () => {
+    const ip = newIp();
+    await fill("ip", ip, "code-checks", 0, 0, 499);
+    expect((await check("ZZZZZZ", person(ip))).status).toBe(404); // the 500th
+    const res = await check("ZZZZZZ", person(ip), "valid-token");
+    expect(res.status).toBe(429);
+    const body = (await res.json()) as { error: string; retryAfterSeconds: number };
+    expect(body.error).toBe("too-many-attempts");
+    expect(body.retryAfterSeconds).toBeGreaterThan(3600);
+    expect(limitLines("codeChecksPerNetworkPerDay")).toEqual([
+      { event: "limit", limit: "codeChecksPerNetworkPerDay", scope: "network" },
+    ]);
+  });
+
+  it("…an IPv6 floor gets 2,000 a day (4×), a building 10,000 (20×)", async () => {
+    const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    await fill("ip", `${p}:100::/56`, "code-checks", 0, 0, 2000);
+    expect((await check("ZZZZZZ", person(`${p}:1ab::1`), "valid-token")).status).toBe(429);
+    await fill("ip", `${p}:200::/56`, "code-checks", 0, 0, 1999);
+    expect((await check("ZZZZZZ", person(`${p}:2ab::1`))).status).toBe(404);
+    const q = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    await fill("ip", `${q}::/48`, "code-checks", 0, 0, 10_000);
+    expect((await check("ZZZZZZ", person(`${q}:3::1`), "valid-token")).status).toBe(429);
+  });
+
+  it("a reload or reconnect with a rejoin pass doesn't count toward the day's checks", async () => {
+    const ip = newIp();
+    const host = person(ip);
+    const { code, hostKey } = await newRoomWithKey(host);
+    const seated = await joined(code, host, { seatKey: hostKey });
+    await seated.next("welcome");
+    await fill("ip", ip, "code-checks", 0, 0, 500);
+    expect((await check(code, host)).status).toBe(200); // the reload: their rejoin pass
   });
 
   it("wrong-code checks from many devices set the network's cleanup alarm once, not every time (review)", async () => {

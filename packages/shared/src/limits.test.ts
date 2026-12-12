@@ -38,6 +38,7 @@ describe("limits", () => {
       timeChangeGapMs: 250, // #30 P11: at most one local-time change per 250 ms each
       rollGapMs: 3000, // #30 P17: one Random roll per room every 3 s
       codeChecksPerNetworkPerMinute: 30, // #40 P2
+      codeChecksPerNetworkPerDay: 500, // #40, after the review (the user)
       // Bot checks (#40 P2: failed ones only, per network and per device; then 10 min blocked)
       failedBotChecksPerNetwork: 100,
       failedBotChecksPerDevice: 5,

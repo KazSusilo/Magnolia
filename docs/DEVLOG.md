@@ -1370,9 +1370,9 @@ refusal (and every room's end) writes a log line with nothing personal in it. Sp
    so visits now count too; and every new counter moved the limiter's cleanup alarm (a write each time), now set
    once. Also: 60 awake minutes now ends the booth (it said "come back in 22 hours" to a booth that ends at 8); a
    network stopped for made-up bot-check answers still lets a real person through; under the brake, a guest can
-   still join the host who's waiting for them. One thing stays open, for the user to decide: wrong-code checks
-   under the free 50 still cost ~2 writes each, so a handful of addresses (or one IPv6 /48) can still reach the
-   brake.
+   still join the host who's waiting for them. The last one, wrong-code checks under the free 50 costing ~2
+   writes each (a handful of addresses could still reach the brake), the user closed straight away: "just do it
+   now, we can make that assumption and see what the logs say": 500 code checks per network a day.
 9. **The ripple:** 22 older tests changed because #40 changed their numbers on purpose (30 code checks a minute,
    100 / 5 failed bot checks, wake-ups replaced by awake time, a newcomer replacing a silent one), each updated
    with a "(#40 …)" note. A shared test now accepts an unknown colour in hello.

@@ -98,6 +98,7 @@ export function recordWrongCode(
 /** A window with a per-minute cap inside it (one stored row: #40 P2, P3). */
 export interface RatedWindow extends Window {
   minute?: Window;
+  day?: Window;
 }
 
 export interface GateRule {
@@ -108,6 +109,8 @@ export interface GateRule {
   windowMs: number;
   /** Events per minute (0: no per-minute cap). */
   perMinute: number;
+  /** Events per 24 hours, kept in the same row (undefined: no daily cap). */
+  perDay?: number;
   /** From this many events in the window, a passed bot check is needed (undefined: never). */
   softAt?: number;
   /** Failure blocks to check first (e.g. a device's wrong codes), each a GuessState key: refused while blocked. */
@@ -122,7 +125,7 @@ export interface GateRule {
 export type GateAnswer =
   | { ok: true; next: RatedWindow }
   | { refused: "blocked"; key: string; retryAfterMs: number }
-  | { refused: "window" | "minute"; retryAfterMs: number }
+  | { refused: "window" | "minute" | "day"; retryAfterMs: number }
   | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
 
 /**
@@ -154,6 +157,11 @@ export function gate(
   if (rule.perMinute > 0 && minute.count >= rule.perMinute) {
     return { refused: "minute", retryAfterMs: minute.resetAt - now };
   }
+  const day =
+    !window.day || now >= window.day.resetAt ? { count: 0, resetAt: now + 86_400_000 } : window.day;
+  if (rule.perDay !== undefined && day.count >= rule.perDay) {
+    return { refused: "day", retryAfterMs: day.resetAt - now };
+  }
   if (rule.softAt !== undefined && window.count >= rule.softAt && !botChecked) {
     return { needsBotCheck: true };
   }
@@ -165,6 +173,7 @@ export function gate(
       ...(rule.perMinute > 0
         ? { minute: { count: minute.count + 1, resetAt: minute.resetAt } }
         : {}),
+      ...(rule.perDay !== undefined ? { day: { count: day.count + 1, resetAt: day.resetAt } } : {}),
     },
   };
 }

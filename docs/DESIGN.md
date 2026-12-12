@@ -606,6 +606,9 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
   carrier still get through (review). A _missing_ bot check isn't counted: it's
   the website's normal first try on a busy network, and counting it would pause a whole campus. Replaces #11's 20
   failed checks per IP, which let one person's broken browser block a campus.
+- **Code checks a day (#40, after the review; the user):** at most 500 per network (IPv6 floor 2,000, building
+  10,000); reloads and reconnects with a rejoin pass don't count. Wrong-code checks under the free 50 cost ~2
+  writes each, so without it a handful of addresses could use up the day's writes.
 - **Join passes:** a successful check gives that device a one-time pass to open that room's WebSocket within 2
   minutes, so the join isn't counted or challenged twice. Without a pass, a join is counted against the network (30
   a minute and 2,000 a day, #40) and then treated like a check, so the WebSocket can't be used to guess codes around
@@ -888,3 +891,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 161 | 60 awake minutes (or an hour's limit past the 8 hours) ends the booth                                                             | "Come back in N minutes"                                                  | A booth ends at 8 hours: "come back in 22 hours" couldn't be acted on (review)                                                                                                             |
 | 162 | A network stopped for made-up bot-check answers still lets a real pass through (made-up ones not counted again)                   | No checks at all from it for 10 min                                       | A campus or phone carrier's real people aren't shut out by one script (review)                                                                                                             |
 | 163 | Under the brake, joining a booth someone is already in still works                                                                | All new code checks stopped                                               | Your partner waiting for you is a date in progress (review; easy to revert)                                                                                                                |
+| 164 | 500 code checks per network a day (IPv6 ×4 / ×20)                                                                                 | Wait for the logs                                                         | Closes the last cheap way to use up the day's writes; a couple uses 2–5, and the logs show if real networks reach it (the user)                                                            |

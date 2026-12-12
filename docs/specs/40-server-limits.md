@@ -39,7 +39,8 @@ Part 2 (#41) is what couples would hit in the website; part 3 (#42) is the deplo
   minutes; that network, for 10 minutes, needs a passed bot check for every code check and new room, and its
   made-up answers are refused without being counted again (a campus or phone carrier's real people still get
   through). (A _missing_ bot check isn't counted: it's the website's normal first try on a busy
-  network, and counting it would pause a whole campus.) Plus at most **30 code checks a minute** per network.
+  network, and counting it would pause a whole campus.) Plus at most **30 code checks a minute** and **500 a day** per network (IPv6 floor 2,000, building
+  10,000; reloads and reconnects with a rejoin pass don't count).
   - Attack: 25,000 tokenless checks used to cost 2 writes each (add, give back); now none. Made-up bot-check
     answers cost a write each until 100, then none. A limiter's cleanup alarm is set once (it used to move, a write,
     with every new counter).
@@ -139,6 +140,7 @@ What #40 gives, and what's left for after the deploy:
 | IPv6 wider groups               | /56 at 4× and /48 at 20× the household limits; over them, the bot check rather than a block (user, 2026-12-12) |
 | Logs now, analytics later       | Server log lines in #40; PostHog after the deploy (user, 2026-12-12)                                           |
 | Room awake limits               | 20 min an hour, 60 min in all (user, approved with the spec, 2026-12-12)                                       |
+| Code checks per network per day | 500 (IPv6 ×4 / ×20), now rather than after the logs (user, 2026-12-12)                                         |
 
 ## Cost and abuse (the 5 questions)
 
@@ -149,11 +151,10 @@ What #40 gives, and what's left for after the deploy:
   its three counters (household, floor, building) instead of one, and a successful IPv6 room creation makes ~10
   counter requests (each level looked at, then counted). The brake reads Cloudflare's figures at most every 5
   minutes (outside our allowance).
-- **Still open (review):** wrong-code checks under the free 50 per 10 minutes cost ~2 writes each (the check and
-  the wrong code), so about 5 IPv4 addresses, or one IPv6 /48 (its building allows 1,000 free checks per 10
-  minutes), can still use up the day's writes. When that happens the brake (P5) stops new rooms and checks at 90%
-  and dates in progress carry on: downtime for new dates, not a bill. A daily cap on code checks per network, or
-  smaller floor/building multipliers, would close it: a decision for the user (asked with the PR).
+- **Closed after the review (the user):** wrong-code checks under the free 50 cost ~2 writes each, so a handful
+  of addresses could have used up the day's writes; a daily cap of 500 code checks per network (IPv6 floor 2,000,
+  building 10,000) bounds it at ~1,000 writes a day per address. A couple uses 2–5; the logs (P9) show if real
+  networks reach it.
 - **What still can't be prevented on the free plan:** someone passing the bot check by hand for many rooms. With
   P1, each room can burn at most 60 awake minutes a day (450 GB-s), so using up the day's 13,000 GB-s takes about
   **26 rooms**, each needing a bot check, from different devices and networks (30 rooms per device, the network
@@ -197,3 +198,5 @@ What #40 gives, and what's left for after the deploy:
   (a write saved per new counter); under the brake, joining a booth someone is already in still works (a date in
   progress); "any hour" is each hour from the room's first message; the cost claims corrected; still open: wrong-code
   checks' writes from many addresses (see Cost and abuse).
+- 2026-12-12, the user: 500 code checks a day per network now, not later ("make the assumption now and see what
+  the logs say").

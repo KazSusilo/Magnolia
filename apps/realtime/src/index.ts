@@ -287,6 +287,7 @@ async function guardJoin(
     limit: LIMITS.codeChecksPerIpHardLimit * level.scale,
     windowMs: LIMITS.codeCheckIpWindowMs,
     perMinute: LIMITS.codeChecksPerNetworkPerMinute * level.scale,
+    perDay: LIMITS.codeChecksPerNetworkPerDay * level.scale,
     softAt: LIMITS.codeChecksPerIpBeforeChallenge * level.scale,
     blocks: level === levels[0] ? [wrongKey] : [],
     challengeBlocks: ["bot-fails"],
@@ -299,7 +300,9 @@ async function guardJoin(
     const { level, answer } = refused;
     if ("needsBotCheck" in answer) {
       if (botChecked) return apiError("challenge-required", origin); // (a race: counted meanwhile)
-      const limit = answer.blockedBy ? "failedBotChecksPerNetwork" : "codeChecksPerIpBeforeChallenge";
+      const limit = answer.blockedBy
+        ? "failedBotChecksPerNetwork"
+        : "codeChecksPerIpBeforeChallenge";
       if (!turnstileToken) {
         logLimit(limit, level.scope);
         return apiError("challenge-required", origin);
@@ -323,7 +326,9 @@ async function guardJoin(
         ? "wrongCodesPerDevice"
         : answer.refused === "minute"
           ? "codeChecksPerNetworkPerMinute"
-          : "codeChecksPerIpHardLimit";
+          : answer.refused === "day"
+            ? "codeChecksPerNetworkPerDay"
+            : "codeChecksPerIpHardLimit";
     logLimit(limit, limit === "wrongCodesPerDevice" ? "device" : level.scope);
     return apiError("too-many-attempts", origin, {
       retryAfterSeconds: toSeconds(answer.retryAfterMs),

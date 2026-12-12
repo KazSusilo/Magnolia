@@ -16,7 +16,7 @@ import {
 export type GateResult =
   | { ok: true }
   | { refused: "blocked"; key: string; retryAfterMs: number }
-  | { refused: "window" | "minute"; retryAfterMs: number }
+  | { refused: "window" | "minute" | "day"; retryAfterMs: number }
   | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
 
 /**
@@ -156,7 +156,9 @@ export class Limiter extends DurableObject<Env> {
 }
 
 function expiry(value: Window | GuessState): number {
-  if ("resetAt" in value)
-    return Math.max(value.resetAt, (value as RatedWindow).minute?.resetAt ?? 0);
+  if ("resetAt" in value) {
+    const r = value as RatedWindow;
+    return Math.max(r.resetAt, r.minute?.resetAt ?? 0, r.day?.resetAt ?? 0);
+  }
   return Math.max(value.blockedUntil ?? 0, value.failures?.resetAt ?? 0);
 }

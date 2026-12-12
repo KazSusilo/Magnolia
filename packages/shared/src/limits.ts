@@ -103,6 +103,12 @@ export const LIMITS = {
    * 50 free checks in one burst.
    */
   codeChecksPerNetworkPerMinute: 30,
+  /**
+   * Code checks per network per day (the user, after the #40 review): wrong-code checks under the free 50 still
+   * cost ~2 writes each, so without it a handful of addresses could use up the day's writes. A couple uses 2–5;
+   * reloads and reconnects with a rejoin pass don't count. The logs show if real networks hit it.
+   */
+  codeChecksPerNetworkPerDay: 500,
 
   // --- Bot checks (#40 P2) ---
   /**

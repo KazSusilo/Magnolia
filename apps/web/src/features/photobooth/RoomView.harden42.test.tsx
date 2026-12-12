@@ -258,6 +258,18 @@ describe("#42 P6: Stop is sent once per shoot", () => {
     expect(sent(ws, "stop-shoot")).toHaveLength(1);
   });
 
+  it("the camera dies and then the video link fails, in the same shoot: still one Stop", async () => {
+    const ws = await renderRoom(running());
+    server(ws, {
+      type: "signal",
+      from: "guest",
+      signal: { kind: "media", session: "samsession1", camera: true, mic: false },
+    });
+    await cameraDies();
+    await act(async () => links.at(-1)!.onState("failed"));
+    expect(sent(ws, "stop-shoot")).toHaveLength(1);
+  });
+
   it("after the last photo, a dying camera sends no Stop (the shoot is over)", async () => {
     const ws = await renderRoom(running());
     await later(6 * 10_000 + 1_500);

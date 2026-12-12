@@ -1415,4 +1415,4 @@ blipped, so their photos aren't wiped. Plus a few small fixes found by the secon
 7. **Split:** the spec grew past one PR, so the partner-browser protections (the message budget, photo resends,
    keeping the first copy, huge or slow photos, the camera size flip-flop) became the next PR.
 
-**Numbers:** shared TBD, web TBD, realtime TBD tests; e2e: TBD; mutations: TBD; reviews: TBD.
+**Numbers:** shared 215, web 886, realtime 531 tests; e2e: 409 passed, none flaky, the changed files 3× in Chrome and Firefox (36 / 36); mutations: 23 planted, 23 caught (2 survivors in the first run led to sharper tests); reviews: an independent review (2 high, 3 medium, 2 low; all fixed), a threat review; plus the second review's 7 missing tests.

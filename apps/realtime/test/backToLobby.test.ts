@@ -499,6 +499,20 @@ describe("#42 P13: Back to lobby alone waits for a partner whose connection drop
     expect((await roomBooth(room.code)).step).toBe("done");
   });
 
+  it("once they're back, the room forgets they dropped (a stale time can't linger)", async () => {
+    const room = await dropped();
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    await settle();
+    const drops = await runInDurableObject(roomStub(room.code), async (_i, state) =>
+      state
+        .getWebSockets()
+        .filter((w) => w.readyState === WebSocket.OPEN)
+        .map((w) => (w.deserializeAttachment() as { partnerDroppedAt?: number }).partnerDroppedAt),
+    );
+    expect(drops.filter((d) => d !== undefined)).toEqual([]);
+  });
+
   it("taken back before the 30 s: nothing happens at 30 s", async () => {
     const room = await dropped();
     room.host.send(backToLobby());

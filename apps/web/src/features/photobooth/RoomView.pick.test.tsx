@@ -613,3 +613,25 @@ describe("#25 P9: a new person in your partner's seat isn't sent this round's ph
     expect(partnerGot.filter((p) => p.whose === "partner")).toHaveLength(4);
   });
 });
+
+describe("#42 P7, P15: Pick says what each photo is; no block inside a button", () => {
+  it("screen readers hear 'lost', 'still arriving' and 'in slot N'", async () => {
+    const ws = await renderRoom(picking([2, null]));
+    await samConnects(ws, 4, { samSends: [0, 1, 2], samHasYours: [0, 1, 2] });
+    expect(photoButton(4)).toHaveAccessibleName("Photo 4, lost");
+    expect(photoButton(3)).toHaveAccessibleName("Photo 3, in slot 1");
+    expect(photoButton(1)).toHaveAccessibleName("Photo 1");
+  });
+
+  it("a photo whose half from Sam hasn't arrived: 'still arriving'", async () => {
+    keptFromTheShoot([0, 1, 2]);
+    await renderRoom(picking());
+    expect(photoButton(4)).toHaveAccessibleName("Photo 4, still arriving");
+  });
+
+  it("no <div> inside a photo's button (a button may only hold inline content)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(picking());
+    for (const n of [1, 2, 3, 4]) expect(photoButton(n).querySelector("div")).toBeNull();
+  });
+});

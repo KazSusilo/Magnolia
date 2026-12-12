@@ -42,7 +42,27 @@ Real-code mockups on `exp/couple-hardening-mockups`; the options are in `docs/sp
 - **P7. Pick says what each photo is**, for screen readers: "Photo 3, lost", "Photo 3, still arriving", "Photo 3,
   in slot 2".
 
-**Your partner can't wear down your browser**
+**Smaller**
+
+- **P13. Back to lobby on Done waits for a partner whose Wi-Fi blipped.** Alone on Done, Back to lobby (which
+  starts a new round and clears this one's photos) works on your own only once your partner has been gone 30 s,
+  so a blip doesn't wipe their photos before they download. (The user: yes.)
+- **P14. The brake's screen doesn't offer something that won't work.** "Magnolia is very busy today" shows "Enter
+  a code" (to join a partner who's waiting) but not "Create a new room". (The user: yes.)
+- **P15. Housekeeping:** the photo channel no longer replaces the video code's close handler; no `<div>` inside a
+  `<button>` on Pick.
+
+**Tests the second review asked for** (no behaviour change; the call and quality ones go with P8–P12): the Shoot
+note still open at 3.5 s and closed at 4 s; the countdown's look; every colour's halo (and the talking halo); Pick's
+preview in dark mode; the "bars settle" browser test checks they appeared first; small look checks (a greyed
+colour has no hover tint, the mic button's lift); FILMING's headings and no personal details.
+
+## Not in scope
+
+**Split off into the next PR (2026-12-12, it grew too big for one):** P8–P12, your partner can't wear down your
+browser (the message budget and re-offers, photo resends across reconnects, keeping the first copy of their
+half, huge or slow photos, the camera size flip-flop), and the review's tests for the call and quality code. The
+numbers stay as written there, so the next spec can keep them:
 
 - **P8. Your messages are kept for what matters.** A partner's browser asking yours to rebuild the call over and
   over is answered at most 4 times per call (the first, plus 3 reconnects), then "Try again". Your browser keeps
@@ -57,24 +77,6 @@ Real-code mockups on `exp/couple-hardening-mockups`; the options are in `docs/sp
   (a "progressive" one with hundreds of passes takes seconds to decode).
 - **P12. Your camera size doesn't flip-flop.** A partner rebuilding the call every few seconds can't make your
   camera switch between 720p and 1080p each time: the 10 s wait after a step down carries over to the new call.
-
-**Smaller**
-
-- **P13. Back to lobby on Done waits for a partner whose Wi-Fi blipped.** Alone on Done, Back to lobby (which
-  starts a new round and clears this one's photos) works on your own only once your partner has been gone 30 s,
-  so a blip doesn't wipe their photos before they download. (The user: yes.)
-- **P14. The brake's screen doesn't offer something that won't work.** "Magnolia is very busy today" shows "Enter
-  a code" (to join a partner who's waiting) but not "Create a new room". (The user: yes.)
-- **P15. Housekeeping:** the photo channel no longer replaces the video code's close handler; no `<div>` inside a
-  `<button>` on Pick.
-
-**Tests the second review asked for** (no behaviour change): a portrait camera's size reading; your partner's
-camera off mid-call; the Shoot note still open at 3.5 s and closed at 4 s; a restarted step-up clears its streak;
-the size label's 9.9 / 10 s gap; the countdown's look; every colour's halo; Pick's preview in dark mode; the "bars
-settle" browser test checks they appeared first; the camera refusal count after a reconnect; small look checks;
-your partner leaving stops the keep-size timer; FILMING's headings and no personal details.
-
-## Not in scope
 
 The deploy (#43): `workers.dev` off, static room pages, a staging server, security headers, the edge rate limit,
 Workers Logs, the brake's key, GitHub settings. PostHog after the deploy.
@@ -116,4 +118,5 @@ Workers Logs, the brake's key, GitHub settings. PostHog after the deploy.
 
 ## Changes
 
-_(none yet)_
+- 2026-12-12, while writing the tests: split; P8–P12 (partner protections) go to the next PR, so this one stays
+  one thing (the shoot and the camera, plus three small fixes).

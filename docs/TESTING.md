@@ -142,6 +142,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 | Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
 | In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
 | The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
+| The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                     | Checking it against the real account                          | Deploy PR (#42)            |
+| The rate-limit counters' (`Limiter` objects') own awake time (#40)                                              | Cloudflare's dashboard (not measurable locally)               | Deploy PR (#42)            |
 
 ### #17 (the Shoot step)
 
@@ -154,6 +156,34 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **The human check in tests** is verified by the local stand-in (`/siteverify` on `127.0.0.1:3199`), not Cloudflare
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
+
+### #40 (server limits)
+
+- **One file per promise set:** `apps/realtime/test/limits40.test.ts`, one `describe` per promise (P1 to P10), in
+  the Workers runtime like the other server tests.
+- **Awake time on a pretend clock** (`vi.spyOn(Date, "now")`): a message every 9 s is cut at exactly 20 minutes
+  awake, a burst of 100 messages in a second counts about 1 s, 60 minutes a day, and the "come back in N minutes"
+  close.
+- **"Writes nothing" is proved, not assumed:** a Limiter's whole storage is read as text before and after
+  (`storage.list()`), so a tokenless check past 50, a junk connection or a refusal must leave it byte for byte the
+  same. The room's own `storage.put` and `setAlarm` are spied on (wrapped inside the object) to count its writes
+  and alarm sets, e.g. at most one alarm set when nothing changed.
+- **Log lines** are caught by spying on `console` (`log`, `info`, `warn`, `error`): a line per limit that says no,
+  the room-ended summary, and a check that no line contains the test's IP, device ID, room code or name.
+- **Settings through the real entry point:** `worker.fetch` with an `env` override, for the brake (a fake read-only
+  token, Cloudflare's analytics answered by a stubbed `fetch` with chosen figures: 89.9% open, 90% refused, 00:00
+  UTC open again, unreadable figures) and for the real-site check (test keys and a short salt refused at a real
+  address, accepted at 127.0.0.1).
+- **The 8 KB hard stop** gets a streamed body (`ReadableStream`) with no size header: a 10 MB one is given up
+  after fewer than 20 chunks (counted as the stream is pulled), both in `readJson` and through the API.
+- **`pacedClock()`** (`test/helpers.ts`): #40 allows at most 30 code checks a minute per network, so tests making
+  dozens of checks from one network use a pretend clock that moves 2.5 s on each `tick()` (restored by
+  `vi.restoreAllMocks()`).
+- **Older tests changed on purpose:** 22 tests whose numbers #40 changed (30 code checks a minute, 100 / 5 failed
+  bot checks, wake-ups replaced by awake time, a newcomer replacing a silent connection) say so with a "(#40 …)"
+  note; shared `lobby.test.ts` now accepts an unknown colour in hello.
+- **Known gaps:** the brake's GraphQL field names are unverified until the deploy (#42); the `Limiter` objects' own
+  awake time is only measurable on the real Cloudflare.
 
 ### #38 (call quality)
 

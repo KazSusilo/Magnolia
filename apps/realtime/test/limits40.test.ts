@@ -176,6 +176,18 @@ describe("#40 P1: rooms can't be kept awake by a drip (20 min an hour, 60 min a 
     now += 10 * MIN;
     await runDurableObjectAlarm(roomStub(code));
     expect(await (await check(code, hostPerson)).json()).toMatchObject({ error: "room-busy" });
+    // …and the room itself refuses, even if the front door were bypassed.
+    const direct = await roomStub(code).fetch("http://room/", { headers: { Upgrade: "websocket" } });
+    expect(direct.status).toBe(429);
+  });
+
+  it("boundary: each lone message counts 10 s (the hello too): hello + 119 more, 20 s apart, is exactly 20 minutes: open; the next closes", async () => {
+    const { code, host } = await roomWithHost();
+    expect(await drip(code, 0, 119, 20_000)).toBe(119);
+    await settle();
+    expect(host.closed).toBeNull();
+    expect(await drip(code, 0, 1, 20_000)).toBe(1);
+    expect((await host.waitForClose()).code).toBe(CLOSE_CODES.roomBusy);
   });
 
   it("an hour after it started counting, the room opens again; after 60 awake minutes in a day it stays closed for the day", async () => {
@@ -632,11 +644,12 @@ describe("#40 P5: the brake at 90% keeps dates going", () => {
     expect(reads).toBe(2);
   });
 
-  it("at 00:00 UTC it opens again", async () => {
+  it("at 00:00 UTC it opens again, even before the next reading", async () => {
+    now = Math.ceil(now / DAY) * DAY - 2 * MIN; // 23:58 UTC
     figures = { ...low, workerRequests: 95_000 };
     expect((await create(person())).status).toBe(503);
-    now = Math.ceil(now / DAY) * DAY + 1000;
-    figures = low; // a new day's figures
+    now += 2 * MIN + 30_000; // 00:00:30, 2.5 minutes after the last reading
+    figures = "fail"; // (and today's figures can't be read yet)
     expect((await create(person())).status).toBe(201);
   });
 

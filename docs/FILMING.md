@@ -455,7 +455,7 @@ you differ.
 
 ---
 
-## Chapter 21: Call quality that adapts, and the relay that waited (#38, in progress)
+## Chapter 21: Call quality that adapts, and the relay that waited (#38)
 
 **Goal:** Direct calls look as good as the connection allows, up to 1080p. The relay (TURN) for strict networks
 was designed in full, then postponed.
@@ -485,5 +485,48 @@ was designed in full, then postponed.
 the relay math in the spec; the "Couldn't connect video" message.
 
 **Where it's recorded:** `docs/specs/38-call-quality.md` (Decisions, Changes, "Later: the relay");
-`docs/specs/38-call-quality/` (label options A, B, C); branch `exp/quality-label`; the DEVLOG entry and the
-`progress/38-call-quality` tag come when it merges.
+`docs/specs/38-call-quality/` (label options A, B, C); branch `exp/quality-label`; DEVLOG entry 27; tag
+`progress/38-call-quality`.
+
+---
+
+## Chapter 22: Server limits that hold (#40, hardening part 1 of 3)
+
+**Goal:** Nobody can use up the free plan's daily allowances on their own and take Magnolia down for everyone.
+Refusals cost almost nothing, dates in progress are protected, and every refusal is logged so the limits can be
+tuned on real traffic.
+
+**Key moments**
+
+- A second verification round: five independent reviewers went over the whole app before the deploy and found
+  **3 high issues**. The hardening was split into three PRs: **#40** the server, **#41** what couples hit in the
+  website, **#42** the deploy.
+- **The 9-second drip:** a "wake-up" only counted a message more than 10 s after the last one, so a message every
+  9 s kept a room awake all hour without ever counting. Server time (13,000 GB-s a day) is the tightest
+  allowance: **4 such rooms** could use the whole day and take Magnolia down until 00:00 UTC. No bill (the free
+  plan just stops), but every date stops too. Now each message counts the time since the room's last one (at most
+  10 s), and a room may be awake **20 minutes an hour and 60 a day**.
+- The owner's decisions:
+  - a **brake at 90%**: near any daily allowance, no new rooms, while dates already going carry on;
+  - **2,000 connections** per network a day;
+  - IPv6 counted per household, floor (**4×**) and building (**20×**), with a bot check rather than a block;
+  - **logs now, PostHog after the deploy**;
+  - room awake time 20 minutes an hour and 60 a day, a best guess to tune on real logs.
+- Two corrections to the spec before writing any tests:
+  - a _missing_ bot check isn't counted: it's the website's normal first try on a busy campus, and counting it
+    would pause the whole campus;
+  - the brake isn't one shared object: asked on every check, that object would itself stay awake all day and
+    burn **~80% of the server time**.
+- Found while building: a busy room would have been deleted after 5 empty minutes, so "This room has been very
+  busy. Please come back in N minutes." would have pointed at nothing. A busy room now counts as empty only from
+  when it opens again.
+- What's still possible on the free plan, said out loud: someone solving bot checks by hand for about **26
+  rooms** (instead of 4) can still use a day's server time. The brake stops new rooms at 90%.
+
+**Show on screen:** the spec's promises (P1 to P11) and Decisions; the drip test (`limits40.test.ts`: a message
+every 9 s, closed at 20 minutes); the "This room has been very busy" screen; a log line from a refusal with no IP,
+code or name in it; the math in the spec's "Cost and abuse".
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/40-server-limits.md` (Decisions, Changes, Cost and abuse);
+no mockups in this PR (nothing new to look at but one message); the `progress/40-server-limits` tag comes when it
+merges.

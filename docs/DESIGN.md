@@ -110,12 +110,13 @@ realtime server, limits and deploy built for it make every later activity much c
   changes (joining, reconnecting, Try again), at most 5 times a minute per partner, so two browsers can't restart
   each other in a loop. Early network-path messages are held (up to 50) until they can be used.
 - **Cost** (the free tier counts requests, server time and storage writes separately): setup is ~20–60 messages
-  per connection and never touches storage. Each seat may send 1,000 messages and wake the room 120 times an hour
-  (kept with each connection, so it survives the room being unloaded from memory, and saved when a seat is left,
-  so reconnecting doesn't reset it: one storage write per departure); over either, that connection is closed and the website shows "Too much
-  activity" instead of reconnecting (which would loop). That caps one booth at ~100 requests and ~40 minutes of
-  server time an hour. Before hello, anything but hello closes the connection. Video restarts: 3 per connection,
-  then "Try again". Video quality capped at 2.5 Mbit/s at 720p, 4 Mbit/s at 1080p (#38; was 1.5).
+  per connection and never touches storage. Each seat may send 1,000 messages an hour (kept with each connection,
+  so it survives the room being unloaded from memory, and saved when a seat is left, so reconnecting doesn't reset
+  it: one storage write per departure, none when nothing changed); over it, that connection is closed and the
+  website shows "Too much activity" instead of reconnecting (which would loop). The room itself may be kept awake
+  at most 20 minutes an hour and 60 a day (#40, see §8). That caps one booth at ~100 requests and 20 minutes of
+  server time (~150 GB-s) an hour. Before hello, anything but hello closes the connection. Video restarts: 3 per
+  connection, then "Try again". Video quality capped at 2.5 Mbit/s at 720p, 4 Mbit/s at 1080p (#38; was 1.5).
 - **The host's setup always has a sound slot and a video slot**, and the guest answers "send and receive" on both,
   so either track can be swapped in later without a new setup (which only the host could start).
 - **The speaking glow** (like Discord's ring): a tile glows in that **person's own colour** (for now the host
@@ -546,19 +547,28 @@ Designed for the happy path (no ill intent): **people just join**, with no promp
 
 ## 7. Hosting and cost
 
-| Service                            | Free allowance (verified 2026-11-29)                                                                                                                                             | When it costs                       |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Vercel Hobby (website)             | 100 GB bandwidth, 1M function calls / month; **non-commercial only**                                                                                                             | Pro $20/seat/month once monetised   |
-| Cloudflare Workers + DOs           | 100k requests/day, 13,000 GB-s/day, 100k storage writes/day; fails (no bill) when exceeded. Incoming WebSocket messages count 20:1 as requests; keep-alive auto-replies are free | $5/month minimum + usage            |
-| Cloudflare TURN                    | 1,000 GB / month                                                                                                                                                                 | $0.05/GB after                      |
-| STUN (Cloudflare/Google)           | Free, unlimited                                                                                                                                                                  | n/a                                 |
-| Later: Supabase, domain, App Store | 500 MB DB; ~$10–15/yr; $99/yr                                                                                                                                                    | When accounts / launch / iOS arrive |
+| Service                            | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Vercel Hobby (website)             | 100 GB bandwidth, 1M function calls / month; **non-commercial only**                                                                                                                                                                                                                                                                   | Pro $20/seat/month once monetised   |
+| Cloudflare Workers + DOs           | Two separate pools of 100k requests/day (the Worker's, and the Durable Objects'), 13,000 GB-s/day of server time, 100k storage writes/day (each `setAlarm()` counts as one); fails (no bill) when exceeded. Incoming WebSocket messages count 20:1 as Durable Object requests; keep-alive auto-replies are free (rechecked 2026-12-12) | $5/month minimum + usage            |
+| Cloudflare TURN                    | 1,000 GB / month                                                                                                                                                                                                                                                                                                                       | $0.05/GB after                      |
+| STUN (Cloudflare/Google)           | Free, unlimited                                                                                                                                                                                                                                                                                                                        | n/a                                 |
+| Later: Supabase, domain, App Store | 500 MB DB; ~$10–15/yr; $99/yr                                                                                                                                                                                                                                                                                                          | When accounts / launch / iOS arrive |
 
 Moving the website from Vercel to Cloudflare later is ~a day of work as long as we avoid Vercel-only products.
 
+**Which allowance runs out first (#40).** Server time is the tightest: a room awake for an hour uses ~450 GB-s
+(128 MB for 3,600 s), so 13,000 GB-s a day is about 29 room-hours. A room sleeps (costs nothing) about 10 s after
+its last message, so a date's short bursts (picking, Ready, the shoot) cost little, but before #40 a message every
+9 s kept a room awake all hour, and 4 such rooms could use up the day. Requests come in two pools of 100,000 a day
+each: the Worker's (every HTTP request and WebSocket join) and the Durable Objects' (each call to a room or a
+counter, and incoming WebSocket messages at 20:1). Storage writes count every saved value and every alarm set, so
+the room saves its details and budgets only when something changed and moves its alarm only earlier. The limits
+in §8 keep any one person, network or room far below these; the brake (§8) stops new rooms at 90% of any of them.
+
 **Free vs paid Cloudflare plan (a decision for launch time, not now).** We stay on the free plan, with no card on
-file. Its only ceiling is 100,000 requests/day; past that, requests fail until 00:00 UTC (the app is down, but
-**nothing is billed**). Our own abuse limits are per person/network and don't need to grow with traffic. Total
+file. Its ceilings are the daily allowances above (server time first); past any of them, requests fail until
+00:00 UTC (the app is down, but **nothing is billed**). Our own abuse limits are per person/network and don't need to grow with traffic. Total
 capacity does. Before any launch push (a post or video that could bring lots of people at once), decide between
 staying free and accepting possible downtime on a viral day, or the $5/month Workers Paid plan (no daily cap,
 pennies per extra million requests) plus usage alerts.
@@ -569,30 +579,74 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
 [`packages/shared/src/limits.ts`](../packages/shared/src/limits.ts). Principles:
 
 - **Layered abuse limits**, cheapest first: Cloudflare's edge (floods) → format checks → origin allow-list →
-  Turnstile on create (proves a human) → **per-device** limits users might see → a generous hidden **per-IP backstop**
-  → the free tier's hard cap. Per-IP alone would block shared networks (schools, offices, mobile carriers) and is
-  easily bypassed by bots; per-device alone is bypassed by faking device IDs. Together they cover each other.
+  the brake → Turnstile on create (proves a human) → **per-device** limits users might see → a generous hidden
+  **per-network backstop** (an IPv4 address; for IPv6 its household, floor and building) → the free tier's hard
+  cap. Per-network alone would block shared networks (schools, offices, mobile carriers) and is easily bypassed by
+  bots; per-device alone is bypassed by faking device IDs. Together they cover each other.
 - **Wrong codes:** 5 per device (the 1st shows "No booth with that code", then "3, 2, 1 attempts left"), then a
-  15-minute block that a correct code can't bypass.
+  15-minute block that a correct code can't bypass. Counted per device **and network** together (#40), so a
+  stranger who learns your device ID can't lock you out from elsewhere.
 - **Per network: allow → challenge → block** (the standard "step-up challenge" pattern, like a login that shows a
-  CAPTCHA after failed attempts). Per IP per 10 minutes: up to 50 code checks need nothing extra; from 50 to 200 each
-  needs a Turnstile token (real people pass, usually invisibly; scripts can't); past 200 checks are refused. So big
-  shared networks (an 80,000-student campus) keep working while bots are stopped, and getting the number "wrong"
-  costs real people a quick check, not a lockout. Attempts are reserved **before** the room lookup in one atomic step
-  (refunded only for a failed challenge; every other check counts, real codes too, since #12), so simultaneous
-  bursts can't exceed the limits. IPv6 is grouped by /64.
+  CAPTCHA after failed attempts). Per network per 10 minutes: up to 50 code checks need nothing extra; from 50 to
+  200 each needs a passed Turnstile check (real people pass, usually invisibly; scripts can't); past 200 checks are
+  refused; and at most 30 a minute (#40), so a script can't use the 50 free ones in one burst. So big shared
+  networks (an 80,000-student campus) keep working while bots are stopped, and getting the number "wrong" costs
+  real people a quick check, not a lockout. Every check counts (right, wrong or old codes, since #12), checked and
+  counted in one step inside the network's counter, so simultaneous bursts can't exceed the limits. Asking for the
+  bot check writes nothing (#40: before, each was counted and given back, 2 writes).
+- **IPv6 (#40):** every counted action (rooms created, code checks, connections, failed bot checks) adds to three
+  counters at once: the household (/64, the limits as written), its floor (/56, 4×) and its building (/48, 20×).
+  Over a floor or building limit, a code check needs the bot check, a connection without a pass is sent to a code
+  check (with the bot check), and room creation is refused. Rotating through a /48's 65,536 households hits the
+  building's limit in about a minute; a home is one household. IPv4: one counter (the address), unchanged.
+- **Failed bot checks (#40):** only checks that _fail_ (a made-up answer) are counted: 100 per network in 10
+  minutes (IPv6 floor 400, building 2,000) or 5 per device, and that network or device gets no code checks and no
+  room creation for 10 minutes (Turnstile isn't even asked meanwhile). A _missing_ bot check isn't counted: it's
+  the website's normal first try on a busy network, and counting it would pause a whole campus. Replaces #11's 20
+  failed checks per IP, which let one person's broken browser block a campus.
 - **Join passes:** a successful check gives that device a one-time pass to open that room's WebSocket within 2
-  minutes, so the join isn't counted or challenged twice. Without a pass, a join is treated like a check, so the
-  WebSocket can't be used to guess codes around the challenge.
-- **Creating rooms:** every create needs Turnstile, so the per-IP backstop (2,000/day) only stops paid CAPTCHA farms.
+  minutes, so the join isn't counted or challenged twice. Without a pass, a join is counted against the network (30
+  a minute and 2,000 a day, #40) and then treated like a check, so the WebSocket can't be used to guess codes around
+  the challenge. Coming back with a pass (the code check, or a rejoin into your own booth) isn't counted, so a
+  campus Wi-Fi blip can't lock couples out. A badly formed code or device ID is refused before anything is counted
+  or saved.
+- **Creating rooms:** every create needs Turnstile, so the per-network backstop (2,000/day) only stops paid CAPTCHA
+  farms. A stopped or full network is refused before Turnstile is even asked.
+- **Server time per room (#40):** each message the room receives counts the time since the room's previous message,
+  at most 10 s (a quiet room sleeps after about that), so a burst of 100 messages in a second counts about 1 s. A
+  room may be kept awake at most 20 minutes an hour and 60 minutes a day; past it, the room closes everyone's
+  connections with "This room has been very busy. Please come back in N minutes." and turns people away until then.
+  A busy room counts as empty only from when it opens again, so it's still there to come back to. Replaces #11's
+  wake-ups per seat, which a message every 9 s never triggered. One seat may also sit down (a join, a reconnect, a
+  reload) at most 60 times an hour, so a reconnect loop can't burn writes.
+- **The brake (#40):** once Cloudflare's own figures for today reach 90% of any free allowance (either request
+  pool, server time or writes), no new rooms and no new code checks ("Magnolia is very busy today. Please try again
+  after HH:MM.", 00:00 UTC in your own time); everyone already in a room, and anyone back with a pass, carries on.
+  Each copy of the server keeps the figures in memory and reads Cloudflare's usage analytics (a read-only token)
+  at most every 5 minutes; one shared object would itself stay awake all day. If the figures can't be read, it
+  stays as it last was (it never brakes on its own). Off without the `CF_ANALYTICS_TOKEN` and `CF_ACCOUNT_ID`
+  settings (your laptop, tests). The query's field names are checked against the real account at the deploy (#42):
+  Cloudflare's docs don't list them all.
 - **Where limits are enforced:** inside Durable Objects, which process one request at a time, so caps (room size,
-  counters) hold under concurrency. Each room is a `Room` object; each hashed device/IP is a `Limiter` object.
+  counters) hold under concurrency. Each room is a `Room` object; each hashed device/network is a `Limiter` object.
 - **Every limit was checked against both sides**: normal use (never hit) vs abuse (always hit). See `limits.ts` comments.
 - **TURN is the only resource that can bill**, so it gets a monthly cutoff below the free allowance.
 - **Privacy:** video/photos never touch our servers; display names are held only during a session; rate limits store
   salted hashes of IPs/device IDs, never raw ones, and delete themselves after expiry.
-- Public endpoints, no auth needed (anonymous users); the server **fails closed** without its settings; dev servers
-  only listen on `127.0.0.1`.
+- **Log lines (#40),** for tuning the limits on real traffic: every time a limit says no,
+  `{"event":"limit","limit":"<its name in limits.ts>","scope":"device|network|floor|building|seat|room|global"}`;
+  when a room ends, `{"event":"room-ended","openMin","awakeSec","messages","writes","reconnects","endedBy"}`.
+  Neither has an IP, a device ID, a room code or a name (tested). The deploy turns on Workers Logs to keep them;
+  PostHog for website events comes after the deploy.
+- **Small fixes (#40):** request bodies are read with a hard stop at 8 KB, even when the size header is missing or
+  lies; a full room's one extra hello slot goes to a newcomer if the one holding it hasn't said hello (so a
+  stranger with the code can't keep your partner from coming back); a remembered colour the server doesn't know is
+  ignored instead of disconnecting you; someone taking over a seat doesn't inherit the last person's local time;
+  the worst-case connection record stays under Cloudflare's 2,048-byte limit (tested).
+- Public endpoints, no auth needed (anonymous users); the server **fails closed** without its settings, and when
+  reached at any address but your own machine (`127.0.0.1` / `localhost`) it also refuses Cloudflare's public test
+  bot-check keys and a salt shorter than 32 characters or equal to the example one (#40); dev servers only listen
+  on `127.0.0.1`.
 
 ## 9. Testing
 
@@ -609,11 +663,13 @@ Things that can only be verified or configured on the real Cloudflare setup:
    `hostname` in Turnstile's verification response (stops someone harvesting tokens with our public site key).
 3. **Log privacy:** configure Workers observability so logs don't keep visitors' IPs, and move the device ID out
    of the WebSocket URL (e.g. into the `hello`), so platform logs can't undo our hashed-only storage.
-4. **Capacity math:** each code check is ~4–6 internal requests (device counter, network counter, room), i.e. roughly
-   20,000 checks/day on the free tier. Feeds the free-vs-paid decision.
+4. **Capacity math:** each code check is ~4–6 internal requests (device counter, network counter, room; IPv6 adds
+   its floor and building counters), i.e. roughly 20,000 checks/day on the free tier. Feeds the free-vs-paid
+   decision. Also measure the counters' (`Limiter` objects') own server time, only visible on the real Cloudflare.
 5. **Trusted client IP:** `CF-Connecting-IP` is only trustworthy when the Worker is reachable solely through
    Cloudflare (the default). Verify no other route exists.
-6. Real Turnstile secret key and allowed origins set as secrets; verify a request without them is refused.
+6. Real Turnstile secret key and allowed origins set as secrets; verify a request without them is refused (and
+   that the real site refuses Cloudflare's test keys and a short salt: #40).
 7. **Website settings:** `NEXT_PUBLIC_REALTIME_URL` and the real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set in Vercel
    before building (a production build has no fallbacks). Never set `LOCAL_DEV_IP_LIMITS_PER_DEVICE` on the
    realtime server (it's ignored off localhost anyway).
@@ -621,16 +677,23 @@ Things that can only be verified or configured on the real Cloudflare setup:
    (Playwright's Safari has no test camera).
 9. **Content-Security-Policy:** allow scripts/frames from `challenges.cloudflare.com` (Turnstile) and
    `connect-src` to the realtime server's `https://` and `wss://` origin; nothing else third-party.
+10. **The brake (#40):** set `CF_ANALYTICS_TOKEN` (read-only analytics) and `CF_ACCOUNT_ID`, then check the
+    query's dataset and field names against the real account (until then the brake reads nothing and stays off).
+11. **Workers Logs:** turn on `observability` in `wrangler.jsonc` so #40's log lines are kept; check its free
+    daily cap and how long it keeps them.
 
 ### Known small risks (accepted for now)
 
 - **Leaked codes:** anyone with the code can take an empty seat (including the host seat while the host is away;
   if both of you are away, both seats, which makes them host and revokes your key) and could join/leave repeatedly
-  to spam "joined/left" (capped by 30 connections per network per minute). The couple makes a new room. Revisit
+  to spam "joined/left" (capped by 30 code checks and connections per network a minute, and 60 seatings per seat
+  an hour). The couple makes a new room. Revisit
   with accounts (paired couples won't need codes).
-- **Hogging the hello slot:** each full room allows one extra connection for 10 s (so someone back with their key
-  can replace a stale connection). Someone with the code could keep re-occupying it; it only matters if a real
-  person's old connection also still looks alive at the same moment.
+- **Server time, solved by hand:** someone passing the bot check by hand for about 26 rooms (each from different
+  devices and networks, past the per-device and per-network limits) can still use up a day's server time on the
+  free plan: each room can be kept awake 60 minutes a day (450 GB-s). Before #40 it took 4 rooms. The brake stops
+  new rooms at 90%, but rooms already open keep their allowance. Going further means a paid plan or closing the
+  busiest rooms at the brake: left for after real numbers.
 
 ## 10. Later
 
@@ -805,3 +868,14 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 146 | Relay (TURN) postponed (#38)                                                                                                      | Build it with a card on file                                              | Cloudflare needs a card and has no spending limit or usage email for it; the design is kept in the #38 spec                                                                                |
 | 147 | Real-browser quality test with Sam in a second browser                                                                            | Two contexts of one browser                                               | A shared camera stays at one size, so it could never step up                                                                                                                               |
 | 148 | Keep the picture's size for the first 10 s of a call and after each step up                                                       | Chrome's default (tiny first, ~12 s to 720p); always keep the size; 5 s   | Measured 720p in 0.5 s instead of 12.5 s with the same data; after 10 s the usual way, so a weak connection isn't choppy all call; 10 s leaves the speed estimate time to climb (the user) |
+| 149 | Awake time per room: each message counts the gap since the room's last one (at most 10 s); 20 min an hour, 60 a day (#40)         | Wake-ups per seat (#51)                                                   | A message every 9 s never counted as a wake-up, so 4 rooms could use the day's server time; a best guess, tuned on real logs (the user)                                                    |
+| 150 | Only failed bot checks counted: 100 per network, 5 per device in 10 min, then 10 min without code checks or rooms                 | Counting missing ones too; 20 failed per IP (#27)                         | A missing one is the website's normal first try on a busy network: counting it would pause a whole campus; per device, so one broken browser can't block a campus                          |
+| 151 | The brake at 90% of any free allowance: no new rooms or code checks until 00:00 UTC                                               | No brake (the free plan just stops at 100%)                               | Dates already going carry on (the user)                                                                                                                                                    |
+| 152 | The brake's figures kept per server copy, read at most every 5 min                                                                | One shared object holding them                                            | Asked on every check, that object would itself stay awake all day (~80% of the server time)                                                                                                |
+| 153 | 2,000 connections per network a day (30 a minute); passes not counted                                                             | No daily cap; counting every connection                                   | A date uses 5–20; a busy campus fits; a Wi-Fi blip doesn't lock couples out (the user)                                                                                                     |
+| 154 | IPv6 counted per /64, /56 (4×) and /48 (20×); over the wider ones, a bot check                                                    | /64 only; blocking the wider groups                                       | A /48 holds 65,536 households; a big shared network at worst sees a bot check (the user)                                                                                                   |
+| 155 | 30 code checks a minute per network, on top of 50 → 200 per 10 min                                                                | The 10-minute limits only                                                 | A script could use the 50 free checks in one burst                                                                                                                                         |
+| 156 | A busy room counts as empty only from when it opens again                                                                         | Empty from when the last person left                                      | Otherwise it'd be deleted after 5 min, and "come back in N minutes" would point at nothing                                                                                                 |
+| 157 | A newcomer takes the hello slot from a connection that hasn't said hello                                                          | Refuse the newcomer (#11)                                                 | A stranger with the code could keep your partner from coming back, 10 s at a time                                                                                                          |
+| 158 | Test bot-check keys and a short or example salt refused off 127.0.0.1                                                             | Trust the deploy checklist                                                | A copy-pasted development setting can't reach the real site                                                                                                                                |
+| 159 | Log lines now (each refusal, each room's summary); PostHog after the deploy                                                       | Analytics now; nothing until launch                                       | The limits get tuned on real numbers; no IPs, device IDs, codes or names in them (the user)                                                                                                |

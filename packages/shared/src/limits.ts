@@ -3,22 +3,28 @@
  *
  * Limits are layered: what a normal person might ever see is counted per DEVICE (an anonymous random ID
  * stored in their browser), so people sharing a network (schools, offices, mobile carriers) don't affect
- * each other. A much more generous per-IP backstop stops one machine pretending to be many devices.
- * Creating rooms also needs a Turnstile bot check.
+ * each other. A much more generous per-network backstop (an IPv4 address; for IPv6 its household, floor and
+ * building: #40) stops one machine pretending to be many devices. Creating rooms also needs a Turnstile bot
+ * check, each room's awake time is capped, and the brake (#40) stops new rooms and code checks near the day's
+ * free allowances.
  */
 export const LIMITS = {
   // --- Creating rooms ---
   /** Rooms one device can create per 24 hours. */
   roomsCreatedPerDevicePerDay: 30,
   /**
-   * Backstop: rooms one IP address (or IPv6 /64) can create per 24 hours. Every create already needs a
+   * Backstop: rooms one IP address (or IPv6 /64, with 4× per /56 and 20× per /48: #40) can create per 24
+   * hours. Every create already needs a
    * Turnstile check, so this only stops paid CAPTCHA-solving farms; it's high so big shared networks
    * (campuses, offices, mobile carriers) never notice.
    */
   roomsCreatedPerIpPerDay: 2000,
 
   // --- Wrong room codes ---
-  /** Wrong codes a device may try. The last one triggers the block. */
+  /**
+   * Wrong codes a device may try. The last one triggers the block. Counted per device AND network together (#40),
+   * so a stranger who learns your device ID can't lock you out from elsewhere.
+   */
   wrongCodesPerDevice: 5,
   /** Wrong codes are counted over this window, starting from the first wrong code. */
   wrongCodeWindowMs: 15 * 60 * 1000,
@@ -28,8 +34,9 @@ export const LIMITS = {
   showAttemptsLeftAt: 3,
   /**
    * Per-network backstop for ALL code checks (right, wrong, or old codes), allow → challenge → block. Up to
-   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a Turnstile
-   * token (real people pass, scripts can't); past `codeChecksPerIpHardLimit` checks are refused. Counting
+   * `codeChecksPerIpBeforeChallenge` per window need nothing extra; after that each check needs a passed
+   * Turnstile check (real people pass, scripts can't; asking for one writes nothing, #40); past
+   * `codeChecksPerIpHardLimit` checks are refused; and at most `codeChecksPerNetworkPerMinute` a minute. Counting
    * every check (not just wrong ones) stops a script hammering one known code to burn the free tier. People
    * who've had a seat reconnect and reload with a rejoin pass (within `rejoinsPerDevicePerRoom`), so these
    * limits don't touch them; on a busy shared network, a first join may need the quick human check.
@@ -56,7 +63,10 @@ export const LIMITS = {
   /** People per room. Photobooth uses 2; the server supports up to 4. */
   defaultMaxParticipants: 2,
   absoluteMaxParticipants: 4,
-  /** How long a room stays open with nobody in it (covers reloads and reconnects). */
+  /**
+   * How long a room stays open with nobody in it (covers reloads and reconnects). A room closed for being busy
+   * (#40) counts as empty only from when it opens again, so it's still there to come back to.
+   */
   emptyRoomTtlMs: 5 * 60 * 1000,
   /** A room closes this long after it was created. */
   maxSessionMs: 8 * 60 * 60 * 1000,

@@ -3,6 +3,11 @@
 import { Camera, CameraOff, Mic, MicOff, Moon, Sun, Sunrise, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { button } from "@/components/ui/styles";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+// MOCKUP ONLY (exp/couple-hardening-mockups, never merged): which #42 option to show, set by the screenshot script.
+const mock = (k: string) =>
+  typeof window !== "undefined" ? window.localStorage.getItem(`magnolia:mock42:${k}`) : null;
 import type { Role } from "@magnolia/shared";
 import type { CallState } from "./call";
 import type { CallController } from "./call";
@@ -265,7 +270,25 @@ function Tile({
             {tagExtra}
           </span>
         ) : null}
-        {menu ? null : (
+        {menu ? null : mock("option") === "B" && menuControls ? (
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={`${tagClass} tag-lift cursor-pointer sm:pointer-events-none`}
+                aria-label={`${label}: mic and camera`}
+              >
+                {tagBody}
+                <span aria-hidden className="ml-0.5 text-[10px] opacity-80 sm:hidden">
+                  ▾
+                </span>
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-56 gap-2 rounded-2xl p-3">
+              <div className="grid grid-cols-2 gap-2">{menuControls}</div>
+            </PopoverContent>
+          </Popover>
+        ) : (
           <span data-name-tag="" className={tagClass}>
             {tagBody}
           </span>
@@ -274,7 +297,7 @@ function Tile({
       {buttons && (
         <div
           data-testid="tile-buttons"
-          className="absolute right-2.5 bottom-2.5 z-10 hidden gap-1.5 sm:flex"
+          className={`absolute right-2.5 bottom-2.5 z-10 gap-1.5 ${mock("option") === "A" ? "flex max-sm:top-2 max-sm:right-2 max-sm:bottom-auto" : "hidden sm:flex"}`}
         >
           {buttons}
         </div>
@@ -396,6 +419,7 @@ function CameraButton({
   controller: CallController | null;
   inMenu?: boolean;
 }) {
+  if (mock("shooting") === "1") return null;
   if (!call.local) {
     if (inMenu) return null;
     return (

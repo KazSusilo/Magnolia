@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.0](https://github.com/KazSusilo/Magnolia/compare/v0.2.10...v1.0.0) (2026-12-13)
+
+
+### Features
+
+* going live on Cloudflare (hardening 3 of 3) ([#44](https://github.com/KazSusilo/Magnolia/issues/44)) ([3b8993f](https://github.com/KazSusilo/Magnolia/commit/3b8993f1b2a0cf1c138a764caaba58971b1c8101))
+
+
+### Documentation
+
+* Magnolia is live: the dashboard deploy steps, the check script fixed, DEVLOG ([#46](https://github.com/KazSusilo/Magnolia/issues/46)) ([ca8470e](https://github.com/KazSusilo/Magnolia/commit/ca8470e8b41a3e59cd8abc28775f28f4f9c17824))
+
 ## [0.2.10](https://github.com/KazSusilo/Magnolia/compare/v0.2.9...v0.2.10) (2026-12-12)
 
 

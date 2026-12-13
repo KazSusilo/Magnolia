@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.1](https://github.com/KazSusilo/Magnolia/compare/v1.0.0...v1.0.1) (2026-12-13)
+
+
+### Features
+
+* pre-launch fixes (and the version number) ([#48](https://github.com/KazSusilo/Magnolia/issues/48)) ([a91e78f](https://github.com/KazSusilo/Magnolia/commit/a91e78f86c8501c5a70fa6155d46a980e3535cfe))
+
+
+### Documentation
+
+* [#48](https://github.com/KazSusilo/Magnolia/issues/48) merged; the next release is 1.0.1 (a patch) ([#50](https://github.com/KazSusilo/Magnolia/issues/50)) ([ab0d9b3](https://github.com/KazSusilo/Magnolia/commit/ab0d9b340eae7dce9dee594e8a6f53a05c87efb8))
+
 ## [1.0.0](https://github.com/KazSusilo/Magnolia/compare/v0.2.10...v1.0.0) (2026-12-13)
 
 

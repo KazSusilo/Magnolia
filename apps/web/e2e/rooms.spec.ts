@@ -424,20 +424,20 @@ test.describe("#25 P5, P6: room links", () => {
     await sam.context.close();
   });
 
-  test("P6: the old link's redirect is permanent (308), straight to /room/CODE", async ({
+  test("P6: the old link's redirect is permanent (301, changed by #44: Cloudflare's rule), to /room/CODE, tidied by the room page", async ({
     request,
+    page,
   }) => {
     const res = await request.get("/photobooth/abc-def", { maxRedirects: 0 });
-    expect(res.status()).toBe(308);
-    expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/room/ABCDEF");
+    expect(res.status()).toBe(301);
+    expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/room/abc-def");
+    await page.goto("/photobooth/abc-def");
+    await expect(page).toHaveURL(/\/room\/ABCDEF$/);
   });
 
-  test("P6 (negative): a malformed old link isn't redirected: the 'doesn't look right' page, at the address you opened", async ({
+  test("P6 (negative): a malformed old link: the 'doesn't look right' page (changed by #44: at /room/<what you opened>)", async ({
     page,
-    request,
   }) => {
-    const res = await request.get("/photobooth/nope", { maxRedirects: 0 });
-    expect(res.status()).toBe(200);
     await page.goto("/photobooth/nope");
     await expect(
       page.getByRole("heading", { name: "Hmm, that code doesn't look right" }),
@@ -445,7 +445,7 @@ test.describe("#25 P5, P6: room links", () => {
     await expect(
       page.getByText("Room codes are 6 characters, like ABC-DEF.", { exact: false }),
     ).toBeVisible();
-    await expect(page).toHaveURL(/\/photobooth\/nope$/);
+    await expect(page).toHaveURL(/\/room\/nope$/);
   });
 
   test("P6 (attack): an old link can't send you anywhere else (only ever to /room/ on this site)", async ({
@@ -458,8 +458,13 @@ test.describe("#25 P5, P6: room links", () => {
     ]) {
       const res = await request.get(path, { maxRedirects: 0 });
       const to = res.headers()["location"];
-      if (to) expect(new URL(to, "http://x").pathname).toMatch(/^\/room\/[A-Z0-9]{6}$/);
-      else expect(res.status()).toBe(200);
+      // (Changed by #44: Cloudflare's rule keeps what came after /photobooth/; the room page then shows "doesn't
+      // look right". Still never another site.)
+      if (to) {
+        const url = new URL(to, "http://x");
+        expect(url.host).toBe("x");
+        expect(url.pathname.startsWith("/room/")).toBe(true);
+      } else expect(res.status()).toBe(200);
     }
   });
 });

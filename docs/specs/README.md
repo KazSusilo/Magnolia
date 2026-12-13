@@ -34,6 +34,7 @@ spec is the agreement for one PR.
 | #38                     | [Call quality that adapts (and the relay, designed for later)](38-call-quality.md)                  | Implemented in #38                          |
 | #40                     | [Server limits that hold (hardening, part 1 of 3)](40-server-limits.md)                             | Implemented in #40                          |
 | #42                     | [What couples could hit (hardening, part 2 of 3)](42-couple-hardening.md)                           | Approved                                    |
+| #44                     | [Going live (hardening, part 3 of 3)](44-deploy.md)                                                 | Approved                                    |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

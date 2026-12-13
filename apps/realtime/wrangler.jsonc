@@ -18,5 +18,37 @@
   // ALLOWED_ORIGINS, IP_HASH_SALT and TURNSTILE_SECRET_KEY are NOT set here on purpose:
   // locally they come from .dev.vars (copy .dev.vars.example); in production they're set as secrets.
   // Without them the API refuses requests (fails closed).
-  "observability": { "enabled": true },
+  // #44 P4: the workers.dev address (no domain yet), but no per-version preview addresses.
+  "workers_dev": true,
+  "preview_urls": false,
+  // #44 P4: Workers Logs keep our own lines (#40: limits, room summaries), not Cloudflare's per-request lines, which
+  // record each request's full address (with the device ID). Free: 0.5 GB a day, 7 days.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  // #44 P5: a per-address flood limit in front of everything (in memory at each Cloudflare location: no storage
+  // writes, no counter objects woken). The namespace id is ours to pick, unique in the account.
+  "ratelimits": [
+    { "name": "FLOOD", "namespace_id": "4401", "simple": { "limit": 300, "period": 60 } },
+    // (Per IPv6 /48, 10×: rotating through a /48's households doesn't get around it.)
+    { "name": "FLOOD_WIDE", "namespace_id": "4403", "simple": { "limit": 3000, "period": 60 } },
+  ],
+  // #44 P9: a second copy for trying a branch on real phones before merging (its own address and data). Bindings
+  // aren't inherited by environments, so they're listed again.
+  "env": {
+    "staging": {
+      "name": "magnolia-realtime-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          { "name": "ROOMS", "class_name": "Room" },
+          { "name": "LIMITER", "class_name": "Limiter" },
+        ],
+      },
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+      "ratelimits": [
+        { "name": "FLOOD", "namespace_id": "4402", "simple": { "limit": 300, "period": 60 } },
+        { "name": "FLOOD_WIDE", "namespace_id": "4404", "simple": { "limit": 3000, "period": 60 } },
+      ],
+    },
+  },
 }

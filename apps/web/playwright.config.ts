@@ -129,11 +129,11 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      // The production build, locally as on CI (#16). The dev server builds each page the first time it's opened
-      // (over a minute on a busy laptop, with buttons drawn but not yet working), and adds its error overlay and
-      // live reload: every mass Safari failure happened on it, never on CI's production build. The build into
-      // .next-e2e takes seconds once cached.
-      command: `pnpm exec next build && pnpm exec next start --hostname 127.0.0.1 --port ${PORT}`,
+      // The production build, locally as on CI (#16), served the way the real site is (#44): the static files in
+      // out/, through Cloudflare's own local server (wrangler dev), with the real site's address rules (_redirects)
+      // and security headers (_headers). (The dev server built each page the first time it was opened, over a
+      // minute on a busy laptop: every mass Safari failure happened on it.)
+      command: `pnpm exec next build && pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e --ip 127.0.0.1 --port ${PORT}`,
       url: BASE_URL,
       env: webEnv,
       reuseExistingServer: false,

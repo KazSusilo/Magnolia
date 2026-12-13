@@ -157,6 +157,19 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #44 (going live)
+
+- The browser tests run against the **static site as Cloudflare serves it**: `next build` exports the files, and
+  Cloudflare's own local server (`wrangler dev` with `apps/web/wrangler.jsonc`) serves them with the real address
+  rules (`public/_redirects`) and security headers (generated `_headers`). `e2e/deploy44.spec.ts` checks the room
+  links and the headers in Chrome, Firefox and Safari.
+- Don't run the browser tests while `pnpm dev` is running: Next's build cache is shared (`.next`).
+- `apps/realtime/test/deploy44.test.ts` reads `wrangler.jsonc` itself (no preview addresses, no per-request logs,
+  the flood limits) and drives the flood limit for real (Cloudflare's local server has the rate limiter).
+- Known gaps: the real Turnstile only on the real site (DEPLOY's checks); the brake's analytics fields only with
+  your token (`scripts/check-analytics.mjs`); whether the free plan allows the rate limiter only at the first
+  deploy.
+
 ### #42 (what couples could hit)
 
 - `apps/web/src/features/photobooth/RoomView.harden42.test.tsx`: the camera off / Ready rules, the camera button

@@ -56,6 +56,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   "not-configured": 503,
   "room-busy": 429,
   "busy-today": 503,
+  "too-many-requests": 429,
 };
 
 const MESSAGES: Record<ApiErrorCode, string> = {
@@ -73,6 +74,7 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   "not-configured": "The server isn't set up correctly.",
   "room-busy": "This room has been very busy. Please come back later.",
   "busy-today": "Magnolia is very busy today. Please try again later.",
+  "too-many-requests": "Too many requests. Please wait a minute.",
 };
 
 export function apiError(

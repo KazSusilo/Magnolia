@@ -180,6 +180,12 @@ export const LIMITS = {
    * until 00:00 UTC (dates in progress carry on). The figures are read at most every `brakeReadEveryMs`.
    */
   brakeAt: 0.9,
+  /**
+   * #44 P5: requests a minute from one address before Cloudflare's built-in limiter refuses them, in front of
+   * everything (set in apps/realtime/wrangler.jsonc; this is the number the docs and tests refer to). A person makes
+   * 2–10; a busy campus shares one address; a script makes thousands.
+   */
+  floodPerAddressPerMinute: 300,
   brakeReadEveryMs: 5 * 60 * 1000,
   /** The free allowances (Cloudflare Workers Free, per day; verified 2026-12-12). */
   freeRequestsPerDay: 100_000,

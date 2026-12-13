@@ -123,9 +123,11 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
  */
 export function networkKey(request: Request, env: Env, deviceId: string): string {
   const ip = clientIp(request);
+  return localTesting(request, env) ? `${ip}#${deviceId}` : ip;
+}
+
+/** Local automated tests on this machine (see networkKey): never true on the real site. */
+export function localTesting(request: Request, env: Env): boolean {
   const host = new URL(request.url).hostname;
-  if (env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true" && LOOPBACK_HOSTS.has(host)) {
-    return `${ip}#${deviceId}`;
-  }
-  return ip;
+  return env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true" && LOOPBACK_HOSTS.has(host);
 }

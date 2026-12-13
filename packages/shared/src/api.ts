@@ -46,6 +46,8 @@ export const API_ERRORS = [
   "room-busy",
   /** #40 P5: Magnolia is near today's free allowance; no new rooms or checks until 00:00 UTC (`retryAfterSeconds`). */
   "busy-today",
+  /** #44 P5: one address sent too many requests this minute; wait `retryAfterSeconds`. */
+  "too-many-requests",
 ] as const;
 export type ApiErrorCode = (typeof API_ERRORS)[number];
 

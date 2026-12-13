@@ -8,11 +8,21 @@ import {
   normalizeRoomCode,
 } from "@magnolia/shared";
 import { brakeFor } from "./brake";
-import { configured } from "./config";
-import { apiError, checkOrigin, corsHeaders, json, readJson, toSeconds } from "./http";
+import { configured, localTestKeys } from "./config";
+import {
+  allowedOrigins,
+  apiError,
+  checkOrigin,
+  corsHeaders,
+  json,
+  readJson,
+  toSeconds,
+} from "./http";
 import {
   clientIp,
   hashIdentity,
+  ipBucket,
+  localTesting,
   limiterFor,
   limiterForBucket,
   networkBuckets,
@@ -44,6 +54,22 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") return json({ ok: true }, 200);
+
+    // #44 P5: a flood from one address is refused here, before anything that costs (no counter objects, no storage).
+    // (Not for the local automated tests, whose browsers all share 127.0.0.1: see networkKey.)
+    if (env.FLOOD && !localTesting(request, env)) {
+      // Per address (an IPv6 household's /64), and for IPv6 per /48 too, at 10× (review: rotating /64s).
+      const ip = clientIp(request);
+      const building = networkBuckets(ip)[2];
+      let success = (await env.FLOOD.limit({ key: ipBucket(ip) })).success;
+      if (success && building && env.FLOOD_WIDE) {
+        success = (await env.FLOOD_WIDE.limit({ key: building.bucket })).success;
+      }
+      if (!success) {
+        logLimit("floodPerAddressPerMinute", "network");
+        return apiError("too-many-requests", checkOrigin(request, env), { retryAfterSeconds: 60 });
+      }
+    }
 
     const origin = checkOrigin(request, env);
     if (request.method === "OPTIONS") {
@@ -132,12 +158,28 @@ async function recordBotFailure(device: LimiterStub, levels: Level[]) {
   }
 }
 
-function verifyHuman(env: Env, token: string, ip: string): Promise<boolean> {
+function verifyHuman(
+  env: Env,
+  request: Request,
+  token: string,
+  action: "create" | "join",
+): Promise<boolean> {
+  const ip = clientIp(request);
   const url = siteverifyUrl(
     env.TURNSTILE_VERIFY_URL,
     env.LOCAL_DEV_IP_LIMITS_PER_DEVICE === "true",
   );
-  return verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url);
+  // (#44 P6: solved on one of our own sites, for this.)
+  const hostnames = [...allowedOrigins(env)].flatMap((o) => {
+    try {
+      return [new URL(o).hostname];
+    } catch {
+      return [];
+    }
+  });
+  // (Not on your own machine with the test keys: Cloudflare names a placeholder site then; review.)
+  const expected = localTestKeys(env, new URL(request.url)) ? undefined : { hostnames, action };
+  return verifyTurnstile(env.TURNSTILE_SECRET_KEY, token, ip, url, expected);
 }
 
 /**
@@ -198,7 +240,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     if ("needsBotCheck" in answer) stoppedFor = Math.max(stoppedFor, answer.retryAfterMs ?? 0);
     else if (!("ok" in answer)) return refusal({ level, answer });
   }
-  if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+  if (!(await verifyHuman(env, request, turnstileToken, "create"))) {
     if (stoppedFor > 0) {
       logLimit("failedBotChecksPerNetwork", "network");
       return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(stoppedFor) });
@@ -307,7 +349,7 @@ async function guardJoin(
         logLimit(limit, level.scope);
         return apiError("challenge-required", origin);
       }
-      if (!(await verifyHuman(env, turnstileToken, clientIp(request)))) {
+      if (!(await verifyHuman(env, request, turnstileToken, "join"))) {
         // A network already stopped: refused, and not counted again (no writes); else counted (#40 P2).
         if (answer.blockedBy) {
           logLimit(limit, level.scope);

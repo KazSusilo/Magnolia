@@ -62,6 +62,7 @@ describe("limits", () => {
       awakeGapMs: 10_000, // #40 P1: a message keeps a room awake at most 10 s
       // The brake (#40 P5)
       brakeAt: 0.9,
+      floodPerAddressPerMinute: 300, // #44 P5
       brakeReadEveryMs: 300_000, // 5 min
       freeRequestsPerDay: 100_000,
       freeGbSecondsPerDay: 13_000,

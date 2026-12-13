@@ -26,6 +26,9 @@ jobs:
         language: [javascript-typescript, actions]
     steps:
       - uses: actions/checkout@v7
+        with:
+          # (#44 P12: the token isn't left behind for later steps.)
+          persist-credentials: false
       - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}

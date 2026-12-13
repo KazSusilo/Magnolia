@@ -454,7 +454,9 @@ describe("creating rooms: fairness and cost", () => {
     }
     const res = await createRoom(person(ip), "fake");
     expect(res.status).toBe(429);
-    turnstile.mockImplementation(async () => Response.json({ success: true }));
+    turnstile.mockImplementation(async () =>
+      Response.json({ success: true, hostname: "127.0.0.1" }),
+    );
     expect((await createRoom(person(ip))).status).toBe(201);
   });
 

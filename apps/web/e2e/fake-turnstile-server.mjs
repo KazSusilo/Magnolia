@@ -40,7 +40,10 @@ createServer((req, res) => {
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
       const success = /name="response"\r\n\r\n[^\r]/.test(body);
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ success }));
+      // (#44 P6: like Cloudflare, it says where the check was solved: the tests' website on 127.0.0.1.)
+      res
+        .writeHead(200, { "content-type": "application/json" })
+        .end(JSON.stringify({ success, hostname: "127.0.0.1" }));
     });
   } else if (path === "/turnstile.js") {
     res

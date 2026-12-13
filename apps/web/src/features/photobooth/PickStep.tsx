@@ -91,16 +91,22 @@ export interface PhotoStatus {
   lost: boolean;
 }
 
-/** What's here of photo `i`, and whether it can still arrive (#18 P3, P5). */
+/**
+ * What's here of photo `i`, and whether it can still arrive (#18 P3, P5). `linkDown` (#48 P7): the video between
+ * you has dropped or failed, so nothing more can arrive for now: what's missing shows as lost (it comes back if the
+ * photos arrive after all).
+ */
 export function photoStatus(
   photo: LocalPhoto | undefined,
   i: number,
   partnerHas: PartnerHas | null,
+  linkDown = false,
 ): PhotoStatus {
   const mine = !!photo?.you || !!photo?.url;
   const theirs = !!photo?.partnerFull;
-  const lost =
-    !!partnerHas && ((!mine && !partnerHas.theirs.has(i)) || (!theirs && !partnerHas.mine.has(i)));
+  const lost = partnerHas
+    ? (!mine && !partnerHas.theirs.has(i)) || (!theirs && !partnerHas.mine.has(i))
+    : linkDown && (!mine || !theirs);
   return { shown: mine || !!photo?.partnerUrl, whole: mine && theirs, lost };
 }
 
@@ -110,6 +116,7 @@ export function PickStep({
   you,
   partnerName,
   partnerHas,
+  linkDown = false,
   headingRef,
   onMove,
   onReady,
@@ -122,6 +129,8 @@ export function PickStep({
   you: Role;
   partnerName: string;
   partnerHas: PartnerHas | null;
+  /** #48 P7: the video between you is down (dropped or failed): missing photos show as lost. */
+  linkDown?: boolean;
   headingRef: Ref<HTMLHeadingElement>;
   /** Put `photo` in `slot` (null: take it off), naming what you saw there. */
   onMove: (slot: number, photo: number | null, was: number | null) => void;
@@ -137,7 +146,7 @@ export function PickStep({
   const [selected, setSelected] = useState<Held | null>(null);
   const dragging = useRef<Held | null>(null);
   const who = partnerName || "Your partner";
-  const status = (i: number) => photoStatus(photos.get(i), i, partnerHas);
+  const status = (i: number) => photoStatus(photos.get(i), i, partnerHas, linkDown);
   const canPick = (i: number) => status(i).shown && !status(i).lost;
 
   const put = (slot: number, photo: number | null) => {

@@ -324,7 +324,7 @@ describe("#48 P6: a stranger can't close your booth", () => {
   }, 60_000);
 
   it("a full booth answers 30 strangers' checks an hour; the 31st is told busy; after the hour, again", async () => {
-    const { code } = await roomWithHost({ guest: true });
+    const { code, host, guest } = await roomWithHost({ guest: true });
     for (let i = 0; i < 30; i++) {
       now += 1000;
       expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
@@ -332,6 +332,14 @@ describe("#48 P6: a stranger can't close your booth", () => {
     now += 1000;
     expect(await (await check(code, person())).json()).toMatchObject({ error: "room-busy" });
     now += HOUR;
+    // (Both still there an hour later on the pretend clock: each says something, so neither seat looks gone.)
+    for (const [who, name] of [
+      [host, "Alex"],
+      [guest, "Sam"],
+    ] as const) {
+      who.send({ type: "set-name", name });
+    }
+    await new Promise((r) => setTimeout(r, 50));
     expect(await (await check(code, person())).json()).toMatchObject({ error: "room-full" });
   });
 

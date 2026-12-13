@@ -5,13 +5,15 @@ import { hashIdentity } from "../src/identity";
 import {
   call,
   check,
+  checkVia,
   createRoom,
+  fakeLimit,
   fillIpCounter,
   mockTurnstile,
   newIp,
   newRoom,
-  person,
   pacedClock,
+  person,
 } from "./helpers";
 
 beforeEach(() => {
@@ -221,10 +223,12 @@ describe("checking codes", () => {
       const turnstile = mockTurnstile(false);
       const ip = newIp();
       await fillIpCounter(ip, "code-checks", SOFT);
-      for (let i = 0; i < LIMITS.failedBotChecksPerNetwork; i++) {
-        await check("ZZZZZZ", person(ip), "bad-token");
+      // (#48 P1: counted in Cloudflare's memory, 10 a minute: here a stand-in for it.)
+      const over = { BOT_FAILS: fakeLimit(10) };
+      for (let i = 0; i <= 10; i++) {
+        await checkVia(over, "ZZZZZZ", person(ip), "bad-token");
       }
-      const res = await check("ZZZZZZ", person(ip), "bad-token");
+      const res = await checkVia(over, "ZZZZZZ", person(ip), "bad-token");
       expect(res.status).toBe(429);
       // (changed by #40 review: Turnstile is still asked, so a real person on that network gets through)
       turnstile.mockImplementation(async () =>

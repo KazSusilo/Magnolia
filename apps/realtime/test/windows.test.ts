@@ -120,7 +120,7 @@ describe("#48 P5: gate's day counts the whole day", () => {
   it("past the day's 500: a bot check is asked for (not a refusal); with one, it's counted", () => {
     const now = 1_000_000;
     const current = { count: 0, resetAt: now + 1000, day: { count: 500, resetAt: now + 1000 } };
-    expect(gate(current, {}, now, rule, false)).toEqual({ needsBotCheck: true });
+    expect(gate(current, {}, now, rule, false)).toMatchObject({ needsBotCheck: true });
     expect(gate(current, {}, now, rule, true)).toMatchObject({
       ok: true,
       next: { day: { count: 501 } },

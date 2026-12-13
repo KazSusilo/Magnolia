@@ -6,19 +6,22 @@ import { hashIdentity, networkBuckets } from "../src/identity";
 import { Room } from "../src/room";
 import { SITEVERIFY_URL } from "../src/turnstile";
 import {
-  ORIGIN,
   call,
   check,
+  checkBack,
+  checkVia,
   createRoom,
+  fakeLimit,
   join,
   joined,
   mockTurnstile,
   newIp,
   newRoom,
   newRoomWithKey,
+  ORIGIN,
   person,
-  roomWithHost,
   type Person,
+  roomWithHost,
 } from "./helpers";
 
 /**
@@ -229,13 +232,14 @@ describe("#40 P1: rooms can't be kept awake by a drip (20 min an hour, 60 min a 
     expect(lines.find((l) => l.event === "room-ended")).toMatchObject({ endedBy: "busy" });
   });
 
-  it("visits count too (review): checking a booth's code every 12 s, from many networks, makes it busy after ~20 minutes", async () => {
-    const { code, host } = await roomWithHost();
+  it("visits count too (review), but (changed by #48 P6) only the couple's own: a reload every 12 s makes it busy after ~20 minutes", async () => {
+    const { code, host, hostPerson } = await roomWithHost();
     let answer = "";
     let checks = 0;
     for (; checks < 140; checks++) {
       now += 12_000;
-      answer = ((await (await check(code, person())).json()) as { error?: string }).error ?? "open";
+      answer =
+        ((await (await checkBack(code, hostPerson)).json()) as { error?: string }).error ?? "open";
       if (answer === "room-busy") break;
     }
     expect(answer).toBe("room-busy");
@@ -293,22 +297,23 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     });
   });
 
-  it("100 failed bot checks from one network: no code checks or new rooms from it for 10 minutes (Turnstile not even asked)", async () => {
+  it("over the failed bot checks (changed by #48 P1: 10 a minute, in memory): no code checks or new rooms from it for 10 minutes", async () => {
     vi.restoreAllMocks();
     captureLogs();
     const turnstile = mockTurnstile(false);
     const ip = newIp();
+    const over = { BOT_FAILS: fakeLimit(10) };
     await fill("ip", ip, "code-checks", 50);
-    for (let i = 0; i < 99; i++) {
-      expect(await (await check("ZZZZZZ", person(ip), "bad")).json()).toMatchObject({
+    for (let i = 0; i < 10; i++) {
+      expect(await (await checkVia(over, "ZZZZZZ", person(ip), "bad")).json()).toMatchObject({
         error: "challenge-required",
       });
     }
-    await check("ZZZZZZ", person(ip), "bad"); // the 100th
+    await checkVia(over, "ZZZZZZ", person(ip), "bad"); // the 11th
     // Stopped for 10 minutes: every check and every new room needs a real bot-check pass, even under 50 checks…
     const net = await limiterOf("ip", ip);
     const writes = await countWrites(net);
-    const res = await check("ZZZZZZ", person(ip), "bad");
+    const res = await checkVia(over, "ZZZZZZ", person(ip), "bad");
     expect(res.status).toBe(429);
     const body = (await res.json()) as { error: string; retryAfterSeconds: number };
     expect(body.error).toBe("too-many-attempts");
@@ -319,7 +324,7 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
       error: "challenge-required",
     });
     expect(writes).toEqual([]); // …and made-up answers meanwhile write nothing
-    expect(limitLines("failedBotChecksPerNetwork").length).toBeGreaterThan(0);
+    expect(limitLines("failedBotChecksPerNetworkPerMinute").length).toBeGreaterThan(0);
     // …but a real person on that network (a campus, a phone carrier) still gets through.
     turnstile.mockImplementation(async () =>
       Response.json({ success: true, hostname: "127.0.0.1" }),
@@ -328,15 +333,13 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     expect((await createRoom(person(ip))).status).toBe(201);
   });
 
-  it("at most 500 code checks a day per network (user, after the review): the 500th is fine, the 501st waits hours, even with a bot check", async () => {
+  it("500 code checks a day per network (user, after the review): the 500th is fine; the 501st (changed by #48 P5) needs the bot check", async () => {
     const ip = newIp();
     await fill("ip", ip, "code-checks", 0, 0, 499);
     expect((await check("ZZZZZZ", person(ip))).status).toBe(404); // the 500th
-    const res = await check("ZZZZZZ", person(ip), "valid-token");
-    expect(res.status).toBe(429);
-    const body = (await res.json()) as { error: string; retryAfterSeconds: number };
-    expect(body.error).toBe("too-many-attempts");
-    expect(body.retryAfterSeconds).toBeGreaterThan(3600);
+    const res = await check("ZZZZZZ", person(ip));
+    expect(await res.json()).toMatchObject({ error: "challenge-required" });
+    expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     expect(limitLines("codeChecksPerNetworkPerDay")).toEqual([
       { event: "limit", limit: "codeChecksPerNetworkPerDay", scope: "network" },
     ]);
@@ -344,13 +347,18 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
 
   it("…an IPv6 floor gets 2,000 a day (4×), a building 10,000 (20×)", async () => {
     const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    // (Changed by #48 P5: past the day, the bot check is asked for.)
     await fill("ip", `${p}:100::/56`, "code-checks", 0, 0, 2000);
-    expect((await check("ZZZZZZ", person(`${p}:1ab::1`), "valid-token")).status).toBe(429);
+    expect(await (await check("ZZZZZZ", person(`${p}:1ab::1`))).json()).toMatchObject({
+      error: "challenge-required",
+    });
     await fill("ip", `${p}:200::/56`, "code-checks", 0, 0, 1999);
     expect((await check("ZZZZZZ", person(`${p}:2ab::1`))).status).toBe(404);
     const q = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
     await fill("ip", `${q}::/48`, "code-checks", 0, 0, 10_000);
-    expect((await check("ZZZZZZ", person(`${q}:3::1`), "valid-token")).status).toBe(429);
+    expect(await (await check("ZZZZZZ", person(`${q}:3::1`))).json()).toMatchObject({
+      error: "challenge-required",
+    });
   });
 
   it("a reload or reconnect with a rejoin pass doesn't count toward the day's checks", async () => {
@@ -360,7 +368,7 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     const seated = await joined(code, host, { seatKey: hostKey });
     await seated.next("welcome");
     await fill("ip", ip, "code-checks", 0, 0, 500);
-    expect((await check(code, host)).status).toBe(200); // the reload: their rejoin pass
+    expect((await checkBack(code, host)).status).toBe(200); // the reload: their rejoin pass
   });
 
   it("wrong-code checks from many devices set the network's cleanup alarm once, not every time (review)", async () => {
@@ -387,7 +395,7 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
   });
 
-  it("5 failed bot checks from one device: that device is stopped for 10 minutes, on any network; others aren't", async () => {
+  it("(changed by #48 P1: no per-device stop) 5 failed bot checks from one device: a real pass then works, on any network", async () => {
     vi.restoreAllMocks();
     captureLogs();
     mockTurnstile(false);
@@ -398,24 +406,8 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     vi.restoreAllMocks();
     captureLogs();
     mockTurnstile(true);
-    const res = await check("ZZZZZZ", me, "valid-token");
-    expect(await res.json()).toMatchObject({ error: "too-many-attempts" });
-    expect((await createRoom({ deviceId: me.deviceId, ip: newIp() })).status).toBe(429);
-    expect(
-      await (await check("ZZZZZZ", { deviceId: me.deviceId, ip: newIp() })).json(),
-    ).toMatchObject({ error: "too-many-attempts" });
-    expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
-    expect(limitLines("failedBotChecksPerDevice").length).toBeGreaterThan(0);
-  });
-
-  it("room creation's failed bot checks count the same way (5 per device)", async () => {
-    vi.restoreAllMocks();
-    mockTurnstile(false);
-    const me = person();
-    for (let i = 0; i < 5; i++) await createRoom(me, "bad");
-    vi.restoreAllMocks();
-    mockTurnstile(true);
-    expect(await (await createRoom(me)).json()).toMatchObject({ error: "too-many-attempts" });
+    expect((await check("ZZZZZZ", me, "valid-token")).status).toBe(404);
+    expect((await createRoom({ deviceId: me.deviceId, ip: newIp() })).status).toBe(201);
   });
 
   it("at most 30 code checks a minute per network: the 31st waits, the next minute is fine", async () => {
@@ -490,10 +482,11 @@ describe("#40 P3: daily caps, and junk costs nothing", () => {
   });
 
   it("one seat sits down at most 60 times an hour: the 61st is closed, the partner isn't", async () => {
-    const { code, hostKey, guest } = await roomWithHost({ guest: true, lobby: true });
+    const { code, hostKey, hostPerson, guest } = await roomWithHost({ guest: true, lobby: true });
     let seatings = 1;
     for (; seatings < 70; seatings++) {
-      const back = await join(code, person(), { hello: { seatKey: hostKey } });
+      // (From the host's own device, on its rejoin pass: #48 P6 caps strangers' connections to a full booth.)
+      const back = await join(code, hostPerson, { hello: { seatKey: hostKey } });
       expect(back.res.status).toBe(101);
       const socket = back.socket!;
       const first = await socket.next("welcome").then(
@@ -685,12 +678,12 @@ describe("#40 P5: the brake at 90% keeps dates going", () => {
       e,
     );
   }
-  async function checkWith(code: string, who: Person) {
+  async function checkWith(code: string, who: Person, rejoin = false) {
     return (await worker()).fetch(
       new Request(`http://realtime.test/rooms/${code}/check`, {
         method: "POST",
         headers: { Origin: ORIGIN, "CF-Connecting-IP": who.ip, "Content-Type": "application/json" },
-        body: JSON.stringify({ deviceId: who.deviceId }),
+        body: JSON.stringify({ deviceId: who.deviceId, ...(rejoin ? { rejoin: true } : {}) }),
       }),
       withToken,
     );
@@ -727,7 +720,7 @@ describe("#40 P5: the brake at 90% keeps dates going", () => {
       error: "room-full",
     });
     // The host reloads: their check uses their rejoin pass.
-    expect((await checkWith(room.code, room.hostPerson)).status).toBe(200);
+    expect((await checkWith(room.code, room.hostPerson, true)).status).toBe(200);
     room.host.send({ type: "set-name", name: "Al" });
     expect((await room.guest.next("peer-updated")).peer.name).toBe("Al");
   });

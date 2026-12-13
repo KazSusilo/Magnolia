@@ -9,18 +9,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashIdentity } from "../src/identity";
 import { SITEVERIFY_URL, siteverifyUrl, verifyTurnstile } from "../src/turnstile";
 import {
-  ORIGIN,
   call,
   check,
   createRoom,
+  createRoomVia,
+  fakeLimit,
   join,
   joined,
   mockTurnstile,
   newIp,
   newRoom,
   newRoomWithKey,
-  roomWithHost,
+  ORIGIN,
   person,
+  roomWithHost,
 } from "./helpers";
 
 beforeEach(() => {
@@ -451,21 +453,16 @@ describe("#11 extra fail-closed, privacy and Turnstile checks", () => {
       });
       const who = person();
       const started = Date.now();
-      const res = await createRoom(who);
+      const failures = fakeLimit(10);
+      const res = await createRoomVia({ BOT_FAILS: failures }, who);
       const took = Date.now() - started;
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ error: "bot-check-failed" });
       expect(aborted).toBe(true);
       expect(took).toBeGreaterThanOrEqual(4_500);
       expect(took).toBeLessThan(7_000);
-      // …and it counts toward the network's failed-check cap.
-      const hash = await hashIdentity(env.IP_HASH_SALT, "ip", who.ip);
-      const fails = await runInDurableObject(
-        env.LIMITER.get(env.LIMITER.idFromName(`ip:${hash}`)),
-        async (_obj, state) =>
-          (await state.storage.get<{ failures?: { count: number } }>("bot-fails"))?.failures?.count,
-      );
-      expect(fails).toBe(1);
+      // …and it counts toward the network's failed-check cap (#48 P1: in Cloudflare's memory).
+      expect(failures.keys).toEqual([who.ip]);
     },
   );
 });

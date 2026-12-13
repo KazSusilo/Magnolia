@@ -2,6 +2,7 @@ import { Heart } from "lucide-react";
 import { Squiggle } from "@/components/Squiggle";
 import { ActivityGrid } from "@/features/activities/ActivityGrid";
 import { ThemeToggle } from "@/features/theme/theme";
+import { APP_VERSION } from "@/lib/version";
 
 export default function HomePage() {
   return (
@@ -25,6 +26,8 @@ export default function HomePage() {
         made for connection
         <Heart aria-hidden className="size-4 fill-pink text-pink" />
       </footer>
+      {/* #48 P10: which version this is (for bug reports), small in the corner. */}
+      <p className="absolute right-5 bottom-5 text-xs text-ink-soft">v{APP_VERSION}</p>
     </div>
   );
 }

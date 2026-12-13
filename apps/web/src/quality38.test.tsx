@@ -18,6 +18,7 @@ const call: CallState = {
   remote: {} as MediaStream,
   partnerMedia: { camera: true, mic: true, hasMic: true },
   link: "connected",
+  linkedOnce: true,
   photoChannel: null,
   notice: null,
 };

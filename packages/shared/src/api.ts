@@ -23,6 +23,8 @@ export const CheckRoomRequestSchema = z.object({
   deviceId: z.string(),
   /** Only needed when the server answered `challenge-required` (a busy shared network). */
   turnstileToken: z.string().max(4096).optional(),
+  /** #48 P2: this browser holds a seat key for the booth (only then does the server look for a rejoin pass). */
+  rejoin: z.boolean().optional(),
 });
 export type CheckRoomRequest = z.infer<typeof CheckRoomRequestSchema>;
 

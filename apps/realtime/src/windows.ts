@@ -126,7 +126,7 @@ export type GateAnswer =
   | { ok: true; next: RatedWindow }
   | { refused: "blocked"; key: string; retryAfterMs: number }
   | { refused: "window" | "minute" | "day"; retryAfterMs: number }
-  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number; day?: true };
 
 /**
  * One check of a counter (#40): blocked → full window → full minute → needs a bot check → counted. Nothing is written
@@ -147,8 +147,16 @@ export function gate(
     const ms = blockedFor(blocks[key], now);
     if (ms > 0 && !botChecked) return { needsBotCheck: true, blockedBy: key, retryAfterMs: ms };
   }
-  const window =
-    !current || now >= current.resetAt ? { count: 0, resetAt: now + rule.windowMs } : current;
+  // (#48 P5: a new window keeps the minute and the day; they used to start again with it, so the day never filled.)
+  const window: RatedWindow =
+    !current || now >= current.resetAt
+      ? {
+          count: 0,
+          resetAt: now + rule.windowMs,
+          ...(current?.minute ? { minute: current.minute } : {}),
+          ...(current?.day ? { day: current.day } : {}),
+        }
+      : current;
   if (window.count >= rule.limit) return { refused: "window", retryAfterMs: window.resetAt - now };
   const minute =
     !window.minute || now >= window.minute.resetAt
@@ -159,8 +167,9 @@ export function gate(
   }
   const day =
     !window.day || now >= window.day.resetAt ? { count: 0, resetAt: now + 86_400_000 } : window.day;
-  if (rule.perDay !== undefined && day.count >= rule.perDay) {
-    return { refused: "day", retryAfterMs: day.resetAt - now };
+  // #48 P5: past the day's checks, each needs a passed bot check (a phone network's other people still get in).
+  if (rule.perDay !== undefined && day.count >= rule.perDay && !botChecked) {
+    return { needsBotCheck: true, day: true };
   }
   if (rule.softAt !== undefined && window.count >= rule.softAt && !botChecked) {
     return { needsBotCheck: true };

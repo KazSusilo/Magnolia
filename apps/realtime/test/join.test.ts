@@ -4,6 +4,8 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { hashIdentity } from "../src/identity";
 import {
   check,
+  checkBack,
+  fakeLimit,
   fillIpCounter,
   join,
   joined,
@@ -11,8 +13,8 @@ import {
   newIp,
   newRoom,
   newRoomWithKey,
-  roomWithHost,
   person,
+  roomWithHost,
 } from "./helpers";
 
 beforeEach(() => {
@@ -276,7 +278,7 @@ describe("join passes on busy networks", () => {
     expect((await join(code, person(ip))).res.status).toBe(403); // a different device: needs a check
   });
 
-  it(`rejoins are capped (${LIMITS.rejoinsPerDevicePerRoom} per 10 min per device per booth), so a seated script can't reconnect for free forever`, async () => {
+  it("rejoins are capped (#48 P4: 20 a minute per device per booth, in Cloudflare's memory), so a seated script can't reconnect for free forever", async () => {
     const ip = newIp();
     const code = await newRoom();
     const who = person(ip);
@@ -285,13 +287,15 @@ describe("join passes on busy networks", () => {
     await first.next("welcome");
     first.ws.close(1001, "blip");
     await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpBeforeChallenge); // busy network
-    for (let i = 0; i < LIMITS.rejoinsPerDevicePerRoom; i++) {
-      const again = await joined(code, who);
-      await again.next("welcome");
-      again.ws.close(1001, "blip");
+    const overrides = { REJOINS: fakeLimit(20) };
+    for (let i = 0; i < 20; i++) {
+      const again = await join(code, who, { overrides });
+      expect(again.res.status).toBe(101);
+      await again.socket!.next("welcome");
+      again.socket!.ws.close(1001, "blip");
     }
     // Past the cap: back to a normal check, which this busy network challenges.
-    expect((await join(code, who)).res.status).toBe(403);
+    expect((await join(code, who, { overrides })).res.status).toBe(403);
   });
 
   it("a reload (code check) by someone who's had a seat isn't counted or challenged", async () => {
@@ -302,7 +306,7 @@ describe("join passes on busy networks", () => {
     const first = await joined(code, who);
     await first.next("welcome");
     await fillIpCounter(ip, "code-checks", LIMITS.codeChecksPerIpHardLimit); // the network is blocked
-    expect((await check(code, who)).status).toBe(200);
+    expect((await checkBack(code, who)).status).toBe(200);
     expect((await check(code, person(ip))).status).toBe(429); // someone else on it is still blocked
   });
 

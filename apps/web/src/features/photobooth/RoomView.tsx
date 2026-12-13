@@ -475,6 +475,10 @@ function InRoom({
   // "Show my local time" (#30 P11): on unless you switched it off on this browser.
   const [showTime, setShowTime] = useState(showTimeRemembered);
   const ready = (r: boolean, card?: Array<number | null>) => onReady(r, card);
+  // #48 P7: a shoot only starts with the video (and its photo channel) up, so the photos can reach each other.
+  const videoUp = call.link === "connected" && call.photoChannel !== null;
+  // …and on Pick, once it has dropped (or failed), what hasn't arrived shows as lost instead of waiting forever.
+  const linkDown = call.link === "failed" || (call.linkedOnce && call.link !== "connected");
   const who = (partner?.name ?? lastPartnerName) || "Your partner";
 
   const selfTile = (shape?: TileShape) => (
@@ -723,6 +727,7 @@ function InRoom({
                 you={state.you.role}
                 partnerName={partnerName}
                 partnerHas={shoot.partnerHas}
+                linkDown={linkDown}
                 headingRef={stepHeading}
                 onMove={onMovePhoto}
                 onReady={(ready) => onReady(ready, shown.pick)}
@@ -786,12 +791,18 @@ function InRoom({
                             partnerName={partnerName}
                             onReady={onReady}
                             label="Ready"
-                            disabled={!call.camera}
+                            disabled={!call.camera || !videoUp}
                           />
-                          {!call.camera && (
+                          {!call.camera ? (
                             <p className="text-center text-sm text-pink-ink">
                               Turn on your camera to take photos
                             </p>
+                          ) : (
+                            !videoUp && (
+                              <p className="text-center text-sm text-ink-soft">
+                                Waiting for the video to connect…
+                              </p>
+                            )
                           )}
                         </>
                       }

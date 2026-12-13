@@ -4,7 +4,6 @@ import wranglerText from "../wrangler.jsonc?raw";
 import { SITEVERIFY_URL, verifyTurnstile } from "../src/turnstile";
 import {
   ORIGIN,
-  call,
   callWith,
   createRoom,
   mockTurnstile,

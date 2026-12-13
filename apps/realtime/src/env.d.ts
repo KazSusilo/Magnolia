@@ -15,10 +15,18 @@ declare namespace Cloudflare {
     LOCAL_DEV_IP_LIMITS_PER_DEVICE?: string;
     /** #40 P5, set at the deploy: a read-only Cloudflare analytics token and the account ID. Without them, no brake. */
     CF_ANALYTICS_TOKEN?: string;
-    /** #44 P5: Cloudflare's per-address flood limit (300 a minute); absent if the plan doesn't offer it. */
+    /** #44 P5: Cloudflare's per-address flood limit (60 a minute, #48 P3); absent if the plan doesn't offer it. */
     FLOOD?: RateLimit;
-    /** #44 review: the same per IPv6 /48 (3,000 a minute), so rotating /64s doesn't get around it. */
+    /** #44 review: the same per IPv6 /48 (300 a minute), so rotating /64s doesn't get around it. */
     FLOOD_WIDE?: RateLimit;
+    /** #48 P1: failed bot checks per network (10 a minute) and per IPv6 /48 (200), in Cloudflare's memory. */
+    BOT_FAILS?: RateLimit;
+    BOT_FAILS_WIDE?: RateLimit;
+    /** #48 P2: code checks and pass-less connections per network (30 a minute) and per IPv6 /48 (600). */
+    CHECKS?: RateLimit;
+    CHECKS_WIDE?: RateLimit;
+    /** #48 P4: rejoins per device per booth (20 a minute). */
+    REJOINS?: RateLimit;
     CF_ACCOUNT_ID?: string;
   }
   interface Exports {

@@ -23,6 +23,7 @@ const call: CallState = {
   remote: null,
   partnerMedia: null,
   link: "idle",
+  linkedOnce: false,
   photoChannel: null,
   notice: null,
 };

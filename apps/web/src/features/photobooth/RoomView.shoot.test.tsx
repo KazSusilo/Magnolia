@@ -5,6 +5,7 @@ import type { CheckResult } from "@/features/rooms/api";
 import type { ConnectionDeps } from "@/features/rooms/connection";
 import { FakeSocket, type ServerMessageWithoutClock } from "@/test/fakeSocket";
 import { FakeStream, asStream } from "@/test/fakeMedia";
+import type { PeerLinkOptions } from "@/features/call/peer";
 import { RoomView } from "./RoomView";
 
 /**
@@ -25,6 +26,7 @@ let reducedMotion: boolean;
 let cameras: FakeStream[];
 
 beforeEach(() => {
+  shootLinks = [];
   FakeSocket.reset();
   captures = [];
   partnerCaptures = [];
@@ -102,6 +104,23 @@ const booth = (
   shoot: shoot(s),
 });
 
+/** The video connections made (to connect one: `videoConnects`). */
+let shootLinks: PeerLinkOptions[] = [];
+/** #48 P7: Sam joins the call and the video (with its photo channel) connects, so Ready can be pressed. */
+function videoConnects(ws: FakeSocket) {
+  act(() =>
+    ws.serverSend({
+      type: "signal",
+      from: "guest",
+      signal: { kind: "media", session: "samsession1", camera: true, mic: false },
+    }),
+  );
+  act(() => {
+    shootLinks.at(-1)!.onState("connected");
+    shootLinks.at(-1)!.onChannel?.({} as RTCDataChannel);
+  });
+}
+
 /** In the room with your partner, on the Shoot step (Get ready unless said otherwise), camera on. */
 async function renderShoot(b: BoothState = booth(), you: Peer = host) {
   render(
@@ -113,6 +132,15 @@ async function renderShoot(b: BoothState = booth(), you: Peer = host) {
           const camera = new FakeStream();
           cameras.push(camera);
           return { ok: true, stream: asStream(camera), hasMic: true };
+        },
+        createLink: (opts: PeerLinkOptions) => {
+          shootLinks.push(opts);
+          return {
+            session: opts.session,
+            setLocalStream: () => {},
+            handle: async () => {},
+            close: () => {},
+          };
         },
       }}
       shootDeps={shootDeps}
@@ -278,6 +306,7 @@ describe("#17 Get ready", () => {
 
   it("P8: I'm ready names the layout and settings you saw; then 'Waiting for Sam' (changed by #32 W: no '…')", async () => {
     const ws = await renderShoot(booth({ layout: "grid" }));
+    videoConnects(ws); // (#48 P7: Ready waits for the video)
     fireEvent.click(screen.getByRole("button", { name: "Ready" }));
     expect(ws.messages.at(-1)).toEqual({
       type: "set-ready",

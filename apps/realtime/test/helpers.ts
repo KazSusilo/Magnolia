@@ -113,13 +113,12 @@ export async function callWith(
           ? opts.body
           : JSON.stringify(opts.body),
   });
-  return worker.fetch!(
+  return worker.fetch(
     request as Request<unknown, IncomingRequestCfProperties>,
     {
       ...env,
       ...overrides,
     } as Env,
-    {} as ExecutionContext,
   );
 }
 
@@ -186,19 +185,46 @@ export function check(code: string, who: Person, turnstileToken?: string) {
   });
 }
 
+/** A check from a browser that holds a seat key for the booth (a reload: since #48 P2 the website says so). */
+export function checkBack(code: string, who: Person, turnstileToken?: string) {
+  return call(`/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, rejoin: true, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
+}
+
+/** `createRoom` and `check` with some of the Worker's bindings swapped (e.g. `{ BOT_FAILS: fakeLimit(10) }`). */
+export function createRoomVia(over: Record<string, unknown>, who: Person, token = "valid-token") {
+  return callWith(over, "/rooms", {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, turnstileToken: token },
+  });
+}
+export function checkVia(
+  over: Record<string, unknown>,
+  code: string,
+  who: Person,
+  turnstileToken?: string,
+) {
+  return callWith(over, `/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
+}
+
 interface JoinOptions {
   origin?: string | null;
+  /** Some of the Worker's bindings swapped (e.g. `{ REJOINS: fakeLimit(20) }`). */
+  overrides?: Record<string, unknown>;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
   hello?: { name?: string; seatKey?: string; colour?: string; offset?: number | null } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
 export async function join(code: string, who: Person, opts: JoinOptions = {}) {
-  const res = await call(`/rooms/${code}/ws?device=${who.deviceId}`, {
-    ip: who.ip,
-    origin: opts.origin,
-    headers: { Upgrade: "websocket" },
-  });
+  const path = `/rooms/${code}/ws?device=${who.deviceId}`;
+  const how = { ip: who.ip, origin: opts.origin, headers: { Upgrade: "websocket" } };
+  const res = opts.overrides ? await callWith(opts.overrides, path, how) : await call(path, how);
   if (res.status !== 101 || !res.webSocket) return { res, socket: null };
 
   const ws = res.webSocket;

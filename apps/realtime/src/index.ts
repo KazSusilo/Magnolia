@@ -17,6 +17,7 @@ import {
   json,
   readJson,
   toSeconds,
+  VISITOR_HEADER,
 } from "./http";
 import {
   clientIp,
@@ -27,6 +28,7 @@ import {
   limiterForBucket,
   networkBuckets,
   networkKey,
+  type NetworkBucket,
 } from "./identity";
 import { generateSecret, sha256Hex } from "./keys";
 import type { GateResult } from "./limiter";
@@ -41,8 +43,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Public HTTP API (anonymous users, no login), protected in layers, cheapest checks first:
- * origin → settings → request format → the brake → bot check (create; busy networks) → per-device and per-network
- * limits (IPv6: household, floor and building, #40 P4).
+ * the flood limit → origin → settings → request format → Cloudflare's in-memory per-minute limits (#48 P2) → the
+ * brake → bot check (create; busy networks) → per-device and per-network limits (IPv6: household, floor and
+ * building, #40 P4).
  *
  *   GET  /health               liveness
  *   POST /rooms                create a room
@@ -91,7 +94,15 @@ export default {
         const body = CheckRoomRequestSchema.safeParse(await readJson(request));
         if (!body.success || !isValidDeviceId(body.data.deviceId))
           return apiError("bad-request", origin);
-        return checkRoom(request, env, origin, code, body.data.deviceId, body.data.turnstileToken);
+        return checkRoom(
+          request,
+          env,
+          origin,
+          code,
+          body.data.deviceId,
+          body.data.turnstileToken,
+          body.data.rejoin === true,
+        );
       }
       if (match[2] === "ws" && request.method === "GET") {
         return joinRoom(request, env, origin, code, url.searchParams.get("device"));
@@ -110,6 +121,8 @@ interface Level {
   stub: LimiterStub;
   scale: number;
   scope: LimitScope;
+  /** What it's counted by (an IPv4 address or an IPv6 prefix), for Cloudflare's in-memory limits (#48). */
+  bucket: string;
 }
 
 async function levelsFor(request: Request, env: Env, deviceId: string): Promise<Level[]> {
@@ -118,44 +131,67 @@ async function levelsFor(request: Request, env: Env, deviceId: string): Promise<
       stub: await limiterForBucket(env, b.bucket),
       scale: b.scale,
       scope: b.scope,
+      bucket: b.bucket,
     })),
   );
 }
 
+/** One of Cloudflare's in-memory limits (#44, #48): true if allowed (or if the plan doesn't offer them). */
+async function allowed(limit: RateLimit | undefined, key: string): Promise<boolean> {
+  return !limit || (await limit.limit({ key })).success;
+}
+
 /**
- * Checks a counter at every level and, if every level allows it, counts it at each. One network (IPv4): one call.
- * IPv6: a look at every level first, so a refusal at the building doesn't leave the household counted.
+ * #48 P2: code checks and connections without a pass, per network and per IPv6 /48, in Cloudflare's memory, before
+ * any counter object is woken (30 a minute; 600 per /48). Null if allowed, else the refusal.
+ */
+async function checksRefused(
+  request: Request,
+  env: Env,
+  origin: string,
+  deviceId: string,
+): Promise<Response | null> {
+  const buckets: NetworkBucket[] = networkBuckets(networkKey(request, env, deviceId));
+  const building = buckets.find((b) => b.scope === "building");
+  if (
+    (await allowed(env.CHECKS, buckets[0]!.bucket)) &&
+    (!building || (await allowed(env.CHECKS_WIDE, building.bucket)))
+  ) {
+    return null;
+  }
+  logLimit("codeChecksPerNetworkPerMinute", "network");
+  return apiError("too-many-attempts", origin, { retryAfterSeconds: 60 });
+}
+
+/**
+ * Checks a counter at every level and, if every level allows it, counts it at each. One call per level (#48 P2: was
+ * a look at every level, then a count at every level): the household first, where a refusal is likeliest; a refusal
+ * further up leaves the levels below counted once more than they were used (rare, and only ever stricter).
  */
 async function gateAll(
   levels: Level[],
   ruleFor: (level: Level) => GateRule,
   botChecked: boolean,
 ): Promise<{ level: Level; answer: Exclude<GateResult, { ok: true }> } | null> {
-  const run = async (count: boolean) => {
-    for (const level of levels) {
-      const answer = await level.stub.gate(ruleFor(level), botChecked, count);
-      if (!("ok" in answer)) return { level, answer };
-    }
-    return null;
-  };
-  if (levels.length === 1) return run(true);
-  return (await run(false)) ?? (await run(true));
+  for (const level of levels) {
+    const answer = await level.stub.gate(ruleFor(level), botChecked, true);
+    if (!("ok" in answer)) return { level, answer };
+  }
+  return null;
 }
 
-/** The bot check said no: counted per device (5) and per network level (100 × its scale) (#40 P2). */
-async function recordBotFailure(device: LimiterStub, levels: Level[]) {
-  const policy = (limit: number) => ({
-    limit,
-    windowMs: LIMITS.failedBotCheckWindowMs,
-    blockMs: LIMITS.failedBotCheckBlockMs,
-  });
-  await device.recordWrongCode(policy(LIMITS.failedBotChecksPerDevice), "bot-fails");
-  for (const level of levels) {
-    await level.stub.recordWrongCode(
-      policy(LIMITS.failedBotChecksPerNetwork * level.scale),
-      "bot-fails",
-    );
-  }
+/**
+ * #48 P1: the bot check said no. Counted in Cloudflare's memory (10 a minute per network, 200 per IPv6 /48), so a
+ * made-up answer writes nothing; only a network that goes over gets one "stopped" row, for 10 minutes (while it's
+ * stopped, made-up answers are refused without being counted again, and real passes still get through).
+ */
+async function recordBotFailure(env: Env, levels: Level[]) {
+  const household = levels[0]!;
+  const building = levels.find((l) => l.scope === "building");
+  const over: Level[] = [];
+  if (!(await allowed(env.BOT_FAILS, household.bucket))) over.push(household);
+  if (building && !(await allowed(env.BOT_FAILS_WIDE, building.bucket))) over.push(building);
+  for (const level of over) await level.stub.block("bot-fails", LIMITS.failedBotCheckBlockMs);
 }
 
 function verifyHuman(
@@ -193,14 +229,6 @@ async function braked(env: Env, origin: string, code?: string): Promise<Response
   return apiError("busy-today", origin, { retryAfterSeconds: toSeconds(ms) });
 }
 
-/** A device stopped for failing the bot check 5 times (#40 P2), else null. */
-async function deviceStopped(device: LimiterStub, origin: string): Promise<Response | null> {
-  const ms = await device.codeBlockedFor("bot-fails");
-  if (ms <= 0) return null;
-  logLimit("failedBotChecksPerDevice", "device");
-  return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(ms) });
-}
-
 async function createRoom(request: Request, env: Env, origin: string): Promise<Response> {
   const parsed = CreateRoomRequestSchema.safeParse(await readJson(request));
   if (!parsed.success || !isValidDeviceId(parsed.data.deviceId))
@@ -210,8 +238,6 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   if (brake) return brake;
 
   const device = await limiterFor(env, "device", deviceId);
-  const stopped = await deviceStopped(device, origin);
-  if (stopped) return stopped;
   const levels = await levelsFor(request, env, deviceId);
   const rooms = (level: Level): GateRule => ({
     name: "rooms",
@@ -245,7 +271,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
       logLimit("failedBotChecksPerNetwork", "network");
       return apiError("too-many-attempts", origin, { retryAfterSeconds: toSeconds(stoppedFor) });
     }
-    await recordBotFailure(device, levels);
+    await recordBotFailure(env, levels);
     return apiError("bot-check-failed", origin);
   }
 
@@ -313,14 +339,18 @@ async function guardJoin(
   turnstileToken?: string,
   /** WebSocket joins let the room decide "full": a returning host (with their key) may still get in. */
   allowFull = false,
+  /** Already counted in Cloudflare's memory (a connection without a pass, #48 P2). */
+  checked = false,
 ): Promise<{ room: RoomStub; device: LimiterStub } | Response> {
   if (!isValidRoomCode(code)) return apiError("bad-request", origin);
+  if (!checked) {
+    const refused = await checksRefused(request, env, origin, deviceId);
+    if (refused) return refused;
+  }
   const brake = await braked(env, origin, code);
   if (brake) return brake;
 
   const device = await limiterFor(env, "device", deviceId);
-  const stopped = await deviceStopped(device, origin);
-  if (stopped) return stopped;
   const levels = await levelsFor(request, env, deviceId);
   // Wrong codes are counted per device AND network (#40 P8), in the network's counters, under the device's hash.
   const wrongKey = `wrong-codes:${(await hashIdentity(env.IP_HASH_SALT, "device", deviceId)).slice(0, 32)}`;
@@ -343,8 +373,10 @@ async function guardJoin(
     if ("needsBotCheck" in answer) {
       if (botChecked) return apiError("challenge-required", origin); // (a race: counted meanwhile)
       const limit = answer.blockedBy
-        ? "failedBotChecksPerNetwork"
-        : "codeChecksPerIpBeforeChallenge";
+        ? "failedBotChecksPerNetworkPerMinute"
+        : answer.day
+          ? "codeChecksPerNetworkPerDay"
+          : "codeChecksPerIpBeforeChallenge";
       if (!turnstileToken) {
         logLimit(limit, level.scope);
         return apiError("challenge-required", origin);
@@ -357,7 +389,7 @@ async function guardJoin(
             retryAfterSeconds: toSeconds(answer.retryAfterMs ?? 0),
           });
         }
-        await recordBotFailure(device, levels);
+        await recordBotFailure(env, levels);
         return apiError("challenge-required", origin);
       }
       botChecked = true;
@@ -378,7 +410,8 @@ async function guardJoin(
   }
 
   const room = env.ROOMS.get(env.ROOMS.idFromName(code));
-  const status = await room.status();
+  // (#48 P6: someone without a seat here: the room counts it apart from the couple's own time.)
+  const status = await room.status({ visitor: true });
   if (status === "full" && !allowFull) return apiError("room-full", origin);
   // A real code that has been retired: someone with an old link, not a guess, so it isn't counted.
   if (status === "ended" || status === "busy") return (await roomRefusal(room, status, origin))!;
@@ -399,15 +432,22 @@ async function guardJoin(
   return { room, device };
 }
 
-/** Someone who has had a seat in this booth (a reload, a reconnect): "ok" if their rejoin pass lets them in. */
-async function rejoinPass(device: LimiterStub, code: string): Promise<boolean> {
-  const answer = await device.useRejoinPass(
-    code,
-    LIMITS.rejoinsPerDevicePerRoom,
-    LIMITS.rejoinWindowMs,
-  );
-  if (answer === "too-many") logLimit("rejoinsPerDevicePerRoom", "device");
-  return answer === "ok";
+/**
+ * Someone who has had a seat in this booth (a reload, a reconnect): true if their rejoin pass lets them in. #48 P4:
+ * counted in Cloudflare's memory (20 a minute per device per booth), so it writes nothing; past that, a normal check.
+ */
+async function rejoinPass(
+  env: Env,
+  device: LimiterStub,
+  deviceId: string,
+  code: string,
+): Promise<boolean> {
+  const key = `${(await hashIdentity(env.IP_HASH_SALT, "device", deviceId)).slice(0, 32)}:${code}`;
+  if (!(await allowed(env.REJOINS, key))) {
+    logLimit("rejoinsPerDevicePerRoom", "device");
+    return false;
+  }
+  return device.hasRejoinPass(code);
 }
 
 async function checkRoom(
@@ -417,12 +457,14 @@ async function checkRoom(
   code: string,
   deviceId: string,
   turnstileToken?: string,
+  /** The website holds a seat key for this booth (#48 P2: only then is a rejoin pass looked up). */
+  rejoin = false,
 ) {
   // Someone who has had a seat in this booth (a reload, the Rejoin card): no counted check needed, and the brake
   // doesn't stop them (a date in progress carries on).
-  if (isValidRoomCode(code)) {
+  if (rejoin && isValidRoomCode(code)) {
     const device = await limiterFor(env, "device", deviceId);
-    if (await rejoinPass(device, code)) {
+    if (await rejoinPass(env, device, deviceId, code)) {
       const room = env.ROOMS.get(env.ROOMS.idFromName(code));
       const refused = await roomRefusal(room, await room.status(), origin);
       return refused ?? json({ status: "open" }, 200, origin); // even if "full": their seat key decides
@@ -450,14 +492,16 @@ async function joinRoom(
 
   // Normal path: the website checked this code moments ago, or you're back in your own booth: not counted.
   const device = await limiterFor(env, "device", deviceId);
-  if ((await device.useJoinPass(code)) || (await rejoinPass(device, code))) {
+  if ((await device.useJoinPass(code)) || (await rejoinPass(env, device, deviceId, code))) {
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const refused = await roomRefusal(room, await room.status(), origin);
-    return refused ?? room.fetch(request); // the room decides seats (incl. "full")
+    return refused ?? room.fetch(withoutVisitorMark(request)); // the room decides seats (incl. "full")
   }
 
-  // No pass: counted against the network (30 a minute, 2,000 a day), then treated like a check. On a busy network
-  // this answers challenge-required, so the WebSocket can't be used to guess codes around the challenge.
+  // No pass: counted against the network (30 a minute in memory, #48 P2; 2,000 a day), then treated like a check. On
+  // a busy network this answers challenge-required, so the WebSocket can't be used to guess codes around it.
+  const memory = await checksRefused(request, env, origin, deviceId);
+  if (memory) return memory;
   const brake = await braked(env, origin, code);
   if (brake) return brake;
   const levels = await levelsFor(request, env, deviceId);
@@ -484,9 +528,18 @@ async function joinRoom(
       retryAfterSeconds: toSeconds(("retryAfterMs" in answer ? answer.retryAfterMs : 0) ?? 0),
     });
   }
-  const guarded = await guardJoin(request, env, origin, code, deviceId, undefined, true);
+  const guarded = await guardJoin(request, env, origin, code, deviceId, undefined, true, true);
   if (guarded instanceof Response) return guarded;
-  return guarded.room.fetch(request);
+  // (#48 P6: the room counts this connection as a visitor's until they sit down with a seat key.)
+  const visiting = withoutVisitorMark(request);
+  visiting.headers.set(VISITOR_HEADER, "1");
+  return guarded.room.fetch(visiting);
+}
+
+function withoutVisitorMark(request: Request): Request {
+  const copy = new Request(request);
+  copy.headers.delete(VISITOR_HEADER);
+  return copy;
 }
 
 function safeDecode(value: string): string {

@@ -135,3 +135,6 @@ the partner-browser protections (#42's P8–P12).
   /64s doesn't get around it; room links with extra parts are tidied; the guide deploys the server before its
   secrets, never builds with the tests' switch, and checks the generated headers. Said out loud: refused requests
   still count toward the 100,000 a day (only a domain's firewall rule stops them first).
+- 2026-12-13, the deploy (from the dashboard, Workers Builds): the free plan accepted the `ratelimits` flood limits;
+  the brake's query worked against the real account (the check script's field listing was wrong and is removed);
+  a whole date worked on two phones.

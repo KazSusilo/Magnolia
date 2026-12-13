@@ -1,7 +1,7 @@
 /* global process, fetch, console */
 // #44 P7: checks the brake's analytics query (apps/realtime/src/brake.ts) against your real Cloudflare account.
-// Cloudflare's docs don't list every field the brake reads, so this asks the API itself which fields exist, then
-// runs the brake's query for today and prints the figures. Run it at the deploy (see docs/DEPLOY.md):
+// Cloudflare's docs don't list every field the brake reads, so this runs the brake's own query for today against
+// your account and prints the figures (Cloudflare refuses the query if a name is wrong). Run it at the deploy (see docs/DEPLOY.md):
 //
 //   node apps/realtime/scripts/check-analytics.mjs
 //
@@ -10,11 +10,6 @@
 import { createInterface } from "node:readline";
 
 const API = "https://api.cloudflare.com/client/v4/graphql";
-const DATASETS = {
-  workersInvocationsAdaptive: ["requests"],
-  durableObjectsInvocationsAdaptiveGroups: ["requests"],
-  durableObjectsPeriodicGroups: ["activeTime", "rowsWritten"],
-};
 
 function ask(question, hidden = false) {
   return new Promise((resolve) => {
@@ -39,42 +34,13 @@ async function graphql(token, query) {
   return body.data;
 }
 
-/** The fields of a type, by name (introspection). */
-async function fieldsOf(token, type) {
-  const data = await graphql(
-    token,
-    `{ __type(name: ${JSON.stringify(type)}) { fields { name type { name ofType { name } } } } }`,
-  );
-  return data.__type?.fields ?? [];
-}
-
 const account = await ask("Cloudflare account ID: ");
 const token = await ask("Read-only analytics token (not shown): ", true);
 
-// 1. Which datasets exist on an account, and the fields in each one's `sum`.
-const accountFields = await fieldsOf(token, "account");
-let ok = true;
-for (const [dataset, wanted] of Object.entries(DATASETS)) {
-  const field = accountFields.find((f) => f.name === dataset);
-  if (!field) {
-    console.log(`✗ ${dataset}: not on this account's API`);
-    ok = false;
-    continue;
-  }
-  const groupType = field.type.ofType?.name ?? field.type.name;
-  const sumField = (await fieldsOf(token, groupType)).find((f) => f.name === "sum");
-  const sumType = sumField?.type.ofType?.name ?? sumField?.type.name;
-  const sums = sumType ? (await fieldsOf(token, sumType)).map((f) => f.name) : [];
-  for (const name of wanted) {
-    const has = sums.includes(name);
-    ok &&= has;
-    console.log(
-      `${has ? "✓" : "✗"} ${dataset}.sum.${name}${has ? "" : `  (has: ${sums.join(", ")})`}`,
-    );
-  }
-}
+// (Cloudflare refuses the whole query if any dataset or field name is wrong, so running it is the check.)
+const ok = true;
 
-// 2. The brake's own query, for today (UTC).
+// The brake's own query, for today (UTC).
 const day = new Date().toISOString().slice(0, 10);
 const next = new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 const range = `{ datetime_geq: "${day}T00:00:00Z", datetime_lt: "${next}T00:00:00Z" }`;

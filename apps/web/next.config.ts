@@ -24,7 +24,8 @@ export default function config(phase: string): NextConfig {
     ...(build ? { output: "export" as const } : {}),
     // The shared package ships TypeScript source, so Next compiles it.
     transpilePackages: ["@magnolia/shared"],
-    // End-to-end tests build into their own folder so they can run alongside `pnpm dev`.
+    // End-to-end tests export into their own folder. (Next's build cache still lives in .next, so don't run the
+    // browser tests while `pnpm dev` is running: #44 review.)
     // A real build writes the site to out/ (what wrangler.jsonc serves); the static export puts it in distDir.
     distDir: process.env.MAGNOLIA_E2E === "1" ? ".next-e2e" : build ? "out" : ".next",
     // Keep the dev-mode "N" badge out of test screenshots.

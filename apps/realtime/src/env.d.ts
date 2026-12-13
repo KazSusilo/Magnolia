@@ -17,6 +17,8 @@ declare namespace Cloudflare {
     CF_ANALYTICS_TOKEN?: string;
     /** #44 P5: Cloudflare's per-address flood limit (300 a minute); absent if the plan doesn't offer it. */
     FLOOD?: RateLimit;
+    /** #44 review: the same per IPv6 /48 (3,000 a minute), so rotating /64s doesn't get around it. */
+    FLOOD_WIDE?: RateLimit;
     CF_ACCOUNT_ID?: string;
   }
   interface Exports {

@@ -555,3 +555,24 @@ countdown with the camera button gone; Back to lobby waiting for a partner who d
 **Where it's recorded:** the DEVLOG entry; `docs/specs/42-couple-hardening.md` (Decisions, Changes) and its
 screenshots in `docs/specs/42-couple-hardening/`; the mockup branch `exp/couple-hardening-mockups`; the
 `progress/42-couple-hardening` tag when it merges.
+
+## Chapter 24: Going live (#44, hardening part 3 of 3)
+
+**Goal:** Magnolia on the internet, free, with nothing anyone does able to bill us or trap the site.
+
+**Key moments**
+
+- Vercel or Cloudflare? The research found Vercel's free plan pauses the whole site for up to a month when an
+  allowance runs out. A long back-and-forth: "static" doesn't mean nothing moves; the "box versus kitchen"
+  explanation; when Vercel would make sense (pages built per visit, like link previews). The owner chose Cloudflare.
+- The website became plain files, served by Cloudflare's own local server in the tests too: 441 browser tests
+  passed against it.
+- The flood limit tripped every browser test at once (they all come from one address).
+- The review: Cloudflare's test bot check names a placeholder site, so `pnpm dev` would have broken; IPv6 could
+  rotate around the flood limit.
+
+**Show on screen:** the hosting comparison (spec "Where things live"); `docs/DEPLOY.md`; the headers on a page;
+then the deploy itself, done together after this PR merges.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/44-deploy.md` (Decisions, Changes); `docs/DEPLOY.md`; the
+`progress/44-deploy` tag when it merges.

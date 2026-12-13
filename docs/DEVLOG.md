@@ -1385,7 +1385,7 @@ refusal (and every room's end) writes a log line with nothing personal in it. Sp
 
 ## 29. What couples could hit (hardening, part 2 of 3)
 
-**When:** _(merge date)_ · **PR:** #42 · **Tag:** `progress/42-couple-hardening` · **Version:** _(next release)_
+**When:** merged 2026-12-12 · **PR:** #42 · **Tag:** `progress/42-couple-hardening` · **Version:** 0.2.10
 
 **What:** A shoot can't run without your camera any more: turning it off takes back your Ready, and once the
 countdown starts your camera button is hidden until the shoot stops. Phones have mic and camera buttons on every
@@ -1416,3 +1416,39 @@ blipped, so their photos aren't wiped. Plus a few small fixes found by the secon
    keeping the first copy, huge or slow photos, the camera size flip-flop) became the next PR.
 
 **Numbers:** shared 215, web 886, realtime 531 tests; e2e: 409 passed, none flaky, the changed files 3× in Chrome and Firefox (36 / 36); mutations: 23 planted, 23 caught (2 survivors in the first run led to sharper tests); reviews: an independent review (2 high, 3 medium, 2 low; all fixed), a threat review; plus the second review's 7 missing tests.
+
+## 30. Going live (hardening, part 3 of 3)
+
+**When:** _(merge date)_ · **PR:** #44 · **Tag:** `progress/44-deploy` · **Version:** _(next release)_
+
+**What:** Everything ready to put Magnolia on the internet for free, with no card and no domain: the website is
+now plain files on Cloudflare (no server per visit, so nobody can use it up), with security headers on every page;
+the realtime server has no extra preview addresses, keeps our own log lines but not Cloudflare's per-request ones
+(which record addresses with the device ID), refuses floods per address before anything that costs, and checks
+that a bot-check pass was solved on our own site for the right thing. A real build refuses test values.
+`docs/DEPLOY.md` walks through the deploy; `main` is protected on GitHub.
+
+**Story beats:**
+
+1. After #42 merged (2026-12-12 23:21 UTC), the deploy. The plan was Vercel for the website and Cloudflare for the
+   server; the docs research found Vercel's free plan pauses the whole site when any monthly allowance runs out
+   (1M requests), for up to 30 days. A script reloading the site could do that.
+2. **"Why does everyone say Vercel?"** A long, good conversation: Vercel is best when pages are built on a server
+   per visit (logins, dashboards, link previews); Magnolia's website is a "box" of the same files for everyone,
+   with all the live work already on our own Cloudflare server. On Cloudflare static files are free and unlimited,
+   and a bad day costs a day, not a month. The user chose Cloudflare, and then Cloudflare's own recommendation (a
+   Worker that only serves static files) over Pages' prettier `pages.dev` address.
+3. **Static export:** only the room pages needed a server, to read the code from the address. Now one static page
+   reads it in the browser, a Cloudflare address rule serves it for every `/room/CODE`, old `/photobooth/CODE`
+   links redirect there, and the small server step for broken `%` codes went away. The browser tests now run
+   against the built files through Cloudflare's own local server, headers and rules included: 441 passed.
+4. **Every browser test came from one address:** the new flood limit (300 a minute) tripped them all at once; the
+   local-testing switch (only on your own machine) now covers it.
+5. **The independent review:** with Cloudflare's test key, its bot check names a placeholder site, which would have
+   broken `pnpm dev` (now skipped on your own machine only); `no-referrer` might stop the bot check knowing which
+   site it's on (now `strict-origin`: still never the room code); IPv6 could rotate around the flood limit (a
+   second one per /48); and the guide's order (deploy the server before its secrets).
+6. **Said out loud:** without a domain, a flood is refused cheaply but still counts toward the 100,000 requests a
+   day; only a domain with Cloudflare's firewall rule stops it before it counts.
+
+**Numbers:** shared TBD, web TBD, realtime TBD tests; e2e: TBD; mutations: TBD; reviews: TBD.

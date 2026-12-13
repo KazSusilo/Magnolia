@@ -28,6 +28,8 @@
   // writes, no counter objects woken). The namespace id is ours to pick, unique in the account.
   "ratelimits": [
     { "name": "FLOOD", "namespace_id": "4401", "simple": { "limit": 300, "period": 60 } },
+    // (Per IPv6 /48, 10×: rotating through a /48's households doesn't get around it.)
+    { "name": "FLOOD_WIDE", "namespace_id": "4403", "simple": { "limit": 3000, "period": 60 } },
   ],
   // #44 P9: a second copy for trying a branch on real phones before merging (its own address and data). Bindings
   // aren't inherited by environments, so they're listed again.
@@ -45,6 +47,7 @@
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
       "ratelimits": [
         { "name": "FLOOD", "namespace_id": "4402", "simple": { "limit": 300, "period": 60 } },
+        { "name": "FLOOD_WIDE", "namespace_id": "4404", "simple": { "limit": 3000, "period": 60 } },
       ],
     },
   },

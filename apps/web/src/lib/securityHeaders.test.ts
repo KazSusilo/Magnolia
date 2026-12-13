@@ -60,8 +60,8 @@ describe("#44 P3: security headers on every page", () => {
     expect(csp()["media-src"]).toEqual(expect.arrayContaining(["'self'", "blob:"]));
   });
 
-  it("the room code in the address is never sent to another site", () => {
-    expect(header("Referrer-Policy")).toBe("no-referrer");
+  it("the room code in the address is never sent to another site (only our site's own address: review)", () => {
+    expect(header("Referrer-Policy")).toBe("strict-origin");
   });
 
   it("the camera and mic only on our own pages; nothing else", () => {

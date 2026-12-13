@@ -37,7 +37,7 @@ test.describe("#44 P3: security headers on every page", () => {
       const headers = (await request.get(path)).headers();
       expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
       expect(headers["content-security-policy"]).toContain("object-src 'none'");
-      expect(headers["referrer-policy"]).toBe("no-referrer");
+      expect(headers["referrer-policy"]).toBe("strict-origin");
       expect(headers["permissions-policy"]).toContain("camera=(self)");
       expect(headers["x-content-type-options"]).toBe("nosniff");
     });

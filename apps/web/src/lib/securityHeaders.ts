@@ -38,7 +38,9 @@ export function securityHeaders({
   return [
     "/*",
     `  Content-Security-Policy: ${csp}`,
-    "  Referrer-Policy: no-referrer",
+    // (Other sites learn only our site's address, never the page path with the room code; "no-referrer" might
+    // stop Cloudflare's bot check knowing which site it's on: review.)
+    "  Referrer-Policy: strict-origin",
     "  Permissions-Policy: camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), display-capture=()",
     "  X-Content-Type-Options: nosniff",
     "  X-Frame-Options: DENY",

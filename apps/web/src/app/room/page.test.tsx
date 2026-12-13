@@ -32,6 +32,13 @@ describe("#44 P1: the room page reads its code in the browser", () => {
     expect(replace).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
+  it("extra parts after the code are tidied away (review)", async () => {
+    at("/room/ABCDEF/extra");
+    render(<RoomPage />);
+    await act(async () => {});
+    expect(replace).toHaveBeenCalledWith("/room/ABCDEF");
+  });
+
   it.each(["/room/!!!", "/room/AB", "/room/%E0%A4%A", "/room/"])(
     "%s says the code doesn't look right",
     async (path) => {

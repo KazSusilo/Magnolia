@@ -36,8 +36,8 @@ folder of files).
   so reloading in a loop costs us nothing.
 - **P3. Security headers on every page** (a `_headers` file): a content security policy allowing only our own
   scripts and styles, Cloudflare's bot check (`challenges.cloudflare.com`) and our realtime server
-  (`https://` and `wss://`); no framing (`frame-ancestors 'none'`); `Referrer-Policy: no-referrer` (the room code
-  is in the address, so it's never sent to another site); `Permissions-Policy` allowing the camera and mic only on
+  (`https://` and `wss://`); no framing (`frame-ancestors 'none'`); `Referrer-Policy: strict-origin` (other sites learn only our
+  site's address, never the path with the room code); `Permissions-Policy` allowing the camera and mic only on
   our own pages; `X-Content-Type-Options: nosniff`. (A per-visit "nonce" policy would need a server per visit;
   static pages use the standard static-site policy instead.)
 
@@ -53,7 +53,7 @@ folder of files).
   them before they count as requests at all, but needs a domain: with one, later.) If the free plan turns out not
   to allow it, the guide says so and it's left out (the #40 limits still hold).
 - **P6. The bot check is checked properly.** The server also checks that a passed bot check was solved on our own
-  website (its hostname is one of the allowed sites) and for the right thing ("create" or "check"), as Cloudflare
+  website (its hostname is one of the allowed sites) and for the right thing ("create" or "join", the widget's actions), as Cloudflare
   recommends.
 - **P7. The brake reads the real figures.** At the deploy, a small script asks Cloudflare's analytics which fields
   exist (they aren't all in the docs) and the brake's query is checked against them; the brake is then switched
@@ -128,4 +128,10 @@ the partner-browser protections (#42's P8–P12).
 
 ## Changes
 
-_(none yet)_
+- 2026-12-12, after the independent review (each with a failing test first): on your own machine with Cloudflare's
+  test keys, the "solved on our site" check is skipped (Cloudflare names a placeholder site then, which would have
+  broken `pnpm dev`); `Referrer-Policy: strict-origin` instead of `no-referrer` (the bot check may need to know
+  which site it's on; still never the room code); a second flood limit per IPv6 /48 (3,000 a minute), so rotating
+  /64s doesn't get around it; room links with extra parts are tidied; the guide deploys the server before its
+  secrets, never builds with the tests' switch, and checks the generated headers. Said out loud: refused requests
+  still count toward the 100,000 a day (only a domain's firewall rule stops them first).

@@ -9,6 +9,14 @@ const TEST_SECRET = /^[0-9]x0+AA$/;
 const EXAMPLE_SALT = "local-dev-salt-not-secret";
 export const MIN_SALT_LENGTH = 32;
 
+/**
+ * Your own machine with Cloudflare's public test keys (pnpm dev): Cloudflare then says a pass was solved on a
+ * placeholder site, so the "solved on our site" check (#44 P6) is skipped; never on the real site.
+ */
+export function localTestKeys(env: Env, url: URL): boolean {
+  return LOOPBACK_HOSTS.has(url.hostname) && TEST_SECRET.test(env.TURNSTILE_SECRET_KEY);
+}
+
 export function configured(env: Env, url: URL): boolean {
   if (!env.IP_HASH_SALT || !env.TURNSTILE_SECRET_KEY) return false;
   if (LOOPBACK_HOSTS.has(url.hostname)) return true;

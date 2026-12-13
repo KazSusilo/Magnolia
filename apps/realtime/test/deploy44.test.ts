@@ -103,3 +103,44 @@ describe("#44 P6: the bot check is checked properly (solved on our own site, for
 });
 
 beforeEach(() => {});
+
+describe("#44 review: on your own machine with Cloudflare's test key, the hostname check is skipped", () => {
+  it("pnpm dev (127.0.0.1, the test secret): a pass Cloudflare says was solved on example.com still works", async () => {
+    const { default: worker } = await import("../src/index");
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url === SITEVERIFY_URL) return Response.json({ success: true, hostname: "example.com" });
+      return fetch(input, init);
+    });
+    const who = person();
+    const res = await worker.fetch(
+      new Request("http://127.0.0.1:8787/rooms", {
+        method: "POST",
+        headers: { Origin: ORIGIN, "CF-Connecting-IP": who.ip, "Content-Type": "application/json" },
+        body: JSON.stringify({ deviceId: who.deviceId, turnstileToken: "t" }),
+      }),
+      { ...env, TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" },
+    );
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("#44 review: IPv6 can't rotate around the flood limit", () => {
+  it("is set at 3,000 a minute per IPv6 /48", () => {
+    const wide = wrangler.ratelimits?.find((r) => r.name === "FLOOD_WIDE");
+    expect(wide?.simple).toEqual({ limit: 3000, period: 60 });
+  });
+
+  it("3,001 requests a minute from different /64s of one /48: the last is refused", async () => {
+    const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    for (let i = 0; i < 3000; i++) {
+      const res = await call("/rooms/ZZZZZZ/check", {
+        ip: `${p}:${(i % 0xffff).toString(16)}::1`,
+        body: "{",
+      });
+      expect(res.status).toBe(400);
+    }
+    const res = await call("/rooms/ZZZZZZ/check", { ip: `${p}:ffff::1`, body: "{" });
+    expect(res.status).toBe(429);
+  }, 180_000);
+});

@@ -12,49 +12,56 @@ addresses. Secrets are typed into Cloudflare's tools by you, never pasted into c
 `<account>` is your account's workers.dev name, chosen once (Cloudflare dashboard → Workers & Pages → your
 subdomain).
 
+All commands run from the repo's top folder.
+
 ## Once
 
 1. **Log in from the terminal** (opens your browser; the callback is on your own machine only):
    `pnpm --filter @magnolia/realtime exec wrangler login`
 2. **The bot check (Turnstile):** Cloudflare dashboard → Turnstile → Add widget. Hostnames (exact, no wildcards,
    up to 10): `magnolia.<account>.workers.dev` and `magnolia-staging.<account>.workers.dev`. Mode: Managed. Note the
-   **site key** (public) and keep the **secret key** for step 3.
-3. **The realtime server's secrets** (each command asks you to type the value; nothing is shown or saved here):
+   **site key** (public) and keep the **secret key** for step 4.
+3. **The realtime server, first deploy:** `pnpm --filter @magnolia/realtime exec wrangler deploy`. It refuses
+   every request ("not configured") until step 4: it fails closed.
+   - If Cloudflare refuses the `ratelimits` setting on the free plan, remove those blocks from
+     `apps/realtime/wrangler.jsonc` (both, and in `env.staging`) and deploy again: the #40 limits still hold; write
+     it down in the #44 spec's Changes.
+4. **Its secrets** (each command asks you to type the value; nothing is shown or saved here):
    - `openssl rand -hex 32 | pnpm --filter @magnolia/realtime exec wrangler secret put IP_HASH_SALT`
      (a random salt; nobody, not even you, needs to see it)
    - `pnpm --filter @magnolia/realtime exec wrangler secret put TURNSTILE_SECRET_KEY` (the widget's secret key)
    - `pnpm --filter @magnolia/realtime exec wrangler secret put ALLOWED_ORIGINS`
      (type `https://magnolia.<account>.workers.dev`)
 
-   The server refuses to run on a real address with a short salt or Cloudflare's test keys (#40 P6).
+   Check `https://magnolia-realtime.<account>.workers.dev/health` says `{"ok":true}`. The server refuses to run on a
+   real address with a short salt or Cloudflare's test keys (#40 P6).
 
 ## Each deploy
 
-4. **The realtime server:** `pnpm --filter @magnolia/realtime exec wrangler deploy`. Check
-   `https://magnolia-realtime.<account>.workers.dev/health` says `{"ok":true}`.
-   - If Cloudflare refuses the `ratelimits` setting on the free plan, remove that block from
-     `apps/realtime/wrangler.jsonc` (and from `env.staging`) and deploy again: the #40 limits still hold; write it
-     down in the #44 spec's Changes.
-5. **The website:** build with its two settings, then deploy the files:
+5. **The realtime server:** `pnpm --filter @magnolia/realtime exec wrangler deploy`.
+6. **The website:** build with its two settings (and never with `MAGNOLIA_E2E` set: that's the browser tests'
+   switch, and it turns the build's checks off), check the security headers name the right server, then deploy:
 
    ```bash
-   cd apps/web
-   NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime.<account>.workers.dev \
-   NEXT_PUBLIC_TURNSTILE_SITE_KEY=<the widget's site key> \
-   pnpm exec next build
-   pnpm exec wrangler deploy
+   env -u MAGNOLIA_E2E \
+     NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime.<account>.workers.dev \
+     NEXT_PUBLIC_TURNSTILE_SITE_KEY=<the widget's site key> \
+     pnpm --filter @magnolia/web exec next build
+   grep connect-src apps/web/out/_headers   # must show the https:// and wss:// address above
+   pnpm --filter @magnolia/web exec wrangler deploy
    ```
 
    The build stops with a clear message if either setting is missing or a test value (#44 P8).
 
 ## The brake (once, after the first deploy)
 
-6. **A read-only analytics key:** dashboard → My Profile → API Tokens → Create Token → Custom token: permission
+7. **A read-only analytics key:** dashboard → My Profile → API Tokens → Create Token → Custom token: permission
    **Account → Account Analytics → Read**, for your account only. Copy it once.
-7. **Check the brake's query against your account:** `node apps/realtime/scripts/check-analytics.mjs` (it asks for
+8. **Check the brake's query against your account:** `node apps/realtime/scripts/check-analytics.mjs` (it asks for
    the account ID and the key, hidden). Every line should be ✓; if not, fix the field names in
    `apps/realtime/src/brake.ts` first (the docs don't list them all).
-8. **Switch it on:** `wrangler secret put CF_ACCOUNT_ID` and `wrangler secret put CF_ANALYTICS_TOKEN` (as in step 3).
+9. **Switch it on:** `pnpm --filter @magnolia/realtime exec wrangler secret put CF_ACCOUNT_ID`, then the same for
+   `CF_ANALYTICS_TOKEN` (as in step 4).
 
 ## After each deploy: check
 
@@ -63,11 +70,13 @@ subdomain).
 - The server's logs (dashboard → Workers → `magnolia-realtime` → Logs): the `room-ended` lines arrive, with no IP,
   device ID, code or name in them; note what a date really costs (awake seconds, writes) in the #40 spec.
 - The website's headers: `curl -sI https://magnolia.<account>.workers.dev/room/ABCDEF` shows the security policy.
+- The real bot check, on the real site, for both actions: create a booth, and join one with its code (the tests use
+  a stand-in, so this is the only place the real one is tried).
 
 ## Staging (trying a branch on real phones before merging)
 
 The same steps with `--env staging` (its own server, its own data):
-`wrangler secret put … --env staging` (step 3, with `ALLOWED_ORIGINS` =
+`wrangler secret put … --env staging` (step 4, with `ALLOWED_ORIGINS` =
 `https://magnolia-staging.<account>.workers.dev`), `wrangler deploy --env staging` for the server, and for the
 website build with `NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime-staging.<account>.workers.dev`, then
 `wrangler deploy --env staging`.
@@ -76,7 +85,9 @@ website build with `NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime-staging.<
 
 - **Roll back** either part to its previous version: `pnpm exec wrangler rollback` (in that part's folder).
 - **Over a free daily limit:** the server answers errors until 00:00 UTC, then works again by itself; there's
-  never a bill. The brake (step 8) stops new booths at 90% so dates in progress carry on.
+  never a bill. The brake (step 9) stops new booths at 90% so dates in progress carry on.
+- **A flood:** the per-address limit refuses it cheaply, but refused requests still count toward the 100,000 a day;
+  only a domain with Cloudflare's firewall rule (below) stops them before they count.
 
 ## Later: a domain
 

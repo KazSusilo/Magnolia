@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // #44: the website, as a Cloudflare Worker that only serves static files (`next build` writes them to out/).
+  // Requests to static files are free and unlimited on Cloudflare: a stranger can't use the website up.
+  "name": "magnolia",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./out",
+    // A missing page gets the site's own "not found" page (out/404.html).
+    "not_found_handling": "404-page",
+  },
+  // The workers.dev address (no domain yet): magnolia.<account>.workers.dev. No per-version preview addresses on the
+  // real site; staging (below) is where branches are tried.
+  "workers_dev": true,
+  "preview_urls": false,
+  "env": {
+    // #44 P9: a second copy for trying a branch on real phones before merging.
+    "staging": { "name": "magnolia-staging", "workers_dev": true, "preview_urls": false },
+  },
+}

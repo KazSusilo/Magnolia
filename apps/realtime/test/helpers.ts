@@ -76,7 +76,8 @@ export function mockTurnstile(success = true) {
   const realFetch = globalThis.fetch;
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (url === SITEVERIFY_URL) return Response.json({ success });
+    // (#44 P6: solved on our own site, the tests' 127.0.0.1.)
+    if (url === SITEVERIFY_URL) return Response.json({ success, hostname: "127.0.0.1" });
     return realFetch(input, init);
   });
 }

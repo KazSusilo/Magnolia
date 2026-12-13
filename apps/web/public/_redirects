@@ -1,0 +1,4 @@
+# Cloudflare's address rules for the static site (#44 P1). Old room links (#25 P6) go to /room/CODE; every
+# /room/CODE is the one static room page, which reads the code in the browser.
+/photobooth/:code /room/:code 301
+/room/* /room 200

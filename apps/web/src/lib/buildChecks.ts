@@ -12,6 +12,21 @@ export function checkBuildEnv(
   productionBuild: boolean,
 ): void {
   if (!productionBuild || env.MAGNOLIA_E2E === "1") return;
+  // #44 P8: a real deploy needs its real settings: the realtime server on https, a real bot-check site key.
+  const server = env.NEXT_PUBLIC_REALTIME_URL;
+  if (!server || !/^https:\/\/[^/]+/.test(server)) {
+    throw new Error(
+      `NEXT_PUBLIC_REALTIME_URL must be the realtime server's https:// address (it's ${server ? `"${server}"` : "not set"}). ` +
+        "Set it in this deploy's settings (see docs/DEPLOY.md).",
+    );
+  }
+  const siteKey = env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  if (!siteKey || /^[0-9]x0{20}[A-Z]{2}$/.test(siteKey)) {
+    throw new Error(
+      `NEXT_PUBLIC_TURNSTILE_SITE_KEY must be the real bot-check site key (it's ${siteKey ? "Cloudflare's public test key" : "not set"}). ` +
+        "Create a Turnstile widget and set its site key (see docs/DEPLOY.md).",
+    );
+  }
   const url = env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL;
   if (url && !url.startsWith(`${CLOUDFLARE_TURNSTILE}?`) && url !== CLOUDFLARE_TURNSTILE) {
     throw new Error(

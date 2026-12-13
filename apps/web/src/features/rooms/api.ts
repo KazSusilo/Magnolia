@@ -132,6 +132,8 @@ export function problemMessage(f: Pick<Failure, "problem" | "attemptsLeft" | "re
       return "Can't reach Magnolia right now. Check your connection and try again.";
     case "not-configured":
       return "Rooms aren't set up on this site yet.";
+    case "too-many-requests":
+      return `Too many requests.${wait || " Please wait a minute."}`;
     case "room-busy":
       return `This room has been very busy. Please come back ${
         f.retryAfterSeconds ? `in ${formatWait(f.retryAfterSeconds)}` : "later"

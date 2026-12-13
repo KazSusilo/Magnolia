@@ -321,7 +321,9 @@ describe("#40 P2: saying 'please do the bot check' is cheap, and repeat offender
     expect(writes).toEqual([]); // …and made-up answers meanwhile write nothing
     expect(limitLines("failedBotChecksPerNetwork").length).toBeGreaterThan(0);
     // …but a real person on that network (a campus, a phone carrier) still gets through.
-    turnstile.mockImplementation(async () => Response.json({ success: true }));
+    turnstile.mockImplementation(async () =>
+      Response.json({ success: true, hostname: "127.0.0.1" }),
+    );
     expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     expect((await createRoom(person(ip))).status).toBe(201);
   });
@@ -640,7 +642,7 @@ describe("#40 P5: the brake at 90% keeps dates going", () => {
     const realFetch = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url === SITEVERIFY_URL) return Response.json({ success: true });
+      if (url === SITEVERIFY_URL) return Response.json({ success: true, hostname: "127.0.0.1" });
       if (url === ANALYTICS) {
         reads++;
         if (figures === "fail") return new Response("nope", { status: 500 });

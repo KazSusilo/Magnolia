@@ -12,12 +12,16 @@ describe("#16 P1: a production build refuses the test-only human-check address",
   it("a production build with a test-only script address fails, saying why", () => {
     expect(() =>
       checkBuildEnv(
-        { NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: "http://127.0.0.1:3199/turnstile.js" },
+        // (changed by #44 P8: with a real deploy's other settings, so it's this check that stops it)
+        { ...REAL, NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: "http://127.0.0.1:3199/turnstile.js" },
         true,
       ),
     ).toThrow(/NEXT_PUBLIC_TURNSTILE_SCRIPT_URL/);
     expect(() =>
-      checkBuildEnv({ NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: "https://evil.example/api.js" }, true),
+      checkBuildEnv(
+        { ...REAL, NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: "https://evil.example/api.js" },
+        true,
+      ),
     ).toThrow();
   });
 

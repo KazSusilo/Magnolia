@@ -12,6 +12,12 @@ build/
 *.tsbuildinfo
 next-env.d.ts
 
+# Generated at build time from the deploy's settings (#44 P3)
+apps/web/public/_headers
+
+# Claude Code's own local settings (#44 P12)
+.claude/settings.local.json
+
 # Cloudflare / Wrangler local state
 .wrangler/
 .dev.vars

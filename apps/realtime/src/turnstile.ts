@@ -23,6 +23,11 @@ export async function verifyTurnstile(
   token: string,
   ip: string,
   url: string = SITEVERIFY_URL,
+  /**
+   * #44 P6 (as Cloudflare recommends): the pass must have been solved on one of our own sites, and, when the
+   * widget says what it was for, for this action ("create" or "join").
+   */
+  expect?: { hostnames: string[]; action: string },
 ): Promise<boolean> {
   if (!token) return false;
   const body = new FormData();
@@ -36,8 +41,12 @@ export async function verifyTurnstile(
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return false;
-    const data = (await res.json()) as { success?: unknown };
-    return data.success === true;
+    const data = (await res.json()) as { success?: unknown; hostname?: unknown; action?: unknown };
+    if (data.success !== true) return false;
+    if (!expect) return true;
+    if (typeof data.hostname !== "string" || !expect.hostnames.includes(data.hostname))
+      return false;
+    return data.action === undefined || data.action === "" || data.action === expect.action;
   } catch {
     return false;
   }

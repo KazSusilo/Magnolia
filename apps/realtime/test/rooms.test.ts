@@ -227,7 +227,9 @@ describe("checking codes", () => {
       const res = await check("ZZZZZZ", person(ip), "bad-token");
       expect(res.status).toBe(429);
       // (changed by #40 review: Turnstile is still asked, so a real person on that network gets through)
-      turnstile.mockImplementation(async () => Response.json({ success: true }));
+      turnstile.mockImplementation(async () =>
+        Response.json({ success: true, hostname: "127.0.0.1" }),
+      );
       expect((await check("ZZZZZZ", person(ip), "valid-token")).status).toBe(404);
     });
 

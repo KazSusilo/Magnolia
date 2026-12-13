@@ -323,3 +323,59 @@ describe("#42 P3: phones have mic and camera controls everywhere (option A: on y
     expect(buttons()).toHaveClass("hidden");
   });
 });
+
+describe("#48 P7: Ready waits for the video", () => {
+  const partnerCamera = (ws: FakeSocket) =>
+    server(ws, {
+      type: "signal",
+      from: "guest",
+      signal: { kind: "media", session: "samsession1", camera: true, mic: false },
+    });
+  const ready = () => screen.getByRole("button", { name: "Ready" });
+  const waiting = () => screen.queryByText("Waiting for the video to connect…");
+
+  it("your camera on, the video still connecting: Ready greyed, and it says why", async () => {
+    const ws = await renderRoom(booth());
+    partnerCamera(ws);
+    act(() => links.at(-1)!.onState("connecting"));
+    expect(ready()).toBeDisabled();
+    expect(waiting()).toBeInTheDocument();
+  });
+
+  it("pressable the moment the video (and its photo channel) connects", async () => {
+    const ws = await renderRoom(booth());
+    partnerCamera(ws);
+    act(() => {
+      links.at(-1)!.onState("connected");
+      links.at(-1)!.onChannel?.({} as RTCDataChannel);
+    });
+    expect(ready()).toBeEnabled();
+    expect(waiting()).not.toBeInTheDocument();
+  });
+
+  it("connected but the photo channel not open yet: still waiting", async () => {
+    const ws = await renderRoom(booth());
+    partnerCamera(ws);
+    act(() => links.at(-1)!.onState("connected"));
+    expect(ready()).toBeDisabled();
+  });
+
+  it("greyed again if the video drops", async () => {
+    const ws = await renderRoom(booth());
+    partnerCamera(ws);
+    act(() => {
+      links.at(-1)!.onState("connected");
+      links.at(-1)!.onChannel?.({} as RTCDataChannel);
+    });
+    act(() => links.at(-1)!.onState("connecting"));
+    expect(ready()).toBeDisabled();
+    expect(waiting()).toBeInTheDocument();
+  });
+
+  it("your camera off says that instead (as before)", async () => {
+    await renderRoom(booth());
+    await cameraOff();
+    expect(screen.getByText("Turn on your camera to take photos")).toBeInTheDocument();
+    expect(waiting()).not.toBeInTheDocument();
+  });
+});

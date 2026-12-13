@@ -2,7 +2,17 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import wranglerText from "../wrangler.jsonc?raw";
 import { SITEVERIFY_URL, verifyTurnstile } from "../src/turnstile";
-import { ORIGIN, call, createRoom, mockTurnstile, newIp, newRoom, person } from "./helpers";
+import {
+  ORIGIN,
+  call,
+  callWith,
+  createRoom,
+  mockTurnstile,
+  newIp,
+  newRoom,
+  person,
+  realLimits,
+} from "./helpers";
 
 /** #44: going live (tests written from docs/specs/44-deploy.md before the code). */
 afterEach(() => {
@@ -43,29 +53,33 @@ describe("#44 P4: no extra addresses, no addresses in logs", () => {
 });
 
 describe("#44 P5: a flood is refused before it reaches anything that costs", () => {
-  it("is set at 300 requests a minute per address", () => {
+  it("is set at 60 requests a minute per address (#48 P3; was 300)", () => {
     const flood = wrangler.ratelimits?.find((r) => r.name === "FLOOD");
-    expect(flood?.simple).toEqual({ limit: 300, period: 60 });
+    expect(flood?.simple).toEqual({ limit: 60, period: 60 });
   });
 
-  it("the 301st request in a minute from one address is refused at once; another address is fine", async () => {
+  it("the 61st request in a minute from one address is refused at once; another address is fine", async () => {
     await freshMinute(20_000);
     const ip = newIp();
+    const flood = realLimits("FLOOD", "FLOOD_WIDE");
     // (Badly formed checks: answered without touching any counter object, so this is cheap to test.)
-    for (let i = 0; i < 300; i++) {
-      const res = await call("/rooms/ZZZZZZ/check", { ip, body: "{" });
+    for (let i = 0; i < 60; i++) {
+      const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip, body: "{" });
       expect(res.status).toBe(400);
     }
-    const res = await call("/rooms/ZZZZZZ/check", { ip, body: "{" });
+    const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip, body: "{" });
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ error: "too-many-requests" });
-    expect((await call("/rooms/ZZZZZZ/check", { ip: newIp(), body: "{" })).status).toBe(400);
+    expect((await callWith(flood, "/rooms/ZZZZZZ/check", { ip: newIp(), body: "{" })).status).toBe(
+      400,
+    );
   }, 120_000);
 
   it("the health check isn't counted (Cloudflare and our checks can always reach it)", async () => {
     const ip = newIp();
-    for (let i = 0; i < 305; i++) {
-      expect((await call("/health", { ip, origin: null })).status).toBe(200);
+    const flood = realLimits("FLOOD", "FLOOD_WIDE");
+    for (let i = 0; i < 65; i++) {
+      expect((await callWith(flood, "/health", { ip, origin: null })).status).toBe(200);
     }
   }, 60_000);
 });
@@ -137,22 +151,23 @@ describe("#44 review: on your own machine with Cloudflare's test key, the hostna
 });
 
 describe("#44 review: IPv6 can't rotate around the flood limit", () => {
-  it("is set at 3,000 a minute per IPv6 /48", () => {
+  it("is set at 300 a minute per IPv6 /48 (#48 P3; was 3,000)", () => {
     const wide = wrangler.ratelimits?.find((r) => r.name === "FLOOD_WIDE");
-    expect(wide?.simple).toEqual({ limit: 3000, period: 60 });
+    expect(wide?.simple).toEqual({ limit: 300, period: 60 });
   });
 
-  it("3,001 requests a minute from different /64s of one /48: the last is refused", async () => {
+  it("301 requests a minute from different /64s of one /48: the last is refused", async () => {
     await freshMinute(45_000);
     const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
-    for (let i = 0; i < 3000; i++) {
-      const res = await call("/rooms/ZZZZZZ/check", {
+    const flood = realLimits("FLOOD", "FLOOD_WIDE");
+    for (let i = 0; i < 300; i++) {
+      const res = await callWith(flood, "/rooms/ZZZZZZ/check", {
         ip: `${p}:${(i % 0xffff).toString(16)}::1`,
         body: "{",
       });
       expect(res.status).toBe(400);
     }
-    const res = await call("/rooms/ZZZZZZ/check", { ip: `${p}:ffff::1`, body: "{" });
+    const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip: `${p}:ffff::1`, body: "{" });
     expect(res.status).toBe(429);
   }, 240_000);
 });

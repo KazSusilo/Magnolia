@@ -46,6 +46,84 @@ export function call(path: string, opts: CallOptions = {}): Promise<Response> {
 }
 
 /**
+ * #48: Cloudflare's in-memory limits with their real numbers (see vitest.config.ts: in the other tests they're roomy),
+ * e.g. `realLimits("FLOOD", "CHECKS")`, or a stand-in that answers `success` (or the first `n` times).
+ */
+export function realLimits(...names: string[]): Record<string, RateLimit> {
+  const all = env as unknown as Record<string, RateLimit | undefined>;
+  return Object.fromEntries(names.map((n) => [n, all[`${n}_REAL`]!]));
+}
+export function fakeLimit(allowed: number): RateLimit & { keys: string[] } {
+  const keys: string[] = [];
+  const counts = new Map<string, number>();
+  return {
+    keys,
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { success: counts.get(key)! <= allowed };
+    },
+  };
+}
+
+/**
+ * Counts each Limiter method called (gate, useRejoinPass…) by a request: swap `limiters.ns` in as LIMITER.
+ */
+export function countingLimiters() {
+  const calls: string[] = [];
+  const real = env.LIMITER;
+  const ns = {
+    idFromName: (name: string) => real.idFromName(name),
+    get: (id: DurableObjectId) => {
+      const stub = real.get(id);
+      return new Proxy(stub, {
+        get(target, prop) {
+          const value = (target as unknown as Record<string | symbol, unknown>)[prop];
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            calls.push(String(prop));
+            // (Reflect.apply: on a Cloudflare stub, `.apply` would be taken for a method of the object.)
+            return Reflect.apply(value as (...a: unknown[]) => unknown, target, args);
+          };
+        },
+      });
+    },
+  } as unknown as Env["LIMITER"];
+  return { calls, ns };
+}
+
+/** Like `call`, with some of the Worker's bindings swapped (e.g. `realLimits(...)`, a counting LIMITER). */
+export async function callWith(
+  overrides: Partial<Record<string, unknown>>,
+  path: string,
+  opts: CallOptions = {},
+): Promise<Response> {
+  const { default: worker } = await import("../src/index");
+  const headers: Record<string, string> = { ...opts.headers };
+  if (opts.origin !== null) headers.Origin = opts.origin ?? ORIGIN;
+  if (opts.ip) headers["CF-Connecting-IP"] = opts.ip;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const request = new Request(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+    headers,
+    body:
+      opts.body === undefined
+        ? undefined
+        : typeof opts.body === "string"
+          ? opts.body
+          : JSON.stringify(opts.body),
+  });
+  return worker.fetch!(
+    request as Request<unknown, IncomingRequestCfProperties>,
+    {
+      ...env,
+      ...overrides,
+    } as Env,
+    {} as ExecutionContext,
+  );
+}
+
+/**
  * Pretends a network has already used `count` of a limit this window (e.g. 2,000 rooms), so tests of
  * high limits don't need thousands of requests.
  */

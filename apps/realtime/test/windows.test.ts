@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockedFor, consume, recordWrongCode, refund, takeToken } from "../src/windows";
+import { blockedFor, consume, gate, recordWrongCode, refund, takeToken } from "../src/windows";
 
 const MIN = 60 * 1000;
 
@@ -93,5 +93,37 @@ describe("takeToken (message rate: 20/s, burst 50)", () => {
   it("never holds more than the burst size", () => {
     const r = takeToken({ tokens: 0, refilledAt: 0 }, 60_000, 20, 50);
     expect(r.next.tokens).toBe(49);
+  });
+});
+
+describe("#48 P5: gate's day counts the whole day", () => {
+  const rule = {
+    name: "code-checks",
+    limit: 200,
+    windowMs: 10 * 60 * 1000,
+    perMinute: 30,
+    perDay: 500,
+    softAt: 50,
+  };
+  it("the day carries over when the 10-minute window starts again", () => {
+    const now = 1_000_000;
+    const current = {
+      count: 10,
+      resetAt: now - 1, // the 10 minutes are up
+      day: { count: 499, resetAt: now + 60 * 60 * 1000 },
+    };
+    expect(gate(current, {}, now, rule, false)).toMatchObject({
+      ok: true,
+      next: { count: 1, day: { count: 500 } },
+    });
+  });
+  it("past the day's 500: a bot check is asked for (not a refusal); with one, it's counted", () => {
+    const now = 1_000_000;
+    const current = { count: 0, resetAt: now + 1000, day: { count: 500, resetAt: now + 1000 } };
+    expect(gate(current, {}, now, rule, false)).toEqual({ needsBotCheck: true });
+    expect(gate(current, {}, now, rule, true)).toMatchObject({
+      ok: true,
+      next: { day: { count: 501 } },
+    });
   });
 });

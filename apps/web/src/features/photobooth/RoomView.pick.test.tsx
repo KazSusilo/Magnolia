@@ -635,3 +635,50 @@ describe("#42 P7, P15: Pick says what each photo is; no block inside a button", 
     for (const n of [1, 2, 3, 4]) expect(photoButton(n).querySelector("div")).toBeNull();
   });
 });
+
+describe("#48 P7: Pick never gets stuck", () => {
+  const samCamera = (ws: FakeSocket) =>
+    act(() =>
+      ws.serverSend({
+        type: "signal",
+        from: "guest",
+        signal: { kind: "media", session: "samsession1", camera: true, mic: false },
+      }),
+    );
+
+  it("the link drops while Sam's photos are on their way: they show as lost straight away", async () => {
+    keptFromTheShoot([]);
+    const ws = await renderRoom(picking());
+    samCamera(ws);
+    act(() => links.at(-1)!.onState("connected"));
+    act(() => links.at(-1)!.onState("connecting")); // dropped
+    expect(within(tray()).getAllByText("This photo was lost")).toHaveLength(4);
+  });
+
+  it("…the video never connects at all (it failed): lost too, so Next isn't waited on forever", async () => {
+    keptFromTheShoot([]);
+    const ws = await renderRoom(picking());
+    samCamera(ws);
+    act(() => links.at(-1)!.onState("failed"));
+    expect(within(tray()).getAllByText("This photo was lost")).toHaveLength(4);
+  });
+
+  it("while it's still connecting after a reload (never connected yet here): not lost, they're coming", async () => {
+    keptFromTheShoot([]);
+    const ws = await renderRoom(picking());
+    samCamera(ws);
+    act(() => links.at(-1)!.onState("connecting"));
+    expect(within(tray()).queryAllByText("This photo was lost")).toHaveLength(0);
+  });
+
+  it("the link comes back and the photos arrive: no longer lost", async () => {
+    keptFromTheShoot([]);
+    const ws = await renderRoom(picking());
+    samCamera(ws);
+    act(() => links.at(-1)!.onState("connected"));
+    act(() => links.at(-1)!.onState("connecting"));
+    act(() => links.at(-1)!.onState("connected"));
+    await samConnects(ws, 4, { samSends: [0, 1, 2, 3], samHasYours: [0, 1, 2, 3] });
+    expect(within(tray()).queryAllByText("This photo was lost")).toHaveLength(0);
+  });
+});

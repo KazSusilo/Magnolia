@@ -309,11 +309,12 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
   it("a third copy of the same photo: dropped, unread, and the channel closed (2 at most: one resend)", async () => {
     const { ch, got } = await victim();
     for (let n = 0; n < 2; n++) await sendPhoto(ch, 0, fakeJpeg(1000 + n));
-    expect(got.map((g) => g.size)).toEqual([1000, 1001]);
-    expect(decodes).toBe(2);
+    // (#48 P9: the second copy doesn't replace the first, and isn't even opened.)
+    expect(got.map((g) => g.size)).toEqual([1000]);
+    expect(decodes).toBe(1);
     await sendPhoto(ch, 0, fakeJpeg(1002));
-    expect(got).toHaveLength(2);
-    expect(decodes).toBe(2); // (never decoded)
+    expect(got).toHaveLength(1);
+    expect(decodes).toBe(1); // (never decoded)
     expect(ch.readyState).toBe("closed");
   });
 
@@ -326,7 +327,7 @@ describe("#18 P4: only real photos, only from your partner (a bad partner, by ha
       me.ex.attach(ch);
       await sendPhoto(ch, 1, fakeJpeg(1000 + n));
     }
-    expect(got(me)).toEqual([1000, 1001]);
+    expect(got(me)).toEqual([1000]); // (#48 P9: the first copy is kept)
   });
 
   it("(review) photos are opened one at a time (a burst can't pile up decodes)", async () => {
@@ -668,5 +669,120 @@ describe("#42 P15: the photos don't take over the video code's close handler", (
     expect(videoSawClose).toBe(1);
     ex.attach(null);
     expect(ca.onclose).toBe(original);
+  });
+});
+
+describe("#48 P8: your photos aren't re-sent on every reconnect", () => {
+  /** A partner's end played by hand: says it holds nothing; returns the photo headers this browser sent. */
+  async function partnerSaysMissing(ex: PhotoExchange, cut = false) {
+    const ch = new FakeDataChannel();
+    if (cut) {
+      // The connection drops right after the header and the first piece.
+      const realSend = ch.send.bind(ch);
+      let sends = 0;
+      ch.send = (d) => {
+        if (++sends > 2 && typeof d !== "string") return void ch.close();
+        realSend(d);
+      };
+    }
+    ex.attach(ch);
+    ch.receive(JSON.stringify({ t: "have", mine: [], theirs: [], seen: 0 }));
+    await flush();
+    return ch.texts.filter((t) => t.t === "photo");
+  }
+  function sender() {
+    const me = browser();
+    exchanges.push(me.ex);
+    me.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(40_000)]]) }));
+    return me;
+  }
+
+  it("a partner who says 'missing' on every new connection gets each photo fully at most 2 times in all", async () => {
+    const me = sender();
+    let headers = 0;
+    for (let n = 0; n < 4; n++) headers += (await partnerSaysMissing(me.ex)).length;
+    expect(headers).toBe(2);
+  });
+
+  it("a send cut off halfway doesn't count: cut off twice, the photo is still sent (flaky Wi-Fi)", async () => {
+    const me = sender();
+    await partnerSaysMissing(me.ex, true);
+    await partnerSaysMissing(me.ex, true);
+    expect(await partnerSaysMissing(me.ex)).toHaveLength(1);
+  });
+
+  it("…and the partner's browser takes it: copies cut off halfway don't count against the 2 (P8)", async () => {
+    const me = browser();
+    exchanges.push(me.ex);
+    me.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()]]) }));
+    for (let n = 0; n < 2; n++) {
+      const ch = new FakeDataChannel();
+      me.ex.attach(ch);
+      ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "sender", size: 40_000 }));
+      ch.receive((await fakeJpeg(40_000).arrayBuffer()).slice(0, 16 * 1024)); // …then the connection drops
+      await flush();
+    }
+    const ch = new FakeDataChannel();
+    me.ex.attach(ch);
+    const photo = fakeJpeg(40_000);
+    ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "sender", size: photo.size }));
+    const bytes = await photo.arrayBuffer();
+    for (let at = 0; at < bytes.byteLength; at += 16 * 1024)
+      ch.receive(bytes.slice(at, at + 16 * 1024));
+    await flush();
+    expect(got(me)).toEqual([40_000]);
+    expect(ch.readyState).toBe("open");
+  });
+
+  it("a new round (Shoot again) starts the count again", async () => {
+    const me = sender();
+    for (let n = 0; n < 2; n++) await partnerSaysMissing(me.ex);
+    me.ex.reset();
+    me.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(41_000)]]) }));
+    expect(await partnerSaysMissing(me.ex)).toHaveLength(1);
+  });
+});
+
+describe("#48 P9: your partner can't swap a photo you already have", () => {
+  async function me() {
+    const b = browser();
+    exchanges.push(b.ex);
+    b.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()]]) }));
+    const ch = new FakeDataChannel();
+    b.ex.attach(ch);
+    await flush();
+    return { ...b, ch };
+  }
+  async function send(ch: FakeDataChannel, i: number, photo: Blob) {
+    ch.receive(JSON.stringify({ t: "photo", i, whose: "sender", size: photo.size }));
+    const bytes = await photo.arrayBuffer();
+    for (let at = 0; at < bytes.byteLength; at += 16 * 1024)
+      ch.receive(bytes.slice(at, at + 16 * 1024));
+    await flush();
+  }
+
+  it("a second copy of their photo 1, once you have it: ignored, the first one stays", async () => {
+    const { ch, got: received } = await me();
+    await send(ch, 1, fakeJpeg(1000));
+    await send(ch, 1, fakeJpeg(1500));
+    expect(received.map((g) => g.size)).toEqual([1000]);
+  });
+
+  it("…also once the page has saved it (it's in this browser's state, not just received here)", async () => {
+    const b = browser();
+    exchanges.push(b.ex);
+    b.ex.update(state({ taken: 2, counting: 2, theirs: new Map([[1, fakeJpeg(1000)]]) }));
+    const ch = new FakeDataChannel();
+    b.ex.attach(ch);
+    await flush();
+    await send(ch, 1, fakeJpeg(1500));
+    expect(got(b)).toEqual([]);
+  });
+
+  it("a copy of one you don't have yet (the first didn't open) is still taken", async () => {
+    const { ch, got: received } = await me();
+    await send(ch, 1, fakeJpeg(1000, 0)); // doesn't open
+    await send(ch, 1, fakeJpeg(1000));
+    expect(received.map((g) => g.size)).toEqual([1000]);
   });
 });

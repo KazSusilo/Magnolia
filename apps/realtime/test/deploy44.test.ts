@@ -19,6 +19,16 @@ const wrangler = JSON.parse(
   ratelimits?: Array<{ name: string; simple: { limit: number; period: number } }>;
 };
 
+/**
+ * The flood limits count per clock minute (Cloudflare's, and the local stand-in's, windows start at :00). A test that
+ * crosses :00 sees the count start again, so the "one over" request would pass (it failed CI once, 2026-12-13). Start
+ * such a test early enough in a minute to finish inside it.
+ */
+async function freshMinute(needMs: number): Promise<void> {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < needMs) await new Promise((r) => setTimeout(r, left + 250));
+}
+
 describe("#44 P4: no extra addresses, no addresses in logs", () => {
   it("keeps its workers.dev address but has no per-version preview addresses", () => {
     expect(wrangler.workers_dev).toBe(true);
@@ -39,6 +49,7 @@ describe("#44 P5: a flood is refused before it reaches anything that costs", () 
   });
 
   it("the 301st request in a minute from one address is refused at once; another address is fine", async () => {
+    await freshMinute(20_000);
     const ip = newIp();
     // (Badly formed checks: answered without touching any counter object, so this is cheap to test.)
     for (let i = 0; i < 300; i++) {
@@ -49,7 +60,7 @@ describe("#44 P5: a flood is refused before it reaches anything that costs", () 
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ error: "too-many-requests" });
     expect((await call("/rooms/ZZZZZZ/check", { ip: newIp(), body: "{" })).status).toBe(400);
-  }, 60_000);
+  }, 120_000);
 
   it("the health check isn't counted (Cloudflare and our checks can always reach it)", async () => {
     const ip = newIp();
@@ -132,6 +143,7 @@ describe("#44 review: IPv6 can't rotate around the flood limit", () => {
   });
 
   it("3,001 requests a minute from different /64s of one /48: the last is refused", async () => {
+    await freshMinute(45_000);
     const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
     for (let i = 0; i < 3000; i++) {
       const res = await call("/rooms/ZZZZZZ/check", {
@@ -142,5 +154,5 @@ describe("#44 review: IPv6 can't rotate around the flood limit", () => {
     }
     const res = await call("/rooms/ZZZZZZ/check", { ip: `${p}:ffff::1`, body: "{" });
     expect(res.status).toBe(429);
-  }, 180_000);
+  }, 240_000);
 });

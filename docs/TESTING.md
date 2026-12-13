@@ -157,6 +157,20 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #48 (pre-launch fixes)
+
+- Cloudflare's in-memory limits (`ratelimits` in `wrangler.jsonc`: FLOOD, BOT_FAILS, CHECKS, REJOINS and their
+  `_WIDE` copies) count per clock minute on the real clock, which the tests' pretend clocks can't move. So
+  `apps/realtime/vitest.config.ts` makes each one roomy in the tests, and adds a copy with the real numbers, read from
+  `wrangler.jsonc` itself, as `<NAME>_REAL`. The tests of those limits swap it in (`callWith(realLimits("FLOOD"))`), or
+  a stand-in that says no after N (`fakeLimit(10)`), so a refusal at a limit is tested without waiting a minute.
+- `countingLimiters()` swaps in a LIMITER that records each counter call: "a refused check wakes no counter" is
+  tested by the calls, not just by what's stored.
+- Strangers' connections are tested through the WebSocket too (their "hello" mustn't use the couple's time), and the
+  strangers' count across the room leaving memory (a fresh `Room` on the same storage).
+- The photo channel: a copy "handed over" isn't "arrived"; the tests play a partner who never confirms, one who
+  confirms then says "missing", and one who cuts copies off and reconnects.
+
 ### #44 (going live)
 
 - The browser tests run against the **static site as Cloudflare serves it**: `next build` exports the files, and

@@ -1,6 +1,6 @@
 # 48: Pre-launch fixes (and the version number)
 
-**Status:** Agreed (2026-12-13) · **PR:** #48 · **Tag:** `progress/48-prelaunch-fixes`
+**Status:** Implemented in #48 · **PR:** #48 · **Tag:** `progress/48-prelaunch-fixes`
 
 ## Goal
 
@@ -25,10 +25,11 @@ Ready before the video connects:
   Waiting for the video to connect…
 ```
 
-Pick, when the link drops before your partner's photos arrive (the #42 "lost" look, straight away):
+Pick, when the link drops before your partner's photos arrive (the #42 "lost" look, straight away; they arrive if
+the video comes back):
 
 ```
-  [ your 1 ][ lost ]   …   [ Shoot again ]
+  [ photo 1 ][ This photo was lost ][ photo 3 ] …
 ```
 
 ## Promises
@@ -45,9 +46,11 @@ Pick, when the link drops before your partner's photos arrive (the #42 "lost" lo
     from 0 again (unless stopped).
   - Attack: 1,000 fake answers from one address, each with a new device ID: at most one row written per 10 minutes.
 - **P2. Cheap refusals first.** The per-minute limits (30 code checks and 30 connections a minute per network;
-  ×20 per IPv6 /48) move into Cloudflare's memory too, checked before any counter object. A refused check or
-  connection touches no counter object and writes nothing. An IPv6 check counts its three levels in one pass
-  (3 calls, not 6). A check only looks up a rejoin pass when the website says it holds a seat in that booth.
+  ×20 per IPv6 /48) move into Cloudflare's memory too, checked before any network counter. A check or connection
+  refused for the minute wakes no network counter and writes nothing (a connection's own device is looked up first,
+  for its join or rejoin pass: reads only). A check only looks up a rejoin pass when the website says it holds a
+  seat in that booth. On IPv6, a refusal at the floor or building writes nothing for the household (each level is
+  looked at before any is counted).
   - Boundary: the 30th check in a minute is answered, the 31st refused, and after the minute it's answered again.
 - **P3. Tighter flood limits.** 60 requests a minute per address (was 300), 300 a minute per IPv6 /48 (was 3,000).
   Why 60: the day's 100,000 Worker requests is about 70 a minute, so at 60 **one address alone can't take the
@@ -79,24 +82,32 @@ Pick, when the link drops before your partner's photos arrive (the #42 "lost" lo
 
 - **P6. A stranger can't close your booth.** Checking a booth's code (someone without a seat in it) wakes it, and
   today that counts towards the booth's 20 awake minutes an hour, so 120 checks in 20 minutes could end a seated
-  couple's date. Now strangers' checks count separately: at most 30 an hour per booth; past that, only the checker
-  is told "This room is busy, try again at HH:MM". The couple's own time is never touched by them.
-  - Boundary: the 30th stranger check in an hour is answered, the 31st is told busy; your partner joining (the
-    second seat) always counts as the couple's, not a stranger's; after the hour, strangers can check again.
-  - Cost: at most 30 × 10 s = 5 extra awake minutes an hour per booth (0.6% of a day's server time per booth).
+  couple's date. Now strangers (a code check, or a connection without a pass, including its first "hello") never
+  use the couple's time. A full booth answers at most 30 strangers an hour; past that, only they are told "This room
+  is busy, try again at HH:MM". The count is kept with the room's usage, so it survives the room leaving memory.
+  - Boundary: the 30th stranger check of a full booth in an hour is answered ("full"), the 31st is told busy; after
+    the hour, again; while a seat is free, nobody is turned away by this (your partner must always be able to join).
+  - The couple's own "try again at" (if their own time runs out) isn't lengthened by the strangers' hour.
+  - Cost: at most 30 wake-ups an hour per full booth from strangers (each a few seconds of server time).
 - **P7. Pick never gets stuck.** (Today: on a network that blocks the direct link, the video never connects, but
   Ready only needs your own camera, so you shoot, the photos can't travel, and Pick waits forever.) Now Ready needs
   the video connected (and its photo channel open), not just your camera; until then the button is greyed with
   "Waiting for the video to connect…". If the link drops while your partner's photos are still on their way, the
-  missing ones show as lost straight away, as when a camera dies (#42), with Shoot again. No timer.
+  missing ones show as lost straight away, as when a camera dies (#42): you pick from the ones that are here. No
+  timer.
   - Boundary: Ready greyed while connecting, pressable the moment the video connects, greyed again if it drops; a
-    photo that arrives after the link comes back still shows up (replacing "lost").
+    photo that arrives after the link comes back still shows up (replacing "lost"). After a reload into Pick, while
+    the video is still connecting for the first time, nothing shows as lost (it's coming); if it fails, it does.
 - **P8. Your photos aren't re-sent on every reconnect.** After Shoot each photo is sent once; after a reconnect,
-  your partner's browser says which it's missing and yours re-sends those. Now a photo counts as sent only once it
-  fully went through, at most 2 times a round in all (today the count restarts on each reconnect: up to about
-  28 MB of your upload each time). A send cut off halfway doesn't count, so flaky Wi-Fi still delivers it.
-  - Boundary: a photo that fully went twice and is "missing" again isn't sent a third time (your partner sees it
-    lost and can retake); one cut off twice is still sent; a new round (Shoot again) starts the count again.
+  your partner's browser says which it's missing and yours re-sends those. Now a photo counts as sent once your
+  partner's browser confirms it arrived, at most 2 times a round in all, and at most 4 tries a photo a round however
+  they went (today the count restarts on each reconnect: up to about 28 MB of your upload each time). A send that
+  dropped before arriving doesn't count against the 2, so flaky Wi-Fi still delivers it.
+  - Boundary: a photo confirmed twice and "missing" again isn't sent a third time (your partner sees it lost and
+    can retake); one cut off twice is still sent; a partner who never confirms gets 4 tries in all; a new round
+    (Shoot again) starts the count again.
+  - The same the other way: your browser accepts at most 2 whole copies and 4 started copies of a photo a round,
+    so a partner can't make you download one over and over.
 - **P9. Your partner can't swap a photo you already have.** Once you've received their photo N this round, another
   copy of N is ignored, so the card you download is what arrived first. A retake (the room drops that photo for
   both) still replaces it.
@@ -142,18 +153,18 @@ Pick, when the link drops before your partner's photos arrive (the #42 "lost" lo
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                       |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | realtime `prelaunch48.test.ts` (fake answers write nothing; the 11th in a minute stopped; a real pass still works)                          |
-| P2      | realtime `prelaunch48.test.ts` (the 31st check in a minute refused without a counter object; IPv6 one pass; no rejoin lookup for strangers) |
-| P3      | realtime `deploy44.test.ts` (settings and the 61st / 301st request)                                                                         |
-| P4      | realtime `prelaunch48.test.ts` (rejoins write nothing; the takeover ends the old pass)                                                      |
-| P5      | realtime `windows.test.ts` (the day carried across windows), `prelaunch48.test.ts` (501st asks for the bot check)                           |
-| P6      | realtime `prelaunch48.test.ts` (31st stranger check told busy; the couple still seated)                                                     |
-| P7      | web `RoomView.prelaunch48.test.tsx` (Ready greyed until connected; lost when the link drops)                                                |
-| P8, P9  | web `photoExchange.test.ts`                                                                                                                 |
-| P10     | web `app/page.test.tsx`                                                                                                                     |
-| P11     | realtime `deploy44.test.ts`                                                                                                                 |
+| Promise | Tests                                                                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | realtime `prelaunch48.test.ts` (fake answers write nothing; the 11th in a minute stopped; a real pass still works)                                                        |
+| P2      | realtime `prelaunch48.test.ts` (the 31st check in a minute refused without a counter object; IPv6 refused higher up writes nothing below; no rejoin lookup for strangers) |
+| P3      | realtime `deploy44.test.ts` (settings and the 61st / 301st request)                                                                                                       |
+| P4      | realtime `prelaunch48.test.ts` (rejoins write nothing; the takeover ends the old pass)                                                                                    |
+| P5      | realtime `windows.test.ts` (the day carried across windows), `prelaunch48.test.ts` (501st asks for the bot check)                                                         |
+| P6      | realtime `prelaunch48.test.ts` (31st stranger check told busy; the couple still seated; strangers' WebSockets; the room leaving memory; the couple's wait)                |
+| P7      | web `RoomView.harden42.test.tsx` (Ready greyed until connected), `RoomView.pick.test.tsx` (lost when the link drops or fails; not after a reload)                         |
+| P8, P9  | web `photoExchange.test.ts`                                                                                                                                               |
+| P10     | web `app/page.test.tsx`                                                                                                                                                   |
+| P11     | realtime `deploy44.test.ts`                                                                                                                                               |
 
 ## Changes
 
@@ -161,3 +172,17 @@ Pick, when the link drops before your partner's photos arrive (the #42 "lost" lo
 - 2026-12-13, the owner's questions: flood 120 → 60 a minute (one address can't use the day up), rejoins 5 → 20 a
   minute (bad internet), Pick's 20 s timer replaced by "lost when the link drops", P8 counts only full sends.
   Agreed.
+- 2026-12-13, while building: the Pick sketch's "Shoot again" was wrong (Pick has no way back to Shoot, #18 P9):
+  lost photos look as in #42, you pick from the rest, and they arrive if the video comes back. P2's per-minute
+  limit covers code checks and connections without a pass together (a connection without a pass was counted in
+  both before). The tests: Cloudflare's in-memory limits are roomy, with the real ones (read from `wrangler.jsonc`)
+  swapped in for the tests of those limits.
+- 2026-12-13, the independent review (fixed, each with a failing test first): a stranger's WebSocket still used the
+  couple's time through its "hello" (now marked as a visitor's until it sits down); the IPv6 "3 calls, not 6"
+  saving let a refusal at the floor or building write a new household counter each time (back to looking at every
+  level first: the promise is now "refused higher up writes nothing below"); the strangers' count lived only in
+  memory (now in the room's usage); P8 counted a send when handed to the connection, not when it arrived (now on
+  the partner's confirmation, plus 4 tries in all); the receiving side's cap is also on copies started (4); the
+  couple's "try again at" no longer includes the strangers' hour. Accepted: a couple past 20 rejoins a minute
+  reconnects as if new, so on a full booth (their old connection not yet gone) it may count as one of the strangers'
+  30 (very rare).

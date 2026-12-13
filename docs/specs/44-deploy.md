@@ -1,6 +1,6 @@
 # 44: Going live (hardening, part 3 of 3)
 
-**Status:** Approved (2026-12-12), in progress · **PR:** #44 · **Tag:** `progress/44-deploy`
+**Status:** Implemented in #44 (the deploy itself follows the guide) · **PR:** #44 · **Tag:** `progress/44-deploy`
 
 ## Goal
 

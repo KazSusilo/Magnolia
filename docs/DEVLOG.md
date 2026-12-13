@@ -1451,4 +1451,4 @@ that a bot-check pass was solved on our own site for the right thing. A real bui
 6. **Said out loud:** without a domain, a flood is refused cheaply but still counts toward the 100,000 requests a
    day; only a domain with Cloudflare's firewall rule stops it before it counts.
 
-**Numbers:** shared TBD, web TBD, realtime TBD tests; e2e: TBD; mutations: TBD; reviews: TBD.
+**Numbers:** shared 215, web 910, realtime 545 tests; e2e: 441 passed on the static site (twice), the changed files 3× in Chrome, Firefox and Safari (855 / 855); mutations: 14 planted, 14 caught; reviews: an independent review (no highs, 3 mediums, all fixed) and the docs research.

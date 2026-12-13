@@ -1468,7 +1468,7 @@ against the real account (21 requests, 0.5 GB-s of test traffic), and a whole da
 
 ## 32. Pre-launch fixes (and the version number)
 
-**When:** _(merge date)_ · **PR:** #48 · **Tag:** `progress/48-prelaunch-fixes` · **Version:** _(next release)_
+**When:** merged 2026-12-13 · **PR:** #48 · **Tag:** `progress/48-prelaunch-fixes` · **Version:** 1.0.1 (a patch: hardening, not a new feature; the owner)
 
 **What:** What the pre-launch audit found and the owner deferred to go live, fixed before sharing the link. Fake
 bot-check answers, refused checks and reconnects no longer write to storage (Cloudflare's in-memory limits count

@@ -81,6 +81,11 @@ interface Usage {
   reconnects: number;
   /** Which seats have been sat in (a bit per seat), so a seat's second seating counts as a reconnect. */
   seatsUsed: number;
+  /**
+   * #48 P6: strangers' looks at the full booth this hour. Here (carried in the connections, never written) so it
+   * survives the room leaving memory during a quiet call (review).
+   */
+  visits?: { count: number; resetAt: number };
 }
 
 function newUsage(): Usage {
@@ -105,6 +110,8 @@ function newUsage(): Usage {
 interface Attachment {
   state: "pending" | "seated" | "closed";
   seat?: number;
+  /** #48 P6: came in without a pass (marked by the Worker): a stranger's until it sits down. */
+  visitor?: boolean;
   /** The device ID from the URL (for its rejoin pass and room limits). */
   device?: string;
   /** Last time we heard anything but a keep-alive (keep-alives are tracked by the runtime). */
@@ -200,8 +207,6 @@ const DAY_MS = 24 * HOUR_MS;
 export class Room extends DurableObject<Env> {
   /** Storage writes since the usage was last saved (for the summary line; approximate if the room is unloaded). */
   private writes = 0;
-  /** #48 P6: checks of this booth by people without a seat in it, this hour (in memory: never written). */
-  private visits = { count: 0, resetAt: 0 };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -237,11 +242,18 @@ export class Room extends DurableObject<Env> {
     return (await this.meta()) !== undefined && this.seated().length > 0;
   }
 
-  /** Milliseconds until a busy room opens again (#40 P1; or to strangers, #48 P6), 0 if it isn't busy. */
-  async busyFor(): Promise<number> {
+  /**
+   * Milliseconds until a busy room opens again (#40 P1), 0 if it isn't busy. For a stranger (`visitor`, #48 P6),
+   * also until the hour's looks at the full booth are counted again.
+   */
+  async busyFor(opts: { visitor?: boolean } = {}): Promise<number> {
     const u = await this.usage();
     const now = Date.now();
-    const visitorsUntil = this.visitorsFull(now) ? this.visits.resetAt : 0;
+    const v = u.visits;
+    const visitorsUntil =
+      opts.visitor && v && now < v.resetAt && v.count >= LIMITS.roomVisitorChecksPerHour
+        ? v.resetAt
+        : 0;
     return Math.max(0, u.busyUntil - now, visitorsUntil - now);
   }
 
@@ -263,23 +275,21 @@ export class Room extends DurableObject<Env> {
     // Silent connections don't count (but aren't removed here: that happens quietly when someone joins).
     const live = this.seated().filter((ws) => !this.isStale(ws, Date.now()));
     const full = live.length >= meta.maxParticipants;
-    if (opts.visitor && full && !this.countVisitor()) return "busy";
+    if (opts.visitor && full && !(await this.countVisitor())) return "busy";
     return full ? "full" : "open";
   }
 
   /** #48 P6: counts one stranger's look at the full booth; false once this hour's are used up. */
-  private countVisitor(now = Date.now()): boolean {
-    if (now >= this.visits.resetAt) this.visits = { count: 0, resetAt: now + HOUR_MS };
-    if (this.visits.count >= LIMITS.roomVisitorChecksPerHour) {
+  private async countVisitor(now = Date.now()): Promise<boolean> {
+    const u = await this.usage();
+    if (!u.visits || now >= u.visits.resetAt) u.visits = { count: 0, resetAt: now + HOUR_MS };
+    if (u.visits.count >= LIMITS.roomVisitorChecksPerHour) {
       logLimit("roomVisitorChecksPerHour", "room");
       return false;
     }
-    this.visits.count++;
+    u.visits.count++;
+    this.shareUsage(u);
     return true;
-  }
-
-  private visitorsFull(now: number): boolean {
-    return now < this.visits.resetAt && this.visits.count >= LIMITS.roomVisitorChecksPerHour;
   }
 
   /** Opens a WebSocket. The Worker has already checked origin, rate limits and the code. */
@@ -292,7 +302,8 @@ export class Room extends DurableObject<Env> {
 
     // A connection from someone without a pass (#48 P6) is a visitor's: it doesn't use the couple's time (the front
     // door's check has counted it as a look). Everyone else's is charged as a visit (#40 P1).
-    if (request.headers.get(VISITOR_HEADER) !== "1" && (await this.chargeVisit()))
+    const visitor = request.headers.get(VISITOR_HEADER) === "1";
+    if (!visitor && (await this.chargeVisit()))
       return new Response("Room is busy", { status: 429 });
     // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
     // connection still looks alive). A newcomer takes the slot from one that hasn't said hello (#40 P7: a
@@ -316,6 +327,7 @@ export class Room extends DurableObject<Env> {
       bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
       connectedAt: now,
       lastNameAt: 0,
+      ...(visitor ? { visitor: true } : {}),
     } satisfies Attachment);
     await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
@@ -328,7 +340,9 @@ export class Room extends DurableObject<Env> {
     // (at most 10 s). Past 20 minutes an hour or 60 a day, everyone is closed out until the window ends.
     const usage = await this.usage(me);
     me.usage = usage;
-    if (this.chargeAwake(usage, Date.now())) {
+    // (#48 P6, review: a stranger's connection, until it sits down with a seat key, doesn't use the couple's time.)
+    const stranger = me.visitor === true && me.state === "pending";
+    if (!stranger && this.chargeAwake(usage, Date.now())) {
       ws.serializeAttachment(me);
       return this.closeBusy(usage);
     }

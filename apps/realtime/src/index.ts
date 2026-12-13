@@ -164,20 +164,24 @@ async function checksRefused(
 }
 
 /**
- * Checks a counter at every level and, if every level allows it, counts it at each. One call per level (#48 P2: was
- * a look at every level, then a count at every level): the household first, where a refusal is likeliest; a refusal
- * further up leaves the levels below counted once more than they were used (rare, and only ever stricter).
+ * Checks a counter at every level and, if every level allows it, counts it at each. One network (IPv4): one call.
+ * IPv6: a look at every level first, so a refusal at the floor or building writes nothing for the household (#48
+ * review: counting level by level let rotating /64s write a new household counter on every refused request).
  */
 async function gateAll(
   levels: Level[],
   ruleFor: (level: Level) => GateRule,
   botChecked: boolean,
 ): Promise<{ level: Level; answer: Exclude<GateResult, { ok: true }> } | null> {
-  for (const level of levels) {
-    const answer = await level.stub.gate(ruleFor(level), botChecked, true);
-    if (!("ok" in answer)) return { level, answer };
-  }
-  return null;
+  const run = async (count: boolean) => {
+    for (const level of levels) {
+      const answer = await level.stub.gate(ruleFor(level), botChecked, count);
+      if (!("ok" in answer)) return { level, answer };
+    }
+    return null;
+  };
+  if (levels.length === 1) return run(true);
+  return (await run(false)) ?? (await run(true));
 }
 
 /**
@@ -312,12 +316,16 @@ async function roomRefusal(
   room: RoomStub,
   status: Awaited<ReturnType<RoomStub["status"]>>,
   origin: string,
+  /** Asked for someone without a seat (#48 P6): their wait includes the strangers' hour. */
+  visitor = false,
 ): Promise<Response | null> {
   if (status === "not-found") return apiError("room-not-found", origin);
   if (status === "ended") return apiError("room-ended", origin);
   if (status === "busy") {
     logLimit("roomAwakeMsPerHour", "room");
-    return apiError("room-busy", origin, { retryAfterSeconds: toSeconds(await room.busyFor()) });
+    return apiError("room-busy", origin, {
+      retryAfterSeconds: toSeconds(await room.busyFor({ visitor })),
+    });
   }
   return null;
 }
@@ -414,7 +422,8 @@ async function guardJoin(
   const status = await room.status({ visitor: true });
   if (status === "full" && !allowFull) return apiError("room-full", origin);
   // A real code that has been retired: someone with an old link, not a guess, so it isn't counted.
-  if (status === "ended" || status === "busy") return (await roomRefusal(room, status, origin))!;
+  if (status === "ended" || status === "busy")
+    return (await roomRefusal(room, status, origin, true))!;
   if (status === "not-found") {
     const result = await levels[0]!.stub.recordWrongCode(
       {

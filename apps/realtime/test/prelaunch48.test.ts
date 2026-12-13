@@ -2,12 +2,14 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import wranglerText from "../wrangler.jsonc?raw";
 import { hashIdentity } from "../src/identity";
+import { Room } from "../src/room";
 import {
   callWith,
   check,
   countingLimiters,
   createRoom,
   fakeLimit,
+  join,
   joined,
   mockTurnstile,
   newIp,
@@ -214,11 +216,32 @@ describe("#48 P2: cheap refusals first", () => {
     expect(limiters.calls).toEqual(["gate", "recordWrongCode"]);
   });
 
-  it("an IPv6 check counts its three levels in one pass (3 gate calls, not 6)", async () => {
-    const limiters = countingLimiters();
-    const who = person("2001:db8:48:1::5");
-    expect((await checkWith({ LIMITER: limiters.ns }, "ZZZZZZ", who)).status).toBe(404);
-    expect(limiters.calls.filter((c) => c === "gate")).toHaveLength(3);
+  it("(review) IPv6, rotating /64s in a floor that's over its limit: refused, and nothing written for the household", async () => {
+    const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    const floor = await limiterOf("ip", `${p}:100::/56`);
+    await runInDurableObject(floor, async (_o, state) => {
+      await state.storage.put("code-checks", { count: 800, resetAt: Date.now() + 10 * MIN });
+    });
+    for (let i = 1; i <= 5; i++) {
+      // (Households 1i1 sit in floor 100::/56.)
+      const res = await check("ZZZZZZ", person(`${p}:1${i}1::1`));
+      expect(res.status).toBe(429);
+      expect(await storedText(await limiterOf("ip", `${p}:1${i}1::/64`))).toBe("[]");
+    }
+  });
+
+  it("(review) …and a building stopped for fake bot-check answers: more fake answers from fresh /64s write nothing", async () => {
+    mockTurnstile(false);
+    const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
+    const building = await limiterOf("ip", `${p}::/48`);
+    await runInDurableObject(building, async (_o, state) => {
+      await state.storage.put("bot-fails", { blockedUntil: Date.now() + 10 * MIN });
+    });
+    for (let i = 1; i <= 5; i++) {
+      const res = await createRoom(person(`${p}:${i}::1`), "fake");
+      expect(res.status).toBe(429);
+      expect(await storedText(await limiterOf("ip", `${p}:${i}::/64`))).toBe("[]");
+    }
   });
 });
 
@@ -353,5 +376,61 @@ describe("#48 P6: a stranger can't close your booth", () => {
     expect((await check(code, partner)).status).toBe(200);
     const sam = await joined(code, partner, { name: "Sam" });
     expect((await sam.next("welcome")).you.role).toBe("guest");
+  });
+});
+
+describe("#48 P6 (review): strangers through the front door's WebSocket, and a room that leaves memory", () => {
+  let now = 0;
+  beforeEach(() => {
+    now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+  });
+  /** The couple's awake time this hour, as their connections hold it. */
+  async function couplesHourMs(code: string) {
+    return runInDurableObject(env.ROOMS.get(env.ROOMS.idFromName(code)), async (_o, state) => {
+      const seated = state
+        .getWebSockets()
+        .map(
+          (w) => w.deserializeAttachment() as { state: string; usage?: { hour: { ms: number } } },
+        )
+        .filter((a) => a.state === "seated");
+      return Math.max(...seated.map((a) => a.usage?.hour.ms ?? 0));
+    });
+  }
+
+  it("30 strangers connecting without a pass and saying hello to a full booth: the couple's time isn't touched", async () => {
+    const { code } = await roomWithHost({ guest: true });
+    const before = await couplesHourMs(code);
+    // (2 s apart: 30 of them stay inside the 90 s after which a silent couple's seats would look gone.)
+    for (let i = 0; i < 30; i++) {
+      now += 2_000;
+      const { socket } = await join(code, person(), { hello: { name: "Stranger" } });
+      if (socket) expect((await socket.waitForClose()).reason).toBe("Room is full");
+    }
+    expect(await couplesHourMs(code)).toBe(before);
+  });
+
+  it("the 30-an-hour count survives the room leaving memory (a quiet call)", async () => {
+    const { code } = await roomWithHost({ guest: true });
+    for (let i = 0; i < 30; i++) {
+      now += 1000;
+      await check(code, person());
+    }
+    const answer = await runInDurableObject(
+      env.ROOMS.get(env.ROOMS.idFromName(code)),
+      async (_o, state) => new Room(state, env).status({ visitor: true }),
+    );
+    expect(answer).toBe("busy");
+  });
+
+  it("the couple's own wait isn't lengthened by strangers' hour (review: busyFor)", async () => {
+    const { code } = await roomWithHost({ guest: true });
+    for (let i = 0; i < 31; i++) {
+      now += 1000;
+      await check(code, person());
+    }
+    const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    expect(await stub.busyFor()).toBe(0); // (the couple isn't busy)
+    expect(await stub.busyFor({ visitor: true })).toBeGreaterThan(50 * MIN);
   });
 });

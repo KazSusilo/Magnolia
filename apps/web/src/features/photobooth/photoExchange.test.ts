@@ -697,11 +697,38 @@ describe("#48 P8: your photos aren't re-sent on every reconnect", () => {
     return me;
   }
 
-  it("a partner who says 'missing' on every new connection gets each photo fully at most 2 times in all", async () => {
+  it("a partner who says 'missing' on every new connection: at most 4 tries per photo in all (review)", async () => {
     const me = sender();
     let headers = 0;
-    for (let n = 0; n < 4; n++) headers += (await partnerSaysMissing(me.ex)).length;
+    for (let n = 0; n < 8; n++) headers += (await partnerSaysMissing(me.ex)).length;
+    expect(headers).toBe(4);
+  });
+
+  it("…and one that confirms each copy arrived (then says 'missing' again): 2 in all", async () => {
+    const me = sender();
+    const first = new FakeDataChannel();
+    me.ex.attach(first);
+    // "Finished with it" (seen) but still missing, as if it didn't open there: once more, then confirmed again.
+    for (let seen = 0; seen <= 2; seen++) {
+      first.receive(JSON.stringify({ t: "have", mine: [], theirs: [], seen }));
+      await flush();
+    }
+    let headers = first.texts.filter((t) => t.t === "photo").length;
+    for (let n = 0; n < 3; n++) headers += (await partnerSaysMissing(me.ex)).length;
     expect(headers).toBe(2);
+  });
+
+  it("(review) a copy handed to the connection but never confirmed (dropped while still buffered) doesn't count", async () => {
+    const me = sender();
+    // Two connections that take the whole photo but drop before the partner says it's arrived.
+    for (let n = 0; n < 2; n++) {
+      const ch = new FakeDataChannel();
+      me.ex.attach(ch);
+      ch.receive(JSON.stringify({ t: "have", mine: [], theirs: [], seen: 0 }));
+      await flush();
+      ch.close();
+    }
+    expect(await partnerSaysMissing(me.ex)).toHaveLength(1);
   });
 
   it("a send cut off halfway doesn't count: cut off twice, the photo is still sent (flaky Wi-Fi)", async () => {
@@ -736,7 +763,7 @@ describe("#48 P8: your photos aren't re-sent on every reconnect", () => {
 
   it("a new round (Shoot again) starts the count again", async () => {
     const me = sender();
-    for (let n = 0; n < 2; n++) await partnerSaysMissing(me.ex);
+    for (let n = 0; n < 4; n++) await partnerSaysMissing(me.ex);
     me.ex.reset();
     me.ex.update(state({ taken: 1, counting: 1, mine: new Map([[0, fakeJpeg(41_000)]]) }));
     expect(await partnerSaysMissing(me.ex)).toHaveLength(1);
@@ -784,5 +811,24 @@ describe("#48 P9: your partner can't swap a photo you already have", () => {
     await send(ch, 1, fakeJpeg(1000, 0)); // doesn't open
     await send(ch, 1, fakeJpeg(1000));
     expect(received.map((g) => g.size)).toEqual([1000]);
+  });
+});
+
+describe("#48 P8 (review): a partner can't make you download a photo over and over", () => {
+  it("copies started but cut off: at most 4 per photo per round, then the channel is closed", async () => {
+    const me = browser();
+    exchanges.push(me.ex);
+    me.ex.update(state({ taken: 2, counting: 2, mine: new Map([[0, fakeJpeg()]]) }));
+    const piece = (await fakeJpeg(40_000).arrayBuffer()).slice(0, 16 * 1024);
+    let last: FakeDataChannel | null = null;
+    for (let n = 0; n < 5; n++) {
+      const ch = new FakeDataChannel();
+      me.ex.attach(ch);
+      ch.receive(JSON.stringify({ t: "photo", i: 1, whose: "sender", size: 40_000 }));
+      if (ch.readyState === "open") ch.receive(piece);
+      await flush();
+      last = ch;
+    }
+    expect(last!.readyState).toBe("closed"); // the 5th
   });
 });

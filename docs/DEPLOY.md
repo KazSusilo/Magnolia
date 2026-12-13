@@ -12,6 +12,55 @@ addresses. Secrets are typed into Cloudflare's tools by you, never pasted into c
 `<account>` is your account's workers.dev name, chosen once (Cloudflare dashboard → Workers & Pages → your
 subdomain).
 
+## The dashboard way (used for the first deploy, 2026-12-13)
+
+Everything is done in Cloudflare's dashboard; Cloudflare builds and deploys each part from GitHub by itself on every
+merge to `main` ("Workers Builds": free, 3,000 build minutes a month).
+
+1. **Your workers.dev name:** Workers & Pages → Subdomain → set it (it's in every address; changing it later means
+   updating the three settings that hold the addresses).
+2. **The bot check:** Turnstile → Add widget → name `Magnolia`, hostnames `magnolia.<account>.workers.dev` and
+   `magnolia-staging.<account>.workers.dev`, mode Managed → note the site key (public); keep the secret key.
+3. **The server:** Workers & Pages → Create → Import a repository → this repo (GitHub access: only this repository):
+
+   | Field             | Value                                                                   |
+   | ----------------- | ----------------------------------------------------------------------- |
+   | Project name      | `magnolia-realtime` (must match `apps/realtime/wrangler.jsonc`)         |
+   | Build command     | `cd ../.. && pnpm install --frozen-lockfile`                            |
+   | Deploy command    | `pnpm exec wrangler deploy`                                             |
+   | Preview builds    | off (Durable Objects can't have preview addresses; staging is separate) |
+   | Cloudflare Access | off (the server is public and protects itself)                          |
+   | Path              | `apps/realtime`                                                         |
+   | Variables (plain) | `PNPM_VERSION=10.34.9`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=1`  |
+
+   Check `https://magnolia-realtime.<account>.workers.dev/health` says `{"ok":true}`.
+
+4. **Its secrets:** magnolia-realtime → Settings → Variables and Secrets → Add, Production, **Secret on** for each:
+   `IP_HASH_SALT` (paste from `openssl rand -hex 32 | pbcopy` in your own Terminal; no new line), `TURNSTILE_SECRET_KEY`,
+   `ALLOWED_ORIGINS` (`https://magnolia.<account>.workers.dev`, no trailing `/`).
+5. **The website:** Create → Import a repository → this repo:
+
+   | Field                         | Value                                                                                                                                                                                                                        |
+   | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | Project name                  | `magnolia` (must match `apps/web/wrangler.jsonc`)                                                                                                                                                                            |
+   | Build command                 | `cd ../.. && pnpm install --frozen-lockfile && pnpm --filter @magnolia/web exec next build`                                                                                                                                  |
+   | Deploy command                | `pnpm exec wrangler deploy`                                                                                                                                                                                                  |
+   | Preview builds / Access       | off / off                                                                                                                                                                                                                    |
+   | Path                          | `apps/web`                                                                                                                                                                                                                   |
+   | Variables (plain: all public) | `PNPM_VERSION=10.34.9`, `NODE_VERSION=24`, `SKIP_DEPENDENCY_INSTALL=1`, `NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime.<account>.workers.dev`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site key>`, `NEXT_TELEMETRY_DISABLED=1` |
+
+   This is the step that makes Magnolia public.
+
+6. **The brake:** My Profile → API Tokens → Create Token → one permission, **Account Analytics: Read**, no expiry, no
+   IP filter. Check it with `node apps/realtime/scripts/check-analytics.mjs`, then add `CF_ACCOUNT_ID` and
+   `CF_ANALYTICS_TOKEN` to magnolia-realtime as Secrets.
+7. **Test** a whole date on two phones before sharing the link (see "After each deploy: check" below).
+
+Measured on the first deploy: the free plan accepts the flood limits (`ratelimits`); the brake's query works with
+the account's analytics.
+
+## The terminal way
+
 All commands run from the repo's top folder.
 
 ## Once

@@ -1419,7 +1419,7 @@ blipped, so their photos aren't wiped. Plus a few small fixes found by the secon
 
 ## 30. Going live (hardening, part 3 of 3)
 
-**When:** _(merge date)_ · **PR:** #44 · **Tag:** `progress/44-deploy` · **Version:** _(next release)_
+**When:** merged 2026-12-13 · **PR:** #44 · **Tag:** `progress/44-deploy` · **Version:** 1.0.0
 
 **What:** Everything ready to put Magnolia on the internet for free, with no card and no domain: the website is
 now plain files on Cloudflare (no server per visit, so nobody can use it up), with security headers on every page;
@@ -1452,3 +1452,16 @@ that a bot-check pass was solved on our own site for the right thing. A real bui
    day; only a domain with Cloudflare's firewall rule stops it before it counts.
 
 **Numbers:** shared 215, web 910, realtime 545 tests; e2e: 441 passed on the static site (twice), the changed files 3× in Chrome, Firefox and Safari (855 / 855); mutations: 14 planted, 14 caught; reviews: an independent review (no highs, 3 mediums, all fixed) and the docs research.
+
+## 31. Live (1.0.0)
+
+**When:** 2026-12-13 · **Version:** 1.0.0
+
+Magnolia went live on Cloudflare, deployed from the dashboard (Workers Builds: each merge to `main` builds and
+deploys both parts by itself), not the terminal: the owner asked for click-by-click steps, now the first part of
+`docs/DEPLOY.md`. Every field was questioned on the way ("why `magnolia-realtime` and not `magnolia`?", "why change
+the default commands?", "are all these variables necessary, are we exposing anything?"): the answers are in the
+guide. Before it, a five-reviewer audit of all the code; its launch-blockers that cost nothing to accept (being taken
+down until midnight UTC, a couple getting stuck) were deliberately deferred by the owner and are written down in
+SECURITY.md and the backlog. On the first deploy: the free plan accepted the flood limits, the brake's query worked
+against the real account (21 requests, 0.5 GB-s of test traffic), and a whole date worked on two phones.

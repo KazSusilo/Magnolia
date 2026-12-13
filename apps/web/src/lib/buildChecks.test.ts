@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { checkBuildEnv } from "./buildChecks";
 
 const CLOUDFLARE = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+/** A real deploy's settings (#44). */
+const REAL = {
+  NEXT_PUBLIC_REALTIME_URL: "https://magnolia-realtime.example.workers.dev",
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAAAAAbcdefghijklmno",
+};
 
 describe("#16 P1: a production build refuses the test-only human-check address", () => {
   it("a production build with a test-only script address fails, saying why", () => {
@@ -28,10 +33,10 @@ describe("#16 P1: a production build refuses the test-only human-check address",
     ).not.toThrow();
   });
 
-  it("a normal production build (not set, or Cloudflare's own address) is fine", () => {
-    expect(() => checkBuildEnv({}, true)).not.toThrow();
+  it("a normal production build (not set, or Cloudflare's own address) is fine (changed by #44 P8: with its real settings)", () => {
+    expect(() => checkBuildEnv(REAL, true)).not.toThrow();
     expect(() =>
-      checkBuildEnv({ NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: CLOUDFLARE }, true),
+      checkBuildEnv({ ...REAL, NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: CLOUDFLARE }, true),
     ).not.toThrow();
   });
 
@@ -42,5 +47,41 @@ describe("#16 P1: a production build refuses the test-only human-check address",
         false,
       ),
     ).not.toThrow();
+  });
+});
+
+describe("#44 P8: a real deploy can't carry test values", () => {
+  it.each(["1x00000000000000000000AA", "2x00000000000000000000AB", "3x00000000000000000000FF"])(
+    "Cloudflare's public test site key %s stops a production build, saying why",
+    (key) => {
+      expect(() => checkBuildEnv({ ...REAL, NEXT_PUBLIC_TURNSTILE_SITE_KEY: key }, true)).toThrow(
+        /NEXT_PUBLIC_TURNSTILE_SITE_KEY/,
+      );
+    },
+  );
+
+  it.each([
+    ["missing", undefined],
+    ["http://", "http://magnolia-realtime.example.workers.dev"],
+    ["not an address", "magnolia"],
+  ])("a realtime server address that's %s stops it", (_what, url) => {
+    expect(() => checkBuildEnv({ ...REAL, NEXT_PUBLIC_REALTIME_URL: url }, true)).toThrow(
+      /NEXT_PUBLIC_REALTIME_URL/,
+    );
+  });
+
+  it("a missing site key stops it", () => {
+    expect(() =>
+      checkBuildEnv({ ...REAL, NEXT_PUBLIC_TURNSTILE_SITE_KEY: undefined }, true),
+    ).toThrow(/NEXT_PUBLIC_TURNSTILE_SITE_KEY/);
+  });
+
+  it("the browser tests' own build (local server, test key) and development aren't stopped", () => {
+    const local = {
+      NEXT_PUBLIC_REALTIME_URL: "http://127.0.0.1:8788",
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+    };
+    expect(() => checkBuildEnv({ ...local, MAGNOLIA_E2E: "1" }, true)).not.toThrow();
+    expect(() => checkBuildEnv(local, false)).not.toThrow();
   });
 });

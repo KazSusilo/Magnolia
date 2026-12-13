@@ -19,8 +19,7 @@ describe("limits", () => {
       codeChecksPerIpBeforeChallenge: 50,
       codeChecksPerIpHardLimit: 200,
       codeCheckIpWindowMs: 600_000, // 10 min
-      rejoinsPerDevicePerRoom: 20,
-      rejoinWindowMs: 600_000, // 10 min
+      rejoinsPerDevicePerRoom: 20, // a minute (#48 P4; was per 10 min)
       joinPassMs: 120_000, // 2 min
       staleSeatMs: 90_000, // 90 s
       // Rooms
@@ -41,15 +40,15 @@ describe("limits", () => {
       codeChecksPerNetworkPerMinute: 30, // #40 P2
       codeChecksPerNetworkPerDay: 500, // #40, after the review (the user)
       // Bot checks (#40 P2: failed ones only, per network and per device; then 10 min blocked)
-      failedBotChecksPerNetwork: 100,
-      failedBotChecksPerDevice: 5,
-      failedBotCheckWindowMs: 600_000, // 10 min
+      failedBotChecksPerNetworkPerMinute: 10, // #48 P1 (was 100 per 10 min, and 5 per device)
+      failedBotChecksPerBuildingPerMinute: 200,
       failedBotCheckBlockMs: 600_000, // 10 min
       // IPv6 (#40 P4): floor /56 and building /48
       ipv6FloorScale: 4,
       ipv6BuildingScale: 20,
       // Connections and messages
       connectionsPerIpPerMinute: 30,
+      roomVisitorChecksPerHour: 30, // #48 P6
       connectionsPerNetworkPerDay: 2000, // #40 P3
       messagesPerSecond: 20,
       messageBurst: 50,
@@ -62,7 +61,8 @@ describe("limits", () => {
       awakeGapMs: 10_000, // #40 P1: a message keeps a room awake at most 10 s
       // The brake (#40 P5)
       brakeAt: 0.9,
-      floodPerAddressPerMinute: 300, // #44 P5
+      floodPerAddressPerMinute: 60, // #44 P5 (#48 P3: was 300)
+      floodPerBuildingPerMinute: 300,
       brakeReadEveryMs: 300_000, // 5 min
       freeRequestsPerDay: 100_000,
       freeGbSecondsPerDay: 13_000,

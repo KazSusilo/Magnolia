@@ -5,6 +5,8 @@ import { hashIdentity } from "../src/identity";
 import {
   check,
   createRoom,
+  createRoomVia,
+  fakeLimit,
   fillIpCounter,
   join,
   joined,
@@ -445,24 +447,25 @@ describe("creating rooms: fairness and cost", () => {
     expect(count).toBe(0);
   });
 
-  it(`after ${LIMITS.failedBotChecksPerNetwork} failed bot checks a network's made-up answers are refused (a real one still works: #40 review)`, async () => {
+  it("past 10 failed bot checks a minute (#48 P1) a network's made-up answers are refused (a real one still works: #40 review)", async () => {
     vi.restoreAllMocks();
     const turnstile = mockTurnstile(false);
     const ip = newIp();
-    for (let i = 0; i < LIMITS.failedBotChecksPerNetwork; i++) {
-      expect((await createRoom(person(ip), "fake")).status).toBe(403);
+    const over = { BOT_FAILS: fakeLimit(10) };
+    for (let i = 0; i <= 10; i++) {
+      expect((await createRoomVia(over, person(ip), "fake")).status).toBe(403);
     }
-    const res = await createRoom(person(ip), "fake");
+    const res = await createRoomVia(over, person(ip), "fake");
     expect(res.status).toBe(429);
     turnstile.mockImplementation(async () =>
       Response.json({ success: true, hostname: "127.0.0.1" }),
     );
-    expect((await createRoom(person(ip))).status).toBe(201);
+    expect((await createRoomVia(over, person(ip))).status).toBe(201);
   });
 
   it("successful bot checks never count toward that cap", async () => {
     const ip = newIp();
-    for (let i = 0; i < LIMITS.failedBotChecksPerNetwork + 5; i++) {
+    for (let i = 0; i < 15; i++) {
       expect((await createRoom(person(ip))).status).toBe(201);
     }
   });

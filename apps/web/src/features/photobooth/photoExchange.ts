@@ -96,6 +96,17 @@ export class PhotoExchange {
   private inFlight = new Set<string>();
   /** Times each photo was sent on this channel (a photo your partner dropped is sent once more). */
   private tries = new Map<string, number>();
+  /**
+   * #48 P8: times your partner confirmed each photo arrived (their "have" says they've finished with it), in all
+   * across reconnects this round: at most 2. A send that dropped before that doesn't count, so flaky Wi-Fi still
+   * delivers it; and at most `MAX_TRIES` sends per photo in all, so a partner who never confirms can't loop you.
+   */
+  private fullSends = new Map<string, number>();
+  private allTries = new Map<string, number>();
+  /** Sends on this channel already counted as confirmed. */
+  private confirmed = new Set<string>();
+  /** Copies that started arriving per photo, in all this round: at most `MAX_TRIES` (review: cut off and resent). */
+  private started = new Map<string, number>();
   /** Photos fully sent on this channel, in order (`key` → its number), and how many: to tell a drop. */
   private sentAs = new Map<string, number>();
   private sentCount = 0;
@@ -110,7 +121,7 @@ export class PhotoExchange {
   private incoming: Incoming | null = null;
   /** Photos received in this tab (kept until the page saves them into the state). */
   private got = { mine: new Map<number, Blob>(), theirs: new Map<number, Blob>() };
-  /** Copies that started arriving per photo, in all (across reconnects): at most 2. */
+  /** Copies that arrived whole per photo, in all (across reconnects): at most 2 (#48 P8: cut-off ones don't count). */
   private arrivals = new Map<string, number>();
   private destroyed = false;
 
@@ -181,6 +192,9 @@ export class PhotoExchange {
     for (const k of [...this.arrivals.keys()]) if (later(k)) this.arrivals.delete(k);
     for (const k of [...this.sent]) if (later(k)) this.sent.delete(k);
     for (const k of [...this.tries.keys()]) if (later(k)) this.tries.delete(k);
+    for (const k of [...this.fullSends.keys()]) if (later(k)) this.fullSends.delete(k);
+    for (const k of [...this.allTries.keys()]) if (later(k)) this.allTries.delete(k);
+    for (const k of [...this.started.keys()]) if (later(k)) this.started.delete(k);
     for (const k of [...this.sentAs.keys()]) if (later(k)) this.sentAs.delete(k);
     for (const k of [...this.inFlight]) if (later(k)) this.inFlight.delete(k);
     this.queue = this.queue.filter((q) => q.i < from);
@@ -200,6 +214,7 @@ export class PhotoExchange {
     this.inFlight.clear();
     this.tries.clear();
     this.sentAs.clear();
+    this.confirmed.clear();
     this.sentCount = 0;
     this.seen = 0;
     this.haves = 0;
@@ -266,7 +281,14 @@ export class PhotoExchange {
 
   private enqueue(i: number, whose: Whose, photo: Blob) {
     const key = `${i}:${whose}`;
-    if (this.sent.has(key) || (this.tries.get(key) ?? 0) >= LIMITS.maxPhotoCopies) return;
+    if (
+      this.sent.has(key) ||
+      (this.tries.get(key) ?? 0) >= LIMITS.maxPhotoCopies ||
+      (this.fullSends.get(key) ?? 0) >= LIMITS.maxPhotoCopies ||
+      (this.allTries.get(key) ?? 0) >= MAX_TRIES
+    )
+      return;
+    this.allTries.set(key, (this.allTries.get(key) ?? 0) + 1);
     this.sent.add(key);
     this.inFlight.add(key);
     this.tries.set(key, (this.tries.get(key) ?? 0) + 1);
@@ -353,6 +375,12 @@ export class PhotoExchange {
         const [i, whose] = key.split(":");
         const has = whose === "sender" ? this.partner.theirs : this.partner.mine;
         const finished = (this.sentAs.get(key) ?? Infinity) <= seen;
+        // (#48 P8: it arrived there: one of the 2.)
+        const copy = `${key}#${this.sentAs.get(key)}`;
+        if (finished && !this.confirmed.has(copy)) {
+          this.confirmed.add(copy);
+          this.fullSends.set(key, (this.fullSends.get(key) ?? 0) + 1);
+        }
         if (finished && !has.has(Number(i))) this.sent.delete(key);
       }
       this.opts.onPartnerHas?.(this.partner);
@@ -367,18 +395,22 @@ export class PhotoExchange {
       size > LIMITS.maxPhotoBytes ||
       i < 0 ||
       i >= MAX_PHOTOS ||
-      (this.arrivals.get(key) ?? 0) >= LIMITS.maxPhotoCopies
+      (this.arrivals.get(key) ?? 0) >= LIMITS.maxPhotoCopies ||
+      (this.started.get(key) ?? 0) >= MAX_TRIES
     ) {
       return this.cutOff(ch);
     }
-    this.arrivals.set(key, (this.arrivals.get(key) ?? 0) + 1);
+    this.started.set(key, (this.started.get(key) ?? 0) + 1);
     const keep =
       // Nothing from someone new in your partner's seat this round (#25 P9).
       !this.state.withhold &&
       i < this.state.counting &&
       // Your own half only for a photo that counts for good, and only if you've lost it: a partner can't
-      // replace your photo (not even while your camera's photo is still landing).
-      (whose === "sender" || (i < this.state.taken && !this.holds("mine").has(i)));
+      // replace your photo (not even while your camera's photo is still landing). #48 P9: and theirs only if you
+      // don't have it yet (a second copy can't swap the one on your card).
+      (whose === "sender"
+        ? !this.holds("theirs").has(i)
+        : i < this.state.taken && !this.holds("mine").has(i));
     this.incoming = { i, whose, size, bytes: 0, pieces: [], keep };
   }
 
@@ -390,6 +422,9 @@ export class PhotoExchange {
     if (incoming.keep) incoming.pieces.push(piece);
     if (incoming.bytes < incoming.size) return;
     this.incoming = null;
+    // (#48 P8: counted once it's whole; a copy cut off halfway isn't one of the 2.)
+    const key = `${incoming.i}:${incoming.whose}`;
+    this.arrivals.set(key, (this.arrivals.get(key) ?? 0) + 1);
     // In order, one at a time; then say what we hold (and that we've finished with this one).
     this.opening = this.opening.then(async () => {
       if (incoming.keep && !this.state.withhold) await this.accept(ch, incoming);
@@ -404,6 +439,7 @@ export class PhotoExchange {
     if (!(await this.isPhoto(photo)) || this.destroyed) return;
     // (Checked again: your own photo may have been saved while this one was being opened.)
     if (whose === "receiver" && this.holds("mine").has(i)) return;
+    if (whose === "sender" && this.holds("theirs").has(i)) return; // (#48 P9)
     if (i >= this.state.counting) return; // (the room dropped it meanwhile)
     // Theirs ("sender" from their side) is your partner's half; "receiver" is your own, sent back.
     if (whose === "sender") this.got.theirs.set(i, photo);
@@ -411,6 +447,9 @@ export class PhotoExchange {
     this.opts.onPhoto(i, whose === "sender" ? "partner" : "you", photo);
   }
 }
+
+/** #48 P8: sends (and copies arriving) per photo per round in all, finished or not (2 copies, 2 cut off). */
+const MAX_TRIES = 4;
 
 /** "have" messages accepted per channel (a real browser sends one when connecting and after each change). */
 const MAX_HAVES = 100;

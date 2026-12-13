@@ -7,7 +7,7 @@ import {
   type CreateRoomRequest,
 } from "@magnolia/shared";
 import { config, isConfigured } from "@/lib/config";
-import { getDeviceId } from "./storage";
+import { getDeviceId, getSeatKey } from "./storage";
 
 /** Why a request didn't work. `unreachable` = no answer (offline, server down); `unknown` = odd answer. */
 export type RoomProblem = ApiErrorCode | "unreachable" | "unknown";
@@ -93,6 +93,8 @@ export async function checkRoom(code: string, turnstileToken?: string): Promise<
   const body: CheckRoomRequest = {
     deviceId: getDeviceId(),
     ...(turnstileToken ? { turnstileToken } : {}),
+    // (#48 P2: only then does the server look for this device's rejoin pass.)
+    ...(getSeatKey(code) !== null ? { rejoin: true } : {}),
   };
   const res = await post(`/rooms/${encodeURIComponent(code)}/check`, body);
   if ("ok" in res) return res;

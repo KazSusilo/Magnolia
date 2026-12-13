@@ -17,7 +17,7 @@ export type GateResult =
   | { ok: true }
   | { refused: "blocked"; key: string; retryAfterMs: number }
   | { refused: "window" | "minute" | "day"; retryAfterMs: number }
-  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number };
+  | { needsBotCheck: true; blockedBy?: string; retryAfterMs?: number; day?: true };
 
 /**
  * Rate-limit counters for ONE identity (a hashed device ID or a hashed IP address). One instance per
@@ -80,17 +80,30 @@ export class Limiter extends DurableObject<Env> {
   }
 
   /**
-   * Uses this device's rejoin pass for the room, if it has one: "ok", or "too-many" once it has reconnected
-   * `limit` times in the window (then it goes through a normal, counted check), or "none".
+   * True if this device has a rejoin pass for the room. Reads only (#48 P4: how often it's used is counted in
+   * Cloudflare's memory, so a reconnect writes nothing).
    */
-  async useRejoinPass(
-    code: string,
-    limit: number,
-    windowMs: number,
-  ): Promise<"ok" | "too-many" | "none"> {
+  async hasRejoinPass(code: string): Promise<boolean> {
     const pass = await this.ctx.storage.get<Window>(`rejoin:${code}`);
-    if (!pass || pass.resetAt <= Date.now()) return "none";
-    return (await this.consume(`rejoins:${code}`, limit, windowMs)).allowed ? "ok" : "too-many";
+    return !!pass && pass.resetAt > Date.now();
+  }
+
+  /** #48 P4: someone else took this device's seat over: its rejoin pass for that room ends. */
+  async revokeRejoinPass(code: string): Promise<void> {
+    if (await this.ctx.storage.get(`rejoin:${code}`))
+      await this.ctx.storage.delete(`rejoin:${code}`);
+  }
+
+  /**
+   * #48 P1: stops the key for `ms` (a network over its failed bot checks). One write; none if it's already stopped
+   * for at least as long.
+   */
+  async block(key: string, ms: number): Promise<void> {
+    const until = Date.now() + ms;
+    const current = await this.ctx.storage.get<GuessState>(key);
+    if ((current?.blockedUntil ?? 0) >= until - 1000) return;
+    await this.ctx.storage.put<GuessState>(key, { ...current, blockedUntil: until });
+    await this.scheduleCleanup(until);
   }
 
   /**

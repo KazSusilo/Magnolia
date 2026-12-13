@@ -12,6 +12,8 @@ import {
   call,
   check,
   createRoom,
+  createRoomVia,
+  fakeLimit,
   fillIpCounter,
   join,
   joined,
@@ -19,10 +21,10 @@ import {
   newIp,
   newRoom,
   newRoomWithKey,
-  person,
-  roomWithHost,
   type PairRoom,
+  person,
   type Person,
+  roomWithHost,
 } from "./helpers";
 
 /** For the tests that create ~31 rooms (real work, not a hang: ~8 s on CI's slower machines). */
@@ -153,14 +155,15 @@ describe("creating rooms", () => {
     expect((await body(failed)).error).toBe("bot-check-failed");
   });
 
-  it("after 100 failed bot checks per network (#40 P2; was 20), made-up answers are refused (not counted again)", async () => {
+  it("past 10 failed bot checks a minute per network (#48 P1; was 100 in 10 minutes), made-up answers are refused (not counted again)", async () => {
     const spy = mockTurnstile(false);
     const ip = newIp();
-    for (let i = 0; i < 100; i++) {
-      expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
+    const over = { BOT_FAILS: fakeLimit(10) };
+    for (let i = 0; i <= 10; i++) {
+      expect((await body(await createRoomVia(over, person(ip)))).error).toBe("bot-check-failed");
     }
-    expect(spy.mock.calls.length).toBe(100);
-    const res = await createRoom(person(ip));
+    expect(spy.mock.calls.length).toBe(11);
+    const res = await createRoomVia(over, person(ip));
     expect(res.status).toBe(429); // (#40 review: Turnstile is still asked, so a real person gets through)
   });
 
@@ -718,18 +721,20 @@ describe("signal relay", () => {
 });
 
 describe("#11 extra boundaries (literal numbers from the spec)", () => {
-  it("#11 P3: the failed-bot-check cap lifts after 10 minutes (Turnstile is called again; #40 P2: 100 per network)", async () => {
+  it("#11 P3: the failed-bot-check cap lifts after 10 minutes (Turnstile is called again; #48 P1: 10 a minute per network)", async () => {
     const spy = mockTurnstile(false);
     const c = clock();
     const ip = newIp();
-    for (let i = 0; i < 100; i++) {
-      expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
+    // (The stand-in stays over the limit; the 10-minute stop is ours, on the pretend clock.)
+    const over = { BOT_FAILS: fakeLimit(10) };
+    for (let i = 0; i <= 10; i++) {
+      expect((await body(await createRoomVia(over, person(ip)))).error).toBe("bot-check-failed");
     }
-    expect(spy.mock.calls.length).toBe(100);
+    expect(spy.mock.calls.length).toBe(11);
     c.advance(10 * MIN - 1000); // 9 min 59 s: still stopped (made-up answers refused)
-    expect((await createRoom(person(ip))).status).toBe(429);
+    expect((await createRoomVia(over, person(ip))).status).toBe(429);
     c.advance(2000); // just past 10 min: an ordinary failed bot check again
-    expect((await body(await createRoom(person(ip)))).error).toBe("bot-check-failed");
+    expect((await body(await createRoomVia({}, person(ip)))).error).toBe("bot-check-failed");
   });
 
   it("#11 P22: a burst of 50: hello plus 49 messages at one instant stays connected; one more gets 4029", async () => {

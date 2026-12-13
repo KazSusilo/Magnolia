@@ -123,3 +123,9 @@ export async function readJson(request: Request, maxBytes = 8 * 1024): Promise<u
     return undefined;
   }
 }
+
+/**
+ * #48 P6: the Worker's mark on a connection from someone without a pass (a visitor, not yet the couple), so the room
+ * counts it apart from the couple's time. Set by the Worker only: anything a browser sends under it is removed first.
+ */
+export const VISITOR_HEADER = "X-Magnolia-Visitor";

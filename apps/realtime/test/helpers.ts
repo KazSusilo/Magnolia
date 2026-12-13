@@ -46,6 +46,83 @@ export function call(path: string, opts: CallOptions = {}): Promise<Response> {
 }
 
 /**
+ * #48: Cloudflare's in-memory limits with their real numbers (see vitest.config.ts: in the other tests they're roomy),
+ * e.g. `realLimits("FLOOD", "CHECKS")`, or a stand-in that answers `success` (or the first `n` times).
+ */
+export function realLimits(...names: string[]): Record<string, RateLimit> {
+  const all = env as unknown as Record<string, RateLimit | undefined>;
+  return Object.fromEntries(names.map((n) => [n, all[`${n}_REAL`]!]));
+}
+export function fakeLimit(allowed: number): RateLimit & { keys: string[] } {
+  const keys: string[] = [];
+  const counts = new Map<string, number>();
+  return {
+    keys,
+    async limit({ key }: { key: string }) {
+      keys.push(key);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { success: counts.get(key)! <= allowed };
+    },
+  };
+}
+
+/**
+ * Counts each Limiter method called (gate, useRejoinPass…) by a request: swap `limiters.ns` in as LIMITER.
+ */
+export function countingLimiters() {
+  const calls: string[] = [];
+  const real = env.LIMITER;
+  const ns = {
+    idFromName: (name: string) => real.idFromName(name),
+    get: (id: DurableObjectId) => {
+      const stub = real.get(id);
+      return new Proxy(stub, {
+        get(target, prop) {
+          const value = (target as unknown as Record<string | symbol, unknown>)[prop];
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            calls.push(String(prop));
+            // (Reflect.apply: on a Cloudflare stub, `.apply` would be taken for a method of the object.)
+            return Reflect.apply(value as (...a: unknown[]) => unknown, target, args);
+          };
+        },
+      });
+    },
+  } as unknown as Env["LIMITER"];
+  return { calls, ns };
+}
+
+/** Like `call`, with some of the Worker's bindings swapped (e.g. `realLimits(...)`, a counting LIMITER). */
+export async function callWith(
+  overrides: Partial<Record<string, unknown>>,
+  path: string,
+  opts: CallOptions = {},
+): Promise<Response> {
+  const { default: worker } = await import("../src/index");
+  const headers: Record<string, string> = { ...opts.headers };
+  if (opts.origin !== null) headers.Origin = opts.origin ?? ORIGIN;
+  if (opts.ip) headers["CF-Connecting-IP"] = opts.ip;
+  if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+  const request = new Request(`${BASE}${path}`, {
+    method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
+    headers,
+    body:
+      opts.body === undefined
+        ? undefined
+        : typeof opts.body === "string"
+          ? opts.body
+          : JSON.stringify(opts.body),
+  });
+  return worker.fetch(
+    request as Request<unknown, IncomingRequestCfProperties>,
+    {
+      ...env,
+      ...overrides,
+    } as Env,
+  );
+}
+
+/**
  * Pretends a network has already used `count` of a limit this window (e.g. 2,000 rooms), so tests of
  * high limits don't need thousands of requests.
  */
@@ -108,19 +185,46 @@ export function check(code: string, who: Person, turnstileToken?: string) {
   });
 }
 
+/** A check from a browser that holds a seat key for the booth (a reload: since #48 P2 the website says so). */
+export function checkBack(code: string, who: Person, turnstileToken?: string) {
+  return call(`/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, rejoin: true, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
+}
+
+/** `createRoom` and `check` with some of the Worker's bindings swapped (e.g. `{ BOT_FAILS: fakeLimit(10) }`). */
+export function createRoomVia(over: Record<string, unknown>, who: Person, token = "valid-token") {
+  return callWith(over, "/rooms", {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, turnstileToken: token },
+  });
+}
+export function checkVia(
+  over: Record<string, unknown>,
+  code: string,
+  who: Person,
+  turnstileToken?: string,
+) {
+  return callWith(over, `/rooms/${code}/check`, {
+    ip: who.ip,
+    body: { deviceId: who.deviceId, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
+}
+
 interface JoinOptions {
   origin?: string | null;
+  /** Some of the Worker's bindings swapped (e.g. `{ REJOINS: fakeLimit(20) }`). */
+  overrides?: Record<string, unknown>;
   /** The hello sent right after connecting (like the website does). `false` sends nothing. */
   hello?: { name?: string; seatKey?: string; colour?: string; offset?: number | null } | false;
 }
 
 /** Opens the room's WebSocket, says hello, and collects everything the server sends. */
 export async function join(code: string, who: Person, opts: JoinOptions = {}) {
-  const res = await call(`/rooms/${code}/ws?device=${who.deviceId}`, {
-    ip: who.ip,
-    origin: opts.origin,
-    headers: { Upgrade: "websocket" },
-  });
+  const path = `/rooms/${code}/ws?device=${who.deviceId}`;
+  const how = { ip: who.ip, origin: opts.origin, headers: { Upgrade: "websocket" } };
+  const res = opts.overrides ? await callWith(opts.overrides, path, how) : await call(path, how);
   if (res.status !== 101 || !res.webSocket) return { res, socket: null };
 
   const ws = res.webSocket;

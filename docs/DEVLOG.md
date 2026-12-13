@@ -1465,3 +1465,41 @@ guide. Before it, a five-reviewer audit of all the code; its launch-blockers tha
 down until midnight UTC, a couple getting stuck) were deliberately deferred by the owner and are written down in
 SECURITY.md and the backlog. On the first deploy: the free plan accepted the flood limits, the brake's query worked
 against the real account (21 requests, 0.5 GB-s of test traffic), and a whole date worked on two phones.
+
+## 32. Pre-launch fixes (and the version number)
+
+**When:** _(merge date)_ · **PR:** #48 · **Tag:** `progress/48-prelaunch-fixes` · **Version:** _(next release)_
+
+**What:** What the pre-launch audit found and the owner deferred to go live, fixed before sharing the link. Fake
+bot-check answers, refused checks and reconnects no longer write to storage (Cloudflare's in-memory limits count
+them); the flood limit is 60 a minute per address, so one address alone can't use up the day; the daily check cap
+actually works now and asks for a bot check instead of locking out a phone network; a stranger with the code can't
+close a couple's booth; Ready waits for the video, so Pick can't get stuck; a partner can't swap your photos or make
+you re-send them in a loop. And the version, small in the home page's corner.
+
+**Story beats:**
+
+1. 1.0.0 was live (#45, #46). "Now what?": the owner set the order (security, then analytics, the new activity
+   last). The privacy page moved to the analytics PR: PostHog cookieless for everyone, after a long talk about
+   consent banners (Europe must be asked first; Korea, China and India too; elsewhere a notice is enough) and why a
+   time zone is a fair guess of where someone is. "Keep it simple": cookieless, no banner.
+2. CI on `main` went red once after the release: a flood test crossed a clock minute (Cloudflare counts per clock
+   minute). The owner didn't want a tiny PR for it, so it rides here.
+3. Writing the spec found a bug the audit missed: the 500-checks-a-day cap started again with every 10-minute
+   window, so it never took effect.
+4. The owner questioned every number. "How did you work out a date is about 10 requests? Bad internet? 8 hours on
+   the call?" Counted properly: about 6, the call itself 0, a drop up to 8 tries. And the day's 100,000 is about 70 a
+   minute, so 60 (not 120) means one address alone can't take Magnolia down. "If I refresh, can I not rejoin?"
+   (yes you can: the count only moved). "20 seconds stuck is way too long": no timer, Ready waits for the video.
+5. "Show me in the browser, not screenshots": a clickable mockup page with the two questions on it.
+6. The tests: Cloudflare's in-memory limits count on the real clock, so in the tests they're roomy and the real
+   ones (read from `wrangler.jsonc`) are swapped in for the tests of those limits. A race appeared and was caught:
+   an extra hash while choosing a seat let two people arriving at once both get the guest seat (moved earlier).
+7. The independent review found two highs: a stranger's WebSocket "hello" still used the couple's time, and the
+   IPv6 "3 calls, not 6" saving let refusals higher up write a new household counter each time (it's back to
+   looking first). Also: the strangers' count lived only in memory, and a photo counted as sent when handed to the
+   connection, not when it arrived. All fixed with failing tests first.
+
+**Numbers:** shared 215, web 930, realtime 574 tests; e2e: 441 passed (twice: once with one Firefox colour test
+flaky, then none), the affected specs 3× in Chrome, Firefox and Safari; mutations: 25 planted, 25 caught (18, then 7
+for the review's fixes); reviews: the audit's findings, an independent review (2 high, 2 medium, 2 low, all fixed).

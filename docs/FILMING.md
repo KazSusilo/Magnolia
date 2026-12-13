@@ -576,3 +576,30 @@ then the deploy itself, done together after this PR merges.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/44-deploy.md` (Decisions, Changes); `docs/DEPLOY.md`; the
 `progress/44-deploy` tag when it merges.
+
+## Chapter 25: Pre-launch fixes, and the version number (#48)
+
+**Goal:** close what the pre-launch audit found before sharing the link: ways one script could take Magnolia down for
+a day, a stranger closing a couple's booth, and a couple stuck on Pick.
+
+**Key moments**
+
+- Live on 1.0.0, then "now what?": the owner laid out the order (security first, then analytics, the new activity
+  last); the privacy page moved to the analytics PR, cookieless, after a long talk about consent banners, where the
+  rules differ (Europe, Korea, China, India), and why time zones beat IP addresses for guessing.
+- CI on `main` went red once: a flood test crossed a clock minute. Fixed here instead of in its own tiny PR.
+- Writing the spec turned up a bug the audit missed: the 500-checks-a-day cap restarted every 10 minutes, so it
+  never took effect.
+- The owner's questions changed the numbers: "how do you know a date is 10 requests? bad internet? 8 hours?" led to
+  counting them properly (about 6; the call itself is 0) and to 60 a minute, because the day's allowance is about 70
+  a minute. "20 seconds is way too long" replaced Pick's timer with Ready waiting for the video.
+- Mockups in the browser, not screenshots: a clickable page with the two questions on it.
+- The independent review found two highs: a stranger's WebSocket "hello" still used the couple's time, and an IPv6
+  shortcut brought back storage writes. Both fixed with failing tests first; 25 planted bugs, 25 caught.
+
+**Show on screen:** the clickable mockup page (Ready's three states, the version); the home page's corner; Ready
+greyed with "Waiting for the video to connect…"; the spec's Changes log (the questions, then the review).
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/48-prelaunch-fixes.md` (Decisions, Changes) and its
+screenshots in `docs/specs/48-prelaunch-fixes/`; the `exp/48-prelaunch-mockups` branch; the `progress/48-prelaunch-fixes`
+tag when it merges. The raw mockup code and the chat history are kept privately, outside the repo.

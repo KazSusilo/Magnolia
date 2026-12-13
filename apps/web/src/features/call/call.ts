@@ -31,6 +31,8 @@ export interface CallState {
   partnerMedia: { camera: boolean; mic: boolean; hasMic?: boolean } | null;
   /** "idle" while there's no call to connect (you or your partner haven't joined it). */
   link: LinkState | "idle";
+  /** #48 P7: the video has connected at least once on this page (so "connecting" now means it dropped). */
+  linkedOnce: boolean;
   /** The direct channel to your partner's browser, for the photos (#18); null until it opens. */
   photoChannel: RTCDataChannel | null;
   /** "new-person": someone else took your partner's seat, so you left the call (click again if it's them). */
@@ -48,6 +50,7 @@ export const INITIAL: CallState = {
   remote: null,
   partnerMedia: null,
   link: "idle",
+  linkedOnce: false,
   photoChannel: null,
   notice: null,
 };
@@ -441,7 +444,10 @@ export class CallController {
           // A new or reconnected call (#38 P2): 720p, and the stepping starts again.
           if (state === "connected" && this.state.link !== "connected") this.startQuality();
           else if (state !== "connected") this.stopQuality();
-          this.set({ link: state });
+          this.set({
+            link: state,
+            ...(state === "connected" && !this.state.linkedOnce ? { linkedOnce: true } : {}),
+          });
         },
         // Only the current connection's channel (an older one's is ignored; #18 P4).
         onChannel: (channel) => {

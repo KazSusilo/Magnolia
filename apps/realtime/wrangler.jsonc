@@ -27,9 +27,18 @@
   // #44 P5: a per-address flood limit in front of everything (in memory at each Cloudflare location: no storage
   // writes, no counter objects woken). The namespace id is ours to pick, unique in the account.
   "ratelimits": [
-    { "name": "FLOOD", "namespace_id": "4401", "simple": { "limit": 300, "period": 60 } },
-    // (Per IPv6 /48, 10×: rotating through a /48's households doesn't get around it.)
-    { "name": "FLOOD_WIDE", "namespace_id": "4403", "simple": { "limit": 3000, "period": 60 } },
+    // #48 P3: 60 a minute (was 300): the day's 100,000 is about 70 a minute, so one address alone can't use it up.
+    { "name": "FLOOD", "namespace_id": "4401", "simple": { "limit": 60, "period": 60 } },
+    // (Per IPv6 /48, 5×: rotating through a /48's households doesn't get around it.)
+    { "name": "FLOOD_WIDE", "namespace_id": "4403", "simple": { "limit": 300, "period": 60 } },
+    // #48 P1: failed bot checks, counted here instead of in storage (per network; per IPv6 /48).
+    { "name": "BOT_FAILS", "namespace_id": "4405", "simple": { "limit": 10, "period": 60 } },
+    { "name": "BOT_FAILS_WIDE", "namespace_id": "4407", "simple": { "limit": 200, "period": 60 } },
+    // #48 P2: code checks and connections without a pass, refused here before any counter object.
+    { "name": "CHECKS", "namespace_id": "4409", "simple": { "limit": 30, "period": 60 } },
+    { "name": "CHECKS_WIDE", "namespace_id": "4411", "simple": { "limit": 600, "period": 60 } },
+    // #48 P4: reloads and reconnects into your own booth (per device per booth), counted without a write.
+    { "name": "REJOINS", "namespace_id": "4413", "simple": { "limit": 20, "period": 60 } },
   ],
   // #44 P9: a second copy for trying a branch on real phones before merging (its own address and data). Bindings
   // aren't inherited by environments, so they're listed again.
@@ -46,8 +55,17 @@
       },
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
       "ratelimits": [
-        { "name": "FLOOD", "namespace_id": "4402", "simple": { "limit": 300, "period": 60 } },
-        { "name": "FLOOD_WIDE", "namespace_id": "4404", "simple": { "limit": 3000, "period": 60 } },
+        { "name": "FLOOD", "namespace_id": "4402", "simple": { "limit": 60, "period": 60 } },
+        { "name": "FLOOD_WIDE", "namespace_id": "4404", "simple": { "limit": 300, "period": 60 } },
+        { "name": "BOT_FAILS", "namespace_id": "4406", "simple": { "limit": 10, "period": 60 } },
+        {
+          "name": "BOT_FAILS_WIDE",
+          "namespace_id": "4408",
+          "simple": { "limit": 200, "period": 60 },
+        },
+        { "name": "CHECKS", "namespace_id": "4410", "simple": { "limit": 30, "period": 60 } },
+        { "name": "CHECKS_WIDE", "namespace_id": "4412", "simple": { "limit": 600, "period": 60 } },
+        { "name": "REJOINS", "namespace_id": "4414", "simple": { "limit": 20, "period": 60 } },
       ],
     },
   },

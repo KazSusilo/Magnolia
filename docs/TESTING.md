@@ -157,6 +157,20 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
+### #48 (pre-launch fixes)
+
+- Cloudflare's in-memory limits (`ratelimits` in `wrangler.jsonc`: FLOOD, BOT_FAILS, CHECKS, REJOINS and their
+  `_WIDE` copies) count per clock minute on the real clock, which the tests' pretend clocks can't move. So
+  `apps/realtime/vitest.config.ts` makes each one roomy in the tests, and adds a copy with the real numbers, read from
+  `wrangler.jsonc` itself, as `<NAME>_REAL`. The tests of those limits swap it in (`callWith(realLimits("FLOOD"))`), or
+  a stand-in that says no after N (`fakeLimit(10)`), so a refusal at a limit is tested without waiting a minute.
+- `countingLimiters()` swaps in a LIMITER that records each counter call: "a refused check wakes no counter" is
+  tested by the calls, not just by what's stored.
+- Strangers' connections are tested through the WebSocket too (their "hello" mustn't use the couple's time), and the
+  strangers' count across the room leaving memory (a fresh `Room` on the same storage).
+- The photo channel: a copy "handed over" isn't "arrived"; the tests play a partner who never confirms, one who
+  confirms then says "missing", and one who cuts copies off and reconnects.
+
 ### #44 (going live)
 
 - The browser tests run against the **static site as Cloudflare serves it**: `next build` exports the files, and
@@ -166,6 +180,9 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - Don't run the browser tests while `pnpm dev` is running: Next's build cache is shared (`.next`).
 - `apps/realtime/test/deploy44.test.ts` reads `wrangler.jsonc` itself (no preview addresses, no per-request logs,
   the flood limits) and drives the flood limit for real (Cloudflare's local server has the rate limiter).
+  The limiter counts per **clock minute** (windows start at :00), so a flood test that crossed :00 saw the count
+  start again and the "one over" request pass (CI on `main` failed once this way, 2026-12-13). Each flood test now
+  starts early enough in a minute to finish inside it (`freshMinute`, waits at most a minute).
 - Known gaps: the real Turnstile only on the real site (DEPLOY's checks); the brake's analytics fields only with
   your token (`scripts/check-analytics.mjs`); whether the free plan allows the rate limiter only at the first
   deploy.

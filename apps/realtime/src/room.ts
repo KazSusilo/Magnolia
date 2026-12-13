@@ -29,7 +29,8 @@ import {
   type ServerMessage,
   type Signal,
 } from "@magnolia/shared";
-import { limiterFor } from "./identity";
+import { limiterFor, limiterName } from "./identity";
+import { VISITOR_HEADER } from "./http";
 import { logLimit, logRoomEnded, type RoomSummary } from "./log";
 import { generateSecret, sameHash, sha256Hex } from "./keys";
 import { takeToken, type Bucket } from "./windows";
@@ -38,6 +39,11 @@ import { takeToken, type Bucket } from "./windows";
 interface Seat {
   /** SHA-256 of the seat's current key (null until someone first sits here). Only one key works at a time. */
   keyHash: string | null;
+  /**
+   * #48 P4: the counter name of the device last seated here (a salted hash, never the device ID), so its rejoin pass
+   * can be ended when someone else takes the seat over.
+   */
+  holder?: string;
 }
 
 /** Stored when the room is created. A room without this doesn't exist. */
@@ -75,6 +81,11 @@ interface Usage {
   reconnects: number;
   /** Which seats have been sat in (a bit per seat), so a seat's second seating counts as a reconnect. */
   seatsUsed: number;
+  /**
+   * #48 P6: strangers' looks at the full booth this hour. Here (carried in the connections, never written) so it
+   * survives the room leaving memory during a quiet call (review).
+   */
+  visits?: { count: number; resetAt: number };
 }
 
 function newUsage(): Usage {
@@ -99,6 +110,8 @@ function newUsage(): Usage {
 interface Attachment {
   state: "pending" | "seated" | "closed";
   seat?: number;
+  /** #48 P6: came in without a pass (marked by the Worker): a stranger's until it sits down. */
+  visitor?: boolean;
   /** The device ID from the URL (for its rejoin pass and room limits). */
   device?: string;
   /** Last time we heard anything but a keep-alive (keep-alives are tracked by the runtime). */
@@ -229,22 +242,54 @@ export class Room extends DurableObject<Env> {
     return (await this.meta()) !== undefined && this.seated().length > 0;
   }
 
-  /** Milliseconds until a busy room opens again (#40 P1), 0 if it isn't busy. */
-  async busyFor(): Promise<number> {
+  /**
+   * Milliseconds until a busy room opens again (#40 P1), 0 if it isn't busy. For a stranger (`visitor`, #48 P6),
+   * also until the hour's looks at the full booth are counted again.
+   */
+  async busyFor(opts: { visitor?: boolean } = {}): Promise<number> {
     const u = await this.usage();
-    return Math.max(0, u.busyUntil - Date.now());
+    const now = Date.now();
+    const v = u.visits;
+    const visitorsUntil =
+      opts.visitor && v && now < v.resetAt && v.count >= LIMITS.roomVisitorChecksPerHour
+        ? v.resetAt
+        : 0;
+    return Math.max(0, u.busyUntil - now, visitorsUntil - now);
   }
 
-  async status(): Promise<RoomStatus> {
+  /**
+   * Is the booth open, full, busy, ended? `visitor`: asked for someone without a seat in it (a code check, #48 P6),
+   * which doesn't count towards the couple's awake time (a stranger can't close it); at most
+   * `roomVisitorChecksPerHour` of those an hour while it's full, then "busy" (only to them).
+   */
+  async status(opts: { visitor?: boolean } = {}): Promise<RoomStatus> {
     const meta = await this.meta();
     if (!meta) {
       const retired = await this.retired();
       return retired && retired.until > Date.now() ? retired.reason : "not-found";
     }
-    if (await this.chargeVisit()) return (await this.meta()) ? "busy" : "ended";
+    if (opts.visitor) {
+      const u = await this.usage();
+      if (u.busyUntil > Date.now()) return "busy"; // (the couple's own time: as for anyone)
+    } else if (await this.chargeVisit()) return (await this.meta()) ? "busy" : "ended";
     // Silent connections don't count (but aren't removed here: that happens quietly when someone joins).
     const live = this.seated().filter((ws) => !this.isStale(ws, Date.now()));
-    return live.length >= meta.maxParticipants ? "full" : "open";
+    const full = live.length >= meta.maxParticipants;
+    if (opts.visitor && full && !(await this.countVisitor())) return "busy";
+    return full ? "full" : "open";
+  }
+
+  /** #48 P6: counts one stranger's look at the full booth; false once this hour's are used up. */
+  private async countVisitor(now = Date.now()): Promise<boolean> {
+    const u = await this.usage();
+    if (!u.visits || now >= u.visits.resetAt) u.visits = { count: 0, resetAt: now + HOUR_MS };
+    if (u.visits.count >= LIMITS.roomVisitorChecksPerHour) {
+      logLimit("roomVisitorChecksPerHour", "room");
+      return false;
+    }
+    u.visits.count++;
+    this.shareUsage(u);
+    return true;
   }
 
   /** Opens a WebSocket. The Worker has already checked origin, rate limits and the code. */
@@ -255,7 +300,11 @@ export class Room extends DurableObject<Env> {
     const meta = await this.meta();
     if (!meta) return new Response("Room not found", { status: 404 });
 
-    if (await this.chargeVisit()) return new Response("Room is busy", { status: 429 });
+    // A connection from someone without a pass (#48 P6) is a visitor's: it doesn't use the couple's time (the front
+    // door's check has counted it as a look). Everyone else's is charged as a visit (#40 P1).
+    const visitor = request.headers.get(VISITOR_HEADER) === "1";
+    if (!visitor && (await this.chargeVisit()))
+      return new Response("Room is busy", { status: 429 });
     // Everyone seated, plus one newcomer saying hello (e.g. someone back with their key while their old
     // connection still looks alive). A newcomer takes the slot from one that hasn't said hello (#40 P7: a
     // stranger with the code holding it silently can't keep your partner out for 10 s at a time).
@@ -278,6 +327,7 @@ export class Room extends DurableObject<Env> {
       bucket: { tokens: LIMITS.messageBurst, refilledAt: now },
       connectedAt: now,
       lastNameAt: 0,
+      ...(visitor ? { visitor: true } : {}),
     } satisfies Attachment);
     await this.scheduleAlarm();
     return new Response(null, { status: 101, webSocket: client });
@@ -290,7 +340,9 @@ export class Room extends DurableObject<Env> {
     // (at most 10 s). Past 20 minutes an hour or 60 a day, everyone is closed out until the window ends.
     const usage = await this.usage(me);
     me.usage = usage;
-    if (this.chargeAwake(usage, Date.now())) {
+    // (#48 P6, review: a stranger's connection, until it sits down with a seat key, doesn't use the couple's time.)
+    const stranger = me.visitor === true && me.state === "pending";
+    if (!stranger && this.chargeAwake(usage, Date.now())) {
       ws.serializeAttachment(me);
       return this.closeBusy(usage);
     }
@@ -983,6 +1035,8 @@ export class Room extends DurableObject<Env> {
     const givenHash = hello.seatKey ? await sha256Hex(hello.seatKey) : null;
     const newKey = generateSecret();
     const newKeyHash = await sha256Hex(newKey);
+    // (#48 P4: who this is, as a salted hash, for the seat's record.)
+    const holder = me.device ? await limiterName(this.env, "device", me.device) : undefined;
     // Free silent seats, except the one this person holds the key to (they're about to replace it quietly,
     // so their partner sees no "left, then joined" flicker).
     const before = givenHash ? await this.meta() : undefined;
@@ -1010,6 +1064,8 @@ export class Room extends DurableObject<Env> {
           other.serializeAttachment({ ...attachment(other), state: "closed" });
           other.close(CLOSE_CODES.replaced, "Joined elsewhere");
         }
+        if (holder && meta.seats[seat]!.holder !== holder)
+          meta.seats[seat] = { ...meta.seats[seat]!, holder }; // (#48 P4; saved only if it changed)
         return this.seatAs(ws, me, meta, seat, hello.colour, undefined, false, hello.offset);
       }
     }
@@ -1029,8 +1085,10 @@ export class Room extends DurableObject<Env> {
     if (await this.tooManySeatings(ws, seat)) return;
     // Someone else held this seat (with a key we're now revoking): their partner should know it's a new person.
     const takeover = meta.seats[seat]!.keyHash !== null;
-    meta.seats[seat] = { keyHash: newKeyHash };
-    return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover, hello.offset);
+    // (#48 P4: the device that held it can't come back in on its rejoin pass; ended once they're seated.)
+    const replaced = takeover ? meta.seats[seat]!.holder : undefined;
+    meta.seats[seat] = { keyHash: newKeyHash, ...(holder ? { holder } : {}) };
+    return this.seatAs(ws, me, meta, seat, hello.colour, newKey, takeover, hello.offset, replaced);
   }
 
   /** This seat's budget as it stands: from its other connections, or as saved when someone last left it. */
@@ -1061,6 +1119,8 @@ export class Room extends DurableObject<Env> {
     newKey?: string,
     takeover = false,
     offset?: number | null,
+    /** #48 P4: the counter name of the device whose seat this was (its rejoin pass ends). */
+    replaced?: string,
   ) {
     const others = this.seated(ws);
     me.state = "seated";
@@ -1193,6 +1253,10 @@ export class Room extends DurableObject<Env> {
         if (code) {
           const device = await limiterFor(this.env, "device", me.device);
           await device.grantRejoinPass(code, meta.createdAt + LIMITS.maxSessionMs);
+          if (replaced && replaced !== (await limiterName(this.env, "device", me.device))) {
+            const old = this.env.LIMITER.get(this.env.LIMITER.idFromName(replaced));
+            await old.revokeRejoinPass(code);
+          }
         }
       } catch {
         // Not critical: without it, a reconnect just goes through a normal check.

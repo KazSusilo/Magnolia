@@ -1,5 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import root from "../../../../package.json";
 import { ACTIVITIES } from "@/features/activities/activities";
 import HomePage from "./page";
 
@@ -34,5 +35,15 @@ describe("HomePage", () => {
     const links = screen.getAllByRole("link");
     const available = ACTIVITIES.filter((a) => a.status === "available");
     expect(links.map((l) => l.getAttribute("href"))).toEqual(available.map((a) => a.href));
+  });
+});
+
+describe("#48 P10: the version on the home page", () => {
+  it("shows the released version (the top-level package.json's, which each release updates), like v1.0.0", () => {
+    render(<HomePage />);
+    expect(root.version).toMatch(/^\d+\.\d+\.\d+$/);
+    const version = screen.getByText(`v${root.version}`);
+    // Small and grey, in the corner.
+    expect(version).toHaveClass("text-xs", "text-ink-soft", "absolute", "right-5", "bottom-5");
   });
 });

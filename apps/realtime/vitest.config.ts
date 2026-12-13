@@ -1,5 +1,35 @@
+import { readFileSync } from "node:fs";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+
+/**
+ * #48: Cloudflare's in-memory limits (`ratelimits` in wrangler.jsonc) count per clock minute on the real clock, which
+ * the tests' pretend clocks can't move. So in the tests each one is roomy (tests that make hundreds of requests from
+ * one pretend address aren't stopped by it), and a copy with the real numbers, read from wrangler.jsonc itself, is
+ * there as `<NAME>_REAL` for the tests of those limits (they swap it in: `callWith` in test/helpers.ts).
+ */
+const wrangler = JSON.parse(
+  readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/,(\s*[}\]])/g, "$1"),
+) as {
+  ratelimits?: Array<{
+    name: string;
+    namespace_id: string;
+    simple: { limit: number; period: 10 | 60 };
+  }>;
+};
+const ratelimits: Record<
+  string,
+  { namespace_id: string; simple: { limit: number; period: 10 | 60 } }
+> = {};
+for (const r of wrangler.ratelimits ?? []) {
+  ratelimits[r.name] = {
+    namespace_id: `${r.namespace_id}0`,
+    simple: { limit: 1_000_000, period: 60 },
+  };
+  ratelimits[`${r.name}_REAL`] = { namespace_id: r.namespace_id, simple: r.simple };
+}
 
 // Tests run inside a local copy of the real Workers runtime (Miniflare), including Durable Objects.
 export default defineConfig({
@@ -13,6 +43,7 @@ export default defineConfig({
           IP_HASH_SALT: "test-salt-0123456789abcdef0123456789abcdef",
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
         },
+        ratelimits,
       },
     }),
   ],

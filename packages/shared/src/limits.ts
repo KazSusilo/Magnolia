@@ -45,12 +45,11 @@ export const LIMITS = {
   codeChecksPerIpHardLimit: 200,
   codeCheckIpWindowMs: 10 * 60 * 1000,
   /**
-   * Reconnects (and reloads) per device per booth using its rejoin pass, per window. A couple on bad Wi-Fi
-   * might use a handful; past this, they fall back to a normal (counted) check, so a script that was seated
-   * once can't reconnect thousands of times for free.
+   * Reconnects (and reloads) per device per booth using its rejoin pass, a minute (#48 P4: counted in Cloudflare's
+   * memory, the REJOINS binding in apps/realtime/wrangler.jsonc, so they write nothing). Bad internet makes up to 8
+   * tries in 45 s; past this, a normal (counted) check, so a script that was seated once can't reconnect for free.
    */
   rejoinsPerDevicePerRoom: 20,
-  rejoinWindowMs: 10 * 60 * 1000,
   /** After a successful check, the device may open that room's WebSocket within this time without re-checking. */
   joinPassMs: 2 * 60 * 1000,
   /**
@@ -105,26 +104,29 @@ export const LIMITS = {
 
   /**
    * Code checks per network per minute (#40 P2), on top of the 10-minute limits above: a script can't use the
-   * 50 free checks in one burst.
+   * 50 free checks in one burst. #48 P2: also in Cloudflare's memory (CHECKS, and 20× per IPv6 /48: CHECKS_WIDE),
+   * checked before any counter object, together with connections without a pass.
    */
   codeChecksPerNetworkPerMinute: 30,
   /**
    * Code checks per network per day (the user, after the #40 review): wrong-code checks under the free 50 still
    * cost ~2 writes each, so without it a handful of addresses could use up the day's writes. A couple uses 2–5;
-   * reloads and reconnects with a rejoin pass don't count. The logs show if real networks hit it.
+   * reloads and reconnects with a rejoin pass don't count. #48 P5: past it, each check needs a passed bot check
+   * (not refused: a phone network's other people still get in). The logs show if real networks hit it.
    */
   codeChecksPerNetworkPerDay: 500,
 
   // --- Bot checks (#40 P2) ---
   /**
-   * Bot checks that FAIL (a made-up answer), per network and per device, in 10 minutes. At the limit that device
-   * gets no code checks and no room creation for 10 minutes; that network needs a passed bot check for each (its
-   * made-up answers are refused and not counted again, so real people there still get through). A MISSING bot
-   * check isn't counted: it's the website's normal first try on a busy network (counting it would pause a campus).
+   * Bot checks that FAIL (a made-up answer), per network a minute (#48 P1: in Cloudflare's memory, BOT_FAILS, so
+   * they write nothing; 200 per IPv6 /48: BOT_FAILS_WIDE). Over it, that network needs a passed bot check for each
+   * code check and new room for 10 minutes (one write; its made-up answers are refused and not counted again, so
+   * real people there still get through). A MISSING bot check isn't counted: it's the website's normal first try
+   * on a busy network. (No per-device count since #48: made-up device IDs dodged it, and anyone with your device ID
+   * could stop you everywhere.)
    */
-  failedBotChecksPerNetwork: 100,
-  failedBotChecksPerDevice: 5,
-  failedBotCheckWindowMs: 10 * 60 * 1000,
+  failedBotChecksPerNetworkPerMinute: 10,
+  failedBotChecksPerBuildingPerMinute: 200,
   failedBotCheckBlockMs: 10 * 60 * 1000,
 
   // --- IPv6 (#40 P4) ---
@@ -142,6 +144,12 @@ export const LIMITS = {
    * code, or back in your own booth) aren't counted.
    */
   connectionsPerIpPerMinute: 30,
+  /**
+   * #48 P6: checks of a FULL booth's code (and connections without a pass) by people without a seat in it, an hour.
+   * Kept apart from the couple's own awake time, so strangers can't close a booth; past it, they're told it's busy.
+   * While a seat is free they're never refused for this (your partner must always be able to join).
+   */
+  roomVisitorChecksPerHour: 30,
   connectionsPerNetworkPerDay: 2000,
   /** Messages per connection: sustained rate and short burst. */
   messagesPerSecond: 20,
@@ -182,10 +190,13 @@ export const LIMITS = {
   brakeAt: 0.9,
   /**
    * #44 P5: requests a minute from one address before Cloudflare's built-in limiter refuses them, in front of
-   * everything (set in apps/realtime/wrangler.jsonc; this is the number the docs and tests refer to). A person makes
-   * 2–10; a busy campus shares one address; a script makes thousands.
+   * everything (set in apps/realtime/wrangler.jsonc; this is the number the docs and tests refer to). #48 P3: 60
+   * (was 300): the day's 100,000 is about 70 a minute, so one address alone can't use it up. A date is about 6
+   * (create 3, join 3; the call itself 0); the busiest real minute found is about 20 (two people on one Wi-Fi both
+   * reconnecting); a script makes thousands. Per IPv6 /48: `floodPerBuildingPerMinute`.
    */
-  floodPerAddressPerMinute: 300,
+  floodPerAddressPerMinute: 60,
+  floodPerBuildingPerMinute: 300,
   brakeReadEveryMs: 5 * 60 * 1000,
   /** The free allowances (Cloudflare Workers Free, per day; verified 2026-12-12). */
   freeRequestsPerDay: 100_000,

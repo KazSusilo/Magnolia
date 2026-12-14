@@ -38,9 +38,14 @@ export function SiteStats({
   const pathname = usePathname();
   const first = useRef(true);
 
+  // Started now (events queue), the library loaded once the page has: it never slows the page down.
   useEffect(() => {
     if (!statsKey) return;
-    startAnalytics({ key: statsKey, host: statsHost(stats.host), load });
+    const when =
+      document.readyState === "complete"
+        ? undefined
+        : new Promise((loaded) => window.addEventListener("load", loaded, { once: true }));
+    startAnalytics({ key: statsKey, host: statsHost(stats.host), load, when });
   }, [statsKey, load]);
 
   // Each page viewed (also moving between pages inside the site).

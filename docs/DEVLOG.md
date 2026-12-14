@@ -1503,3 +1503,38 @@ you re-send them in a loop. And the version, small in the home page's corner.
 **Numbers:** shared 215, web 930, realtime 574 tests; e2e: 441 passed (twice: once with one Firefox colour test
 flaky, then none), the affected specs 3× in Chrome, Firefox and Safari; mutations: 25 planted, 25 caught (18, then 7
 for the review's fixes); reviews: the audit's findings, an independent review (2 high, 2 medium, 2 low, all fixed).
+
+## 33. Stats, cookieless, and a privacy page
+
+**When:** PR opened 2026-12-14 · **PR:** #51 · **Tag:** `progress/51-analytics` · **Version:** 1.0.2 (a patch:
+nothing new for couples to do)
+
+**What:** Stats with PostHog, cookieless: nothing kept on anyone's device, so no consent banner. Exactly 21 events,
+each tied to a decision (where couples give up, how often the video fails, which photobooth options get used, what
+goes wrong on which phones, whether real couples hit the limits), each property checked against an allow-list, never
+a name, a code, a key, a photo or an address. A date's events are linked by a random booth ID. The server sends one
+private, fake-proof summary when a booth ends. Plus "How was your date?" 👍 / 👎 at the bottom of the Done screen,
+and a four-line privacy page linked under the version. Off until the PostHog keys are set: the app works the same.
+
+**Story beats:**
+
+1. "Which stats are worth it?" then "where did these come from? are they standard?" and "what are we missing?": every
+   stat got a reason, and anything that wouldn't change a decision was dropped, including taps on "Coming soon" cards
+   ("is it even worth it?") and a comment box ("most people skip it").
+2. "Can people fake events?" The website's key is public (it has to be), so the counts that matter (booths, partners,
+   costs) come from the server, with a secret key, into a second, private project.
+3. The privacy page in the owner's own words, four lines, no GitHub or email. "Why no heatmap?": our screens are a few
+   buttons, the funnel already says where people stop, and a heatmap would need the room's address (with its code).
+4. The first real-browser run got no events at all: PostHog drops events from browsers that look like bots, and test
+   browsers do. The filter stays on for the real site; only the tests' local stand-in turns it off.
+5. The independent review found a high one: an error from an inline script (a browser extension) on the room page
+   gives the page's own address as its "file", so the code would have been sent. Also: the call's quality lost its
+   booth when leaving and wasn't sent when the tab closed, `hours_apart` was sent on each of the host's reloads, and
+   the route looked at one end only. All fixed with failing tests first.
+6. Mutation testing found two weak tests (a time-zone pair that gave the same answer both ways; the allow-list's
+   file-name check never tested on its own); both sharpened.
+7. PostHog's library was 126 KB (compressed) of mostly things we'd turned off; its slim build is 56 KB.
+
+**Numbers:** shared 215, web 1,033, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 50 planted, 50 caught (48, then
+2 after sharpening); reviews: a threat review and an independent review (1 high, 3 medium, 6 low; all fixed but one
+low, written down: a reload mid-activity looks like leaving).

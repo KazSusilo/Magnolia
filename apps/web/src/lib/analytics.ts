@@ -299,6 +299,8 @@ export function startAnalytics(opts: {
   key: string;
   host?: string;
   load?: () => Promise<PostHogLike>;
+  /** Waited for before loading the library (the page's load: it never slows the page); events queue meanwhile. */
+  when?: Promise<unknown>;
 }): void {
   if (!opts.key || client || starting) return;
   starting = true;
@@ -306,7 +308,8 @@ export function startAnalytics(opts: {
     opts.load ??
     (async () =>
       (await import("posthog-js/dist/module.slim.no-external")).default as unknown as PostHogLike);
-  load()
+  Promise.resolve(opts.when)
+    .then(() => load())
     .then((ph) => {
       ph.init(opts.key, {
         api_host: opts.host ?? POSTHOG_EU,

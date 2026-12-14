@@ -78,8 +78,9 @@ test.describe("@media #51: a whole date", () => {
     let booth = "";
     await expect(async () => {
       const all = (await (await page.request.get(STATS)).json()) as Event[];
-      const made = all.filter((e) => e.event === "booth_created");
-      booth = String(made.at(-1)?.properties?.booth ?? "");
+      // (This test's own 👍: other tests make booths at the same time.)
+      const mine = all.filter((e) => e.event === "date_feedback" && e.properties?.thumb === "up");
+      booth = String(mine.at(-1)?.properties?.booth ?? "");
       expect(booth).toMatch(/^[a-z0-9]{16}$/);
       const names = (await eventsFor(page, booth)).map((e) => e.event);
       const counts = JSON.stringify(

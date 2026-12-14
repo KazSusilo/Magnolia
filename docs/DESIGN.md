@@ -661,7 +661,7 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
 [`docs/specs/51-analytics.md`](specs/51-analytics.md). PostHog (free to 1 million events a month, no card; kept in the
 EU), **cookieless**: it runs in memory only, so nothing is kept on the device and there's no consent banner; each page
 load is a new anonymous visitor. Off unless the build has a project key. The library is bundled with the site
-(`posthog-js/no-external`: it never loads anything from PostHog); replay, click capture, heatmaps, surveys and flags
+(its slim build without outside scripts, 56 KB compressed: it never loads anything from PostHog); replay, click capture, heatmaps, surveys and flags
 are off.
 
 - **What's sent:** exactly 21 events, each with a fixed list of properties and the values each may have

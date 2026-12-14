@@ -31,6 +31,22 @@ describe("#51 P1: started by the site, only with a key", () => {
   });
 });
 
+describe("#51: the library waits for the page to load (it never slows the page)", () => {
+  it("not loaded while the page is still loading; the first page_viewed is sent once it has", async () => {
+    let loads = 0;
+    const counted = async () => (loads++, load());
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    render(<SiteStats statsKey="phc_test" load={counted} />);
+    await flush();
+    expect(loads).toBe(0);
+    Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+    window.dispatchEvent(new Event("load"));
+    await flush();
+    expect(loads).toBe(1);
+    expect(events("page_viewed")).toHaveLength(1);
+  });
+});
+
 describe("#51 P4: page_viewed", () => {
   it("the page's name, the ref tag, where from and the in-app browser; never the address", async () => {
     window.history.replaceState(null, "", "/?ref=summer-post&code=ABCDEF");

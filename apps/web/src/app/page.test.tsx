@@ -30,9 +30,9 @@ describe("HomePage", () => {
     ]);
   });
 
-  it("only links to available activities", () => {
+  it("only links to available activities (changed by #51 P7: the activity list's links; the footer has Privacy)", () => {
     render(<HomePage />);
-    const links = screen.getAllByRole("link");
+    const links = within(screen.getByRole("list")).getAllByRole("link");
     const available = ACTIVITIES.filter((a) => a.status === "available");
     expect(links.map((l) => l.getAttribute("href"))).toEqual(available.map((a) => a.href));
   });

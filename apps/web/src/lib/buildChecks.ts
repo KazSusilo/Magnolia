@@ -27,6 +27,13 @@ export function checkBuildEnv(
         "Create a Turnstile widget and set its site key (see docs/DEPLOY.md).",
     );
   }
+  // #51: the stats go to PostHog's EU address only; another address is for the browser tests' stand-in.
+  const stats = env.NEXT_PUBLIC_POSTHOG_HOST;
+  if (stats && stats !== "https://eu.i.posthog.com") {
+    throw new Error(
+      `NEXT_PUBLIC_POSTHOG_HOST is set to ${stats}: that's for the browser tests only. Remove it from this deploy's settings.`,
+    );
+  }
   const url = env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL;
   if (url && !url.startsWith(`${CLOUDFLARE_TURNSTILE}?`) && url !== CLOUDFLARE_TURNSTILE) {
     throw new Error(

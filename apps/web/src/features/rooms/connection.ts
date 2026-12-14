@@ -15,6 +15,7 @@ import {
   type ShootSettings,
   type Signal,
 } from "@magnolia/shared";
+import { RoomStats } from "./roomStats";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
 import { rememberColour, rememberedColour } from "./colourMemory";
@@ -223,7 +224,14 @@ export class RoomConnection {
     deps: Partial<ConnectionDeps> = {},
   ) {
     this.deps = { ...defaultDeps, ...deps };
+    this.stats = new RoomStats(() => this.deps.now());
+    // (#51: the date's last events, even when the page is closed without React tidying up.)
+    if (typeof window !== "undefined") window.addEventListener("pagehide", this.pageHidden);
   }
+
+  /** #51 P4: the date's events. */
+  private readonly stats: RoomStats;
+  private readonly pageHidden = () => this.stats.end();
 
   /** Swaps in newer callbacks (e.g. one that reads the latest name) without reconnecting. */
   setDeps(deps: Partial<ConnectionDeps>): void {
@@ -521,6 +529,8 @@ export class RoomConnection {
 
   /** Stops everything without leaving the seat (e.g. navigating away; the seat stays yours). */
   destroy(): void {
+    this.stats.end();
+    if (typeof window !== "undefined") window.removeEventListener("pagehide", this.pageHidden);
     this.destroyed = true;
     this.run++;
     this.clearTimers();
@@ -626,6 +636,7 @@ export class RoomConnection {
         this.everJoined = true;
         this.attempt = 0;
         this.roomName = msg.you.name; // the name the room has for you
+        this.stats.welcome(msg);
         this.welcomeName = msg.you.name;
         this.set({
           phase: "in-room",
@@ -900,7 +911,9 @@ export class RoomConnection {
   }
 
   private set(next: RoomState) {
+    const prev = this.state;
     this.state = next;
+    this.stats.update(prev, next);
     this.listeners.forEach((fn) => fn());
   }
 }

@@ -1,4 +1,5 @@
 import { LIMITS, type Role, type Signal } from "@magnolia/shared";
+import { track } from "@/lib/analytics";
 import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
 import {
   openCamera,
@@ -70,6 +71,7 @@ export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" 
       | "uploadBps"
       | "setCallSize"
       | "setKeepSize"
+      | "route"
     >
   >;
 
@@ -80,6 +82,8 @@ export interface CallDeps {
   createAudioContext: () => AudioContext | null;
   /** Phones stay at 720p (#38 P5). */
   isPhone: () => boolean;
+  /** The clock (#51: how long the video took to connect). */
+  now: () => number;
 }
 
 function browserAudioContext(): AudioContext | null {
@@ -98,6 +102,7 @@ const defaultDeps: CallDeps = {
   openCamera: () => openCamera(),
   createLink: (opts) => new PeerLink(opts),
   newSession: newSessionId,
+  now: () => Date.now(),
   createAudioContext: browserAudioContext,
   isPhone: () => isPhone(),
 };
@@ -133,6 +138,11 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
+  /** #51 P4: for the stats: when the current link started, whether the video dropped, gave up, its best size. */
+  private linkStartedAt = 0;
+  private dropped = false;
+  private failedSent = false;
+  private bestShort = 0;
   private partner: { camera?: number; held?: boolean } = {};
   /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
   private cameraSize: CameraSize = "call";
@@ -204,6 +214,8 @@ export class CallController {
       closeAudio(audio);
       return;
     }
+    // #51 P4: what the camera ask came to.
+    track("camera_result", { result: cameraResultName(result) });
     if (!result.ok) {
       closeAudio(audio);
       return this.set({ starting: false, problem: result.problem });
@@ -269,7 +281,9 @@ export class CallController {
 
   /** Your partner's incoming video right now, for the signal bars (#36 P10); null without a connection. */
   async videoSample(): Promise<VideoSample | null> {
-    return (await this.link?.videoSample?.()) ?? null;
+    const sample = (await this.link?.videoSample?.()) ?? null;
+    if (sample) this.bestShort = Math.max(this.bestShort, sample.shortSide);
+    return sample;
   }
 
   /** What you're sending, and whether it's held back for bandwidth (#36 P10); null without a connection. */
@@ -340,6 +354,7 @@ export class CallController {
   /** After the video gave up connecting: a fresh connection (same sessions). */
   retry() {
     if (!this.mySession) return;
+    track("try_again_pressed");
     // A new session, announced: the partner rebuilds their side too (the host then starts a fresh setup).
     this.closeLink();
     this.mySession = this.deps.newSession();
@@ -349,6 +364,11 @@ export class CallController {
 
   /** Leaving the page: turns the camera light off and closes the call. */
   destroy() {
+    // #51 P4: the best your partner's video reached on this page (from the signal bars' readings).
+    if (!this.destroyed && this.bestShort > 0) {
+      const best = this.bestShort >= 1000 ? "1080" : this.bestShort >= 700 ? "720" : "480";
+      track("call_quality", { best }, { leaving: true });
+    }
     this.destroyed = true;
     this.unsubscribe.forEach((fn) => fn());
     this.clearDeferred();
@@ -425,6 +445,27 @@ export class CallController {
     if (this.link) void this.link.handle(signal);
   }
 
+  /** #51 P4: the video's events: connected (once a page), dropped and back, gave up (once a page). */
+  private statsFor(state: LinkState, link: LinkHandle | null) {
+    const was = this.state.link;
+    if (state === "connected" && was !== "connected") {
+      if (!this.state.linkedOnce) {
+        const connect_s = Math.max(0, Math.round((this.deps.now() - this.linkStartedAt) / 1000));
+        void Promise.resolve(link?.route?.())
+          .catch(() => null)
+          .then((r) => track("video_connected", { connect_s, route: routeName(r ?? null) }));
+      } else if (this.dropped) track("video_back");
+      this.dropped = false;
+    } else if (state !== "connected" && was === "connected" && !this.dropped) {
+      this.dropped = true;
+      track("video_dropped");
+    }
+    if (state === "failed" && !this.failedSent && !this.state.linkedOnce) {
+      this.failedSent = true;
+      track("video_failed");
+    }
+  }
+
   /** A video connection only once BOTH of us have joined the call. */
   private connectIfBothIn() {
     if (this.link || !this.mySession || !this.partnerSession || !this.state.local) return;
@@ -441,6 +482,7 @@ export class CallController {
         },
         onState: (state) => {
           if (!isCurrent()) return;
+          this.statsFor(state, link);
           // A new or reconnected call (#38 P2): 720p, and the stepping starts again.
           if (state === "connected" && this.state.link !== "connected") this.startQuality();
           else if (state !== "connected") this.stopQuality();
@@ -466,6 +508,7 @@ export class CallController {
       return this.set({ link: "failed" });
     }
     this.link = link;
+    this.linkStartedAt = this.deps.now();
     this.set({ link: "connecting" });
     link.setLocalStream(this.state.local);
   }
@@ -615,4 +658,20 @@ export class CallController {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/** #51 P4: the camera ask's result, for the stats. */
+function cameraResultName(result: OpenResult): "allowed" | "refused" | "none" | "error" {
+  if (result.ok) return "allowed";
+  if (result.problem === "denied") return "refused";
+  if (result.problem === "no-camera") return "none";
+  return "error";
+}
+
+/** #51 P4: the route's name, from the chosen connection's own end. */
+function routeName(type: string | null): "direct" | "through-a-router" | "relay" | undefined {
+  if (type === "host") return "direct";
+  if (type === "srflx" || type === "prflx") return "through-a-router";
+  if (type === "relay") return "relay";
+  return undefined;
 }

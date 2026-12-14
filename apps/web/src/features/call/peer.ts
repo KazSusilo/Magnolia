@@ -349,6 +349,39 @@ export class PeerLink {
     return typeof bps === "number" && Number.isFinite(bps) ? bps : null;
   }
 
+  /**
+   * #51 P4: how the video gets through: the chosen pair's own end ("host": direct; "srflx"/"prflx": through a
+   * router; "relay": through a relay). Null if the browser doesn't say.
+   */
+  async route(): Promise<string | null> {
+    type Report = {
+      type?: string;
+      selectedCandidatePairId?: string;
+      localCandidateId?: string;
+      candidateType?: string;
+      state?: string;
+      nominated?: boolean;
+    };
+    const all = new Map<string, Report>();
+    let selected: string | undefined;
+    try {
+      (await this.pc.getStats()).forEach((r: Report, id: string) => {
+        all.set(id, r);
+        if (r.type === "transport" && r.selectedCandidatePairId)
+          selected = r.selectedCandidatePairId;
+      });
+    } catch {
+      return null;
+    }
+    let pair = selected ? all.get(selected) : undefined;
+    if (!pair) {
+      for (const r of all.values())
+        if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r;
+    }
+    const local = pair?.localCandidateId ? all.get(pair.localCandidateId) : undefined;
+    return local?.candidateType ?? null;
+  }
+
   /** A setup message from the partner (already checked by the room and our schemas). */
   async handle(signal: Signal): Promise<void> {
     if (this.closed || signal.kind === "media") return;

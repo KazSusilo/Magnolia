@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { newBoothId, sendBoothEnded } from "./stats";
 import {
   CLOSE_CODES,
   DEFAULT_BOOTH,
@@ -60,6 +61,8 @@ interface RoomMeta {
   boothVersion?: number;
   /** What the room has cost so far (#40 P1, P10), saved with the details whenever they're saved anyway. */
   usage?: Usage;
+  /** #51 P5: the booth's random ID for the stats (never the code). */
+  boothId?: string;
 }
 
 /**
@@ -215,7 +218,12 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
-  async create(maxParticipants: number, hostKeyHash: string, code?: string): Promise<boolean> {
+  async create(
+    maxParticipants: number,
+    hostKeyHash: string,
+    code?: string,
+    boothId: string = newBoothId(),
+  ): Promise<boolean> {
     if (await this.meta()) return false;
     // A retired code isn't handed to anyone new while old links to it may still be around.
     const retired = await this.retired();
@@ -232,6 +240,7 @@ export class Room extends DurableObject<Env> {
       seats,
       hostArrived: false,
       usage: { ...newUsage(), writes: code ? 2 : 1 },
+      boothId,
     });
     await this.scheduleAlarm();
     return true;
@@ -1237,6 +1246,7 @@ export class Room extends DurableObject<Env> {
       ...(newKey ? { seatKey: newKey } : {}),
       booth: me.booth!,
       at: Date.now(),
+      ...(meta.boothId ? { boothId: meta.boothId, openedAt: meta.createdAt } : {}),
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -1462,6 +1472,20 @@ export class Room extends DurableObject<Env> {
         reconnects: u.reconnects,
         endedBy,
       });
+      // #51 P9: the same, privately, to the stats (in the background; at most once: the room is deleted next).
+      if (meta.boothId) {
+        this.ctx.waitUntil(
+          sendBoothEnded(this.env.POSTHOG_SERVER_KEY, meta.boothId, {
+            open_min: Math.round((Date.now() - meta.createdAt) / 60_000),
+            awake_s: Math.round(u.awakeMs / 1000),
+            messages: u.messages,
+            reconnects: u.reconnects,
+            ended_by: endedBy,
+            // (Any seat but the host's was ever sat in.)
+            partner_came: (u.seatsUsed & ~1) !== 0,
+          }),
+        );
+      }
     }
     const until = Date.now() + LIMITS.retiredCodeTtlMs;
     await this.ctx.storage.deleteAll();

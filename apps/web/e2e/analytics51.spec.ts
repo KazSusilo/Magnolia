@@ -1,0 +1,123 @@
+import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
+
+/**
+ * #51: the stats in two real browsers (docs/specs/51-analytics.md). The test website sends them to the local
+ * stand-in (e2e/fake-turnstile-server.mjs), never to PostHog; this reads back what it was sent.
+ */
+type Page = import("@playwright/test").Page;
+type Event = { event: string; properties?: Record<string, unknown> };
+const STATS = "http://127.0.0.1:3199/posthog-events";
+
+async function eventsFor(page: Page, booth: string): Promise<Event[]> {
+  const all = (await (await page.request.get(STATS)).json()) as Event[];
+  return all.filter((e) => e.properties?.booth === booth);
+}
+/** Everything this browser keeps, as text (to check that no event carries any of it). */
+async function kept(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const s of [localStorage, sessionStorage]) {
+      for (let i = 0; i < s.length; i++) out.push(s.getItem(s.key(i)!) ?? "");
+    }
+    return out;
+  });
+}
+
+test.describe("#51 P7: the privacy page", () => {
+  test("linked from the home page; the four lines; nothing else to click but home", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Privacy" }).click();
+    await expect(page).toHaveURL(/\/privacy\/?$/);
+    await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(4);
+    await expect(page.getByText("Nothing is stored on your device to track you.")).toBeVisible();
+  });
+});
+
+test.describe("@media #51: a whole date", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
+
+  test("P2, P3, P4, P5, P6: the date's events arrive, linked by the booth ID; none holds the code, a name, a key or a device ID; nothing kept for the stats", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const code = await createBooth(page, "Persephone");
+    await page.getByRole("button", { name: "Turn on camera" }).click();
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Theodora");
+    await startPhotobooth(page, sam.page);
+    await sam.page.getByRole("button", { name: "Turn on camera" }).click();
+    for (const p of [page, sam.page]) await p.getByRole("radio", { name: /^Polaroid/ }).click();
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
+    await page.getByRole("button", { name: "1 by 1" }).click();
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+        timeout: 20_000,
+      });
+    }
+    await page.getByRole("button", { name: /^Photo 2\b/ }).click();
+    for (const p of [page, sam.page]) {
+      await p.getByRole("button", { name: "Next" }).click({ timeout: 20_000 });
+    }
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("heading", { name: "Your card is ready" })).toBeVisible();
+    }
+    const saving = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download" }).click();
+    await saving;
+    // P6: at the very bottom of the Done column.
+    await page.getByRole("button", { name: "It was good" }).click();
+    await expect(page.getByText("Thanks! 💛")).toBeVisible();
+
+    // The booth's ID, from the stats themselves (P5: 16 random characters).
+    let booth = "";
+    await expect(async () => {
+      const all = (await (await page.request.get(STATS)).json()) as Event[];
+      const made = all.filter((e) => e.event === "booth_created");
+      booth = String(made.at(-1)?.properties?.booth ?? "");
+      expect(booth).toMatch(/^[a-z0-9]{16}$/);
+      const names = (await eventsFor(page, booth)).map((e) => e.event);
+      for (const want of [
+        "booth_created",
+        "partner_joined",
+        "video_connected",
+        "activity_started",
+        "activity_finished",
+        "photobooth_done",
+        "keepsake_saved",
+        "date_feedback",
+      ]) {
+        expect(names).toContain(want);
+      }
+    }).toPass({ timeout: 20_000 });
+
+    const all = (await (await page.request.get(STATS)).json()) as Event[];
+    const text = JSON.stringify(all);
+    const secrets = [
+      code,
+      code.replace("-", ""),
+      "Persephone",
+      "Theodora",
+      ...(await kept(page)).filter((v) => v.length >= 8),
+      ...(await kept(sam.page)).filter((v) => v.length >= 8),
+    ];
+    for (const s of secrets)
+      expect(text, `an event contains "${s.slice(0, 12)}…"`).not.toContain(s);
+    expect(text).not.toContain("/room/");
+    // P2: no cookies, and nothing of PostHog's kept in the browser.
+    for (const p of [page, sam.page]) {
+      expect(await p.context().cookies()).toEqual([]);
+      const keys = await p.evaluate(() => [
+        ...Object.keys(localStorage),
+        ...Object.keys(sessionStorage),
+      ]);
+      expect(keys.filter((k) => /ph_|posthog/i.test(k))).toEqual([]);
+    }
+    await sam.context.close();
+  });
+});

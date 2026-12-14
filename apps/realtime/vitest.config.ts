@@ -42,6 +42,8 @@ export default defineConfig({
           ALLOWED_ORIGINS: "http://127.0.0.1:3000",
           IP_HASH_SALT: "test-salt-0123456789abcdef0123456789abcdef",
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
+          // #51 P9: a pretend key for the server's private stats (the tests catch what would be sent).
+          POSTHOG_SERVER_KEY: "phc_test_server_key",
         },
         ratelimits,
       },

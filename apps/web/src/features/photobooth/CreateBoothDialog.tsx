@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@/lib/analytics";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
@@ -50,6 +51,8 @@ function CreateForm() {
         const result = await createRoom(token);
         if (result.ok) {
           saveSeatKey(result.code, result.seatKey);
+          // #51 P4: the start of every date.
+          track("booth_created", { booth: result.boothId });
           router.push(roomPath(result.code));
           return;
         }

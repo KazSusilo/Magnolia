@@ -189,3 +189,7 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
   looked at one end only; error messages now also blank long key-like words and paths; every event asks PostHog not
   to look up a location; a reconnect while the shoot is stopped isn't a retake; React's development double start no
   longer loses the date's end; the server waits (at most 3 s) for `booth_ended`, after the room is retired.
+- 2026-12-14, the owner's question ("8 hours, then the room dies, and they're still on the site sleeping?"):
+  `date_ended` and `call_quality` are sent when the room ends for good (the 8 hours, it ended while you were away,
+  you left), not only when the tab closes, which may be the next morning or never. A connection that gave up still
+  waits (Try again may bring you back).

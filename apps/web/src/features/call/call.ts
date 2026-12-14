@@ -191,7 +191,10 @@ export class CallController {
       room.onSignal((s, from) => this.onSignal(s, from)),
       // The booth ended (session over, opened elsewhere, seat taken…): the call ends, camera off.
       room.subscribe(() => {
-        if (room.getState().phase === "ended") this.leaveCall();
+        if (room.getState().phase === "ended") {
+          this.sendQuality(); // (#52: when the room ends, not only when the tab closes)
+          this.leaveCall();
+        }
       }),
     );
     const s = room.getState();

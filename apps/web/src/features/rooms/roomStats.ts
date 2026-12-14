@@ -39,6 +39,7 @@ export class RoomStats {
   /** Joined on a new seat on this page: this page says hours_apart (review: once a booth, not each reload). */
   private freshSeat = false;
   private wasStopped = false;
+  private dateSent = false;
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
@@ -72,6 +73,13 @@ export class RoomStats {
         });
       }
       this.leftMidActivity();
+      // The room is over for good (the 8 hours, it ended while you were away, you left): the date's length now, not
+      // when the tab closes (that may be the next morning, or never). (A connection that gave up may come back.)
+      const over =
+        next.reason === "session-ended" ||
+        next.reason === "left" ||
+        (next.reason === "failed" && next.failure?.problem === "room-ended");
+      if (over) this.dateEnded();
       return;
     }
     if (next.phase !== "in-room") return;
@@ -115,13 +123,20 @@ export class RoomStats {
     this.ended = true;
     if (this.firstIn !== null) {
       this.leftMidActivity();
-      track(
-        "date_ended",
-        { minutes: Math.max(0, Math.floor((this.now() - this.firstIn) / 60_000)) },
-        { leaving: true },
-      );
+      this.dateEnded();
     }
     if (this.booth && getBooth() === this.booth) setBooth(null);
+  }
+
+  /** How long the date was (once). */
+  private dateEnded() {
+    if (this.firstIn === null || this.dateSent) return;
+    this.dateSent = true;
+    track(
+      "date_ended",
+      { minutes: Math.max(0, Math.floor((this.now() - this.firstIn) / 60_000)) },
+      { leaving: true },
+    );
   }
 
   /** Whether `end()` has run (a connection started again makes new stats: React's strict mode, review). */

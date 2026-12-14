@@ -1534,7 +1534,10 @@ and a four-line privacy page linked under the version. Off until the PostHog key
 6. Mutation testing found two weak tests (a time-zone pair that gave the same answer both ways; the allow-list's
    file-name check never tested on its own); both sharpened.
 7. PostHog's library was 126 KB (compressed) of mostly things we'd turned off; its slim build is 56 KB.
+8. "What if they stay on call 8 hours, the room dies, and they're asleep on the site?" The date's length was only
+   sent when the tab closed, so it would have counted the night (or nothing, if the phone killed the tab). Now it's
+   sent when the room ends.
 
-**Numbers:** shared 215, web 1,034, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 50 planted, 50 caught (48, then
-2 after sharpening); reviews: a threat review and an independent review (1 high, 3 medium, 6 low; all fixed but one
+**Numbers:** shared 215, web 1,039, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 53 planted, 53 caught (48, then
+2 after sharpening, then 3 for the room ending); reviews: a threat review and an independent review (1 high, 3 medium, 6 low; all fixed but one
 low, written down: a reload mid-activity looks like leaving).

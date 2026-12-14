@@ -349,6 +349,42 @@ export class PeerLink {
     return typeof bps === "number" && Number.isFinite(bps) ? bps : null;
   }
 
+  /**
+   * #52 P4: how the video gets through: the chosen pair's own end ("host": direct; "srflx"/"prflx": through a
+   * router; "relay": through a relay). Null if the browser doesn't say.
+   */
+  async route(): Promise<string | null> {
+    type Report = {
+      type?: string;
+      selectedCandidatePairId?: string;
+      localCandidateId?: string;
+      remoteCandidateId?: string;
+      candidateType?: string;
+      state?: string;
+      nominated?: boolean;
+    };
+    const all = new Map<string, Report>();
+    let selected: string | undefined;
+    try {
+      (await this.pc.getStats()).forEach((r: Report, id: string) => {
+        all.set(id, r);
+        if (r.type === "transport" && r.selectedCandidatePairId)
+          selected = r.selectedCandidatePairId;
+      });
+    } catch {
+      return null;
+    }
+    let pair = selected ? all.get(selected) : undefined;
+    if (!pair) {
+      for (const r of all.values())
+        if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r;
+    }
+    const local = pair?.localCandidateId ? all.get(pair.localCandidateId) : undefined;
+    const remote = (pair as { remoteCandidateId?: string } | undefined)?.remoteCandidateId;
+    const far = remote ? all.get(remote) : undefined;
+    return worstRoute(local?.candidateType ?? null, far?.candidateType ?? null);
+  }
+
   /** A setup message from the partner (already checked by the room and our schemas). */
   async handle(signal: Signal): Promise<void> {
     if (this.closed || signal.kind === "media") return;
@@ -507,4 +543,14 @@ async function capBitrate(
   } catch {
     // Some browsers only allow this after the call connects; the browser's own default still applies.
   }
+}
+
+/**
+ * #52 review: the video's route is the worse of the two ends (a relay at either end means the relay was needed).
+ * Candidate types: "host" (direct), "srflx"/"prflx" (through a router), "relay".
+ */
+export function worstRoute(a: string | null, b: string | null): string | null {
+  const rank = (t: string | null) =>
+    t === "relay" ? 3 : t === "srflx" || t === "prflx" ? 2 : t === "host" ? 1 : 0;
+  return rank(a) >= rank(b) ? a : b;
 }

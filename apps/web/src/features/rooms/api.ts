@@ -21,7 +21,7 @@ export interface Failure {
   retryAfterSeconds?: number;
 }
 
-export type CreateResult = { ok: true; code: string; seatKey: string } | Failure;
+export type CreateResult = { ok: true; code: string; seatKey: string; boothId?: string } | Failure;
 export type CheckResult = { ok: true } | Failure;
 
 const TIMEOUT_MS = 10_000;
@@ -80,7 +80,12 @@ export async function createRoom(turnstileToken: string): Promise<CreateResult> 
     const parsed = CreateRoomResponseSchema.safeParse(res.json);
     if (!parsed.success) return { ok: false, problem: "unknown" };
     passes.set(parsed.data.code, Date.now());
-    return { ok: true, code: parsed.data.code, seatKey: parsed.data.seatKey };
+    return {
+      ok: true,
+      code: parsed.data.code,
+      seatKey: parsed.data.seatKey,
+      ...(parsed.data.boothId ? { boothId: parsed.data.boothId } : {}),
+    };
   }
   return failure(res.json);
 }

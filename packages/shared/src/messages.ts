@@ -92,6 +92,9 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     booth: BoothStateSchema,
     /** The room's clock when this was sent (the countdown runs on it). */
     at: z.number(),
+    /** #52 P5: the booth's random ID for the stats (never the code), and when the booth opened (room clock). */
+    boothId: z.string().optional(),
+    openedAt: z.number().optional(),
   }),
   /**
    * Someone took a seat. `takeover`: they joined without that seat's key while it had belonged to someone

@@ -1,5 +1,6 @@
 "use client";
 
+import { noteArrivedByCode } from "@/features/rooms/roomStats";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Dialog } from "@/components/ui/Dialog";
@@ -58,6 +59,7 @@ function JoinForm() {
     saveDisplayName(name ?? remembered);
     const result = await checkRoom(code, turnstileToken);
     if (result.ok) {
+      noteArrivedByCode(); // #52 P4: arrived by typing the code
       router.push(roomPath(code));
       return;
     }

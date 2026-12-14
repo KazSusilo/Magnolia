@@ -1,5 +1,7 @@
 "use client";
 
+import { DateFeedback } from "./DateFeedback";
+import { getBooth, track } from "@/lib/analytics";
 import {
   CARD_FRAME,
   FRAMES,
@@ -134,12 +136,22 @@ export function StyleStep({
         colours: booth.colours,
       });
       if (file) {
-        saveFile(file, cardFileName(booth.layout, date));
+        try {
+          saveFile(file, cardFileName(booth.layout, date));
+        } catch {
+          track("keepsake_failed", { activity: "photobooth", reason: "saving" });
+          setFailed(true);
+          return;
+        }
+        // #52 P4: kept (vs made): the "it worked" moment.
+        track("keepsake_saved", { activity: "photobooth", format: madeOf(booth.layout) });
         setDownloaded(true);
       } else {
+        track("keepsake_failed", { activity: "photobooth", reason: "drawing" });
         setFailed(true);
       }
     } catch {
+      track("keepsake_failed", { activity: "photobooth", reason: "drawing" });
       setFailed(true);
     } finally {
       setMaking(false);
@@ -326,6 +338,8 @@ export function StyleStep({
                 <p role="status" aria-label="Ready" className="sr-only">
                   {[...downloadLines, choiceLine].filter(Boolean).join(". ")}
                 </p>
+                {/* #52 P6: under everything in the column, once per date. */}
+                <DateFeedback booth={getBooth()} />
               </div>
             </div>
           ) : (

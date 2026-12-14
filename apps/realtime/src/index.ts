@@ -7,6 +7,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
 } from "@magnolia/shared";
+import { newBoothId } from "./stats";
 import { brakeFor } from "./brake";
 import { configured, localTestKeys } from "./config";
 import {
@@ -300,10 +301,11 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
-    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code)) {
+    const boothId = newBoothId();
+    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code, boothId)) {
       // The creator just passed the human check: let their first connection in without another one.
       await device.grantJoinPass(code, LIMITS.joinPassMs);
-      return json({ code, seatKey }, 201, origin);
+      return json({ code, seatKey, boothId }, 201, origin);
     }
   }
   await device.refund("rooms");

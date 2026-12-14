@@ -1,4 +1,5 @@
 import { Heart } from "lucide-react";
+import Link from "next/link";
 import { Squiggle } from "@/components/Squiggle";
 import { ActivityGrid } from "@/features/activities/ActivityGrid";
 import { ThemeToggle } from "@/features/theme/theme";
@@ -26,8 +27,13 @@ export default function HomePage() {
         made for connection
         <Heart aria-hidden className="size-4 fill-pink text-pink" />
       </footer>
-      {/* #48 P10: which version this is (for bug reports), small in the corner. */}
-      <p className="absolute right-5 bottom-5 text-xs text-ink-soft">v{APP_VERSION}</p>
+      {/* #48 P10: which version this is (for bug reports), small in the corner; #52 P7: the privacy page under it. */}
+      <p className="absolute right-5 bottom-5 flex flex-col items-end gap-0.5 text-xs text-ink-soft">
+        v{APP_VERSION}
+        <Link href="/privacy" className="underline-offset-2 hover:underline">
+          Privacy
+        </Link>
+      </p>
     </div>
   );
 }

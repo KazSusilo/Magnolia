@@ -16,6 +16,7 @@ export default function config(phase: string): NextConfig {
       securityHeaders({
         realtimeUrl: process.env.NEXT_PUBLIC_REALTIME_URL || "http://127.0.0.1:8787",
         turnstileScriptUrl: process.env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL || TURNSTILE_SCRIPT_URL,
+        statsHost: process.env.NEXT_PUBLIC_POSTHOG_HOST,
       }),
     );
   }

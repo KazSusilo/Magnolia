@@ -5,6 +5,7 @@
 // human check never arrived and every Safari test after it failed. A plain local address has no such step.
 // Started by playwright.config.ts; listens on 127.0.0.1 only (never on the network). Not part of the website.
 import { createServer } from "node:http";
+import { gunzipSync } from "node:zlib";
 
 const PORT = Number(process.env.FAKE_TURNSTILE_PORT ?? 3199);
 
@@ -31,9 +32,45 @@ const SCRIPT = `
 })();
 `;
 
+// #52: also a stand-in for PostHog, so the test website's stats never leave this computer. It keeps every event it's
+// sent (in memory) and hands them back at /posthog-events for the tests to check.
+const events = [];
+function readEvents(raw, query) {
+  let text = raw.toString("utf8");
+  if (query.get("compression") === "gzip-js" || (raw[0] === 0x1f && raw[1] === 0x8b)) {
+    text = gunzipSync(raw).toString("utf8");
+  } else if (text.startsWith("data=")) {
+    text = Buffer.from(decodeURIComponent(text.slice(5)), "base64").toString("utf8");
+  }
+  const body = JSON.parse(text);
+  const list = Array.isArray(body) ? body : Array.isArray(body.batch) ? body.batch : [body];
+  for (const e of list) events.push(e);
+}
+const cors = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "content-type",
+  "access-control-allow-methods": "POST, GET, OPTIONS",
+};
+
 createServer((req, res) => {
-  const path = new URL(req.url ?? "/", "http://localhost").pathname;
-  if (path === "/health") {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const path = url.pathname;
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, cors).end();
+  } else if (path === "/posthog-events") {
+    res.writeHead(200, { "content-type": "application/json", ...cors }).end(JSON.stringify(events));
+  } else if (req.method === "POST" && /^\/(e|i\/v0\/e|batch|capture)\/?$/.test(path)) {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => {
+      try {
+        readEvents(Buffer.concat(chunks), url.searchParams);
+      } catch {
+        events.push({ event: "(unreadable)" });
+      }
+      res.writeHead(200, { "content-type": "application/json", ...cors }).end('{"status":1}');
+    });
+  } else if (path === "/health") {
     res.writeHead(200, { "content-type": "text/plain" }).end("ok");
   } else if (path === "/siteverify" && req.method === "POST") {
     let body = "";

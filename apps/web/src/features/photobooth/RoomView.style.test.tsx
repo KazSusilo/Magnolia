@@ -9,6 +9,8 @@ import { FakeSocket, type ServerMessageWithoutClock } from "@/test/fakeSocket";
 import { FakeStream, asStream } from "@/test/fakeMedia";
 import type { CardRequest } from "./cardImage";
 import { PhotoExchange } from "./photoExchange";
+import { resetAnalytics, setBooth, startAnalytics } from "@/lib/analytics";
+import { resetDateFeedback } from "./DateFeedback";
 import { RoomView } from "./RoomView";
 
 /**
@@ -839,5 +841,72 @@ describe("#25 P1-P4: Back to lobby, next to Go again (now Lobby and Again, #30 P
     expect(screen.getByRole("heading", { name: "What shall we do?" })).toBeInTheDocument();
     await flush();
     expect(saved.get("ABCDEF")).toBeUndefined();
+  });
+});
+
+describe("#52 P4, P6: on the Done screen", () => {
+  const BOOTH = "k3m9x2pq7rtz4wcd";
+  let stats: Array<{ event: string; props: Record<string, unknown> }>;
+  beforeEach(async () => {
+    resetAnalytics();
+    resetDateFeedback();
+    stats = [];
+    startAnalytics({
+      key: "phc_test",
+      load: async () => ({
+        init: () => {},
+        capture: (event: string, props: Record<string, unknown>) =>
+          void stats.push({ event, props }),
+      }),
+    });
+    await act(async () => {});
+  });
+  const of = (name: string) => stats.filter((s) => s.event === name).map((s) => s.props);
+
+  it("keepsake_saved when the card is downloaded (a Polaroid is a card)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished());
+    setBooth(BOOTH);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    expect(of("keepsake_saved")).toHaveLength(1);
+    expect(of("keepsake_saved")[0]).toMatchObject({ booth: BOOTH, activity: "photobooth" });
+    expect(["card", "strip"]).toContain(of("keepsake_saved")[0]!.format);
+    expect(of("keepsake_failed")).toEqual([]);
+  });
+
+  it("keepsake_failed (drawing) when the card couldn't be made", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    makeFails = true;
+    await renderRoom(finished());
+    setBooth(BOOTH);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    expect(of("keepsake_failed")).toEqual([
+      { booth: BOOTH, activity: "photobooth", reason: "drawing", lang: "en" },
+    ]);
+    expect(of("keepsake_saved")).toEqual([]);
+  });
+
+  it("P6: How was your date? is the very last thing in the Done column", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    await renderRoom(finished());
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Download" }));
+    });
+    const column = doneSide();
+    const ask = within(column).getByText("How was your date?");
+    const reminder = within(column).getByText(/Don't forget to download your/);
+    expect(reminder.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const again = within(column).getByRole("button", { name: "Again" });
+    expect(again.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nothing visible after it in the column.
+    const all = Array.from(column.querySelectorAll("p, button")).filter(
+      (el) => !el.classList.contains("sr-only"),
+    );
+    const last = all.at(-1)!;
+    expect(last.closest("[data-testid=date-feedback]")).not.toBeNull();
   });
 });

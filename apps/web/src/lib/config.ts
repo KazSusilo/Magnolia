@@ -27,4 +27,14 @@ export const config = {
   turnstileScriptUrl: process.env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL || TURNSTILE_SCRIPT_URL,
 };
 
+/**
+ * #52 P1: the stats' PostHog project key (public, like the Turnstile site key). Not set: no stats (your machine, the
+ * unit tests). `NEXT_PUBLIC_POSTHOG_HOST` is for the browser tests only (their local stand-in on 127.0.0.1); any
+ * other value is ignored, and a real build refuses it (buildChecks.ts).
+ */
+export const stats = {
+  key: process.env.NEXT_PUBLIC_POSTHOG_KEY || "",
+  host: process.env.NEXT_PUBLIC_POSTHOG_HOST || "",
+};
+
 export const isConfigured = () => Boolean(config.realtimeUrl && config.turnstileSiteKey);

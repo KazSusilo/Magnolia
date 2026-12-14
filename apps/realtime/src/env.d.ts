@@ -28,6 +28,8 @@ declare namespace Cloudflare {
     /** #48 P4: rejoins per device per booth (20 a minute). */
     REJOINS?: RateLimit;
     CF_ACCOUNT_ID?: string;
+    /** #52 P9, set at the deploy (a secret): the private stats project's key. Without it, no booth_ended. */
+    POSTHOG_SERVER_KEY?: string;
   }
   interface Exports {
     default: Fetcher;

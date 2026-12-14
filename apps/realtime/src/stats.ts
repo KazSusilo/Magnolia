@@ -39,6 +39,7 @@ export async function sendBoothEnded(
     await fetcher(POSTHOG_CAPTURE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(3000),
       body: JSON.stringify({
         api_key: key,
         event: "booth_ended",

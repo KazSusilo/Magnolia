@@ -112,6 +112,8 @@ describe("#51 P2: cookieless, nothing kept on the device", () => {
       save_referrer: false,
       save_campaign_params: false,
       person_profiles: "never",
+      // The real site keeps PostHog's bot filter.
+      opt_out_useragent_filter: false,
     });
     expect(typeof c.before_send).toBe("function");
   });
@@ -126,6 +128,17 @@ describe("#51 P2: cookieless, nothing kept on the device", () => {
     expect(document.cookie).toBe(cookies);
     expect(localStorage.length).toBe(local);
     expect(sessionStorage.length).toBe(session);
+  });
+});
+
+describe("#51: the browser tests' stand-in", () => {
+  it("only there: test browsers (which look like bots) aren't filtered out", async () => {
+    startAnalytics({ key: "phc_test", host: "http://127.0.0.1:3199", load });
+    await loaded();
+    expect(inits[0]!.config).toMatchObject({
+      api_host: "http://127.0.0.1:3199",
+      opt_out_useragent_filter: true,
+    });
   });
 });
 
@@ -165,6 +178,14 @@ describe("#51 P3: never sent: names, codes, keys, device IDs, addresses", () => 
     expect(sent[3]!.props).toEqual({ booth: BOOTH, arrived_by: "code", lang: "en" });
     expect(sent[4]!.props).toEqual({ booth: BOOTH, lang: "en" });
     expect(sent[5]!.props).toEqual({ booth: BOOTH, hours: 14, lang: "en" });
+  });
+
+  it("script_error's where: only a script file's name, page or other (mutation testing: never a code)", async () => {
+    track("script_error", { name: "TypeError", where: "ABCDEF", message: "x" });
+    track("script_error", { name: "TypeError", where: "app-4f2a.js", message: "x" });
+    track("script_error", { name: "TypeError", where: "page", message: "x" });
+    await loaded();
+    expect(sent.map((s) => s.props.where)).toEqual([undefined, "app-4f2a.js", "page"]);
   });
 
   it("a ref tag of 20 characters is kept, 21 is dropped", async () => {
@@ -287,7 +308,8 @@ describe("#51 P3: never sent: names, codes, keys, device IDs, addresses", () => 
     expect(m).not.toMatch(/\d/);
     expect(m).not.toContain("ABCDEF");
     expect(m).not.toContain("http");
-    expect(cleanErrorMessage("x".repeat(300)).length).toBe(100);
+    // (Ordinary words: a long key-like word is blanked first, review.)
+    expect(cleanErrorMessage("word ".repeat(60)).length).toBe(100);
   });
 });
 

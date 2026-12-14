@@ -225,12 +225,10 @@ export class RoomConnection {
   ) {
     this.deps = { ...defaultDeps, ...deps };
     this.stats = new RoomStats(() => this.deps.now());
-    // (#51: the date's last events, even when the page is closed without React tidying up.)
-    if (typeof window !== "undefined") window.addEventListener("pagehide", this.pageHidden);
   }
 
   /** #51 P4: the date's events. */
-  private readonly stats: RoomStats;
+  private stats: RoomStats;
   private readonly pageHidden = () => this.stats.end();
 
   /** Swaps in newer callbacks (e.g. one that reads the latest name) without reconnecting. */
@@ -247,6 +245,13 @@ export class RoomConnection {
 
   /** Checks the code and connects. Safe to call again (e.g. "Try again"). */
   start(turnstileToken?: string): void {
+    // #51: started again after a stop (React's strict mode): new stats. (The date's last events are sent even when
+    // the page is closed without React tidying up.)
+    if (this.stats.isEnded) this.stats = new RoomStats(() => this.deps.now());
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.pageHidden);
+      window.addEventListener("pagehide", this.pageHidden);
+    }
     this.destroyed = false;
     this.clearTimers();
     this.stopSocket();

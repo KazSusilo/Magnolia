@@ -34,17 +34,24 @@ export class RoomStats {
   private startedAt = 0;
   private retakes = 0;
   private ended = false;
+  /** The booth this page's stats set (only that one is cleared at the end: review). */
+  private booth: string | null = null;
+  /** Joined on a new seat on this page: this page says hours_apart (review: once a booth, not each reload). */
+  private freshSeat = false;
+  private wasStopped = false;
 
   constructor(private readonly now: () => number = () => Date.now()) {}
 
   welcome(w: { you: Peer; seatKey?: string; boothId?: string; openedAt?: number; at: number }) {
     setBooth(w.boothId);
+    this.booth = getBooth();
     this.role = w.you.role;
     if (this.firstIn === null) this.firstIn = this.now();
     const byCode = arrivedByCode;
     arrivedByCode = false;
     // The one who joined, on a new seat (a new key), once a booth.
     if (w.you.role === "guest" && w.seatKey && w.boothId && w.openedAt !== undefined) {
+      this.freshSeat = true;
       if (joinedSent.has(w.boothId)) return;
       joinedSent.add(w.boothId);
       track("partner_joined", {
@@ -73,9 +80,10 @@ export class RoomStats {
     const from = prev.phase === "in-room" ? prev.booth.step : (this.step ?? b.step);
     this.step = b.step;
     this.activity = b.activity;
-    // Stopped mid-shoot, to be started again.
-    const wasStopped = prev.phase === "in-room" && prev.booth.shoot.stopped !== null;
-    if (b.step === "shoot" && b.shoot.stopped !== null && !wasStopped) this.retakes++;
+    // Stopped mid-shoot, to be started again (remembered across reconnects: review).
+    const stopped = b.step === "shoot" && b.shoot.stopped !== null;
+    if (stopped && !this.wasStopped) this.retakes++;
+    this.wasStopped = stopped;
     if (from === b.step) return;
     if (from === "lobby" && b.step !== "lobby") this.start();
     else if (from === "done" && b.step === "layout") {
@@ -84,7 +92,10 @@ export class RoomStats {
     } else if (b.step === "done") {
       track("activity_finished", {
         activity: b.activity,
-        seconds: Math.max(0, Math.round((this.now() - this.startedAt) / 1000)),
+        // (Not when it started on an earlier page load: review.)
+        seconds: this.startedAt
+          ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+          : undefined,
       });
       track("photobooth_done", {
         layout: b.layout,
@@ -110,7 +121,12 @@ export class RoomStats {
         { leaving: true },
       );
     }
-    setBooth(null);
+    if (this.booth && getBooth() === this.booth) setBooth(null);
+  }
+
+  /** Whether `end()` has run (a connection started again makes new stats: React's strict mode, review). */
+  get isEnded(): boolean {
+    return this.ended;
   }
 
   private start() {
@@ -127,7 +143,7 @@ export class RoomStats {
   }
 
   private hoursApart(b: BoothState) {
-    if (this.role !== "host") return;
+    if (this.role !== "guest" || !this.freshSeat) return;
     const { host, guest } = b.times;
     if (host === null || guest === null) return;
     const id = getBooth();

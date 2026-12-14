@@ -1,6 +1,6 @@
 # 51: Analytics (PostHog, cookieless) and the privacy page
 
-**Status:** Draft (round 2) · **PR:** #51 · **Tag:** `progress/51-analytics` · **Version:** a patch (1.0.2): nothing
+**Status:** Implemented in #51 (agreed 2026-12-14) · **PR:** #51 · **Tag:** `progress/51-analytics` · **Version:** a patch (1.0.2): nothing
 new for couples to do
 
 ## Goal
@@ -41,7 +41,8 @@ The privacy page (`/privacy`), the owner's words:
 ```
 
 Mockups: `exp/51-analytics-mockups` (`/mockup51`, `/mockup51/privacy`, and the feedback built into the real Done
-screen); screenshots in `docs/specs/51-analytics/`.
+screen), shown to the owner in the browser; the owner picked them as shown (one option each, with the privacy page in
+their own words). Screenshots of what shipped: `docs/progress/51-analytics/`.
 
 ## Promises
 
@@ -79,14 +80,22 @@ screen); screenshots in `docs/specs/51-analytics/`.
 | 11  | `activity_started` / `activity_finished`             | `booth`, `activity`, `seconds` (finished: for the photobooth, a card made)                                                                                  | How many dates reach the end; cards made                                                   |
 | 12  | `activity_left`                                      | `booth`, `activity`, `step`                                                                                                                                 | Which step to fix                                                                          |
 | 13  | `played_again`                                       | `booth`, `activity`                                                                                                                                         | Whether people want more than one round                                                    |
-| 14  | `photobooth_done`                                    | `booth`, `layout`, `frame`, `timer`, `one_by_one`, `retakes`, `lost`                                                                                        | Which options to keep, drop or default; how reliable the photo channel is                  |
+| 14  | `photobooth_done`                                    | `booth`, `layout`, `frame`, `timer`, `one_by_one`, `retakes` (times the shoot was stopped and started again)                                                | Which options to keep, drop or default                                                     |
 | 15  | `keepsake_saved`                                     | `booth`, `activity`, `format`                                                                                                                               | Cards kept (vs made): the "it worked" moment                                               |
 | 16  | `keepsake_failed`                                    | `booth`, `activity`, `reason`                                                                                                                               | Phones where saving breaks                                                                 |
 | 17  | `date_feedback`                                      | `booth`, `thumb` (up, down)                                                                                                                                 | How it felt; tied to devices, lengths and problems                                         |
 | 18  | `problem_shown`                                      | `problem` (the message's name: room-full, room-busy, too-many-attempts, challenge-required, busy-today, camera-blocked, video-failed, unsupported-browser…) | What people run into; with the server's logs, whether real couples hit the limits          |
 | 19  | `script_error`                                       | `name`, `where` (file name), `message` (first 100 characters, numbers removed)                                                                              | Bugs nobody reports                                                                        |
 | 20  | `page_speed`                                         | `page`, `load_ms`, `respond_ms`, `shift`                                                                                                                    | Slow phones losing people before they start                                                |
-| 21  | `booth_ended` (from the server: P10)                 | `open_min`, `awake_s`, `messages`, `reconnects`, `ended_by`, `partner_came`                                                                                 | A date's real cost (the limits, the free allowance); a count of booths that can't be faked |
+| 21  | `booth_ended` (from the server: P9)                  | `booth`, `open_min`, `awake_s`, `messages`, `reconnects`, `ended_by`, `partner_came`                                                                        | A date's real cost (the limits, the free allowance); a count of booths that can't be faked |
+
+Who sends what: both browsers send the activity's events; `partner_joined` and `hours_apart` are sent by the one who
+joined, from the page where they got a new seat, so once a booth (a reload doesn't send them again). `route` is the
+worse of the two ends (a relay at either end means the relay was needed). `call_quality` is sent when you leave or
+close the tab. `script_error`'s `where` is one of our own script files, or `page` / `other` (an inline script's "file"
+is the page's address, which on the room page holds the code). A page load's events stop at P8's cap; script errors
+stop at 10 a page load. Known: a reload in the middle of the photobooth looks like leaving (`activity_left`), and its
+`activity_finished` then has no `seconds`.
 
 - **P5. A date is linked by a booth ID, not the code.** The room makes a random 16-character ID when it's created
   and gives it to both of you; it says nothing about the code and isn't used for anything else.
@@ -144,18 +153,25 @@ screen); screenshots in `docs/specs/51-analytics/`.
   analytics), so anyone can send made-up website events. That can skew those numbers, not cost money or reach
   users. The server's project can't be faked (P9), and website events are cross-checked against real booth IDs.
 
+## How the tests see it
+
+The browser tests' build has a pretend project key and sends its stats to a local stand-in on 127.0.0.1
+(`apps/web/e2e/fake-turnstile-server.mjs`, never PostHog), which hands them back for checking. Only that address may
+replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and only there is PostHog's bot filter off
+(test browsers look like bots to it).
+
 ## Test plan
 
-| Promise | Tests                                                                                                                                            |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P1      | web `analytics.test.ts` (no key: nothing sent, nothing loaded)                                                                                   |
-| P2      | web `analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, external loading off); e2e: storage unchanged after a date     |
-| P3      | web `analytics.test.ts` (unknown properties dropped; address properties replaced); e2e: no event text contains the code, a name or the device ID |
-| P4      | web unit tests per event at its moment (home page, RoomView, the call, Pick, Style/Done)                                                         |
-| P5      | realtime: the booth ID made at creation, given in the welcome, random, not derived from the code                                                 |
-| P6, P7  | web component tests; e2e: the privacy page and its footer link                                                                                   |
-| P8      | web `analytics.test.ts` (the 301st event in a page load isn't sent)                                                                              |
-| P9      | realtime: one `booth_ended` per booth, to the server's project, with no code or names; nothing without the key                                   |
+| Promise | Tests                                                                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | web `lib/analytics.test.ts` (no key: nothing loaded or sent; a blocker doesn't break anything), `features/stats/SiteStats.test.tsx`                                                                     |
+| P2      | `lib/analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, heatmaps, outside scripts off; EU); e2e `analytics51.spec.ts` (no cookies, nothing of PostHog's kept)                 |
+| P3      | `lib/analytics.test.ts` (allow-list, values checked, address properties replaced, person data dropped, error messages cleaned); `analytics51.test.tsx` (CSP, build check); e2e: no event holds a secret |
+| P4      | `features/call/call51.test.ts`, `features/rooms/roomStats.test.ts`, `features/stats/SiteStats.test.tsx`, `RoomView.style.test.tsx` (#51 block); e2e: a whole date's events arrive                       |
+| P5      | realtime `test/analytics51.test.ts` (made at creation, in both welcomes, random); `roomStats.test.ts` (linked by it)                                                                                    |
+| P6, P7  | `analytics51.test.tsx`; `RoomView.style.test.tsx` (the very bottom of Done); e2e: the privacy page and its link                                                                                         |
+| P8      | `lib/analytics.test.ts` (the 301st isn't sent; dropped events don't count)                                                                                                                              |
+| P9      | realtime `test/analytics51.test.ts` (one per booth, the EU address, the server's key, nothing personal; nothing without the key; PostHog down: the booth still ends)                                    |
 
 ## Changes
 
@@ -163,3 +179,13 @@ screen); screenshots in `docs/specs/51-analytics/`.
 - 2026-12-14, the owner's round: no comment box (👍 / 👎 only, at the very bottom of the Done column); Coming soon
   cards unchanged and not counted; the privacy page in the owner's four lines, no contact details; the server's
   summaries to a private second project (fake-proof); cards made and kept both counted.
+- 2026-12-14, building it: `photobooth_done` lost `lost` (Pick already waits for every photo at full quality, so it
+  would always be 0); `retakes` is the shoot stopped and started again (the extra photos are the other kind of
+  retake, #17 P17); `booth_ended` carries `booth` (to cross-check the website's events); PostHog's bot filter stays on
+  for the real site (only the tests' stand-in turns it off).
+- 2026-12-14, the independent review (each fixed with a failing test first): an error from an inline script on the
+  room page would have sent the code as its "file" (high); `call_quality` lost its booth when leaving and wasn't sent
+  when the tab closed; `hours_apart` was sent again on each of the host's reloads (now the joiner's, once); `route`
+  looked at one end only; error messages now also blank long key-like words and paths; every event asks PostHog not
+  to look up a location; a reconnect while the shoot is stopped isn't a retake; React's development double start no
+  longer loses the date's end; the server waits (at most 3 s) for `booth_ended`, after the room is retired.

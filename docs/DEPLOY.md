@@ -138,6 +138,22 @@ website build with `NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime-staging.<
 - **A flood:** the per-address limit refuses it cheaply, but refused requests still count toward the 100,000 a day;
   only a domain with Cloudflare's firewall rule (below) stops them before they count.
 
+## The stats (PostHog), once (#51)
+
+Optional: without these the site works the same and sends no stats.
+
+1. Sign up at PostHog (free, no card; if it ever asks for one, stop) and choose **EU** for where the data is kept.
+2. Make two projects: **Magnolia** (the website's) and **Magnolia server** (the server's summaries).
+3. In **each** project's settings: turn on **Discard client IP data**, turn off **GeoIP** (location lookup), and turn
+   off session replay, surveys and autocapture (the site turns them off too).
+4. The website's project key (`phc_…`, public): magnolia (the website) → Settings → Build → Variables (plain, like
+   `NEXT_PUBLIC_REALTIME_URL`) → `NEXT_PUBLIC_POSTHOG_KEY`. Redeploy the website.
+5. The server project's key: magnolia-realtime → Settings → Variables and Secrets → Add, **Secret on**,
+   `POSTHOG_SERVER_KEY`. (Typed into the dashboard yourself; never in chat or a file.)
+6. Check: open the site, then PostHog → Activity: a `page_viewed` with `page: home`, and no address or IP on it.
+   End a test booth (leave it empty for 10 minutes): one `booth_ended` in the server's project.
+7. A dashboard for the weekly look: dates started vs finished, video connected vs failed, 👍 vs 👎, problems shown.
+
 ## Later: a domain
 
 1. Buy the domain and add it to Cloudflare (free DNS).

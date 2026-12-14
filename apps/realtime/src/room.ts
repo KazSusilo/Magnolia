@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { newBoothId, sendBoothEnded } from "./stats";
+import { type BoothEnded, newBoothId, sendBoothEnded } from "./stats";
 import {
   CLOSE_CODES,
   DEFAULT_BOOTH,
@@ -1460,6 +1460,7 @@ export class Room extends DurableObject<Env> {
     endedBy?: RoomSummary["endedBy"],
     meta?: RoomMeta,
   ) {
+    let summary: { booth: string; props: BoothEnded } | null = null;
     if (meta && endedBy) {
       // What the room really cost (#40 P10): no code, names, IPs or device IDs.
       const u = await this.usage();
@@ -1472,10 +1473,11 @@ export class Room extends DurableObject<Env> {
         reconnects: u.reconnects,
         endedBy,
       });
-      // #51 P9: the same, privately, to the stats (in the background; at most once: the room is deleted next).
+      // #51 P9: the same, privately, to the stats: sent once the room is retired (below), at most once.
       if (meta.boothId) {
-        this.ctx.waitUntil(
-          sendBoothEnded(this.env.POSTHOG_SERVER_KEY, meta.boothId, {
+        summary = {
+          booth: meta.boothId,
+          props: {
             open_min: Math.round((Date.now() - meta.createdAt) / 60_000),
             awake_s: Math.round(u.awakeMs / 1000),
             messages: u.messages,
@@ -1483,14 +1485,17 @@ export class Room extends DurableObject<Env> {
             ended_by: endedBy,
             // (Any seat but the host's was ever sat in.)
             partner_came: (u.seatsUsed & ~1) !== 0,
-          }),
-        );
+          },
+        };
       }
     }
     const until = Date.now() + LIMITS.retiredCodeTtlMs;
     await this.ctx.storage.deleteAll();
     await this.ctx.storage.put<Retired>("retired", { reason, until });
     await this.ctx.storage.setAlarm(until);
+    // Waited for (at most 3 s), not left in the background: a Durable Object may be put away once this returns
+    // (review). After the room is retired, so nobody can join a booth that's about to be deleted meanwhile.
+    if (summary) await sendBoothEnded(this.env.POSTHOG_SERVER_KEY, summary.booth, summary.props);
   }
 
   private retired(): Promise<Retired | undefined> {

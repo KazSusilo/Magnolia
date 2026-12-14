@@ -36,6 +36,7 @@ spec is the agreement for one PR.
 | #42                     | [What couples could hit (hardening, part 2 of 3)](42-couple-hardening.md)                           | Implemented in #42                          |
 | #44                     | [Going live (hardening, part 3 of 3)](44-deploy.md)                                                 | Implemented in #44                          |
 | #48                     | [Pre-launch fixes (and the version number)](48-prelaunch-fixes.md)                                  | Implemented in #48                          |
+| #51                     | [Analytics (PostHog, cookieless) and the privacy page](51-analytics.md)                             | Implemented in #51                          |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

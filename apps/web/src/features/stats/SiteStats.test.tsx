@@ -61,13 +61,33 @@ describe("#51 P4: script_error", () => {
       new ErrorEvent("error", {
         error,
         message: error.message,
-        filename: "http://127.0.0.1:3000/_next/static/chunks/app-4f2a.js?v=1",
+        filename: `${window.location.origin}/_next/static/chunks/app-4f2a.js?v=1`,
       }),
     );
     await flush();
     const [e] = events("script_error");
     expect(e).toMatchObject({ name: "TypeError", where: "app-4f2a.js" });
     expect(String(e!.message)).not.toMatch(/\d|ABCDEF/);
+  });
+
+  it("review (high): an inline script's error on the room page (its 'file' is the page) says page, never the code", async () => {
+    window.history.replaceState(null, "", "/room/ABCDEF");
+    render(<SiteStats statsKey="phc_test" load={load} />);
+    await flush();
+    const at = (filename: string) =>
+      window.dispatchEvent(new ErrorEvent("error", { message: "x", filename }));
+    at(`${window.location.origin}/room/ABCDEF`);
+    at("https://extension.example/inject/ABCDEF");
+    at("blob:http://127.0.0.1:3000/4f2a9c1e-0000-4000-8000-000000000000");
+    at(`${window.location.origin}/_next/static/chunks/app-4f2a.js`);
+    await flush();
+    expect(events("script_error").map((e) => e.where)).toEqual([
+      "page",
+      "other",
+      "other",
+      "app-4f2a.js",
+    ]);
+    expect(JSON.stringify(sent)).not.toContain("ABCDEF");
   });
 
   it("at most 10 a page load (an error in a loop)", async () => {

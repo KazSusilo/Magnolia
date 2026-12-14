@@ -65,7 +65,7 @@ export function SiteStats({
       if (errors >= MAX_ERRORS) return;
       errors++;
       const name = error instanceof Error ? error.name : "Error";
-      const where = file ? (file.split("?")[0]!.split("#")[0]!.split("/").pop() ?? "") : "";
+      const where = scriptFile(file);
       track("script_error", {
         name,
         where: where || undefined,
@@ -133,4 +133,21 @@ export function SiteStats({
   }, [statsKey]);
 
   return null;
+}
+
+/**
+ * Where an error happened: one of our own script files by name; "page" for the page itself (an inline script's
+ * "file" is the page's address, which on the room page holds the code: review); "other" for anything else.
+ */
+function scriptFile(file: string | undefined): string | undefined {
+  if (!file) return undefined;
+  try {
+    const url = new URL(file);
+    if (url.origin !== window.location.origin) return "other";
+    if (!url.pathname.startsWith("/_next/")) return "page";
+    const name = url.pathname.split("/").pop() ?? "";
+    return /^[A-Za-z0-9._-]{1,60}\.js$/.test(name) ? name : "other";
+  } catch {
+    return "other";
+  }
 }

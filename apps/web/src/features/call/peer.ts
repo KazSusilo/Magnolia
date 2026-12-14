@@ -358,6 +358,7 @@ export class PeerLink {
       type?: string;
       selectedCandidatePairId?: string;
       localCandidateId?: string;
+      remoteCandidateId?: string;
       candidateType?: string;
       state?: string;
       nominated?: boolean;
@@ -379,7 +380,9 @@ export class PeerLink {
         if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r;
     }
     const local = pair?.localCandidateId ? all.get(pair.localCandidateId) : undefined;
-    return local?.candidateType ?? null;
+    const remote = (pair as { remoteCandidateId?: string } | undefined)?.remoteCandidateId;
+    const far = remote ? all.get(remote) : undefined;
+    return worstRoute(local?.candidateType ?? null, far?.candidateType ?? null);
   }
 
   /** A setup message from the partner (already checked by the room and our schemas). */
@@ -540,4 +543,14 @@ async function capBitrate(
   } catch {
     // Some browsers only allow this after the call connects; the browser's own default still applies.
   }
+}
+
+/**
+ * #51 review: the video's route is the worse of the two ends (a relay at either end means the relay was needed).
+ * Candidate types: "host" (direct), "srflx"/"prflx" (through a router), "relay".
+ */
+export function worstRoute(a: string | null, b: string | null): string | null {
+  const rank = (t: string | null) =>
+    t === "relay" ? 3 : t === "srflx" || t === "prflx" ? 2 : t === "host" ? 1 : 0;
+  return rank(a) >= rank(b) ? a : b;
 }

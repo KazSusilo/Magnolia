@@ -82,6 +82,9 @@ test.describe("@media #51: a whole date", () => {
       booth = String(made.at(-1)?.properties?.booth ?? "");
       expect(booth).toMatch(/^[a-z0-9]{16}$/);
       const names = (await eventsFor(page, booth)).map((e) => e.event);
+      const counts = JSON.stringify(
+        all.reduce<Record<string, number>>((c, e) => ((c[e.event] = (c[e.event] ?? 0) + 1), c), {}),
+      );
       for (const want of [
         "booth_created",
         "partner_joined",
@@ -92,9 +95,24 @@ test.describe("@media #51: a whole date", () => {
         "keepsake_saved",
         "date_feedback",
       ]) {
-        expect(names).toContain(want);
+        expect(names, `all events so far: ${counts}`).toContain(want);
       }
     }).toPass({ timeout: 20_000 });
+
+    // Leaving: the date's length and the call's quality, with the booth (review); each once a booth.
+    await page.goto("/");
+    await expect(async () => {
+      const names = (await eventsFor(page, booth)).map((e) => e.event);
+      expect(names).toContain("date_ended");
+      expect(names).toContain("call_quality");
+    }).toPass({ timeout: 20_000 });
+    const mine = await eventsFor(page, booth);
+    for (const once of ["booth_created", "partner_joined", "date_feedback"]) {
+      expect(
+        mine.filter((e) => e.event === once),
+        once,
+      ).toHaveLength(1);
+    }
 
     const all = (await (await page.request.get(STATS)).json()) as Event[];
     const text = JSON.stringify(all);
@@ -109,14 +127,15 @@ test.describe("@media #51: a whole date", () => {
     for (const s of secrets)
       expect(text, `an event contains "${s.slice(0, 12)}…"`).not.toContain(s);
     expect(text).not.toContain("/room/");
-    // P2: no cookies, and nothing of PostHog's kept in the browser.
+    // P2: no cookies, and nothing new kept in the browser: every key is one of Magnolia's own ("magnolia:…", for
+    // the booth to work: your name, device ID, seat keys); none from the stats (review: not just PostHog's names).
     for (const p of [page, sam.page]) {
       expect(await p.context().cookies()).toEqual([]);
       const keys = await p.evaluate(() => [
         ...Object.keys(localStorage),
         ...Object.keys(sessionStorage),
       ]);
-      expect(keys.filter((k) => /ph_|posthog/i.test(k))).toEqual([]);
+      expect(keys.filter((k) => !k.startsWith("magnolia:"))).toEqual([]);
     }
     await sam.context.close();
   });

@@ -96,30 +96,38 @@ describe("#51 P4: partner_joined (sent by the one who joined)", () => {
   });
 });
 
-describe("#51 P4: hours_apart (sent by the host, once a booth)", () => {
+describe("#51 P4: hours_apart (sent by the one who joined, once a booth; changed by the review: was the host's)", () => {
   it("from both time zones: 8 hours apart; once", async () => {
     const s = stats();
-    s.welcome(welcome(host));
-    const a = inRoom(host, { times: { host: 60, guest: null } });
-    const b = inRoom(host, { times: { host: 60, guest: -420 } });
+    s.welcome(welcome(guest));
+    const a = inRoom(guest, { times: { host: 60, guest: null } });
+    const b = inRoom(guest, { times: { host: 60, guest: -420 } });
     s.update(a, b);
-    s.update(b, inRoom(host, { times: { host: 60, guest: -400 } }));
+    s.update(b, inRoom(guest, { times: { host: 60, guest: -400 } }));
     await flush();
     expect(events("hours_apart")).toEqual([{ booth: BOOTH, hours: 8, lang: "en" }]);
   });
 
   it("the short way round the clock (+13 and -11 are 0 hours apart, not 24); never above 14", async () => {
     const s = stats();
-    s.welcome(welcome(host));
-    s.update(inRoom(host), inRoom(host, { times: { host: 13 * 60, guest: -11 * 60 } }));
+    s.welcome(welcome(guest));
+    s.update(inRoom(guest), inRoom(guest, { times: { host: 13 * 60, guest: -11 * 60 } }));
     await flush();
     expect(events("hours_apart")[0]!.hours).toBe(0);
   });
 
-  it("not from the guest's browser (one per booth)", async () => {
+  it("+10 and -10 are 4 hours apart the short way (not 20; mutation testing)", async () => {
     const s = stats();
     s.welcome(welcome(guest));
-    s.update(inRoom(guest), inRoom(guest, { times: { host: 0, guest: 120 } }));
+    s.update(inRoom(guest), inRoom(guest, { times: { host: 10 * 60, guest: -10 * 60 } }));
+    await flush();
+    expect(events("hours_apart")[0]!.hours).toBe(4);
+  });
+
+  it("not from the host's browser (one per booth)", async () => {
+    const s = stats();
+    s.welcome(welcome(host));
+    s.update(inRoom(host), inRoom(host, { times: { host: 0, guest: 120 } }));
     await flush();
     expect(events("hours_apart")).toEqual([]);
   });

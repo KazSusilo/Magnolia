@@ -603,3 +603,32 @@ greyed with "Waiting for the video to connect…"; the spec's Changes log (the q
 **Where it's recorded:** the DEVLOG entry; `docs/specs/48-prelaunch-fixes.md` (Decisions, Changes) and its
 screenshots in `docs/specs/48-prelaunch-fixes/`; the `exp/48-prelaunch-mockups` branch; the `progress/48-prelaunch-fixes`
 tag when it merges. The raw mockup code and the chat history are kept privately, outside the repo.
+
+## Chapter 26: Stats, cookieless, and a privacy page (#51)
+
+**Goal:** learn where couples give up, how often the video fails (the one thing that could ever need the paid
+relay), how the photobooth is used and whether real couples hit the limits, without keeping anything on anyone's
+device and without names, codes or photos.
+
+**Key moments**
+
+- The owner asked which stats are worth it, then where the ideas came from ("are these just standard?"), and what
+  was missing. Every stat got a reason; anything that wouldn't change a decision was dropped.
+- Consent banners again: cookieless means nothing to consent to, so no banner for anyone. A VPN makes "which country"
+  a guess anyway.
+- "Can people fake events?" The website's key has to be public, so yes, but it can't cost money; the counts that
+  matter come from the server, with a secret key, in a private project.
+- The privacy page in the owner's own words, four lines, no GitHub or email ("I don't wanna advertise our GitHub").
+  👍 / 👎 only ("most people skip a comment box"), at the very bottom of the Done screen.
+- "Why no heatmap?" Our screens are a few buttons; the funnel already says where people stop, and heatmaps would
+  need the room's address (with the code). Saved for the home page.
+- Building it: the first real-browser run got no events at all. PostHog was dropping them because test browsers look
+  like bots. The fix keeps the filter for the real site and turns it off only for the tests' own stand-in.
+
+**Show on screen:** the mockup page in the browser (the privacy link, the feedback on the real Done screen); the
+privacy page; a date ending with "How was your date?" then "Thanks! 💛"; the stand-in's list of events with no code
+or name in it; the spec's list of 21 events and why each is there.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/51-analytics.md` (Decisions, Changes); screenshots in
+`docs/progress/51-analytics/`; the `exp/51-analytics-mockups` branch; the `progress/51-analytics` tag when it merges.
+The raw mockup code and the chat history are kept privately, outside the repo.

@@ -73,7 +73,8 @@ const EVENTS = {
   problem_shown: { problem: matches(/^[a-z0-9-]{1,40}$/) },
   script_error: {
     name: matches(/^[A-Za-z]{1,40}$/),
-    where: matches(/^[A-Za-z0-9._-]{1,60}$/),
+    // A script file of ours, or "page" (an inline script: its "file" is the page's address) or "other".
+    where: (v) => v === "page" || v === "other" || matches(/^[A-Za-z0-9._-]{1,60}\.js$/)(v),
     message: (v) => typeof v === "string" && v.length <= 100 && !/\d/.test(v),
   },
   page_speed: {
@@ -222,6 +223,8 @@ export function inAppBrowser(ua: string): "instagram" | "tiktok" | "facebook" | 
 export function cleanErrorMessage(message: string): string {
   return message
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "…")
+    .replace(/\S*\/\S*/g, "…")
+    .replace(/[A-Za-z0-9_-]{16,}/g, "…")
     .replace(/\d+/g, "")
     .replace(/\b[A-Z0-9]{4,}\b/g, "…")
     .slice(0, 100);
@@ -272,6 +275,8 @@ export function cleanEvent<
   props.$current_url = where;
   props.$pathname = where;
   props.$process_person_profile = false;
+  // (Besides the project's own "location lookup off": review.)
+  props.$geoip_disable = true;
   const out = { ...cr, properties: { ...props, ...ours } };
   const lang = cr.properties?.lang;
   if (typeof lang === "string" && /^([a-z]{2,3}|other)$/.test(lang)) out.properties.lang = lang;
@@ -299,7 +304,8 @@ export function startAnalytics(opts: {
   starting = true;
   const load =
     opts.load ??
-    (async () => (await import("posthog-js/no-external")).default as unknown as PostHogLike);
+    (async () =>
+      (await import("posthog-js/dist/module.slim.no-external")).default as unknown as PostHogLike);
   load()
     .then((ph) => {
       ph.init(opts.key, {
@@ -326,6 +332,9 @@ export function startAnalytics(opts: {
         save_campaign_params: false,
         disable_scroll_properties: true,
         before_send: cleanEvent,
+        // PostHog drops events from browsers that look like bots: kept on, except for the browser tests' own
+        // stand-in (their test browsers look like bots).
+        opt_out_useragent_filter: (opts.host ?? POSTHOG_EU) !== POSTHOG_EU,
       });
       client = ph;
       for (const [e, p, o] of queue.splice(0)) ph.capture(e, p, o);

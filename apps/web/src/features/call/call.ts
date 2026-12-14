@@ -1,5 +1,5 @@
 import { LIMITS, type Role, type Signal } from "@magnolia/shared";
-import { track } from "@/lib/analytics";
+import { getBooth, track } from "@/lib/analytics";
 import type { RoomConnection, RoomEvent } from "@/features/rooms/connection";
 import {
   openCamera,
@@ -143,6 +143,10 @@ export class CallController {
   private dropped = false;
   private failedSent = false;
   private bestShort = 0;
+  /** The booth when the video connected (the room's stats may have ended first when you leave: review). */
+  private statsBooth: string | null = null;
+  private qualitySent = false;
+  private readonly pageHidden = () => this.sendQuality();
   private partner: { camera?: number; held?: boolean } = {};
   /** The camera's size for this step (#27 P1): 1080p on the Shoot step, else 720p. */
   private cameraSize: CameraSize = "call";
@@ -180,6 +184,8 @@ export class CallController {
   ) {
     this.deps = { ...defaultDeps, ...deps };
     this.stepper = new QualityStepper({ phone: this.deps.isPhone() });
+    // (#51 review: the call's quality is sent when the tab closes, too.)
+    if (typeof window !== "undefined") window.addEventListener("pagehide", this.pageHidden);
     this.unsubscribe.push(
       room.onRoomEvent((e) => this.onRoomEvent(e)),
       room.onSignal((s, from) => this.onSignal(s, from)),
@@ -282,7 +288,10 @@ export class CallController {
   /** Your partner's incoming video right now, for the signal bars (#36 P10); null without a connection. */
   async videoSample(): Promise<VideoSample | null> {
     const sample = (await this.link?.videoSample?.()) ?? null;
-    if (sample) this.bestShort = Math.max(this.bestShort, sample.shortSide);
+    if (sample) {
+      this.bestShort = Math.max(this.bestShort, sample.shortSide);
+      this.statsBooth ??= getBooth();
+    }
     return sample;
   }
 
@@ -364,11 +373,8 @@ export class CallController {
 
   /** Leaving the page: turns the camera light off and closes the call. */
   destroy() {
-    // #51 P4: the best your partner's video reached on this page (from the signal bars' readings).
-    if (!this.destroyed && this.bestShort > 0) {
-      const best = this.bestShort >= 1000 ? "1080" : this.bestShort >= 700 ? "720" : "480";
-      track("call_quality", { best }, { leaving: true });
-    }
+    if (!this.destroyed) this.sendQuality();
+    if (typeof window !== "undefined") window.removeEventListener("pagehide", this.pageHidden);
     this.destroyed = true;
     this.unsubscribe.forEach((fn) => fn());
     this.clearDeferred();
@@ -443,6 +449,14 @@ export class CallController {
       return;
     }
     if (this.link) void this.link.handle(signal);
+  }
+
+  /** #51 P4: the best your partner's video reached on this page (from the signal bars' readings), once. */
+  private sendQuality() {
+    if (this.qualitySent || this.bestShort <= 0) return;
+    this.qualitySent = true;
+    const best = this.bestShort >= 1000 ? "1080" : this.bestShort >= 700 ? "720" : "480";
+    track("call_quality", { best, booth: this.statsBooth ?? getBooth() }, { leaving: true });
   }
 
   /** #51 P4: the video's events: connected (once a page), dropped and back, gave up (once a page). */

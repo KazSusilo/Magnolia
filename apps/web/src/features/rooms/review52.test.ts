@@ -22,7 +22,7 @@ import type { CheckResult } from "./api";
 import { RoomConnection, type RoomEvent, type RoomState } from "./connection";
 import { resetRoomStats, RoomStats } from "./roomStats";
 
-/** #51 independent review: its findings, each a failing test first. */
+/** #52 independent review: its findings, each a failing test first. */
 const BOOTH = "k3m9x2pq7rtz4wcd";
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };

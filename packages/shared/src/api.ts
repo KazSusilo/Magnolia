@@ -19,7 +19,7 @@ export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 export const CreateRoomResponseSchema = z.object({
   code: z.string(),
   seatKey: z.string(),
-  /** #51 P5: the booth's random ID for the stats (never the code). */
+  /** #52 P5: the booth's random ID for the stats (never the code). */
   boothId: z.string().optional(),
 });
 export type CreateRoomResponse = z.infer<typeof CreateRoomResponseSchema>;

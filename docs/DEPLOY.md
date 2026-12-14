@@ -138,7 +138,7 @@ website build with `NEXT_PUBLIC_REALTIME_URL=https://magnolia-realtime-staging.<
 - **A flood:** the per-address limit refuses it cheaply, but refused requests still count toward the 100,000 a day;
   only a domain with Cloudflare's firewall rule (below) stops them before they count.
 
-## The stats (PostHog), once (#51)
+## The stats (PostHog), once (#52)
 
 Optional: without these the site works the same and sends no stats.
 

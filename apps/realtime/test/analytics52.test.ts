@@ -5,8 +5,8 @@ import { SITEVERIFY_URL } from "../src/turnstile";
 import { createRoom, joined, person, type Person } from "./helpers";
 
 /**
- * #51 P5 (a booth ID, not the code) and P9 (the server's private summary when a booth ends), written from
- * docs/specs/51-analytics.md before the code. PostHog is a pretend one: what the server asked to send.
+ * #52 P5 (a booth ID, not the code) and P9 (the server's private summary when a booth ends), written from
+ * docs/specs/52-analytics.md before the code. PostHog is a pretend one: what the server asked to send.
  */
 const MIN = 60_000;
 let posted: Array<{ url: string; body: Record<string, unknown> }>;
@@ -42,7 +42,7 @@ async function until(ok: () => boolean, label: string) {
 }
 const settle = () => new Promise((r) => setTimeout(r, 50));
 
-describe("#51 P5: a date is linked by a booth ID, not the code", () => {
+describe("#52 P5: a date is linked by a booth ID, not the code", () => {
   it("made when the booth is created: 16 random letters and digits, given to the creator", async () => {
     const room = await created(person());
     expect(room.boothId).toMatch(/^[a-z0-9]{16}$/);
@@ -69,7 +69,7 @@ describe("#51 P5: a date is linked by a booth ID, not the code", () => {
   });
 });
 
-describe("#51 P9: one private booth_ended per booth, from the server", () => {
+describe("#52 P9: one private booth_ended per booth, from the server", () => {
   async function endedRoom(opts: { guest: boolean }) {
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => now);

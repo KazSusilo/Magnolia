@@ -7,7 +7,7 @@ import { CallController } from "./call";
 import type { OpenResult } from "./media";
 import type { PeerLinkOptions } from "./peer";
 
-/** #51 P4: the call's events (camera, video, quality), tests first. The room, camera and links are pretend. */
+/** #52 P4: the call's events (camera, video, quality), tests first. The room, camera and links are pretend. */
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 const BOOTH = "k3m9x2pq7rtz4wcd";
@@ -108,7 +108,7 @@ async function inCall() {
   return { c, room, link: () => links.at(-1)! };
 }
 
-describe("#51 P4: camera_result", () => {
+describe("#52 P4: camera_result", () => {
   it.each([
     [{ ok: true, stream: null, hasMic: true }, "allowed"],
     [{ ok: false, problem: "denied" }, "refused"],
@@ -127,7 +127,7 @@ describe("#51 P4: camera_result", () => {
   });
 });
 
-describe("#51 P4: video_connected, video_failed, video_dropped, video_back, try_again_pressed", () => {
+describe("#52 P4: video_connected, video_failed, video_dropped, video_back, try_again_pressed", () => {
   it("connected: how long it took (whole seconds), and the route (srflx: through a router), with the booth", async () => {
     const { link } = await inCall();
     now += 4_400;
@@ -180,7 +180,7 @@ describe("#51 P4: video_connected, video_failed, video_dropped, video_back, try_
   });
 });
 
-describe("#51 P4: call_quality", () => {
+describe("#52 P4: call_quality", () => {
   it("when you leave: the best your partner's video reached (480, 720, 1080)", async () => {
     const { c, link } = await inCall();
     link().opts.onState("connected");

@@ -1,6 +1,6 @@
-# 51: Analytics (PostHog, cookieless) and the privacy page
+# 52: Analytics (PostHog, cookieless) and the privacy page
 
-**Status:** Implemented in #51 (agreed 2026-12-14) · **PR:** #51 · **Tag:** `progress/51-analytics` · **Version:** a patch (1.0.2): nothing
+**Status:** Implemented in #52 (agreed 2026-12-14) · **PR:** #52 · **Tag:** `progress/52-analytics` · **Version:** a patch (1.0.2): nothing
 new for couples to do
 
 ## Goal
@@ -42,7 +42,7 @@ The privacy page (`/privacy`), the owner's words:
 
 Mockups: `exp/51-analytics-mockups` (`/mockup51`, `/mockup51/privacy`, and the feedback built into the real Done
 screen), shown to the owner in the browser; the owner picked them as shown (one option each, with the privacy page in
-their own words). Screenshots of what shipped: `docs/progress/51-analytics/`.
+their own words). Screenshots of what shipped: `docs/progress/52-analytics/`.
 
 ## Promises
 
@@ -165,13 +165,13 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
 | Promise | Tests                                                                                                                                                                                                   |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1      | web `lib/analytics.test.ts` (no key: nothing loaded or sent; a blocker doesn't break anything), `features/stats/SiteStats.test.tsx`                                                                     |
-| P2      | `lib/analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, heatmaps, outside scripts off; EU); e2e `analytics51.spec.ts` (no cookies, nothing of PostHog's kept)                 |
-| P3      | `lib/analytics.test.ts` (allow-list, values checked, address properties replaced, person data dropped, error messages cleaned); `analytics51.test.tsx` (CSP, build check); e2e: no event holds a secret |
-| P4      | `features/call/call51.test.ts`, `features/rooms/roomStats.test.ts`, `features/stats/SiteStats.test.tsx`, `RoomView.style.test.tsx` (#51 block); e2e: a whole date's events arrive                       |
-| P5      | realtime `test/analytics51.test.ts` (made at creation, in both welcomes, random); `roomStats.test.ts` (linked by it)                                                                                    |
-| P6, P7  | `analytics51.test.tsx`; `RoomView.style.test.tsx` (the very bottom of Done); e2e: the privacy page and its link                                                                                         |
+| P2      | `lib/analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, heatmaps, outside scripts off; EU); e2e `analytics52.spec.ts` (no cookies, nothing of PostHog's kept)                 |
+| P3      | `lib/analytics.test.ts` (allow-list, values checked, address properties replaced, person data dropped, error messages cleaned); `analytics52.test.tsx` (CSP, build check); e2e: no event holds a secret |
+| P4      | `features/call/call52.test.ts`, `features/rooms/roomStats.test.ts`, `features/stats/SiteStats.test.tsx`, `RoomView.style.test.tsx` (#52 block); e2e: a whole date's events arrive                       |
+| P5      | realtime `test/analytics52.test.ts` (made at creation, in both welcomes, random); `roomStats.test.ts` (linked by it)                                                                                    |
+| P6, P7  | `analytics52.test.tsx`; `RoomView.style.test.tsx` (the very bottom of Done); e2e: the privacy page and its link                                                                                         |
 | P8      | `lib/analytics.test.ts` (the 301st isn't sent; dropped events don't count)                                                                                                                              |
-| P9      | realtime `test/analytics51.test.ts` (one per booth, the EU address, the server's key, nothing personal; nothing without the key; PostHog down: the booth still ends)                                    |
+| P9      | realtime `test/analytics52.test.ts` (one per booth, the EU address, the server's key, nothing personal; nothing without the key; PostHog down: the booth still ends)                                    |
 
 ## Changes
 

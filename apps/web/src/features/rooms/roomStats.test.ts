@@ -4,7 +4,7 @@ import { getBooth, resetAnalytics, startAnalytics } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 import { noteArrivedByCode, resetRoomStats, RoomStats } from "./roomStats";
 
-/** #51 P4, P5: the date's events, from the room's welcome and its state (tests first). */
+/** #52 P4, P5: the date's events, from the room's welcome and its state (tests first). */
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 const BOOTH = "k3m9x2pq7rtz4wcd";
@@ -52,7 +52,7 @@ const welcome = (you: Peer, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-describe("#51 P5: the welcome's booth ID is what links the date's events", () => {
+describe("#52 P5: the welcome's booth ID is what links the date's events", () => {
   it("set from the welcome; cleared when the stats end", async () => {
     const s = stats();
     s.welcome(welcome(host));
@@ -62,7 +62,7 @@ describe("#51 P5: the welcome's booth ID is what links the date's events", () =>
   });
 });
 
-describe("#51 P4: partner_joined (sent by the one who joined)", () => {
+describe("#52 P4: partner_joined (sent by the one who joined)", () => {
   it.each([
     [29_000, "under 30 s"],
     [30_000, "under 2 min"],
@@ -96,7 +96,7 @@ describe("#51 P4: partner_joined (sent by the one who joined)", () => {
   });
 });
 
-describe("#51 P4: hours_apart (sent by the one who joined, once a booth; changed by the review: was the host's)", () => {
+describe("#52 P4: hours_apart (sent by the one who joined, once a booth; changed by the review: was the host's)", () => {
   it("from both time zones: 8 hours apart; once", async () => {
     const s = stats();
     s.welcome(welcome(guest));
@@ -133,7 +133,7 @@ describe("#51 P4: hours_apart (sent by the one who joined, once a booth; changed
   });
 });
 
-describe("#51 P4: the activity's events", () => {
+describe("#52 P4: the activity's events", () => {
   it("started (lobby → Layout), finished at Done with its seconds, and photobooth_done with the choices", async () => {
     const s = stats();
     s.welcome(welcome(host));
@@ -217,7 +217,7 @@ describe("#51 P4: the activity's events", () => {
   });
 });
 
-describe("#51 P4: date_ended and leaving mid-activity", () => {
+describe("#52 P4: date_ended and leaving mid-activity", () => {
   it("leaving: how long the date was (minutes since you first got in); once", async () => {
     const s = stats();
     s.welcome(welcome(host));
@@ -246,7 +246,7 @@ describe("#51 P4: date_ended and leaving mid-activity", () => {
   });
 });
 
-describe("#51 P4: problem_shown", () => {
+describe("#52 P4: problem_shown", () => {
   it.each([
     [
       { phase: "ended", reason: "failed", failure: { ok: false, problem: "room-full" } },

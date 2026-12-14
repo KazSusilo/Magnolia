@@ -11,7 +11,7 @@ import {
 } from "./analytics";
 
 /**
- * #51: the website's stats (tests written from docs/specs/51-analytics.md before the code). PostHog itself is a
+ * #52: the website's stats (tests written from docs/specs/52-analytics.md before the code). PostHog itself is a
  * pretend one: what it was set up with, and what it was asked to send.
  */
 type Sent = { event: string; props: Record<string, unknown> };
@@ -45,7 +45,7 @@ beforeEach(() => {
   loads = 0;
 });
 
-describe("#51 P1: off unless set up", () => {
+describe("#52 P1: off unless set up", () => {
   it("without a key: the library is never loaded and nothing is sent", async () => {
     startAnalytics({ key: "", load });
     track("booth_created", { booth: BOOTH });
@@ -89,7 +89,7 @@ describe("#51 P1: off unless set up", () => {
   });
 });
 
-describe("#51 P2: cookieless, nothing kept on the device", () => {
+describe("#52 P2: cookieless, nothing kept on the device", () => {
   it("memory only; replay, click capture, surveys, flags, heatmaps and outside scripts off; EU", async () => {
     startAnalytics({ key: "phc_test", load });
     await loaded();
@@ -131,7 +131,7 @@ describe("#51 P2: cookieless, nothing kept on the device", () => {
   });
 });
 
-describe("#51: the browser tests' stand-in", () => {
+describe("#52: the browser tests' stand-in", () => {
   it("only there: test browsers (which look like bots) aren't filtered out", async () => {
     startAnalytics({ key: "phc_test", host: "http://127.0.0.1:3199", load });
     await loaded();
@@ -142,7 +142,7 @@ describe("#51: the browser tests' stand-in", () => {
   });
 });
 
-describe("#51 P3: never sent: names, codes, keys, device IDs, addresses", () => {
+describe("#52 P3: never sent: names, codes, keys, device IDs, addresses", () => {
   beforeEach(async () => {
     startAnalytics({ key: "phc_test", load });
     await loaded();
@@ -313,7 +313,7 @@ describe("#51 P3: never sent: names, codes, keys, device IDs, addresses", () => 
   });
 });
 
-describe("#51 P8: capped", () => {
+describe("#52 P8: capped", () => {
   it("at most 300 events per page load: the 301st isn't sent", async () => {
     startAnalytics({ key: "phc_test", load });
     for (let i = 0; i < 301; i++) track("video_dropped", { booth: BOOTH });

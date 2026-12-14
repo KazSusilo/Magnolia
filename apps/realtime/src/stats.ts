@@ -1,5 +1,5 @@
 /**
- * #51 P5, P9: the booth's random ID, and the server's private summary when a booth ends (docs/specs/51-analytics.md).
+ * #52 P5, P9: the booth's random ID, and the server's private summary when a booth ends (docs/specs/52-analytics.md).
  * The summary goes to a second PostHog project whose key is a server secret, so nobody else can send to it: its booth
  * and partner counts are real. Nothing in it names a code, a person, an address or a device.
  */

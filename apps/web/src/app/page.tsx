@@ -27,7 +27,7 @@ export default function HomePage() {
         made for connection
         <Heart aria-hidden className="size-4 fill-pink text-pink" />
       </footer>
-      {/* #48 P10: which version this is (for bug reports), small in the corner; #51 P7: the privacy page under it. */}
+      {/* #48 P10: which version this is (for bug reports), small in the corner; #52 P7: the privacy page under it. */}
       <p className="absolute right-5 bottom-5 flex flex-col items-end gap-0.5 text-xs text-ink-soft">
         v{APP_VERSION}
         <Link href="/privacy" className="underline-offset-2 hover:underline">

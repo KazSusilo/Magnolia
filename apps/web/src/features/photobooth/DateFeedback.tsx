@@ -4,11 +4,11 @@ import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 import { track } from "@/lib/analytics";
 
-/** Booths answered on this page load (in memory: #51 P2, nothing kept on the device). */
+/** Booths answered on this page load (in memory: #52 P2, nothing kept on the device). */
 const answeredBooths = new Set<string>();
 
 /**
- * #51 P6: "How was your date?" 👍 / 👎 at the very bottom of the Done column, once per date per person (one tap,
+ * #52 P6: "How was your date?" 👍 / 👎 at the very bottom of the Done column, once per date per person (one tap,
  * then thanks; another round in the same booth stays answered). Skipping it changes nothing.
  */
 export function DateFeedback({ booth }: { booth: string | null }) {

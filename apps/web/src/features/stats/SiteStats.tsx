@@ -19,7 +19,7 @@ const MAX_ERRORS = 10;
 type Load = Parameters<typeof startAnalytics>[0]["load"];
 
 /**
- * #51: starts the stats (only with a project key: P1) and sends the site-wide events (P4): each page viewed, how
+ * #52: starts the stats (only with a project key: P1) and sends the site-wide events (P4): each page viewed, how
  * fast the page was, and errors nobody reports.
  */
 export function SiteStats({

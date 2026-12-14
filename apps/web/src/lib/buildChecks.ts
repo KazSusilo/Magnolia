@@ -27,7 +27,7 @@ export function checkBuildEnv(
         "Create a Turnstile widget and set its site key (see docs/DEPLOY.md).",
     );
   }
-  // #51: the stats go to PostHog's EU address only; another address is for the browser tests' stand-in.
+  // #52: the stats go to PostHog's EU address only; another address is for the browser tests' stand-in.
   const stats = env.NEXT_PUBLIC_POSTHOG_HOST;
   if (stats && stats !== "https://eu.i.posthog.com") {
     throw new Error(

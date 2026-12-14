@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/features/theme/theme";
 
 export const metadata: Metadata = { title: "Privacy · Magnolia" };
 
-/** #51 P7: the privacy page, in the owner's four lines. No contact details. */
+/** #52 P7: the privacy page, in the owner's four lines. No contact details. */
 export default function PrivacyPage() {
   return (
     <div className="relative mx-auto flex min-h-dvh max-w-xl flex-col gap-6 px-5 py-12 leading-relaxed">

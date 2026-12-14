@@ -2,7 +2,7 @@ import type { BoothState, Peer } from "@magnolia/shared";
 import { getBooth, setBooth, track } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 
-/** #51 P4: you typed the code (Join a booth) for the room you're about to enter (in memory: P2). */
+/** #52 P4: you typed the code (Join a booth) for the room you're about to enter (in memory: P2). */
 let arrivedByCode = false;
 export function noteArrivedByCode(): void {
   arrivedByCode = true;
@@ -23,7 +23,7 @@ function waitBucket(ms: number) {
 }
 
 /**
- * #51 P4: the date's events, worked out from the room's welcome and from how its state changes (the connection
+ * #52 P4: the date's events, worked out from the room's welcome and from how its state changes (the connection
  * calls these). Both browsers send the activity's events; `partner_joined` is the joiner's, `hours_apart` the host's.
  */
 export class RoomStats {

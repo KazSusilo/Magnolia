@@ -1506,7 +1506,7 @@ for the review's fixes); reviews: the audit's findings, an independent review (2
 
 ## 33. Stats, cookieless, and a privacy page
 
-**When:** PR opened 2026-12-14 · **PR:** #51 · **Tag:** `progress/51-analytics` · **Version:** 1.0.2 (a patch:
+**When:** PR opened 2026-12-14 · **PR:** #52 · **Tag:** `progress/52-analytics` · **Version:** 1.0.2 (a patch:
 nothing new for couples to do)
 
 **What:** Stats with PostHog, cookieless: nothing kept on anyone's device, so no consent banner. Exactly 21 events,
@@ -1535,6 +1535,6 @@ and a four-line privacy page linked under the version. Off until the PostHog key
    file-name check never tested on its own); both sharpened.
 7. PostHog's library was 126 KB (compressed) of mostly things we'd turned off; its slim build is 56 KB.
 
-**Numbers:** shared 215, web 1,033, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 50 planted, 50 caught (48, then
+**Numbers:** shared 215, web 1,034, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 50 planted, 50 caught (48, then
 2 after sharpening); reviews: a threat review and an independent review (1 high, 3 medium, 6 low; all fixed but one
 low, written down: a reload mid-activity looks like leaving).

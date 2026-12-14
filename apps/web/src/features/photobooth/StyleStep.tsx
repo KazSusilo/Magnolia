@@ -143,7 +143,7 @@ export function StyleStep({
           setFailed(true);
           return;
         }
-        // #51 P4: kept (vs made): the "it worked" moment.
+        // #52 P4: kept (vs made): the "it worked" moment.
         track("keepsake_saved", { activity: "photobooth", format: madeOf(booth.layout) });
         setDownloaded(true);
       } else {
@@ -338,7 +338,7 @@ export function StyleStep({
                 <p role="status" aria-label="Ready" className="sr-only">
                   {[...downloadLines, choiceLine].filter(Boolean).join(". ")}
                 </p>
-                {/* #51 P6: under everything in the column, once per date. */}
+                {/* #52 P6: under everything in the column, once per date. */}
                 <DateFeedback booth={getBooth()} />
               </div>
             </div>

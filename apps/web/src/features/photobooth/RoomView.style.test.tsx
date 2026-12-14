@@ -844,7 +844,7 @@ describe("#25 P1-P4: Back to lobby, next to Go again (now Lobby and Again, #30 P
   });
 });
 
-describe("#51 P4, P6: on the Done screen", () => {
+describe("#52 P4, P6: on the Done screen", () => {
   const BOOTH = "k3m9x2pq7rtz4wcd";
   let stats: Array<{ event: string; props: Record<string, unknown> }>;
   beforeEach(async () => {

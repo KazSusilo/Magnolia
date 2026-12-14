@@ -350,7 +350,7 @@ export class PeerLink {
   }
 
   /**
-   * #51 P4: how the video gets through: the chosen pair's own end ("host": direct; "srflx"/"prflx": through a
+   * #52 P4: how the video gets through: the chosen pair's own end ("host": direct; "srflx"/"prflx": through a
    * router; "relay": through a relay). Null if the browser doesn't say.
    */
   async route(): Promise<string | null> {
@@ -546,7 +546,7 @@ async function capBitrate(
 }
 
 /**
- * #51 review: the video's route is the worse of the two ends (a relay at either end means the relay was needed).
+ * #52 review: the video's route is the worse of the two ends (a relay at either end means the relay was needed).
  * Candidate types: "host" (direct), "srflx"/"prflx" (through a router), "relay".
  */
 export function worstRoute(a: string | null, b: string | null): string | null {

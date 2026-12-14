@@ -1,8 +1,8 @@
 import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
 
 /**
- * Progress screenshots of #51 (Chrome only: it has a test camera). Not a test: skipped unless asked.
- *   SCREENSHOTS=../../docs/progress/51-analytics pnpm exec playwright test screenshots-51 --project=chromium
+ * Progress screenshots of #52 (Chrome only: it has a test camera). Not a test: skipped unless asked.
+ *   SCREENSHOTS=../../docs/progress/52-analytics pnpm exec playwright test screenshots-52 --project=chromium
  */
 const dir = process.env.SCREENSHOTS;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");

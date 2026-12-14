@@ -53,7 +53,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body className="min-h-dvh font-sans text-foreground antialiased">
         {children}
-        {/* #51: the stats (off without a project key). */}
+        {/* #52: the stats (off without a project key). */}
         <SiteStats />
       </body>
     </html>

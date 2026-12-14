@@ -1,5 +1,5 @@
 /**
- * #51: the website's stats (docs/specs/51-analytics.md). PostHog, cookieless: it runs in memory only, so nothing is
+ * #52: the website's stats (docs/specs/52-analytics.md). PostHog, cookieless: it runs in memory only, so nothing is
  * kept on the device (P2), and every event is checked against the list below before it leaves (P3, P4). Off unless
  * the build has a project key (P1): on your machine and in the unit tests every call does nothing.
  */
@@ -20,7 +20,7 @@ const matches =
   (v) =>
     typeof v === "string" && re.test(v);
 
-/** The booth's random ID (#51 P5), never the code. */
+/** The booth's random ID (#52 P5), never the code. */
 const booth = matches(/^[a-z0-9]{16}$/);
 const PAGES = ["home", "photobooth", "room", "privacy", "other"] as const;
 export type PageName = (typeof PAGES)[number];
@@ -107,7 +107,7 @@ let client: PostHogLike | null = null;
 let starting = false;
 let queue: Array<[string, Record<string, unknown>, Record<string, unknown> | undefined]> = [];
 let count = 0;
-/** The booth you're in (#51 P5), from the room's welcome: events about the date carry it. */
+/** The booth you're in (#52 P5), from the room's welcome: events about the date carry it. */
 let currentBooth: string | null = null;
 
 /** The booth you're in now (null: none). Events with a `booth` property get it unless they say otherwise. */

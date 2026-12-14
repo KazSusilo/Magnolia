@@ -15,7 +15,7 @@ const webEnv = {
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
   // The human check comes from the local stand-in, not challenges.cloudflare.com (see the server file for why).
   NEXT_PUBLIC_TURNSTILE_SCRIPT_URL: `${FAKE_TURNSTILE_URL}/turnstile.js`,
-  // #51: stats on, sent to the local stand-in (never to PostHog), with a pretend project key.
+  // #52: stats on, sent to the local stand-in (never to PostHog), with a pretend project key.
   NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e_not_a_real_key",
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",

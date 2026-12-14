@@ -28,7 +28,7 @@ export const config = {
 };
 
 /**
- * #51 P1: the stats' PostHog project key (public, like the Turnstile site key). Not set: no stats (your machine, the
+ * #52 P1: the stats' PostHog project key (public, like the Turnstile site key). Not set: no stats (your machine, the
  * unit tests). `NEXT_PUBLIC_POSTHOG_HOST` is for the browser tests only (their local stand-in on 127.0.0.1); any
  * other value is ignored, and a real build refuses it (buildChecks.ts).
  */

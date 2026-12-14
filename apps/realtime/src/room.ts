@@ -61,7 +61,7 @@ interface RoomMeta {
   boothVersion?: number;
   /** What the room has cost so far (#40 P1, P10), saved with the details whenever they're saved anyway. */
   usage?: Usage;
-  /** #51 P5: the booth's random ID for the stats (never the code). */
+  /** #52 P5: the booth's random ID for the stats (never the code). */
   boothId?: string;
 }
 
@@ -1473,7 +1473,7 @@ export class Room extends DurableObject<Env> {
         reconnects: u.reconnects,
         endedBy,
       });
-      // #51 P9: the same, privately, to the stats: sent once the room is retired (below), at most once.
+      // #52 P9: the same, privately, to the stats: sent once the room is retired (below), at most once.
       if (meta.boothId) {
         summary = {
           booth: meta.boothId,

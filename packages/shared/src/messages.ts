@@ -92,7 +92,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     booth: BoothStateSchema,
     /** The room's clock when this was sent (the countdown runs on it). */
     at: z.number(),
-    /** #51 P5: the booth's random ID for the stats (never the code), and when the booth opened (room clock). */
+    /** #52 P5: the booth's random ID for the stats (never the code), and when the booth opened (room clock). */
     boothId: z.string().optional(),
     openedAt: z.number().optional(),
   }),

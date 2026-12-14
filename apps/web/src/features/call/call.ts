@@ -82,7 +82,7 @@ export interface CallDeps {
   createAudioContext: () => AudioContext | null;
   /** Phones stay at 720p (#38 P5). */
   isPhone: () => boolean;
-  /** The clock (#51: how long the video took to connect). */
+  /** The clock (#52: how long the video took to connect). */
   now: () => number;
 }
 
@@ -138,7 +138,7 @@ export class CallController {
   private readonly listeners = new Set<() => void>();
   private readonly deps: CallDeps;
   private link: LinkHandle | null = null;
-  /** #51 P4: for the stats: when the current link started, whether the video dropped, gave up, its best size. */
+  /** #52 P4: for the stats: when the current link started, whether the video dropped, gave up, its best size. */
   private linkStartedAt = 0;
   private dropped = false;
   private failedSent = false;
@@ -184,7 +184,7 @@ export class CallController {
   ) {
     this.deps = { ...defaultDeps, ...deps };
     this.stepper = new QualityStepper({ phone: this.deps.isPhone() });
-    // (#51 review: the call's quality is sent when the tab closes, too.)
+    // (#52 review: the call's quality is sent when the tab closes, too.)
     if (typeof window !== "undefined") window.addEventListener("pagehide", this.pageHidden);
     this.unsubscribe.push(
       room.onRoomEvent((e) => this.onRoomEvent(e)),
@@ -220,7 +220,7 @@ export class CallController {
       closeAudio(audio);
       return;
     }
-    // #51 P4: what the camera ask came to.
+    // #52 P4: what the camera ask came to.
     track("camera_result", { result: cameraResultName(result) });
     if (!result.ok) {
       closeAudio(audio);
@@ -451,7 +451,7 @@ export class CallController {
     if (this.link) void this.link.handle(signal);
   }
 
-  /** #51 P4: the best your partner's video reached on this page (from the signal bars' readings), once. */
+  /** #52 P4: the best your partner's video reached on this page (from the signal bars' readings), once. */
   private sendQuality() {
     if (this.qualitySent || this.bestShort <= 0) return;
     this.qualitySent = true;
@@ -459,7 +459,7 @@ export class CallController {
     track("call_quality", { best, booth: this.statsBooth ?? getBooth() }, { leaving: true });
   }
 
-  /** #51 P4: the video's events: connected (once a page), dropped and back, gave up (once a page). */
+  /** #52 P4: the video's events: connected (once a page), dropped and back, gave up (once a page). */
   private statsFor(state: LinkState, link: LinkHandle | null) {
     const was = this.state.link;
     if (state === "connected" && was !== "connected") {
@@ -674,7 +674,7 @@ export class CallController {
   }
 }
 
-/** #51 P4: the camera ask's result, for the stats. */
+/** #52 P4: the camera ask's result, for the stats. */
 function cameraResultName(result: OpenResult): "allowed" | "refused" | "none" | "error" {
   if (result.ok) return "allowed";
   if (result.problem === "denied") return "refused";
@@ -682,7 +682,7 @@ function cameraResultName(result: OpenResult): "allowed" | "refused" | "none" | 
   return "error";
 }
 
-/** #51 P4: the route's name, from the chosen connection's own end. */
+/** #52 P4: the route's name, from the chosen connection's own end. */
 function routeName(type: string | null): "direct" | "through-a-router" | "relay" | undefined {
   if (type === "host") return "direct";
   if (type === "srflx" || type === "prflx") return "through-a-router";

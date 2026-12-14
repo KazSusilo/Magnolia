@@ -2,7 +2,7 @@ import { act, render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAnalytics } from "@/lib/analytics";
 
-/** #51 P4: page_viewed, page_speed and script_error, from the site's layout (tests first). */
+/** #52 P4: page_viewed, page_speed and script_error, from the site's layout (tests first). */
 let pathname = "/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
@@ -23,7 +23,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("#51 P1: started by the site, only with a key", () => {
+describe("#52 P1: started by the site, only with a key", () => {
   it("no key: nothing", async () => {
     render(<SiteStats statsKey="" load={load} />);
     await flush();
@@ -31,7 +31,7 @@ describe("#51 P1: started by the site, only with a key", () => {
   });
 });
 
-describe("#51: the library waits for the page to load (it never slows the page)", () => {
+describe("#52: the library waits for the page to load (it never slows the page)", () => {
   it("not loaded while the page is still loading; the first page_viewed is sent once it has", async () => {
     let loads = 0;
     const counted = async () => (loads++, load());
@@ -47,7 +47,7 @@ describe("#51: the library waits for the page to load (it never slows the page)"
   });
 });
 
-describe("#51 P4: page_viewed", () => {
+describe("#52 P4: page_viewed", () => {
   it("the page's name, the ref tag, where from and the in-app browser; never the address", async () => {
     window.history.replaceState(null, "", "/?ref=summer-post&code=ABCDEF");
     render(<SiteStats statsKey="phc_test" load={load} referrer="https://l.instagram.com/" />);
@@ -68,7 +68,7 @@ describe("#51 P4: page_viewed", () => {
   });
 });
 
-describe("#51 P4: script_error", () => {
+describe("#52 P4: script_error", () => {
   it("an error on the page: its kind, the file's name and a cleaned message", async () => {
     render(<SiteStats statsKey="phc_test" load={load} />);
     await flush();
@@ -125,7 +125,7 @@ describe("#51 P4: script_error", () => {
   });
 });
 
-describe("#51 P4: page_speed (once a page load)", () => {
+describe("#52 P4: page_speed (once a page load)", () => {
   it("how long the page took to answer and to load, and how much it jumped about", async () => {
     vi.spyOn(performance, "getEntriesByType").mockImplementation(((type: string) =>
       type === "navigation"

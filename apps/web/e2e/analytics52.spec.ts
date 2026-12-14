@@ -1,7 +1,7 @@
 import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
 
 /**
- * #51: the stats in two real browsers (docs/specs/51-analytics.md). The test website sends them to the local
+ * #52: the stats in two real browsers (docs/specs/52-analytics.md). The test website sends them to the local
  * stand-in (e2e/fake-turnstile-server.mjs), never to PostHog; this reads back what it was sent.
  */
 type Page = import("@playwright/test").Page;
@@ -23,7 +23,7 @@ async function kept(page: Page): Promise<string[]> {
   });
 }
 
-test.describe("#51 P7: the privacy page", () => {
+test.describe("#52 P7: the privacy page", () => {
   test("linked from the home page; the four lines; nothing else to click but home", async ({
     page,
   }) => {
@@ -36,7 +36,7 @@ test.describe("#51 P7: the privacy page", () => {
   });
 });
 
-test.describe("@media #51: a whole date", () => {
+test.describe("@media #52: a whole date", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
 
   test("P2, P3, P4, P5, P6: the date's events arrive, linked by the booth ID; none holds the code, a name, a key or a device ID; nothing kept for the stats", async ({

@@ -227,7 +227,7 @@ export class RoomConnection {
     this.stats = new RoomStats(() => this.deps.now());
   }
 
-  /** #51 P4: the date's events. */
+  /** #52 P4: the date's events. */
   private stats: RoomStats;
   private readonly pageHidden = () => this.stats.end();
 
@@ -245,7 +245,7 @@ export class RoomConnection {
 
   /** Checks the code and connects. Safe to call again (e.g. "Try again"). */
   start(turnstileToken?: string): void {
-    // #51: started again after a stop (React's strict mode): new stats. (The date's last events are sent even when
+    // #52: started again after a stop (React's strict mode): new stats. (The date's last events are sent even when
     // the page is closed without React tidying up.)
     if (this.stats.isEnded) this.stats = new RoomStats(() => this.deps.now());
     if (typeof window !== "undefined") {

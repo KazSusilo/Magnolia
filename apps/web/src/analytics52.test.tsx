@@ -8,7 +8,7 @@ import { resetAnalytics, startAnalytics } from "@/lib/analytics";
 import { checkBuildEnv } from "@/lib/buildChecks";
 import { securityHeaders } from "@/lib/securityHeaders";
 
-/** #51: the privacy page, its link, "How was your date?", and the site letting the stats through (tests first). */
+/** #52: the privacy page, its link, "How was your date?", and the site letting the stats through (tests first). */
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
@@ -33,7 +33,7 @@ async function withStats() {
   await act(async () => {});
 }
 
-describe("#51 P7: the privacy page", () => {
+describe("#52 P7: the privacy page", () => {
   it("is exactly the owner's four lines, under a Privacy heading", () => {
     render(<PrivacyPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Privacy" })).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe("#51 P7: the privacy page", () => {
   });
 });
 
-describe("#51 P6: How was your date?", () => {
+describe("#52 P6: How was your date?", () => {
   it("asks, with a thumbs up and a thumbs down", () => {
     render(<DateFeedback booth="k3m9x2pq7rtz4wcd" />);
     expect(screen.getByText("How was your date?")).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("#51 P6: How was your date?", () => {
   });
 });
 
-describe("#51 P1, P3: the site lets the stats through, and only to PostHog's EU address", () => {
+describe("#52 P1, P3: the site lets the stats through, and only to PostHog's EU address", () => {
   const parse = (file: string) =>
     Object.fromEntries(
       file

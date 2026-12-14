@@ -32,7 +32,7 @@ const SCRIPT = `
 })();
 `;
 
-// #51: also a stand-in for PostHog, so the test website's stats never leave this computer. It keeps every event it's
+// #52: also a stand-in for PostHog, so the test website's stats never leave this computer. It keeps every event it's
 // sent (in memory) and hands them back at /posthog-events for the tests to check.
 const events = [];
 function readEvents(raw, query) {

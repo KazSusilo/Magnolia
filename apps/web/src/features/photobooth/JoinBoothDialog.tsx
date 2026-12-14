@@ -59,7 +59,7 @@ function JoinForm() {
     saveDisplayName(name ?? remembered);
     const result = await checkRoom(code, turnstileToken);
     if (result.ok) {
-      noteArrivedByCode(); // #51 P4: arrived by typing the code
+      noteArrivedByCode(); // #52 P4: arrived by typing the code
       router.push(roomPath(code));
       return;
     }

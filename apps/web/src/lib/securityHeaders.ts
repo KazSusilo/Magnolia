@@ -17,7 +17,7 @@ export function securityHeaders({
   realtimeUrl: string;
   /** Where the bot check's script comes from (Cloudflare's; a local stand-in in the browser tests). */
   turnstileScriptUrl: string;
-  /** #51: the browser tests' local stand-in for PostHog (http://127.0.0.1 only); the real site uses PostHog's EU one. */
+  /** #52: the browser tests' local stand-in for PostHog (http://127.0.0.1 only); the real site uses PostHog's EU one. */
   statsHost?: string;
 }): string {
   const server = new URL(realtimeUrl);
@@ -25,7 +25,7 @@ export function securityHeaders({
   // Cloudflare's bot check always; the browser tests' local stand-in too, when that's where the script comes from.
   const own = new URL(turnstileScriptUrl).origin;
   const turnstile = [...new Set(["https://challenges.cloudflare.com", own])].join(" ");
-  // #51: the stats go to PostHog's EU address (sent from the browser; its library is bundled, so no scripts from it).
+  // #52: the stats go to PostHog's EU address (sent from the browser; its library is bundled, so no scripts from it).
   const stats = [...new Set([POSTHOG_EU, ...(statsHost ? [statsHostFor(statsHost)] : [])])].join(
     " ",
   );

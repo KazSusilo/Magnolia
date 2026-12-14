@@ -157,17 +157,17 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
   over the internet: that wait had hung "Create booth" past 5 s.
 - **Known gaps:** Safari and Firefox have no fake camera in our lanes, so the shoot's browser tests are Chrome only.
 
-### #51 (stats and the privacy page)
+### #52 (stats and the privacy page)
 
 - **A stand-in for PostHog:** the browser tests' build has a pretend project key and sends its stats to the local
   stand-in (`apps/web/e2e/fake-turnstile-server.mjs`, on 127.0.0.1), which keeps them and hands them back at
   `/posthog-events`. Nothing reaches PostHog from a test. Only that address may replace PostHog's (a real build
   refuses it), and only there is PostHog's bot filter off: headless test browsers look like bots, so PostHog dropped
   every event (found by the first run of the whole-date test).
-- **The leak test** (`e2e/analytics51.spec.ts`): a whole date in two browsers, then every event the stand-in got is
+- **The leak test** (`e2e/analytics52.spec.ts`): a whole date in two browsers, then every event the stand-in got is
   searched for the code, both names and every value either browser keeps (seat keys, device ID); no cookies, nothing
   of PostHog's in storage.
-- **The server's summary** is caught by mocking `fetch` inside the Workers runtime (`test/analytics51.test.ts`).
+- **The server's summary** is caught by mocking `fetch` inside the Workers runtime (`test/analytics52.test.ts`).
 - **Gaps:** PostHog's own settings (discard IP, location off) are checked by hand at the setup; route detection
   (`direct`, `through-a-router`, `relay`) reads the browser's connection stats, tested with a pretend link only (the
   fake camera's calls are always direct); `page_speed`'s layout-shift number is only measured in real browsers.

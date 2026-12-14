@@ -604,7 +604,7 @@ greyed with "Waiting for the video to connect…"; the spec's Changes log (the q
 screenshots in `docs/specs/48-prelaunch-fixes/`; the `exp/48-prelaunch-mockups` branch; the `progress/48-prelaunch-fixes`
 tag when it merges. The raw mockup code and the chat history are kept privately, outside the repo.
 
-## Chapter 26: Stats, cookieless, and a privacy page (#51)
+## Chapter 26: Stats, cookieless, and a privacy page (#52)
 
 **Goal:** learn where couples give up, how often the video fails (the one thing that could ever need the paid
 relay), how the photobooth is used and whether real couples hit the limits, without keeping anything on anyone's
@@ -629,6 +629,6 @@ device and without names, codes or photos.
 privacy page; a date ending with "How was your date?" then "Thanks! 💛"; the stand-in's list of events with no code
 or name in it; the spec's list of 21 events and why each is there.
 
-**Where it's recorded:** the DEVLOG entry; `docs/specs/51-analytics.md` (Decisions, Changes); screenshots in
-`docs/progress/51-analytics/`; the `exp/51-analytics-mockups` branch; the `progress/51-analytics` tag when it merges.
+**Where it's recorded:** the DEVLOG entry; `docs/specs/52-analytics.md` (Decisions, Changes); screenshots in
+`docs/progress/52-analytics/`; the `exp/51-analytics-mockups` branch; the `progress/52-analytics` tag when it merges.
 The raw mockup code and the chat history are kept privately, outside the repo.

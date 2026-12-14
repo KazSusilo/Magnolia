@@ -151,7 +151,7 @@ Optional: without these the site works the same and sends no stats.
 5. The server project's key: magnolia-realtime → Settings → Variables and Secrets → Add, **Secret on**,
    `POSTHOG_SERVER_KEY`. (Typed into the dashboard yourself; never in chat or a file.)
 6. Check: open the site, then PostHog → Activity: a `page_viewed` with `page: home`, and no address or IP on it.
-   End a test booth (leave it empty for 10 minutes): one `booth_ended` in the server's project.
+   End a test booth (leave it empty for more than 5 minutes): one `booth_ended` in the server's project.
 7. A dashboard for the weekly look: dates started vs finished, video connected vs failed, 👍 vs 👎, problems shown.
 
 ## Later: a domain

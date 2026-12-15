@@ -32,10 +32,12 @@ columns (you · the game · your partner), so the cameras never change shape.
 2. **See it** (`3-see-it.png`): the colour, big, in the middle; the yellow bar draining and the seconds counting
    down; "Remember this colour".
 3. **Match it** (`4-match-it.png`): your swatch and three unlabelled bars (hue, saturation, brightness), each painted
-   with what moving it would do; a small solid circle in your current colour as the handle; Lock in; "Sam is
-   matching…" / "Sam locked in"; the bar draining if there's a time limit.
+   with what moving it would do; a small solid circle in your current colour as the handle; your colour's hex code
+   under the swatch (e.g. `#7A3FD1`), changing as you move the bars; Lock in; "Sam is matching…" / "Sam locked in";
+   the bar draining if there's a time limit.
 4. **Reveal** (`5-reveal.png`, `6-reveal-waiting.png`): your guess under your camera, your partner's under theirs,
-   the colour in the middle; both scores out of 100 with +1 beside the winner's; "Sam gets the point"; Next round
+   the colour in the middle, each with its hex code; both scores out of 100 with +1 beside the winner's; "Sam gets
+   the point"; Next round
    (the same Ready). The deciding round has no button: 3 s, then who won.
 5. **Who won** (`7-winner-*.png`): "Alex wins!" (or a draw), the totals, and a chip per round in at most two centred
    rows (2 · 2-1 · 2-2 · 3-2 · 3-3 · 4-3); each chip: your guess on its left half, your partner's on its right, a
@@ -62,9 +64,13 @@ columns (you · the game · your partner), so the cameras never change shape.
   - The colour reaches the browsers only when its countdown starts (not earlier).
 - **P3. Matching it.** Three unlabelled bars (hue, saturation, brightness; named for screen readers), each painted
   with what moving it would do, and a swatch of your guess. The handle is a small solid circle in your current
-  colour. The bars start somewhere random each round (chosen in your browser).
-  - Lock in sends your guess; you can't change it after. With a time limit, when the time's up your bars as they
-    are are locked in for you (the yellow bar drains meanwhile).
+  colour. The bars start somewhere random each round (chosen in your browser). Your guess's **hex code** (`#RRGGBB`,
+  capitals) shows under your swatch and changes as you move the bars. (Not while the colour is showing: no codes
+  to memorise.)
+  - Lock in sends your guess; you can't change it after. With a time limit, when the time's up **whatever your bars
+    show at that moment is locked in for you**: a complete colour, never a half-made one (the yellow bar drains
+    meanwhile). The only exception: if your browser has lost its connection then, there's nothing to send, and
+    the match waits for you (P7).
   - Your partner sees "{You} is matching…" then "{You} locked in", never your guess, until you've both locked in
     (the room holds the guesses and sends neither before both are in).
   - Attack: a guess outside the ranges, a second lock-in, or one outside the matching step is refused.
@@ -74,6 +80,8 @@ columns (you · the game · your partner), so the cameras never change shape.
   a different colour about 0. (A starting point: tuned on real rounds with the stats.)
   - The closer guess gets the round's point; equal to one decimal: a point each.
   - The browsers never score: a hacked page can't give itself a better score.
+- **P4b. Hex codes on the reveal.** The reveal shows the colour's hex code under it, and each guess's under it (the
+  same `#RRGGBB`, worked out from the same numbers the room scored).
 - **P5. Rounds and the end.** Best of N: first to ⌈N/2⌉ points (2, 3 or 4) wins, and the match ends the moment
   someone gets there. If you both get there on the same round (a tie on the deciding round), it's a draw.
   - After each reveal, both press Next round (the same Ready); the next colour shows once you're both ready.
@@ -142,6 +150,12 @@ columns (you · the game · your partner), so the cameras never change shape.
   awake anyway for the call; a best of 7 is about 60. No new storage writes: the match lives in the booth state,
   which is carried in the connections and saved when the last person leaves (as today, #40). No new requests to
   Cloudflare or anyone else. The existing per-seat message limits (#40) cap a flood.
+  - **The room's awake time (the one to watch):** each message keeps the room awake up to 10 s, and a room may be
+    awake 20 minutes an hour and 60 a day (#40). The call costs nothing (it's direct), but every Ready, Lock in and
+    Next round does: up to about a minute a round, so a best of 7 up to about 7 minutes (estimate). Three long
+    matches and a photobooth in one hour could reach the cap and close the room as busy. Measured with the server's
+    `booth_ended` (its awake time) once real couples play; if they come close, fewer messages a round (e.g. Next
+    round folded into Lock in) or a higher cap.
 - **Finding things:** nothing new: the game is inside a booth you already got into.
 - **Bothering the partner:** settings changes are rate-limited like every booth change; a partner can't see your
   guess early, change your guess, or score themselves; spamming Ready/Not ready is capped by the message limits.
@@ -168,3 +182,6 @@ columns (you · the game · your partner), so the cameras never change shape.
 ## Changes
 
 - 2026-12-15: drafted from 15 rounds of mockups with the owner (2026-12-14/15).
+- 2026-12-15, the owner's review: when time's up, whatever the bars show is locked in (a complete colour); hex
+  codes while matching (yours, live) and on the reveal (all three), never while the colour shows; the awake-time
+  cost written down, to measure.

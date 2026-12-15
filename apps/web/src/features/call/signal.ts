@@ -95,7 +95,7 @@ export class SignalMeter {
   }
 }
 
-type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done";
+type Step = "lobby" | "layout" | "shoot" | "pick" | "style" | "done" | "colour-match";
 
 /** What the bars say, in words (the note and screen readers; changed after trying it: weak, okay, good). */
 export const BARS_SAID: Record<Bars, string> = { 1: "weak", 2: "okay", 3: "good" };

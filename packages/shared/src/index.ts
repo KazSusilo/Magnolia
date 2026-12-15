@@ -1,6 +1,7 @@
 export * from "./api";
 export * from "./booth";
 export * from "./colours";
+export * from "./colourMatch";
 export * from "./lobby";
 export * from "./shoot";
 export * from "./pick";

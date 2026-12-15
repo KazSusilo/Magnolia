@@ -64,6 +64,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       // #25 P2, P9: no choice on the Done screen yet; nobody new in a seat.
       choice: null,
       newPerson: { host: false, guest: false },
+      // #55: no Colour Match state outside it.
+      colourMatch: null,
     });
   });
 
@@ -126,6 +128,7 @@ describe("booth messages", () => {
     date: null,
     choice: null,
     newPerson: { host: false, guest: false },
+    colourMatch: null,
   };
 
   it.each(["4-cut", "2-cut", "grid", "polaroid"])("choosing %s is accepted", (layout) => {

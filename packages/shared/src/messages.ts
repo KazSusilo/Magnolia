@@ -4,6 +4,7 @@ import { LIMITS } from "./limits";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
 import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
+import { ColourSettingsSchema, HsbSchema, MAX_ROUNDS } from "./colourMatch";
 import {
   BoothStateSchema,
   CardSchema,
@@ -117,6 +118,13 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
 ]);
 export type ServerMessage = z.infer<typeof ServerMessageSchema>;
 
+/** A Colour Match round: 0 = the first (#55). */
+const RoundIndexSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_ROUNDS - 1);
+
 const NameSchema = z.string().max(200); // cleaned and capped on the server; this just bounds the input
 
 export const ClientMessageSchema = z.discriminatedUnion("type", [
@@ -170,7 +178,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     again: z.literal(true).optional(),
     /** On the Done screen: Back to lobby (#25 P2). Its own marker too (never with `again`). */
     lobby: z.literal(true).optional(),
+    /** Colour Match's settings screen (#55 P1): the settings you saw (a Ready for ones you no longer have doesn't count). */
+    colourMatch: ColourSettingsSchema.optional(),
+    /** Colour Match's Next round (#55 P5): the round whose reveal you saw (0 = the first). */
+    round: RoundIndexSchema.optional(),
   }),
+  /** Colour Match (#55 P1): your own settings (both see them); the match starts on them once you agree. */
+  ColourSettingsSchema.extend({ type: z.literal("set-colour-settings") }),
+  /** Colour Match (#55 P3): lock in your guess for this round (once; the room scores it). */
+  z.object({ type: z.literal("colour-lock"), round: RoundIndexSchema, guess: HsbSchema }),
   /** Style (#19): choose the card's frame (either of you; both see it). */
   z.object({ type: z.literal("set-frame"), frame: FrameSchema }),
   /**

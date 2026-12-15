@@ -20,6 +20,8 @@ const webEnv = {
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
+  // #57: Colour Match playable in the tests' own build (never production's).
+  NEXT_PUBLIC_PREVIEW_ACTIVITIES: "colour-match",
 };
 
 /**
@@ -37,6 +39,8 @@ const realtimeCommand = [
   "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
   // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
   `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
+  // #57: Colour Match playable on the tests' own server (never production's).
+  "--var PREVIEW_ACTIVITIES:colour-match",
 ].join(" ");
 
 const chrome = {

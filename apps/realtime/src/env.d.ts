@@ -30,6 +30,11 @@ declare namespace Cloudflare {
     CF_ACCOUNT_ID?: string;
     /** #52 P9, set at the deploy (a secret): the private stats project's key. Without it, no booth_ended. */
     POSTHOG_SERVER_KEY?: string;
+    /**
+     * #57: activities switched on early to try them locally (e.g. "colour-match"). Only in the git-ignored .dev.vars
+     * and the automated tests' servers; never set in production.
+     */
+    PREVIEW_ACTIVITIES?: string;
   }
   interface Exports {
     default: Fetcher;

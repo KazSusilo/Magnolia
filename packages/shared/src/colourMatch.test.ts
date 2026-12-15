@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ClientMessageSchema,
+  activityAvailable,
+  previewActivities,
   ColourSettingsSchema,
   DEFAULT_COLOUR_SETTINGS,
   HsbSchema,
@@ -305,5 +307,19 @@ describe("#57: no answer, and never more than N rounds (the owner, after part 1)
     expect(
       ClientMessageSchema.safeParse({ type: "colour-lock", round: 0, guess: null }).success,
     ).toBe(true);
+  });
+});
+
+describe("#57: trying it before it's finished (local only)", () => {
+  it("reads a comma-separated list, ignoring unknown names and spaces", () => {
+    expect(previewActivities("colour-match")).toEqual(["colour-match"]);
+    expect(previewActivities(" colour-match , nope,draw")).toEqual(["colour-match", "draw"]);
+    expect(previewActivities("")).toEqual([]);
+    expect(previewActivities(undefined)).toEqual([]);
+  });
+  it("only what's listed is switched on", () => {
+    expect(activityAvailable("colour-match")).toBe(false);
+    expect(activityAvailable("colour-match", ["colour-match"])).toBe(true);
+    expect(activityAvailable("draw", ["colour-match"])).toBe(false);
   });
 });

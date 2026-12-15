@@ -1,4 +1,10 @@
+import { previewActivities } from "@magnolia/shared";
 import { Brush, Camera, Link2, Palette, type LucideIcon } from "lucide-react";
+
+/** What the lobby says about an activity being tried out early (#57). */
+const PREVIEW_LINES: Record<string, string> = {
+  "colour-match": "A colour shows for a moment. Make it again from memory. Closest gets the point",
+};
 
 export type ActivityStatus = "available" | "coming-soon";
 export type Accent = "pink" | "blue";
@@ -71,13 +77,19 @@ export const ACTIVITIES: readonly Activity[] = [
   },
 ];
 
+/**
+ * #57: activities switched on early in the lobby for trying them locally (the git-ignored .env.local and the
+ * automated tests' build only; never production's). The home page keeps them Coming soon.
+ */
+const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
+
 /** The activities as the lobby's picker shows them (#30 P14–P17). */
 export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
   id: a.id,
   name: a.name,
-  line: a.about,
+  line: PREVIEW.includes(a.id) && a.status !== "available" ? PREVIEW_LINES[a.id] ?? a.about : a.about,
   time: a.time,
-  available: a.status === "available",
+  available: a.status === "available" || PREVIEW.includes(a.id),
   group: a.group,
   icon: a.icon,
 }));

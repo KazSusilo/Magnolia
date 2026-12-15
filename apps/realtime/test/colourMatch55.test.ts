@@ -1,5 +1,7 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { activityRules } from "@magnolia/shared";
+import realtimeWrangler from "../wrangler.jsonc?raw";
+import webWrangler from "../../web/wrangler.jsonc?raw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
@@ -924,5 +926,26 @@ describe("#57: no answer (the owner, after part 1)", () => {
     untouched(room.host, 0);
     expect((await room.host.next("error")).code).toBe("not-allowed");
     expect(game(await roomBooth(room.code)).round!.guesses.host).toEqual({ h: 1, s: 2, b: 3 });
+  });
+});
+
+describe("#57 P10: switched on early only where it's set (local trying-out)", () => {
+  it("with PREVIEW_ACTIVITIES on the room, the lobby can start Colour Match", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    await runInDurableObject(roomStub(room.code), (instance) => {
+      (instance as unknown as { env: Record<string, unknown> }).env.PREVIEW_ACTIVITIES = "colour-match";
+    });
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-activity", activity: "colour-match" });
+    await untilBoth(room, (b) => b.picks.host === "colour-match" && b.picks.guest === "colour-match");
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "colour-match" });
+    await untilBoth(room, (b) => b.step === ("colour-match" as never));
+  });
+
+  it("production's settings never switch it on", async () => {
+    const files = [realtimeWrangler, webWrangler];
+    for (const text of files) expect(text.length).toBeGreaterThan(100);
+    for (const text of files) expect(text).not.toContain("PREVIEW_ACTIVITIES");
   });
 });

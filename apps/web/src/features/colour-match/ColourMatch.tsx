@@ -22,7 +22,9 @@ import {
   useEffect,
   useRef,
   useState,
+  useDeferredValue,
   useSyncExternalStore,
+  ViewTransition,
   type ReactNode,
   type Ref,
 } from "react";
@@ -67,6 +69,38 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
   return tenths * 100 + clockOffset;
 }
 
+/** P8b: the mockup's animations, unless the device asked for less motion. */
+function useMotion(): boolean {
+  const subscribe = useCallback((changed: () => void) => {
+    const q = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    q?.addEventListener?.("change", changed);
+    return () => q?.removeEventListener?.("change", changed);
+  }, []);
+  return useSyncExternalStore(
+    subscribe,
+    () => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
+/** P8b: a score counting up from 0 (0.7 s, easing out), or just the number with less motion. */
+function CountUp({ value, on }: { value: number; on: boolean }) {
+  const [shown, setShown] = useState(on ? 0 : value);
+  useEffect(() => {
+    if (!on) return;
+    const start = Date.now();
+    let t: ReturnType<typeof setTimeout>;
+    const step = () => {
+      const k = Math.min(1, (Date.now() - start) / 700);
+      setShown(value * (1 - (1 - k) ** 3));
+      if (k < 1) t = setTimeout(step, 16);
+    };
+    t = setTimeout(step, 16);
+    return () => clearTimeout(t);
+  }, [value, on]);
+  return <>{(on ? shown : value).toFixed(1)}</>;
+}
+
 export interface ColourMatchProps {
   booth: BoothState;
   you: Role;
@@ -87,7 +121,10 @@ export interface ColourMatchProps {
   onEnd: (choice: "again" | "lobby", ready: boolean) => void;
 }
 
-export function ColourMatch(props: ColourMatchProps) {
+export function ColourMatch(fromRoom: ColourMatchProps) {
+  // P8b: the room's updates as a transition, so the browser glides the colour and the panels between screens.
+  const booth = useDeferredValue(fromRoom.booth);
+  const props = { ...fromRoom, booth };
   const m = props.booth.colourMatch;
   if (!m) return null;
   // (Your partner's name as the room keeps it, if this page hasn't seen them yet: e.g. they left before you came.)
@@ -132,7 +169,9 @@ function Screens(props: ColourMatchProps & { m: Match }) {
         <Camera testId="cm-camera-you">{cameras.you}</Camera>
         {revealing && last && <Guess {...props} r={last} role={you} />}
       </div>
-      <div className="order-1 lg:order-2">{middle}</div>
+      <div className="order-1 lg:order-2">
+        <ViewTransition>{middle}</ViewTransition>
+      </div>
       <div className="order-3 flex flex-col gap-3">
         <Camera testId="cm-camera-partner">{cameras.partner}</Camera>
         {revealing && last && <Guess {...props} r={last} role={partner} />}
@@ -332,6 +371,9 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   const { phase, endsAt } = roundPhase(round, m.settings, now);
   const left =
     endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
+  // (The bar stands still while the round does: the room's pause, or your partner away before it says so.)
+  const stillAt = round.pausedAt ?? (present ? null : now);
+  const moving = useMotion();
   // Your bars: somewhere random each round (chosen here, in your browser).
   const [guess, setGuess] = useState<Hsb>(() => ({
     h: Math.floor(Math.random() * 360),
@@ -340,6 +382,8 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   }));
   const [touched, setTouched] = useState(false);
   const [sent, setSent] = useState(false);
+  // P8b: Lock in's little press (0.45 s), then it's sent.
+  const [pressing, setPressing] = useState(false);
   const locked = round.locked[you] || sent;
   const lock = (g: Hsb | null) => {
     if (locked) return;
@@ -376,13 +420,24 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   if (phase === "see")
     return (
       <div className="flex flex-col items-center gap-3">
-        <div
-          role="img"
-          aria-label="The colour"
-          style={{ background: css(round.target) }}
-          className="aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+        {/* P8b: it fades in with a tiny grow. */}
+        <div className={`w-full ${moving ? "cm-appear" : ""}`}>
+          <ViewTransition name="cm-colour">
+            <div
+              role="img"
+              aria-label="The colour"
+              style={{ background: css(round.target) }}
+              className="aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+            />
+          </ViewTransition>
+        </div>
+        <Countdown
+          left={left!}
+          total={m.settings.see}
+          from={round.startedAt}
+          now={now}
+          pausedAt={stillAt}
         />
-        <Countdown left={left!} total={m.settings.see} />
         <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
           Remember this colour
         </h2>
@@ -401,22 +456,42 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
         role="img"
         aria-label="Your colour"
         style={{ background: css(shownGuess) }}
-        className="aspect-[2/1] w-full max-w-md rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+        className={`aspect-[2/1] w-full max-w-md rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${pressing ? "cm-stamp" : ""}`}
       />
       <ColourBars
         value={shownGuess}
-        disabled={locked}
+        disabled={locked || pressing}
         onChange={(g) => {
           setTouched(true);
           setGuess(g);
         }}
       />
-      {left !== null && <Countdown left={left} total={m.settings.answer!} />}
+      {left !== null && (
+        <Countdown
+          left={left}
+          total={m.settings.answer!}
+          from={round.startedAt + m.settings.see * 1000}
+          now={now}
+          pausedAt={stillAt}
+        />
+      )}
       {locked ? (
         <p className="font-bold">Locked in ✓</p>
       ) : (
-        <button type="button" className={button.primary} onClick={() => lock(guess)}>
-          Lock in
+        <button
+          type="button"
+          className={button.primary}
+          disabled={pressing}
+          onClick={() => {
+            if (!moving) return lock(guess);
+            setPressing(true);
+            setTimeout(() => {
+              setPressing(false);
+              lockRef.current(guess);
+            }, 450);
+          }}
+        >
+          {pressing ? "Locked in ✓" : "Lock in"}
         </button>
       )}
       <p className="h-4 text-sm font-bold text-blue-ink">{status}</p>
@@ -424,19 +499,65 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   );
 }
 
-function Countdown({ left, total }: { left: number; total: number }) {
+/**
+ * The time left: the seconds, and the yellow bar draining smoothly (one animation for the whole time, P8b), started
+ * where the room's clock is and standing still while the round does (P7).
+ */
+function Countdown({
+  left,
+  total,
+  from,
+  now,
+  pausedAt,
+}: {
+  left: number;
+  total: number;
+  /** When this countdown started (the room's clock). */
+  from: number;
+  now: number;
+  pausedAt: number | null;
+}) {
   return (
     <div className="flex w-full max-w-md flex-col items-center gap-2">
       <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-        <div
-          className="h-full bg-primary transition-[width] duration-100 ease-linear"
-          style={{ width: `${Math.min(100, (left / total) * 100)}%` }}
+        <Drain
+          key={`${from}:${pausedAt}`}
+          total={total}
+          from={from}
+          now={now}
+          pausedAt={pausedAt}
         />
       </div>
       <span data-testid="countdown" className="text-2xl font-black tabular-nums">
         {left}
       </span>
     </div>
+  );
+}
+
+function Drain({
+  total,
+  from,
+  now,
+  pausedAt,
+}: {
+  total: number;
+  from: number;
+  now: number;
+  pausedAt: number | null;
+}) {
+  // (Worked out once, when it starts or stops: the browser draws the rest.)
+  const [elapsed] = useState(() => Math.max(0, ((pausedAt ?? now) - from) / 1000));
+  return (
+    <div
+      data-testid="countdown-bar"
+      className="countdown-drain h-full origin-left bg-primary"
+      style={{
+        animationDuration: `${total}s`,
+        animationDelay: `-${elapsed}s`,
+        animationPlayState: pausedAt !== null ? "paused" : "running",
+      }}
+    />
   );
 }
 
@@ -490,6 +611,7 @@ function Guess({
   partnerName,
   colours,
 }: ColourMatchProps & { r: Played; role: Role }) {
+  const moving = useMotion();
   const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Your partner");
   const g = r.guesses[role];
   const won = r.point === role || r.point === "both";
@@ -514,9 +636,13 @@ function Guess({
         className="flex items-center gap-2 text-2xl leading-none font-black tabular-nums"
         style={{ color: (role === you ? colours.mine : colours.theirs).ink }}
       >
-        {r.scores[role].toFixed(1)}
+        <CountUp value={r.scores[role]} on={moving} />
         {won && (
-          <span className="rounded-full bg-primary px-2 text-sm leading-6 text-primary-foreground">
+          // P8b: it pops in after the count.
+          <span
+            className={`rounded-full bg-primary px-2 text-sm leading-6 text-primary-foreground ${moving ? "cm-pop" : ""}`}
+            style={moving ? { animationDelay: "700ms" } : undefined}
+          >
             +1
           </span>
         )}
@@ -554,18 +680,20 @@ function RevealMiddle({
   const names = names_(you, myName, partnerName);
   return (
     <div className="flex flex-col items-center gap-3">
-      <div
-        role="img"
-        aria-label="The colour"
-        style={{ background: css(r.target) }}
-        className="relative aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-      >
-        <HexTag code={hex(r.target)} where="centre" />
-      </div>
+      <ViewTransition name="cm-colour">
+        <div
+          role="img"
+          aria-label="The colour"
+          style={{ background: css(r.target) }}
+          className="relative aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+        >
+          <HexTag code={hex(r.target)} where="centre" />
+        </div>
+      </ViewTransition>
       <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
         {pointText(r.point, names)}
       </h2>
-      {m.screen === "reveal" && (
+      {m.screen === "reveal" ? (
         <ReadyBox
           you={you}
           ready={booth.ready}
@@ -573,9 +701,20 @@ function RevealMiddle({
           onReady={onReady}
           label="Next round"
         />
+      ) : (
+        // The deciding round (P5): who won, where Next round would be; then the winner screen.
+        <p className="text-sm font-bold text-ink-soft">{matchLine(m, names)}</p>
       )}
     </div>
   );
+}
+
+function matchLine(m: Match, names: Record<Role, string>): string {
+  const o = matchOutcome(
+    m.rounds.map((r) => r.point),
+    m.settings.bestOf,
+  );
+  return o === "host" || o === "guest" ? `${names[o]} wins the match!` : "It's a draw!";
 }
 
 function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
@@ -688,13 +827,18 @@ function Chip({
   widest: number;
 }) {
   const partner = other(you);
+  const moving = useMotion();
   const half = (g: Hsb | null) => (g ? css(g) : "var(--muted)");
   const won = (role: Role) => r.point === role || r.point === "both";
   return (
     <div
       data-testid="chip"
-      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[5.5rem]"}`}
-      style={{ width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})` }}
+      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[5.5rem]"} ${moving ? "cm-rise" : ""}`}
+      style={{
+        width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`,
+        // P8b: the chips rise in one by one.
+        ...(moving ? { animationDelay: `${i * 110}ms` } : {}),
+      }}
     >
       <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
       <span
@@ -744,6 +888,7 @@ export function ColourMatchBar({
   partnerName: string;
   colours: { mine: Palette; theirs: Palette };
 }) {
+  const moving = useMotion();
   const names = names_(you, myName, partnerName);
   const partner = other(you);
   if (m.screen === "settings")
@@ -791,8 +936,10 @@ export function ColourMatchBar({
         })}
       </ol>
       <span
+        // P8b: it pulses when a point lands (a new element each time the score changes).
+        key={`${totals.host}-${totals.guest}`}
         data-testid="score"
-        className="ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)]"
+        className={`ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)] ${moving ? "cm-pulse" : ""}`}
       >
         <span style={{ color: colours.mine.ink }}>{`${names[you]} ${totals[you]}`}</span>
         {" – "}

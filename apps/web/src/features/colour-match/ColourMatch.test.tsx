@@ -27,8 +27,26 @@ const NOW = 1_000_000;
 const host: Peer = { role: "host", name: "Alex" };
 const guest: Peer = { role: "guest", name: "Sam" };
 
+/** The device's "less motion" setting (P8b): on by default here, so these tests read the content at once. */
+function motion(on: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (q: string) => ({
+      matches: q.includes("reduce") ? !on : false,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }),
+  });
+}
+
 beforeEach(() => {
   FakeSocket.reset();
+  motion(false);
   vi.useFakeTimers({ now: NOW });
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
     value: () => Promise.resolve(),
@@ -605,5 +623,116 @@ describe("#57 review (independent review, part 2)", () => {
     // (Your guess on the chip's left half: Sam's here is FAR.)
     const chip = screen.getAllByTestId("chip-swatch")[0]!;
     expect(chip.style.background).toMatch(/^linear-gradient\(to right, rgb\(102, 56, 10\)/);
+  });
+});
+
+describe("#57 P5: the deciding round's reveal", () => {
+  it("“Alex wins the match!” where Next round would be", async () => {
+    await renderRoom(booth({ screen: "end", rounds: [played("host"), played("host")] }));
+    expect(screen.getByText("Alex wins the match!")).toBeTruthy();
+  });
+  it("“It's a draw!”", async () => {
+    await renderRoom(booth({ screen: "end", rounds: [played("both"), played("both")] }));
+    expect(screen.getByText("It's a draw!")).toBeTruthy();
+  });
+});
+
+describe("#57 P8b: the mockup's animations", () => {
+  beforeEach(() => motion(true));
+  const bar = () => screen.getByTestId("countdown-bar");
+
+  it("the yellow bar drains smoothly: one animation for the whole time, not a step a tick", async () => {
+    await renderRoom(playing());
+    expect(bar().className).toContain("countdown-drain");
+    expect(bar().style.animationDuration).toBe("5s");
+    expect(bar().style.animationPlayState).toBe("running");
+    const before = bar();
+    tick(1500);
+    // (The same element, untouched: the browser draws it smoothly.)
+    expect(bar()).toBe(before);
+    expect(bar().style.animationDuration).toBe("5s");
+  });
+
+  it("coming back mid-colour, the bar starts where the room's clock is", async () => {
+    vi.setSystemTime(NOW + 2000);
+    await renderRoom(playing());
+    expect(bar().style.animationDelay).toBe("-2s");
+  });
+
+  it("while it stands still (P7), so does the bar", async () => {
+    const b = playing();
+    await renderRoom(
+      {
+        ...b,
+        colourMatch: {
+          ...b.colourMatch!,
+          round: { ...b.colourMatch!.round!, pausedAt: NOW + 1000 },
+        },
+      },
+      { alone: true },
+    );
+    expect(bar().style.animationPlayState).toBe("paused");
+    expect(bar().style.animationDelay).toBe("-1s");
+  });
+
+  it("the colour fades in with a tiny grow", async () => {
+    await renderRoom(playing());
+    expect(screen.getByRole("img", { name: "The colour" }).parentElement!.className).toContain(
+      "cm-appear",
+    );
+  });
+
+  it("Lock in: a little press (the swatch dips, “Locked in ✓”), then it's sent", async () => {
+    const ws = await renderRoom(playing());
+    tick(5050);
+    fireEvent.click(screen.getByRole("button", { name: "Lock in" }));
+    expect(screen.getByRole("img", { name: "Your colour" }).className).toContain("cm-stamp");
+    expect(screen.getByText(/Locked in ✓/)).toBeTruthy();
+    expect(sent(ws, "colour-lock")).toEqual([]);
+    tick(460);
+    expect(sent(ws, "colour-lock")).toHaveLength(1);
+  });
+
+  it("the scores count up from 0; +1 pops in after the count", async () => {
+    await renderRoom(booth({ screen: "reveal", rounds: [played("guest")] }));
+    expect(screen.getByTestId("score-guest").textContent).toContain("0.0");
+    tick(350);
+    const mid = parseFloat(screen.getByTestId("score-guest").textContent!);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(91);
+    tick(400);
+    expect(screen.getByTestId("score-guest").textContent).toContain("91.0");
+    const plus = within(screen.getByTestId("score-guest")).getByText("+1");
+    expect(plus.className).toContain("cm-pop");
+    expect(plus.style.animationDelay).toBe("700ms");
+  });
+
+  it("the glass bar's score pulses when a point lands", async () => {
+    const ws = await renderRoom(playing());
+    const score = () => within(screen.getByRole("banner")).getByTestId("score");
+    const first = score();
+    update(ws, booth({ screen: "reveal", rounds: [played("guest")] }));
+    expect(score()).not.toBe(first);
+    expect(score().className).toContain("cm-pulse");
+  });
+
+  it("the recap's chips rise in one by one", async () => {
+    await renderRoom(
+      booth({ screen: "end", rounds: [played("host"), played("guest"), played("host")] }),
+    );
+    tick(3100);
+    const chips = screen.getAllByTestId("chip");
+    expect(chips.map((c) => c.className.includes("cm-rise"))).toEqual([true, true, true]);
+    expect(chips.map((c) => c.style.animationDelay)).toEqual(["0ms", "110ms", "220ms"]);
+  });
+
+  it("less motion: no count, no press, the final numbers at once", async () => {
+    motion(false);
+    const ws = await renderRoom(playing());
+    tick(5050);
+    fireEvent.click(screen.getByRole("button", { name: "Lock in" }));
+    expect(sent(ws, "colour-lock")).toHaveLength(1);
+    update(ws, booth({ screen: "reveal", rounds: [played("guest")] }));
+    expect(screen.getByTestId("score-guest").textContent).toContain("91.0");
   });
 });

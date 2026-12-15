@@ -1613,7 +1613,11 @@ Coming soon for everyone; a switch lets the owner play it locally first.
 4. The independent review found a lock-in that never reached the room left you stuck on "Locked in" forever; and
    two bugs from a lint fix (Again skipping the 3 s reveal; the colour flashing back when your partner returned).
    All fixed with failing tests first.
-5. The local test servers read the git-ignored `.dev.vars`, so switching the game on there switched it on in the
+5. Trying it, the owner: "the yellow bars are choppy… if we already designed/coded it, implement it now". The
+   mockup's animations came forward from part 3: the colour fades in, Lock in's press, the scores counting up, the
+   +1 pop, the score's pulse, the chips rising, the colour gliding between screens, and a bar that drains smoothly
+   (it had been redrawn ten times a second). Also brought back: the deciding reveal's "Alex wins the match!".
+6. The local test servers read the git-ignored `.dev.vars`, so switching the game on there switched it on in the
    tests too: now pinned off in the test config.
 
 **Numbers:** shared 289, realtime 651, web 1,088 tests (new: 49 web, 15 shared, 6 room); all seen failing first;

@@ -32,12 +32,11 @@ columns (you · the game · your partner), so the cameras never change shape.
 2. **See it** (`3-see-it.png`): the colour, big, in the middle; the yellow bar draining and the seconds counting
    down; "Remember this colour".
 3. **Match it** (`4-match-it.png`): your swatch and three unlabelled bars (hue, saturation, brightness), each painted
-   with what moving it would do; a small solid circle in your current colour as the handle; your colour's hex code
-   under the swatch (e.g. `#7A3FD1`), changing as you move the bars; Lock in; "Sam is matching…" / "Sam locked in";
-   the bar draining if there's a time limit.
+   with what moving it would do; a small solid circle in your current colour as the handle (no hex code while you
+   pick); Lock in; "Sam is matching…" / "Sam locked in"; the bar draining if there's a time limit.
 4. **Reveal** (`5-reveal.png`, `6-reveal-waiting.png`): your guess under your camera, your partner's under theirs,
-   the colour in the middle, each with its hex code; both scores out of 100 with +1 beside the winner's; "Sam gets
-   the point"; Next round
+   the colour in the middle; each one's hex code on a small white tag inside it (both guesses' bottom left, the
+   colour's bottom centre); both scores out of 100 with +1 beside the winner's; "Sam gets the point"; Next round
    (the same Ready). The deciding round has no button: 3 s, then who won.
 5. **Who won** (`7-winner-*.png`): "Alex wins!" (or a draw), the totals, and a chip per round in at most two centred
    rows (2 · 2-1 · 2-2 · 3-2 · 3-3 · 4-3); each chip: your guess on its left half, your partner's on its right, a
@@ -64,9 +63,8 @@ columns (you · the game · your partner), so the cameras never change shape.
   - The colour reaches the browsers only when its countdown starts (not earlier).
 - **P3. Matching it.** Three unlabelled bars (hue, saturation, brightness; named for screen readers), each painted
   with what moving it would do, and a swatch of your guess. The handle is a small solid circle in your current
-  colour. The bars start somewhere random each round (chosen in your browser). Your guess's **hex code** (`#RRGGBB`,
-  capitals) shows under your swatch and changes as you move the bars. (Not while the colour is showing: no codes
-  to memorise.)
+  colour. The bars start somewhere random each round (chosen in your browser). No hex codes while the colour shows
+  or while you pick (nothing to memorise or copy): only on the reveal (P4b).
   - Lock in sends your guess; you can't change it after. With a time limit, when the time's up **whatever your bars
     show at that moment is locked in for you**: a complete colour, never a half-made one (the yellow bar drains
     meanwhile). The only exception: if your browser has lost its connection then, there's nothing to send, and
@@ -80,8 +78,9 @@ columns (you · the game · your partner), so the cameras never change shape.
   a different colour about 0. (A starting point: tuned on real rounds with the stats.)
   - The closer guess gets the round's point; equal to one decimal: a point each.
   - The browsers never score: a hacked page can't give itself a better score.
-- **P4b. Hex codes on the reveal.** The reveal shows the colour's hex code under it, and each guess's under it (the
-  same `#RRGGBB`, worked out from the same numbers the room scored).
+- **P4b. Hex codes on the reveal only.** Each swatch on the reveal carries its hex code (`#RRGGBB`, capitals) on a
+  small white tag inside it: both guesses' at the bottom left, the colour's at the bottom centre. Worked out from
+  the same numbers the room scored.
 - **P5. Rounds and the end.** Best of N: first to ⌈N/2⌉ points (2, 3 or 4) wins, and the match ends the moment
   someone gets there. If you both get there on the same round (a tie on the deciding round), it's a draw.
   - After each reveal, both press Next round (the same Ready); the next colour shows once you're both ready.
@@ -100,6 +99,10 @@ columns (you · the game · your partner), so the cameras never change shape.
   without scrolling (the photobooth's rule, #30), whatever the settings and the number of rounds. On narrower
   screens it stacks like the photobooth. The camera is optional: the game works with it off.
   - Each person's colour (#20) is used for their dots, pills, score and recap side.
+- **P8b. Six small animations** (the owner, round 18; built in part 3, so the game works without them first), all
+  off for people who asked their device for less motion: the colour fades in with a tiny grow; Lock in gives a
+  little press (the swatch dips, "Locked in ✓"); the scores count up from 0; +1 pops in after the count; the glass
+  bar's score pulses when a point lands; the recap's chips rise in one by one.
 
 **Around it (P9–P10)**
 
@@ -114,7 +117,8 @@ columns (you · the game · your partner), so the cameras never change shape.
 1. **#55, the rules on the server** (this PR): the shared rules (settings, the colour, scoring, rounds, the
    winner), the room refereeing them, the protocol. Nothing visible changes. P1–P5, P7 (the room's side).
 2. **The screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar. P1–P8.
-3. **Polish and switching it on**: the stats, the fit at 1280 × 800 for every case, the card goes live. P8–P10.
+3. **Polish and switching it on**: the six animations, the stats, the fit at 1280 × 800 for every case, the card
+   goes live. P8, P8b, P9, P10.
 
 ## Not in scope
 
@@ -123,7 +127,7 @@ columns (you · the game · your partner), so the cameras never change shape.
 - Hiding the colour from someone determined to cheat (the browser has to show it; a phone camera could photograph
   it anyway): the room picks, scores and hides the guesses, which is what matters.
 - Bringing "can't press until you agree" to the lobby and the photobooth (the owner liked it: proposed after this).
-- Animations between the steps (the same three columns made them unneeded).
+- Animations between the steps (the same three columns made them unneeded; the six small ones are P8b).
 
 ## Decisions
 
@@ -185,3 +189,5 @@ columns (you · the game · your partner), so the cameras never change shape.
 - 2026-12-15, the owner's review: when time's up, whatever the bars show is locked in (a complete colour); hex
   codes while matching (yours, live) and on the reveal (all three), never while the colour shows; the awake-time
   cost written down, to measure.
+- 2026-12-15, mockup rounds 16–18: hex codes on the reveal only (on a tag inside each swatch: guesses bottom left,
+  the colour bottom centre), none while picking; six small animations kept (P8b, part 3).

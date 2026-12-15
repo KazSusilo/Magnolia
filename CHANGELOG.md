@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.2](https://github.com/KazSusilo/Magnolia/compare/v1.0.1...v1.0.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* cookieless stats, the privacy page and How was your date? ([#52](https://github.com/KazSusilo/Magnolia/issues/52)) ([14c900b](https://github.com/KazSusilo/Magnolia/commit/14c900b93bc19389152ae3e3ba75b949cbb3890d))
+* send stats to PostHog's US region, one project for the site and server ([#54](https://github.com/KazSusilo/Magnolia/issues/54)) ([951e13e](https://github.com/KazSusilo/Magnolia/commit/951e13ea979971949cee5bd775dd3a94f674281f))
+
 ## [1.0.1](https://github.com/KazSusilo/Magnolia/compare/v1.0.0...v1.0.1) (2026-12-13)
 
 

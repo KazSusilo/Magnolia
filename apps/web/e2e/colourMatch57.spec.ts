@@ -142,24 +142,41 @@ test.describe("#57 Colour Match", () => {
     browser,
     browserName,
   }) => {
-    test.skip(browserName !== "chromium", "the layout's the same everywhere; 90 s of waiting once is enough");
+    test.skip(
+      browserName !== "chromium",
+      "the layout's the same everywhere; 90 s of waiting once is enough",
+    );
     test.setTimeout(180_000);
     const { sam } = await inColourMatch(page, browser);
     for (const p of [page, sam.page]) {
-      await p.getByRole("group", { name: "See the colour for" }).getByRole("button", { name: "1s", exact: true }).click();
+      await p
+        .getByRole("group", { name: "See the colour for" })
+        .getByRole("button", { name: "1s", exact: true })
+        .click();
       await p.waitForTimeout(300);
-      await p.getByRole("group", { name: "Time to answer" }).getByRole("button", { name: "10s", exact: true }).click();
+      await p
+        .getByRole("group", { name: "Time to answer" })
+        .getByRole("button", { name: "10s", exact: true })
+        .click();
       await p.waitForTimeout(300);
-      await p.getByRole("group", { name: "Match" }).getByRole("button", { name: "Best of 7", exact: true }).click();
+      await p
+        .getByRole("group", { name: "Match" })
+        .getByRole("button", { name: "Best of 7", exact: true })
+        .click();
     }
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
       await p.getByRole("button", { name: "Ready" }).click();
     }
     for (let round = 0; round < 7; round++) {
-      await expect(page.getByText("Nobody gets the point")).toBeVisible({ timeout: 15_000 });
+      // (This round's own pill, so an earlier round's reveal still on screen can't count.)
+      await expect(page.getByRole("listitem", { name: `Round ${round + 1}: nobody` })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByText("Nobody gets the point")).toBeVisible();
       if (round < 6)
-        for (const p of [page, sam.page]) await p.getByRole("button", { name: "Next round" }).click();
+        for (const p of [page, sam.page])
+          await p.getByRole("button", { name: "Next round" }).click();
     }
     await expect(page.getByRole("heading", { name: "A draw!" })).toBeVisible({ timeout: 6000 });
     await expect(page.getByTestId("totals")).toHaveText("Alex 0 – 0 Sam");

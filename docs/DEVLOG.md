@@ -1565,7 +1565,7 @@ now sends to `us.i.posthog.com`. The free plan has one project, so the website a
 
 ## 35. Colour Match, part 1: the rules on the server
 
-**When:** PR opened 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
+**When:** PR opened 2026-12-15, merged 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
 
 **What:** The second activity, built in three PRs from one spec (`docs/specs/55-colour-match.md`). This first part
 is the referee: the shared rules (the settings, the room's colour, scoring with CIEDE2000, rounds and the winner)
@@ -1590,3 +1590,35 @@ and the room playing them out. Nothing on screen changes and the game stays Comi
 first (53 of 55 against the old room; the review's 4 too); e2e: 446 passed, twice (0 failed, 0 flaky); mutations:
 27 planted, 27 caught (24, then 3 after sharpening); reviews: a threat review and an independent review (0 high,
 2 medium, 6 low: the mediums and 4 lows fixed, one product question for the owner, one already accepted).
+
+## 36. Colour Match, part 2: the screens
+
+**When:** PR opened 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
+
+**What:** The game on screen, as agreed in the mockups: the settings you agree on, the colour, the three bars,
+the reveal with the hex codes, who won with the round-by-round chips, and the glass bar's pills and score. Still
+Coming soon for everyone; a switch lets the owner play it locally first.
+
+**Story beats:**
+
+1. The owner, before building: "if no one touches it, give both 0 points, but only up to that last round". So a
+   round nobody answers gives no points, untouched bars at time's up are no answer (a lucky random start can't
+   win), and a match is never longer than N rounds. The owner also caught that "no points" alone could loop
+   forever.
+2. "Do we really test the photobooth for Colour Match?" Yes, once a PR: the two share the room, the booth and the
+   lobby, and part 1's size bug was caught by a photobooth test.
+3. Switching it on for the tests changed the lobby: with two games available, Random appears, and the lobby no
+   longer fits 1280 × 800. Where Random goes is the owner's call, so a game switched on early doesn't count for
+   Random yet; it's the first thing to decide in part 3.
+4. The independent review found a lock-in that never reached the room left you stuck on "Locked in" forever; and
+   two bugs from a lint fix (Again skipping the 3 s reveal; the colour flashing back when your partner returned).
+   All fixed with failing tests first.
+5. The local test servers read the git-ignored `.dev.vars`, so switching the game on there switched it on in the
+   tests too: now pinned off in the test config.
+
+**Numbers:** shared 289, realtime 651, web 1,088 tests (new: 49 web, 15 shared, 6 room); all seen failing first;
+e2e: the new real-browser match test 3× in Chrome, Firefox, Safari and iPhone (36 passed); the last full run 450
+passed, and the 9 that failed or flaked while the laptop slept passed on a rerun (79 of 80; the one left was a
+timing bug in the new 7-round test, fixed, then 8 of 8); mutations: 23 planted, 23 caught (20, then 2 after
+sharpening, 1 by the real-browser test); reviews: an independent review (1 high, 2 medium, 5 low: all fixed
+but 2 lows, written down).

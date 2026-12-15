@@ -355,6 +355,8 @@ describe("#57 P4, P4b: the reveal", () => {
   it("a tie: a point each", async () => {
     await renderRoom(reveal("both"));
     expect(screen.getByText("A point each")).toBeTruthy();
+    expect(screen.getByTestId("score-host").textContent).toContain("+1");
+    expect(screen.getByTestId("score-guest").textContent).toContain("+1");
   });
 
   it("no answer: says so, and nobody gets the point", async () => {
@@ -466,6 +468,12 @@ describe("#57 P7: your partner leaves", () => {
     expect(screen.getByText("Waiting for Sam to come back")).toBeTruthy();
     const before = screen.getByTestId("countdown").textContent;
     tick(5000);
+    // (The screen redraws, e.g. on any update from the room: still the same.)
+    act(() => ws.serverSend({ type: "peer-updated", peer: host }));
+    update(ws, {
+      ...b,
+      colourMatch: { ...b.colourMatch!, round: { ...b.colourMatch!.round!, pausedAt: NOW + 1000 } },
+    });
     expect(screen.getByTestId("countdown").textContent).toBe(before);
   });
 });
@@ -583,14 +591,15 @@ describe("#57 review (independent review, part 2)", () => {
   });
 
   it("as the guest: you're still on the left, the score and recap from your side", async () => {
-    await renderRoom(
-      booth({ screen: "end", rounds: [played("guest"), played("guest")] }),
-      { me: guest },
-    );
+    await renderRoom(booth({ screen: "end", rounds: [played("guest"), played("guest")] }), {
+      me: guest,
+    });
     tick(3100);
     expect(screen.getByRole("heading", { name: "Sam wins!" })).toBeTruthy();
     expect(screen.getByTestId("totals").textContent).toBe("Sam 2 – 0 Alex");
-    expect(within(screen.getByRole("banner")).getByTestId("score").textContent).toBe("Sam 2 – 0 Alex");
+    expect(within(screen.getByRole("banner")).getByTestId("score").textContent).toBe(
+      "Sam 2 – 0 Alex",
+    );
     const cams = screen.getAllByTestId(/^cm-camera-/).map((c) => c.dataset.testid);
     expect(cams).toEqual(["cm-camera-you", "cm-camera-partner"]);
     // (Your guess on the chip's left half: Sam's here is FAR.)

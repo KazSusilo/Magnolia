@@ -129,14 +129,20 @@ columns (you · the game · your partner), so the cameras never change shape.
   whole number, and whether it was a draw. No colours, names or codes.
 - **P10. Off until it's finished.** The game ships in three parts; the card stays "Coming soon" and the lobby can't
   start it until the last part, so nobody can open a half-built game. The release (1.1.0) is merged only then.
+  - To try it before then (#57): `PREVIEW_ACTIVITIES=colour-match` in the room's git-ignored `.dev.vars` and
+    `NEXT_PUBLIC_PREVIEW_ACTIVITIES=colour-match` in the website's git-ignored `.env.local`, and the automated
+    tests' own servers. Never in production (tested: neither production config has it); with only one side set,
+    the room still refuses it. Switched on early, a game doesn't count towards Random (below).
 
 ## The three parts
 
 1. **#55, the rules on the server** (this PR): the shared rules (settings, the colour, scoring, rounds, the
    winner), the room refereeing them, the protocol. Nothing visible changes. P1–P5, P7 (the room's side).
-2. **The screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar. P1–P8.
+2. **#57, the screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar; the owner's
+   no-answer rule; the switch to try it locally. P1–P8 (the fit at 1280 × 800 checked for 1–3 rounds and 7).
 3. **Polish and switching it on**: the six animations, the stats, the fit at 1280 × 800 for every case, the card
-   goes live. P8, P8b, P9, P10.
+   goes live. P8, P8b, P9, P10. **To decide first:** with two activities available, the lobby shows Random above
+   the panel, and that row pushes the lobby 14 px past 1280 × 800 (found in #57): where Random goes.
 
 ## Not in scope
 
@@ -231,3 +237,8 @@ the record's size and no storage writes).
 - 2026-12-15, the owner, after part 1: a round with no answer from either of you gives no points (was a point
   each), and a match ends after N rounds whatever the score (more points wins, the same is a draw). Untouched bars
   at time's up are no answer, not a random guess. (Built in part 2, #57.)
+- 2026-12-15, building part 2 (#57): the screens as in the mockups (no animations yet); a switch to try it locally
+  before it's finished; the independent review: a lock-in the room never confirms comes back after 2 s (you can't
+  get stuck), Again's next match keeps its 3 s reveal, no flash of the colour when your partner is back, "Waiting
+  for {partner} to come back" on the settings screen too. Accepted: a reload in the 1 s after time's up counts as
+  no answer; a Ready sent before the room has your newest setting is dropped (press it again).

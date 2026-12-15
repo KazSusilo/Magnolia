@@ -198,7 +198,7 @@ function Screens(props: ColourMatchProps & { m: Match }) {
   return (
     <main
       data-testid="colour-match"
-      className="mt-4 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
+      className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
     >
       <div className="order-2 flex flex-col gap-3 lg:order-1">
         <Camera testId="cm-camera-you" name="cam-you">
@@ -414,14 +414,20 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   }, [phase, shownPhase]);
   const left =
     endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
+  // (The colour's own seconds, so it fades out on 0, not on the answer time: review.)
+  const seeLeft = Math.max(
+    0,
+    Math.ceil((round.startedAt + m.settings.see * 1000 - (round.pausedAt ?? now)) / 1000),
+  );
   // (The bar stands still while the round does: the room's pause, or your partner away before it says so.)
   const stillAt = round.pausedAt ?? (present ? null : now);
   const moving = useMotion();
   // Your bars: somewhere random each round (chosen here, in your browser).
   const [guess, setGuess] = useState<Hsb>(() => ({
+    // (The mockup's randomColour: never near black or grey.)
     h: Math.floor(Math.random() * 360),
-    s: Math.floor(Math.random() * 101),
-    b: Math.floor(Math.random() * 101),
+    s: 35 + Math.round(Math.random() * 60),
+    b: 35 + Math.round(Math.random() * 60),
   }));
   const [touched, setTouched] = useState(false);
   const [sent, setSent] = useState(false);
@@ -444,13 +450,27 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   useEffect(() => {
     lockRef.current = lock;
   });
+  // P8b: Lock in's little press (0.45 s), then it's sent; time's up plays it too (within the room's 1 s grace).
+  const press = (g: Hsb | null) => {
+    if (locked || pressing) return;
+    if (!moving) return lock(g);
+    setPressing(true);
+    setTimeout(() => {
+      setPressing(false);
+      lockRef.current(g);
+    }, 450);
+  };
+  const pressRef = useRef(press);
+  useEffect(() => {
+    pressRef.current = press;
+  });
   const timeUp = phase === "match" && endsAt !== null && !paused && now >= endsAt;
   // (Once a round, even if the effect runs twice: review L1.)
   const fired = useRef(false);
   useEffect(() => {
     if (!timeUp || fired.current) return;
     fired.current = true;
-    lockRef.current(touched ? guess : null);
+    pressRef.current(touched ? guess : null);
   }, [timeUp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const who = partnerName || "Your partner";
@@ -473,7 +493,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
           />
         </div>
         <Countdown
-          left={left!}
+          left={seeLeft}
           total={m.settings.see}
           from={round.startedAt}
           now={now}
@@ -527,14 +547,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
           type="button"
           className={button.primary}
           disabled={pressing}
-          onClick={() => {
-            if (!moving) return lock(guess);
-            setPressing(true);
-            setTimeout(() => {
-              setPressing(false);
-              lockRef.current(guess);
-            }, 450);
-          }}
+          onClick={() => press(guess)}
         >
           {pressing ? "Locked in ✓" : "Lock in"}
         </button>
@@ -953,7 +966,7 @@ export function ColourMatchBar({
   >;
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-      <ol aria-label="Rounds" className="flex flex-wrap items-center justify-center gap-2">
+      <ol aria-label="Rounds" className="contents">
         {Array.from({ length: m.settings.bestOf }, (_, i) => {
           const r = m.rounds[i];
           const who = r

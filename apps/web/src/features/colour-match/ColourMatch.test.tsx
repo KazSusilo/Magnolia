@@ -276,6 +276,19 @@ describe("#57 P3: match it", () => {
     expect(Number.isInteger(g.h) && Number.isInteger(g.s) && Number.isInteger(g.b)).toBe(true);
   });
 
+  it("the bars start where the mockup's do: saturation and brightness 35-95", async () => {
+    for (let i = 0; i < 6; i++) {
+      document.body.innerHTML = "";
+      FakeSocket.reset();
+      await matching();
+      for (const name of ["Saturation", "Brightness"]) {
+        const v = Number(bar(name).value);
+        expect(v).toBeGreaterThanOrEqual(35);
+        expect(v).toBeLessThanOrEqual(95);
+      }
+    }
+  });
+
   it("the bars start somewhere random each round", async () => {
     const starts = new Set<string>();
     for (let i = 0; i < 4; i++) {
@@ -691,6 +704,38 @@ describe("#57 P8b: the mockup's animations", () => {
     expect(sent(ws, "colour-lock")).toEqual([]);
     tick(460);
     expect(sent(ws, "colour-lock")).toHaveLength(1);
+  });
+
+  it("time's up plays the same press, then sends within the room's 1 s grace", async () => {
+    const ws = await renderRoom(playing({ see: 1, answer: 10, bestOf: 3 }));
+    tick(1050);
+    fireEvent.change(screen.getByRole("slider", { name: "Hue" }), { target: { value: "50" } });
+    tick(10_000);
+    expect(screen.getByRole("img", { name: "Your colour" }).className).toContain("cm-stamp");
+    expect(sent(ws, "colour-lock")).toEqual([]);
+    tick(500);
+    expect(sent(ws, "colour-lock")).toHaveLength(1);
+  });
+
+  it("the colour's seconds reach 0 as it fades out to the bars (never the answer time)", async () => {
+    // (A browser with screen transitions, holding the fade: the outgoing screen is what fades out.)
+    let held: (() => void) | null = null;
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: (cb: () => void) => {
+        held = cb;
+      },
+    });
+    try {
+      await renderRoom(playing({ see: 1, answer: 20, bestOf: 3 }));
+      tick(1050);
+      expect(screen.getByText("Remember this colour")).toBeTruthy();
+      expect(screen.getByTestId("countdown").textContent).toBe("0");
+      act(() => held!());
+      expect(screen.getByRole("button", { name: "Lock in" })).toBeTruthy();
+    } finally {
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+    }
   });
 
   it("the scores count up from 0; +1 pops in after the count", async () => {

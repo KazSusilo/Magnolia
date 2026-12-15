@@ -258,12 +258,23 @@ describe("#55 P1: the settings, agreed together", () => {
     expect(game(await roomBooth(room.code)).rounds).toEqual([]);
   });
 
-  it("needs both of you here: alone, Ready waits", async () => {
+  it("needs both of you here: a partner who pressed Ready and went silent doesn't count", async () => {
     const room = await inColourMatch();
-    room.guest.send({ type: "leave" });
-    await room.host.next("peer-left");
+    ready(room.guest, DEFAULTS);
+    await until(room.host, (b) => b.ready.guest);
+    // (Their connection goes silent: no close, no keep-alive, past the 90 s.)
+    await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as {
+          seat?: number;
+          lastSeenAt?: number;
+          connectedAt: number;
+        };
+        if (a.seat !== 0) ws.serializeAttachment({ ...a, lastSeenAt: 0, connectedAt: 0 });
+      }
+    });
     ready(room.host, DEFAULTS);
-    await settle();
+    await until(room.guest, (b) => b.ready.host);
     expect(game(await roomBooth(room.code)).screen).toBe("settings");
   });
 });
@@ -448,7 +459,7 @@ describe("#55 P3: matching it", () => {
     const at = await alarmAt(room.code);
     expect(at === null || at > now + 60 * 60 * 1000).toBe(true);
     later(10 * 60 * 1000);
-    await runDurableObjectAlarm(roomStub(room.code)).catch(() => {});
+    await runDurableObjectAlarm(roomStub(room.code));
     expect(game(await roomBooth(room.code)).rounds).toEqual([]);
   });
 });
@@ -606,7 +617,7 @@ describe("#55 P7: your partner leaves, or you reload", () => {
     expect(game(paused).round!.pausedAt).toBe(awayAt);
     // Long past the time limit: no "no answer" while they're away.
     later(60_000);
-    await runDurableObjectAlarm(roomStub(room.code)).catch(() => {});
+    await runDurableObjectAlarm(roomStub(room.code));
     expect(game(await roomBooth(room.code)).rounds).toEqual([]);
   });
 
@@ -737,5 +748,101 @@ describe("#55: cost (the 5 questions)", () => {
     nextRound(room.guest, 0);
     await untilBoth(room, (b) => game(b).screen === "round");
     expect(puts).toEqual([]);
+  });
+});
+
+describe("#55 review (independent review, part 1)", () => {
+  const s: Settings = { see: 1, answer: 10, bestOf: 3 };
+  /** The guest's connection goes silent (no close, no keep-alive): a phone that lost signal. */
+  const silentGuest = (room: PairRoom) =>
+    runInDurableObject(roomStub(room.code), async (_i, state) => {
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as {
+          seat?: number;
+          lastSeenAt?: number;
+          connectedAt: number;
+        };
+        if (a.seat !== 0) ws.serializeAttachment({ ...a, lastSeenAt: 0, connectedAt: 0 });
+      }
+    });
+
+  it("M1: a silent partner at time's up: the room lets them go (the round stands still), not a 0", async () => {
+    const { room } = await playing(s);
+    await silentGuest(room);
+    later(12_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await settle();
+    const g = game(await roomBooth(room.code));
+    expect(g.rounds).toEqual([]);
+    expect(g.round!.pausedAt).not.toBeNull();
+    // Their silent connection is closed, so their browser reconnects (and the round carries on).
+    expect((await room.guest.waitForClose()).code).toBe(4016);
+    // (Not past the time limit: they get their time back.)
+    expect(g.round!.pausedAt!).toBeLessThanOrEqual(g.round!.startedAt + 11_000);
+  });
+
+  it("M1: …and when they reconnect they can still lock in", async () => {
+    const { room } = await playing(s);
+    await silentGuest(room);
+    later(12_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await settle();
+    later(5_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    // (Silent all round: the whole round again, the colour first.)
+    later(1000);
+    lock(back, 0, { h: 1, s: 2, b: 3 });
+    await until(room.host, (b) => game(b).round?.locked.guest === true);
+  });
+
+  it("M2: a timed round costs at most 2 storage writes (its alarm) and no saves", async () => {
+    const { room } = await playing(s);
+    const writes: string[] = [];
+    await runInDurableObject(roomStub(room.code), async (_instance, state) => {
+      const storage = state.storage as unknown as Record<string, (...a: unknown[]) => unknown>;
+      for (const name of ["put", "delete", "deleteAll", "setAlarm"]) {
+        const original = storage[name]!.bind(state.storage);
+        vi.spyOn(storage, name as never).mockImplementation(((...args: unknown[]) => {
+          writes.push(name);
+          return original(...args);
+        }) as never);
+      }
+    });
+    later(12_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await until(room.host, (b) => game(b).rounds.length === 1);
+    expect(writes.filter((w) => w !== "setAlarm")).toEqual([]);
+    expect(writes.length).toBeLessThanOrEqual(2);
+  });
+
+  it("L1: a settings change inside the 250 ms gap is refused out loud (the screen can put it back)", async () => {
+    const room = await inColourMatch();
+    setSettings(room.host, { see: 1, answer: null, bestOf: 3 });
+    setSettings(room.host, { see: 3, answer: null, bestOf: 3 });
+    expect((await room.host.next("error")).code).toBe("rate-limited");
+  });
+
+  it("L1: a refused lock-in is said out loud", async () => {
+    const { room } = await playing();
+    lock(room.host, 0, { h: 1, s: 2, b: 3 });
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+  });
+
+  it("L3: on the end screen, alone after a dropout, Lobby goes on its own at 30 s (as on Done, #42 P13)", async () => {
+    const st: Settings = { see: 1, answer: 20, bestOf: 3 };
+    const { room } = await playing(st);
+    await playRound(room, 0, far, st);
+    nextRound(room.host, 0);
+    nextRound(room.guest, 0);
+    await untilBoth(room, (b) => game(b).screen === "round");
+    await playRound(room, 1, far, st);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", lobby: true });
+    await settle();
+    later(30_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect((await until(room.host, (b) => b.step === "lobby")).step).toBe("lobby");
   });
 });

@@ -594,7 +594,7 @@ export class Room extends DurableObject<Env> {
         // Colour Match (#55 P1): your own settings, only on its settings screen; a change takes back both Readys.
         const role = roleOf(me);
         const { see, answer, bestOf } = msg;
-        return this.changeBooth(
+        const result = await this.tryChangeBooth(
           ws,
           me,
           (b) => {
@@ -609,15 +609,20 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
+        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        return;
       }
       case "colour-lock":
         // Colour Match (#55 P3): your guess, once, while matching this round. No gap: both at once must count.
-        await this.changeBooth(
-          ws,
-          me,
-          (b) => lockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
-          { gap: false },
-        );
+        if (
+          (await this.tryChangeBooth(
+            ws,
+            me,
+            (b) => lockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
+            { gap: false },
+          )) === "same"
+        )
+          refuse(ws, "That guess can't be locked in now.");
         return this.scheduleAlarm();
       case "stop-shoot":
         // No half-second gap: Stop must always work.
@@ -1108,15 +1113,34 @@ export class Room extends DurableObject<Env> {
         this.seated().length === 1 &&
         a.partnerDroppedAt !== undefined &&
         now - a.partnerDroppedAt >= LIMITS.partnerDropWaitMs &&
-        b?.step === "done" &&
-        b.choice === "lobby" &&
-        b.ready[roleOf(a)]
+        atEnd(b) &&
+        b!.choice === "lobby" &&
+        b!.ready[roleOf(a)]
       ) {
         await this.changeBooth(ws, a, (current) => this.doneChoice(current, a, "lobby", true, now));
       }
     }
 
-    // Colour Match (#55 P3): 1 s after time's up, a guess still missing from someone here is no answer.
+    // Colour Match (#55 P3): 1 s after time's up, a guess still missing from someone here is no answer. A seat gone
+    // silent (no close) is let go first, so the round stands still from when they were last heard (P7, review M1);
+    // their browser reconnects and gets its time back.
+    const due = this.seated()
+      .map((w) => attachment(w).booth)
+      .map((b) => (b ? noAnswerAt(b) : null))
+      .find((t) => t !== null);
+    if (due !== undefined && due !== null && now >= due) {
+      for (const ws of this.seated()) {
+        if (!this.isStale(ws, now)) continue;
+        const a = attachment(ws);
+        ws.serializeAttachment({ ...a, state: "closed" });
+        try {
+          ws.close(CLOSE_CODES.noResponse, "No response");
+        } catch {
+          // already gone
+        }
+        await this.left(ws, a, this.lastHeard(ws));
+      }
+    }
     const anyone = this.seated()[0];
     if (anyone) {
       const a = attachment(anyone);
@@ -1574,9 +1598,9 @@ export class Room extends DurableObject<Env> {
       if (
         a.state === "seated" &&
         at > Date.now() &&
-        a.booth?.step === "done" &&
-        a.booth.choice === "lobby" &&
-        a.booth.ready[roleOf(a)]
+        atEnd(a.booth) &&
+        a.booth!.choice === "lobby" &&
+        a.booth!.ready[roleOf(a)]
       ) {
         deadlines.push(at);
       }
@@ -1819,7 +1843,9 @@ function playingRound(b: BoothState): boolean {
 function pauseRound(b: BoothState, at: number): BoothState {
   const m = b.colourMatch;
   if (!m || !playingRound(b) || m.round!.pausedAt !== null) return b;
-  return { ...b, colourMatch: { ...m, round: { ...m.round!, pausedAt: at } } };
+  // (Never before the round began: silent all round, they get all of it back.)
+  const pausedAt = Math.max(at, m.round!.startedAt);
+  return { ...b, colourMatch: { ...m, round: { ...m.round!, pausedAt } } };
 }
 
 /** #55 P7: …and carries on where it stood (its clock moved on by the time they were away). */
@@ -1883,7 +1909,8 @@ function noAnswers(b: BoothState, now: number, here: (role: Role) => boolean): B
   const m = b.colourMatch!;
   const r = m.round!;
   const missing = (["host", "guest"] as const).filter((role) => !r.locked[role]);
-  if (missing.some((role) => !here(role))) return pauseRound(b, now);
+  // (Someone away: it stands still, at the latest from time's up, so they get their time back: review M1.)
+  if (missing.some((role) => !here(role))) return pauseRound(b, Math.min(now, due - LOCK_GRACE_MS));
   const locked = { ...r.locked };
   for (const role of missing) locked[role] = true;
   return scoreRound({ ...b, colourMatch: { ...m, round: { ...r, locked } } });
@@ -1911,4 +1938,9 @@ function scoreRound(b: BoothState): BoothState {
     ready: NOBODY_READY,
     colourMatch: { ...m, round: null, rounds, screen: over ? "end" : "reveal" },
   };
+}
+
+/** The Done screen, or Colour Match's who-won screen: Lobby / Again (#25, #55 P6). */
+function atEnd(b: BoothState | undefined): boolean {
+  return b?.step === "done" || (b?.step === "colour-match" && b.colourMatch?.screen === "end");
 }

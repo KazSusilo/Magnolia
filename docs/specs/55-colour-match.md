@@ -1,6 +1,6 @@
 # 55: Colour Match
 
-**Status:** Draft · **PR:** #55 (part 1 of 3) · **Tag:** `progress/55-colour-match` · **Version:** 1.1.0 (a new
+**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55 · **PR:** #55 (part 1 of 3) · **Tag:** `progress/55-colour-match` · **Version:** 1.1.0 (a new
 activity: a minor version, released when all three parts are in)
 
 ## Goal
@@ -69,9 +69,16 @@ columns (you · the game · your partner), so the cameras never change shape.
     show at that moment is locked in for you**: a complete colour, never a half-made one (the yellow bar drains
     meanwhile). The only exception: if your browser has lost its connection then, there's nothing to send, and
     the match waits for you (P7).
+  - A lock-in up to **1 s** after time's up still counts (network delay). A browser that's still connected but has
+    sent nothing by then (a stuck tab) gets **no answer** for that round: it scores 0 (both: a point each). The room
+    checks with one alarm, set for that moment. A connection that has gone silent without closing (a phone that lost
+    signal) is let go then instead: the round stands still from when it was last heard, and its browser reconnects
+    and gets its time back (P7).
+  - Lock in opens 0.5 s before the colour's time is up (the two screens' clocks are never quite the same).
   - Your partner sees "{You} is matching…" then "{You} locked in", never your guess, until you've both locked in
     (the room holds the guesses and sends neither before both are in).
-  - Attack: a guess outside the ranges, a second lock-in, or one outside the matching step is refused.
+  - Attack: a guess outside the ranges, a second lock-in, or one outside the matching step is refused (and the
+    browser is told, as it is for a settings change inside the 250 ms gap).
 - **P4. Scoring.** The room scores each guess out of **100, to one decimal** (e.g. 82.6), from how different the
   two colours look to the human eye (the CIEDE2000 colour difference, in the standard Lab colour space):
   **100 − 2 × difference**, never below 0. So a colour you can't tell apart scores about 98, a near miss about 80,
@@ -93,6 +100,9 @@ columns (you · the game · your partner), so the cameras never change shape.
 - **P7. Your partner leaves, or you reload.** The match waits where it is (the room keeps it, like the shoot):
   coming back, you're on the same step with the same scores; a guess you'd locked in stays locked. While your
   partner is away, the step says "Waiting for {partner} to come back" and nothing counts down.
+  - Accepted (a couple's game): someone could drop their own connection to stop the clock and keep matching
+    offline, and while one of you is away the other's time stands still too. Lobby alone after a dropout goes on its
+    own at 30 s, as on the photobooth's Done (#42 P13).
 - **P8. The layout.** The room's glass bar on every step, with a pill per round (the current one dark; a played one
   with its winner's dot, both dots for a tie) and the score "Alex 1 – 0 Sam" in each person's colour. The same three
   columns on every step (portrait cameras that never change shape). Everything fits a 1280 × 800 laptop screen
@@ -150,7 +160,12 @@ columns (you · the game · your partner), so the cameras never change shape.
 
 ## Cost and abuse (the 5 questions)
 
-- **Cost:** a round is about 6–8 small messages (ready ×2, lock ×2, next ×2, the room's answers), all while the room is
+- **Cost:** the match is in the booth's state only while you're in Colour Match (none in the lobby or the
+  photobooth, so their records stay as small as before). A best of 7 at its largest, with the longest names, is
+  well under Cloudflare's 16,384-byte limit for each connection's record (tested). A timed round sets one alarm (one
+  storage write) and the room sets its usual one again when it has fired: at most 2 writes a timed round, about 14 a
+  best of 7 (tested, against 100,000 a day); a round with no limit sets none (tested).
+- **Messages:** a round is about 6–8 small messages (ready ×2, lock ×2, next ×2, the room's answers), all while the room is
   awake anyway for the call; a best of 7 is about 60. No new storage writes: the match lives in the booth state,
   which is carried in the connections and saved when the last person leaves (as today, #40). No new requests to
   Cloudflare or anyone else. The existing per-seat message limits (#40) cap a flood.
@@ -183,6 +198,13 @@ columns (you · the game · your partner), so the cameras never change shape.
 | P9      | web stats tests (3)                                                                                               |
 | P10     | web + realtime (Coming soon until part 3; the lobby can't start it) (1, 3)                                        |
 
+**Part 1, as built (#55):** `packages/shared/src/colourMatch.test.ts` (66: P1 values, P2 ranges, P3 guess ranges,
+P4b hex, P4 CIEDE2000 on 26 published pairs and the curve, P5 first to 2/3/4 and draws, the round's clock and its
+pause) and `apps/realtime/test/colourMatch55.test.ts` (57: P1 agreement, Readys and attacks; P2 the same colour for
+both, only at the start; P3 hidden guesses, one lock-in, the colour's time, 1 s grace, no answer, the alarm; P4 the
+room scores; P5 Next round, the end, a draw, best of 7; P6 Again and Lobby; P7 pause, resume, a kept lock-in; P10;
+the record's size and no storage writes).
+
 ## Changes
 
 - 2026-12-15: drafted from 15 rounds of mockups with the owner (2026-12-14/15).
@@ -191,3 +213,9 @@ columns (you · the game · your partner), so the cameras never change shape.
   cost written down, to measure.
 - 2026-12-15, mockup rounds 16–18: hex codes on the reveal only (on a tag inside each swatch: guesses bottom left,
   the colour bottom centre), none while picking; six small animations kept (P8b, part 3).
+- 2026-12-15, building part 1: a stuck tab that sends nothing by 1 s after time's up gets no answer (0) for that
+  round, so a round can't hang; Colour Match's state is kept only while you're in it (the lobby and photobooth
+  records stay as small as before).
+- 2026-12-15, the independent review: a silent connection at time's up is let go (the round stands still for it)
+  instead of freezing the round or scoring 0; refused settings changes and lock-ins are said out loud; Lobby alone
+  goes on its own at 30 s on the who-won screen too; the cost corrected (a timed round is up to 2 writes).

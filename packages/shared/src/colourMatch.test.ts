@@ -4,7 +4,9 @@ import {
   DEFAULT_COLOUR_SETTINGS,
   HsbSchema,
   ciede2000,
+  colourMatchFor,
   colourScore,
+  newColourMatch,
   hex,
   hsbToRgb,
   matchOutcome,
@@ -250,5 +252,31 @@ describe("#55 P2, P3: the round's clock", () => {
     const s = { see: 5 as const, answer: 10 as const, bestOf: 3 as const };
     // Paused 2 s into the colour: still the colour, however long they're away.
     expect(roundPhase(round(0, 2000), s, 60_000)).toEqual({ phase: "see", endsAt: 5000 });
+  });
+});
+
+describe("#55 P3: what each of you is told", () => {
+  const c = { h: 10, s: 20, b: 30 };
+  const playing = (guesses: { host: typeof c | null; guest: typeof c | null }) => ({
+    ...newColourMatch(),
+    screen: "round" as const,
+    round: {
+      startedAt: 0,
+      pausedAt: null,
+      target: c,
+      locked: { host: guesses.host !== null, guest: guesses.guest !== null },
+      guesses,
+    },
+  });
+  it("your partner's guess is hidden from you; your own isn't", () => {
+    const m = playing({ host: c, guest: null });
+    expect(colourMatchFor(m, "guest").round!.guesses).toEqual({ host: null, guest: null });
+    expect(colourMatchFor(m, "guest").round!.locked.host).toBe(true);
+    expect(colourMatchFor(m, "host").round!.guesses).toEqual({ host: c, guest: null });
+  });
+  it("both in: still hidden until the room scores them (the round becomes a played round)", () => {
+    const m = playing({ host: c, guest: c });
+    expect(colourMatchFor(m, "host").round!.guesses.guest).toBeNull();
+    expect(colourMatchFor(m, "guest").round!.guesses.host).toBeNull();
   });
 });

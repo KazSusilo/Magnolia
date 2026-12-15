@@ -1562,3 +1562,31 @@ now sends to `us.i.posthog.com`. The free plan has one project, so the website a
    the server's summaries is the later fix.
 
 **Numbers:** the three address tests changed first (seen failing), then the code; `pnpm check` green.
+
+## 35. Colour Match, part 1: the rules on the server
+
+**When:** PR opened 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
+
+**What:** The second activity, built in three PRs from one spec (`docs/specs/55-colour-match.md`). This first part
+is the referee: the shared rules (the settings, the room's colour, scoring with CIEDE2000, rounds and the winner)
+and the room playing them out. Nothing on screen changes and the game stays Coming soon.
+
+**Story beats:**
+
+1. 18 rounds of mockups first (`exp/colour-match-mockups`): dots on the choices, the same three columns throughout,
+   the glass bar's round pills, the recap chips in at most two rows, hex codes only on the reveal, six small
+   animations kept for part 3. The owner then approved the spec.
+2. The score is how different the colours look to a human eye (CIEDE2000), checked against 26 published reference
+   pairs: 100 − 2 × the difference, one decimal.
+3. Your partner's guess is never sent to you before you're both in: the room tells each of you only your own.
+4. An older test caught that the match made each connection's record (the booth kept in every connection, no
+   storage write) bigger than its 2,048-byte limit. Cloudflare's docs now say 16,384, but the game's state is
+   kept only while you're in it, so the lobby and photobooth are as small as before.
+5. Time's up: whatever the bars show is locked in by the browser; a stuck tab that sends nothing gets no answer
+   (0), so a round can't hang. The independent review found the hard case: a connection gone silent without
+   closing would have frozen the round for good. Now it's let go and the round waits for it to come back.
+
+**Numbers:** shared 283, realtime 645, web 1,039 tests (new: 68 shared, 63 room); the new room tests seen failing
+first (53 of 55 against the old room; the review's 4 too); e2e: 446 passed, twice (0 failed, 0 flaky); mutations:
+27 planted, 27 caught (24, then 3 after sharpening); reviews: a threat review and an independent review (0 high,
+2 medium, 6 low: the mediums and 4 lows fixed, one product question for the owner, one already accepted).

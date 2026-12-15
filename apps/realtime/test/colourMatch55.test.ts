@@ -441,13 +441,13 @@ describe("#55 P3: matching it", () => {
       expect(game(await roomBooth(room.code)).rounds).toEqual([]);
     });
 
-    it("neither sent anything: no answer for both, a point each", async () => {
+    it("neither sent anything: no answer for both, nobody gets the point (the owner, after part 1)", async () => {
       const { room } = await playing(s);
       later(12_000);
       await runDurableObjectAlarm(roomStub(room.code));
       const b = await until(room.host, (x) => game(x).rounds.length === 1);
       expect(game(b).rounds[0]!.scores).toEqual({ host: 0, guest: 0 });
-      expect(game(b).rounds[0]!.point).toBe("both");
+      expect(game(b).rounds[0]!.point).toBe("none");
     });
   });
 
@@ -844,5 +844,85 @@ describe("#55 review (independent review, part 1)", () => {
     later(30_000);
     await runDurableObjectAlarm(roomStub(room.code));
     expect((await until(room.host, (b) => b.step === "lobby")).step).toBe("lobby");
+  });
+});
+
+describe("#57: no answer (the owner, after part 1)", () => {
+  /** Time ran out with the bars never moved: the browser locks in "no answer". */
+  const untouched = (who: Socket, round: number) =>
+    who.send({ type: "colour-lock", round, guess: null });
+
+  it("bars never moved: no answer, 0, and the other gets the point (even a poor guess)", async () => {
+    const { room } = await playing();
+    const target = game(await roomBooth(room.code)).round!.target;
+    toMatching();
+    untouched(room.host, 0);
+    lock(room.guest, 0, far(target));
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    const r = game(b).rounds[0]!;
+    expect(r.guesses.host).toBeNull();
+    expect(r.scores.host).toBe(0);
+    expect(r.point).toBe("guest");
+  });
+
+  it("neither answered: no points, and the match goes on", async () => {
+    const { room } = await playing();
+    toMatching();
+    untouched(room.host, 0);
+    untouched(room.guest, 0);
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    expect(game(b).rounds[0]!.point).toBe("none");
+    expect(game(b).screen).toBe("reveal");
+  });
+
+  async function noAnswerRound(room: PairRoom, i: number) {
+    toMatching();
+    untouched(room.host, i);
+    untouched(room.guest, i);
+    await untilBoth(room, (x) => game(x).rounds.length === i + 1);
+  }
+  async function next(room: PairRoom, i: number) {
+    nextRound(room.host, i);
+    nextRound(room.guest, i);
+    await untilBoth(room, (x) => game(x).screen === "round");
+  }
+
+  it("best of 3 nobody ever answers: over after round 3, a draw", async () => {
+    const { room } = await playing();
+    await noAnswerRound(room, 0);
+    await next(room, 0);
+    await noAnswerRound(room, 1);
+    await next(room, 1);
+    await noAnswerRound(room, 2);
+    const g = game(await roomBooth(room.code));
+    expect(g.screen).toBe("end");
+    expect(g.rounds.map((r) => r.point)).toEqual(["none", "none", "none"]);
+    // (No round 4.)
+    nextRound(room.host, 2);
+    nextRound(room.guest, 2);
+    await settle();
+    expect(game(await roomBooth(room.code)).round).toBeNull();
+  });
+
+  it("ahead after round N: you win, even short of 2 points", async () => {
+    const { room } = await playing();
+    await playRound(room, 0, far);
+    await next(room, 0);
+    await noAnswerRound(room, 1);
+    await next(room, 1);
+    await noAnswerRound(room, 2);
+    const g = game(await roomBooth(room.code));
+    expect(g.screen).toBe("end");
+    expect(g.rounds.map((r) => r.point)).toEqual(["host", "none", "none"]);
+  });
+
+  it("attack: no answer can't be sent twice, or after a real lock-in", async () => {
+    const { room } = await playing();
+    toMatching();
+    lock(room.host, 0, { h: 1, s: 2, b: 3 });
+    await until(room.guest, (b) => game(b).round!.locked.host);
+    untouched(room.host, 0);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    expect(game(await roomBooth(room.code)).round!.guesses.host).toEqual({ h: 1, s: 2, b: 3 });
   });
 });

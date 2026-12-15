@@ -1,6 +1,7 @@
 # 55: Colour Match
 
-**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55 · **PR:** #55 (part 1 of 3) · **Tag:** `progress/55-colour-match` · **Version:** 1.1.0 (a new
+**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55; part 2 (the screens) in #57 ·
+**PRs:** #55 (part 1 of 3), #57 (part 2) · **Tags:** `progress/55-colour-match-rules`, `progress/57-colour-match-screens` · **Version:** 1.1.0 (a new
 activity: a minor version, released when all three parts are in)
 
 ## Goal
@@ -69,8 +70,10 @@ columns (you · the game · your partner), so the cameras never change shape.
     show at that moment is locked in for you**: a complete colour, never a half-made one (the yellow bar drains
     meanwhile). The only exception: if your browser has lost its connection then, there's nothing to send, and
     the match waits for you (P7).
+  - **No answer:** time ran out and you never moved the bars (their random start can't win a point by luck), or
+    your browser sent nothing. Pressing Lock in always counts as an answer, moved or not.
   - A lock-in up to **1 s** after time's up still counts (network delay). A browser that's still connected but has
-    sent nothing by then (a stuck tab) gets **no answer** for that round: it scores 0 (both: a point each). The room
+    sent nothing by then (a stuck tab) gets **no answer** for that round (P4). The room
     checks with one alarm, set for that moment. A connection that has gone silent without closing (a phone that lost
     signal) is let go then instead: the round stands still from when it was last heard, and its browser reconnects
     and gets its time back (P7).
@@ -84,12 +87,17 @@ columns (you · the game · your partner), so the cameras never change shape.
   **100 − 2 × difference**, never below 0. So a colour you can't tell apart scores about 98, a near miss about 80,
   a different colour about 0. (A starting point: tuned on real rounds with the stats.)
   - The closer guess gets the round's point; equal to one decimal: a point each.
+  - No answer scores 0 and never gets the point: if only one of you answered, they get it; if neither did, nobody
+    does (the owner, 2026-12-15).
   - The browsers never score: a hacked page can't give itself a better score.
 - **P4b. Hex codes on the reveal only.** Each swatch on the reveal carries its hex code (`#RRGGBB`, capitals) on a
   small white tag inside it: both guesses' at the bottom left, the colour's at the bottom centre. Worked out from
   the same numbers the room scored.
 - **P5. Rounds and the end.** Best of N: first to ⌈N/2⌉ points (2, 3 or 4) wins, and the match ends the moment
   someone gets there. If you both get there on the same round (a tie on the deciding round), it's a draw.
+  - A match is never longer than N rounds (3, 5 or 7): after round N it's over, whatever the score: more points
+    wins, the same is a draw (e.g. nobody ever answered, or tied and then nobody answered). So rounds nobody
+    answers can't go on forever (the owner, 2026-12-15).
   - After each reveal, both press Next round (the same Ready); the next colour shows once you're both ready.
   - The deciding round's reveal stays 3 s, then the winner screen (no button).
 - **P6. Who won.** "{Name} wins!" or "A draw!", the totals, and a chip per round in at most two centred rows:
@@ -155,6 +163,7 @@ columns (you · the game · your partner), so the cameras never change shape.
 | After a round                  | Both press Next round (the owner); the deciding round: 3 s, then who won (the owner)        |
 | The recap                      | Split chips with a thin line, at most two rows: 2 · 2-1 · 2-2 · 3-2 · 3-3 · 4-3 (the owner) |
 | A tie on the deciding round    | A draw (recommended: no sudden death, keeps matches short)                                  |
+| Nobody answers a round         | No points; a match ends after N rounds at most (the owner, 2026-12-15)                      |
 | Cheating by reading the colour | Accepted (a couple's game); the room picks, scores and hides guesses                        |
 | Shipping                       | Three PRs behind "Coming soon"; one release, 1.1.0 (the owner)                              |
 
@@ -219,3 +228,6 @@ the record's size and no storage writes).
 - 2026-12-15, the independent review: a silent connection at time's up is let go (the round stands still for it)
   instead of freezing the round or scoring 0; refused settings changes and lock-ins are said out loud; Lobby alone
   goes on its own at 30 s on the who-won screen too; the cost corrected (a timed round is up to 2 writes).
+- 2026-12-15, the owner, after part 1: a round with no answer from either of you gives no points (was a point
+  each), and a match ends after N rounds whatever the score (more points wins, the same is a draw). Untouched bars
+  at time's up are no answer, not a random guess. (Built in part 2, #57.)

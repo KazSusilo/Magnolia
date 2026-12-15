@@ -1864,7 +1864,13 @@ function resumeRound(b: BoothState, now: number): BoothState {
  * #55 P3: your guess, once, for this round, while matching: from just before the colour's time is up until 1 s
  * after time's up (network delay). Both in: the room scores them.
  */
-function lockIn(b: BoothState, role: Role, index: number, guess: Hsb, now: number): BoothState {
+function lockIn(
+  b: BoothState,
+  role: Role,
+  index: number,
+  guess: Hsb | null,
+  now: number,
+): BoothState {
   const m = b.colourMatch;
   const r = m?.round;
   if (b.step !== "colour-match" || !m || m.screen !== "round" || !r) return b;
@@ -1927,7 +1933,16 @@ function scoreRound(b: BoothState): BoothState {
   };
   const rounds = [
     ...m.rounds,
-    { target: r.target, guesses: r.guesses, scores, point: roundPoint(scores) },
+    {
+      target: r.target,
+      guesses: r.guesses,
+      scores,
+      // (No answer never gets the point, #57.)
+      point: roundPoint(scores, {
+        host: r.guesses.host !== null,
+        guest: r.guesses.guest !== null,
+      }),
+    },
   ];
   const over = matchOutcome(
     rounds.map((x) => x.point),

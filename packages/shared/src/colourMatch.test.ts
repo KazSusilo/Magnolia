@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ClientMessageSchema,
   ColourSettingsSchema,
   DEFAULT_COLOUR_SETTINGS,
   HsbSchema,
@@ -278,5 +279,31 @@ describe("#55 P3: what each of you is told", () => {
     const m = playing({ host: c, guest: c });
     expect(colourMatchFor(m, "host").round!.guesses.guest).toBeNull();
     expect(colourMatchFor(m, "guest").round!.guesses.host).toBeNull();
+  });
+});
+
+describe("#57: no answer, and never more than N rounds (the owner, after part 1)", () => {
+  it("no answer never gets the point; neither answered: nobody does", () => {
+    expect(roundPoint({ host: 0, guest: 0 }, { host: false, guest: true })).toBe("guest");
+    expect(roundPoint({ host: 0, guest: 0 }, { host: true, guest: false })).toBe("host");
+    expect(roundPoint({ host: 0, guest: 0 }, { host: false, guest: false })).toBe("none");
+    expect(roundPoint({ host: 50, guest: 50 }, { host: true, guest: true })).toBe("both");
+  });
+  it("nobody's point counts for nobody", () => {
+    expect(matchTotals(["none", "host", "none"])).toEqual({ host: 1, guest: 0 });
+  });
+  it("after round N it's over: more points wins, the same is a draw", () => {
+    expect(matchOutcome(["none", "none"], 3)).toBeNull();
+    expect(matchOutcome(["none", "none", "none"], 3)).toBe("draw");
+    expect(matchOutcome(["host", "none", "none"], 3)).toBe("host");
+    expect(matchOutcome(["host", "guest", "none"], 3)).toBe("draw");
+    expect(matchOutcome(["none", "guest", "none", "none", "none"], 5)).toBe("guest");
+    expect(matchOutcome(["none", "guest", "none", "none"], 5)).toBeNull();
+    expect(matchOutcome(Array(7).fill("none"), 7)).toBe("draw");
+  });
+  it("a guess may be no answer (null) on the wire", () => {
+    expect(
+      ClientMessageSchema.safeParse({ type: "colour-lock", round: 0, guess: null }).success,
+    ).toBe(true);
   });
 });

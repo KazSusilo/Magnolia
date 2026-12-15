@@ -17,14 +17,15 @@ import {
   type RoundPoint,
 } from "@magnolia/shared";
 import { Infinity as InfinityIcon, Timer, Trophy } from "lucide-react";
+import { flushSync } from "react-dom";
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
-  useDeferredValue,
+  useLayoutEffect,
   useSyncExternalStore,
-  ViewTransition,
+  type CSSProperties,
   type ReactNode,
   type Ref,
 } from "react";
@@ -69,6 +70,24 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
   return tenths * 100 + clockOffset;
 }
 
+/**
+ * The mockup's useGlide (P8b): moves between screens with the browser's view transitions (things with the same name
+ * glide between places; the rest cross-fade, 0.35 s). Used for the same moves as the mockup: the colour → the bars,
+ * a lock-in → the reveal, the reveal → the next colour, the reveal → who won, Again → the settings. Not the settings
+ * → the first colour (the mockup's colour just fades in there). Nothing with less motion.
+ */
+function go(update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  if (doc.startViewTransition && !reduced) doc.startViewTransition(() => flushSync(update));
+  else update();
+}
+const glide = (name: string): CSSProperties => ({ viewTransitionName: name });
+
+/** Which screen a booth shows (the reveal and the deciding round's reveal are the same screen). */
+const screenOf = (b: BoothState) =>
+  b.colourMatch?.screen === "end" ? "reveal" : (b.colourMatch?.screen ?? "none");
+
 /** P8b: the mockup's animations, unless the device asked for less motion. */
 function useMotion(): boolean {
   const subscribe = useCallback((changed: () => void) => {
@@ -83,21 +102,21 @@ function useMotion(): boolean {
   );
 }
 
-/** P8b: a score counting up from 0 (0.7 s, easing out), or just the number with less motion. */
-function CountUp({ value, on }: { value: number; on: boolean }) {
+/** P8b, the mockup's CountUp: a number that counts up to its value (0.7 s, easing out), or just shows it. */
+function CountUp({ value, on, ms = 700 }: { value: number; on: boolean; ms?: number }) {
   const [shown, setShown] = useState(on ? 0 : value);
   useEffect(() => {
     if (!on) return;
-    const start = Date.now();
-    let t: ReturnType<typeof setTimeout>;
-    const step = () => {
-      const k = Math.min(1, (Date.now() - start) / 700);
+    let frame = 0;
+    const start = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / ms);
       setShown(value * (1 - (1 - k) ** 3));
-      if (k < 1) t = setTimeout(step, 16);
+      if (k < 1) frame = requestAnimationFrame(step);
     };
-    t = setTimeout(step, 16);
-    return () => clearTimeout(t);
-  }, [value, on]);
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [value, on, ms]);
   return <>{(on ? shown : value).toFixed(1)}</>;
 }
 
@@ -122,8 +141,17 @@ export interface ColourMatchProps {
 }
 
 export function ColourMatch(fromRoom: ColourMatchProps) {
-  // P8b: the room's updates as a transition, so the browser glides the colour and the panels between screens.
-  const booth = useDeferredValue(fromRoom.booth);
+  // The room's state as shown: a move between screens goes through go() (the mockup's moves), the rest at once.
+  const [booth, setBooth] = useState(fromRoom.booth);
+  useLayoutEffect(() => {
+    if (fromRoom.booth === booth) return;
+    const from = screenOf(booth);
+    const to = screenOf(fromRoom.booth);
+    const show = () => setBooth(fromRoom.booth);
+    // (Settings → the first colour: no glide, as in the mockup; any other change of screen glides.)
+    if (from === to || (from === "settings" && to === "round")) show();
+    else go(show);
+  }, [fromRoom.booth, booth]);
   const props = { ...fromRoom, booth };
   const m = props.booth.colourMatch;
   if (!m) return null;
@@ -132,19 +160,26 @@ export function ColourMatch(fromRoom: ColourMatchProps) {
   return <Screens {...props} partnerName={partnerName} m={m} />;
 }
 
-function Screens(props: ColourMatchProps & { m: Match }) {
-  const { m, booth, you, cameras } = props;
-  const partner = other(you);
-  // P5: the deciding round's reveal stays 3 s, then who won (also when you come back to a finished match).
-  // (One key per finished match: Again then the same number of rounds must wait its 3 s too, review M1.)
-  const endKey = m.screen === "end" ? m.rounds.map((r) => hex(r.target)).join() : null;
+/**
+ * P5: the deciding round's reveal stays 3 s, then who won (also when you come back to a finished match), gliding
+ * there as in the mockup. One key per finished match: Again then as many rounds waits its 3 s too (review M1).
+ */
+function useWinnerShown(m: Match | null, glides: boolean): boolean {
+  const endKey = m?.screen === "end" ? m.rounds.map((r) => hex(r.target)).join() : null;
   const [shownFor, setShownFor] = useState<string | null>(null);
   useEffect(() => {
     if (endKey === null) return;
-    const t = setTimeout(() => setShownFor(endKey), 3000);
+    const show = () => setShownFor(endKey);
+    const t = setTimeout(() => (glides ? go(show) : show()), 3000);
     return () => clearTimeout(t);
-  }, [endKey]);
-  const winnerShown = endKey !== null && shownFor === endKey;
+  }, [endKey, glides]);
+  return endKey !== null && shownFor === endKey;
+}
+
+function Screens(props: ColourMatchProps & { m: Match }) {
+  const { m, you, cameras } = props;
+  const partner = other(you);
+  const winnerShown = useWinnerShown(m, true);
 
   const middle =
     m.screen === "settings" ? (
@@ -166,14 +201,16 @@ function Screens(props: ColourMatchProps & { m: Match }) {
       className="mt-4 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
     >
       <div className="order-2 flex flex-col gap-3 lg:order-1">
-        <Camera testId="cm-camera-you">{cameras.you}</Camera>
+        <Camera testId="cm-camera-you" name="cam-you">
+          {cameras.you}
+        </Camera>
         {revealing && last && <Guess {...props} r={last} role={you} />}
       </div>
-      <div className="order-1 lg:order-2">
-        <ViewTransition>{middle}</ViewTransition>
-      </div>
+      <div className="order-1 lg:order-2">{middle}</div>
       <div className="order-3 flex flex-col gap-3">
-        <Camera testId="cm-camera-partner">{cameras.partner}</Camera>
+        <Camera testId="cm-camera-partner" name="cam-partner">
+          {cameras.partner}
+        </Camera>
         {revealing && last && <Guess {...props} r={last} role={partner} />}
       </div>
     </main>
@@ -181,9 +218,9 @@ function Screens(props: ColourMatchProps & { m: Match }) {
 }
 
 /** A portrait camera that keeps its shape on every screen. */
-function Camera({ testId, children }: { testId: string; children: ReactNode }) {
+function Camera({ testId, name, children }: { testId: string; name: string; children: ReactNode }) {
   return (
-    <div data-testid={testId} className="aspect-[3/4] w-full">
+    <div data-testid={testId} style={glide(name)} className="aspect-[3/4] w-full">
       {children}
     </div>
   );
@@ -324,7 +361,7 @@ function Choice<T extends number | null>({
               data-mine={m || undefined}
               data-theirs={t || undefined}
               data-agreed={(m && t) || undefined}
-              className={`press pick-pill relative flex shrink items-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold whitespace-nowrap ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"} ${m && t ? "ring-2 ring-primary" : ""}`}
+              className={`press pick-pill relative flex shrink items-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold whitespace-nowrap ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"}`}
             >
               <Label text={show(o)} />
               {(m || t) && (
@@ -369,6 +406,12 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   const paused = round.pausedAt !== null || !present;
   const now = useRoomNow(clockOffset, !paused);
   const { phase, endsAt } = roundPhase(round, m.settings, now);
+  // The screen as shown: the room's clock says when, go() glides the colour away and the bars in (the mockup's
+  // see → match).
+  const [shownPhase, setShownPhase] = useState(phase);
+  useLayoutEffect(() => {
+    if (phase !== shownPhase) go(() => setShownPhase(phase));
+  }, [phase, shownPhase]);
   const left =
     endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
   // (The bar stands still while the round does: the room's pause, or your partner away before it says so.)
@@ -417,19 +460,17 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
       ? `${who} locked in`
       : `${who} is matching…`;
 
-  if (phase === "see")
+  if (shownPhase === "see")
     return (
       <div className="flex flex-col items-center gap-3">
         {/* P8b: it fades in with a tiny grow. */}
         <div className={`w-full ${moving ? "cm-appear" : ""}`}>
-          <ViewTransition name="cm-colour">
-            <div
-              role="img"
-              aria-label="The colour"
-              style={{ background: css(round.target) }}
-              className="aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-            />
-          </ViewTransition>
+          <div
+            role="img"
+            aria-label="The colour"
+            style={{ background: css(round.target), ...glide("target") }}
+            className="aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+          />
         </div>
         <Countdown
           left={left!}
@@ -448,7 +489,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   const own = round.guesses[you];
   const shownGuess = locked && own ? own : guess;
   return (
-    <section className={`${panel} flex flex-col items-center gap-5 p-6`}>
+    <section className={`${panel} flex flex-col items-center gap-5 p-6`} style={glide("picker")}>
       <h2 ref={headingRef} tabIndex={-1} className="sr-only">
         Match it
       </h2>
@@ -467,16 +508,20 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
         }}
       />
       {left !== null && (
-        <Countdown
-          left={left}
-          total={m.settings.answer!}
-          from={round.startedAt + m.settings.see * 1000}
-          now={now}
-          pausedAt={stillAt}
-        />
+        <div className="w-full max-w-md">
+          <Countdown
+            left={left}
+            total={m.settings.answer!}
+            from={round.startedAt + m.settings.see * 1000}
+            now={now}
+            pausedAt={stillAt}
+          />
+        </div>
       )}
       {locked ? (
-        <p className="font-bold">Locked in ✓</p>
+        <button type="button" className={button.primary} disabled>
+          Locked in ✓
+        </button>
       ) : (
         <button
           type="button"
@@ -518,7 +563,7 @@ function Countdown({
   pausedAt: number | null;
 }) {
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-2">
+    <div className="flex w-full flex-col items-center gap-2">
       <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
         <Drain
           key={`${from}:${pausedAt}`}
@@ -662,7 +707,7 @@ function HexTag({ code, where }: { code: string; where: "left" | "centre" }) {
 }
 
 function pointText(p: RoundPoint, names: Record<Role, string>): string {
-  if (p === "both") return "A point each";
+  if (p === "both") return "A tie: a point each";
   if (p === "none") return "Nobody gets the point";
   return `${names[p]} gets the point`;
 }
@@ -680,16 +725,14 @@ function RevealMiddle({
   const names = names_(you, myName, partnerName);
   return (
     <div className="flex flex-col items-center gap-3">
-      <ViewTransition name="cm-colour">
-        <div
-          role="img"
-          aria-label="The colour"
-          style={{ background: css(r.target) }}
-          className="relative aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-        >
-          <HexTag code={hex(r.target)} where="centre" />
-        </div>
-      </ViewTransition>
+      <div
+        role="img"
+        aria-label="The colour"
+        style={{ background: css(r.target), ...glide("target") }}
+        className="relative aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+      >
+        <HexTag code={hex(r.target)} where="centre" />
+      </div>
       <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
         {pointText(r.point, names)}
       </h2>
@@ -752,10 +795,8 @@ function Winner({
   const choice = booth.choice;
   return (
     // (Two rows of chips: a little tighter, so it still fits 1280 × 800.)
-    <section
-      className={`${panel} flex flex-col items-center p-6 ${rows.length > 1 ? "gap-2.5" : "gap-4"}`}
-    >
-      <Trophy aria-hidden className={`${rows.length > 1 ? "size-8" : "size-10"} text-primary`} />
+    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
+      <Trophy aria-hidden className="size-10 text-primary" />
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
         {outcome === "draw" || outcome === null ? "A draw!" : `${names[outcome]} wins!`}
       </h1>
@@ -833,7 +874,7 @@ function Chip({
   return (
     <div
       data-testid="chip"
-      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[5.5rem]"} ${moving ? "cm-rise" : ""}`}
+      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[6.5rem]"} ${moving ? "cm-rise" : ""}`}
       style={{
         width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`,
         // P8b: the chips rise in one by one.
@@ -889,6 +930,7 @@ export function ColourMatchBar({
   colours: { mine: Palette; theirs: Palette };
 }) {
   const moving = useMotion();
+  const winnerShown = useWinnerShown(m, false);
   const names = names_(you, myName, partnerName);
   const partner = other(you);
   if (m.screen === "settings")
@@ -898,15 +940,20 @@ export function ColourMatchBar({
       </span>
     );
   const totals = matchTotals(m.rounds.map((r) => r.point));
+  // (The deciding round's pill stays dark through its 3 s reveal, as in the mockup.)
   const current =
-    m.screen === "round" ? m.rounds.length : m.screen === "reveal" ? m.rounds.length - 1 : -1;
+    m.screen === "round"
+      ? m.rounds.length
+      : m.screen === "reveal" || (m.screen === "end" && !winnerShown)
+        ? m.rounds.length - 1
+        : -1;
   const dot = { [you]: colours.mine.colour, [partner]: colours.theirs.colour } as Record<
     Role,
     string
   >;
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
-      <ol aria-label="Rounds" className="flex items-center gap-2">
+      <ol aria-label="Rounds" className="flex flex-wrap items-center justify-center gap-2">
         {Array.from({ length: m.settings.bestOf }, (_, i) => {
           const r = m.rounds[i];
           const who = r

@@ -372,7 +372,7 @@ describe("#57 P4, P4b: the reveal", () => {
 
   it("a tie: a point each", async () => {
     await renderRoom(reveal("both"));
-    expect(screen.getByText("A point each")).toBeTruthy();
+    expect(screen.getByText("A tie: a point each")).toBeTruthy();
     expect(screen.getByTestId("score-host").textContent).toContain("+1");
     expect(screen.getByTestId("score-guest").textContent).toContain("+1");
   });

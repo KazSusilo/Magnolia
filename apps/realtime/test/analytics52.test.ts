@@ -91,13 +91,13 @@ describe("#52 P9: one private booth_ended per booth, from the server", () => {
     return { room, hostPerson, advance: (ms: number) => (now += ms) };
   }
 
-  it("sent to PostHog's EU address with the server's key, the booth's real figures, and nothing personal", async () => {
+  it("sent to PostHog's US address with the server's key, the booth's real figures, and nothing personal (changed: the account is in PostHog's US region, the owner, 2026-12-14)", async () => {
     const { room, hostPerson } = await endedRoom({ guest: true });
     await until(() => posted.length > 0, "a booth_ended");
     expect(posted).toHaveLength(1);
     const { url, body } = posted[0]!;
     expect(url).toBe(POSTHOG_CAPTURE_URL);
-    expect(url.startsWith("https://eu.i.posthog.com/")).toBe(true);
+    expect(url.startsWith("https://us.i.posthog.com/")).toBe(true);
     expect(body.api_key).toBe(env.POSTHOG_SERVER_KEY);
     expect(body.event).toBe("booth_ended");
     expect(body.distinct_id).toBe(room.boothId);

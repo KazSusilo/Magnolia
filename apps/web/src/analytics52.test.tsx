@@ -118,7 +118,7 @@ describe("#52 P6: How was your date?", () => {
   });
 });
 
-describe("#52 P1, P3: the site lets the stats through, and only to PostHog's EU address", () => {
+describe("#52 P1, P3: the site lets the stats through, and only to PostHog's US address (changed: the account is in PostHog's US region, the owner, 2026-12-14)", () => {
   const parse = (file: string) =>
     Object.fromEntries(
       file
@@ -130,7 +130,7 @@ describe("#52 P1, P3: the site lets the stats through, and only to PostHog's EU 
         .map(([k, ...v]) => [k, v]),
     ) as Record<string, string[]>;
 
-  it("connect-src: our server, its socket, PostHog's EU address; nothing else", () => {
+  it("connect-src: our server, its socket, PostHog's US address; nothing else", () => {
     const csp = parse(
       securityHeaders({
         realtimeUrl: "https://magnolia-realtime.example.workers.dev",
@@ -142,11 +142,11 @@ describe("#52 P1, P3: the site lets the stats through, and only to PostHog's EU 
         "'self'",
         "https://magnolia-realtime.example.workers.dev",
         "wss://magnolia-realtime.example.workers.dev",
-        "https://eu.i.posthog.com",
+        "https://us.i.posthog.com",
       ].sort(),
     );
     // No PostHog scripts: the library is bundled (P2).
-    expect(csp["script-src"]).not.toContain("https://eu.i.posthog.com");
+    expect(csp["script-src"]).not.toContain("https://us.i.posthog.com");
   });
 
   it("the browser tests' local stand-in for PostHog is allowed when the test build uses it", () => {
@@ -160,12 +160,15 @@ describe("#52 P1, P3: the site lets the stats through, and only to PostHog's EU 
     expect(csp["connect-src"]).toContain("http://127.0.0.1:3199");
   });
 
-  it("a real deploy refuses a stats address other than PostHog's EU one (it's for the tests only)", () => {
+  it("a real deploy refuses a stats address other than PostHog's US one (it's for the tests only)", () => {
     const real = {
       NEXT_PUBLIC_REALTIME_URL: "https://magnolia-realtime.example.workers.dev",
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAAAAAreal",
     };
     expect(() => checkBuildEnv(real, true)).not.toThrow();
+    expect(() =>
+      checkBuildEnv({ ...real, NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com" }, true),
+    ).not.toThrow();
     expect(() =>
       checkBuildEnv({ ...real, NEXT_PUBLIC_POSTHOG_HOST: "https://evil.example" }, true),
     ).toThrow(/NEXT_PUBLIC_POSTHOG_HOST/);

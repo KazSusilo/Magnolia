@@ -4,8 +4,8 @@
  * and partner counts are real. Nothing in it names a code, a person, an address or a device.
  */
 
-/** PostHog's EU address for one event. */
-export const POSTHOG_CAPTURE_URL = "https://eu.i.posthog.com/i/v0/e/";
+/** PostHog's address for one event (the project is in PostHog's US region). */
+export const POSTHOG_CAPTURE_URL = "https://us.i.posthog.com/i/v0/e/";
 
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789"; // 32: no 0/o, 1/l
 /** P5: 16 random characters (80 bits), made when the booth is created; nothing to do with its code. */

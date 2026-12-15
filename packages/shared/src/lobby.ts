@@ -26,8 +26,21 @@ export const activityRules = {
   },
 };
 
-export function activityAvailable(id: ActivityId): boolean {
-  return activityRules.availableIds().includes(id);
+export function activityAvailable(id: ActivityId, preview: readonly ActivityId[] = []): boolean {
+  return activityRules.availableIds().includes(id) || preview.includes(id);
+}
+
+/**
+ * #57: activities switched on early for trying them out locally (a comma-separated list, e.g. "colour-match"), from
+ * the git-ignored local settings and the automated tests' servers only, never production's. Unknown names are
+ * ignored.
+ */
+export function previewActivities(raw: string | undefined): ActivityId[] {
+  const known = ROOM_ACTIVITIES.map((a) => a.id) as readonly string[];
+  return (raw ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x): x is ActivityId => known.includes(x));
 }
 
 /** How long Random's roll plays on both screens (#30 P17); picks and Ready wait for it. */

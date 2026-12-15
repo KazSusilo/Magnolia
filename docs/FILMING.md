@@ -655,3 +655,24 @@ the hidden-guess tests); the PR.
 **Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (Decisions, Changes); screenshots in
 `docs/specs/55-colour-match/`; the `exp/colour-match-mockups` branch; the `progress/55-colour-match` tag when it
 merges. The raw mockup code and the chat history are kept privately, outside the repo.
+
+## Chapter 28: Colour Match, part 2: the screens (#57)
+
+**Goal:** the game on screen, exactly as agreed in the mockups, still hidden from everyone but the owner.
+
+**Key moments**
+
+- "If no one touches it, give both 0 points, but only up to that last round": the owner spotted that "no points"
+  alone could make a match go on forever.
+- "Is there any way I can test this?" Part 1 had nothing to click; part 2 adds a switch to play it locally, in two
+  browser windows.
+- "Do we still test the photobooth?" Yes, once a PR, because the games share the room and the lobby.
+- Switching it on showed the lobby's next problem: two games bring Random, and Random doesn't fit yet.
+- The independent review: a lock-in that never reached the room left the screen stuck on "Locked in".
+
+**Show on screen:** a whole match in two windows (settings, the colour, the bars, the reveal with hex codes, who
+won); the screenshots in `docs/progress/57-colour-match-screens/`; the mockup next to the real screen.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (Changes); the screenshots; the
+`progress/57-colour-match-screens` tag when it merges. The raw mockup code and the chat history are kept privately,
+outside the repo.

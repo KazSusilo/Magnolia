@@ -14,3 +14,7 @@ TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 
 # #52: the private stats project's key (a secret in production). Leave unset locally: nothing is sent.
 # POSTHOG_SERVER_KEY=
+
+# #57: try an activity before it's finished (local only; never set in production). Needs the website's
+# NEXT_PUBLIC_PREVIEW_ACTIVITIES too (apps/web/.env.local).
+# PREVIEW_ACTIVITIES=colour-match

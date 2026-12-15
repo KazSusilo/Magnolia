@@ -168,10 +168,19 @@ export function colourScore(target: Hsb, guess: Hsb | null): number {
   return Math.max(0, Math.round((100 - 2 * dE) * 10) / 10);
 }
 
-export type RoundPoint = "host" | "guest" | "both";
+export type RoundPoint = "host" | "guest" | "both" | "none";
 
-/** P4: the closer guess gets the point; equal (to one decimal): a point each. */
-export function roundPoint(scores: { host: number; guest: number }): RoundPoint {
+/**
+ * P4: the closer guess gets the point; equal (to one decimal): a point each. No answer never gets it: one of you
+ * answered, they do; neither did, nobody does (#57).
+ */
+export function roundPoint(
+  scores: { host: number; guest: number },
+  answered: { host: boolean; guest: boolean } = { host: true, guest: true },
+): RoundPoint {
+  if (!answered.host && !answered.guest) return "none";
+  if (!answered.host) return "guest";
+  if (!answered.guest) return "host";
   if (scores.host === scores.guest) return "both";
   return scores.host > scores.guest ? "host" : "guest";
 }
@@ -184,13 +193,16 @@ export function pointsToWin(bestOf: ColourSettings["bestOf"]): number {
 export function matchTotals(points: readonly RoundPoint[]): { host: number; guest: number } {
   const t = { host: 0, guest: 0 };
   for (const p of points) {
-    if (p !== "guest") t.host++;
-    if (p !== "host") t.guest++;
+    if (p === "host" || p === "both") t.host++;
+    if (p === "guest" || p === "both") t.guest++;
   }
   return t;
 }
 
-/** P5: who won (null: not over yet). You both get there on the same round: a draw. */
+/**
+ * P5: who won (null: not over yet). You both get there on the same round: a draw. Never more than N rounds (#57):
+ * after round N, more points wins and the same is a draw.
+ */
 export function matchOutcome(
   points: readonly RoundPoint[],
   bestOf: ColourSettings["bestOf"],
@@ -200,6 +212,8 @@ export function matchOutcome(
   if (t.host >= need && t.guest >= need) return "draw";
   if (t.host >= need) return "host";
   if (t.guest >= need) return "guest";
+  if (points.length >= bestOf)
+    return t.host === t.guest ? "draw" : t.host > t.guest ? "host" : "guest";
   return null;
 }
 
@@ -254,7 +268,7 @@ export const ColourMatchStateSchema = z.object({
         target: HsbSchema,
         guesses: perSeat(HsbSchema.nullable()),
         scores: perSeat(z.number().min(0).max(100)),
-        point: z.enum(["host", "guest", "both"]),
+        point: z.enum(["host", "guest", "both", "none"]),
       }),
     )
     .max(MAX_ROUNDS),

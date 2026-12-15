@@ -1,6 +1,7 @@
 # 55: Colour Match
 
-**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55 · **PR:** #55 (part 1 of 3) · **Tag:** `progress/55-colour-match` · **Version:** 1.1.0 (a new
+**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55; part 2 (the screens) in #57 ·
+**PRs:** #55 (part 1 of 3), #57 (part 2) · **Tags:** `progress/55-colour-match-rules`, `progress/57-colour-match-screens` · **Version:** 1.1.0 (a new
 activity: a minor version, released when all three parts are in)
 
 ## Goal
@@ -69,8 +70,10 @@ columns (you · the game · your partner), so the cameras never change shape.
     show at that moment is locked in for you**: a complete colour, never a half-made one (the yellow bar drains
     meanwhile). The only exception: if your browser has lost its connection then, there's nothing to send, and
     the match waits for you (P7).
+  - **No answer:** time ran out and you never moved the bars (their random start can't win a point by luck), or
+    your browser sent nothing. Pressing Lock in always counts as an answer, moved or not.
   - A lock-in up to **1 s** after time's up still counts (network delay). A browser that's still connected but has
-    sent nothing by then (a stuck tab) gets **no answer** for that round: it scores 0 (both: a point each). The room
+    sent nothing by then (a stuck tab) gets **no answer** for that round (P4). The room
     checks with one alarm, set for that moment. A connection that has gone silent without closing (a phone that lost
     signal) is let go then instead: the round stands still from when it was last heard, and its browser reconnects
     and gets its time back (P7).
@@ -84,15 +87,21 @@ columns (you · the game · your partner), so the cameras never change shape.
   **100 − 2 × difference**, never below 0. So a colour you can't tell apart scores about 98, a near miss about 80,
   a different colour about 0. (A starting point: tuned on real rounds with the stats.)
   - The closer guess gets the round's point; equal to one decimal: a point each.
+  - No answer scores 0 and never gets the point: if only one of you answered, they get it; if neither did, nobody
+    does (the owner, 2026-12-15).
   - The browsers never score: a hacked page can't give itself a better score.
 - **P4b. Hex codes on the reveal only.** Each swatch on the reveal carries its hex code (`#RRGGBB`, capitals) on a
   small white tag inside it: both guesses' at the bottom left, the colour's at the bottom centre. Worked out from
   the same numbers the room scored.
 - **P5. Rounds and the end.** Best of N: first to ⌈N/2⌉ points (2, 3 or 4) wins, and the match ends the moment
   someone gets there. If you both get there on the same round (a tie on the deciding round), it's a draw.
+  - A match is never longer than N rounds (3, 5 or 7): after round N it's over, whatever the score: more points
+    wins, the same is a draw (e.g. nobody ever answered, or tied and then nobody answered). So rounds nobody
+    answers can't go on forever (the owner, 2026-12-15).
   - After each reveal, both press Next round (the same Ready); the next colour shows once you're both ready.
-  - The deciding round's reveal stays 3 s, then the winner screen (no button).
-- **P6. Who won.** "{Name} wins!" or "A draw!", the totals, and a chip per round in at most two centred rows:
+  - The deciding round's reveal stays 3 s, then the winner screen: no button, "{Name} wins the match!" (or "It's a
+    draw!") where Next round would be.
+- **P6. Who won.** "{Name} wins!" or "Draw" (the owner, trying part 2), the totals, and a chip per round in at most two centred rows:
   2 rounds → 2; 3 → 2, 1; 4 → 2, 2; 5 → 3, 2; 6 → 3, 3; 7 → 4, 3. Every chip the same shape at every size (its
   corners in proportion). Then Lobby / Again (as on the photobooth's Done: you both choose the same one, #25), and
   "How was your date?" at the very bottom (#52 P6).
@@ -108,11 +117,18 @@ columns (you · the game · your partner), so the cameras never change shape.
   columns on every step (portrait cameras that never change shape). Everything fits a 1280 × 800 laptop screen
   without scrolling (the photobooth's rule, #30), whatever the settings and the number of rounds. On narrower
   screens it stacks like the photobooth. The camera is optional: the game works with it off.
-  - Each person's colour (#20) is used for their dots, pills, score and recap side.
-- **P8b. Six small animations** (the owner, round 18; built in part 3, so the game works without them first), all
-  off for people who asked their device for less motion: the colour fades in with a tiny grow; Lock in gives a
-  little press (the swatch dips, "Locked in ✓"); the scores count up from 0; +1 pops in after the count; the glass
-  bar's score pulses when a point lands; the recap's chips rise in one by one.
+  - Each person's colour (#20) is used for their dots, pills, score and recap side. The score numbers are their
+    camera's colour (the owner: "the pink looks more dark red"), unless it's too pale to read on white (under 3:1:
+    Violet, Orange, Baby Blue, Lime), when its darker shade is used in light mode; dark mode always the camera's.
+  - A name nobody gave shows as "Partner" (not "Your partner") in the scores and the bar.
+- **P8b. The mockup's animations** (the owner, round 18; brought into part 2 by the owner: "if we already
+  designed it, implement it now"), all off for people who asked their device for less motion:
+  - the colour fades in with a tiny grow (0.42 s);
+  - Lock in gives a little press: the swatch dips and the button says "Locked in ✓" (0.45 s, then it's sent);
+  - the scores count up from 0 (0.7 s); +1 pops in after the count;
+  - the glass bar's score pulses when a point lands; the recap's chips rise in one by one (0.11 s apart);
+  - the yellow bars drain smoothly (not a step a tick), standing still while the round does (P7);
+  - the colour and the panels glide between screens (the browser's own screen transitions, 0.35 s).
 
 **Around it (P9–P10)**
 
@@ -121,14 +137,21 @@ columns (you · the game · your partner), so the cameras never change shape.
   whole number, and whether it was a draw. No colours, names or codes.
 - **P10. Off until it's finished.** The game ships in three parts; the card stays "Coming soon" and the lobby can't
   start it until the last part, so nobody can open a half-built game. The release (1.1.0) is merged only then.
+  - To try it before then (#57): `PREVIEW_ACTIVITIES=colour-match` in the room's git-ignored `.dev.vars` and
+    `NEXT_PUBLIC_PREVIEW_ACTIVITIES=colour-match` in the website's git-ignored `.env.local`, and the automated
+    tests' own servers. Never in production (tested: neither production config has it); with only one side set,
+    the room still refuses it. Switched on early, a game doesn't count towards Random (below).
 
 ## The three parts
 
 1. **#55, the rules on the server** (this PR): the shared rules (settings, the colour, scoring, rounds, the
    winner), the room refereeing them, the protocol. Nothing visible changes. P1–P5, P7 (the room's side).
-2. **The screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar. P1–P8.
-3. **Polish and switching it on**: the six animations, the stats, the fit at 1280 × 800 for every case, the card
-   goes live. P8, P8b, P9, P10.
+2. **#57, the screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar, the mockup's
+   animations; the owner's no-answer rule; the switch to try it locally. P1–P8b (the fit at 1280 × 800 checked for
+   1–3 rounds and 7).
+3. **Polish and switching it on**: the stats, the fit at 1280 × 800 for every case, the card goes live. P8, P9,
+   P10. **To decide first:** with two activities available, the lobby shows Random above
+   the panel, and that row pushes the lobby 14 px past 1280 × 800 (found in #57): where Random goes.
 
 ## Not in scope
 
@@ -137,7 +160,7 @@ columns (you · the game · your partner), so the cameras never change shape.
 - Hiding the colour from someone determined to cheat (the browser has to show it; a phone camera could photograph
   it anyway): the room picks, scores and hides the guesses, which is what matters.
 - Bringing "can't press until you agree" to the lobby and the photobooth (the owner liked it: proposed after this).
-- Animations between the steps (the same three columns made them unneeded; the six small ones are P8b).
+- Animations beyond the mockup's (P8b).
 
 ## Decisions
 
@@ -155,6 +178,7 @@ columns (you · the game · your partner), so the cameras never change shape.
 | After a round                  | Both press Next round (the owner); the deciding round: 3 s, then who won (the owner)        |
 | The recap                      | Split chips with a thin line, at most two rows: 2 · 2-1 · 2-2 · 3-2 · 3-3 · 4-3 (the owner) |
 | A tie on the deciding round    | A draw (recommended: no sudden death, keeps matches short)                                  |
+| Nobody answers a round         | No points; a match ends after N rounds at most (the owner, 2026-12-15)                      |
 | Cheating by reading the colour | Accepted (a couple's game); the room picks, scores and hides guesses                        |
 | Shipping                       | Three PRs behind "Coming soon"; one release, 1.1.0 (the owner)                              |
 
@@ -219,3 +243,16 @@ the record's size and no storage writes).
 - 2026-12-15, the independent review: a silent connection at time's up is let go (the round stands still for it)
   instead of freezing the round or scoring 0; refused settings changes and lock-ins are said out loud; Lobby alone
   goes on its own at 30 s on the who-won screen too; the cost corrected (a timed round is up to 2 writes).
+- 2026-12-15, the owner, after part 1: a round with no answer from either of you gives no points (was a point
+  each), and a match ends after N rounds whatever the score (more points wins, the same is a draw). Untouched bars
+  at time's up are no answer, not a random guess. (Built in part 2, #57.)
+- 2026-12-15, building part 2 (#57): the screens as in the mockups (no animations yet); a switch to try it locally
+  before it's finished; the independent review: a lock-in the room never confirms comes back after 2 s (you can't
+  get stuck), Again's next match keeps its 3 s reveal, no flash of the colour when your partner is back, "Waiting
+  for {partner} to come back" on the settings screen too. Accepted: a reload in the 1 s after time's up counts as
+  no answer; a Ready sent before the room has your newest setting is dropped (press it again).
+- 2026-12-15, the owner, trying part 2: "if we already designed/coded it, implement it now": the mockup's
+  animations (P8b) and smooth bars move from part 3 into part 2, with the deciding reveal's "{Name} wins the match!"
+  line that part 2 had missed.
+- 2026-12-15, the owner, trying part 2 again: the screen changes copied exactly from the mockup (the colour fades to
+  the bars; no pop when the colour first shows); score numbers in each camera's colour; "Partner"; "Draw".

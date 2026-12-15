@@ -14,6 +14,8 @@ export interface PickerActivity {
   line: string;
   time: string;
   available: boolean;
+  /** Switched on early for trying it locally (#57): not counted for Random (the lobby's layout is part 3's). */
+  preview?: boolean;
   group: "make" | "play" | "time";
   icon?: LucideIcon;
 }
@@ -161,7 +163,7 @@ export function ActivityPicker({
 }) {
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
   const tabs = activities.length >= TABS_FROM;
-  const random = activities.filter((a) => a.available).length >= RANDOM_FROM;
+  const random = activities.filter((a) => a.available && !a.preview).length >= RANDOM_FROM;
   const order = useMemo(() => activities.map((a) => a.id), [activities]);
   // A roll brings both screens to All (and you stay there once it lands).
   const { lit, landed: landedId } = useRoll(order, roll, clockOffset, () => setTab("all"));

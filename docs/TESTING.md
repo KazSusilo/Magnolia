@@ -140,7 +140,7 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 | Bugs nobody thought of                                                                                          | Error monitoring in production                                | At launch                  |
 | Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out | Hand-testing on an iPhone and a laptop (the deploy checklist) | Deploy PR (preview deploy) |
 | Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
-| Colour Match on screen: the steps, 3 s then who won, the fit at 1280 × 800 for 2–7 rounds (#55)                 | Web and e2e tests in parts 2 and 3                            | #55 parts 2 and 3          |
+| Colour Match: the six animations; the fit at 1280 × 800 for 4–6 rounds; the lobby with Random (#57)             | Web and e2e tests in part 3                                   | #55 part 3                 |
 | In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
 | The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
 | The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                     | Checking it against the real account                          | Deploy PR (#42)            |

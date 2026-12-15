@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  ClientMessageSchema,
+  activityAvailable,
+  largeTextShade,
+  previewActivities,
   ColourSettingsSchema,
   DEFAULT_COLOUR_SETTINGS,
   HsbSchema,
@@ -278,5 +282,54 @@ describe("#55 P3: what each of you is told", () => {
     const m = playing({ host: c, guest: c });
     expect(colourMatchFor(m, "host").round!.guesses.guest).toBeNull();
     expect(colourMatchFor(m, "guest").round!.guesses.host).toBeNull();
+  });
+});
+
+describe("#57: no answer, and never more than N rounds (the owner, after part 1)", () => {
+  it("no answer never gets the point; neither answered: nobody does", () => {
+    expect(roundPoint({ host: 0, guest: 0 }, { host: false, guest: true })).toBe("guest");
+    expect(roundPoint({ host: 0, guest: 0 }, { host: true, guest: false })).toBe("host");
+    expect(roundPoint({ host: 0, guest: 0 }, { host: false, guest: false })).toBe("none");
+    expect(roundPoint({ host: 50, guest: 50 }, { host: true, guest: true })).toBe("both");
+  });
+  it("nobody's point counts for nobody", () => {
+    expect(matchTotals(["none", "host", "none"])).toEqual({ host: 1, guest: 0 });
+  });
+  it("after round N it's over: more points wins, the same is a draw", () => {
+    expect(matchOutcome(["none", "none"], 3)).toBeNull();
+    expect(matchOutcome(["none", "none", "none"], 3)).toBe("draw");
+    expect(matchOutcome(["host", "none", "none"], 3)).toBe("host");
+    expect(matchOutcome(["host", "guest", "none"], 3)).toBe("draw");
+    expect(matchOutcome(["none", "guest", "none", "none", "none"], 5)).toBe("guest");
+    expect(matchOutcome(["none", "guest", "none", "none"], 5)).toBeNull();
+    expect(matchOutcome(Array(7).fill("none"), 7)).toBe("draw");
+  });
+  it("a guess may be no answer (null) on the wire", () => {
+    expect(
+      ClientMessageSchema.safeParse({ type: "colour-lock", round: 0, guess: null }).success,
+    ).toBe(true);
+  });
+});
+
+describe("#57: trying it before it's finished (local only)", () => {
+  it("reads a comma-separated list, ignoring unknown names and spaces", () => {
+    expect(previewActivities("colour-match")).toEqual(["colour-match"]);
+    expect(previewActivities(" colour-match , nope,draw")).toEqual(["colour-match", "draw"]);
+    expect(previewActivities("")).toEqual([]);
+    expect(previewActivities(undefined)).toEqual([]);
+  });
+  it("only what's listed is switched on", () => {
+    expect(activityAvailable("colour-match")).toBe(false);
+    expect(activityAvailable("colour-match", ["colour-match"])).toBe(true);
+    expect(activityAvailable("draw", ["colour-match"])).toBe(false);
+  });
+});
+
+describe("#57: a score in its person's colour (big text on white)", () => {
+  it("the camera's colour when it reads (3:1 or more), else its darker shade", () => {
+    expect(largeTextShade({ colour: "#e8579c", ink: "#b3264f" })).toBe("#e8579c"); // Pink, 3.35:1
+    expect(largeTextShade({ colour: "#2f62d6", ink: "#1e4bb0" })).toBe("#2f62d6"); // Blue
+    expect(largeTextShade({ colour: "#a78bfa", ink: "#6d28d9" })).toBe("#6d28d9"); // Violet, 2.72:1
+    expect(largeTextShade({ colour: "#a3e635", ink: "#4d7c0f" })).toBe("#4d7c0f"); // Lime
   });
 });

@@ -10,7 +10,9 @@ import {
   ROLL_MS,
   activityAvailable,
   activityRules,
+  previewActivities,
   rollActivity,
+  type ActivityId,
   arrivalColour,
   canSwap,
   cardFull,
@@ -231,6 +233,11 @@ export class Room extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
+  /** #57: activities switched on early for local trying-out only (never set in production). */
+  private preview(): ActivityId[] {
+    return previewActivities(this.env.PREVIEW_ACTIVITIES);
+  }
+
   /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
   async create(
     maxParticipants: number,
@@ -425,7 +432,7 @@ export class Room extends DurableObject<Env> {
           me,
           (b) => {
             // Only in the lobby, and only an available activity (#30 P22: Coming soon is shown, not pickable).
-            if (b.step !== "lobby" || !activityAvailable(msg.activity)) {
+            if (b.step !== "lobby" || !activityAvailable(msg.activity, this.preview())) {
               refused = true;
               return b;
             }
@@ -465,7 +472,8 @@ export class Room extends DurableObject<Env> {
           (b) => {
             const landed =
               b.step === "lobby"
-                ? rollActivity(activityRules.availableIds(), b.picks[roleOf(me)], randomUnit)
+                ? // (Not activities switched on early, #57: Random's layout in the lobby comes with part 3.)
+                  rollActivity(activityRules.availableIds(), b.picks[roleOf(me)], randomUnit)
                 : null;
             if (!landed) {
               refused = true;
@@ -666,7 +674,7 @@ export class Room extends DurableObject<Env> {
               // available activity, and not while a Random roll plays.
               const mine = b.picks[roleOf(me)];
               if (rolling(b, Date.now()) || msg.activity !== mine) return b;
-              if (!activityAvailable(mine)) return b;
+              if (!activityAvailable(mine, this.preview())) return b;
             } else if (b.step === "shoot") {
               // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
               if (b.shoot.run) return b;
@@ -1864,7 +1872,13 @@ function resumeRound(b: BoothState, now: number): BoothState {
  * #55 P3: your guess, once, for this round, while matching: from just before the colour's time is up until 1 s
  * after time's up (network delay). Both in: the room scores them.
  */
-function lockIn(b: BoothState, role: Role, index: number, guess: Hsb, now: number): BoothState {
+function lockIn(
+  b: BoothState,
+  role: Role,
+  index: number,
+  guess: Hsb | null,
+  now: number,
+): BoothState {
   const m = b.colourMatch;
   const r = m?.round;
   if (b.step !== "colour-match" || !m || m.screen !== "round" || !r) return b;
@@ -1927,7 +1941,16 @@ function scoreRound(b: BoothState): BoothState {
   };
   const rounds = [
     ...m.rounds,
-    { target: r.target, guesses: r.guesses, scores, point: roundPoint(scores) },
+    {
+      target: r.target,
+      guesses: r.guesses,
+      scores,
+      // (No answer never gets the point, #57.)
+      point: roundPoint(scores, {
+        host: r.guesses.host !== null,
+        guest: r.guesses.guest !== null,
+      }),
+    },
   ];
   const over = matchOutcome(
     rounds.map((x) => x.point),

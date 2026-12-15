@@ -14,6 +14,8 @@ import {
   type Role,
   type ShootSettings,
   type Signal,
+  type ColourSettings,
+  type Hsb,
 } from "@magnolia/shared";
 import { RoomStats } from "./roomStats";
 import { config } from "@/lib/config";
@@ -489,6 +491,43 @@ export class RoomConnection {
       ...(s.you.role === "host" && beforeStyle
         ? { date: localCardDate(new Date(this.deps.now())) }
         : {}),
+    });
+  }
+
+  /** Colour Match (#57 P1): your own settings (both see them; the room starts on them once you agree). */
+  setColourSettings(settings: ColourSettings): void {
+    if (this.state.phase === "in-room") this.send({ type: "set-colour-settings", ...settings });
+  }
+
+  /**
+   * Colour Match's Ready: on the settings screen, for the settings you see (#55 P1); after a reveal, Next round for
+   * the round you saw (P5).
+   */
+  colourReady(ready: boolean): void {
+    const s = this.state;
+    const m = s.phase === "in-room" && s.booth.step === "colour-match" ? s.booth.colourMatch : null;
+    if (s.phase !== "in-room" || !m) return;
+    const layout = s.booth.layout;
+    if (m.screen === "settings")
+      this.send({ type: "set-ready", ready, layout, colourMatch: m.picks[s.you.role] });
+    else if (m.screen === "reveal")
+      this.send({ type: "set-ready", ready, layout, round: m.rounds.length - 1 });
+  }
+
+  /** Colour Match (#55 P3): lock in this round's guess (null: no answer, #57). */
+  colourLock(round: number, guess: Hsb | null): boolean {
+    return this.state.phase === "in-room" && this.send({ type: "colour-lock", round, guess });
+  }
+
+  /** Colour Match's who-won screen (#55 P6): Lobby or Again, or take it back (as on the photobooth's Done). */
+  colourEnd(choice: "again" | "lobby", ready: boolean): void {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "colour-match") return;
+    this.send({
+      type: "set-ready",
+      ready,
+      layout: s.booth.layout,
+      ...(choice === "again" ? { again: true as const } : { lobby: true as const }),
     });
   }
 

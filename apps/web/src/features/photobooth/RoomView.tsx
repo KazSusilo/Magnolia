@@ -42,6 +42,11 @@ import { PartnerTile, SelfTile, type Palette, type TileShape } from "@/features/
 import { useCall } from "@/features/call/useCall";
 import { useConnectionBars } from "@/features/call/useConnectionBars";
 import { useSpeaking } from "@/features/call/speaking";
+import {
+  ColourMatch,
+  ColourMatchBar,
+  type ColourMatchProps,
+} from "@/features/colour-match/ColourMatch";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
@@ -132,6 +137,12 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onSwapSides={() => connection.swapSides()}
           onReady={(ready, card) => connection.setReady(ready, card)}
           onLobby={(ready) => connection.backToLobby(ready)}
+          colourMatch={{
+            onSettings: (settings) => connection.setColourSettings(settings),
+            onReady: (ready) => connection.colourReady(ready),
+            onLock: (round, guess) => connection.colourLock(round, guess),
+            onEnd: (choice, ready) => connection.colourEnd(choice, ready),
+          }}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onFrame={(frame) => connection.setFrame(frame)}
           onSetShoot={(s) => connection.setShoot(s)}
@@ -360,6 +371,7 @@ function InRoom({
   call,
   callController,
   shootDeps,
+  colourMatch,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
@@ -381,6 +393,8 @@ function InRoom({
   onSetShoot: (settings: ShootSettings) => void;
   onStopShoot: (why: "stop" | "camera-off" | "connection") => void;
   onLeave: () => void;
+  /** Colour Match (#57). */
+  colourMatch: Pick<ColourMatchProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
   call: CallState;
   callController: CallController | null;
   shootDeps?: ShootDeps;
@@ -463,6 +477,7 @@ function InRoom({
 
   // The lobby (#20): where you meet, set your name and colour, and choose what to do.
   const inLobby = shown.step === "lobby";
+  const inColourMatch = shown.step === "colour-match";
   // Each person's colour (#20 P15): yours as you just clicked it (until the room answers), else the room's.
   const myColour: ColourId =
     state.colourWish ?? colourOf(state.booth.colours[state.you.role], state.you.role).id;
@@ -636,7 +651,18 @@ function InRoom({
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
           Magnolia
         </span>
-        {!inLobby ? (
+        {inColourMatch && shown.colourMatch ? (
+          // Colour Match's own bar (#57 P8): a pill per round and the score.
+          <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+            <ColourMatchBar
+              m={shown.colourMatch}
+              you={state.you.role}
+              myName={state.you.name}
+              partnerName={partnerName}
+              colours={{ mine: myPalette, theirs: partnerPalette }}
+            />
+          </div>
+        ) : !inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
               current={
@@ -696,8 +722,22 @@ function InRoom({
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
           // left, the steps on the right (stacked on a phone).
           <>
-            <h1 className="sr-only">Your photobooth</h1>
-            {shown.step === "style" || shown.step === "done" ? (
+            {!inColourMatch && <h1 className="sr-only">Your photobooth</h1>}
+            {inColourMatch ? (
+              <ColourMatch
+                booth={shown}
+                you={state.you.role}
+                myName={state.you.name}
+                partnerName={partnerName}
+                present={!!partner}
+                clockOffset={state.clockOffset}
+                colours={{ mine: myPalette, theirs: partnerPalette }}
+                // You on the left, your partner on the right (#25), portrait, on every screen.
+                cameras={{ you: selfTile({ fill: true }), partner: partnerTile({ fill: true }) }}
+                headingRef={stepHeading}
+                {...colourMatch}
+              />
+            ) : shown.step === "style" || shown.step === "done" ? (
               <StyleStep
                 booth={shown}
                 photos={shoot.photos}

@@ -185,8 +185,15 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   /** Colour Match (#55 P1): your own settings (both see them); the match starts on them once you agree. */
   ColourSettingsSchema.extend({ type: z.literal("set-colour-settings") }),
-  /** Colour Match (#55 P3): lock in your guess for this round (once; the room scores it). */
-  z.object({ type: z.literal("colour-lock"), round: RoundIndexSchema, guess: HsbSchema }),
+  /**
+   * Colour Match (#55 P3): lock in your guess for this round (once; the room scores it). null: no answer (time ran
+   * out and the bars were never moved, #57).
+   */
+  z.object({
+    type: z.literal("colour-lock"),
+    round: RoundIndexSchema,
+    guess: HsbSchema.nullable(),
+  }),
   /** Style (#19): choose the card's frame (either of you; both see it). */
   z.object({ type: z.literal("set-frame"), frame: FrameSchema }),
   /**

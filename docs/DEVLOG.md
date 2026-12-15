@@ -1541,3 +1541,24 @@ and a four-line privacy page linked under the version. Off until the PostHog key
 **Numbers:** shared 215, web 1,039, realtime 582 tests; e2e: 446 passed in the last full run (0 failed, 0 flaky; the two runs before found a test-picks-another-booth bug and a slow load, both fixed); the affected specs 3× in Chrome, Firefox, Safari and iPhone and in both camera lanes; mutations: 53 planted, 53 caught (48, then
 2 after sharpening, then 3 for the room ending); reviews: a threat review and an independent review (1 high, 3 medium, 6 low; all fixed but one
 low, written down: a reload mid-activity looks like leaving).
+
+## 34. PostHog's US region, one project
+
+**When:** PR opened 2026-12-14 · **Version:** part of 1.0.2
+
+**What:** Setting PostHog up after #52 merged, nothing arrived. The account is in PostHog's US region and Magnolia
+sent to the EU address, which quietly drops another region's events. The EU had been my assumption, not the owner's
+choice ("I'm in Canada: why an EU account?"), and with nothing personal sent the region matters little, so Magnolia
+now sends to `us.i.posthog.com`. The free plan has one project, so the website and the server share it.
+
+**Story beats:**
+
+1. The server's key was first saved under the website's name (`NEXT_PUBLIC_POSTHOG_KEY`), so the server had no key:
+   renamed to `POSTHOG_SERVER_KEY`.
+2. Still nothing. PostHog answers "Ok" even to a made-up key, so a test event was sent to both regions: only the US
+   one arrived. The browser's address bar (`us.posthog.com`) confirmed it.
+3. Two organizations (to keep the server's summaries fake-proof) vs one project: one, because fakes can't cost money,
+   website events can be faked on any site anyway, and one dashboard puts everything side by side. A secret stamp on
+   the server's summaries is the later fix.
+
+**Numbers:** the three address tests changed first (seen failing), then the code; `pnpm check` green.

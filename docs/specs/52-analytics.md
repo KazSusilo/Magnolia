@@ -113,10 +113,10 @@ stop at 10 a page load. Known: a reload in the middle of the photobooth looks li
 - **P8. Capped.** At most 300 events per page load (a bug in a loop can't use up the month); 1,000,000 a month free.
   Estimate: about 40 events per person per date, so about 12,000 dates a month. No card, so over it PostHog stops
   taking events; it can't bill.
-- **P9. The server's summaries go to a second, private PostHog project.** When a booth ends, the server sends one
-  `booth_ended` (event 21) in the background, with a key kept as a server secret (`POSTHOG_SERVER_KEY`, typed by
-  you in Cloudflare's dashboard), so nobody else can send them: the booth and partner counts are real. At most one
-  per booth. Limit refusals stay in Cloudflare's logs (an attack could send millions).
+- **P9. The server sends its own summary of each booth.** When a booth ends, the server sends one `booth_ended`
+  (event 21), with the project's key kept as a server setting (`POSTHOG_SERVER_KEY`, typed by you in Cloudflare's
+  dashboard). At most one per booth. (Changed 2026-12-14: the same project as the website, since the free plan has
+  one; so someone with the public key could send fake summaries too. A secret stamp on the real ones can come later.) Limit refusals stay in Cloudflare's logs (an attack could send millions).
 
 ## Not in scope
 
@@ -128,17 +128,17 @@ stop at 10 a page load. Known: a reload in the middle of the photobooth looks li
 
 ## Decisions
 
-| Question                     | Answer (and who decided)                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| Cookieless, no banner        | Yes (the owner, 2026-12-13: "keep it simple")                                 |
-| Which stats                  | The 21 events above (the owner, 2026-12-14: cards made and kept both counted) |
-| Where PostHog keeps the data | The EU (chosen at sign-up; privacy rules are strictest there)                 |
-| Feedback                     | 👍 / 👎 only, at the very bottom of the Done column (the owner, 2026-12-14)   |
-| Coming soon cards            | Unchanged, not counted (the owner, 2026-12-14)                                |
-| The privacy page             | The owner's four lines, no contact details (2026-12-14)                       |
-| The server's summaries       | A second, private PostHog project (can't be faked)                            |
-| A domain later               | Nothing to change for the stats (events name pages, not addresses)            |
-| Version                      | A patch, 1.0.2                                                                |
+| Question                     | Answer (and who decided)                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Cookieless, no banner        | Yes (the owner, 2026-12-13: "keep it simple")                                                                         |
+| Which stats                  | The 21 events above (the owner, 2026-12-14: cards made and kept both counted)                                         |
+| Where PostHog keeps the data | The US (the owner's account; nothing personal is sent, so the region matters little; changed from the EU, 2026-12-14) |
+| Feedback                     | 👍 / 👎 only, at the very bottom of the Done column (the owner, 2026-12-14)                                           |
+| Coming soon cards            | Unchanged, not counted (the owner, 2026-12-14)                                                                        |
+| The privacy page             | The owner's four lines, no contact details (2026-12-14)                                                               |
+| The server's summaries       | The same project as the website (free plan: 1 project; the owner, 2026-12-14)                                         |
+| A domain later               | Nothing to change for the stats (events name pages, not addresses)                                                    |
+| Version                      | A patch, 1.0.2                                                                                                        |
 
 ## Cost and abuse (the 5 questions)
 
@@ -151,7 +151,8 @@ stop at 10 a page load. Known: a reload in the middle of the photobooth looks li
   until the next month (sampling can come then).
 - **Fake events:** the website's key is public (it has to be, to send from browsers: true of every site's
   analytics), so anyone can send made-up website events. That can skew those numbers, not cost money or reach
-  users. The server's project can't be faked (P9), and website events are cross-checked against real booth IDs.
+  users. Fake booth summaries are possible too (one project); website events can be cross-checked against the
+  booth IDs in the server's summaries, and a secret stamp on those can come later.
 
 ## How the tests see it
 
@@ -165,13 +166,13 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
 | Promise | Tests                                                                                                                                                                                                   |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1      | web `lib/analytics.test.ts` (no key: nothing loaded or sent; a blocker doesn't break anything), `features/stats/SiteStats.test.tsx`                                                                     |
-| P2      | `lib/analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, heatmaps, outside scripts off; EU); e2e `analytics52.spec.ts` (no cookies, nothing of PostHog's kept)                 |
+| P2      | `lib/analytics.test.ts` (the config: memory; replay, autocapture, surveys, flags, heatmaps, outside scripts off; US); e2e `analytics52.spec.ts` (no cookies, nothing of PostHog's kept)                 |
 | P3      | `lib/analytics.test.ts` (allow-list, values checked, address properties replaced, person data dropped, error messages cleaned); `analytics52.test.tsx` (CSP, build check); e2e: no event holds a secret |
 | P4      | `features/call/call52.test.ts`, `features/rooms/roomStats.test.ts`, `features/stats/SiteStats.test.tsx`, `RoomView.style.test.tsx` (#52 block); e2e: a whole date's events arrive                       |
 | P5      | realtime `test/analytics52.test.ts` (made at creation, in both welcomes, random); `roomStats.test.ts` (linked by it)                                                                                    |
 | P6, P7  | `analytics52.test.tsx`; `RoomView.style.test.tsx` (the very bottom of Done); e2e: the privacy page and its link                                                                                         |
 | P8      | `lib/analytics.test.ts` (the 301st isn't sent; dropped events don't count)                                                                                                                              |
-| P9      | realtime `test/analytics52.test.ts` (one per booth, the EU address, the server's key, nothing personal; nothing without the key; PostHog down: the booth still ends)                                    |
+| P9      | realtime `test/analytics52.test.ts` (one per booth, the US address, the server's key, nothing personal; nothing without the key; PostHog down: the booth still ends)                                    |
 
 ## Changes
 
@@ -193,3 +194,8 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
   `date_ended` and `call_quality` are sent when the room ends for good (the 8 hours, it ended while you were away,
   you left), not only when the tab closes, which may be the next morning or never. A connection that gave up still
   waits (Try again may bring you back).
+- 2026-12-14, after the merge, setting up PostHog: the owner's account is in PostHog's **US** region ("I'm in Canada:
+  why an EU account?"). The EU was my assumption, not the owner's choice; with nothing personal sent (no cookies, IPs
+  discarded, no names or codes), the region matters little, so Magnolia sends to `us.i.posthog.com`. And one project
+  for both the website and the server (the free plan has 1): fake server summaries become possible but harmless;
+  a secret stamp on them can come later.

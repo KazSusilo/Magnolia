@@ -90,8 +90,8 @@ export type EventProps = Record<string, string | number | boolean | null | undef
 
 /** P8: at most this many events per page load (a bug in a loop can't use up the month). */
 const MAX_EVENTS_PER_LOAD = 300;
-/** PostHog's EU address (P2: the data is kept in the EU). */
-export const POSTHOG_EU = "https://eu.i.posthog.com";
+/** PostHog's US address: the project is in PostHog's US region (the owner, 2026-12-14). */
+export const POSTHOG_HOST = "https://us.i.posthog.com";
 
 /** The parts of PostHog we use. */
 interface PostHogLike {
@@ -288,7 +288,7 @@ export function cleanEvent<
 
 /** Only the browser tests may send the stats elsewhere: to their local stand-in, on this computer. */
 export function statsHost(configured: string | undefined): string {
-  return configured && /^http:\/\/127\.0\.0\.1:\d+$/.test(configured) ? configured : POSTHOG_EU;
+  return configured && /^http:\/\/127\.0\.0\.1:\d+$/.test(configured) ? configured : POSTHOG_HOST;
 }
 
 /**
@@ -312,7 +312,7 @@ export function startAnalytics(opts: {
     .then(() => load())
     .then((ph) => {
       ph.init(opts.key, {
-        api_host: opts.host ?? POSTHOG_EU,
+        api_host: opts.host ?? POSTHOG_HOST,
         // P2: memory only: no cookies, no local or session storage; a new anonymous visitor each page load.
         persistence: "memory",
         person_profiles: "never",
@@ -337,7 +337,7 @@ export function startAnalytics(opts: {
         before_send: cleanEvent,
         // PostHog drops events from browsers that look like bots: kept on, except for the browser tests' own
         // stand-in (their test browsers look like bots).
-        opt_out_useragent_filter: (opts.host ?? POSTHOG_EU) !== POSTHOG_EU,
+        opt_out_useragent_filter: (opts.host ?? POSTHOG_HOST) !== POSTHOG_HOST,
       });
       client = ph;
       for (const [e, p, o] of queue.splice(0)) ph.capture(e, p, o);

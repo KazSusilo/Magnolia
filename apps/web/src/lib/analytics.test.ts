@@ -90,12 +90,12 @@ describe("#52 P1: off unless set up", () => {
 });
 
 describe("#52 P2: cookieless, nothing kept on the device", () => {
-  it("memory only; replay, click capture, surveys, flags, heatmaps and outside scripts off; EU", async () => {
+  it("memory only; replay, click capture, surveys, flags, heatmaps and outside scripts off; US (changed: the account is in PostHog's US region, the owner, 2026-12-14)", async () => {
     startAnalytics({ key: "phc_test", load });
     await loaded();
     const c = inits[0]!.config;
     expect(c).toMatchObject({
-      api_host: "https://eu.i.posthog.com",
+      api_host: "https://us.i.posthog.com",
       persistence: "memory",
       autocapture: false,
       capture_pageview: false,

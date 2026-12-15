@@ -659,7 +659,7 @@ Detailed threat model: [`SECURITY.md`](../SECURITY.md). Limits live in
 ### Stats (#52)
 
 [`docs/specs/52-analytics.md`](specs/52-analytics.md). PostHog (free to 1 million events a month, no card; kept in the
-EU), **cookieless**: it runs in memory only, so nothing is kept on the device and there's no consent banner; each page
+US region), **cookieless**: it runs in memory only, so nothing is kept on the device and there's no consent banner; each page
 load is a new anonymous visitor. Off unless the build has a project key. The library is bundled with the site
 (its slim build without outside scripts, 56 KB compressed: it never loads anything from PostHog); replay, click capture, heatmaps, surveys and flags
 are off.
@@ -672,9 +672,9 @@ are off.
 - **A date is linked by a booth ID:** 16 random characters the room makes when it's created, given to the creator and
   in each welcome; nothing to do with the code.
 - **The server's summary:** when a booth ends, the server sends one `booth_ended` (how long it was open and awake,
-  messages, reconnects, why it ended, whether a partner came) to a **second, private** project, with a key kept as a
-  server secret: those counts can't be faked. The website's key is public (every site's analytics is), so its events
-  can be faked; that skews numbers, never costs money.
+  messages, reconnects, why it ended, whether a partner came) to the same project as the website (the free plan has
+  one). The key is public (every site's analytics is), so events can be faked; that skews numbers, never costs money.
+  A secret stamp on the server's summaries can make real booths countable apart from fakes later.
 - **Capped:** 300 events a page load, 10 script errors a page load. About 40 events per person per date (estimate),
   so about 12,000 dates a month free; over it, PostHog stops taking events (no card, no bill).
 - **"How was your date?"** 👍 / 👎 at the very bottom of the Done column, once per date per person, then "Thanks! 💛".
@@ -943,3 +943,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 188 | The server's `booth_ended` goes to a second, private project (server secret)                                                      | The same public project                                                   | The booth and partner counts can't be faked (#52, the user)                                                                                                                                |
 | 189 | 👍 / 👎 only, at the very bottom of the Done column                                                                               | A comment box; under the heading                                          | "Most people skip it"; under everything so it never pushes Download away (#52, the user)                                                                                                   |
 | 190 | The privacy page: four lines, no contact details, linked only from the home page                                                  | A full policy; a GitHub or email link                                     | "I don't wanna advertise our GitHub"; plain words (#52, the user)                                                                                                                          |
+| 191 | One PostHog project in the US region, for the website and the server (replaces 188)                                               | The EU; a second organization for the server                              | The account is in the US; nothing personal is sent, so the region matters little; one dashboard with everything side by side (the user, 2026-12-14)                                        |

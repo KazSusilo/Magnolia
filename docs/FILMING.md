@@ -632,3 +632,26 @@ or name in it; the spec's list of 21 events and why each is there.
 **Where it's recorded:** the DEVLOG entry; `docs/specs/52-analytics.md` (Decisions, Changes); screenshots in
 `docs/progress/52-analytics/`; the `exp/51-analytics-mockups` branch; the `progress/52-analytics` tag when it merges.
 The raw mockup code and the chat history are kept privately, outside the repo.
+
+## Chapter 27: Colour Match, part 1: the referee (#55)
+
+**Goal:** a second thing to do together with no camera needed: see a colour for a moment, make it again from memory,
+and the closer guess gets the point. Part 1 builds only the rules on the server; nothing on screen changes yet.
+
+**Key moments**
+
+- The owner listed the rules, then 18 mockup rounds settled the look: both people's dots on each choice, a gold ring
+  when you agree, Ready that can't be pressed until you agree ("I prefer this"), the same three columns
+  throughout, round pills in the glass bar, recap chips in at most two rows, hex codes only on the reveal.
+- "Honestly animations is really just a polishing thing": six small ones kept, built last (part 3).
+- The score: how different two colours look to people (CIEDE2000), checked against published reference pairs.
+- A test written for the photobooth months earlier caught the game making each connection's record too big.
+- The independent review found a phone that loses signal without disconnecting would freeze the round; fixed so the
+  round waits for it.
+
+**Show on screen:** the mockup page and its controls panel; the spec's screenshots; the test run (CIEDE2000 pairs,
+the hidden-guess tests); the PR.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (Decisions, Changes); screenshots in
+`docs/specs/55-colour-match/`; the `exp/colour-match-mockups` branch; the `progress/55-colour-match` tag when it
+merges. The raw mockup code and the chat history are kept privately, outside the repo.

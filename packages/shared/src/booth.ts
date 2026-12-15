@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
+import { ColourMatchStateSchema } from "./colourMatch";
 import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
 
@@ -66,8 +67,8 @@ export const LayoutIdSchema = z.enum(LAYOUTS.map((l) => l.id) as [LayoutId, ...L
 
 /** The steps of the photobooth, in order. */
 export const STEPS = ["layout", "shoot", "pick", "style", "done"] as const;
-/** Where the room is: the lobby (#20), or a step of the activity. */
-export type Step = "lobby" | (typeof STEPS)[number];
+/** Where the room is: the lobby (#20), a step of the Photobooth, or Colour Match (#55: one step, its own screens). */
+export type Step = "lobby" | (typeof STEPS)[number] | "colour-match";
 
 /** Photos taken beyond the layout's, so the Pick step has a choice. */
 export const EXTRA_PHOTOS = 2;
@@ -157,7 +158,7 @@ export const BoothStateSchema = z.object({
   layout: LayoutIdSchema,
   /** Who's on the left on BOTH screens (Swap sides flips it). */
   left: z.enum(["host", "guest"]),
-  step: z.enum(["lobby", ...STEPS]),
+  step: z.enum(["lobby", ...STEPS, "colour-match"]),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
   /**
@@ -190,6 +191,8 @@ export const BoothStateSchema = z.object({
    * the other seat doesn't send them any. Cleared by a new round.
    */
   newPerson: perSeat(z.boolean()).default({ host: false, guest: false }),
+  /** Colour Match (#55): the settings, the round, the scores; null unless you're in it (kept small). */
+  colourMatch: ColourMatchStateSchema.nullable().default(null),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -215,6 +218,7 @@ export const DEFAULT_BOOTH: BoothState = {
   date: null,
   choice: null,
   newPerson: { host: false, guest: false },
+  colourMatch: null,
 };
 
 export function layoutName(id: LayoutId): string {

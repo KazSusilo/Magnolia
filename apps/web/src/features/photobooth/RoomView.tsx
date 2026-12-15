@@ -639,7 +639,9 @@ function InRoom({
         {!inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
-              current={STEP_LABEL[shown.step as Exclude<typeof shown.step, "lobby">]}
+              current={
+                STEP_LABEL[shown.step as Exclude<typeof shown.step, "lobby" | "colour-match">]
+              }
               // No going back from the shoot (#32 P18), nor from Pick or later (#18 P9).
               onBack={undefined}
             />

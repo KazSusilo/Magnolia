@@ -18,6 +18,18 @@ import {
   emptyCard,
   placePhoto,
   cleanDisplayName,
+  colourMatchFor,
+  colourScore,
+  DEFAULT_COLOUR_MATCH,
+  EARLY_LOCK_MS,
+  LOCK_GRACE_MS,
+  matchOutcome,
+  newColourMatch,
+  randomColour,
+  roundPoint,
+  sameSettings,
+  type ColourSettings,
+  type Hsb,
   recordSides,
   settleShoot,
   startRun,
@@ -163,6 +175,8 @@ type GapKind =
   | "frame-guest"
   | "time-host"
   | "time-guest"
+  | "match-host"
+  | "match-guest"
   | "roll";
 type ChangedAt = Partial<Record<GapKind, number>>;
 
@@ -576,6 +590,40 @@ export class Room extends DurableObject<Env> {
               : b,
           { gap: false },
         );
+      case "set-colour-settings": {
+        // Colour Match (#55 P1): your own settings, only on its settings screen; a change takes back both Readys.
+        const role = roleOf(me);
+        const { see, answer, bestOf } = msg;
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => {
+            const m = b.colourMatch;
+            if (b.step !== "colour-match" || !m || m.screen !== "settings") return b;
+            if (sameSettings(m.picks[role], { see, answer, bestOf })) return b;
+            return {
+              ...b,
+              ready: NOBODY_READY,
+              colourMatch: { ...m, picks: { ...m.picks, [role]: { see, answer, bestOf } } },
+            };
+          },
+          { gap: role === "host" ? "match-host" : "match-guest" },
+        );
+        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        return;
+      }
+      case "colour-lock":
+        // Colour Match (#55 P3): your guess, once, while matching this round. No gap: both at once must count.
+        if (
+          (await this.tryChangeBooth(
+            ws,
+            me,
+            (b) => lockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
+            { gap: false },
+          )) === "same"
+        )
+          refuse(ws, "That guess can't be locked in now.");
+        return this.scheduleAlarm();
       case "stop-shoot":
         // No half-second gap: Stop must always work.
         return this.changeBooth(ws, me, (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason), {
@@ -587,6 +635,8 @@ export class Room extends DurableObject<Env> {
           ws,
           me,
           (current) => {
+            if (current.step === "colour-match")
+              return this.colourReady(current, me, msg, Date.now());
             // The card's date is the host's own (#19 P9), if it's today somewhere on Earth: the latest until
             // the shoot starts (the day of the shoot); after that only if there's none yet; never from Style on.
             const beforeShoot =
@@ -658,14 +708,16 @@ export class Room extends DurableObject<Env> {
             // Both of you here (a connection gone silent doesn't count) and ready: move on together.
             const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
-            // From the lobby into the activity: the Photobooth's first step (#20 P3).
+            // From the lobby into the activity: the Photobooth's first step (#20 P3), or Colour Match's settings
+            // with the defaults (#55 P1).
             if (b.step === "lobby")
               return {
                 ...b,
                 activity: b.picks.host,
-                step: "layout",
+                step: b.picks.host === "colour-match" ? "colour-match" : "layout",
                 ready: NOBODY_READY,
                 clash: false,
+                colourMatch: b.picks.host === "colour-match" ? DEFAULT_COLOUR_MATCH : null,
               };
             if (b.step === "layout")
               return { ...b, step: "shoot", ready: NOBODY_READY, clash: false };
@@ -686,10 +738,67 @@ export class Room extends DurableObject<Env> {
           },
           { gap: false },
         );
-        // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13).
-        if (me.partnerDroppedAt !== undefined) await this.scheduleAlarm();
+        // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13); Colour Match: a new round's
+        // time's up (#55 P3). (Nothing on the photobooth's steps: #18 P10.)
+        if (me.partnerDroppedAt !== undefined || me.booth?.step === "colour-match")
+          await this.scheduleAlarm();
         return;
     }
+  }
+
+  /**
+   * Colour Match's Readys (#55): on the settings screen, for the settings you saw, and only once you both picked the
+   * same (P1); Next round after a reveal, for the round you saw (P5); Lobby / Again once it's over (P6). Both of you
+   * here and ready: the next round starts, on the room's clock, with a colour the room picks.
+   */
+  private colourReady(
+    b: BoothState,
+    me: Attachment,
+    msg: Extract<ClientMessage, { type: "set-ready" }>,
+    now: number,
+  ): BoothState {
+    const m = b.colourMatch;
+    const role = roleOf(me);
+    if (!m) return b;
+    if (msg.lobby || msg.again) {
+      if (
+        m.screen !== "end" ||
+        (msg.lobby && msg.again) ||
+        msg.colourMatch ||
+        msg.round !== undefined
+      )
+        return b;
+      return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
+    }
+    if (m.screen === "settings") {
+      if (!sameSettings(m.picks[role], msg.colourMatch) || msg.round !== undefined) return b;
+      if (msg.ready && !sameSettings(m.picks.host, m.picks.guest)) return b;
+    } else if (m.screen === "reveal") {
+      if (msg.round !== m.rounds.length - 1 || msg.colourMatch) return b;
+    } else {
+      return b;
+    }
+    const ready = { ...b.ready, [role]: msg.ready };
+    const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+    if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+    const settings = m.screen === "settings" ? m.picks.host : m.settings;
+    return {
+      ...b,
+      ready: NOBODY_READY,
+      colourMatch: {
+        ...m,
+        settings,
+        screen: "round",
+        // P2: the colour reaches the browsers only now, as it starts showing.
+        round: {
+          startedAt: now,
+          pausedAt: null,
+          target: randomColour(randomUnit),
+          locked: { host: false, guest: false },
+          guesses: { host: null, guest: null },
+        },
+      },
+    };
   }
 
   /**
@@ -741,6 +850,13 @@ export class Room extends DurableObject<Env> {
       layouts: { host: b.layout, guest: b.layout },
       picks: { host: b.activity, guest: b.activity },
     };
+    // Colour Match's Again: its settings screen, with the last match's settings picked for both (#55 P6).
+    if (b.step === "colour-match" && choice === "again")
+      return {
+        ...round,
+        step: "colour-match",
+        colourMatch: newColourMatch(b.colourMatch?.settings),
+      };
     // Go again stays in the photobooth (its Layout, not the lobby: #20 P22); Back to lobby goes to the lobby.
     return { ...round, step: choice === "again" ? "layout" : "lobby" };
   }
@@ -772,7 +888,7 @@ export class Room extends DurableObject<Env> {
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return {
       ...found,
-      booth: withLobby(withStyle(withCard(settleShoot(found.booth, Date.now())))),
+      booth: withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
     };
   }
 
@@ -837,8 +953,12 @@ export class Room extends DurableObject<Env> {
         boothChangedAt: changedAt,
       });
     }
-    const update: ServerMessage = { type: "booth", booth, by, at: Date.now() };
-    for (const socket of ws ? [ws, ...others] : others) send(socket, update);
+    const at = Date.now();
+    for (const socket of ws ? [ws, ...others] : others) {
+      // (#55 P3: your partner's guess stays with the room until you're both in.)
+      const role = roleOf(attachment(socket));
+      send(socket, { type: "booth", booth: boothFor(booth, role), by, at });
+    }
   }
 
   /**
@@ -993,12 +1113,40 @@ export class Room extends DurableObject<Env> {
         this.seated().length === 1 &&
         a.partnerDroppedAt !== undefined &&
         now - a.partnerDroppedAt >= LIMITS.partnerDropWaitMs &&
-        b?.step === "done" &&
-        b.choice === "lobby" &&
-        b.ready[roleOf(a)]
+        atEnd(b) &&
+        b!.choice === "lobby" &&
+        b!.ready[roleOf(a)]
       ) {
         await this.changeBooth(ws, a, (current) => this.doneChoice(current, a, "lobby", true, now));
       }
+    }
+
+    // Colour Match (#55 P3): 1 s after time's up, a guess still missing from someone here is no answer. A seat gone
+    // silent (no close) is let go first, so the round stands still from when they were last heard (P7, review M1);
+    // their browser reconnects and gets its time back.
+    const due = this.seated()
+      .map((w) => attachment(w).booth)
+      .map((b) => (b ? noAnswerAt(b) : null))
+      .find((t) => t !== null);
+    if (due !== undefined && due !== null && now >= due) {
+      for (const ws of this.seated()) {
+        if (!this.isStale(ws, now)) continue;
+        const a = attachment(ws);
+        ws.serializeAttachment({ ...a, state: "closed" });
+        try {
+          ws.close(CLOSE_CODES.noResponse, "No response");
+        } catch {
+          // already gone
+        }
+        await this.left(ws, a, this.lastHeard(ws));
+      }
+    }
+    const anyone = this.seated()[0];
+    if (anyone) {
+      const a = attachment(anyone);
+      const here = (role: Role) =>
+        this.seated().some((w) => roleOf(attachment(w)) === role && !this.isStale(w, now));
+      await this.changeBooth(anyone, a, (b) => noAnswers(b, now, here));
     }
 
     if (now >= meta.createdAt + LIMITS.maxSessionMs) {
@@ -1161,6 +1309,11 @@ export class Room extends DurableObject<Env> {
       // Back (or in a new tab) mid-shoot: the old tab's camera is gone, so the shoot stops (#17 P23).
       booth = stopShoot(booth, Date.now(), roleOf(me), "connection");
     }
+    // Colour Match (#55 P7): back with your partner here, the round carries on where it stood.
+    const partnerAround = others.some(
+      (o) => attachment(o).seat !== seat && !this.isStale(o, Date.now()),
+    );
+    if (partnerAround) booth = resumeRound(booth, Date.now());
     // Your name and colour (#20 P10, P14, P16). Back with your own key in an activity: the room's stand (a
     // different name or colour in this browser doesn't change them). Otherwise (the lobby, a first arrival, or
     // someone new in the seat): the name you came with, and your colour as you arrive: the one this browser
@@ -1244,7 +1397,7 @@ export class Room extends DurableObject<Env> {
       peers: others.map((o) => peerOf(attachment(o))),
       maxParticipants: meta.maxParticipants,
       ...(newKey ? { seatKey: newKey } : {}),
-      booth: me.booth!,
+      booth: boothFor(me.booth!, roleOf(me)),
       at: Date.now(),
       ...(meta.boothId ? { boothId: meta.boothId, openedAt: meta.createdAt } : {}),
     });
@@ -1351,6 +1504,11 @@ export class Room extends DurableObject<Env> {
             : stopShoot(current.booth, silentSince, roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (playingRound(current.booth)) {
+        // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
+        const booth = pauseRound(current.booth, silentSince ?? Date.now());
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (current.booth.ready.host || current.booth.ready.guest || current.booth.clash) {
         // (Your partner gone: no Selects, and no clash left on screen; review.)
         const booth = { ...current.booth, ready: NOBODY_READY, clash: false };
@@ -1440,13 +1598,19 @@ export class Room extends DurableObject<Env> {
       if (
         a.state === "seated" &&
         at > Date.now() &&
-        a.booth?.step === "done" &&
-        a.booth.choice === "lobby" &&
-        a.booth.ready[roleOf(a)]
+        atEnd(a.booth) &&
+        a.booth!.choice === "lobby" &&
+        a.booth!.ready[roleOf(a)]
       ) {
         deadlines.push(at);
       }
     }
+    // Colour Match (#55 P3): 1 s after a round's time is up (not while it stands still, P7).
+    const booth = this.seated()
+      .map((w) => attachment(w).booth)
+      .find((b) => b !== undefined);
+    const due = booth ? noAnswerAt(booth) : null;
+    if (due !== null && due > Date.now()) deadlines.push(due);
     const at = Math.min(...deadlines);
     const current = await this.ctx.storage.getAlarm();
     if (current !== null && current <= at && current > Date.now()) return;
@@ -1610,6 +1774,8 @@ function gapFor(kind: GapKind): number {
   if (kind === "layout-host" || kind === "layout-guest") return LIMITS.pickChangeGapMs;
   if (kind === "frame-host" || kind === "frame-guest") return LIMITS.pickChangeGapMs;
   if (kind.startsWith("time")) return LIMITS.timeChangeGapMs;
+  // (Colour Match's settings, #55 P1: your own pick, like your activity.)
+  if (kind.startsWith("match")) return LIMITS.pickChangeGapMs;
   return LIMITS.boothChangeGapMs;
 }
 
@@ -1649,4 +1815,132 @@ function withCard(b: BoothState): BoothState {
     return b.pick && b.pickBy ? b : { ...b, ...card(pick) };
   if (pick.length !== shots) return { ...b, ...card(emptyCard(shots)) };
   return b.pick && b.pickBy && b.pickBy.length === pick.length ? b : { ...b, ...card(pick) };
+}
+
+/**
+ * Colour Match's state is there only while you're in it (null otherwise, so the lobby and the photobooth stay as
+ * small as before in each connection's record). A booth saved before #55 has none.
+ */
+function withColourMatch(b: BoothState): BoothState {
+  if (b.step === "colour-match")
+    return b.colourMatch ? b : { ...b, colourMatch: DEFAULT_COLOUR_MATCH };
+  return b.colourMatch === null ? b : { ...b, colourMatch: null };
+}
+
+/** What one of you is told (#55 P3: your partner's guess is hidden until you're both in). */
+function boothFor(b: BoothState, role: Role): BoothState {
+  if (!b.colourMatch?.round) return b;
+  return { ...b, colourMatch: colourMatchFor(b.colourMatch, role) };
+}
+
+/** A Colour Match round with a guess still to come. */
+function playingRound(b: BoothState): boolean {
+  const r = b.colourMatch?.round;
+  return b.step === "colour-match" && !!r && !(r.locked.host && r.locked.guest);
+}
+
+/** #55 P7: the round stands still from `at` (someone left). */
+function pauseRound(b: BoothState, at: number): BoothState {
+  const m = b.colourMatch;
+  if (!m || !playingRound(b) || m.round!.pausedAt !== null) return b;
+  // (Never before the round began: silent all round, they get all of it back.)
+  const pausedAt = Math.max(at, m.round!.startedAt);
+  return { ...b, colourMatch: { ...m, round: { ...m.round!, pausedAt } } };
+}
+
+/** #55 P7: …and carries on where it stood (its clock moved on by the time they were away). */
+function resumeRound(b: BoothState, now: number): BoothState {
+  const m = b.colourMatch;
+  const r = m?.round;
+  if (b.step !== "colour-match" || !m || !r || r.pausedAt === null) return b;
+  const away = Math.max(0, now - r.pausedAt);
+  return {
+    ...b,
+    colourMatch: { ...m, round: { ...r, startedAt: r.startedAt + away, pausedAt: null } },
+  };
+}
+
+/**
+ * #55 P3: your guess, once, for this round, while matching: from just before the colour's time is up until 1 s
+ * after time's up (network delay). Both in: the room scores them.
+ */
+function lockIn(b: BoothState, role: Role, index: number, guess: Hsb, now: number): BoothState {
+  const m = b.colourMatch;
+  const r = m?.round;
+  if (b.step !== "colour-match" || !m || m.screen !== "round" || !r) return b;
+  if (index !== m.rounds.length || r.locked[role]) return b;
+  const at = r.pausedAt ?? now;
+  if (at < r.startedAt + m.settings.see * 1000 - EARLY_LOCK_MS) return b;
+  const endsAt = answerEndsAt(r, m.settings);
+  if (endsAt !== null && at > endsAt + LOCK_GRACE_MS) return b;
+  return scoreRound({
+    ...b,
+    colourMatch: {
+      ...m,
+      round: {
+        ...r,
+        locked: { ...r.locked, [role]: true },
+        guesses: { ...r.guesses, [role]: guess },
+      },
+    },
+  });
+}
+
+/** When the room must look for missing guesses (#55 P3): 1 s after time's up; null: no limit, or nothing due. */
+function noAnswerAt(b: BoothState): number | null {
+  const m = b.colourMatch;
+  if (!m || !playingRound(b) || m.round!.pausedAt !== null) return null;
+  const endsAt = answerEndsAt(m.round!, m.settings);
+  return endsAt === null ? null : endsAt + LOCK_GRACE_MS;
+}
+
+/** When the round's time is up (null: no limit). */
+function answerEndsAt(r: { startedAt: number }, s: ColourSettings): number | null {
+  return s.answer === null ? null : r.startedAt + (s.see + s.answer) * 1000;
+}
+
+/**
+ * #55 P3: 1 s after time's up, a guess missing from someone here (a stuck tab) is no answer; someone away isn't
+ * here to answer, so the round stands still for them instead (P7).
+ */
+function noAnswers(b: BoothState, now: number, here: (role: Role) => boolean): BoothState {
+  const due = noAnswerAt(b);
+  if (due === null || now < due) return b;
+  const m = b.colourMatch!;
+  const r = m.round!;
+  const missing = (["host", "guest"] as const).filter((role) => !r.locked[role]);
+  // (Someone away: it stands still, at the latest from time's up, so they get their time back: review M1.)
+  if (missing.some((role) => !here(role))) return pauseRound(b, Math.min(now, due - LOCK_GRACE_MS));
+  const locked = { ...r.locked };
+  for (const role of missing) locked[role] = true;
+  return scoreRound({ ...b, colourMatch: { ...m, round: { ...r, locked } } });
+}
+
+/** #55 P4, P5: both in: the room scores them; the round's point; the reveal, or who won. */
+function scoreRound(b: BoothState): BoothState {
+  const m = b.colourMatch;
+  const r = m?.round;
+  if (!m || !r || !(r.locked.host && r.locked.guest)) return b;
+  const scores = {
+    host: colourScore(r.target, r.guesses.host),
+    guest: colourScore(r.target, r.guesses.guest),
+  };
+  const rounds = [
+    ...m.rounds,
+    { target: r.target, guesses: r.guesses, scores, point: roundPoint(scores) },
+  ];
+  const over = matchOutcome(
+    rounds.map((x) => x.point),
+    m.settings.bestOf,
+  );
+  return {
+    ...b,
+    ready: NOBODY_READY,
+    colourMatch: { ...m, round: null, rounds, screen: over ? "end" : "reveal" },
+  };
+}
+
+/** The Done screen, or Colour Match's who-won screen: Lobby / Again (#25, #55 P6). */
+function atEnd(b: BoothState | undefined): boolean {
+  return b?.step === "done" || (b?.step === "colour-match" && b.colourMatch?.screen === "end");
 }

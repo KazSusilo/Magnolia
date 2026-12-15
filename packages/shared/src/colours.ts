@@ -71,6 +71,14 @@ export function contrast(a: string, b: string): number {
 const WHITE = "#ffffff";
 
 /**
+ * #57: a colour for big text on a white card (a score): the colour itself if it reads (3:1, the rule for large
+ * text), else its darker shade.
+ */
+export function largeTextShade(c: { colour: string; ink: string }): string {
+  return contrast(c.colour, WHITE) >= 3 ? c.colour : c.ink;
+}
+
+/**
  * Gradient's text (P17): white or the darker of the two inks, whichever reads better against both colours (the
  * one whose worse contrast is higher). Pink and blue keep white.
  */

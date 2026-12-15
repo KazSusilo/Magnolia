@@ -104,7 +104,7 @@ test.describe("#57 Colour Match", () => {
     }
     // P5, P6: who won, after the deciding round's 3 s.
     for (const p of [page, sam.page])
-      await expect(p.getByRole("heading", { name: /wins!|A draw!/ })).toBeVisible({
+      await expect(p.getByRole("heading", { name: /wins!|^Draw$/ })).toBeVisible({
         timeout: 6000,
       });
     await expect(page.getByText("How was your date?")).toBeVisible();
@@ -178,7 +178,9 @@ test.describe("#57 Colour Match", () => {
         for (const p of [page, sam.page])
           await p.getByRole("button", { name: "Next round" }).click();
     }
-    await expect(page.getByRole("heading", { name: "A draw!" })).toBeVisible({ timeout: 6000 });
+    await expect(page.getByRole("heading", { name: "Draw", exact: true })).toBeVisible({
+      timeout: 6000,
+    });
     await expect(page.getByTestId("totals")).toHaveText("Alex 0 – 0 Sam");
     expect(await fits(page)).toBe(true);
     await sam.context.close();

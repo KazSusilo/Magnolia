@@ -3,6 +3,7 @@
 import {
   ANSWER_SECONDS,
   BEST_OF,
+  largeTextShade,
   SEE_SECONDS,
   hex,
   hsbToRgb,
@@ -44,6 +45,18 @@ import { getBooth } from "@/lib/analytics";
 
 type Match = ColourMatchState;
 type Played = Match["rounds"][number];
+
+/**
+ * A score in someone's colour (the owner: "match the camera"): their camera's colour, unless it's too pale to read on
+ * white (under 3:1: Violet, Orange, Baby Blue, Lime), when its darker shade is used in light mode. Dark mode: always
+ * the camera's (every colour reads on the dark card). See .cm-score in globals.css.
+ */
+function scoreColour(p: Palette): CSSProperties {
+  return {
+    ["--cm-score-light" as string]: largeTextShade(p),
+    ["--cm-score-dark" as string]: p.colour,
+  };
+}
 
 const css = (c: Hsb) => `rgb(${hsbToRgb(c).join(", ")})`;
 const secs = (v: number | null) => (v === null ? "No limit" : `${v}s`);
@@ -670,7 +683,7 @@ function Guess({
   colours,
 }: ColourMatchProps & { r: Played; role: Role }) {
   const moving = useMotion();
-  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Your partner");
+  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Partner");
   const g = r.guesses[role];
   const won = r.point === role || r.point === "both";
   return (
@@ -691,8 +704,8 @@ function Guess({
       )}
       <p
         data-testid={`score-${role}`}
-        className="flex items-center gap-2 text-2xl leading-none font-black tabular-nums"
-        style={{ color: (role === you ? colours.mine : colours.theirs).ink }}
+        className="cm-score flex items-center gap-2 text-2xl leading-none font-black tabular-nums"
+        style={scoreColour(role === you ? colours.mine : colours.theirs)}
       >
         <CountUp value={r.scores[role]} on={moving} />
         {won && (
@@ -775,7 +788,7 @@ function matchLine(m: Match, names: Record<Role, string>): string {
 
 function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
   const mine = myName || "You";
-  const theirs = partnerName || "Your partner";
+  const theirs = partnerName || "Partner";
   return you === "host" ? { host: mine, guest: theirs } : { host: theirs, guest: mine };
 }
 
@@ -811,12 +824,16 @@ function Winner({
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
       <Trophy aria-hidden className="size-10 text-primary" />
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
-        {outcome === "draw" || outcome === null ? "A draw!" : `${names[outcome]} wins!`}
+        {outcome === "draw" || outcome === null ? "Draw" : `${names[outcome]} wins!`}
       </h1>
       <p data-testid="totals" className="text-lg font-bold">
-        <span style={{ color: colours.mine.ink }}>{`${names[you]} ${totals[you]}`}</span>
+        <span className="cm-score" style={scoreColour(colours.mine)}>
+          {`${names[you]} ${totals[you]}`}
+        </span>
         {" – "}
-        <span style={{ color: colours.theirs.ink }}>{`${totals[partner]} ${names[partner]}`}</span>
+        <span className="cm-score" style={scoreColour(colours.theirs)}>
+          {`${totals[partner]} ${names[partner]}`}
+        </span>
       </p>
       <ol aria-label="Round by round" className="flex w-full flex-col items-center gap-2.5">
         {rows.map((count, row) => {
@@ -913,9 +930,9 @@ function Chip({
         {[you, partner].map((role) => (
           <span
             key={role}
-            className={`rounded-full px-1.5 text-xs font-black tabular-nums ${won(role) ? "bg-primary text-primary-foreground" : ""}`}
+            className={`rounded-full px-1.5 text-xs font-black tabular-nums ${won(role) ? "bg-primary text-primary-foreground" : "cm-score"}`}
             style={
-              won(role) ? undefined : { color: (role === you ? colours.mine : colours.theirs).ink }
+              won(role) ? undefined : scoreColour(role === you ? colours.mine : colours.theirs)
             }
           >
             {r.scores[role].toFixed(1)}
@@ -1001,9 +1018,13 @@ export function ColourMatchBar({
         data-testid="score"
         className={`ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)] ${moving ? "cm-pulse" : ""}`}
       >
-        <span style={{ color: colours.mine.ink }}>{`${names[you]} ${totals[you]}`}</span>
+        <span className="cm-score" style={scoreColour(colours.mine)}>
+          {`${names[you]} ${totals[you]}`}
+        </span>
         {" – "}
-        <span style={{ color: colours.theirs.ink }}>{`${totals[partner]} ${names[partner]}`}</span>
+        <span className="cm-score" style={scoreColour(colours.theirs)}>
+          {`${totals[partner]} ${names[partner]}`}
+        </span>
       </span>
     </div>
   );

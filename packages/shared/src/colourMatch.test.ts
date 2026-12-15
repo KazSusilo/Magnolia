@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ClientMessageSchema,
   activityAvailable,
+  largeTextShade,
   previewActivities,
   ColourSettingsSchema,
   DEFAULT_COLOUR_SETTINGS,
@@ -321,5 +322,14 @@ describe("#57: trying it before it's finished (local only)", () => {
     expect(activityAvailable("colour-match")).toBe(false);
     expect(activityAvailable("colour-match", ["colour-match"])).toBe(true);
     expect(activityAvailable("draw", ["colour-match"])).toBe(false);
+  });
+});
+
+describe("#57: a score in its person's colour (big text on white)", () => {
+  it("the camera's colour when it reads (3:1 or more), else its darker shade", () => {
+    expect(largeTextShade({ colour: "#e8579c", ink: "#b3264f" })).toBe("#e8579c"); // Pink, 3.35:1
+    expect(largeTextShade({ colour: "#2f62d6", ink: "#1e4bb0" })).toBe("#2f62d6"); // Blue
+    expect(largeTextShade({ colour: "#a78bfa", ink: "#6d28d9" })).toBe("#6d28d9"); // Violet, 2.72:1
+    expect(largeTextShade({ colour: "#a3e635", ink: "#4d7c0f" })).toBe("#4d7c0f"); // Lime
   });
 });

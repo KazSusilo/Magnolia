@@ -526,3 +526,11 @@
     animation: none !important;
   }
 }
+
+/* #57: a Colour Match score in its person's colour (set by scoreColour in ColourMatch.tsx). */
+.cm-score {
+  color: var(--cm-score-light);
+}
+.dark .cm-score {
+  color: var(--cm-score-dark);
+}

@@ -442,9 +442,9 @@ describe("#57 P6: who won", () => {
     expect(screen.getByTestId("totals").textContent).toBe("Alex 2 – 1 Sam");
   });
 
-  it("“A draw!”", async () => {
+  it("“Draw” (the owner)", async () => {
     await atEnd(["both", "both"], 3);
-    expect(screen.getByRole("heading", { name: "A draw!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Draw" })).toBeTruthy();
   });
 
   it.each([
@@ -779,5 +779,73 @@ describe("#57 P8b: the mockup's animations", () => {
     expect(sent(ws, "colour-lock")).toHaveLength(1);
     update(ws, booth({ screen: "reveal", rounds: [played("guest")] }));
     expect(screen.getByTestId("score-guest").textContent).toContain("91.0");
+  });
+});
+
+describe("#57: the owner, trying part 2 again", () => {
+  /** A score's colour as shown in light mode and in dark mode. */
+  const shade = (el: HTMLElement) => ({
+    light: el.style.getPropertyValue("--cm-score-light"),
+    dark: el.style.getPropertyValue("--cm-score-dark"),
+    cls: el.className,
+  });
+
+  it("score numbers are each person's camera colour (Pink, Blue: readable on white)", async () => {
+    await renderRoom(booth({ screen: "reveal", rounds: [played("guest")] }));
+    expect(shade(screen.getByTestId("score-host"))).toMatchObject({
+      light: "#e8579c",
+      dark: "#e8579c",
+    });
+    expect(shade(screen.getByTestId("score-guest"))).toMatchObject({
+      light: "#2f62d6",
+      dark: "#2f62d6",
+    });
+    expect(screen.getByTestId("score-host").className).toContain("cm-score");
+  });
+
+  it("too pale to read on white (Violet): its darker shade in light mode, the camera colour in dark mode", async () => {
+    await renderRoom(
+      booth(
+        { screen: "reveal", rounds: [played("guest")] },
+        { colours: { host: "violet", guest: "blue" } },
+      ),
+    );
+    expect(shade(screen.getByTestId("score-host"))).toMatchObject({
+      light: "#6d28d9",
+      dark: "#a78bfa",
+    });
+  });
+
+  it("the same for the scoreboard up top and the who-won totals", async () => {
+    await renderRoom(booth({ screen: "end", rounds: [played("host"), played("host")] }));
+    tick(3100);
+    for (const el of [
+      ...within(screen.getByRole("banner")).getByTestId("score").querySelectorAll("span"),
+      ...screen.getByTestId("totals").querySelectorAll("span"),
+    ] as HTMLElement[])
+      expect(["#e8579c", "#2f62d6"]).toContain(shade(el).light);
+  });
+
+  it("a partner with no name is “Partner” in the scoreboard", async () => {
+    const b = booth(
+      { screen: "reveal", rounds: [played("guest")] },
+      { names: { host: "Alex", guest: null } },
+    );
+    render(<RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />);
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({
+        type: "welcome",
+        you: host,
+        peers: [{ role: "guest", name: "" }],
+        maxParticipants: 2,
+        booth: b,
+      });
+    });
+    expect(within(screen.getByRole("banner")).getByTestId("score").textContent).toBe(
+      "Alex 0 – 1 Partner",
+    );
   });
 });

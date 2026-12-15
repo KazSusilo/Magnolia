@@ -101,7 +101,7 @@ columns (you · the game · your partner), so the cameras never change shape.
   - After each reveal, both press Next round (the same Ready); the next colour shows once you're both ready.
   - The deciding round's reveal stays 3 s, then the winner screen: no button, "{Name} wins the match!" (or "It's a
     draw!") where Next round would be.
-- **P6. Who won.** "{Name} wins!" or "A draw!", the totals, and a chip per round in at most two centred rows:
+- **P6. Who won.** "{Name} wins!" or "Draw" (the owner, trying part 2), the totals, and a chip per round in at most two centred rows:
   2 rounds → 2; 3 → 2, 1; 4 → 2, 2; 5 → 3, 2; 6 → 3, 3; 7 → 4, 3. Every chip the same shape at every size (its
   corners in proportion). Then Lobby / Again (as on the photobooth's Done: you both choose the same one, #25), and
   "How was your date?" at the very bottom (#52 P6).
@@ -117,7 +117,10 @@ columns (you · the game · your partner), so the cameras never change shape.
   columns on every step (portrait cameras that never change shape). Everything fits a 1280 × 800 laptop screen
   without scrolling (the photobooth's rule, #30), whatever the settings and the number of rounds. On narrower
   screens it stacks like the photobooth. The camera is optional: the game works with it off.
-  - Each person's colour (#20) is used for their dots, pills, score and recap side.
+  - Each person's colour (#20) is used for their dots, pills, score and recap side. The score numbers are their
+    camera's colour (the owner: "the pink looks more dark red"), unless it's too pale to read on white (under 3:1:
+    Violet, Orange, Baby Blue, Lime), when its darker shade is used in light mode; dark mode always the camera's.
+  - A name nobody gave shows as "Partner" (not "Your partner") in the scores and the bar.
 - **P8b. The mockup's animations** (the owner, round 18; brought into part 2 by the owner: "if we already
   designed it, implement it now"), all off for people who asked their device for less motion:
   - the colour fades in with a tiny grow (0.42 s);
@@ -251,3 +254,5 @@ the record's size and no storage writes).
 - 2026-12-15, the owner, trying part 2: "if we already designed/coded it, implement it now": the mockup's
   animations (P8b) and smooth bars move from part 3 into part 2, with the deciding reveal's "{Name} wins the match!"
   line that part 2 had missed.
+- 2026-12-15, the owner, trying part 2 again: the screen changes copied exactly from the mockup (the colour fades to
+  the bars; no pop when the colour first shows); score numbers in each camera's colour; "Partner"; "Draw".

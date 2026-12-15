@@ -414,3 +414,33 @@
     opacity: 0;
   }
 }
+
+/* #57 Colour Match: the bars' handle, a small solid circle in your current colour (the owner, round 10). */
+.colour-bar::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--here);
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.25),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+.colour-bar::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--here);
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.25),
+    0 1px 4px rgb(0 0 0 / 0.35);
+}
+.colour-bar:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}

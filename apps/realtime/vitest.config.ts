@@ -44,6 +44,8 @@ export default defineConfig({
           TURNSTILE_SECRET_KEY: "test-turnstile-secret",
           // #52 P9: a pretend key for the server's private stats (the tests catch what would be sent).
           POSTHOG_SERVER_KEY: "phc_test_server_key",
+          // #57: off in the tests, whatever a local .dev.vars says (it's switched on there to try games early).
+          PREVIEW_ACTIVITIES: "",
         },
         ratelimits,
       },

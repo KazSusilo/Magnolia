@@ -930,19 +930,8 @@ describe("#57: no answer (the owner, after part 1)", () => {
 });
 
 describe("#57 P10: switched on early only where it's set (local trying-out)", () => {
-  it("with PREVIEW_ACTIVITIES on the room, the lobby can start Colour Match", async () => {
-    const room = await roomWithHost({ guest: true, lobby: true });
-    await runInDurableObject(roomStub(room.code), (instance) => {
-      (instance as unknown as { env: Record<string, unknown> }).env.PREVIEW_ACTIVITIES = "colour-match";
-    });
-    for (const who of [room.host, room.guest])
-      who.send({ type: "set-activity", activity: "colour-match" });
-    await untilBoth(room, (b) => b.picks.host === "colour-match" && b.picks.guest === "colour-match");
-    for (const who of [room.host, room.guest])
-      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "colour-match" });
-    await untilBoth(room, (b) => b.step === ("colour-match" as never));
-  });
-
+  // (Switched on, it's played whole in the real-browser test, e2e/colourMatch57.spec.ts, whose servers set it: the
+  // test servers here share their settings between files, so they can't switch it on for one test.)
   it("production's settings never switch it on", async () => {
     const files = [realtimeWrangler, webWrangler];
     for (const text of files) expect(text.length).toBeGreaterThan(100);

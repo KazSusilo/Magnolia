@@ -84,7 +84,10 @@ const playing = (s: ColourSettings = DEFAULTS, extra: Partial<ColourMatchState> 
     ...extra,
   });
 type Played = ColourMatchState["rounds"][number];
-const played = (point: Played["point"], g = { host: NEAR, guest: FAR } as Played["guesses"]): Played => ({
+const played = (
+  point: Played["point"],
+  g = { host: NEAR, guest: FAR } as Played["guesses"],
+): Played => ({
   target: TARGET,
   guesses: g,
   scores: {
@@ -94,7 +97,7 @@ const played = (point: Played["point"], g = { host: NEAR, guest: FAR } as Played
   point,
 });
 
-async function renderRoom(b: BoothState, { alone = false } = {}) {
+async function renderRoom(b: BoothState, { alone = false, me = host } = {}) {
   render(<RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />);
   await act(async () => {});
   const ws = FakeSocket.latest();
@@ -102,8 +105,8 @@ async function renderRoom(b: BoothState, { alone = false } = {}) {
     ws.serverOpen();
     ws.serverSend({
       type: "welcome",
-      you: host,
-      peers: alone ? [] : [guest],
+      you: me,
+      peers: alone ? [] : [me.role === "host" ? guest : host],
       maxParticipants: 2,
       booth: b,
     });
@@ -164,15 +167,15 @@ describe("#57 P1: the settings, agreed together", () => {
   });
 
   it("“Sam wants no limit” for no limit", async () => {
-    await renderRoom(
-      booth({ picks: { host: { ...DEFAULTS, answer: 10 }, guest: DEFAULTS } }),
-    );
+    await renderRoom(booth({ picks: { host: { ...DEFAULTS, answer: 10 }, guest: DEFAULTS } }));
     expect(screen.getByRole("button", { name: "Sam wants no limit" })).toBeTruthy();
   });
 
   it("Ready can't be pressed until you agree: “Pick the same settings to start”", async () => {
     await renderRoom(booth({ picks: { host: DEFAULTS, guest: { ...DEFAULTS, bestOf: 5 } } }));
-    expect((screen.getByRole("button", { name: "Ready" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Ready" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect(screen.getByText("Pick the same settings to start")).toBeTruthy();
   });
 
@@ -275,7 +278,11 @@ describe("#57 P3: match it", () => {
       ...b,
       colourMatch: {
         ...b.colourMatch!,
-        round: { ...b.colourMatch!.round!, locked: { host: true, guest: false }, guesses: { host: NEAR, guest: null } },
+        round: {
+          ...b.colourMatch!.round!,
+          locked: { host: true, guest: false },
+          guesses: { host: NEAR, guest: null },
+        },
       },
     });
     expect(screen.getByText(/Locked in/)).toBeTruthy();
@@ -415,7 +422,10 @@ describe("#57 P6: who won", () => {
     [6, [3, 3]],
     [7, [4, 3]],
   ])("%i rounds: chips in rows of %j", async (n, rows) => {
-    const points = Array.from({ length: n }, (_, i) => (i % 2 ? "guest" : "host") as Played["point"]);
+    const points = Array.from(
+      { length: n },
+      (_, i) => (i % 2 ? "guest" : "host") as Played["point"],
+    );
     await atEnd(points);
     const recap = screen.getByRole("list", { name: "Round by round" });
     const shown = within(recap)
@@ -487,5 +497,104 @@ describe("#57 P8: the layout", () => {
   it("no photobooth steps bar in Colour Match", async () => {
     await renderRoom(booth());
     expect(within(screen.getByRole("banner")).queryByText("Layout")).toBeNull();
+  });
+});
+
+describe("#57 review (independent review, part 2)", () => {
+  const slider = (name: string) => screen.getByRole("slider", { name }) as HTMLInputElement;
+
+  it("H1: a lock-in the room never confirms: Lock in comes back (2 s), so you can't get stuck", async () => {
+    const ws = await renderRoom(playing());
+    tick(5050);
+    fireEvent.click(screen.getByRole("button", { name: "Lock in" }));
+    expect(screen.queryByRole("button", { name: "Lock in" })).toBeNull();
+    tick(2100);
+    expect(screen.getByRole("button", { name: "Lock in" })).toBeTruthy();
+    expect(slider("Hue").disabled).toBe(false);
+    expect(sent(ws, "colour-lock")).toHaveLength(1);
+  });
+
+  it("H1: with the connection down, Lock in sends nothing and stays", async () => {
+    const ws = await renderRoom(playing());
+    tick(5050);
+    act(() => ws.close(1006));
+    fireEvent.click(screen.getByRole("button", { name: "Lock in" }));
+    expect(screen.getByRole("button", { name: "Lock in" })).toBeTruthy();
+  });
+
+  it("M1: Again, and the next match ends after as many rounds: its deciding reveal still stays 3 s", async () => {
+    const end = (t: Hsb) =>
+      booth({
+        screen: "end",
+        rounds: [
+          { ...played("host"), target: t },
+          { ...played("host"), target: t },
+        ],
+      });
+    const ws = await renderRoom(end(TARGET));
+    tick(3100);
+    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+    update(ws, booth());
+    expect(screen.getByRole("heading", { name: "Colour Match" })).toBeTruthy();
+    update(ws, end(FAR));
+    tick(2900);
+    expect(screen.queryByRole("heading", { name: "Alex wins!" })).toBeNull();
+    tick(200);
+    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+  });
+
+  it("M2: your partner comes back mid-match: the colour never flashes back", async () => {
+    const b = playing({ see: 1, answer: null, bestOf: 3 });
+    const ws = await renderRoom(b);
+    tick(2000);
+    expect(screen.queryByText("Remember this colour")).toBeNull();
+    act(() => ws.serverSend({ type: "peer-left", role: "guest" }));
+    const r = b.colourMatch!.round!;
+    update(ws, { ...b, colourMatch: { ...b.colourMatch!, round: { ...r, pausedAt: NOW + 2000 } } });
+    tick(60_000);
+    act(() => ws.serverSend({ type: "peer-joined", peer: guest }));
+    update(ws, {
+      ...b,
+      colourMatch: { ...b.colourMatch!, round: { ...r, startedAt: NOW + 60_000, pausedAt: null } },
+    });
+    expect(screen.queryByText("Remember this colour")).toBeNull();
+    expect(screen.getByRole("button", { name: "Lock in" })).toBeTruthy();
+  });
+
+  it("L1: time's up locks in exactly once", async () => {
+    const ws = await renderRoom(playing({ see: 1, answer: 10, bestOf: 3 }));
+    tick(11_100);
+    tick(5000);
+    expect(sent(ws, "colour-lock")).toHaveLength(1);
+  });
+
+  it("while your partner is away, time's up doesn't lock in (nothing counts down)", async () => {
+    const b = playing({ see: 1, answer: 10, bestOf: 3 });
+    const ws = await renderRoom(b);
+    tick(3000);
+    act(() => ws.serverSend({ type: "peer-left", role: "guest" }));
+    tick(20_000);
+    expect(sent(ws, "colour-lock")).toEqual([]);
+  });
+
+  it("L3: on the settings screen with your partner away: “Waiting for Sam to come back”", async () => {
+    await renderRoom(booth(), { alone: true });
+    expect(screen.getByText("Waiting for Sam to come back")).toBeTruthy();
+  });
+
+  it("as the guest: you're still on the left, the score and recap from your side", async () => {
+    await renderRoom(
+      booth({ screen: "end", rounds: [played("guest"), played("guest")] }),
+      { me: guest },
+    );
+    tick(3100);
+    expect(screen.getByRole("heading", { name: "Sam wins!" })).toBeTruthy();
+    expect(screen.getByTestId("totals").textContent).toBe("Sam 2 – 0 Alex");
+    expect(within(screen.getByRole("banner")).getByTestId("score").textContent).toBe("Sam 2 – 0 Alex");
+    const cams = screen.getAllByTestId(/^cm-camera-/).map((c) => c.dataset.testid);
+    expect(cams).toEqual(["cm-camera-you", "cm-camera-partner"]);
+    // (Your guess on the chip's left half: Sam's here is FAR.)
+    const chip = screen.getAllByTestId("chip-swatch")[0]!;
+    expect(chip.style.background).toMatch(/^linear-gradient\(to right, rgb\(102, 56, 10\)/);
   });
 });

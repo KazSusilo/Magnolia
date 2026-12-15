@@ -87,9 +87,11 @@ const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as
 export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
   id: a.id,
   name: a.name,
-  line: PREVIEW.includes(a.id) && a.status !== "available" ? PREVIEW_LINES[a.id] ?? a.about : a.about,
+  line:
+    PREVIEW.includes(a.id) && a.status !== "available" ? (PREVIEW_LINES[a.id] ?? a.about) : a.about,
   time: a.time,
   available: a.status === "available" || PREVIEW.includes(a.id),
+  preview: a.status !== "available" && PREVIEW.includes(a.id),
   group: a.group,
   icon: a.icon,
 }));

@@ -212,7 +212,8 @@ export function matchOutcome(
   if (t.host >= need && t.guest >= need) return "draw";
   if (t.host >= need) return "host";
   if (t.guest >= need) return "guest";
-  if (points.length >= bestOf) return t.host === t.guest ? "draw" : t.host > t.guest ? "host" : "guest";
+  if (points.length >= bestOf)
+    return t.host === t.guest ? "draw" : t.host > t.guest ? "host" : "guest";
   return null;
 }
 

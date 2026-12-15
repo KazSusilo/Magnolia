@@ -17,7 +17,15 @@ import {
   type RoundPoint,
 } from "@magnolia/shared";
 import { Infinity as InfinityIcon, Timer, Trophy } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { button, panel } from "@/components/ui/styles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
@@ -38,16 +46,25 @@ const css = (c: Hsb) => `rgb(${hsbToRgb(c).join(", ")})`;
 const secs = (v: number | null) => (v === null ? "No limit" : `${v}s`);
 const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 
-/** The room's clock, ticking (10 times a second while something counts down). */
+/**
+ * The room's clock, read on every render (so it's never stale, e.g. the moment your partner is back, review M2), and
+ * ticking 10 times a second while something counts down.
+ */
 function useRoomNow(clockOffset: number, ticking: boolean): number {
-  const [now, setNow] = useState(() => Date.now() + clockOffset);
-  useEffect(() => {
-    setNow(Date.now() + clockOffset);
-    if (!ticking) return;
-    const t = setInterval(() => setNow(Date.now() + clockOffset), 100);
-    return () => clearInterval(t);
-  }, [clockOffset, ticking]);
-  return now;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (!ticking) return () => {};
+      const t = setInterval(changed, 100);
+      return () => clearInterval(t);
+    },
+    [ticking],
+  );
+  const tenths = useSyncExternalStore(
+    subscribe,
+    () => Math.floor(Date.now() / 100),
+    () => 0,
+  );
+  return tenths * 100 + clockOffset;
 }
 
 export interface ColourMatchProps {
@@ -65,26 +82,32 @@ export interface ColourMatchProps {
   onSettings: (s: ColourSettings) => void;
   /** Ready on the settings screen, or Next round. */
   onReady: (ready: boolean) => void;
-  onLock: (round: number, guess: Hsb | null) => void;
+  /** False when it couldn't be sent (no connection): nothing changes on screen. */
+  onLock: (round: number, guess: Hsb | null) => boolean;
   onEnd: (choice: "again" | "lobby", ready: boolean) => void;
 }
 
 export function ColourMatch(props: ColourMatchProps) {
   const m = props.booth.colourMatch;
   if (!m) return null;
-  return <Screens {...props} m={m} />;
+  // (Your partner's name as the room keeps it, if this page hasn't seen them yet: e.g. they left before you came.)
+  const partnerName = props.partnerName || props.booth.names[other(props.you)] || "";
+  return <Screens {...props} partnerName={partnerName} m={m} />;
 }
 
 function Screens(props: ColourMatchProps & { m: Match }) {
   const { m, booth, you, cameras } = props;
   const partner = other(you);
   // P5: the deciding round's reveal stays 3 s, then who won (also when you come back to a finished match).
-  const [winnerShown, setWinnerShown] = useState(false);
+  // (One key per finished match: Again then the same number of rounds must wait its 3 s too, review M1.)
+  const endKey = m.screen === "end" ? m.rounds.map((r) => hex(r.target)).join() : null;
+  const [shownFor, setShownFor] = useState<string | null>(null);
   useEffect(() => {
-    if (m.screen !== "end") return setWinnerShown(false);
-    const t = setTimeout(() => setWinnerShown(true), 3000);
+    if (endKey === null) return;
+    const t = setTimeout(() => setShownFor(endKey), 3000);
     return () => clearTimeout(t);
-  }, [m.screen]);
+  }, [endKey]);
+  const winnerShown = endKey !== null && shownFor === endKey;
 
   const middle =
     m.screen === "settings" ? (
@@ -97,7 +120,8 @@ function Screens(props: ColourMatchProps & { m: Match }) {
       <RevealMiddle {...props} r={m.rounds.at(-1)!} />
     ) : null;
 
-  const revealing = (m.screen === "reveal" || (m.screen === "end" && !winnerShown)) && m.rounds.length > 0;
+  const revealing =
+    (m.screen === "reveal" || (m.screen === "end" && !winnerShown)) && m.rounds.length > 0;
   const last = m.rounds.at(-1);
   return (
     <main
@@ -211,7 +235,13 @@ function Settings({
         partnerName={partnerName}
         onReady={onReady}
         disabled={!agree || !present}
-        note={!agree ? "Pick the same settings to start" : undefined}
+        note={
+          !present
+            ? `Waiting for ${who} to come back`
+            : !agree
+              ? "Pick the same settings to start"
+              : undefined
+        }
       />
     </section>
   );
@@ -300,7 +330,8 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   const paused = round.pausedAt !== null || !present;
   const now = useRoomNow(clockOffset, !paused);
   const { phase, endsAt } = roundPhase(round, m.settings, now);
-  const left = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
+  const left =
+    endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
   // Your bars: somewhere random each round (chosen here, in your browser).
   const [guess, setGuess] = useState<Hsb>(() => ({
     h: Math.floor(Math.random() * 360),
@@ -312,15 +343,27 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   const locked = round.locked[you] || sent;
   const lock = (g: Hsb | null) => {
     if (locked) return;
-    setSent(true);
-    onLock(index, g);
+    // Only once it's really sent; and if the room hasn't said so 2 s later (refused, or lost), Lock in comes back
+    // (review H1: you could be stuck on "Locked in" forever).
+    if (onLock(index, g)) setSent(true);
   };
+  useEffect(() => {
+    if (!sent || round.locked[you]) return;
+    const t = setTimeout(() => setSent(false), 2000);
+    return () => clearTimeout(t);
+  }, [sent, round.locked, you]);
   // Time's up: what the bars show is locked in for you; never moved: no answer (#57). Not while it stands still.
   const lockRef = useRef(lock);
-  lockRef.current = lock;
-  const timeUp = phase === "match" && endsAt !== null && !paused && now >= endsAt;
   useEffect(() => {
-    if (timeUp) lockRef.current(touched ? guess : null);
+    lockRef.current = lock;
+  });
+  const timeUp = phase === "match" && endsAt !== null && !paused && now >= endsAt;
+  // (Once a round, even if the effect runs twice: review L1.)
+  const fired = useRef(false);
+  useEffect(() => {
+    if (!timeUp || fired.current) return;
+    fired.current = true;
+    lockRef.current(touched ? guess : null);
   }, [timeUp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const who = partnerName || "Your partner";
@@ -569,8 +612,11 @@ function Winner({
   const mineReady = booth.ready[you];
   const choice = booth.choice;
   return (
-    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
-      <Trophy aria-hidden className="size-10 text-primary" />
+    // (Two rows of chips: a little tighter, so it still fits 1280 × 800.)
+    <section
+      className={`${panel} flex flex-col items-center p-6 ${rows.length > 1 ? "gap-2.5" : "gap-4"}`}
+    >
+      <Trophy aria-hidden className={`${rows.length > 1 ? "size-8" : "size-10"} text-primary`} />
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
         {outcome === "draw" || outcome === null ? "A draw!" : `${names[outcome]} wins!`}
       </h1>
@@ -647,7 +693,7 @@ function Chip({
   return (
     <div
       data-testid="chip"
-      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[6.5rem]"}`}
+      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[5.5rem]"}`}
       style={{ width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})` }}
     >
       <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
@@ -670,7 +716,9 @@ function Chip({
           <span
             key={role}
             className={`rounded-full px-1.5 text-xs font-black tabular-nums ${won(role) ? "bg-primary text-primary-foreground" : ""}`}
-            style={won(role) ? undefined : { color: (role === you ? colours.mine : colours.theirs).ink }}
+            style={
+              won(role) ? undefined : { color: (role === you ? colours.mine : colours.theirs).ink }
+            }
           >
             {r.scores[role].toFixed(1)}
           </span>
@@ -705,8 +753,12 @@ export function ColourMatchBar({
       </span>
     );
   const totals = matchTotals(m.rounds.map((r) => r.point));
-  const current = m.screen === "round" ? m.rounds.length : m.screen === "reveal" ? m.rounds.length - 1 : -1;
-  const dot = { [you]: colours.mine.colour, [partner]: colours.theirs.colour } as Record<Role, string>;
+  const current =
+    m.screen === "round" ? m.rounds.length : m.screen === "reveal" ? m.rounds.length - 1 : -1;
+  const dot = { [you]: colours.mine.colour, [partner]: colours.theirs.colour } as Record<
+    Role,
+    string
+  >;
   return (
     <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
       <ol aria-label="Rounds" className="flex items-center gap-2">

@@ -515,8 +515,8 @@ export class RoomConnection {
   }
 
   /** Colour Match (#55 P3): lock in this round's guess (null: no answer, #57). */
-  colourLock(round: number, guess: Hsb | null): void {
-    if (this.state.phase === "in-room") this.send({ type: "colour-lock", round, guess });
+  colourLock(round: number, guess: Hsb | null): boolean {
+    return this.state.phase === "in-room" && this.send({ type: "colour-lock", round, guess });
   }
 
   /** Colour Match's who-won screen (#55 P6): Lobby or Again, or take it back (as on the photobooth's Done). */

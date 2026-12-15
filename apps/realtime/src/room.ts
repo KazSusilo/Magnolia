@@ -472,11 +472,8 @@ export class Room extends DurableObject<Env> {
           (b) => {
             const landed =
               b.step === "lobby"
-                ? rollActivity(
-                    [...new Set([...activityRules.availableIds(), ...this.preview()])],
-                    b.picks[roleOf(me)],
-                    randomUnit,
-                  )
+                ? // (Not activities switched on early, #57: Random's layout in the lobby comes with part 3.)
+                  rollActivity(activityRules.availableIds(), b.picks[roleOf(me)], randomUnit)
                 : null;
             if (!landed) {
               refused = true;

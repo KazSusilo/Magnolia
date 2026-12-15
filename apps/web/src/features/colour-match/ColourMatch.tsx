@@ -1,0 +1,751 @@
+"use client";
+
+import {
+  ANSWER_SECONDS,
+  BEST_OF,
+  SEE_SECONDS,
+  hex,
+  hsbToRgb,
+  matchOutcome,
+  matchTotals,
+  roundPhase,
+  type BoothState,
+  type ColourMatchState,
+  type ColourSettings,
+  type Hsb,
+  type Role,
+  type RoundPoint,
+} from "@magnolia/shared";
+import { Infinity as InfinityIcon, Timer, Trophy } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { button, panel } from "@/components/ui/styles";
+import { DateFeedback } from "@/features/photobooth/DateFeedback";
+import { ReadyBox } from "@/features/photobooth/LayoutStep";
+import type { Palette } from "@/features/call/CallTiles";
+import { getBooth } from "@/lib/analytics";
+
+/**
+ * Colour Match (#55, the screens: #57): settings agreed together, the colour for a moment, three bars to make it
+ * again, the reveal, who won. The room referees everything (picks the colour, holds the guesses, scores them); this
+ * only shows the room's state and sends what you do. The same three columns on every screen: you · the game · your
+ * partner, so the cameras never change shape.
+ */
+
+type Match = ColourMatchState;
+type Played = Match["rounds"][number];
+
+const css = (c: Hsb) => `rgb(${hsbToRgb(c).join(", ")})`;
+const secs = (v: number | null) => (v === null ? "No limit" : `${v}s`);
+const other = (r: Role): Role => (r === "host" ? "guest" : "host");
+
+/** The room's clock, ticking (10 times a second while something counts down). */
+function useRoomNow(clockOffset: number, ticking: boolean): number {
+  const [now, setNow] = useState(() => Date.now() + clockOffset);
+  useEffect(() => {
+    setNow(Date.now() + clockOffset);
+    if (!ticking) return;
+    const t = setInterval(() => setNow(Date.now() + clockOffset), 100);
+    return () => clearInterval(t);
+  }, [clockOffset, ticking]);
+  return now;
+}
+
+export interface ColourMatchProps {
+  booth: BoothState;
+  you: Role;
+  myName: string;
+  partnerName: string;
+  /** Your partner is here (P7: the round waits while they're away). */
+  present: boolean;
+  clockOffset: number;
+  /** Each person's colour (#20): their dots, scores and side of the recap. */
+  colours: { mine: Palette; theirs: Palette };
+  cameras: { you: ReactNode; partner: ReactNode };
+  headingRef?: Ref<HTMLHeadingElement>;
+  onSettings: (s: ColourSettings) => void;
+  /** Ready on the settings screen, or Next round. */
+  onReady: (ready: boolean) => void;
+  onLock: (round: number, guess: Hsb | null) => void;
+  onEnd: (choice: "again" | "lobby", ready: boolean) => void;
+}
+
+export function ColourMatch(props: ColourMatchProps) {
+  const m = props.booth.colourMatch;
+  if (!m) return null;
+  return <Screens {...props} m={m} />;
+}
+
+function Screens(props: ColourMatchProps & { m: Match }) {
+  const { m, booth, you, cameras } = props;
+  const partner = other(you);
+  // P5: the deciding round's reveal stays 3 s, then who won (also when you come back to a finished match).
+  const [winnerShown, setWinnerShown] = useState(false);
+  useEffect(() => {
+    if (m.screen !== "end") return setWinnerShown(false);
+    const t = setTimeout(() => setWinnerShown(true), 3000);
+    return () => clearTimeout(t);
+  }, [m.screen]);
+
+  const middle =
+    m.screen === "settings" ? (
+      <Settings {...props} />
+    ) : m.screen === "round" && m.round ? (
+      <PlayRound key={m.rounds.length} {...props} />
+    ) : m.screen === "end" && winnerShown ? (
+      <Winner {...props} />
+    ) : m.rounds.length > 0 ? (
+      <RevealMiddle {...props} r={m.rounds.at(-1)!} />
+    ) : null;
+
+  const revealing = (m.screen === "reveal" || (m.screen === "end" && !winnerShown)) && m.rounds.length > 0;
+  const last = m.rounds.at(-1);
+  return (
+    <main
+      data-testid="colour-match"
+      className="mt-4 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]"
+    >
+      <div className="order-2 flex flex-col gap-3 lg:order-1">
+        <Camera testId="cm-camera-you">{cameras.you}</Camera>
+        {revealing && last && <Guess {...props} r={last} role={you} />}
+      </div>
+      <div className="order-1 lg:order-2">{middle}</div>
+      <div className="order-3 flex flex-col gap-3">
+        <Camera testId="cm-camera-partner">{cameras.partner}</Camera>
+        {revealing && last && <Guess {...props} r={last} role={partner} />}
+      </div>
+    </main>
+  );
+}
+
+/** A portrait camera that keeps its shape on every screen. */
+function Camera({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    <div data-testid={testId} className="aspect-[3/4] w-full">
+      {children}
+    </div>
+  );
+}
+
+// --- Settings (P1) ---
+
+function Settings({
+  m,
+  booth,
+  you,
+  partnerName,
+  present,
+  colours,
+  headingRef,
+  onSettings,
+  onReady,
+}: ColourMatchProps & { m: Match }) {
+  const partner = other(you);
+  const mine = m.picks[you];
+  const theirs = m.picks[partner];
+  const who = partnerName || "Your partner";
+  const agree =
+    mine.see === theirs.see && mine.answer === theirs.answer && mine.bestOf === theirs.bestOf;
+  const pick = (change: Partial<ColourSettings>) => onSettings({ ...mine, ...change });
+  const wants = (on: boolean, text: string, change: Partial<ColourSettings>) => (
+    <div className="flex h-6 items-center">
+      {on && present && (
+        <button
+          type="button"
+          onClick={() => pick(change)}
+          className="rounded-full px-2.5 py-0.5 text-xs font-bold hover:underline"
+          style={{ background: colours.theirs.tint, color: colours.theirs.ink }}
+        >
+          {who} wants {text}
+        </button>
+      )}
+    </div>
+  );
+  return (
+    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
+      <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-extrabold outline-none">
+        Colour Match
+      </h1>
+      <p className="max-w-sm text-center text-sm text-ink-soft">
+        A colour shows for a moment. Make it again from memory. Closest gets the point.
+      </p>
+      <Choice
+        title="See the colour for"
+        options={SEE_SECONDS}
+        mine={mine.see}
+        theirs={present ? theirs.see : null}
+        show={secs}
+        onPick={(see) => pick({ see })}
+        colours={colours}
+        help={wants(mine.see !== theirs.see, secs(theirs.see), { see: theirs.see })}
+      />
+      <Choice
+        title="Time to answer"
+        options={ANSWER_SECONDS}
+        mine={mine.answer}
+        theirs={present ? theirs.answer : undefined}
+        show={secs}
+        onPick={(answer) => pick({ answer })}
+        colours={colours}
+        help={wants(
+          mine.answer !== theirs.answer,
+          theirs.answer === null ? "no limit" : secs(theirs.answer),
+          { answer: theirs.answer },
+        )}
+      />
+      <Choice
+        title="Match"
+        options={BEST_OF}
+        mine={mine.bestOf}
+        theirs={present ? theirs.bestOf : null}
+        show={(v) => `Best of ${v}`}
+        onPick={(bestOf) => pick({ bestOf })}
+        colours={colours}
+        help={wants(mine.bestOf !== theirs.bestOf, `best of ${theirs.bestOf}`, {
+          bestOf: theirs.bestOf,
+        })}
+      />
+      {/* The photobooth's Ready; until you agree it can't be pressed and says why (the owner, round 15). */}
+      <ReadyBox
+        you={you}
+        ready={booth.ready}
+        partnerName={partnerName}
+        onReady={onReady}
+        disabled={!agree || !present}
+        note={!agree ? "Pick the same settings to start" : undefined}
+      />
+    </section>
+  );
+}
+
+function Choice<T extends number | null>({
+  title,
+  options,
+  mine,
+  theirs,
+  show,
+  onPick,
+  colours,
+  help,
+}: {
+  title: string;
+  options: readonly T[];
+  mine: T;
+  /** undefined / null for "not here" where null is a real choice: see the callers. */
+  theirs: T | null | undefined;
+  show: (v: T) => string;
+  onPick: (v: T) => void;
+  colours: { mine: Palette; theirs: Palette };
+  help: ReactNode;
+}) {
+  return (
+    <div role="group" aria-label={title} className="flex flex-col items-center gap-2">
+      <p aria-hidden className="text-sm font-bold text-ink-soft">
+        {title}
+      </p>
+      <div className="flex flex-nowrap justify-center gap-1.5">
+        {options.map((o) => {
+          const m = o === mine;
+          const t = theirs !== undefined && o === theirs;
+          return (
+            <button
+              key={String(o)}
+              type="button"
+              aria-pressed={m}
+              onClick={() => !m && onPick(o)}
+              data-mine={m || undefined}
+              data-theirs={t || undefined}
+              data-agreed={(m && t) || undefined}
+              className={`press pick-pill relative flex shrink items-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold whitespace-nowrap ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"} ${m && t ? "ring-2 ring-primary" : ""}`}
+            >
+              <Label text={show(o)} />
+              {(m || t) && (
+                // Both people's dots on the pill's corner (the owner, rounds 4–7).
+                <span aria-hidden className="absolute top-0 right-0 flex -space-x-1">
+                  {m && <Dot colour={colours.mine.colour} />}
+                  {t && <Dot colour={colours.theirs.colour} />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {help}
+    </div>
+  );
+}
+
+const Dot = ({ colour }: { colour: string }) => (
+  <span className="size-3 shrink-0 rounded-full ring-2 ring-card" style={{ background: colour }} />
+);
+
+function Label({ text }: { text: string }) {
+  return (
+    <span className="flex items-center gap-1">
+      {text === "No limit" ? (
+        <InfinityIcon aria-hidden className="size-4" />
+      ) : !text.startsWith("Best") ? (
+        <Timer aria-hidden className="size-4" />
+      ) : null}
+      {text}
+    </span>
+  );
+}
+
+// --- A round: see it (P2), then match it (P3) ---
+
+function PlayRound(props: ColourMatchProps & { m: Match }) {
+  const { m, you, present, clockOffset, partnerName, headingRef, onLock } = props;
+  const round = m.round!;
+  const index = m.rounds.length;
+  const paused = round.pausedAt !== null || !present;
+  const now = useRoomNow(clockOffset, !paused);
+  const { phase, endsAt } = roundPhase(round, m.settings, now);
+  const left = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - (round.pausedAt ?? now)) / 1000));
+  // Your bars: somewhere random each round (chosen here, in your browser).
+  const [guess, setGuess] = useState<Hsb>(() => ({
+    h: Math.floor(Math.random() * 360),
+    s: Math.floor(Math.random() * 101),
+    b: Math.floor(Math.random() * 101),
+  }));
+  const [touched, setTouched] = useState(false);
+  const [sent, setSent] = useState(false);
+  const locked = round.locked[you] || sent;
+  const lock = (g: Hsb | null) => {
+    if (locked) return;
+    setSent(true);
+    onLock(index, g);
+  };
+  // Time's up: what the bars show is locked in for you; never moved: no answer (#57). Not while it stands still.
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
+  const timeUp = phase === "match" && endsAt !== null && !paused && now >= endsAt;
+  useEffect(() => {
+    if (timeUp) lockRef.current(touched ? guess : null);
+  }, [timeUp]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const who = partnerName || "Your partner";
+  const status = !present
+    ? `Waiting for ${who} to come back`
+    : round.locked[other(you)]
+      ? `${who} locked in`
+      : `${who} is matching…`;
+
+  if (phase === "see")
+    return (
+      <div className="flex flex-col items-center gap-3">
+        <div
+          role="img"
+          aria-label="The colour"
+          style={{ background: css(round.target) }}
+          className="aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+        />
+        <Countdown left={left!} total={m.settings.see} />
+        <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
+          Remember this colour
+        </h2>
+        {!present && <p className="text-sm font-bold text-blue-ink">{status}</p>}
+      </div>
+    );
+
+  const own = round.guesses[you];
+  const shownGuess = locked && own ? own : guess;
+  return (
+    <section className={`${panel} flex flex-col items-center gap-5 p-6`}>
+      <h2 ref={headingRef} tabIndex={-1} className="sr-only">
+        Match it
+      </h2>
+      <div
+        role="img"
+        aria-label="Your colour"
+        style={{ background: css(shownGuess) }}
+        className="aspect-[2/1] w-full max-w-md rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+      />
+      <ColourBars
+        value={shownGuess}
+        disabled={locked}
+        onChange={(g) => {
+          setTouched(true);
+          setGuess(g);
+        }}
+      />
+      {left !== null && <Countdown left={left} total={m.settings.answer!} />}
+      {locked ? (
+        <p className="font-bold">Locked in ✓</p>
+      ) : (
+        <button type="button" className={button.primary} onClick={() => lock(guess)}>
+          Lock in
+        </button>
+      )}
+      <p className="h-4 text-sm font-bold text-blue-ink">{status}</p>
+    </section>
+  );
+}
+
+function Countdown({ left, total }: { left: number; total: number }) {
+  return (
+    <div className="flex w-full max-w-md flex-col items-center gap-2">
+      <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+        <div
+          className="h-full bg-primary transition-[width] duration-100 ease-linear"
+          style={{ width: `${Math.min(100, (left / total) * 100)}%` }}
+        />
+      </div>
+      <span data-testid="countdown" className="text-2xl font-black tabular-nums">
+        {left}
+      </span>
+    </div>
+  );
+}
+
+/** Three unlabelled bars (hue, saturation, brightness; named for screen readers), each showing what moving it does. */
+function ColourBars({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: Hsb;
+  onChange: (v: Hsb) => void;
+  disabled: boolean;
+}) {
+  const hue = `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css({ h, s: value.s, b: value.b })).join(",")})`;
+  const sat = `linear-gradient(to right, ${css({ ...value, s: 0 })}, ${css({ ...value, s: 100 })})`;
+  const bri = `linear-gradient(to right, ${css({ ...value, b: 0 })}, ${css({ ...value, b: 100 })})`;
+  const bars: Array<[keyof Hsb, number, string, string]> = [
+    ["h", 359, hue, "Hue"],
+    ["s", 100, sat, "Saturation"],
+    ["b", 100, bri, "Brightness"],
+  ];
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4">
+      {bars.map(([k, max, bg, name]) => (
+        <input
+          key={k}
+          type="range"
+          min={0}
+          max={max}
+          step={1}
+          value={value[k]}
+          aria-label={name}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, [k]: Number(e.target.value) })}
+          className="colour-bar h-9 w-full cursor-pointer appearance-none rounded-full disabled:cursor-default"
+          style={{ background: bg, ["--here" as string]: css(value) }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// --- The reveal (P4, P4b) ---
+
+/** Someone's guess under their camera: their colour (its hex code on it), their score, +1 if it's theirs. */
+function Guess({
+  r,
+  role,
+  you,
+  myName,
+  partnerName,
+  colours,
+}: ColourMatchProps & { r: Played; role: Role }) {
+  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Your partner");
+  const g = r.guesses[role];
+  const won = r.point === role || r.point === "both";
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      {g ? (
+        <div
+          role="img"
+          aria-label={`${name}'s guess`}
+          style={{ background: css(g) }}
+          className="relative aspect-[2/1] w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+        >
+          <HexTag code={hex(g)} where="left" />
+        </div>
+      ) : (
+        <div className="grid aspect-[2/1] w-full place-items-center rounded-[22px] border-2 border-dashed border-edge text-sm font-bold text-ink-soft">
+          No answer
+        </div>
+      )}
+      <p
+        data-testid={`score-${role}`}
+        className="flex items-center gap-2 text-2xl leading-none font-black tabular-nums"
+        style={{ color: (role === you ? colours.mine : colours.theirs).ink }}
+      >
+        {r.scores[role].toFixed(1)}
+        {won && (
+          <span className="rounded-full bg-primary px-2 text-sm leading-6 text-primary-foreground">
+            +1
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+function HexTag({ code, where }: { code: string; where: "left" | "centre" }) {
+  return (
+    <span
+      className={`absolute bottom-3 ${where === "left" ? "left-3" : "left-1/2 -translate-x-1/2"} rounded-full bg-card px-2.5 py-0.5 font-mono text-xs font-bold tracking-wide text-foreground shadow-[0_0_0_2px_var(--border)]`}
+    >
+      {code}
+    </span>
+  );
+}
+
+function pointText(p: RoundPoint, names: Record<Role, string>): string {
+  if (p === "both") return "A point each";
+  if (p === "none") return "Nobody gets the point";
+  return `${names[p]} gets the point`;
+}
+
+function RevealMiddle({
+  m,
+  r,
+  you,
+  myName,
+  partnerName,
+  booth,
+  onReady,
+  headingRef,
+}: ColourMatchProps & { m: Match; r: Played }) {
+  const names = names_(you, myName, partnerName);
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div
+        role="img"
+        aria-label="The colour"
+        style={{ background: css(r.target) }}
+        className="relative aspect-square w-full rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+      >
+        <HexTag code={hex(r.target)} where="centre" />
+      </div>
+      <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
+        {pointText(r.point, names)}
+      </h2>
+      {m.screen === "reveal" && (
+        <ReadyBox
+          you={you}
+          ready={booth.ready}
+          partnerName={partnerName}
+          onReady={onReady}
+          label="Next round"
+        />
+      )}
+    </div>
+  );
+}
+
+function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
+  const mine = myName || "You";
+  const theirs = partnerName || "Your partner";
+  return you === "host" ? { host: mine, guest: theirs } : { host: theirs, guest: mine };
+}
+
+// --- Who won (P6) ---
+
+/** At most two centred rows (the owner): 2 → 2; 3 → 2, 1; 4 → 2, 2; 5 → 3, 2; 6 → 3, 3; 7 → 4, 3. */
+export function chipRows(n: number): number[] {
+  if (n <= 2) return [n];
+  const top = Math.ceil(n / 2);
+  return [top, n - top];
+}
+
+function Winner({
+  m,
+  you,
+  myName,
+  partnerName,
+  booth,
+  colours,
+  headingRef,
+  onEnd,
+}: ColourMatchProps & { m: Match }) {
+  const names = names_(you, myName, partnerName);
+  const partner = other(you);
+  const points = m.rounds.map((r) => r.point);
+  const outcome = matchOutcome(points, m.settings.bestOf);
+  const totals = matchTotals(points);
+  const rows = chipRows(m.rounds.length);
+  const mineReady = booth.ready[you];
+  const choice = booth.choice;
+  return (
+    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
+      <Trophy aria-hidden className="size-10 text-primary" />
+      <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
+        {outcome === "draw" || outcome === null ? "A draw!" : `${names[outcome]} wins!`}
+      </h1>
+      <p data-testid="totals" className="text-lg font-bold">
+        <span style={{ color: colours.mine.ink }}>{`${names[you]} ${totals[you]}`}</span>
+        {" – "}
+        <span style={{ color: colours.theirs.ink }}>{`${totals[partner]} ${names[partner]}`}</span>
+      </p>
+      <ol aria-label="Round by round" className="flex w-full flex-col items-center gap-2.5">
+        {rows.map((count, row) => {
+          const from = rows.slice(0, row).reduce((a, b) => a + b, 0);
+          return (
+            <li key={row} data-testid="chip-row" className="flex w-full justify-center gap-4">
+              {m.rounds.slice(from, from + count).map((r, j) => (
+                <Chip
+                  key={from + j}
+                  r={r}
+                  i={from + j}
+                  you={you}
+                  colours={colours}
+                  rows={rows.length}
+                  widest={Math.max(...rows)}
+                />
+              ))}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="flex gap-3">
+        {(["lobby", "again"] as const).map((c) => {
+          const pressed = mineReady && choice === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={pressed}
+              className={pressed ? button.secondary : button.primary}
+              onClick={() => onEnd(c, !pressed)}
+            >
+              {c === "lobby" ? "Lobby" : "Again"}
+            </button>
+          );
+        })}
+      </div>
+      {mineReady && choice && (
+        <p className="text-sm text-ink-soft">Waiting for {partnerName || "your partner"}</p>
+      )}
+      <div className="w-full">
+        <DateFeedback booth={getBooth()} />
+      </div>
+    </section>
+  );
+}
+
+/** A round in the recap: your guess on the left half, your partner's on the right, the colour a circle between. */
+function Chip({
+  r,
+  i,
+  you,
+  colours,
+  rows,
+  widest,
+}: {
+  r: Played;
+  i: number;
+  you: Role;
+  colours: { mine: Palette; theirs: Palette };
+  rows: number;
+  widest: number;
+}) {
+  const partner = other(you);
+  const half = (g: Hsb | null) => (g ? css(g) : "var(--muted)");
+  const won = (role: Role) => r.point === role || r.point === "both";
+  return (
+    <div
+      data-testid="chip"
+      className={`flex flex-col items-center gap-1 ${rows === 1 ? "max-w-32" : "max-w-[6.5rem]"}`}
+      style={{ width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})` }}
+    >
+      <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
+      <span
+        data-testid="chip-swatch"
+        className="grid aspect-[4/3] w-full place-items-center overflow-hidden shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
+        style={{
+          // (Corners in proportion: the same curve at any size.)
+          borderRadius: "12.5% / 16.7%",
+          background: `linear-gradient(to right, ${half(r.guesses[you])} calc(50% - 1.5px), var(--card) 0 calc(50% + 1.5px), ${half(r.guesses[partner])} 0)`,
+        }}
+      >
+        <span
+          className="aspect-square h-3/5 rounded-full"
+          style={{ background: css(r.target), boxShadow: "0 0 0 3px var(--card)" }}
+        />
+      </span>
+      <span className="flex w-full justify-between px-0.5">
+        {[you, partner].map((role) => (
+          <span
+            key={role}
+            className={`rounded-full px-1.5 text-xs font-black tabular-nums ${won(role) ? "bg-primary text-primary-foreground" : ""}`}
+            style={won(role) ? undefined : { color: (role === you ? colours.mine : colours.theirs).ink }}
+          >
+            {r.scores[role].toFixed(1)}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+// --- The glass bar (P8) ---
+
+/** In the room's glass bar: a pill per round (the current one dark; a played one with its winner's dot), the score. */
+export function ColourMatchBar({
+  m,
+  you,
+  myName,
+  partnerName,
+  colours,
+}: {
+  m: Match;
+  you: Role;
+  myName: string;
+  partnerName: string;
+  colours: { mine: Palette; theirs: Palette };
+}) {
+  const names = names_(you, myName, partnerName);
+  const partner = other(you);
+  if (m.screen === "settings")
+    return (
+      <span className="rounded-full bg-foreground px-3 py-1 text-sm font-extrabold text-background">
+        Colour Match
+      </span>
+    );
+  const totals = matchTotals(m.rounds.map((r) => r.point));
+  const current = m.screen === "round" ? m.rounds.length : m.screen === "reveal" ? m.rounds.length - 1 : -1;
+  const dot = { [you]: colours.mine.colour, [partner]: colours.theirs.colour } as Record<Role, string>;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      <ol aria-label="Rounds" className="flex items-center gap-2">
+        {Array.from({ length: m.settings.bestOf }, (_, i) => {
+          const r = m.rounds[i];
+          const who = r
+            ? r.point === "both"
+              ? "a point each"
+              : r.point === "none"
+                ? "nobody"
+                : names[r.point]
+            : null;
+          const now = i === current;
+          return (
+            <li
+              key={i}
+              aria-current={now ? "step" : undefined}
+              aria-label={`Round ${i + 1}${who ? `: ${who}` : ""}`}
+              className={`flex items-center gap-1.5 rounded-full px-3 py-1 ${now ? "bg-foreground font-extrabold text-background" : "bg-secondary text-muted-foreground"}`}
+            >
+              <span className="opacity-60">{i + 1}</span>
+              {r && r.point !== "none" && (
+                <span aria-hidden className="flex -space-x-1">
+                  {r.point !== partner && <Dot colour={dot[you]} />}
+                  {r.point !== you && <Dot colour={dot[partner]} />}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <span
+        data-testid="score"
+        className="ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)]"
+      >
+        <span style={{ color: colours.mine.ink }}>{`${names[you]} ${totals[you]}`}</span>
+        {" – "}
+        <span style={{ color: colours.theirs.ink }}>{`${totals[partner]} ${names[partner]}`}</span>
+      </span>
+    </div>
+  );
+}

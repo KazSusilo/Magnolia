@@ -181,7 +181,7 @@ export function CardStreakGame() {
     );
     if (to)
       await Promise.all(
-        els.map((el, i) => sleep(i * 90).then(() => glide(el, to, "to", 420, (i - 1) * 6))),
+        els.map((el, i) => sleep(i * 90).then(() => glide(el, to, "to", 460, -2))),
       );
     if (!alive(n)) return;
     const s = ref.current;
@@ -403,6 +403,7 @@ export function CardStreakGame() {
   // The 30 s timer: each choice starts it; at 0, a random pick.
   useEffect(() => {
     if (!timerOn || g.phase !== "choose") return setDeadline(null);
+    setNow(Date.now());
     setDeadline((d) => d ?? Date.now() + TURN_SECONDS * 1000);
   }, [timerOn, g.phase, g.trial, g.turn, g.deck.length]);
   useEffect(() => {
@@ -546,7 +547,10 @@ export function CardStreakGame() {
           </ol>
 
           {/* What's happening, and the choices. */}
-          <div className="mt-6 flex min-h-40 flex-col items-center gap-3">
+          <div
+            key={`${g.turn}-${g.rebuttal ?? ""}-${g.outcome ?? ""}`}
+            className="cs-fade mt-6 flex min-h-40 flex-col items-center gap-3"
+          >
             {g.outcome ? (
               <Outcome outcome={g.outcome} felt={felt} onAgain={again} />
             ) : (
@@ -973,7 +977,7 @@ function TimerBar({
 }
 
 function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: boolean; onAgain: () => void }) {
-  const pressedAgain = useMockup("again");
+  const pressedAgain = "yellow"; // Locked in (round 6): the action keeps its yellow, "Not yet".
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
   const [theirs, setTheirs] = useState<"lobby" | "again" | null>(null);
   // The pretend partner presses the same a moment after you; both on Again starts the next game.

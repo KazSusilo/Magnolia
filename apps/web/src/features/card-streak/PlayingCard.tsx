@@ -18,8 +18,8 @@ type Face = { className: string; style: CSSProperties; ink: string };
 const BACKS: Record<string, { light: Face; dark: Face }> = {
   frame: {
     light: {
-      className: "shadow-[inset_0_0_0_1px_#e9dcb6,inset_0_0_0_4px_#fbf6ea,inset_0_0_0_6px_#e0ad00,inset_0_0_0_8px_#fbf6ea,inset_0_0_0_9px_#ffd43b,0_1px_2px_rgb(0_0_0/0.12)]",
-      style: { background: "#fbf6ea" },
+      className: "shadow-[inset_0_0_0_1px_#dcd7ea,inset_0_0_0_4px_#f4f2f9,inset_0_0_0_6px_#e0ad00,inset_0_0_0_8px_#f4f2f9,inset_0_0_0_9px_#ffd43b,0_1px_2px_rgb(0_0_0/0.12)]",
+      style: { background: "#f4f2f9" },
       ink: "#2a2340",
     },
     dark: {
@@ -44,10 +44,10 @@ const BACKS: Record<string, { light: Face; dark: Face }> = {
 
 function BackFace({ face, centre, className }: { face: Face; centre: string; className: string }) {
   return (
-    <div className={`place-items-center ${CORNERS} ${face.className} ${className}`} style={{ ...face.style, color: face.ink }}>
+    <div className={`@container place-items-center ${CORNERS} ${face.className} ${className}`} style={{ ...face.style, color: face.ink }}>
       {centre === "m" ? (
         // (The handwriting leans right: nudged back so it sits in the middle.)
-        <span className="-translate-x-[0.07em] font-hand text-[1.9em] leading-none font-bold">M</span>
+        <span className="-translate-x-[0.07em] font-hand text-[42cqw] leading-none font-bold">M</span>
       ) : (
         <MarkSvg id={centre} className="w-[58%]" />
       )}

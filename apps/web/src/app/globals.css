@@ -665,3 +665,16 @@
 .cs-bars {
   height: 8px;
 }
+
+/* MOCKUP round 6: the next person's question and choices fade in. */
+@media (prefers-reduced-motion: no-preference) {
+  .cs-fade {
+    animation: cs-fade 0.4s ease-out both;
+  }
+  @keyframes cs-fade {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

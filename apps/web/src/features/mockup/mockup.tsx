@@ -19,11 +19,11 @@ export const OPTIONS = {
     choices: [
       ["m", "The handwritten M"],
       ["trumpet", "Lily 1: trumpet"],
-      ["open", "Lily 2: open, clean"],
-      ["open-stem", "Lily 3: open, on a stem"],
-      ["six", "Lily 4: six petals"],
-      ["mono", "Lily 5: one colour"],
-      ["fine", "Lily 6: fine line"],
+      ["line-trumpet", "Lily 2: the trumpet, in lines"],
+      ["line-bloom", "Lily 3: just the bloom"],
+      ["line-open", "Lily 4: open petals"],
+      ["line-tilt", "Lily 5: tilted, on a stem"],
+      ["line-front", "Lily 6: from the front, in lines"],
     ],
     def: "m",
   },
@@ -34,14 +34,6 @@ export const OPTIONS = {
       ["yellow", "Yellow, white frame"],
     ],
     def: "frame",
-  },
-  again: {
-    label: "Again, once pressed",
-    choices: [
-      ["lilac", "Turns lilac: 'Not yet'"],
-      ["yellow", "Stays yellow: 'Not yet'"],
-    ],
-    def: "lilac",
   },
   talking: {
     label: "Talking (mic on)",

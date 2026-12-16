@@ -57,90 +57,104 @@ export const MARKS: Mark[] = [
       </>
     ),
   },
+  // Round 6 (the owner: "simplistic, easy"; the rest were too busy): single lines, one weight, no fill. In colour
+  // ("filled") the petals' line turns the site's pink.
   {
-    id: "open",
-    name: "2. Open lily, clean",
-    about: "Just the flower: three petals, the tips curling back, three stamens in front",
-    draw: (f) => (
-      <>
-        <path d={LEFT} {...petal(f, SOFT)} />
-        <path d={RIGHT} {...petal(f, SOFT)} />
-        <path d={MIDDLE} {...petal(f, PINK)} />
-        <path d={STAMENS} {...line(1.8)} />
-        {ANTHERS(f)}
-      </>
-    ),
+    id: "line-trumpet",
+    name: "2. The trumpet, in lines",
+    about: "Your trumpet, kept to one even line: three petals, two stamens, a short stem",
+    draw: (f) => {
+      const p = { ...line(2.6), stroke: f ? PINK_DEEP : "currentColor" };
+      return (
+        <>
+          <path d="M50 70 L 50 94" {...line(2.6)} />
+          <path d="M48 70 C 34 66 21 54 13 37 C 11 32 14 29 18 31 C 28 39 39 52 48 70 Z" {...p} />
+          <path d="M52 70 C 66 66 79 54 87 37 C 89 32 86 29 82 31 C 72 39 61 52 52 70 Z" {...p} />
+          <path d="M50 70 C 42 55 42 32 50 12 C 58 32 58 55 50 70 Z" {...p} />
+          <path d="M50 64 C 46 52 41 42 35 34 M50 64 C 54 52 59 42 65 34" {...line(1.8)} />
+          <circle cx="34" cy="32" r="2.6" fill="currentColor" />
+          <circle cx="66" cy="32" r="2.6" fill="currentColor" />
+        </>
+      );
+    },
   },
   {
-    id: "open-stem",
-    name: "3. Open lily on a stem",
-    about: "The clean lily with a short stem and one leaf",
-    draw: (f) => (
-      <g transform="translate(50 50) scale(0.86) translate(-50 -54)">
-        <path d="M50 82 L 50 106 M50 98 C 58 92 66 92 72 86 C 66 98 58 100 50 98" {...line(2.6)} />
-        <path d={LEFT} {...petal(f, SOFT)} />
-        <path d={RIGHT} {...petal(f, SOFT)} />
-        <path d={MIDDLE} {...petal(f, PINK)} />
-        <path d={STAMENS} {...line(1.8)} />
-        {ANTHERS(f)}
-      </g>
-    ),
+    id: "line-bloom",
+    name: "3. Just the bloom",
+    about: "The same lily without a stem: the smallest it can be and still read as a lily",
+    draw: (f) => {
+      const p = { ...line(2.8), stroke: f ? PINK_DEEP : "currentColor" };
+      return (
+        <g transform="translate(0 8)">
+          <path d="M48 76 C 33 72 19 59 11 40 C 9 34 12 31 16 33 C 27 42 39 57 48 76 Z" {...p} />
+          <path d="M52 76 C 67 72 81 59 89 40 C 91 34 88 31 84 33 C 73 42 61 57 52 76 Z" {...p} />
+          <path d="M50 76 C 41 59 41 33 50 10 C 59 33 59 59 50 76 Z" {...p} />
+          <path d="M50 69 C 46 56 40 45 33 36 M50 69 C 54 56 60 45 67 36" {...line(2)} />
+          <circle cx="32" cy="34" r="3" fill="currentColor" />
+          <circle cx="68" cy="34" r="3" fill="currentColor" />
+        </g>
+      );
+    },
   },
   {
-    id: "six",
-    name: "4. Six-petal lily (side)",
-    about: "The three front petals, two behind them peeking out, and the stamens: the fuller outline",
-    draw: (f) => (
-      <>
-        <path d="M46 76 C 37 62 31 44 32 22 C 40 34 45 50 48 68" {...petal(f, SOFT, 2.4)} />
-        <path d="M54 76 C 63 62 69 44 68 22 C 60 34 55 50 52 68" {...petal(f, SOFT, 2.4)} />
-        <path d={LEFT} {...petal(f, SOFT)} />
-        <path d={RIGHT} {...petal(f, SOFT)} />
-        <path d={MIDDLE} {...petal(f, PINK)} />
-        <path d={STAMENS} {...line(1.8)} />
-        {ANTHERS(f)}
-      </>
-    ),
+    id: "line-open",
+    name: "4. Open petals",
+    about: "The petals drawn as single strokes that don't close: lighter, more like a sketch",
+    draw: (f) => {
+      const p = { ...line(2.8), stroke: f ? PINK_DEEP : "currentColor" };
+      return (
+        <g transform="translate(0 6)">
+          <path d="M50 80 C 33 74 20 58 15 38 C 14 33 10 31 7 33" {...p} />
+          <path d="M50 80 C 67 74 80 58 85 38 C 86 33 90 31 93 33" {...p} />
+          <path d="M50 80 C 41 62 42 36 50 12 C 58 36 59 62 50 80" {...p} />
+          <path d="M50 72 C 45 58 39 48 32 40 M50 72 C 55 58 61 48 68 40" {...line(2)} />
+          <circle cx="31" cy="38" r="3" fill="currentColor" />
+          <circle cx="69" cy="38" r="3" fill="currentColor" />
+        </g>
+      );
+    },
   },
   {
-    id: "mono",
-    name: "5. One-colour lily",
-    about: "Solid petals in one colour, with thin lines left open between them: like a stamp, crisp when tiny",
-    draw: () => (
-      <>
-        <path d={LEFT} fill="currentColor" />
-        <path d={RIGHT} fill="currentColor" />
-        <path d={MIDDLE} fill="currentColor" stroke="var(--card, #fff)" strokeWidth="3.4" />
-        <path d="M50 72 C 46 62 44 54 43 46 M50 72 C 50 60 50 48 50 38 M50 72 C 54 62 56 54 57 46" fill="none" stroke="var(--card, #fff)" strokeWidth="1.8" strokeLinecap="round" />
-        <circle cx="43" cy="44" r="2.4" fill="var(--card, #fff)" />
-        <circle cx="50" cy="36" r="2.4" fill="var(--card, #fff)" />
-        <circle cx="57" cy="44" r="2.4" fill="var(--card, #fff)" />
-      </>
-    ),
+    id: "line-tilt",
+    name: "5. Tilted, on a stem",
+    about: "The bloom leaning a little on a curved stem with one leaf, like it's turning to someone",
+    draw: (f) => {
+      const p = { ...line(2.6), stroke: f ? PINK_DEEP : "currentColor" };
+      return (
+        <>
+          <path d="M44 66 C 46 78 44 88 38 96 M43 84 C 52 82 60 76 64 68 C 56 70 48 76 43 84" {...line(2.4)} />
+          <g transform="rotate(18 46 62)">
+            <path d="M44 64 C 31 60 19 49 12 33 C 10 28 13 25 17 27 C 26 35 36 47 44 64 Z" {...p} />
+            <path d="M48 64 C 61 60 73 49 80 33 C 82 28 79 25 75 27 C 66 35 56 47 48 64 Z" {...p} />
+            <path d="M46 64 C 39 50 39 29 46 10 C 53 29 53 50 46 64 Z" {...p} />
+            <path d="M46 58 C 42 47 37 38 31 31 M46 58 C 50 47 55 38 61 31" {...line(1.8)} />
+            <circle cx="30" cy="29" r="2.6" fill="currentColor" />
+            <circle cx="62" cy="29" r="2.6" fill="currentColor" />
+          </g>
+        </>
+      );
+    },
   },
   {
-    id: "fine",
-    name: "6. Fine-line lily",
-    about: "Thin lines, a centre vein in each petal and a few freckles, like a botanical sketch kept simple",
-    draw: (f) => (
-      <>
-        <path d={LEFT} {...petal(f, SOFT, 2)} />
-        <path d={RIGHT} {...petal(f, SOFT, 2)} />
-        <path d={MIDDLE} {...petal(f, PINK, 2)} />
-        <path d="M50 76 C 48 58 48 38 50 22 M45 78 C 35 70 27 58 22 42 M55 78 C 65 70 73 58 78 42" {...line(1.1)} opacity={0.6} />
-        {[
-          [47, 30],
-          [53, 40],
-          [47, 52],
-          [28, 50],
-          [72, 50],
-        ].map(([x, y]) => (
-          <circle key={`${x}-${y}`} cx={x} cy={y} r="1.1" fill="currentColor" />
-        ))}
-        <path d={STAMENS} {...line(1.3)} />
-        {ANTHERS(f)}
-      </>
-    ),
+    id: "line-front",
+    name: "6. From the front, in lines",
+    about: "Six plain petals and three stamens, one even line: the shape you'd see looking into a lily",
+    draw: (f) => {
+      const p = { ...line(2.4), stroke: f ? PINK_DEEP : "currentColor" };
+      return (
+        <>
+          {[0, 60, 120, 180, 240, 300].map((r) => (
+            <path key={r} d="M50 50 C 43 39 43 22 50 8 C 57 22 57 39 50 50" {...p} transform={`rotate(${r} 50 50)`} />
+          ))}
+          {[20, 140, 260].map((r) => (
+            <g key={r} transform={`rotate(${r} 50 50)`}>
+              <path d="M50 50 L 50 34" {...line(1.8)} />
+              <circle cx="50" cy="32" r="2.4" fill="currentColor" />
+            </g>
+          ))}
+        </>
+      );
+    },
   },
 ];
 

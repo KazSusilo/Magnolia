@@ -128,6 +128,7 @@ export function CardStreakGame() {
       await glide(usedEl.current, deckEl.current.getBoundingClientRect(), "to", 500);
     if (!alive(n)) return false;
     update({ used: [] });
+    usedEl.current?.getAnimations().forEach((a) => a.cancel());
     await sleep(lessMotion() ? 600 : 1700);
     if (!alive(n)) return false;
     update({ deck: freshDeck(), shuffling: false, note: null });
@@ -143,8 +144,8 @@ export function CardStreakGame() {
       showBanner(
         rebuttal === who
           ? who === "you"
-            ? "Your rebuttal: one run to tie"
-            : `${PARTNER}'s rebuttal: one run to tie`
+            ? "Your rebuttal"
+            : `${PARTNER}'s rebuttal`
           : who === "you"
             ? "Your turn"
             : `${PARTNER}'s turn`,
@@ -397,11 +398,11 @@ export function CardStreakGame() {
             <div className="flex flex-col items-center gap-1.5">
               <div ref={deckEl} className="relative w-20 sm:w-24">
                 <DeckStack look={look} count={g.deck.length} shuffling={g.shuffling} />
-                {showCount && !g.shuffling && (
+                {showCount && (
                   <span
                     className={`absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full px-2 py-1 text-xs font-black shadow-[0_2px_0_var(--edge)] ${felt ? "bg-white text-[#0b4a2c]" : "bg-secondary"}`}
                   >
-                    {g.deck.length}
+                    {g.shuffling ? "…" : g.deck.length}
                   </span>
                 )}
               </div>
@@ -523,8 +524,8 @@ export function CardStreakGame() {
                   felt={felt}
                   onPick={(x) => void play(x)}
                 />
-                {timerOn && left !== null && g.phase === "choose" && (
-                  <TimerBar left={left} felt={felt} yours={yours} />
+                {timerOn && left !== null && deadline !== null && g.phase === "choose" && (
+                  <TimerBar key={deadline} deadline={deadline} left={left} felt={felt} yours={yours} />
                 )}
               </>
             )}
@@ -554,7 +555,7 @@ function TurnBar({ g }: { g: Game }) {
   if (g.outcome)
     return (
       <span className="rounded-full bg-secondary px-4 py-2 text-sm font-black">
-        {g.outcome === "draw" ? "A draw" : g.outcome === "you" ? "You win" : `${PARTNER} wins`}
+        {g.outcome === "draw" ? "Draw" : g.outcome === "you" ? "You win" : `${PARTNER} wins`}
       </span>
     );
   const yours = g.turn === "you";
@@ -634,7 +635,7 @@ function DeckStack({ look, count, shuffling }: { look: Look; count: number; shuf
         <div
           key={i}
           className="absolute inset-0"
-          style={{ transform: `translate(${-i * 1.5}px, ${-i * 2}px)` }}
+          style={{ transform: `translate(${(layers - 1 - i) * 0.9}px, ${(layers - 1 - i) * 1.1}px)` }}
         >
           <CardBack look={look} className="shadow-[0_1px_2px_rgb(0_0_0/0.3)]" />
         </div>
@@ -733,14 +734,26 @@ function Choices({
   );
 }
 
-function TimerBar({ left, felt, yours }: { left: number; felt: boolean; yours: boolean }) {
+function TimerBar({
+  deadline,
+  left,
+  felt,
+  yours,
+}: {
+  deadline: number;
+  left: number;
+  felt: boolean;
+  yours: boolean;
+}) {
+  // How far in it already is (a jump can start it at 5 s): the drain starts that far along.
+  const [done] = useState(() => Math.max(0, TURN_SECONDS - (deadline - Date.now()) / 1000));
   return (
     <div className="flex w-full max-w-md items-center gap-2" aria-label={`${left} seconds left`}>
       <Timer aria-hidden className={`size-4 ${felt ? "text-white/80" : "text-ink-soft"}`} />
       <div className={`h-2 flex-1 overflow-hidden rounded-full ${felt ? "bg-white/20" : "bg-secondary"}`}>
         <div
-          className={`h-full rounded-full transition-[width] duration-200 ${left <= 5 ? "bg-[#e5484d]" : yours ? "bg-primary" : "bg-pink-ink"}`}
-          style={{ width: `${(left / TURN_SECONDS) * 100}%` }}
+          className={`cs-drain h-full origin-left rounded-full transition-colors duration-500 ${left <= 5 ? "bg-[#e5484d]" : yours ? "bg-primary" : "bg-pink-ink"}`}
+          style={{ animationDuration: `${TURN_SECONDS}s`, animationDelay: `-${done}s` }}
         />
       </div>
       <span className={`w-8 text-right text-sm font-black tabular-nums ${left <= 5 ? "text-[#e5484d]" : ""}`}>{left}s</span>
@@ -749,27 +762,57 @@ function TimerBar({ left, felt, yours }: { left: number; felt: boolean; yours: b
 }
 
 function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: boolean; onAgain: () => void }) {
+  const style = useMockup("end");
+  const [mine, setMine] = useState<"lobby" | "again" | null>(null);
+  const [theirs, setTheirs] = useState<"lobby" | "again" | null>(null);
+  // The pretend partner presses the same a moment after you; both on Again starts the next game.
+  useEffect(() => {
+    if (!mine) return;
+    const id = setTimeout(() => setTheirs(mine), 1600);
+    return () => clearTimeout(id);
+  }, [mine]);
+  useEffect(() => {
+    if (mine === "again" && theirs === "again") onAgain();
+  }, [mine, theirs, onAgain]);
+  const press = (c: "lobby" | "again") => {
+    setTheirs(null);
+    setMine((m) => (m === c ? null : c));
+  };
+  const both = style === "both";
   return (
     <div className="cs-pop flex flex-col items-center gap-3 text-center">
       <Trophy aria-hidden className={`size-10 ${felt ? "text-[#ffd43b]" : "text-primary-edge"}`} />
       <h2 className="text-3xl font-black">
-        {outcome === "draw" ? "It's a draw!" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
+        {outcome === "draw" ? "Draw!" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
       </h2>
       <p className={`text-sm font-bold ${felt ? "text-white/80" : "text-ink-soft"}`}>
         {outcome === "draw"
           ? "Four in a row each, with the same number of turns"
           : "Four in a row, from a single deck"}
       </p>
-      <div className="mt-2 flex gap-3">
-        <button type="button" className={button.secondary}>
-          Lobby
-        </button>
-        <button type="button" className={button.primary} onClick={onAgain}>
-          Again
-        </button>
+      <div className="mt-2 grid w-72 grid-cols-2 gap-2">
+        {(["lobby", "again"] as const).map((c) => {
+          const pressed = mine === c;
+          const yellow = both ? !pressed : c === "again" && !pressed;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => press(c)}
+              className={`${yellow ? button.primary : button.secondary} h-11 w-full min-w-0 justify-center px-3`}
+            >
+              {pressed ? "Not yet" : c === "lobby" ? "Lobby" : "Again"}
+            </button>
+          );
+        })}
       </div>
-      <p className={`text-xs ${felt ? "text-white/60" : "text-ink-soft"}`}>
-        Again shuffles a fresh deck, and the loser starts
+      <p className={`min-h-5 text-sm ${felt ? "text-white/70" : "text-ink-soft"}`}>
+        {mine && theirs === "lobby" && mine === "lobby"
+          ? "Off to the lobby (the mockup stops here)"
+          : mine
+            ? `Waiting for ${PARTNER}`
+            : "Again shuffles a fresh deck, and the loser starts"}
       </p>
     </div>
   );

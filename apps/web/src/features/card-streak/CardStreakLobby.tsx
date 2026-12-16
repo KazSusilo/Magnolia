@@ -12,64 +12,142 @@ import { panel } from "@/components/ui/styles";
 import type { Card } from "./deck";
 import { CardBack, PlayingCard, type Look } from "./PlayingCard";
 
-const STREAK: Card[] = [
-  { rank: "5", suit: "hearts" },
-  { rank: "J", suit: "spades" },
-  { rank: "8", suit: "clubs" },
-  { rank: "2", suit: "spades" },
+type Pick = { card: Card; pick: string; icon: string; ok: boolean };
+const c = (rank: Card["rank"], suit: Card["suit"]): Card => ({ rank, suit });
+
+/**
+ * The page's picture (the owner, round 2): real turns, misses included, each with its pick, so you can see why a
+ * run carries on or stops. You (yellow) miss on the third, your partner (pink) on the second, then you go all four.
+ */
+const TURNS: { who: "you" | "partner"; picks: Pick[] }[] = [
+  {
+    who: "you",
+    picks: [
+      { card: c("5", "hearts"), pick: "Red", icon: "♥♦", ok: true },
+      { card: c("J", "spades"), pick: "Higher", icon: "↑", ok: true },
+      { card: c("Q", "diamonds"), pick: "In between", icon: "→←", ok: false },
+    ],
+  },
+  {
+    who: "partner",
+    picks: [
+      { card: c("8", "clubs"), pick: "Black", icon: "♣♠", ok: true },
+      { card: c("K", "spades"), pick: "Lower", icon: "↓", ok: false },
+    ],
+  },
+  {
+    who: "you",
+    picks: [
+      { card: c("3", "diamonds"), pick: "Red", icon: "♥♦", ok: true },
+      { card: c("10", "clubs"), pick: "Higher", icon: "↑", ok: true },
+      { card: c("7", "spades"), pick: "In between", icon: "→←", ok: true },
+      { card: c("9", "hearts"), pick: "Hearts", icon: "♥", ok: true },
+    ],
+  },
 ];
 
-/** A streak, dealt on a loop: each card lands face down, turns over and lights up; then they clear. */
+/** Every moment of the loop: a pick shows, its card is dealt, turns over, and is marked; a miss clears the run. */
+type Frame = { turn: number; placed: number; up: boolean; marked: boolean; chip: boolean; clear?: boolean; win?: boolean; ms: number };
+const FRAMES: Frame[] = TURNS.flatMap((t, ti) => {
+  const out: Frame[] = [{ turn: ti, placed: 0, up: false, marked: false, chip: false, ms: 700 }];
+  t.picks.forEach((_, i) => {
+    out.push({ turn: ti, placed: i, up: true, marked: true, chip: true, ms: 800 });
+    out.push({ turn: ti, placed: i + 1, up: false, marked: false, chip: true, ms: 450 });
+    out.push({ turn: ti, placed: i + 1, up: true, marked: false, chip: true, ms: 650 });
+    out.push({ turn: ti, placed: i + 1, up: true, marked: true, chip: true, ms: 750 });
+  });
+  const won = t.picks.length === 4 && t.picks.every((p) => p.ok);
+  if (won) out.push({ turn: ti, placed: 4, up: true, marked: true, chip: true, win: true, ms: 2200 });
+  out.push({ turn: ti, placed: t.picks.length, up: true, marked: true, chip: true, clear: true, ms: 600 });
+  return out;
+});
+
+/** A streak's ups and downs, dealt on a loop (no names: the colours say whose turn). */
 function StreakPicture({ look }: { look: Look }) {
-  const [step, setStep] = useState(0);
+  const [i, setI] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setStep((s) => (s + 1) % 11), 900);
-    return () => clearInterval(id);
-  }, []);
-  // Steps: 0 empty; 1..8 two per card (land, turn); 9 all lit; 10 clear.
+    const id = setTimeout(() => setI((n) => (n + 1) % FRAMES.length), FRAMES[i]!.ms);
+    return () => clearTimeout(id);
+  }, [i]);
+  const f = FRAMES[i]!;
+  const turn = TURNS[f.turn]!;
+  const yours = turn.who === "you";
   const felt = look === "felt";
   return (
     <div
       aria-hidden
-      className={`relative p-6 ${felt ? "rounded-[28px] shadow-[0_0_0_2px_#0b4a2c,0_5px_0_#062e1b]" : panel}`}
+      className={`relative p-6 ${felt ? "rounded-[28px] text-white shadow-[0_0_0_2px_#0b4a2c,0_5px_0_#062e1b]" : panel}`}
       style={
         felt
           ? { background: "radial-gradient(120% 90% at 50% 30%, #1d7a4a 0%, #0f5a35 60%, #0b4a2c 100%)" }
           : undefined
       }
     >
-      <div className="mb-6 flex justify-between">
-        <div className="w-16">
+      <div className="mb-5 flex items-center justify-between">
+        <div className="w-14">
           <div className="aspect-[5/7]">
             <CardBack look={look} />
           </div>
         </div>
-        <div className="flex gap-1.5">
-          {STREAK.map((c, i) => (
-            <span
-              key={c.rank + c.suit}
-              className={`size-3 rounded-full transition-colors duration-300 ${step >= 2 * i + 2 && step < 10 ? "bg-primary-edge" : felt ? "bg-white/25" : "bg-secondary shadow-[inset_0_0_0_2px_var(--border)]"}`}
-            />
-          ))}
-        </div>
+        {/* Whose turn: their camera's colour, and their streak so far. */}
+        <span
+          key={f.turn}
+          className={`cs-pop inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${yours ? "bg-primary shadow-[0_3px_0_var(--primary-edge)]" : "bg-pink-tint"}`}
+        >
+          <span className={`size-5 rounded-full ${yours ? "bg-white/70" : "bg-[#ff7eb3]"}`} />
+          {[0, 1, 2, 3].map((k) => {
+            const p = turn.picks[k];
+            const lit = !!p && f.marked && k < f.placed && p.ok && !f.clear;
+            return (
+              <span
+                key={k}
+                className={`size-2.5 rounded-full transition-colors ${lit ? (yours ? "bg-primary-edge" : "bg-pink-ink") : "bg-white/60"}`}
+              />
+            );
+          })}
+        </span>
       </div>
-      <div className="grid grid-cols-4 gap-3">
-        {STREAK.map((c, i) => {
-          const dealt = step >= 2 * i + 1 && step < 10;
-          const up = step >= 2 * i + 2 && step < 10;
+      <div className={`grid grid-cols-4 gap-3 transition-opacity duration-500 ${f.clear ? "opacity-0" : ""}`}>
+        {[0, 1, 2, 3].map((k) => {
+          const p = turn.picks[k];
+          const placed = !!p && k < f.placed;
+          const up = placed && (k < f.placed - 1 || f.up);
+          const marked = placed && (k < f.placed - 1 || f.marked);
+          // The pick shows first (over the empty place), then stays over its card.
+          const chipOn = !!p && (k < f.placed || (k === f.placed && f.chip));
           return (
-            <div
-              key={c.rank + c.suit}
-              className={`aspect-[5/7] rounded-[10%/7%] ${felt ? "border-2 border-dashed border-white/30" : "border-2 border-dashed border-edge"}`}
-            >
-              {dealt && (
-                <PlayingCard
-                  card={c}
-                  faceUp={up}
-                  look={look}
-                  className={`cs-pop size-full ${step === 9 ? "shadow-[0_0_0_3px_var(--primary)] rounded-[10%/7%]" : ""}`}
-                />
-              )}
+            <div key={`${f.turn}-${k}`} className="flex flex-col items-center gap-2">
+              <span
+                className={`flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-black whitespace-nowrap transition-all duration-300 ${
+                  !p || !chipOn
+                    ? "opacity-0"
+                    : marked
+                      ? p.ok
+                        ? "bg-[#d9f7e3] text-[#14653a]"
+                        : "bg-pink-tint text-pink-ink"
+                      : yours
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-pink-tint text-pink-ink"
+                }`}
+              >
+                {p && (
+                  <>
+                    <span>{p.icon}</span> {p.pick} {marked && (p.ok ? "✓" : "✗")}
+                  </>
+                )}
+              </span>
+              <div
+                className={`aspect-[5/7] w-full rounded-[10%/7%] ${placed ? "" : felt ? "border-2 border-dashed border-white/30" : "border-2 border-dashed border-edge"} ${f.win ? "shadow-[0_0_0_3px_var(--primary)]" : ""}`}
+              >
+                {placed && (
+                  <PlayingCard
+                    card={p.card}
+                    faceUp={up}
+                    look={look}
+                    className={`cs-pop size-full ${marked && !p.ok ? "cs-shake" : ""}`}
+                  />
+                )}
+              </div>
             </div>
           );
         })}

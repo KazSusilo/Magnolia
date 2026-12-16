@@ -617,3 +617,18 @@
     }
   }
 }
+
+/* MOCKUP: the timer's drain (shown with less motion too: it's the time left). */
+.cs-drain {
+  animation-name: cs-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes cs-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

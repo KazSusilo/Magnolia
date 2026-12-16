@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ThemeToggle } from "@/features/theme/theme";
 import { ChoiceCard } from "@/features/photobooth/PhotoboothLobby";
-import { choiceText, useMockup } from "@/features/mockup/mockup";
+import { useMockup } from "@/features/mockup/mockup";
 import { panel } from "@/components/ui/styles";
 import type { Card } from "./deck";
 import { CardBack, PlayingCard, type Look } from "./PlayingCard";
@@ -47,11 +47,11 @@ const TURNS: { who: "you" | "partner"; picks: Pick[] }[] = [
 ];
 
 /** Every moment of the loop: a pick shows, its card is dealt, turns over, and is marked; a miss clears the run. */
-type Frame = { turn: number; placed: number; up: boolean; marked: boolean; chip: boolean; clear?: boolean; win?: boolean; ms: number };
+type Frame = { turn: number; placed: number; up: boolean; marked: boolean; chip: boolean; pick?: boolean; clear?: boolean; win?: boolean; ms: number };
 const FRAMES: Frame[] = TURNS.flatMap((t, ti) => {
   const out: Frame[] = [{ turn: ti, placed: 0, up: false, marked: false, chip: false, ms: 700 }];
   t.picks.forEach((_, i) => {
-    out.push({ turn: ti, placed: i, up: true, marked: true, chip: true, ms: 800 });
+    out.push({ turn: ti, placed: i, up: true, marked: true, chip: true, pick: true, ms: 900 });
     out.push({ turn: ti, placed: i + 1, up: false, marked: false, chip: true, ms: 450 });
     out.push({ turn: ti, placed: i + 1, up: true, marked: false, chip: true, ms: 650 });
     out.push({ turn: ti, placed: i + 1, up: true, marked: true, chip: true, ms: 750 });
@@ -94,14 +94,18 @@ function StreakPicture({ look }: { look: Look }) {
           key={f.turn}
           className={`cs-pop inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${yours ? "bg-primary shadow-[0_3px_0_var(--primary-edge)]" : "bg-pink-tint"}`}
         >
-          <span className={`size-5 rounded-full ${yours ? "bg-white/70" : "bg-[#ff7eb3]"}`} />
           {[0, 1, 2, 3].map((k) => {
-            const p = turn.picks[k];
-            const lit = !!p && f.marked && k < f.placed && p.ok && !f.clear;
+            // Cards marked so far, how many were right in a row, and so the trial being tried (ringed).
+            const marked = f.placed === 0 ? 0 : f.marked ? f.placed : f.placed - 1;
+            const passedCount = turn.picks.slice(0, marked).filter((p) => p.ok).length;
+            const passed = k < passedCount && !f.clear;
+            const on = k === passedCount && !f.clear && !f.win;
             return (
               <span
                 key={k}
-                className={`size-2.5 rounded-full transition-colors ${lit ? (yours ? "bg-primary-edge" : "bg-pink-ink") : "bg-white/60"}`}
+                className={`rounded-full transition-all ${on ? "size-3" : "size-2.5"} ${yours ? "text-primary-edge" : "text-pink-ink"} ${
+                  passed ? "bg-current" : on ? "bg-white shadow-[inset_0_0_0_2.5px_currentColor]" : "bg-white/60"
+                }`}
               />
             );
           })}
@@ -114,7 +118,7 @@ function StreakPicture({ look }: { look: Look }) {
           const up = placed && (k < f.placed - 1 || f.up);
           const marked = placed && (k < f.placed - 1 || f.marked);
           // The pick shows first (over the empty place), then stays over its card.
-          const chipOn = !!p && (k < f.placed || (k === f.placed && f.chip));
+          const chipOn = !!p && (k < f.placed || (k === f.placed && !!f.pick));
           return (
             <div key={`${f.turn}-${k}`} className="flex flex-col items-center gap-2">
               <span
@@ -158,8 +162,8 @@ function StreakPicture({ look }: { look: Look }) {
 
 export function CardStreakLobby() {
   const name = useMockup("name");
-  const tagline = choiceText("tagline", useMockup("tagline"));
-  const look = useMockup("look") as Look;
+  const tagline = "Read the cards, trust your gut, four in a row before the cut";
+  const look = "magnolia" as Look;
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
       <div className="flex items-center justify-between">

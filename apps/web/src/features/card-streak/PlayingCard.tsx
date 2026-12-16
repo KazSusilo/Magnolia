@@ -4,6 +4,7 @@
 import type { CSSProperties, Ref } from "react";
 import { isRed, SUIT_SYMBOL, type Card } from "./deck";
 import { useMockup } from "@/features/mockup/mockup";
+import { MarkSvg } from "@/features/brand/marks";
 
 export type Look = "magnolia" | "felt";
 
@@ -11,95 +12,38 @@ const FACE_CARD: Record<string, string> = { J: "Jack", Q: "Queen", K: "King", A:
 
 const CORNERS = "rounded-[10%/7%]";
 
-/** The Magnolia table's card backs being compared (the panel's "Card back"). */
-function MagnoliaBack({ back }: { back: string }) {
-  switch (back) {
-    case "bloom":
-      return (
-        <div
-          className={`grid size-full place-items-center ${CORNERS} bg-[#e9e2ff] shadow-[inset_0_0_0_3px_#c9bbff]`}
-          style={{ backgroundImage: "radial-gradient(rgb(124 92 255 / 0.18) 1.2px, transparent 1.6px)", backgroundSize: "9px 9px" }}
-        >
-          <svg viewBox="-12 -12 24 24" className="w-[55%]" aria-hidden>
-            {[0, 72, 144, 216, 288].map((r) => (
-              <ellipse key={r} cx="0" cy="-5.5" rx="3.6" ry="6" fill="#ff9cc5" stroke="#b3264f" strokeWidth="0.6" transform={`rotate(${r})`} />
-            ))}
-            <circle r="2.4" fill="#ffd43b" stroke="#e0ad00" strokeWidth="0.6" />
-          </svg>
-        </div>
-      );
-    case "duo":
-      return (
-        <div
-          className={`grid size-full place-items-center ${CORNERS} shadow-[inset_0_0_0_3px_#fff]`}
-          style={{ background: "linear-gradient(135deg, #ffd43b 0 50%, #ff9cc5 50% 100%)" }}
-        >
-          <span className="grid aspect-square w-[42%] place-items-center rounded-full bg-white text-[1.3em] text-[#e0457b] shadow-[0_2px_0_rgb(0_0_0/0.12)]">♥</span>
-        </div>
-      );
-    case "night":
-      return (
-        <div
-          className={`grid size-full place-items-center ${CORNERS} bg-[#2a2340] shadow-[inset_0_0_0_3px_#ffd43b]`}
-          style={{
-            backgroundImage:
-              "radial-gradient(#ffd43b 1px, transparent 1.4px), radial-gradient(rgb(255 212 59 / 0.5) 0.8px, transparent 1.2px)",
-            backgroundSize: "14px 14px, 9px 9px",
-            backgroundPosition: "0 0, 4px 6px",
-          }}
-        >
-          <span className="rounded-full bg-[#2a2340] px-1.5 font-hand text-[1.6em] leading-none font-bold text-[#ffd43b]">M</span>
-        </div>
-      );
-    case "frame":
-      return (
-        <div className={`grid size-full place-items-center ${CORNERS} bg-white shadow-[inset_0_0_0_3px_#fff,inset_0_0_0_5px_#e0ad00,inset_0_0_0_7px_#fff,inset_0_0_0_8px_#ffd43b]`}>
-          <span className="grid aspect-square w-[46%] place-items-center rounded-full bg-primary font-hand text-[1.5em] leading-none font-bold text-primary-foreground shadow-[inset_0_0_0_2px_#e0ad00]">
-            M
-          </span>
-        </div>
-      );
-    case "grid":
-      return (
-        <div
-          className={`grid size-full place-items-center ${CORNERS} bg-[#f6f3ff] shadow-[inset_0_0_0_3px_#d6ccff]`}
-          style={{
-            backgroundImage:
-              "linear-gradient(rgb(124 92 255 / 0.16) 1px, transparent 1px), linear-gradient(90deg, rgb(124 92 255 / 0.16) 1px, transparent 1px)",
-            backgroundSize: "8px 8px",
-          }}
-        >
-          <span className="grid aspect-square w-[42%] place-items-center rounded-full bg-primary font-hand text-[1.4em] leading-none font-bold text-primary-foreground shadow-[0_2px_0_#e0ad00]">
-            M
-          </span>
-        </div>
-      );
-    default:
-      return (
-        <div
-          className={`grid size-full place-items-center ${CORNERS} bg-primary shadow-[inset_0_0_0_3px_var(--primary-edge)]`}
-          style={{ backgroundImage: "repeating-linear-gradient(45deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 12px)" }}
-        >
-          <span className="rounded-full bg-primary px-1.5 font-hand text-[1.6em] leading-none font-bold text-primary-foreground">M</span>
-        </div>
-      );
-  }
-}
+const BACKGROUND: Record<string, { className: string; style: CSSProperties; seal: string }> = {
+  stripes: {
+    className: "bg-primary shadow-[inset_0_0_0_3px_var(--primary-edge)]",
+    style: { backgroundImage: "repeating-linear-gradient(45deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 12px)" },
+    seal: "bg-primary",
+  },
+  lilac: {
+    className: "bg-[#e9e2ff] shadow-[inset_0_0_0_3px_#c9bbff]",
+    style: { backgroundImage: "radial-gradient(rgb(124 92 255 / 0.2) 1.2px, transparent 1.6px)", backgroundSize: "9px 9px" },
+    seal: "bg-[#f6f3ff] shadow-[0_0_0_2px_#c9bbff]",
+  },
+  white: {
+    className: "bg-white shadow-[inset_0_0_0_3px_#fff,inset_0_0_0_5px_#e0ad00,inset_0_0_0_7px_#fff,inset_0_0_0_8px_#ffd43b]",
+    style: {},
+    seal: "bg-[#fff8dc] shadow-[0_0_0_2px_#ffd43b]",
+  },
+};
 
-export function CardBack({ look, className = "" }: { look: Look; className?: string }) {
-  const back = useMockup("back");
-  return look === "magnolia" ? (
-    <div className={`size-full ${CORNERS} ${className}`}>
-      <MagnoliaBack back={back} />
+/** The card back (round 3): one of three backgrounds, with the M or a flower in the middle. */
+export function CardBack({ className = "" }: { look?: Look; className?: string }) {
+  const centre = useMockup("back");
+  const bg = BACKGROUND[useMockup("backBg")] ?? BACKGROUND.stripes!;
+  return (
+    <div className={`grid size-full place-items-center ${CORNERS} ${bg.className} ${className}`} style={bg.style}>
+      <span className={`grid aspect-square w-[68%] place-items-center rounded-full ${bg.seal}`}>
+        {centre === "m" ? (
+          <span className="font-hand text-[1.7em] leading-none font-bold text-[#2a2340]">M</span>
+        ) : (
+          <MarkSvg id={centre} className="w-[84%] text-[#2a2340]" />
+        )}
+      </span>
     </div>
-  ) : (
-    <div
-      className={`size-full ${CORNERS} bg-[#8e1b2c] shadow-[inset_0_0_0_3px_#fff,inset_0_0_0_5px_#8e1b2c,inset_0_0_0_6px_rgb(255_255_255/0.6)] ${className}`}
-      style={{
-        backgroundImage:
-          "repeating-linear-gradient(45deg, rgb(255 255 255 / 0.16) 0 2px, transparent 2px 8px), repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.16) 0 2px, transparent 2px 8px)",
-      }}
-    />
   );
 }
 

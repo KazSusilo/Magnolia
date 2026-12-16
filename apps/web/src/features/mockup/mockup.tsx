@@ -8,50 +8,65 @@ const EVENT = "mockup-change";
 /** The game listens for this to jump to a moment (a new game, near a shuffle, a rebuttal…). */
 export const JUMP_EVENT = "mockup-jump";
 
+// Locked in (round 3): the Magnolia table, cards left shown, the 30 s timer, the banner on each turn, the tagline
+// "Read the cards, trust your gut…".
 export const OPTIONS = {
-  look: {
-    label: "Table",
-    choices: [
-      ["magnolia", "A. Magnolia (cream card)"],
-      ["felt", "B. Green felt (classic table)"],
-    ],
-    def: "magnolia",
-  },
   back: {
-    label: "Card back (A)",
+    label: "Card back centre",
     choices: [
-      ["stripes", "1. Yellow stripes with the M"],
-      ["bloom", "2. Lilac with a magnolia flower"],
-      ["duo", "3. Yellow and pink halves (you two), a heart"],
-      ["night", "4. Night ink with gold stars"],
-      ["frame", "5. White with a gold frame and the M"],
-      ["grid", "6. The page's lilac grid, a yellow seal"],
+      ["m", "The handwritten M"],
+      ["magnolia", "E. Magnolia bloom"],
+      ["lily-m", "A. Lily M"],
+      ["cup-m", "B. Lily cup"],
+      ["m-lily", "C. M holding a lily"],
+      ["star-lily", "D. Lily from above"],
+      ["one-line", "F. One-line lily"],
+    ],
+    def: "m",
+  },
+  backBg: {
+    label: "Card back colour",
+    choices: [
+      ["stripes", "Yellow stripes"],
+      ["lilac", "Lilac dots"],
+      ["white", "White, gold frame"],
     ],
     def: "stripes",
   },
-  count: {
-    label: "Cards left",
+  ring: {
+    label: "Whose turn (camera)",
     choices: [
-      ["shown", "Shown (a number on the deck)"],
-      ["hidden", "Hidden (just the deck's thickness)"],
+      ["gold", "A. A gold ring outside their colour"],
+      ["own", "B. Their own colour, full and steady"],
+      ["dim", "C. No ring: the other camera dims"],
     ],
-    def: "shown",
+    def: "gold",
   },
-  timer: {
-    label: "Timer",
+  turnColour: {
+    label: "Turn colours",
     choices: [
-      ["30", "30 s built in (picks at random at 0)"],
-      ["none", "No timer"],
+      ["person", "Each person's colour (bar, banner, dots)"],
+      ["fixed", "Yellow for you, pink for them"],
     ],
-    def: "30",
+    def: "person",
   },
-  turn: {
-    label: "Whose turn",
+  colours: {
+    label: "Camera colours",
     choices: [
-      ["banner", "A. Bar pill, camera ring and a banner on each change"],
-      ["quiet", "B. Bar pill and camera ring only"],
+      ["blue-pink", "You Blue, Alex Pink"],
+      ["orange-lime", "You Orange, Alex Lime"],
+      ["violet-green", "You Violet, Alex Green"],
     ],
-    def: "banner",
+    def: "blue-pink",
+  },
+  talking: {
+    label: "Talking",
+    choices: [
+      ["none", "Nobody"],
+      ["alex", "Alex is talking"],
+      ["you", "You're talking"],
+    ],
+    def: "none",
   },
   end: {
     label: "Lobby / Again",
@@ -66,37 +81,22 @@ export const OPTIONS = {
     choices: [
       ["Suit Yourself", "Suit Yourself"],
       ["Card Streak", "Card Streak"],
-      ["In the Cards", "In the Cards"],
-      ["Ride or Die", "Ride or Die"],
-      ["Lucky Streak", "Lucky Streak"],
-      ["Big Deal", "Big Deal"],
     ],
     def: "Suit Yourself",
-  },
-  tagline: {
-    label: "Tagline",
-    choices: [
-      ["1", "Read the cards, trust your gut, four in a row before the cut"],
-      ["2", "Shuffle up and deal it out, four right calls, no room for doubt"],
-      ["3", "Play your hand and call it true, four in a row and the win's on you"],
-      ["4", "Hold your nerve and watch the pile, four in a row in winning style"],
-      ["5", "Watch them come and watch them go, then call four right in a row"],
-      ["6", "Lady luck or a memory sharp, four in a row to win their heart"],
-      ["7", "Don't fold now, read the deal, four in a row and the win is real"],
-    ],
-    def: "1",
   },
   tile: {
     label: "Home tile line",
     choices: [
-      ["1", "Wear your heart on your suit"],
-      ["2", "Every card counts, and so does your memory"],
-      ["3", "Read the deck, play your hand"],
-      ["4", "A game of hunches and a good memory"],
-      ["5", "Call the cards before they're dealt"],
-      ["6", "Luck, nerve and a sharp memory"],
-      ["7", "Follow your gut, card by card"],
-      ["8", "Count the cards, then call the next"],
+      ["1", "A card game full of highs and lows"],
+      ["2", "A card game of highs, lows and in-betweens"],
+      ["3", "A card game of hunches, hearts and high hopes"],
+      ["4", "A game of chance, dealt from the heart"],
+      ["5", "A card game for lucky guesses and long memories"],
+      ["6", "A card game where every call counts"],
+      ["7", "A guessing game, four cards deep"],
+      ["8", "A game of luck, played close to the chest"],
+      ["9", "A card game to test your luck and your memory"],
+      ["10", "Four calls, one deck, all heart"],
     ],
     def: "1",
   },
@@ -175,6 +175,9 @@ export function MockupPanel() {
           className="rounded-full bg-secondary px-2.5 py-1 hover:underline"
         >
           The game
+        </a>
+        <a href="/mockup/logos" className="rounded-full bg-secondary px-2.5 py-1 hover:underline">
+          Logos
         </a>
         <button
           type="button"

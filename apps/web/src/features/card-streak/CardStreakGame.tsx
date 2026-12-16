@@ -88,11 +88,13 @@ function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms = 420, tur
 }
 
 export function CardStreakGame() {
-  const look = useMockup("look") as Look;
-  const showCount = useMockup("count") === "shown";
-  const timerOn = useMockup("timer") === "30";
-  const bannerOn = useMockup("turn") === "banner";
+  // Locked in (round 3): the Magnolia table, cards left shown, the 30 s timer, a banner on each turn.
+  const look = "magnolia" as Look;
+  const showCount = true;
+  const timerOn = true;
+  const bannerOn = true;
   const name = useMockup("name");
+  const tone = useTone();
 
   const [g, setG] = useState<Game>(() => newGame("you"));
   const ref = useRef(g);
@@ -369,7 +371,7 @@ export function CardStreakGame() {
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">Magnolia</span>
         <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
-          <TurnBar g={g} />
+          <TurnBar g={g} tone={tone} />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
           <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-bold text-muted-foreground">
@@ -382,7 +384,7 @@ export function CardStreakGame() {
 
       <h1 className="sr-only">{name}</h1>
       <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Camera who="you" active={yours && !g.outcome} hue="#ffd43b" />
+        <Camera who="you" active={yours && !g.outcome} />
 
         <section
           aria-label={name}
@@ -534,9 +536,8 @@ export function CardStreakGame() {
           {banner && (
             <div key={banner.key} className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
               <span
-                className={`cs-banner rounded-[22px] px-8 py-4 text-3xl font-black shadow-[0_6px_0_rgb(0_0_0/0.18)] ${
-                  banner.text.startsWith("Your") ? "bg-primary text-primary-foreground" : "bg-pink-tint text-pink-ink"
-                }`}
+                className="cs-banner rounded-[22px] px-8 py-4 text-3xl font-black shadow-[0_6px_0_rgb(0_0_0/0.18)]"
+                style={tone(banner.text.startsWith("Your") ? "you" : "partner").banner}
               >
                 {banner.text}
               </span>
@@ -544,66 +545,127 @@ export function CardStreakGame() {
           )}
         </section>
 
-        <Camera who="partner" active={!yours && !g.outcome} hue="#ff7eb3" />
+        <Camera who="partner" active={!yours && !g.outcome} />
       </main>
     </div>
   );
 }
 
-/** The bar's middle: whose turn it is, and their streak so far (four dots). */
-function TurnBar({ g }: { g: Game }) {
+const PALETTES: Record<string, { colour: string }> = {
+  blue: { colour: "#2f62d6" },
+  pink: { colour: "#e8579c" },
+  orange: { colour: "#f97316" },
+  lime: { colour: "#a3e635" },
+  violet: { colour: "#a78bfa" },
+  green: { colour: "#16a34a" },
+};
+function useColours(): Record<Who, string> {
+  const [mine, theirs] = useMockup("colours").split("-") as [string, string];
+  return { you: PALETTES[mine]!.colour, partner: PALETTES[theirs]!.colour };
+}
+
+/** How a turn is coloured: each person's colour (their camera's), or yellow for you and pink for them. */
+function useTone() {
+  const colours = useColours();
+  const person = useMockup("turnColour") === "person";
+  return (who: Who) => {
+    const c = person ? colours[who] : who === "you" ? "#ffd43b" : "#e8579c";
+    return {
+      colour: c,
+      pill: { background: `color-mix(in oklch, ${c} 24%, var(--card))`, color: "var(--foreground)" },
+      banner: {
+        background: `color-mix(in oklch, ${c} 26%, var(--card))`,
+        color: "var(--foreground)",
+        boxShadow: `0 0 0 3px ${c}, 0 6px 0 rgb(0 0 0 / 0.18)`,
+      },
+    };
+  };
+}
+
+/** The bar's middle: whose turn it is, and their streak: passed trials filled, the one they're on ringed. */
+function TurnBar({ g, tone }: { g: Game; tone: ReturnType<typeof useTone> }) {
   if (g.outcome)
     return (
       <span className="rounded-full bg-secondary px-4 py-2 text-sm font-black">
         {g.outcome === "draw" ? "Draw" : g.outcome === "you" ? "You win" : `${PARTNER} wins`}
       </span>
     );
-  const yours = g.turn === "you";
+  const t = tone(g.turn);
   return (
     <div className="flex items-center gap-3">
-      <span
-        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition-colors ${
-          yours ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]" : "bg-pink-tint text-pink-ink"
-        }`}
-      >
-        {yours ? "Your turn" : `${PARTNER}'s turn`}
+      <span className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition-colors" style={t.pill}>
+        <span className="size-2.5 rounded-full" style={{ background: t.colour }} />
+        {g.turn === "you" ? "Your turn" : `${PARTNER}'s turn`}
         {g.rebuttal === g.turn && (
           <span className="rounded-full bg-card/80 px-2 py-0.5 text-xs text-foreground">Rebuttal</span>
         )}
       </span>
-      <span className="flex gap-1.5" aria-label={`Streak: ${g.run.length} of 4`}>
-        {TRIALS.map((t, i) => (
-          <span
-            key={t}
-            className={`size-3 rounded-full transition-colors ${
-              i < g.run.length ? (yours ? "bg-primary-edge" : "bg-pink-ink") : "bg-secondary shadow-[inset_0_0_0_2px_var(--border)]"
-            }`}
-          />
-        ))}
+      <span className="flex items-center gap-1.5" aria-label={`Trial ${g.run.length + 1} of 4`}>
+        {TRIALS.map((tr, i) => {
+          const passed = i < g.run.length;
+          const on = i === g.run.length;
+          return (
+            <span
+              key={tr}
+              className={`rounded-full transition-all ${on ? "size-3.5" : "size-3"} ${passed || on ? "" : "bg-secondary shadow-[inset_0_0_0_2px_var(--border)]"}`}
+              style={
+                passed
+                  ? { background: t.colour }
+                  : on
+                    ? { background: "var(--card)", boxShadow: `inset 0 0 0 3px ${t.colour}` }
+                    : undefined
+              }
+            />
+          );
+        })}
       </span>
     </div>
   );
 }
 
-function Camera({ who, active, hue }: { who: Who; active: boolean; hue: string }) {
+/**
+ * A camera, as in the room: a soft ring in the person's colour, full and pulsing while they talk. Whose turn (the
+ * panel): A, a gold ring outside it; B, their colour full and steady; C, no ring, the other camera dims.
+ */
+function Camera({ who, active }: { who: Who; active: boolean }) {
+  const colour = useColours()[who];
+  const ring = useMockup("ring");
+  const talking = useMockup("talking") === (who === "you" ? "you" : "alex");
+  const halo = talking
+    ? "talk-halo"
+    : ring === "own" && active
+      ? ""
+      : "halo";
   return (
     <figure
-      className={`relative aspect-[3/4] overflow-hidden rounded-[28px] transition-shadow duration-300 ${
-        active ? "shadow-[0_0_0_4px_var(--primary),0_0_28px_rgb(255_212_59/0.55)]" : "shadow-[0_0_0_2px_var(--border)] opacity-90"
+      className={`relative aspect-[3/4] rounded-[22px] transition-[opacity,filter,outline-color] duration-300 ${halo} ${
+        ring === "dim" && !active ? "opacity-55 grayscale-[45%]" : ""
       }`}
-      style={{ background: `linear-gradient(160deg, ${hue}55, ${hue}22 55%, var(--muted))` }}
+      style={
+        {
+          "--person-color": colour,
+          ...(ring === "own" && active && !talking
+            ? { boxShadow: `0 0 0 7px ${colour}, 0 0 26px 4px color-mix(in oklch, ${colour} 45%, transparent)` }
+            : {}),
+          ...(ring === "gold"
+            ? {
+                outline: `4px solid ${active ? "#ffd43b" : "transparent"}`,
+                outlineOffset: "8px",
+              }
+            : {}),
+        } as React.CSSProperties
+      }
     >
-      <div className="absolute inset-0 grid place-items-center text-6xl font-black text-foreground/25">
-        {who === "you" ? "You" : PARTNER[0]}
+      <div
+        className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
+        style={{ background: `linear-gradient(160deg, color-mix(in oklch, ${colour} 30%, var(--muted)), var(--muted))` }}
+      >
+        <span className="text-6xl font-black text-foreground/25">{who === "you" ? "You" : PARTNER[0]}</span>
       </div>
-      <figcaption className="absolute bottom-3 left-3 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
+      <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
+        <span className="size-2.5 rounded-full" style={{ background: colour }} />
         {nameOf(who)}
       </figcaption>
-      {active && (
-        <span className="cs-pop absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-sm font-black whitespace-nowrap text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]">
-          {who === "you" ? "Your turn" : `${PARTNER}'s turn`}
-        </span>
-      )}
       <span className="absolute right-3 bottom-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold text-white">
         camera
       </span>
@@ -752,7 +814,7 @@ function TimerBar({
       <Timer aria-hidden className={`size-4 ${felt ? "text-white/80" : "text-ink-soft"}`} />
       <div className={`h-2 flex-1 overflow-hidden rounded-full ${felt ? "bg-white/20" : "bg-secondary"}`}>
         <div
-          className={`cs-drain h-full origin-left rounded-full transition-colors duration-500 ${left <= 5 ? "bg-[#e5484d]" : yours ? "bg-primary" : "bg-pink-ink"}`}
+          className={`cs-drain h-full origin-left rounded-full transition-colors duration-500 ${left <= 5 ? "bg-[#e5484d]" : "bg-primary"}`}
           style={{ animationDuration: `${TURN_SECONDS}s`, animationDelay: `-${done}s` }}
         />
       </div>

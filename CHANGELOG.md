@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0](https://github.com/KazSusilo/Magnolia/compare/v1.0.2...v1.1.0) (2026-12-16)
+
+
+### Features
+
+* Colour Match part 1, the rules on the server ([#55](https://github.com/KazSusilo/Magnolia/issues/55)) ([5956e09](https://github.com/KazSusilo/Magnolia/commit/5956e09a69bb94264efca71974af74df160d2552))
+* Colour Match part 2, the screens ([#57](https://github.com/KazSusilo/Magnolia/issues/57)) ([b713099](https://github.com/KazSusilo/Magnolia/commit/b713099b30c6ce9f5ceb163189f2e9f82e6f1848))
+* Colour Match part 3, live ([#58](https://github.com/KazSusilo/Magnolia/issues/58)) ([d8ae7b4](https://github.com/KazSusilo/Magnolia/commit/d8ae7b4c963be80552eec5138c8bda38fcb868d6))
+
 ## [1.0.2](https://github.com/KazSusilo/Magnolia/compare/v1.0.1...v1.0.2) (2026-12-15)
 
 

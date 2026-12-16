@@ -49,6 +49,8 @@ interface Game {
   note: { text: string; tone: "good" | "bad" | "free" | "info" } | null;
   outcome: Who | "draw" | null;
   shuffling: boolean;
+  /** A new game's fresh deck being shown and shuffled: nobody's turn yet. */
+  opening: boolean;
   timedOut: boolean;
 }
 
@@ -66,6 +68,7 @@ const newGame = (starter: Who): Game => ({
   note: null,
   outcome: null,
   shuffling: false,
+  opening: false,
   timedOut: false,
 });
 
@@ -112,6 +115,8 @@ export function CardStreakGame() {
   const pendingEl = useRef<HTMLDivElement>(null);
   const runEls = useRef<(HTMLDivElement | null)[]>([]);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  const [fan, setFan] = useState<"in" | "gather" | null>(null);
+  const slotLabels = useMockup("slots");
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -253,10 +258,28 @@ export function CardStreakGame() {
   const begin = (starter: Who, setup?: (s: Game) => Partial<Game>) => {
     const n = ++gen.current;
     setDeadline(null);
+    setFan(null);
     ref.current = newGame(starter);
     if (setup) ref.current = { ...ref.current, ...setup(ref.current) };
     setG(ref.current);
-    void startTurn(ref.current.turn, n, ref.current.rebuttal, true);
+    void (async () => {
+      // A fresh game (not a jump into the middle of one): show the new deck, every card, then shuffle it.
+      if (!setup) {
+        update({ phase: "busy", opening: true, note: { text: "A fresh deck", tone: "info" } });
+        setFan("in");
+        await sleep(lessMotion() ? 900 : 1500);
+        if (!alive(n)) return;
+        setFan("gather");
+        await sleep(lessMotion() ? 0 : 550);
+        if (!alive(n)) return;
+        setFan(null);
+        update({ shuffling: true, note: { text: "Shuffling", tone: "info" } });
+        await sleep(lessMotion() ? 500 : 1700);
+        if (!alive(n)) return;
+        update({ shuffling: false, opening: false, note: null });
+      }
+      void startTurn(ref.current.turn, n, ref.current.rebuttal, true);
+    })();
   };
 
   // Again: a fresh deck, the loser starts (a draw: random).
@@ -275,6 +298,7 @@ export function CardStreakGame() {
       deck.filter((d) => !(d.rank === c.rank && d.suit === c.suit));
     if (to === "you-start") return begin("you");
     if (to === "partner-start") return begin("partner");
+    if (to === "alex-turn") return begin("partner", () => ({}));
     if (to === "near-shuffle")
       return begin("you", (s) => ({ deck: s.deck.slice(0, 11), used: s.deck.slice(11) }));
     if (to === "shuffle-now")
@@ -384,7 +408,7 @@ export function CardStreakGame() {
 
       <h1 className="sr-only">{name}</h1>
       <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Camera who="you" active={yours && !g.outcome} />
+        <Camera who="you" active={yours && !g.outcome && !g.opening} />
 
         <section
           aria-label={name}
@@ -443,7 +467,7 @@ export function CardStreakGame() {
           <ol className="mt-6 grid grid-cols-4 gap-3 sm:gap-4">
             {TRIALS.map((t, i) => {
               const kept = g.run[i];
-              const here = i === g.trial && !g.outcome && g.run.length === i;
+              const here = i === g.trial && !g.outcome && !g.opening && g.run.length === i;
               return (
                 <li key={t} className="flex flex-col items-center gap-2">
                   <div
@@ -478,7 +502,11 @@ export function CardStreakGame() {
                       i < g.run.length ? (felt ? "text-[#ffd43b]" : "text-foreground") : felt ? "text-white/70" : "text-ink-soft"
                     }`}
                   >
-                    {["Red or black", "Higher or lower", "In or out", "Suit"][i]}
+                    {slotLabels === "symbols" ? (
+                      <SlotSymbols i={i} />
+                    ) : (
+                      ["Red or black", "Higher or lower", "In or out", "Suit"][i]
+                    )}
                   </span>
                 </li>
               );
@@ -491,6 +519,7 @@ export function CardStreakGame() {
               <Outcome outcome={g.outcome} felt={felt} onAgain={again} />
             ) : (
               <>
+                <div className="flex h-11 items-center justify-center">
                 {g.note ? (
                   <span
                     key={g.note.text}
@@ -514,18 +543,19 @@ export function CardStreakGame() {
                     : yours
                       ? TRIAL_TITLE[trial]
                       : g.picked
-                        ? `${PARTNER} picked ${GUESS_LABEL[g.picked]}`
-                        : `${PARTNER} is choosing: ${TRIAL_TITLE[trial].toLowerCase()}`}
+                        ? ""
+                        : `${PARTNER} is choosing…`}
                 </p>
                 )}
-                <Choices
+                </div>
+                {!g.opening && <Choices
                   trial={trial}
                   picked={g.picked}
-                  disabled={!yours || g.phase !== "choose"}
+                  disabled={!yours || g.phase !== "choose" || g.opening}
                   watching={!yours}
                   felt={felt}
                   onPick={(x) => void play(x)}
-                />
+                />}
                 {timerOn && left !== null && deadline !== null && g.phase === "choose" && (
                   <TimerBar key={deadline} deadline={deadline} left={left} felt={felt} yours={yours} />
                 )}
@@ -533,6 +563,22 @@ export function CardStreakGame() {
             )}
           </div>
 
+          {fan && <Fan gather={fan === "gather"} />}
+          {g.shuffling && (
+            <div className="pointer-events-none absolute inset-x-0 top-24 z-30 flex justify-center">
+              <div className="relative aspect-[5/7] w-28">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <div
+                    key={i}
+                    className={`absolute inset-0 ${i % 2 ? "cs-riffle-r" : "cs-riffle-l"}`}
+                    style={{ animationDelay: `${i * 40}ms`, zIndex: i }}
+                  >
+                    <CardBack look={look} className="shadow-[0_2px_4px_rgb(0_0_0/0.25)]" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           {banner && (
             <div key={banner.key} className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
               <span
@@ -545,9 +591,72 @@ export function CardStreakGame() {
           )}
         </section>
 
-        <Camera who="partner" active={!yours && !g.outcome} />
+        <Camera who="partner" active={!yours && !g.outcome && !g.opening} />
       </main>
     </div>
+  );
+}
+
+/** The new deck, face up in order, fanned across the table; then gathered into the deck's place. */
+function Fan({ gather }: { gather: boolean }) {
+  const cards = SUITS_ORDER.flatMap((suit) => RANKS.map((rank) => ({ rank, suit })));
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-6 z-30 flex h-72 justify-center">
+      <div className="relative h-full w-14">
+        {cards.map((c, i) => {
+          const angle = (i - 25.5) * 2.7;
+          return (
+            <div
+              key={`${c.rank}-${c.suit}`}
+              className="absolute bottom-0 left-0 w-14 transition-[transform,opacity] duration-500 ease-out"
+              style={{
+                transformOrigin: "50% 260%",
+                transform: gather ? "translate(-232px, -205px) rotate(0deg) scale(1.7)" : `rotate(${angle}deg)`,
+                opacity: gather ? 0 : 1,
+                transitionDelay: `${gather ? (51 - i) * 4 : i * 12}ms`,
+                animation: gather ? undefined : `cs-pop 0.3s ${i * 12}ms both`,
+              }}
+            >
+              <PlayingCard card={c} faceUp look="magnolia" />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+const SUITS_ORDER = ["spades", "hearts", "clubs", "diamonds"] as const;
+
+/** The slots' labels as symbols (the owner, round 4): the two (or four) choices, between bars. */
+function SlotSymbols({ i }: { i: number }) {
+  const bar = <span className="mx-1 text-ink-soft/60">|</span>;
+  if (i === 0)
+    return (
+      <span className="text-sm">
+        <span className="text-[#c8253a]">♥♦</span>
+        {bar}
+        <span>♣♠</span>
+      </span>
+    );
+  if (i === 1)
+    return (
+      <span className="text-sm">
+        ↑{bar}↓
+      </span>
+    );
+  if (i === 2)
+    return (
+      <span className="text-sm">
+        →←{bar}←→
+      </span>
+    );
+  return (
+    <span className="text-sm">
+      <span className="text-[#c8253a]">♥</span>
+      {bar}
+      <span className="text-[#c8253a]">♦</span>
+      {bar}♣{bar}♠
+    </span>
   );
 }
 
@@ -567,7 +676,7 @@ function useColours(): Record<Who, string> {
 /** How a turn is coloured: each person's colour (their camera's), or yellow for you and pink for them. */
 function useTone() {
   const colours = useColours();
-  const person = useMockup("turnColour") === "person";
+  const person = true; // Locked in (round 4).
   return (who: Who) => {
     const c = person ? colours[who] : who === "you" ? "#ffd43b" : "#e8579c";
     return {
@@ -584,6 +693,7 @@ function useTone() {
 
 /** The bar's middle: whose turn it is, and their streak: passed trials filled, the one they're on ringed. */
 function TurnBar({ g, tone }: { g: Game; tone: ReturnType<typeof useTone> }) {
+  if (g.opening) return <span className="rounded-full bg-secondary px-4 py-2 text-sm font-black">New game</span>;
   if (g.outcome)
     return (
       <span className="rounded-full bg-secondary px-4 py-2 text-sm font-black">
@@ -624,71 +734,78 @@ function TurnBar({ g, tone }: { g: Game; tone: ReturnType<typeof useTone> }) {
 }
 
 /**
- * A camera, as in the room: a soft ring in the person's colour, full and pulsing while they talk. Whose turn (the
- * panel): A, a gold ring outside it; B, their colour full and steady; C, no ring, the other camera dims.
+ * A camera, as in the room: a soft ring in the person's colour that turns full and pulses while they talk (when
+ * their mic is on). Whose turn (the panel) has to read differently from talking:
+ *   A gold: a gold ring outside their colour.   B own: their colour full and steady (looks like talking).
+ *   D glow: a soft glow of their colour around the camera; talking still pulses the ring.
+ *   E glow + tag: the glow; talking shows as moving bars on their name tag instead of the ring.
+ *   F sweep: a light that runs around their ring.   G lift: the glow, and the camera lifts a little.
  */
 function Camera({ who, active }: { who: Who; active: boolean }) {
   const colour = useColours()[who];
   const ring = useMockup("ring");
   const talking = useMockup("talking") === (who === "you" ? "you" : "alex");
-  const halo = talking
-    ? "talk-halo"
-    : ring === "own" && active
-      ? ""
-      : "halo";
+  const tagTalk = ring === "glow-tag";
+  const glow = active && (ring === "glow" || ring === "glow-tag" || ring === "lift");
+  const halo = talking && !tagTalk ? "talk-halo" : ring === "own" && active ? "" : "halo";
   return (
-    <figure
-      className={`relative aspect-[3/4] rounded-[22px] transition-[opacity,filter,outline-color] duration-300 ${halo} ${
-        ring === "dim" && !active ? "opacity-55 grayscale-[45%]" : ""
-      }`}
-      style={
-        {
-          "--person-color": colour,
-          ...(ring === "own" && active && !talking
-            ? { boxShadow: `0 0 0 7px ${colour}, 0 0 26px 4px color-mix(in oklch, ${colour} 45%, transparent)` }
-            : {}),
-          ...(ring === "gold"
-            ? {
-                outline: `4px solid ${active ? "#ffd43b" : "transparent"}`,
-                outlineOffset: "8px",
-              }
-            : {}),
-        } as React.CSSProperties
-      }
+    <div
+      className={`relative transition-transform duration-300 ${ring === "lift" && active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
     >
+      {/* The turn's glow: its own layer, so the talking ring can still pulse over it. */}
       <div
-        className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
-        style={{ background: `linear-gradient(160deg, color-mix(in oklch, ${colour} 30%, var(--muted)), var(--muted))` }}
+        aria-hidden
+        className="absolute -inset-3 rounded-[34px] blur-xl transition-opacity duration-500"
+        style={{ background: colour, opacity: glow ? 0.55 : 0 }}
+      />
+      {ring === "sweep" && active && (
+        <div aria-hidden className="absolute -inset-[11px] overflow-hidden rounded-[33px]">
+          <div
+            className="cs-sweep absolute top-1/2 left-1/2 aspect-square w-[160%]"
+            style={{ background: `conic-gradient(from 0deg, transparent, ${colour} 10%, white 16%, ${colour} 22%, transparent 34%, transparent)` }}
+          />
+        </div>
+      )}
+      <figure
+        className={`relative aspect-[3/4] rounded-[22px] bg-card ${halo}`}
+        style={
+          {
+            "--person-color": colour,
+            ...(ring === "own" && active && !talking ? { boxShadow: `0 0 0 7px ${colour}` } : {}),
+            ...(ring === "gold" ? { outline: `4px solid ${active ? "#ffd43b" : "transparent"}`, outlineOffset: "8px" } : {}),
+          } as React.CSSProperties
+        }
       >
-        <span className="text-6xl font-black text-foreground/25">{who === "you" ? "You" : PARTNER[0]}</span>
-      </div>
-      <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
-        <span className="size-2.5 rounded-full" style={{ background: colour }} />
-        {nameOf(who)}
-      </figcaption>
-      <span className="absolute right-3 bottom-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold text-white">
-        camera
-      </span>
-    </figure>
+        <div
+          className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
+          style={{ background: `linear-gradient(160deg, color-mix(in oklch, ${colour} 30%, var(--muted)), var(--muted))` }}
+        >
+          <span className="text-6xl font-black text-foreground/25">{who === "you" ? "You" : PARTNER[0]}</span>
+        </div>
+        <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
+          {tagTalk && talking ? (
+            <span className="flex h-3 items-end gap-[2px]" aria-label="talking">
+              {[0, 1, 2].map((k) => (
+                <span key={k} className="cs-bars w-[3px] rounded-full" style={{ background: colour, animationDelay: `${k * 120}ms` }} />
+              ))}
+            </span>
+          ) : (
+            <span className="size-2.5 rounded-full" style={{ background: colour }} />
+          )}
+          {nameOf(who)}
+        </figcaption>
+        <span className="absolute right-3 bottom-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold text-white">
+          camera
+        </span>
+      </figure>
+    </div>
   );
 }
 
 /** The deck: a stack whose thickness follows the cards left; the riffle while shuffling. */
 function DeckStack({ look, count, shuffling }: { look: Look; count: number; shuffling: boolean }) {
   if (shuffling)
-    return (
-      <div className="relative aspect-[5/7] w-full">
-        {Array.from({ length: 8 }, (_, i) => (
-          <div
-            key={i}
-            className={`absolute inset-0 ${i % 2 ? "cs-riffle-r" : "cs-riffle-l"}`}
-            style={{ animationDelay: `${i * 45}ms`, zIndex: i }}
-          >
-            <CardBack look={look} className="shadow-[0_1px_2px_rgb(0_0_0/0.25)]" />
-          </div>
-        ))}
-      </div>
-    );
+    return <div className="aspect-[5/7] w-full rounded-[10%/7%] border-2 border-dashed border-edge" />;
   const layers = Math.max(count ? 1 : 0, Math.ceil(count / 9));
   return (
     <div className="relative aspect-[5/7] w-full">
@@ -754,6 +871,7 @@ function Choices({
   felt: boolean;
   onPick: (g: Guess) => void;
 }) {
+  const pickStyle = useMockup("pick");
   const icon = (c: Guess): ReactNode => {
     if (c === "red") return <span className="text-[#c8253a]">♥♦</span>;
     if (c === "black") return <span className={felt ? "text-[#1f1b2e]" : "text-foreground"}>♣♠</span>;
@@ -772,6 +890,7 @@ function Choices({
     <div className={`grid w-full max-w-md gap-3 ${CHOICES[trial].length === 4 ? "grid-cols-4" : "grid-cols-2"}`}>
       {CHOICES[trial].map((c) => {
         const on = picked === c;
+        const ring = pickStyle === "ring";
         return (
           <button
             key={c}
@@ -779,10 +898,13 @@ function Choices({
             disabled={disabled && !on}
             aria-pressed={on}
             onClick={() => onPick(c)}
+            style={on && ring ? { boxShadow: "0 0 0 4px #ffd43b, 0 0 18px rgb(255 212 59 / 0.6), 0 4px 0 var(--edge)" } : undefined}
             className={`press shrink flex flex-col items-center gap-1 rounded-[20px] px-3 py-3 text-base font-extrabold ${
-              on
+              on && !ring
                 ? "bg-primary text-primary-foreground shadow-[0_0_0_3px_var(--primary-edge)]"
-                : felt
+                : on && ring
+                  ? "bg-card"
+                  : felt
                   ? "bg-white text-[#1f1b2e]"
                   : "bg-card shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]"
             } ${watching && !on ? "opacity-60" : ""} ${on && watching ? "pointer-events-none" : ""}`}
@@ -847,11 +969,6 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
       <h2 className="text-3xl font-black">
         {outcome === "draw" ? "Draw!" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
       </h2>
-      <p className={`text-sm font-bold ${felt ? "text-white/80" : "text-ink-soft"}`}>
-        {outcome === "draw"
-          ? "Four in a row each, with the same number of turns"
-          : "Four in a row, from a single deck"}
-      </p>
       <div className="mt-2 grid w-72 grid-cols-2 gap-2">
         {(["lobby", "again"] as const).map((c) => {
           const pressed = mine === c;
@@ -874,7 +991,7 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
           ? "Off to the lobby (the mockup stops here)"
           : mine
             ? `Waiting for ${PARTNER}`
-            : "Again shuffles a fresh deck, and the loser starts"}
+            : ""}
       </p>
     </div>
   );

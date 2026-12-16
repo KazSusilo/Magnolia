@@ -51,10 +51,10 @@ type Frame = { turn: number; placed: number; up: boolean; marked: boolean; chip:
 const FRAMES: Frame[] = TURNS.flatMap((t, ti) => {
   const out: Frame[] = [{ turn: ti, placed: 0, up: false, marked: false, chip: false, ms: 700 }];
   t.picks.forEach((_, i) => {
-    out.push({ turn: ti, placed: i, up: true, marked: true, chip: true, pick: true, ms: 900 });
-    out.push({ turn: ti, placed: i + 1, up: false, marked: false, chip: true, ms: 450 });
-    out.push({ turn: ti, placed: i + 1, up: true, marked: false, chip: true, ms: 650 });
-    out.push({ turn: ti, placed: i + 1, up: true, marked: true, chip: true, ms: 750 });
+    // The pick and its card (face down) at once, then it turns over, then the mark.
+    out.push({ turn: ti, placed: i + 1, up: false, marked: false, chip: true, ms: 550 });
+    out.push({ turn: ti, placed: i + 1, up: true, marked: false, chip: true, ms: 500 });
+    out.push({ turn: ti, placed: i + 1, up: true, marked: true, chip: true, ms: 700 });
   });
   const won = t.picks.length === 4 && t.picks.every((p) => p.ok);
   if (won) out.push({ turn: ti, placed: 4, up: true, marked: true, chip: true, win: true, ms: 2200 });
@@ -92,7 +92,7 @@ function StreakPicture({ look }: { look: Look }) {
         {/* Whose turn: their camera's colour, and their streak so far. */}
         <span
           key={f.turn}
-          className={`cs-pop inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${yours ? "bg-primary shadow-[0_3px_0_var(--primary-edge)]" : "bg-pink-tint"}`}
+          className={`cs-pop inline-flex items-center gap-2 rounded-full px-3 py-1.5 ${yours ? "bg-blue-tint" : "bg-pink-tint"}`}
         >
           {[0, 1, 2, 3].map((k) => {
             // Cards marked so far, how many were right in a row, and so the trial being tried (ringed).
@@ -103,7 +103,7 @@ function StreakPicture({ look }: { look: Look }) {
             return (
               <span
                 key={k}
-                className={`rounded-full transition-all ${on ? "size-3" : "size-2.5"} ${yours ? "text-primary-edge" : "text-pink-ink"} ${
+                className={`rounded-full transition-all ${on ? "size-3" : "size-2.5"} ${yours ? "text-blue-ink" : "text-pink-ink"} ${
                   passed ? "bg-current" : on ? "bg-white shadow-[inset_0_0_0_2.5px_currentColor]" : "bg-white/60"
                 }`}
               />
@@ -130,7 +130,7 @@ function StreakPicture({ look }: { look: Look }) {
                         ? "bg-[#d9f7e3] text-[#14653a]"
                         : "bg-pink-tint text-pink-ink"
                       : yours
-                        ? "bg-primary text-primary-foreground"
+                        ? "bg-blue-tint text-blue-ink"
                         : "bg-pink-tint text-pink-ink"
                 }`}
               >

@@ -1,5 +1,5 @@
-// MOCKUP (exp/card-streak-mockups): logo ideas, a lily or a magnolia, some shaped as an M. Original drawings (simple
-// lily outlines as the inspiration, nothing traced). Each draws in currentColor; `filled` adds the petals' tint.
+// MOCKUP (exp/card-streak-mockups), round 4: logo ideas, a simple lily (no M; the owner: "just a simple yet nice
+// lily"). Original drawings. Lines in currentColor; `filled` adds the petals' pinks (the site's pink) and a gold heart.
 
 export interface Mark {
   id: string;
@@ -10,117 +10,113 @@ export interface Mark {
 
 const PINK = "#ff9cc5";
 const PINK_DEEP = "#e8579c";
-const SOFT = "#ffe3ee";
+const SOFT = "#ffd0e3";
 const GOLD = "#ffd43b";
 
-const stroke = {
+const line = (w = 3) => ({
   fill: "none",
   stroke: "currentColor",
-  strokeWidth: 3.2,
+  strokeWidth: w,
   strokeLinecap: "round" as const,
   strokeLinejoin: "round" as const,
-};
+});
+const petal = (filled: boolean, colour: string, w = 3) => ({ ...line(w), fill: filled ? colour : "none" });
 
 export const MARKS: Mark[] = [
   {
-    id: "lily-m",
-    name: "A. Lily M",
-    about: "Three lily petals make the M: two standing up for its sides, one pointing down for its middle",
-    draw: (filled) => (
+    id: "trumpet",
+    name: "1. Trumpet lily",
+    about: "The classic lily from the side: three petals opening, the outer two curling back, stamens reaching out",
+    draw: (f) => (
       <>
-        <path d="M24 88 C 11 62 13 34 29 13 C 37 38 37 64 24 88 Z" {...stroke} fill={filled ? PINK : "none"} />
-        <path d="M76 88 C 89 62 87 34 71 13 C 63 38 63 64 76 88 Z" {...stroke} fill={filled ? PINK : "none"} />
-        <path d="M33 20 C 43 27 48 44 50 66 C 52 44 57 27 67 20 C 56 27 44 27 33 20 Z" {...stroke} fill={filled ? PINK_DEEP : "none"} />
-        <path d="M27 30 C 28 48 27 66 24 80 M73 30 C 72 48 73 66 76 80" {...stroke} strokeWidth={1.6} opacity={0.55} />
+        <path d="M50 84 L 50 97" {...line()} />
+        <path d="M48 66 C 34 64 20 52 12 36 C 10 31 13 28 17 30 C 27 38 38 50 48 66 Z" {...petal(f, SOFT)} />
+        <path d="M52 66 C 66 64 80 52 88 36 C 90 31 87 28 83 30 C 73 38 62 50 52 66 Z" {...petal(f, SOFT)} />
+        <path d="M50 66 C 41 52 41 30 50 10 C 59 30 59 52 50 66 Z" {...petal(f, PINK)} />
+        <path d="M50 62 C 46 50 41 40 35 32 M50 62 C 54 50 59 40 65 32" {...line(2)} />
+        <ellipse cx="34" cy="30" rx="3.4" ry="2.2" fill={f ? GOLD : "none"} stroke="currentColor" strokeWidth="1.6" transform="rotate(-35 34 30)" />
+        <ellipse cx="66" cy="30" rx="3.4" ry="2.2" fill={f ? GOLD : "none"} stroke="currentColor" strokeWidth="1.6" transform="rotate(35 66 30)" />
+        <path d="M50 66 C 46 72 46 80 50 84 C 54 80 54 72 50 66 Z" {...petal(f, PINK_DEEP, 2.4)} />
       </>
     ),
   },
   {
-    id: "cup-m",
-    name: "B. Lily cup",
-    about: "A lily from the side: its rim is the M (two tips and the dip), the stamens peek out of the middle",
-    draw: (filled) => (
-      <>
-        <path d="M50 30 L 50 50 M43 34 C 45 40 47 46 49 52 M57 34 C 55 40 53 46 51 52" {...stroke} strokeWidth={2} />
-        <circle cx="50" cy="27" r="3" fill={GOLD} stroke="currentColor" strokeWidth="1.6" />
-        <circle cx="42" cy="31" r="3" fill={GOLD} stroke="currentColor" strokeWidth="1.6" />
-        <circle cx="58" cy="31" r="3" fill={GOLD} stroke="currentColor" strokeWidth="1.6" />
-        <path
-          d="M32 80 C 22 62 16 40 12 20 C 26 26 40 38 50 54 C 60 38 74 26 88 20 C 84 40 78 62 68 80 Z"
-          {...stroke}
-          fill={filled ? PINK : "none"}
-        />
-        <path d="M12 20 C 7 19 4 23 7 27 M88 20 C 93 19 96 23 93 27" {...stroke} />
-        <path d="M50 80 L 50 95 M50 90 C 58 84 66 86 70 82" {...stroke} />
-      </>
-    ),
-  },
-  {
-    id: "m-lily",
-    name: "C. M holding a lily",
-    about: "A plain rounded M, with a small lily blooming out of its middle",
-    draw: (filled) => (
-      <>
-        <path d="M18 86 L 25 20 L 50 60 L 75 20 L 82 86" {...stroke} strokeWidth={4.2} />
-        <path d="M50 60 C 39 54 34 42 38 30 C 45 38 49 48 50 60 Z" {...stroke} strokeWidth={2.4} fill={filled ? PINK : "none"} />
-        <path d="M50 60 C 61 54 66 42 62 30 C 55 38 51 48 50 60 Z" {...stroke} strokeWidth={2.4} fill={filled ? PINK : "none"} />
-        <path d="M50 60 C 45 47 46 34 50 24 C 54 34 55 47 50 60 Z" {...stroke} strokeWidth={2.4} fill={filled ? PINK_DEEP : "none"} />
-      </>
-    ),
-  },
-  {
-    id: "star-lily",
-    name: "D. Lily from above",
-    about: "A six-petal lily seen from above, with the logo's handwritten M at its heart",
-    draw: (filled) => (
+    id: "star",
+    name: "2. Open lily (from the front)",
+    about: "Six petals in a star, the way you'd look into a lily, with a gold heart; reads well tiny",
+    draw: (f) => (
       <>
         {[0, 60, 120, 180, 240, 300].map((r, i) => (
           <path
             key={r}
-            d="M50 50 C 41 38 43 18 50 5 C 57 18 59 38 50 50 Z"
-            {...stroke}
-            strokeWidth={2.6}
-            fill={filled ? (i % 2 ? PINK : SOFT) : "none"}
+            d={i % 2 ? "M50 50 C 44 40 44 24 50 10 C 56 24 56 40 50 50 Z" : "M50 50 C 42 40 41 20 50 5 C 59 20 58 40 50 50 Z"}
+            {...petal(f, i % 2 ? SOFT : PINK, 2.6)}
             transform={`rotate(${r} 50 50)`}
           />
         ))}
-        <circle cx="50" cy="50" r="15" fill={filled ? GOLD : "var(--card, #fff)"} stroke="currentColor" strokeWidth="2.6" />
-        <text x="50" y="58" textAnchor="middle" fontSize="24" fontWeight="700" fill="currentColor" style={{ fontFamily: "var(--font-hand)" }}>
-          M
-        </text>
+        {[30, 90, 150, 210, 270, 330].map((r) => (
+          <path key={r} d="M50 50 L 50 38" {...line(1.6)} transform={`rotate(${r} 50 50)`} />
+        ))}
+        <circle cx="50" cy="50" r="5" fill={f ? GOLD : "none"} stroke="currentColor" strokeWidth="2" />
       </>
     ),
   },
   {
-    id: "magnolia",
-    name: "E. Magnolia bloom",
-    about: "The magnolia itself: three broad cupped petals; their three tips sit like an M's",
-    draw: (filled) => (
+    id: "calla",
+    name: "3. Calla lily",
+    about: "One curled petal around a gold spike: the simplest lily shape, elegant and easy to spot in a tab",
+    draw: (f) => (
       <>
-        <path d="M48 82 C 26 80 14 60 18 32 C 32 42 44 60 48 82 Z" {...stroke} fill={filled ? SOFT : "none"} />
-        <path d="M52 82 C 74 80 86 60 82 32 C 68 42 56 60 52 82 Z" {...stroke} fill={filled ? SOFT : "none"} />
-        <path d="M50 14 C 66 26 68 60 50 82 C 32 60 34 26 50 14 Z" {...stroke} fill={filled ? PINK : "none"} />
-        <path d="M50 30 C 47 46 47 62 50 76" {...stroke} strokeWidth={1.6} opacity={0.5} />
-        <path d="M50 82 L 50 95 M50 91 C 42 86 34 88 30 84" {...stroke} />
-      </>
-    ),
-  },
-  {
-    id: "one-line",
-    name: "F. One-line lily",
-    about: "A lily drawn in one unbroken line, like a signature (the two of you, one line)",
-    draw: (filled) => (
-      <>
-        {filled && (
-          <path
-            d="M50 60 C 38 57 27 46 25 29 C 36 33 45 43 50 54 C 49 40 46 25 50 11 C 54 25 51 40 50 54 C 55 43 64 33 75 29 C 73 46 62 57 50 60 Z"
-            fill={PINK}
-            opacity={0.55}
-          />
-        )}
+        <path d="M50 97 C 50 90 50 84 50 80" {...line()} />
+        {/* The flower: a funnel opening upwards, its far edge rising to a point, its near lip rolled down. */}
         <path
-          d="M50 96 C 49 84 50 72 50 60 C 38 57 27 46 25 29 C 36 33 45 43 50 54 C 49 40 46 25 50 11 C 54 25 51 40 50 54 C 55 43 64 33 75 29 C 73 46 62 57 50 60 M50 84 C 59 77 68 78 76 71 C 67 70 57 73 50 84"
-          {...stroke}
+          d="M50 80 C 40 70 30 52 30 36 C 30 30 33 26 38 25 C 48 23 60 18 72 8 C 74 22 72 40 64 56 C 60 66 55 74 50 80 Z"
+          {...petal(f, PINK)}
+        />
+        <path d="M38 25 C 44 32 52 34 62 30" {...line(2.4)} />
+        <path d="M50 64 C 49 54 50 44 54 34" {...line(5)} stroke={f ? GOLD : "currentColor"} />
+      </>
+    ),
+  },
+  {
+    id: "pair",
+    name: "4. Bud and bloom",
+    about: "One stem, two flowers: a closed bud and an open lily leaning together (the two of you)",
+    draw: (f) => (
+      <>
+        <path d="M50 97 C 50 84 47 72 40 62 M50 84 C 54 76 59 68 63 60" {...line()} />
+        <path d="M40 62 C 31 52 31 36 38 24 C 46 35 48 51 40 62 Z" {...petal(f, SOFT)} />
+        <path d="M63 60 C 55 56 48 47 46 36 C 55 40 60 49 63 60 Z" {...petal(f, SOFT)} />
+        <path d="M63 60 C 71 56 78 47 80 36 C 71 40 66 49 63 60 Z" {...petal(f, SOFT)} />
+        <path d="M63 60 C 58 47 58 36 63 24 C 68 36 68 47 63 60 Z" {...petal(f, PINK)} />
+        <path d="M50 88 C 40 84 32 86 26 82 C 34 78 44 80 50 88 Z" {...petal(f, "#9fd3a8", 2.4)} />
+      </>
+    ),
+  },
+  {
+    id: "simple",
+    name: "5. Simple three-petal lily",
+    about: "Three pointed petals and two leaves, flat and even: the most 'icon' of the set",
+    draw: (f) => (
+      <>
+        <path d="M50 74 L 50 94" {...line()} />
+        <path d="M47 74 C 32 72 20 60 16 40 C 31 45 42 57 47 74 Z" {...petal(f, SOFT)} />
+        <path d="M53 74 C 68 72 80 60 84 40 C 69 45 58 57 53 74 Z" {...petal(f, SOFT)} />
+        <path d="M50 74 C 39 60 39 36 50 12 C 61 36 61 60 50 74 Z" {...petal(f, PINK)} />
+        <path d="M50 88 C 42 82 34 82 28 78 M50 88 C 58 82 66 82 72 78" {...line(2.6)} />
+      </>
+    ),
+  },
+  {
+    id: "line",
+    name: "6. One-line lily",
+    about: "A lily drawn in a single unbroken line, stem to petals, like a signature",
+    draw: (f) => (
+      <>
+        {f && <path d="M50 60 C 37 57 26 45 23 28 C 35 32 45 42 50 53 C 48 39 46 24 50 11 C 54 24 52 39 50 53 C 55 42 65 32 77 28 C 74 45 63 57 50 60 Z" fill={PINK} opacity={0.6} />}
+        <path
+          d="M50 96 C 49 84 50 72 50 60 C 37 57 26 45 23 28 C 21 25 19 26 18 29 M23 28 C 35 32 45 42 50 53 C 48 39 46 24 50 11 C 54 24 52 39 50 53 C 55 42 65 32 77 28 C 79 25 81 26 82 29 M77 28 C 74 45 63 57 50 60 M50 82 C 58 76 67 76 74 70"
+          {...line()}
         />
       </>
     ),
@@ -128,7 +124,13 @@ export const MARKS: Mark[] = [
 ];
 
 export function MarkSvg({ id, filled = true, className = "" }: { id: string; filled?: boolean; className?: string }) {
-  const mark = MARKS.find((m) => m.id === id) ?? MARKS[0]!;
+  const mark = MARKS.find((m) => m.id === id);
+  if (!mark)
+    return (
+      <span className={`grid place-items-center font-hand font-bold ${className}`} aria-hidden>
+        M
+      </span>
+    );
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden>
       {mark.draw(filled)}

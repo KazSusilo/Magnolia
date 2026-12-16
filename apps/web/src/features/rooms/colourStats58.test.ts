@@ -165,7 +165,11 @@ describe("#58 P9: colour_match_done, once a match", () => {
 
   it("no limit is 0; a draw is a draw", async () => {
     const m = { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }) };
-    const draw = room({ ...m, screen: "end", rounds: [played(60, 70, "both"), played(55, 30, "both")] });
+    const draw = room({
+      ...m,
+      screen: "end",
+      rounds: [played(60, 70, "both"), played(55, 30, "both")],
+    });
     play(room({ ...m }), draw);
     await flush();
     expect(events("colour_match_done")).toEqual([

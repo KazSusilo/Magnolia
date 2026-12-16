@@ -1593,7 +1593,7 @@ first (53 of 55 against the old room; the review's 4 too); e2e: 446 passed, twic
 
 ## 36. Colour Match, part 2: the screens
 
-**When:** PR opened 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
+**When:** PR opened 2026-12-15, merged 2026-12-15 · **Version:** part of 1.1.0 (released with part 3)
 
 **What:** The game on screen, as agreed in the mockups: the settings you agree on, the colour, the three bars,
 the reveal with the hex codes, who won with the round-by-round chips, and the glass bar's pills and score. Still
@@ -1626,3 +1626,38 @@ passed, and the 9 that failed or flaked while the laptop slept passed on a rerun
 timing bug in the new 7-round test, fixed, then 8 of 8); mutations: 23 planted, 23 caught (20, then 2 after
 sharpening, 1 by the real-browser test); reviews: an independent review (1 high, 2 medium, 5 low: all fixed
 but 2 lows, written down).
+
+## 37. Colour Match, part 3: live
+
+**When:** PR opened 2026-12-16 · **Version:** 1.1.0 (the release, merged after this)
+
+**What:** Colour Match is switched on: second on the home page, next to the Photobooth, with its own page (Create,
+Join, and a round on a loop), rooms that start on the game you came from, Leave going home, Random in the lobby
+panel's corner, "You get the point", its stats, and quiet tests.
+
+**Story beats:**
+
+1. Six mockup rounds with the owner (`exp/colour-match-live-mockups`), first with address-bar options, then a
+   control panel ("why are we testing like this?"). The page's picture went through eight ideas to one: a whole
+   round with no words or names, the bars staying put and starting from the last colour, only the colour squares
+   fading, the winner taking turns.
+2. Wording by the owner: "A memory game in every shade and form" (from "every shape and form") and "Remember the
+   hue, mix it anew, see who's closer of you two". No full stops anywhere.
+3. Random needed a home once two games were live; five places compared; the panel's corner. The owner spotted the
+   panel changing before the roll landed, and the roll turning pink in dark mode (gold blended round the colour
+   wheel).
+4. The owner's Bluetooth headphones dropped into call mode during the tests. With the owner listening, a 20-second
+   check per browser found Firefox: its echo cancellation opens the real microphone behind the fake one. Turned off
+   in the tests (and every test browser muted); the owner confirmed it.
+5. `pnpm check` had been reusing old room and website results when only the shared rules changed: four "only the
+   Photobooth is live" tests looked green. Fixed in turbo.json, proven by a changed fingerprint.
+6. The page picture crashed now and then in the real build: "Maximum call stack size exceeded", a round asking the
+   round before it, all the way back, when the clock started large. Now worked out in a plain loop.
+7. The independent review: with less motion the picture was empty; Create got stuck if the browser blocks storage;
+   each match's summary was sent twice. All fixed with failing tests first.
+
+**Numbers:** shared 290, realtime 652, web 1,150 tests (new: 44 web for part 3, seen failing first; older tests
+that said "only the Photobooth is live" or "Leave goes to the Photobooth" updated with the spec); e2e: 468 passed
+(0 failed, 0 flaky), the new and changed specs 3× in Chrome, Firefox, Safari and iPhone, the accessibility checks
+5×; mutations: 22 planted, 22 caught; reviews: an independent review (0 high, 2 medium, 7 low: all fixed but the
+cache's slower ordering, accepted).

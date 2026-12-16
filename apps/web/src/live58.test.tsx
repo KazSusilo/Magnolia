@@ -334,7 +334,11 @@ describe("#58 P15: Random in the panel's corner", () => {
     expect(label()).toBe("You picked");
     r.rerender(
       <ActivityPicker
-        {...props({ mine: "colour-match", theirs: "colour-match", roll: { activity: "colour-match", at: Date.now() } })}
+        {...props({
+          mine: "colour-match",
+          theirs: "colour-match",
+          roll: { activity: "colour-match", at: Date.now() },
+        })}
       />,
     );
     expect(label()).toBe("You picked");
@@ -435,7 +439,13 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     const ws = FakeSocket.latest();
     act(() => {
       ws.serverOpen();
-      ws.serverSend({ type: "welcome", you: { role: "guest", name: "Sam" }, peers: [{ role: "host", name: "Alex" }], maxParticipants: 2, booth: booth({ screen: "end", rounds: [won("guest"), won("guest")] }) });
+      ws.serverSend({
+        type: "welcome",
+        you: { role: "guest", name: "Sam" },
+        peers: [{ role: "host", name: "Alex" }],
+        maxParticipants: 2,
+        booth: booth({ screen: "end", rounds: [won("guest"), won("guest")] }),
+      });
     });
     expect(screen.getByText("You get the point")).toBeTruthy();
     act(() => vi.advanceTimersByTime(3100));
@@ -450,7 +460,13 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     const b = booth({ screen: "reveal", rounds: [won("guest")] });
     act(() => {
       ws.serverOpen();
-      ws.serverSend({ type: "welcome", you: { role: "host", name: "Alex" }, peers: [{ role: "guest", name: "" }], maxParticipants: 2, booth: { ...b, names: { host: "Alex", guest: "" } } });
+      ws.serverSend({
+        type: "welcome",
+        you: { role: "host", name: "Alex" },
+        peers: [{ role: "guest", name: "" }],
+        maxParticipants: 2,
+        booth: { ...b, names: { host: "Alex", guest: "" } },
+      });
     });
     expect(screen.getByText("Your partner gets the point")).toBeTruthy();
   });

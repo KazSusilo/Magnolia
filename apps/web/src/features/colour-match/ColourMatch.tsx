@@ -749,7 +749,7 @@ function RevealMiddle({
   onReady,
   headingRef,
 }: ColourMatchProps & { m: Match; r: Played }) {
-  const names = names_(you, myName, partnerName);
+  const names = names_(you, myName, partnerName, true);
   return (
     <div className="flex flex-col items-center gap-3">
       <div
@@ -788,9 +788,18 @@ function matchLine(m: Match, names: Record<Role, string>, you: Role): string {
   return o === "host" || o === "guest" ? `${names[o]} wins the match!` : "It's a draw!";
 }
 
-function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
+/**
+ * Each person's name: on the scoreboard a partner with no name is "Partner" (#57); in sentences "Your partner"
+ * ("Your partner gets the point", #58 P16).
+ */
+function names_(
+  you: Role,
+  myName: string,
+  partnerName: string,
+  sentence = false,
+): Record<Role, string> {
   const mine = myName || "You";
-  const theirs = partnerName || "Your partner";
+  const theirs = partnerName || (sentence ? "Your partner" : "Partner");
   return you === "host" ? { host: mine, guest: theirs } : { host: theirs, guest: mine };
 }
 
@@ -814,6 +823,7 @@ function Winner({
   onEnd,
 }: ColourMatchProps & { m: Match }) {
   const names = names_(you, myName, partnerName);
+  const said = names_(you, myName, partnerName, true);
   const partner = other(you);
   const points = m.rounds.map((r) => r.point);
   const outcome = matchOutcome(points, m.settings.bestOf);
@@ -830,7 +840,7 @@ function Winner({
           ? "Draw"
           : outcome === you
             ? "You win!"
-            : `${names[outcome]} wins!`}
+            : `${said[outcome]} wins!`}
       </h1>
       <p data-testid="totals" className="text-lg font-bold">
         <span className="cm-score" style={scoreColour(colours.mine)}>

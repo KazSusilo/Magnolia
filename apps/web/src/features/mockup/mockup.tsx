@@ -19,21 +19,13 @@ export const OPTIONS = {
     choices: [
       ["m", "The handwritten M"],
       ["trumpet", "Lily 1: trumpet"],
-      ["line-trumpet", "Lily 2: the trumpet, in lines"],
-      ["line-bloom", "Lily 3: just the bloom"],
-      ["line-open", "Lily 4: open petals"],
-      ["line-tilt", "Lily 5: tilted, on a stem"],
-      ["line-front", "Lily 6: from the front, in lines"],
+      ["line-bloom", "Lily 2: just the bloom"],
+      ["icon-side", "Lily 3: lily icon"],
+      ["icon-stem", "Lily 4: lily icon on a stem"],
+      ["icon-front", "Lily 5: from the front"],
+      ["icon-fine", "Lily 6: delicate"],
     ],
     def: "m",
-  },
-  backBg: {
-    label: "Card back",
-    choices: [
-      ["frame", "Off-white, gold frame"],
-      ["yellow", "Yellow, white frame"],
-    ],
-    def: "frame",
   },
   talking: {
     label: "Talking (mic on)",

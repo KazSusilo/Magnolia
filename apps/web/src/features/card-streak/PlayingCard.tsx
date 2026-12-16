@@ -58,7 +58,7 @@ function BackFace({ face, centre, className }: { face: Face; centre: string; cla
 /** The card back (round 5): off-white or yellow with a double frame, its dark version in dark mode. */
 export function CardBack({ className = "" }: { look?: Look; className?: string }) {
   const centre = useMockup("back");
-  const back = BACKS[useMockup("backBg")] ?? BACKS.frame!;
+  const back = BACKS.frame!; // Locked in (round 7): off-white with the gold frame.
   return (
     <div className={`relative size-full ${className}`}>
       <BackFace face={back.light} centre={centre} className="absolute inset-0 grid dark:hidden" />

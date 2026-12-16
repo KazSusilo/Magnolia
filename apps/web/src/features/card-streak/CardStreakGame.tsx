@@ -6,6 +6,7 @@ import { LogOut, Timer, Trophy } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { button, panel } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
+import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { JUMP_EVENT, useMockup } from "@/features/mockup/mockup";
 import {
   CHOICES,
@@ -471,7 +472,6 @@ export function CardStreakGame() {
               <span className={`text-xs font-bold tracking-wide uppercase ${felt ? "text-white/70" : "text-ink-soft"}`}>
                 {name}
               </span>
-              <ValueRow felt={felt} marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
             </div>
 
             <div className="flex flex-col items-center gap-1.5">
@@ -495,8 +495,13 @@ export function CardStreakGame() {
             </div>
           </div>
 
+          {/* The card values, in order: their own row, so they never squeeze between the deck and the pile. */}
+          <div className="mt-3">
+            <ValueRow felt={felt} marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
+          </div>
+
           {/* The run: four places, one per trial. */}
-          <ol className="mt-6 grid grid-cols-4 gap-3 sm:gap-4">
+          <ol className="mt-3 grid grid-cols-4 gap-3 sm:gap-4">
             {TRIALS.map((t, i) => {
               const kept = g.run[i];
               const here = i === g.trial && !g.outcome && !g.opening && g.run.length === i;
@@ -860,7 +865,7 @@ function ValueRow({ felt, marks }: { felt: boolean; marks: readonly Card[] }) {
   const marked = new Set(marks.map(value));
   return (
     <div className="mt-2 flex flex-col items-center gap-1">
-      <div className="flex flex-wrap justify-center gap-0.5" aria-label="Card values, lowest to highest: 2 to Ace">
+      <div className="flex justify-center gap-0.5" aria-label="Card values, lowest to highest: 2 to Ace">
         {RANKS.map((r, i) => (
           <span
             key={r}
@@ -995,11 +1000,12 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
   };
   return (
     <div className="cs-pop flex flex-col items-center gap-3 text-center">
-      <Trophy aria-hidden className={`size-10 ${felt ? "text-[#ffd43b]" : "text-primary-edge"}`} />
-      <h2 className="text-3xl font-black">
+      {/* (Compact, so "How was your date?" fits on a 1200 x 800 screen too.) */}
+      <h2 className="flex items-center gap-2 text-3xl font-black">
+        <Trophy aria-hidden className={`size-8 ${felt ? "text-[#ffd43b]" : "text-primary-edge"}`} />
         {outcome === "draw" ? "Draw!" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
       </h2>
-      <div className="mt-2 grid w-72 grid-cols-2 gap-2">
+      <div className="grid w-72 grid-cols-2 gap-2">
         {(["lobby", "again"] as const).map((c) => {
           const pressed = mine === c;
           const yellow = c === "again" && (!pressed || pressedAgain === "yellow");
@@ -1016,13 +1022,16 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
           );
         })}
       </div>
-      <p className={`min-h-5 text-sm ${felt ? "text-white/70" : "text-ink-soft"}`}>
+      <p className={`-my-1 min-h-5 text-sm ${felt ? "text-white/70" : "text-ink-soft"}`}>
         {mine && theirs === "lobby" && mine === "lobby"
           ? "Off to the lobby (the mockup stops here)"
           : mine
             ? `Waiting for ${PARTNER}`
             : ""}
       </p>
+      <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
+        <DateFeedback booth={null} />
+      </div>
     </div>
   );
 }

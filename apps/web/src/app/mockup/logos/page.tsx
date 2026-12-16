@@ -20,7 +20,7 @@ export default function LogosPage() {
   return (
     <div className="mx-auto max-w-6xl px-5 py-10 pb-40">
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-black">Logo ideas: a simple lily</h1>
+        <h1 className="text-3xl font-black">Logo ideas: a simple, clean lily</h1>
         <ThemeToggle />
       </div>
       <p className="mt-2 text-ink-soft">

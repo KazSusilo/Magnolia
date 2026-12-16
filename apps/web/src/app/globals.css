@@ -636,7 +636,7 @@
 /* MOCKUP round 4: the turn's running light, and the talking bars on a name tag. */
 @media (prefers-reduced-motion: no-preference) {
   .cs-sweep {
-    animation: cs-sweep 2.4s linear infinite;
+    animation: cs-sweep 5s linear infinite;
   }
   @keyframes cs-sweep {
     from {

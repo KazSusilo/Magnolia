@@ -53,8 +53,8 @@ export const ACTIVITIES: readonly Activity[] = [
   },
   {
     id: "card-streak",
-    name: "Card Streak",
-    description: "A streak of luck, dealt one card at a time",
+    name: "Suit Yourself",
+    description: "A card game of hunches, hearts, and high hopes",
     status: "available",
     href: "/card-streak",
     accent: "pink",

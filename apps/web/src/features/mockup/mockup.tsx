@@ -10,50 +10,38 @@ export const JUMP_EVENT = "mockup-jump";
 
 // Locked in (round 3): the Magnolia table, cards left shown, the 30 s timer, the banner on each turn, the tagline
 // "Read the cards, trust your gut…".
+// Locked in (rounds 3-5): the Magnolia table, cards left shown, the 30 s timer, a banner on each turn, each person's
+// colour for turns, the camera lifting with a slow light round its ring, picks as a gold ring, symbols under each
+// place, Again yellow and Lobby lilac, the name Suit Yourself, the tagline, and the home line.
 export const OPTIONS = {
   back: {
     label: "Card back centre",
     choices: [
       ["m", "The handwritten M"],
       ["trumpet", "Lily 1: trumpet"],
-      ["star", "Lily 2: open, from the front"],
-      ["calla", "Lily 3: calla"],
-      ["pair", "Lily 4: bud and bloom"],
-      ["simple", "Lily 5: simple three-petal"],
-      ["line", "Lily 6: one line"],
+      ["open", "Lily 2: open, clean"],
+      ["open-stem", "Lily 3: open, on a stem"],
+      ["six", "Lily 4: six petals"],
+      ["mono", "Lily 5: one colour"],
+      ["fine", "Lily 6: fine line"],
     ],
     def: "m",
   },
   backBg: {
     label: "Card back",
     choices: [
-      ["stripes", "Yellow stripes"],
-      ["frame", "White, gold frame"],
-      ["lattice", "Cream, gold lattice"],
-      ["sunburst", "Yellow sunburst"],
-      ["inset", "Plain yellow, white inner line"],
+      ["frame", "Off-white, gold frame"],
+      ["yellow", "Yellow, white frame"],
     ],
-    def: "stripes",
+    def: "frame",
   },
-  backDark: {
-    label: "Card back (dark mode)",
+  again: {
+    label: "Again, once pressed",
     choices: [
-      ["dark", "Its dark version (ink and gold)"],
-      ["same", "The same as in light mode"],
+      ["lilac", "Turns lilac: 'Not yet'"],
+      ["yellow", "Stays yellow: 'Not yet'"],
     ],
-    def: "dark",
-  },
-  ring: {
-    label: "Whose turn (camera)",
-    choices: [
-      ["glow", "D. A glow in their colour; talking still pulses the ring"],
-      ["glow-tag", "E. The glow; talking shows as bars on their name tag"],
-      ["lift", "G. The glow, and their camera lifts a little"],
-      ["sweep", "F. A light running round their ring"],
-      ["own", "B. Their colour full and steady (like talking)"],
-      ["gold", "A. A gold ring outside their colour"],
-    ],
-    def: "glow",
+    def: "lilac",
   },
   talking: {
     label: "Talking (mic on)",
@@ -72,47 +60,6 @@ export const OPTIONS = {
       ["violet-green", "You Violet, Alex Green"],
     ],
     def: "blue-pink",
-  },
-  pick: {
-    label: "A pick, shown",
-    choices: [
-      ["fill", "Filled yellow"],
-      ["ring", "A gold ring"],
-    ],
-    def: "fill",
-  },
-  slots: {
-    label: "Under each place",
-    choices: [
-      ["words", "Words (Red or black…)"],
-      ["symbols", "Symbols (♥♦ | ♣♠, ↑ | ↓…)"],
-    ],
-    def: "words",
-  },
-  end: {
-    label: "Lobby / Again",
-    choices: [
-      ["both", "Both yellow; pressed turns lilac 'Not yet' (like the Photobooth)"],
-      ["again", "Again yellow, Lobby lilac"],
-    ],
-    def: "both",
-  },
-  name: {
-    label: "Name",
-    choices: [["Suit Yourself", "Suit Yourself"]],
-    def: "Suit Yourself",
-  },
-  tile: {
-    label: "Home tile line",
-    choices: [
-      ["1", "A card game of hunches, hearts and high hopes"],
-      ["2", "A card game of lucky guesses and good memory"],
-      ["3", "Guess the next card, four times in a row"],
-      ["4", "A card game of gut feelings and lucky streaks"],
-      ["5", "Call the next card, from colour to suit"],
-      ["6", "A card game of hunches, highs and lows"],
-    ],
-    def: "1",
   },
 } as const;
 export type OptionKey = keyof typeof OPTIONS;
@@ -151,7 +98,8 @@ const JUMPS = [
   ["alex-turn", "Alex's turn (no new deck)"],
   ["near-shuffle", "Near a shuffle (11 cards left)"],
   ["shuffle-now", "A shuffle now (9 cards left)"],
-  ["free-pass", "A free pass next (equal card)"],
+  ["free-pass", "A free pass on Higher or lower"],
+  ["free-pass-inout", "A free pass on In between or outside"],
   ["your-rebuttal", "Alex finished: your rebuttal"],
   ["one-to-go", "You're on the suit (last trial)"],
   ["timer-low", "Your timer at 5 s"],

@@ -161,7 +161,7 @@ function StreakPicture({ look }: { look: Look }) {
 }
 
 export function CardStreakLobby() {
-  const name = useMockup("name");
+  const name = "Suit Yourself";
   const tagline = "Read the cards, trust your gut, four in a row before the cut";
   const look = "magnolia" as Look;
   return (

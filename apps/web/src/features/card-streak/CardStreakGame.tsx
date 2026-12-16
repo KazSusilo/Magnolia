@@ -38,7 +38,7 @@ interface Game {
   used: Card[];
   run: Card[];
   /** The card being played: dealt face down to its slot, then turned over. */
-  pending: { card: Card; faceUp: boolean } | null;
+  pending: { card: Card; faceUp: boolean; hidden?: boolean } | null;
   trial: number;
   turn: Who;
   starter: Who;
@@ -96,7 +96,7 @@ export function CardStreakGame() {
   const showCount = true;
   const timerOn = true;
   const bannerOn = true;
-  const name = useMockup("name");
+  const name = "Suit Yourself";
   const tone = useTone();
 
   const [g, setG] = useState<Game>(() => newGame("you"));
@@ -113,10 +113,12 @@ export function CardStreakGame() {
   const deckEl = useRef<HTMLDivElement>(null);
   const usedEl = useRef<HTMLDivElement>(null);
   const pendingEl = useRef<HTMLDivElement>(null);
+  const spotEl = useRef<HTMLDivElement>(null);
+  const riffleEl = useRef<HTMLDivElement>(null);
   const runEls = useRef<(HTMLDivElement | null)[]>([]);
   const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
-  const [fan, setFan] = useState<"in" | "gather" | null>(null);
-  const slotLabels = useMockup("slots");
+  const [fan, setFan] = useState<"in" | "flip" | "gather" | null>(null);
+  const slotLabels = true; // Locked in (round 5): symbols.
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -125,19 +127,31 @@ export function CardStreakGame() {
     setTimeout(() => setBanner(null), 1700);
   };
 
+  /** The riffle, then the shuffled deck glides from the middle into its place (no jump). */
+  const riffleAndSettle = async (n: number) => {
+    await sleep(lessMotion() ? 500 : 1700);
+    if (!alive(n)) return false;
+    if (riffleEl.current && deckEl.current)
+      await glide(riffleEl.current, deckEl.current.getBoundingClientRect(), "to", 550);
+    if (!alive(n)) return false;
+    return true;
+  };
+
   const shuffle = async (n: number) => {
-    update({
-      shuffling: true,
-      note: { text: "Not enough cards for a full run: shuffling the deck", tone: "info" },
-    });
-    // The used pile goes back onto the deck, then the riffle (see .cs-riffle in globals.css).
-    if (usedEl.current && deckEl.current && ref.current.used.length)
-      await glide(usedEl.current, deckEl.current.getBoundingClientRect(), "to", 500);
+    update({ note: { text: "Shuffling the deck", tone: "info" } });
+    // The used pile and what's left of the deck meet in the middle, are shuffled, and go back to the deck's place.
+    const spot = spotEl.current?.getBoundingClientRect();
+    if (spot)
+      await Promise.all(
+        [usedEl.current, deckEl.current]
+          .filter((el): el is HTMLDivElement => !!el)
+          .map((el) => glide(el, spot, "to", 500)),
+      );
     if (!alive(n)) return false;
-    update({ used: [] });
+    update({ used: [], shuffling: true });
     usedEl.current?.getAnimations().forEach((a) => a.cancel());
-    await sleep(lessMotion() ? 600 : 1700);
-    if (!alive(n)) return false;
+    deckEl.current?.getAnimations().forEach((a) => a.cancel());
+    if (!(await riffleAndSettle(n))) return false;
     update({ deck: freshDeck(), shuffling: false, note: null });
     return true;
   };
@@ -182,10 +196,15 @@ export function CardStreakGame() {
     const [card, ...deck] = s.deck;
     if (!card) return;
     setDeadline(null);
-    update({ phase: "busy", picked: guess, deck, pending: { card, faceUp: false }, timedOut, note: timedOut ? { text: "Time's up: picked at random", tone: "info" } : null });
+    update({ phase: "busy", picked: guess, deck, pending: { card, faceUp: false, hidden: true }, timedOut, note: timedOut ? { text: "Time's up: picked at random", tone: "info" } : null });
     await sleep(30);
-    if (pendingEl.current && deckEl.current)
-      await glide(pendingEl.current, deckEl.current.getBoundingClientRect(), "from", 420);
+    // The deal starts (at the deck) before the card is shown, so it never flashes in its place first.
+    const dealt =
+      pendingEl.current && deckEl.current
+        ? glide(pendingEl.current, deckEl.current.getBoundingClientRect(), "from", 420)
+        : Promise.resolve();
+    update({ pending: { card, faceUp: false } });
+    await dealt;
     if (!alive(n)) return;
     update({ pending: { card, faceUp: true } });
     await sleep(lessMotion() ? 200 : 550);
@@ -203,7 +222,7 @@ export function CardStreakGame() {
     if (verdict === "free") {
       update({
         note: {
-          text: `Free pass: ${trial === "higher-lower" ? "same value" : "same as an edge"}, go again`,
+          text: "Go again",
           tone: "free",
         },
       });
@@ -269,13 +288,15 @@ export function CardStreakGame() {
         setFan("in");
         await sleep(lessMotion() ? 900 : 1500);
         if (!alive(n)) return;
+        setFan("flip");
+        await sleep(lessMotion() ? 200 : 900);
+        if (!alive(n)) return;
         setFan("gather");
-        await sleep(lessMotion() ? 0 : 550);
+        await sleep(lessMotion() ? 0 : 650);
         if (!alive(n)) return;
-        setFan(null);
         update({ shuffling: true, note: { text: "Shuffling", tone: "info" } });
-        await sleep(lessMotion() ? 500 : 1700);
-        if (!alive(n)) return;
+        setFan(null);
+        if (!(await riffleAndSettle(n))) return;
         update({ shuffling: false, opening: false, note: null });
       }
       void startTurn(ref.current.turn, n, ref.current.rebuttal, true);
@@ -303,6 +324,16 @@ export function CardStreakGame() {
       return begin("you", (s) => ({ deck: s.deck.slice(0, 11), used: s.deck.slice(11) }));
     if (to === "shuffle-now")
       return begin("you", (s) => ({ deck: s.deck.slice(0, 9), used: s.deck.slice(9) }));
+    if (to === "free-pass-inout")
+      return begin("you", (s) => {
+        const run: Card[] = [
+          { rank: "5", suit: "hearts" },
+          { rank: "J", suit: "clubs" },
+        ];
+        let deck = run.reduce(pull, s.deck);
+        deck = take(deck, (c) => c.rank === "J");
+        return { deck, run, trial: 2 };
+      });
     if (to === "free-pass")
       return begin("you", (s) => {
         const first: Card = { rank: "7", suit: "hearts" };
@@ -423,12 +454,12 @@ export function CardStreakGame() {
           <div className="flex items-start justify-between gap-4">
             <div className="flex flex-col items-center gap-1.5">
               <div ref={deckEl} className="relative w-20 sm:w-24">
-                <DeckStack look={look} count={g.deck.length} shuffling={g.shuffling} />
+                <DeckStack look={look} count={g.deck.length} shuffling={g.shuffling || g.opening} />
                 {showCount && (
                   <span
                     className={`absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full px-2 py-1 text-xs font-black shadow-[0_2px_0_var(--edge)] ${felt ? "bg-white text-[#0b4a2c]" : "bg-secondary"}`}
                   >
-                    {g.shuffling ? "…" : g.deck.length}
+                    {g.shuffling || g.opening ? "…" : g.deck.length}
                   </span>
                 )}
               </div>
@@ -494,6 +525,7 @@ export function CardStreakGame() {
                         faceUp={g.pending.faceUp}
                         look={look}
                         className={`absolute inset-0 z-10 ${g.note?.tone === "bad" ? "cs-shake" : ""}`}
+                        style={{ visibility: g.pending.hidden ? "hidden" : "visible" }}
                       />
                     )}
                   </div>
@@ -502,7 +534,7 @@ export function CardStreakGame() {
                       i < g.run.length ? (felt ? "text-[#ffd43b]" : "text-foreground") : felt ? "text-white/70" : "text-ink-soft"
                     }`}
                   >
-                    {slotLabels === "symbols" ? (
+                    {slotLabels ? (
                       <SlotSymbols i={i} />
                     ) : (
                       ["Red or black", "Higher or lower", "In or out", "Suit"][i]
@@ -563,10 +595,14 @@ export function CardStreakGame() {
             )}
           </div>
 
-          {fan && <Fan gather={fan === "gather"} />}
+          {fan && <Fan phase={fan} />}
+          {/* Where the shuffle happens (measured even when empty). */}
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-24 flex justify-center">
+            <div ref={spotEl} className="aspect-[5/7] w-28" />
+          </div>
           {g.shuffling && (
             <div className="pointer-events-none absolute inset-x-0 top-24 z-30 flex justify-center">
-              <div className="relative aspect-[5/7] w-28">
+              <div ref={riffleEl} className="relative aspect-[5/7] w-28">
                 {Array.from({ length: 10 }, (_, i) => (
                   <div
                     key={i}
@@ -597,9 +633,10 @@ export function CardStreakGame() {
   );
 }
 
-/** The new deck, face up in order, fanned across the table; then gathered into the deck's place. */
-function Fan({ gather }: { gather: boolean }) {
+/** The new deck, face up in order, fanned across the table; every card turns over; then they gather in the middle. */
+function Fan({ phase }: { phase: "in" | "flip" | "gather" }) {
   const cards = SUITS_ORDER.flatMap((suit) => RANKS.map((rank) => ({ rank, suit })));
+  const gather = phase === "gather";
   return (
     <div className="pointer-events-none absolute inset-x-0 top-6 z-30 flex h-72 justify-center">
       <div className="relative h-full w-14">
@@ -608,16 +645,16 @@ function Fan({ gather }: { gather: boolean }) {
           return (
             <div
               key={`${c.rank}-${c.suit}`}
-              className="absolute bottom-0 left-0 w-14 transition-[transform,opacity] duration-500 ease-out"
+              className="absolute bottom-0 left-0 w-14 transition-transform duration-500 ease-in-out"
               style={{
                 transformOrigin: "50% 260%",
-                transform: gather ? "translate(-232px, -205px) rotate(0deg) scale(1.7)" : `rotate(${angle}deg)`,
-                opacity: gather ? 0 : 1,
-                transitionDelay: `${gather ? (51 - i) * 4 : i * 12}ms`,
-                animation: gather ? undefined : `cs-pop 0.3s ${i * 12}ms both`,
+                // (Gathered: the same place and size as the shuffle's stack, so the riffle carries straight on.)
+                transform: gather ? "translate(0px, 67px) scale(2)" : `rotate(${angle}deg)`,
+                transitionDelay: `${gather ? (51 - i) * 3 : i * 10}ms`,
+                animation: phase === "in" ? `cs-pop 0.3s ${i * 10}ms both` : undefined,
               }}
             >
-              <PlayingCard card={c} faceUp look="magnolia" />
+              <PlayingCard card={c} faceUp={phase === "in"} look="magnolia" style={{ transitionDelay: `${i * 8}ms` }} />
             </div>
           );
         })}
@@ -742,23 +779,15 @@ function TurnBar({ g, tone }: { g: Game; tone: ReturnType<typeof useTone> }) {
  *   F sweep: a light that runs around their ring.   G lift: the glow, and the camera lifts a little.
  */
 function Camera({ who, active }: { who: Who; active: boolean }) {
+  // Locked in (round 5): their camera lifts a little, and a light runs slowly round their colour ring; talking still
+  // pulses the ring itself.
   const colour = useColours()[who];
-  const ring = useMockup("ring");
   const talking = useMockup("talking") === (who === "you" ? "you" : "alex");
-  const tagTalk = ring === "glow-tag";
-  const glow = active && (ring === "glow" || ring === "glow-tag" || ring === "lift");
-  const halo = talking && !tagTalk ? "talk-halo" : ring === "own" && active ? "" : "halo";
+  const tagTalk = false;
+  const halo = talking ? "talk-halo" : "halo";
   return (
-    <div
-      className={`relative transition-transform duration-300 ${ring === "lift" && active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
-    >
-      {/* The turn's glow: its own layer, so the talking ring can still pulse over it. */}
-      <div
-        aria-hidden
-        className="absolute -inset-3 rounded-[34px] blur-xl transition-opacity duration-500"
-        style={{ background: colour, opacity: glow ? 0.55 : 0 }}
-      />
-      {ring === "sweep" && active && (
+    <div className={`relative transition-transform duration-500 ease-out ${active ? "-translate-y-1.5 scale-[1.03]" : ""}`}>
+      {active && (
         <div aria-hidden className="absolute -inset-[11px] overflow-hidden rounded-[33px]">
           <div
             className="cs-sweep absolute top-1/2 left-1/2 aspect-square w-[160%]"
@@ -771,8 +800,7 @@ function Camera({ who, active }: { who: Who; active: boolean }) {
         style={
           {
             "--person-color": colour,
-            ...(ring === "own" && active && !talking ? { boxShadow: `0 0 0 7px ${colour}` } : {}),
-            ...(ring === "gold" ? { outline: `4px solid ${active ? "#ffd43b" : "transparent"}`, outlineOffset: "8px" } : {}),
+
           } as React.CSSProperties
         }
       >
@@ -871,7 +899,6 @@ function Choices({
   felt: boolean;
   onPick: (g: Guess) => void;
 }) {
-  const pickStyle = useMockup("pick");
   const icon = (c: Guess): ReactNode => {
     if (c === "red") return <span className="text-[#c8253a]">♥♦</span>;
     if (c === "black") return <span className={felt ? "text-[#1f1b2e]" : "text-foreground"}>♣♠</span>;
@@ -890,7 +917,7 @@ function Choices({
     <div className={`grid w-full max-w-md gap-3 ${CHOICES[trial].length === 4 ? "grid-cols-4" : "grid-cols-2"}`}>
       {CHOICES[trial].map((c) => {
         const on = picked === c;
-        const ring = pickStyle === "ring";
+        const ring = true; // Locked in (round 5): a pick shows as the gold ring.
         return (
           <button
             key={c}
@@ -946,7 +973,7 @@ function TimerBar({
 }
 
 function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: boolean; onAgain: () => void }) {
-  const style = useMockup("end");
+  const pressedAgain = useMockup("again");
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
   const [theirs, setTheirs] = useState<"lobby" | "again" | null>(null);
   // The pretend partner presses the same a moment after you; both on Again starts the next game.
@@ -962,7 +989,6 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
     setTheirs(null);
     setMine((m) => (m === c ? null : c));
   };
-  const both = style === "both";
   return (
     <div className="cs-pop flex flex-col items-center gap-3 text-center">
       <Trophy aria-hidden className={`size-10 ${felt ? "text-[#ffd43b]" : "text-primary-edge"}`} />
@@ -972,7 +998,7 @@ function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: bool
       <div className="mt-2 grid w-72 grid-cols-2 gap-2">
         {(["lobby", "again"] as const).map((c) => {
           const pressed = mine === c;
-          const yellow = both ? !pressed : c === "again" && !pressed;
+          const yellow = c === "again" && (!pressed || pressedAgain === "yellow");
           return (
             <button
               key={c}

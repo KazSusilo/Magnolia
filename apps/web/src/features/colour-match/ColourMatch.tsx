@@ -279,7 +279,7 @@ function Settings({
         Colour Match
       </h1>
       <p className="max-w-sm text-center text-sm text-ink-soft">
-        A colour shows for a moment. Make it again from memory. Closest gets the point.
+        See a colour for a moment, then mix it from memory, closest gets the point
       </p>
       <Choice
         title="See the colour for"
@@ -683,7 +683,7 @@ function Guess({
   colours,
 }: ColourMatchProps & { r: Played; role: Role }) {
   const moving = useMotion();
-  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Partner");
+  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Your partner");
   const g = r.guesses[role];
   const won = r.point === role || r.point === "both";
   return (
@@ -732,10 +732,11 @@ function HexTag({ code, where }: { code: string; where: "left" | "centre" }) {
   );
 }
 
-function pointText(p: RoundPoint, names: Record<Role, string>): string {
+/** "You get the point" for you; your partner by name ("Sam gets the point", or "Your partner gets the point"). */
+function pointText(p: RoundPoint, names: Record<Role, string>, you: Role): string {
   if (p === "both") return "A tie: a point each";
   if (p === "none") return "Nobody gets the point";
-  return `${names[p]} gets the point`;
+  return p === you ? "You get the point" : `${names[p]} gets the point`;
 }
 
 function RevealMiddle({
@@ -748,7 +749,7 @@ function RevealMiddle({
   onReady,
   headingRef,
 }: ColourMatchProps & { m: Match; r: Played }) {
-  const names = names_(you, myName, partnerName);
+  const names = names_(you, myName, partnerName, true);
   return (
     <div className="flex flex-col items-center gap-3">
       <div
@@ -760,7 +761,7 @@ function RevealMiddle({
         <HexTag code={hex(r.target)} where="centre" />
       </div>
       <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
-        {pointText(r.point, names)}
+        {pointText(r.point, names, you)}
       </h2>
       {m.screen === "reveal" ? (
         <ReadyBox
@@ -772,23 +773,33 @@ function RevealMiddle({
         />
       ) : (
         // The deciding round (P5): who won, where Next round would be; then the winner screen.
-        <p className="text-sm font-bold text-ink-soft">{matchLine(m, names)}</p>
+        <p className="text-sm font-bold text-ink-soft">{matchLine(m, names, you)}</p>
       )}
     </div>
   );
 }
 
-function matchLine(m: Match, names: Record<Role, string>): string {
+function matchLine(m: Match, names: Record<Role, string>, you: Role): string {
   const o = matchOutcome(
     m.rounds.map((r) => r.point),
     m.settings.bestOf,
   );
+  if (o === you) return "You win the match!";
   return o === "host" || o === "guest" ? `${names[o]} wins the match!` : "It's a draw!";
 }
 
-function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
+/**
+ * Each person's name: on the scoreboard a partner with no name is "Partner" (#57); in sentences "Your partner"
+ * ("Your partner gets the point", #58 P16).
+ */
+function names_(
+  you: Role,
+  myName: string,
+  partnerName: string,
+  sentence = false,
+): Record<Role, string> {
   const mine = myName || "You";
-  const theirs = partnerName || "Partner";
+  const theirs = partnerName || (sentence ? "Your partner" : "Partner");
   return you === "host" ? { host: mine, guest: theirs } : { host: theirs, guest: mine };
 }
 
@@ -812,6 +823,7 @@ function Winner({
   onEnd,
 }: ColourMatchProps & { m: Match }) {
   const names = names_(you, myName, partnerName);
+  const said = names_(you, myName, partnerName, true);
   const partner = other(you);
   const points = m.rounds.map((r) => r.point);
   const outcome = matchOutcome(points, m.settings.bestOf);
@@ -824,7 +836,11 @@ function Winner({
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
       <Trophy aria-hidden className="size-10 text-primary" />
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
-        {outcome === "draw" || outcome === null ? "Draw" : `${names[outcome]} wins!`}
+        {outcome === "draw" || outcome === null
+          ? "Draw"
+          : outcome === you
+            ? "You win!"
+            : `${said[outcome]} wins!`}
       </h1>
       <p data-testid="totals" className="text-lg font-bold">
         <span className="cm-score" style={scoreColour(colours.mine)}>

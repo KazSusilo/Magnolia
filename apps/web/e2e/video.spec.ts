@@ -385,7 +385,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await expectPlaying(page, "partner-video");
 
     await leaveBooth(sam.page);
-    await expect(sam.page).toHaveURL(/\/photobooth$/);
+    await expect(sam.page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     // The tag says "Waiting…" and the box "Waiting for your partner…" (and no video).
     await expect(page.getByTestId("partner-tile")).toHaveText("Waiting for your partner…Waiting…");
     await expect(page.getByTestId("partner-video")).toHaveCount(0);
@@ -479,7 +479,7 @@ test.describe("camera problems (every browser)", () => {
     await page.getByRole("button", { name: "Turn on camera" }).click();
     await expectPlaying(page, "self-video");
     await leaveBooth(page);
-    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     await page.waitForFunction(() =>
       (window as unknown as { __streams: MediaStream[] }).__streams.every((s) =>
         s.getTracks().every((t) => t.readyState === "ended"),

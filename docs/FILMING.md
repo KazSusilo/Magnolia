@@ -676,3 +676,24 @@ won); the screenshots in `docs/progress/57-colour-match-screens/`; the mockup ne
 **Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (Changes); the screenshots; the
 `progress/57-colour-match-screens` tag when it merges. The raw mockup code and the chat history are kept privately,
 outside the repo.
+
+## Chapter 29: Colour Match goes live (#58)
+
+**Goal:** switch the game on for everyone, with its own front door.
+
+**Key moments**
+
+- "When I press create room from Colour Match, my dot should be starting on Colour Match."
+- The page's picture: from recap chips to a looping round, through eight ideas, the owner shaping it each time ("I
+  don't love the idea of text… pictures describe everything").
+- "Why are we testing like this? Can we not just make a control panel?" The mockups got one.
+- Wordplay by the owner: "A memory game in every shade and form".
+- The Bluetooth headphones: found live with the owner listening, Firefox first, then Chrome, then the fix.
+- The check that had been quietly reusing old results.
+
+**Show on screen:** the home page with two live games; Colour Match's page with its loop; the control panel and the
+mockup rounds; the lobby's Random; the screenshots in `docs/progress/58-colour-match-live/`.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (P9–P17, Changes); the
+`exp/colour-match-live-mockups` branch; the `progress/58-colour-match-live` tag when it merges. The raw mockup code
+and the chat history are kept privately, outside the repo.

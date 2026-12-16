@@ -108,11 +108,12 @@ describe("#20 P1, P2: the lobby", () => {
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
+    // (Changed by #58: Colour Match live, second.)
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
+      "Colour Match",
       "Doodle, coming soon",
       "Word Chain, coming soon",
-      "Colour Match, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
     // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.

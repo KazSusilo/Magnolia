@@ -55,7 +55,7 @@ test.describe("being in a booth together", () => {
 
     // Sam leaves on purpose: Alex sees the seat is free again.
     await leaveBooth(sam.page);
-    await expect(sam.page).toHaveURL(/\/photobooth$/);
+    await expect(sam.page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
 
     // Sam comes back with the code.
@@ -89,7 +89,7 @@ test.describe("being in a booth together", () => {
 
     await leaveBooth(sam.page);
     await leaveBooth(page);
-    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     await expect(page.getByRole("region", { name: "Rejoin your room" })).toHaveCount(0);
 
     // The host comes back first, by typing the code…
@@ -257,7 +257,7 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.keyboard.press("Escape");
     await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
     await leaveBooth(page);
-    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     await page.goto("/photobooth?action=create");
     await expect(
       page.getByRole("dialog", { name: "Create a room" }).getByLabel(/your name/i),
@@ -276,7 +276,7 @@ test.describe("P8: a code that leaked: leave and make a new booth", () => {
     await expect(page.getByTestId("room-status")).toHaveText("Stranger is here!");
 
     await leaveBooth(page);
-    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     const newCode = await createBooth(page, "Alex");
     expect(newCode).not.toBe(oldCode);
     await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);

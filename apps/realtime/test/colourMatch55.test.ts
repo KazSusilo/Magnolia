@@ -139,9 +139,25 @@ async function playRound(
 const far = (t: Hsb): Hsb => ({ h: (t.h + 180) % 360, s: t.s, b: t.b });
 
 describe("#55 P10: off until it's finished", () => {
-  it("the lobby can't start Colour Match while it's Coming soon", async () => {
+  it("live (changed by #58): the lobby can start Colour Match without pretending", async () => {
+    vi.restoreAllMocks();
+    mockTurnstile(true);
+    vi.spyOn(Date, "now").mockImplementation(() => now);
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send({ type: "set-activity", activity: "colour-match" });
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-activity", activity: "colour-match" });
+    await untilBoth(
+      room,
+      (b) => b.picks.host === "colour-match" && b.picks.guest === "colour-match",
+    );
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "colour-match" });
+    await untilBoth(room, (b) => b.step === ("colour-match" as never));
+  });
+
+  it("a game still Coming soon (Doodle) can't be started", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    room.host.send({ type: "set-activity", activity: "draw" });
     const err = await room.host.next("error");
     expect(err.about).toBe("activity");
     expect((await roomBooth(room.code)).picks.host).toBe("photobooth");

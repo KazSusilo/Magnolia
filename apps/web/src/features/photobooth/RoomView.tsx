@@ -110,14 +110,14 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
 
   const leave = () => {
     connection.leave();
-    router.push("/photobooth");
+    router.push("/");
   };
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
       {state.phase === "in-room" || roomHasEnded(state) ? null : (
-        <Link href="/photobooth" className={`${button.ghost} -ml-2 self-start`}>
-          <ArrowLeft className="size-4" /> Photobooth
+        <Link href="/" className={`${button.ghost} -ml-2 self-start`}>
+          <ArrowLeft className="size-4" /> All activities
         </Link>
       )}
 

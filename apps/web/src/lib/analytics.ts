@@ -22,10 +22,10 @@ const matches =
 
 /** The booth's random ID (#52 P5), never the code. */
 const booth = matches(/^[a-z0-9]{16}$/);
-const PAGES = ["home", "photobooth", "room", "privacy", "other"] as const;
+const PAGES = ["home", "photobooth", "colour-match", "room", "privacy", "other"] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
-const activity = oneOf("photobooth");
+const activity = oneOf("photobooth", "colour-match");
 const BIG = 10_000_000;
 
 /** P4: exactly these events, each with exactly these properties (and the values each may have). */
@@ -57,7 +57,12 @@ const EVENTS = {
   date_ended: { booth, minutes: whole(0, 24 * 60) },
   activity_started: { booth, activity },
   activity_finished: { booth, activity, seconds: whole(0, 24 * 3600) },
-  activity_left: { booth, activity, step: oneOf("layout", "shoot", "pick", "style", "done") },
+  // (Colour Match's screens for its steps: #58 P9.)
+  activity_left: {
+    booth,
+    activity,
+    step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal"),
+  },
   played_again: { booth, activity },
   photobooth_done: {
     booth,
@@ -66,6 +71,17 @@ const EVENTS = {
     timer: whole(0, 60),
     one_by_one: yesNo,
     retakes: whole(0, 1000),
+  },
+  /** #58 P9: one a match. `scores`: each round's two, whole numbers, yours first ("83-91,40-77"). */
+  colour_match_done: {
+    booth,
+    see: (v) => v === 1 || v === 3 || v === 5,
+    answer: (v) => v === 0 || v === 10 || v === 20 || v === 30,
+    best_of: (v) => v === 3 || v === 5 || v === 7,
+    rounds: whole(1, 7),
+    draw: yesNo,
+    no_answers: whole(0, 7),
+    scores: matches(/^(\d{1,3}-\d{1,3},){0,6}\d{1,3}-\d{1,3}$/),
   },
   keepsake_saved: { booth, activity, format: oneOf("strip", "card") },
   keepsake_failed: { booth, activity, reason: oneOf("drawing", "saving") },
@@ -165,6 +181,7 @@ export function pageName(pathname: string): PageName {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return "home";
   if (p === "/photobooth") return "photobooth";
+  if (p === "/colour-match") return "colour-match";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

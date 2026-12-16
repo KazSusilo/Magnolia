@@ -3,7 +3,7 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
 
 /**
  * #57 Colour Match in real browsers (tests written from docs/specs/55-colour-match.md before the code): two people,
- * real servers, no seeded state. (Switched on for the tests' own servers only: PREVIEW_ACTIVITIES.)
+ * real servers, no seeded state. (Live since #58.)
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -104,7 +104,7 @@ test.describe("#57 Colour Match", () => {
     }
     // P5, P6: who won, after the deciding round's 3 s.
     for (const p of [page, sam.page])
-      await expect(p.getByRole("heading", { name: /wins!|^Draw$/ })).toBeVisible({
+      await expect(p.getByRole("heading", { name: /wins!|^You win!$|^Draw$/ })).toBeVisible({
         timeout: 6000,
       });
     await expect(page.getByText("How was your date?")).toBeVisible();

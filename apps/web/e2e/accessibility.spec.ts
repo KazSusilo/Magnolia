@@ -13,6 +13,14 @@ test.describe("accessibility", () => {
     await expectAccessible(page);
   });
 
+  test("#58: Colour Match's page, and its create pop-up", async ({ page }) => {
+    await page.goto("/colour-match");
+    await expectAccessible(page);
+    await page.goto("/colour-match?action=create");
+    await page.getByRole("dialog", { name: "Create a room" }).waitFor();
+    await expectAccessible(page);
+  });
+
   test("photobooth lobby, including the Rejoin card", async ({ page }) => {
     await page.goto("/photobooth");
     await expectAccessible(page);

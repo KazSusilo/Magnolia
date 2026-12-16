@@ -100,7 +100,7 @@ const ACCENTS = {
   },
 } as const;
 
-function ChoiceCard(props: {
+export function ChoiceCard(props: {
   accent: keyof typeof ACCENTS;
   icon: ReactNode;
   title: string;

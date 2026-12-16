@@ -123,7 +123,7 @@ test.describe("@media the shoot", () => {
     await expect(page.getByRole("button", { name: "Snap" })).toBeEnabled(); // (greyed out for the second until the photo counts)
 
     await leaveBooth(page);
-    await expect(page).toHaveURL(/\/photobooth$/);
+    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
     await page.goto(`/room/${code}`);
     await expect(page.getByRole("img", { name: "Photo 1, your half", exact: true })).toBeVisible({
       timeout: 10_000,

@@ -6,9 +6,9 @@ import { z } from "zod";
  */
 export const ROOM_ACTIVITIES = [
   { id: "photobooth", available: true },
+  { id: "colour-match", available: true },
   { id: "draw", available: false },
   { id: "word-chain", available: false },
-  { id: "colour-match", available: false },
 ] as const;
 
 export type ActivityId = (typeof ROOM_ACTIVITIES)[number]["id"];

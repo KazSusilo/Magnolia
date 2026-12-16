@@ -318,10 +318,10 @@ describe("#57: trying it before it's finished (local only)", () => {
     expect(previewActivities("")).toEqual([]);
     expect(previewActivities(undefined)).toEqual([]);
   });
-  it("only what's listed is switched on", () => {
-    expect(activityAvailable("colour-match")).toBe(false);
-    expect(activityAvailable("colour-match", ["colour-match"])).toBe(true);
-    expect(activityAvailable("draw", ["colour-match"])).toBe(false);
+  it("only what's listed is switched on (changed by #58: Colour Match is live; Doodle isn't)", () => {
+    expect(activityAvailable("draw")).toBe(false);
+    expect(activityAvailable("draw", ["draw"])).toBe(true);
+    expect(activityAvailable("word-chain", ["draw"])).toBe(false);
   });
 });
 

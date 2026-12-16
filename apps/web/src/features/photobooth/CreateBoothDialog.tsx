@@ -13,11 +13,13 @@ import { NameField } from "./NameField";
 import { roomPath } from "@/features/rooms/roomLinks";
 
 interface Props {
+  /** #58 P13: picked for you in the room's lobby (the activity's page you created it from). */
+  activity?: string;
   open: boolean;
   onClose: () => void;
 }
 
-export function CreateBoothDialog({ open, onClose }: Props) {
+export function CreateBoothDialog({ open, onClose, activity }: Props) {
   return (
     <Dialog
       open={open}
@@ -25,12 +27,12 @@ export function CreateBoothDialog({ open, onClose }: Props) {
       title="Create a room"
       description="Get a code to send to your partner"
     >
-      <CreateForm />
+      <CreateForm activity={activity} />
     </Dialog>
   );
 }
 
-function CreateForm() {
+function CreateForm({ activity }: { activity?: string }) {
   const router = useRouter();
   const remembered = useDisplayName();
   const [name, setName] = useState<string | null>(null); // null = untouched, show the remembered name
@@ -53,6 +55,12 @@ function CreateForm() {
           saveSeatKey(result.code, result.seatKey);
           // #52 P4: the start of every date.
           track("booth_created", { booth: result.boothId });
+          // The activity you came from is picked for you as you arrive (then your partner joins on it).
+          try {
+            if (activity) sessionStorage.setItem(`magnolia:start:${result.code}`, activity);
+          } catch {
+            // (Storage blocked: the room still opens, on the lobby's own default: review M2.)
+          }
           router.push(roomPath(result.code));
           return;
         }

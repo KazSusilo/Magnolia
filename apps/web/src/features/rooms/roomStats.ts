@@ -1,4 +1,4 @@
-import type { BoothState, Peer } from "@magnolia/shared";
+import { matchOutcome, type BoothState, type Peer } from "@magnolia/shared";
 import { getBooth, setBooth, track } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 
@@ -13,7 +13,11 @@ const joinedSent = new Set<string>();
 const apartSent = new Set<string>();
 
 type Step = BoothState["step"];
-const inActivity = (step: Step) => step !== "lobby" && step !== "done";
+/** Where you are, for the stats: the step, or Colour Match's screen (#58 P9). */
+type Where = Exclude<Step, "colour-match"> | "settings" | "round" | "reveal" | "end";
+const inActivity = (w: Where) => w !== "lobby" && w !== "done" && w !== "end";
+const whereIn = (b: BoothState): Where =>
+  b.step === "colour-match" ? (b.colourMatch?.screen ?? "settings") : b.step;
 
 function waitBucket(ms: number) {
   if (ms < 30_000) return "under 30 s";
@@ -29,7 +33,7 @@ function waitBucket(ms: number) {
 export class RoomStats {
   private firstIn: number | null = null;
   private role: Peer["role"] | null = null;
-  private step: Step | null = null;
+  private step: Where | null = null;
   private activity = "photobooth";
   private startedAt = 0;
   private retakes = 0;
@@ -85,15 +89,17 @@ export class RoomStats {
     if (next.phase !== "in-room") return;
     const b = next.booth;
     this.hoursApart(b);
-    const from = prev.phase === "in-room" ? prev.booth.step : (this.step ?? b.step);
-    this.step = b.step;
+    const here = whereIn(b);
+    const from = prev.phase === "in-room" ? whereIn(prev.booth) : (this.step ?? here);
+    this.step = here;
     this.activity = b.activity;
     // Stopped mid-shoot, to be started again (remembered across reconnects: review).
     const stopped = b.step === "shoot" && b.shoot.stopped !== null;
     if (stopped && !this.wasStopped) this.retakes++;
     this.wasStopped = stopped;
-    if (from === b.step) return;
-    if (from === "lobby" && b.step !== "lobby") this.start();
+    if (from === here) return;
+    if (from === "lobby" && here !== "lobby") this.start();
+    else if (b.step === "colour-match") this.colourMatch(b, from, here);
     else if (from === "done" && b.step === "layout") {
       track("played_again", { activity: b.activity });
       this.start();
@@ -115,6 +121,41 @@ export class RoomStats {
     } else if (b.step === "lobby" && inActivity(from)) {
       track("activity_left", { activity: b.activity, step: from });
     }
+  }
+
+  /** #58 P9: Colour Match: Again; who won (finished, and the match's summary, once). */
+  private colourMatch(b: BoothState, from: Where, here: Where) {
+    const m = b.colourMatch;
+    if (!m) return;
+    if (from === "end" && here === "settings") {
+      track("played_again", { activity: b.activity });
+      this.start();
+      return;
+    }
+    if (here !== "end") return;
+    track("activity_finished", {
+      activity: b.activity,
+      seconds: this.startedAt
+        ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+        : undefined,
+    });
+    // One a match (P9): the host's browser sends it, the host's scores first (review L5: both used to).
+    if (this.role !== "host") return;
+    track("colour_match_done", {
+      see: m.settings.see,
+      answer: m.settings.answer ?? 0,
+      best_of: m.settings.bestOf,
+      rounds: m.rounds.length,
+      draw:
+        matchOutcome(
+          m.rounds.map((r) => r.point),
+          m.settings.bestOf,
+        ) === "draw",
+      no_answers: m.rounds.filter((r) => r.point === "none").length,
+      scores: m.rounds
+        .map((r) => `${Math.round(r.scores.host)}-${Math.round(r.scores.guest)}`)
+        .join(","),
+    });
   }
 
   /** Leaving the page or the booth (once). */

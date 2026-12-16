@@ -53,12 +53,12 @@ describe("P1, P2: the home page", () => {
     expect(footer.querySelector("svg")).not.toBeNull();
   });
 
-  it("four cards: Photobooth, Doodle, Word Chain, Colour Match; the three new ones say just 'Coming soon'", () => {
+  it("four cards: Photobooth, Colour Match, Doodle, Word Chain (changed by #58: Colour Match live, second)", () => {
     expect(ACTIVITIES.map((a) => [a.name, a.description, a.status])).toEqual([
       ["Photobooth", "Create memories with a digital photo strip", "available"],
+      ["Colour Match", "A memory game in every shade and form", "available"],
       ["Doodle", "Draw on the same page at the same time", "coming-soon"],
       ["Word Chain", "Coming soon", "coming-soon"],
-      ["Colour Match", "Coming soon", "coming-soon"],
     ]);
     render(<HomePage />);
     for (const gone of ["Questions", "Mini-games", "Draw Together", "Card Streak"])
@@ -193,9 +193,10 @@ describe("P15: under Select", () => {
   });
 });
 
+// (By id: #58 put Colour Match second.)
 const ACTS: PickerActivity[] = [
-  { ...LOBBY_ACTIVITIES[0]! },
-  { ...LOBBY_ACTIVITIES[1]!, available: true },
+  { ...LOBBY_ACTIVITIES.find((a) => a.id === "photobooth")! },
+  { ...LOBBY_ACTIVITIES.find((a) => a.id === "draw")!, available: true },
 ];
 function picker(p: Partial<React.ComponentProps<typeof ActivityPicker>> = {}) {
   const props: React.ComponentProps<typeof ActivityPicker> = {

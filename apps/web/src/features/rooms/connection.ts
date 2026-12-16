@@ -4,6 +4,8 @@ import {
   STEPS,
   localCardDate,
   parseServerMessage,
+  ActivityIdSchema,
+  activityAvailable,
   type ActivityId,
   type BoothState,
   type ClientMessage,
@@ -696,6 +698,18 @@ export class RoomConnection {
         });
         this.rememberRoomColour(msg.booth, msg.you.role);
         this.emit({ type: "welcome", you: msg.you, peers: msg.peers });
+        // #58 P13: made from an activity's own page: that activity is picked for you as you arrive (once); your
+        // partner then joins on it (#30 P15).
+        try {
+          const key = `magnolia:start:${this.code}`;
+          const start = sessionStorage.getItem(key);
+          sessionStorage.removeItem(key);
+          const known = ActivityIdSchema.safeParse(start);
+          if (known.success && activityAvailable(known.data) && msg.booth.step === "lobby")
+            this.setActivity(known.data);
+        } catch {
+          // (no storage: the lobby's own default)
+        }
         return;
       case "peer-joined":
       case "peer-updated":

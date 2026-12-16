@@ -245,7 +245,8 @@ describe("RoomView: in the room", () => {
       }),
     );
     expect(ws.messages.at(-1)).toEqual({ type: "leave" });
-    expect(push).toHaveBeenCalledWith("/photobooth");
+    // (Changed by #58 P14: home, which shows every activity.)
+    expect(push).toHaveBeenCalledWith("/");
   });
 });
 

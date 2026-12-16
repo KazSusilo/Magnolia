@@ -59,7 +59,9 @@ describe("#58 P10, P11: live on the home page and in the lobby", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     const order = ["Photobooth", "Colour Match", "Doodle", "Word Chain"];
-    expect(order.map((n) => items.findIndex((i) => within(i).queryByText(n)))).toEqual([0, 1, 2, 3]);
+    expect(order.map((n) => items.findIndex((i) => within(i).queryByText(n)))).toEqual([
+      0, 1, 2, 3,
+    ]);
   });
 
   it("its card: “A memory game in every shade and form”, linking to its own page", () => {
@@ -72,7 +74,9 @@ describe("#58 P10, P11: live on the home page and in the lobby", () => {
   it("the lobby's line and time; no full stops", () => {
     const a = LOBBY_ACTIVITIES.find((x) => x.id === "colour-match")!;
     expect(a.available).toBe(true);
-    expect(a.line).toBe("See a colour for a moment, then mix it from memory, closest gets the point");
+    expect(a.line).toBe(
+      "See a colour for a moment, then mix it from memory, closest gets the point",
+    );
     expect(a.time).toBe("About 3 minutes");
   });
 });
@@ -81,7 +85,9 @@ describe("#58 P12: its own page", () => {
   it("“Colour Match”, the owner's tagline, Create and Join", () => {
     render(<ColourMatchPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Colour Match" })).toBeTruthy();
-    expect(screen.getByText("Remember the hue, mix it anew, see who's closer of you two")).toBeTruthy();
+    expect(
+      screen.getByText("Remember the hue, mix it anew, see who's closer of you two"),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: /Create/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Join/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /All activities/ }).getAttribute("href")).toBe("/");
@@ -95,6 +101,38 @@ describe("#58 P12: its own page", () => {
     expect(within(pic).getAllByTestId("picture-bar")).toHaveLength(3);
     // No names, no words: only the countdown's number, "?" and the hex codes and scores at the reveal.
     expect(pic.textContent).not.toMatch(/Alex|Sam|Remember|colour/i);
+  });
+
+  it("review: a page whose frames carry another clock's time doesn't crash (it ran out of stack)", () => {
+    let frames = 0;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      // (A frame timestamp from a different clock, far ahead: as under the browser tests' fake clock.)
+      if (frames++ < 3) setTimeout(() => cb(9_000_000_000_000), 0);
+      return frames;
+    });
+    vi.useFakeTimers();
+    expect(() => {
+      render(<ColourMatchPage />);
+      act(() => vi.advanceTimersByTime(50));
+    }).not.toThrow();
+    expect(screen.getByTestId("round-picture")).toBeTruthy();
+  });
+
+  it("review: even a clock days ahead works out its round without building up", () => {
+    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(3 * 24 * 3600 * 1000);
+    let fired = false;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      if (!fired) {
+        fired = true;
+        setTimeout(() => cb(0), 0);
+      }
+      return 1;
+    });
+    vi.useFakeTimers();
+    expect(() => {
+      render(<ColourMatchPage />);
+      act(() => vi.advanceTimersByTime(50));
+    }).not.toThrow();
   });
 
   it("your partner's square shows “?” until the reveal", () => {
@@ -131,7 +169,11 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
     createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
   });
   const callDeps = {
-    openCamera: async () => ({ ok: true as const, stream: asStream(new FakeStream()), hasMic: true }),
+    openCamera: async () => ({
+      ok: true as const,
+      stream: asStream(new FakeStream()),
+      hasMic: true,
+    }),
     createLink: (opts: PeerLinkOptions) => ({
       session: opts.session,
       setLocalStream: () => {},
@@ -179,7 +221,11 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
   it("#58 P14: Leave goes home", async () => {
     await arrive(lobby);
     fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Leave room" })).getByRole("button", { name: "Leave" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Leave room" })).getByRole("button", {
+        name: "Leave",
+      }),
+    );
     expect(push).toHaveBeenCalledWith("/");
   });
 });
@@ -203,7 +249,9 @@ describe("#58 P15: Random in the panel's corner", () => {
 
   it("with two live activities it's in the panel (no row of its own above it)", () => {
     render(<ActivityPicker {...props()} />);
-    expect(within(screen.getByTestId("pick-panel")).getByRole("button", { name: "Random" })).toBeTruthy();
+    expect(
+      within(screen.getByTestId("pick-panel")).getByRole("button", { name: "Random" }),
+    ).toBeTruthy();
   });
 
   it("while it rolls, the panel keeps the pick from before; once it lands, the new one", () => {
@@ -213,7 +261,11 @@ describe("#58 P15: Random in the panel's corner", () => {
     expect(title()).toContain("Colour Match");
     r.rerender(
       <ActivityPicker
-        {...props({ mine: "photobooth", theirs: "photobooth", roll: { activity: "photobooth", at: Date.now() } })}
+        {...props({
+          mine: "photobooth",
+          theirs: "photobooth",
+          roll: { activity: "photobooth", at: Date.now() },
+        })}
       />,
     );
     expect(title()).toContain("Colour Match");
@@ -226,10 +278,16 @@ describe("#58 P15: Random in the panel's corner", () => {
   it("an old roll (back in the lobby later): the pick at once", () => {
     render(
       <ActivityPicker
-        {...props({ mine: "photobooth", theirs: "photobooth", roll: { activity: "photobooth", at: Date.now() - 60_000 } })}
+        {...props({
+          mine: "photobooth",
+          theirs: "photobooth",
+          roll: { activity: "photobooth", at: Date.now() - 60_000 },
+        })}
       />,
     );
-    expect(within(screen.getByTestId("pick-panel")).getByRole("heading").textContent).toContain("Photobooth");
+    expect(within(screen.getByTestId("pick-panel")).getByRole("heading").textContent).toContain(
+      "Photobooth",
+    );
   });
 });
 
@@ -249,7 +307,11 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
   });
   const callDeps = {
-    openCamera: async () => ({ ok: true as const, stream: asStream(new FakeStream()), hasMic: true }),
+    openCamera: async () => ({
+      ok: true as const,
+      stream: asStream(new FakeStream()),
+      hasMic: true,
+    }),
     createLink: (opts: PeerLinkOptions) => ({
       session: opts.session,
       setLocalStream: () => {},
@@ -280,7 +342,13 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     const ws = FakeSocket.latest();
     act(() => {
       ws.serverOpen();
-      ws.serverSend({ type: "welcome", you: { role: "host", name: "Alex" }, peers: [{ role: "guest", name: "Sam" }], maxParticipants: 2, booth: b });
+      ws.serverSend({
+        type: "welcome",
+        you: { role: "host", name: "Alex" },
+        peers: [{ role: "guest", name: "Sam" }],
+        maxParticipants: 2,
+        booth: b,
+      });
     });
   }
 
@@ -302,6 +370,10 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
 
   it("the settings screen's line has no full stops", async () => {
     await show(booth({}));
-    expect(screen.getByText("See a colour for a moment, then mix it from memory, closest gets the point")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "See a colour for a moment, then mix it from memory, closest gets the point",
+      ),
+    ).toBeTruthy();
   });
 });

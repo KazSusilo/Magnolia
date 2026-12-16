@@ -35,8 +35,10 @@ function useClock() {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const start = performance.now();
     let f = 0;
-    const loop = (now: number) => {
-      setT(now - start);
+    // (One clock for both ends: the frame's own timestamp can come from another clock, e.g. under a test's fake
+    // one, and then the difference was huge.)
+    const loop = () => {
+      setT(Math.max(0, performance.now() - start));
       f = requestAnimationFrame(loop);
     };
     f = requestAnimationFrame(loop);
@@ -51,13 +53,25 @@ const mix = (a: Hsb, b: Hsb, k: number): Hsb => {
   // (Fractions, not whole numbers: the thumbs glide instead of stepping.)
   return { h: (a.h + dh * k + 360) % 360, s: a.s + (b.s - a.s) * k, b: a.b + (b.b - a.b) * k };
 };
-const whole = (c: Hsb): Hsb => ({ h: Math.round(c.h) % 360, s: Math.round(c.s), b: Math.round(c.b) });
+const whole = (c: Hsb): Hsb => ({
+  h: Math.round(c.h) % 360,
+  s: Math.round(c.s),
+  b: Math.round(c.b),
+});
 
 /** A pretend round: the colour, where each of you starts, and where you end up (near it, one of you nearer). */
 function round(n: number) {
   const r = rng(n + 1);
-  const colour: Hsb = { h: Math.floor(r() * 360), s: 50 + Math.floor(r() * 45), b: 60 + Math.floor(r() * 35) };
-  const start = (): Hsb => ({ h: Math.floor(r() * 360), s: 20 + Math.floor(r() * 70), b: 30 + Math.floor(r() * 65) });
+  const colour: Hsb = {
+    h: Math.floor(r() * 360),
+    s: 50 + Math.floor(r() * 45),
+    b: 60 + Math.floor(r() * 35),
+  };
+  const start = (): Hsb => ({
+    h: Math.floor(r() * 360),
+    s: 20 + Math.floor(r() * 70),
+    b: 30 + Math.floor(r() * 65),
+  });
   const near = (by: number): Hsb => ({
     h: (colour.h + (r() - 0.5) * by * 2 + 360) % 360,
     s: Math.min(100, Math.max(0, colour.s + (r() - 0.5) * by)),
@@ -71,7 +85,10 @@ function round(n: number) {
 /** The three bars as the game draws them (for show), each thumb in the colour. */
 function Bars({ c, small = false }: { c: Hsb; small?: boolean }) {
   const bars: Array<[number, string]> = [
-    [c.h / 359, `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css({ h, s: c.s, b: c.b })).join(",")})`],
+    [
+      c.h / 359,
+      `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css({ h, s: c.s, b: c.b })).join(",")})`,
+    ],
     [c.s / 100, `linear-gradient(to right, ${css({ ...c, s: 0 })}, ${css({ ...c, s: 100 })})`],
     [c.b / 100, `linear-gradient(to right, ${css({ ...c, b: 0 })}, ${css({ ...c, b: 100 })})`],
   ];
@@ -109,8 +126,18 @@ interface LoopRound {
   scores: { you: number; partner: number };
 }
 const loopCache = new Map<number, LoopRound>();
-function loopRound(n: number): LoopRound {
-  if (!loopCache.has(n)) loopCache.set(n, loopRoundUncached(n));
+/** The loop restarts its numbering every this many rounds (about 3 hours), so the work never builds up. */
+const LOOP_ROUNDS = 1000;
+/**
+ * Round `n` of the loop. Worked out upwards from the last round already known (a plain loop, not a chain of calls:
+ * a page that starts with a large clock asked for thousands at once and ran out of stack).
+ */
+function loopRound(at: number): LoopRound {
+  const n = at % LOOP_ROUNDS;
+  if (loopCache.has(n)) return loopCache.get(n)!;
+  let k = 0;
+  while (loopCache.has(k) && k < n) k++;
+  for (; k <= n; k++) loopCache.set(k, loopRoundUncached(k));
   return loopCache.get(n)!;
 }
 function loopRoundUncached(n: number): LoopRound {
@@ -120,8 +147,13 @@ function loopRoundUncached(n: number): LoopRound {
   const swap = a >= b !== (n % 2 === 0);
   const g = swap ? { you: r.partner, partner: r.you } : { you: r.you, partner: r.partner };
   // (Your bars start where you left them last round: they stay on screen, so they never jump.)
-  const from: Hsb = n === 0 ? g.you.from : loopRound(n - 1).g.you.to;
-  return { r, g: { ...g, you: { from, to: g.you.to } }, scores: swap ? { you: b, partner: a } : { you: a, partner: b } };
+  // (Only ever asked for once the round before is known: see loopRound.)
+  const from: Hsb = n === 0 ? g.you.from : loopCache.get(n - 1)!.g.you.to;
+  return {
+    r,
+    g: { ...g, you: { from, to: g.you.to } },
+    scores: swap ? { you: b, partner: a } : { you: a, partner: b },
+  };
 }
 
 export function RoundPicture() {
@@ -194,13 +226,21 @@ export function RoundPicture() {
             style={{ background: showing ? css(g.partner.to) : "var(--muted)" }}
           >
             {!showing && (
-              <span className="font-black text-muted-foreground/60" style={{ fontSize: "min(3rem, 9cqw)" }}>
+              <span
+                className="font-black text-muted-foreground/60"
+                style={{ fontSize: "min(3rem, 9cqw)" }}
+              >
                 ?
               </span>
             )}
             {showing && <Tag code={hex(whole(g.partner.to))} />}
           </div>
-          <Points show={showing} text={counted(scores.partner)} won={!youWin && count >= 1} ink={BLUE} />
+          <Points
+            show={showing}
+            text={counted(scores.partner)}
+            won={!youWin && count >= 1}
+            ink={BLUE}
+          />
         </div>
       </div>
       {/* The yellow bar while you answer (and while you remember, 9) */}
@@ -235,11 +275,28 @@ function Tag({ code, centre = false }: { code: string; centre?: boolean }) {
   );
 }
 
-function Points({ show, text, won, ink }: { show: boolean; text: string; won: boolean; ink: string }) {
+function Points({
+  show,
+  text,
+  won,
+  ink,
+}: {
+  show: boolean;
+  text: string;
+  won: boolean;
+  ink: string;
+}) {
   return (
-    <span className={`flex h-7 items-center gap-1.5 text-lg font-black tabular-nums ${show ? "" : "invisible"}`} style={{ color: ink }}>
+    <span
+      className={`flex h-7 items-center gap-1.5 text-lg font-black tabular-nums ${show ? "" : "invisible"}`}
+      style={{ color: ink }}
+    >
       {text}
-      {won && <span className="cm-pop rounded-full bg-primary px-2 text-xs leading-5 text-primary-foreground">+1</span>}
+      {won && (
+        <span className="cm-pop rounded-full bg-primary px-2 text-xs leading-5 text-primary-foreground">
+          +1
+        </span>
+      )}
     </span>
   );
 }

@@ -198,7 +198,8 @@ describe("#30 P22: Coming soon can't be picked", () => {
 });
 
 describe("#30 P17: Random (the room chooses)", () => {
-  it("boundary: with 1 available (today) the room refuses a roll", async () => {
+  it("boundary: with 1 available the room refuses a roll (changed by #58: 2 are live today, so pretend 1)", async () => {
+    pretendAvailable(["photobooth"]);
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "roll" });
     expect((await room.host.next("error")).code).toBe("not-allowed");

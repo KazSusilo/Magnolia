@@ -19,10 +19,10 @@ describe("HomePage", () => {
     }
   });
 
-  it("#01 P2: the four activities appear in the agreed order: Photobooth, Doodle, Word Chain, Colour Match (changed by #32 P2)", () => {
+  it("#01 P2: the four activities appear in the agreed order: Photobooth, Colour Match, Doodle, Word Chain (changed by #32 P2; by #58 P11: the live ones first)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    const agreed = ["Photobooth", "Doodle", "Word Chain", "Colour Match"];
+    const agreed = ["Photobooth", "Colour Match", "Doodle", "Word Chain"];
     expect(items).toHaveLength(4);
     // Card n carries the n-th name (as its own text, not just somewhere in a description).
     expect(agreed.map((name) => items.findIndex((i) => within(i).queryByText(name)))).toEqual([

@@ -64,9 +64,21 @@ const played = (host: number, guest: number, point: Played["point"], g = true): 
 });
 const lobby = room(null);
 const settings = room({});
-const playing = room({ screen: "round", round: { startedAt: 0, pausedAt: null, target: C, locked: { host: false, guest: false }, guesses: { host: null, guest: null } } });
+const playing = room({
+  screen: "round",
+  round: {
+    startedAt: 0,
+    pausedAt: null,
+    target: C,
+    locked: { host: false, guest: false },
+    guesses: { host: null, guest: null },
+  },
+});
 const reveal = room({ screen: "reveal", rounds: [played(82.6, 40.2, "host")] });
-const end = room({ screen: "end", rounds: [played(82.6, 40.2, "host"), played(91.4, 77.5, "host")] });
+const end = room({
+  screen: "end",
+  rounds: [played(82.6, 40.2, "host"), played(91.4, 77.5, "host")],
+});
 
 function play(...states: RoomState[]) {
   const s = new RoomStats(() => now);
@@ -82,7 +94,9 @@ describe("#58 P9: Colour Match's activity events", () => {
   it("started, from the lobby", async () => {
     play(lobby, settings);
     await flush();
-    expect(events("activity_started")).toEqual([expect.objectContaining({ activity: "colour-match" })]);
+    expect(events("activity_started")).toEqual([
+      expect.objectContaining({ activity: "colour-match" }),
+    ]);
   });
 
   it("finished: the who-won screen (with how long it took)", async () => {
@@ -154,7 +168,11 @@ describe("#58 P9: colour_match_done, once a match", () => {
     const me: Peer = { role: "guest", name: "Sam" };
     s.welcome({ you: me, boothId: BOOTH, openedAt: 1000, at: 2000 });
     const m = { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }) };
-    const draw = room({ ...m, screen: "end", rounds: [played(60, 70, "both"), played(55, 30, "both")] });
+    const draw = room({
+      ...m,
+      screen: "end",
+      rounds: [played(60, 70, "both"), played(55, 30, "both")],
+    });
     s.update({ ...room({ ...m }), you: me } as RoomState, { ...draw, you: me } as RoomState);
     await flush();
     expect(events("colour_match_done")).toEqual([

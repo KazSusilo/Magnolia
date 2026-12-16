@@ -9,8 +9,8 @@ test.describe("home page", () => {
     for (const name of ["Photobooth", "Doodle", "Word Chain", "Colour Match"]) {
       await expect(page.getByText(name, { exact: true })).toBeVisible();
     }
-    // Three "Coming soon" badges, plus Word Chain's and Colour Match's line (#32 P2).
-    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(5);
+    // Two "Coming soon" badges, plus Word Chain's line (#32 P2; changed by #58: Colour Match is live).
+    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(3);
   });
 
   test("Photobooth card opens the photobooth page", async ({ page }) => {

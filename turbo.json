@@ -9,12 +9,18 @@
       "cache": false,
       "persistent": true
     },
-    "lint": {},
-    "typecheck": {},
+    "lint": {
+      "dependsOn": ["^lint"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"]
+    },
     "test": {
+      "dependsOn": ["^test"],
       "outputs": []
     },
     "test:coverage": {
+      "dependsOn": ["^test:coverage"],
       "outputs": ["coverage/**"]
     }
   }

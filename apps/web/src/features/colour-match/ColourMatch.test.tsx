@@ -409,12 +409,12 @@ describe("#57 P5: the deciding round", () => {
   it("its reveal stays 3 s (no Next round), then who won", async () => {
     const ws = await renderRoom(reveal2());
     void ws;
-    expect(screen.getByText("Alex gets the point")).toBeTruthy();
+    expect(screen.getByText("You get the point")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Next round" })).toBeNull();
     tick(2900);
-    expect(screen.queryByRole("heading", { name: "Alex wins!" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "You win!" })).toBeNull();
     tick(200);
-    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
   });
   function reveal2() {
     return booth({ screen: "end", rounds: [played("host"), played("host")] });
@@ -436,9 +436,9 @@ describe("#57 P6: who won", () => {
     return ws;
   }
 
-  it("“Alex wins!”, the totals", async () => {
+  it("“You win!” (changed by #58 P16: you are “You”), the totals", async () => {
     await atEnd(["host", "guest", "host"], 3);
-    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
     expect(screen.getByTestId("totals").textContent).toBe("Alex 2 – 1 Sam");
   });
 
@@ -572,14 +572,14 @@ describe("#57 review (independent review, part 2)", () => {
       });
     const ws = await renderRoom(end(TARGET));
     tick(3100);
-    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
     update(ws, booth());
     expect(screen.getByRole("heading", { name: "Colour Match" })).toBeTruthy();
     update(ws, end(FAR));
     tick(2900);
-    expect(screen.queryByRole("heading", { name: "Alex wins!" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "You win!" })).toBeNull();
     tick(200);
-    expect(screen.getByRole("heading", { name: "Alex wins!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
   });
 
   it("M2: your partner comes back mid-match: the colour never flashes back", async () => {
@@ -626,7 +626,7 @@ describe("#57 review (independent review, part 2)", () => {
       me: guest,
     });
     tick(3100);
-    expect(screen.getByRole("heading", { name: "Sam wins!" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
     expect(screen.getByTestId("totals").textContent).toBe("Sam 2 – 0 Alex");
     expect(within(screen.getByRole("banner")).getByTestId("score").textContent).toBe(
       "Sam 2 – 0 Alex",
@@ -640,9 +640,9 @@ describe("#57 review (independent review, part 2)", () => {
 });
 
 describe("#57 P5: the deciding round's reveal", () => {
-  it("“Alex wins the match!” where Next round would be", async () => {
+  it("“You win the match!” where Next round would be (changed by #58 P16)", async () => {
     await renderRoom(booth({ screen: "end", rounds: [played("host"), played("host")] }));
-    expect(screen.getByText("Alex wins the match!")).toBeTruthy();
+    expect(screen.getByText("You win the match!")).toBeTruthy();
   });
   it("“It's a draw!”", async () => {
     await renderRoom(booth({ screen: "end", rounds: [played("both"), played("both")] }));

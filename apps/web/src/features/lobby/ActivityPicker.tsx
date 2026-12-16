@@ -75,9 +75,11 @@ function useRoll(
   roll: { activity: string; at: number } | null,
   clockOffset: number,
   onStart: () => void,
-): { lit: string | null; landed: string | null } {
+): { lit: string | null; landed: string | null; settled: boolean } {
   const [lit, setLit] = useState<string | null>(null);
   const [landed, setLanded] = useState<string | null>(null);
+  // Which roll has finished (or was already over): until then the panel keeps the pick from before it.
+  const [doneAt, setDoneAt] = useState<number | null>(null);
   const at = roll?.at ?? null;
   const activity = roll?.activity ?? null;
   const start = useRef(onStart);
@@ -87,11 +89,16 @@ function useRoll(
   useEffect(() => {
     if (at === null || activity === null) return;
     const left = ROLL_MS - (Date.now() + clockOffset - at);
-    if (left <= 100) return; // an old roll (back in the lobby later): nothing to play or announce
+    if (left <= 100) {
+      // An old roll (back in the lobby later): nothing to play or announce.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDoneAt(at);
+      return;
+    }
     start.current();
     if (reducedMotion() || order.length === 0) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setLanded(activity);
+      setDoneAt(at);
       return;
     }
     const target = Math.max(0, order.indexOf(activity));
@@ -108,6 +115,7 @@ function useRoll(
       setTimeout(() => {
         setLit(null);
         setLanded(activity);
+        setDoneAt(at);
       }, left),
     );
     return () => {
@@ -116,7 +124,7 @@ function useRoll(
     };
     // (Keyed on the roll itself, its start and where it lands: not on the object, which every update replaces.)
   }, [at, activity, clockOffset, order]);
-  return { lit, landed };
+  return { lit, landed, settled: at === null || doneAt === at };
 }
 
 /**
@@ -164,9 +172,21 @@ export function ActivityPicker({
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
   const tabs = activities.length >= TABS_FROM;
   const random = activities.filter((a) => a.available && !a.preview).length >= RANDOM_FROM;
+  // #58 P15: Random in the panel's top-right corner (no row of its own: the lobby still fits 1280 × 800).
+  const randomButton = (cls: string) => (
+    <button
+      type="button"
+      aria-label="Random"
+      onClick={() => !rolling && onRandom()}
+      aria-disabled={rolling || undefined}
+      className={cls}
+    >
+      <Shuffle aria-hidden className="size-4" /> <span>Random</span>
+    </button>
+  );
   const order = useMemo(() => activities.map((a) => a.id), [activities]);
   // A roll brings both screens to All (and you stay there once it lands).
-  const { lit, landed: landedId } = useRoll(order, roll, clockOffset, () => setTab("all"));
+  const { lit, landed: landedId, settled } = useRoll(order, roll, clockOffset, () => setTab("all"));
   const rolling = lit !== null;
   const landedName = landedId ? activities.find((x) => x.id === landedId)?.name : undefined;
   const landed = landedName ? `Random picked ${landedName} for you both` : "";
@@ -174,7 +194,10 @@ export function ActivityPicker({
   const listRef = useRef<HTMLDivElement>(null);
 
   const byId = (id: string) => activities.find((a) => a.id === id) ?? activities[0]!;
-  const a = byId(mine);
+  // While Random's highlight runs, the panel keeps the pick from before; it changes once the roll lands.
+  const [before, setBefore] = useState(mine);
+  if (settled && before !== mine) setBefore(mine);
+  const a = byId(settled ? mine : before);
   const alone = theirs === null;
   const agree = !alone && mine === theirs;
   const who = partnerName || "your partner";
@@ -187,7 +210,7 @@ export function ActivityPicker({
       <h2 id="what" ref={headingRef} tabIndex={-1} className="sr-only">
         What shall we do?
       </h2>
-      {(tabs || random) && (
+      {tabs && (
         <div className="mb-3 flex items-center gap-3">
           {tabs && (
             <div
@@ -220,18 +243,6 @@ export function ActivityPicker({
                 );
               })}
             </div>
-          )}
-          {random && (
-            <button
-              type="button"
-              aria-label="Random"
-              onClick={() => !rolling && onRandom()}
-              aria-disabled={rolling || undefined}
-              className={`${button.secondary} ml-auto h-10 shrink-0`}
-            >
-              <Shuffle aria-hidden className="size-4" />{" "}
-              <span className="hidden sm:inline">Random</span>
-            </button>
           )}
         </div>
       )}
@@ -302,7 +313,8 @@ export function ActivityPicker({
         </div>
 
         {/* Your pick, always described; then Ready, or Go to their pick. */}
-        <div data-testid="pick-panel" className={`flex flex-col p-5 ${panel}`}>
+        <div data-testid="pick-panel" className={`relative flex flex-col p-5 ${panel}`}>
+          {random && randomButton(`${button.secondary} absolute top-4 right-4 h-9 px-4 text-sm`)}
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
             <Dots mine theirs={agree} me={myColour} them={partnerColour} size="size-3.5" />
             {agree ? "You both picked" : "You picked"}
@@ -328,18 +340,20 @@ export function ActivityPicker({
               </p>
             ) : (
               <>
-                <button
-                  type="button"
-                  disabled={!a.available || rolling}
-                  onClick={() => onReady(!ready.me)}
-                  className={
-                    ready.me
-                      ? `${button.secondary} h-14 w-full text-base`
-                      : `${button.primary} h-14 w-full text-lg`
-                  }
-                >
-                  {!a.available ? "Coming soon" : ready.me ? "Not ready" : "Ready"}
-                </button>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={!a.available || rolling}
+                    onClick={() => onReady(!ready.me)}
+                    className={
+                      ready.me
+                        ? `${button.secondary} h-14 w-full text-base`
+                        : `${button.primary} h-14 w-full text-lg`
+                    }
+                  >
+                    {!a.available ? "Coming soon" : ready.me ? "Not ready" : "Ready"}
+                  </button>
+                </div>
                 <p
                   role="status"
                   aria-label="Ready"

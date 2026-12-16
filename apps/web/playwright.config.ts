@@ -49,7 +49,12 @@ const chrome = {
   launchOptions: {
     // (fps=30: a real camera's rate; the fake one defaults to 20, which #27's "smooth video first" rule treats as too
     // choppy for 1080p.)
-    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream=fps=30"],
+    // (#58 P17: and nothing out loud through the computer's speakers or headphones.)
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream=fps=30",
+      "--mute-audio",
+    ],
   },
 };
 const firefox = {
@@ -61,6 +66,20 @@ const firefox = {
       // The mic counts as already allowed (as if you had allowed it in the settings), so the sound tests have sound.
       "permissions.default.microphone": 1,
       "permissions.default.camera": 1,
+      // #58 P17: no echo cancellation, noise or volume processing: on a Mac they open the real default mic behind
+      // the fake one (Bluetooth headphones drop into call mode). Older and newer names of each.
+      "media.getusermedia.aec_enabled": false,
+      "media.getusermedia.noise_enabled": false,
+      "media.getusermedia.agc_enabled": false,
+      "media.getusermedia.audio.processing.aec.enabled": false,
+      "media.getusermedia.audio.processing.noise.enabled": false,
+      "media.getusermedia.audio.processing.agc.enabled": false,
+      "media.getusermedia.audio.processing.agc2.forced": false,
+      "media.getusermedia.audio.processing.platform.enabled": false,
+      "media.cubeb.input_voice_processing": false,
+      "media.getusermedia.microphone.voice_stream_priming.enabled": false,
+      // …and nothing out loud.
+      "media.volume_scale": "0.0",
     },
   },
 };

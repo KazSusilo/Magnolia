@@ -279,7 +279,7 @@ function Settings({
         Colour Match
       </h1>
       <p className="max-w-sm text-center text-sm text-ink-soft">
-        A colour shows for a moment. Make it again from memory. Closest gets the point.
+        See a colour for a moment, then mix it from memory, closest gets the point
       </p>
       <Choice
         title="See the colour for"
@@ -732,10 +732,11 @@ function HexTag({ code, where }: { code: string; where: "left" | "centre" }) {
   );
 }
 
-function pointText(p: RoundPoint, names: Record<Role, string>): string {
+/** "You get the point" for you; your partner by name ("Sam gets the point", or "Your partner gets the point"). */
+function pointText(p: RoundPoint, names: Record<Role, string>, you: Role): string {
   if (p === "both") return "A tie: a point each";
   if (p === "none") return "Nobody gets the point";
-  return `${names[p]} gets the point`;
+  return p === you ? "You get the point" : `${names[p]} gets the point`;
 }
 
 function RevealMiddle({
@@ -760,7 +761,7 @@ function RevealMiddle({
         <HexTag code={hex(r.target)} where="centre" />
       </div>
       <h2 ref={headingRef} tabIndex={-1} className="font-bold outline-none">
-        {pointText(r.point, names)}
+        {pointText(r.point, names, you)}
       </h2>
       {m.screen === "reveal" ? (
         <ReadyBox
@@ -772,17 +773,18 @@ function RevealMiddle({
         />
       ) : (
         // The deciding round (P5): who won, where Next round would be; then the winner screen.
-        <p className="text-sm font-bold text-ink-soft">{matchLine(m, names)}</p>
+        <p className="text-sm font-bold text-ink-soft">{matchLine(m, names, you)}</p>
       )}
     </div>
   );
 }
 
-function matchLine(m: Match, names: Record<Role, string>): string {
+function matchLine(m: Match, names: Record<Role, string>, you: Role): string {
   const o = matchOutcome(
     m.rounds.map((r) => r.point),
     m.settings.bestOf,
   );
+  if (o === you) return "You win the match!";
   return o === "host" || o === "guest" ? `${names[o]} wins the match!` : "It's a draw!";
 }
 
@@ -824,7 +826,11 @@ function Winner({
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
       <Trophy aria-hidden className="size-10 text-primary" />
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-extrabold outline-none">
-        {outcome === "draw" || outcome === null ? "Draw" : `${names[outcome]} wins!`}
+        {outcome === "draw" || outcome === null
+          ? "Draw"
+          : outcome === you
+            ? "You win!"
+            : `${names[outcome]} wins!`}
       </h1>
       <p data-testid="totals" className="text-lg font-bold">
         <span className="cm-score" style={scoreColour(colours.mine)}>

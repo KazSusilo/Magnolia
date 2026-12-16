@@ -1,7 +1,8 @@
 # 55: Colour Match
 
-**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55; part 2 (the screens) in #57 ·
-**PRs:** #55 (part 1 of 3), #57 (part 2) · **Tags:** `progress/55-colour-match-rules`, `progress/57-colour-match-screens` · **Version:** 1.1.0 (a new
+**Status:** Approved 2026-12-15; part 1 (the rules on the server) implemented in #55; part 2 (the screens) in #57;
+part 3 (live) in #58 · **PRs:** #55, #57, #58 · **Tags:** `progress/55-colour-match-rules`,
+`progress/57-colour-match-screens`, `progress/58-colour-match-live` · **Version:** 1.1.0 (a new
 activity: a minor version, released when all three parts are in)
 
 ## Goal
@@ -132,15 +133,49 @@ columns (you · the game · your partner), so the cameras never change shape.
 
 **Around it (P9–P10)**
 
-- **P9. Stats** (#52): the activity's events with `activity: "colour-match"` (started, finished, left with its step,
-  played again), and one `colour_match_done` per match: the settings, the rounds played, each score rounded to a
-  whole number, and whether it was a draw. No colours, names or codes.
-- **P10. Off until it's finished.** The game ships in three parts; the card stays "Coming soon" and the lobby can't
-  start it until the last part, so nobody can open a half-built game. The release (1.1.0) is merged only then.
+- **P9. Stats** (#52): the activity's events with `activity: "colour-match"`: started (from the lobby), finished
+  (the who-won screen), left (with its screen: `settings`, `round`, `reveal`; not from who won, which is done) and
+  played again (Again); and one `colour_match_done` per match: `see` (1, 3, 5), `answer` (10, 20, 30, or 0 for no
+  limit), `best_of` (3, 5, 7), `rounds` (1–7), `draw` (yes/no), `no_answers` (rounds nobody answered) and `scores`,
+  each round's two scores rounded to whole numbers, yours first (e.g. `83-91,40-77`). No colours, names or codes.
+- **P10. Off until it's finished, then on.** The game ships in three parts; the card stayed "Coming soon" until the
+  last part (#58), which switches it on everywhere: the home page, the lobby, the room. The release (1.1.0) is
+  merged then.
   - To try it before then (#57): `PREVIEW_ACTIVITIES=colour-match` in the room's git-ignored `.dev.vars` and
     `NEXT_PUBLIC_PREVIEW_ACTIVITIES=colour-match` in the website's git-ignored `.env.local`, and the automated
     tests' own servers. Never in production (tested: neither production config has it); with only one side set,
     the room still refuses it. Switched on early, a game doesn't count towards Random (below).
+
+**Going live (#58, P11–P17, from the owner's mockup rounds: `exp/colour-match-live-mockups`)**
+
+- **P11. The home page:** Colour Match second, next to the Photobooth (the live ones together, then Coming soon);
+  its line "A memory game in every shade and form" (the owner). The lobby's line: "See a colour for a moment,
+  then mix it from memory, closest gets the point"; "About 3 minutes". No full stops (the settings screen's line
+  too).
+- **P12. Its own page**, `/colour-match`, like the Photobooth's: "Colour Match", "Remember the hue, mix it anew,
+  see who's closer of you two" (the owner), Create and Join, and a picture of a round on a loop (the owner's pick,
+  round 5–6, with no words or names):
+  - the colour, with a 3-2-1 countdown right under it; your square (your colour's edge) and your partner's
+    (theirs) empty; your partner's shows "?" until the reveal;
+  - then the colour's space is blank while your colour mixes with the three bars and the yellow bar drains; your
+    Lock in press; then the reveal: every colour with its hex code, both scores counting up, +1 for the closer
+    (you one round, your partner the next);
+  - the bars always there (greyed out except while you mix), starting each round from your last colour (they
+    never jump); only the colour squares fade between rounds;
+  - smooth (no whole-number steps), and still for people who asked for less motion.
+- **P13. Start on the activity you came from:** a room made from an activity's page starts with that activity
+  picked for you, and your partner joins on it (#30 P15: a newcomer starts on their partner's pick). Either of you
+  can still change it.
+- **P14. Leave goes home** (the home page shows every activity), and the room's other back link says "All
+  activities".
+- **P15. Random in the lobby:** once two activities are live, it sits in the panel's top-right corner (no extra
+  row: the lobby still fits 1280 × 800). While its highlight runs, the panel keeps the pick from before; it changes
+  once the roll lands. The highlight is gold in dark mode too (it was blended through pink).
+- **P16. "You" in sentences:** "You get the point", "You win!", "You win the match!"; your partner by name ("Sam
+  gets the point"), or "Your partner" with no name.
+- **P17. Quiet tests:** the test browsers don't play sound through the computer's speakers, and the test Firefox
+  doesn't wake the computer's real microphone (its echo cancellation and noise processing are off: they switched
+  the owner's Bluetooth headphones into call mode). The sound tests still measure the sound inside the browser.
 
 ## The three parts
 
@@ -149,9 +184,9 @@ columns (you · the game · your partner), so the cameras never change shape.
 2. **#57, the screens**: settings, see it, match it, reveal, who won, Lobby / Again, the glass bar, the mockup's
    animations; the owner's no-answer rule; the switch to try it locally. P1–P8b (the fit at 1280 × 800 checked for
    1–3 rounds and 7).
-3. **Polish and switching it on**: the stats, the fit at 1280 × 800 for every case, the card goes live. P8, P9,
-   P10. **To decide first:** with two activities available, the lobby shows Random above
-   the panel, and that row pushes the lobby 14 px past 1280 × 800 (found in #57): where Random goes.
+3. **#58, live**: the stats, the fit at 1280 × 800 for every case (2–7 rounds), the home page and Colour Match's
+   own page, starting on the activity you came from, Leave going home, Random in the panel's corner, "You" in
+   sentences, quiet tests. P8–P17.
 
 ## Not in scope
 
@@ -256,3 +291,9 @@ the record's size and no storage writes).
   line that part 2 had missed.
 - 2026-12-15, the owner, trying part 2 again: the screen changes copied exactly from the mockup (the colour fades to
   the bars; no pop when the colour first shows); score numbers in each camera's colour; "Partner"; "Draw".
+- 2026-12-15/16, the owner's mockup rounds for part 3 (`exp/colour-match-live-mockups`, rounds 1–6): Colour Match
+  next to the Photobooth; its own page; the picture (8 ideas, then preview 8 refined: no words, partner's "?", the
+  countdown closer, the bars staying, fades on the colour squares only, the winner taking turns); the tagline and
+  card line; Random in the panel's corner (B–F compared), waiting for the roll to land; rooms starting on the
+  activity you came from; Leave going home; "You get the point"; the gold roll in dark mode; quiet tests (the
+  Bluetooth headphones, traced to the test Firefox's sound processing with the owner listening).

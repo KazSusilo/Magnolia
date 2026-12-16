@@ -293,7 +293,7 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
   await leaveBooth(sam.page);
-  await expect(sam.page).toHaveURL(/\/photobooth$/);
+  await expect(sam.page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
   // (#20 P9: you stay on the step; their tile says so.)
   await expect(page.getByTestId("partner-tile")).toContainText(
     "Sam left. They can rejoin with the code.",

@@ -195,11 +195,13 @@ export function ActivityPicker({
 
   const byId = (id: string) => activities.find((a) => a.id === id) ?? activities[0]!;
   // While Random's highlight runs, the panel keeps the pick from before; it changes once the roll lands.
-  const [before, setBefore] = useState(mine);
-  if (settled && before !== mine) setBefore(mine);
-  const a = byId(settled ? mine : before);
+  const [before, setBefore] = useState({ mine, theirs });
+  if (settled && (before.mine !== mine || before.theirs !== theirs)) setBefore({ mine, theirs });
+  // (Both picks as they were, so the label doesn't say "You both picked" early either: review L1.)
+  const shownPicks = settled ? { mine, theirs } : before;
+  const a = byId(shownPicks.mine);
   const alone = theirs === null;
-  const agree = !alone && mine === theirs;
+  const agree = !alone && shownPicks.mine === shownPicks.theirs;
   const who = partnerName || "your partner";
   const Who = partnerName || "Your partner";
   const groupOf = (id: string) => byId(id).group;

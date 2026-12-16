@@ -683,7 +683,7 @@ function Guess({
   colours,
 }: ColourMatchProps & { r: Played; role: Role }) {
   const moving = useMotion();
-  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Partner");
+  const name = (role === you ? myName : partnerName) || (role === you ? "You" : "Your partner");
   const g = r.guesses[role];
   const won = r.point === role || r.point === "both";
   return (
@@ -790,7 +790,7 @@ function matchLine(m: Match, names: Record<Role, string>, you: Role): string {
 
 function names_(you: Role, myName: string, partnerName: string): Record<Role, string> {
   const mine = myName || "You";
-  const theirs = partnerName || "Partner";
+  const theirs = partnerName || "Your partner";
   return you === "host" ? { host: mine, guest: theirs } : { host: theirs, guest: mine };
 }
 

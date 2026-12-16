@@ -9,7 +9,7 @@
  * between rounds. Still for people who asked for less motion. Scored the game's own way (pretend rounds).
  */
 import { colourScore, hex, hsbToRgb, type Hsb } from "@magnolia/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const css = (c: Hsb) => `rgb(${hsbToRgb(c).join(" ")})`;
 const swatch = "rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";
@@ -28,23 +28,49 @@ function rng(seed: number) {
   };
 }
 
-/** Milliseconds since it started, every frame (nothing moves for people who asked for less motion). */
-function useClock() {
+/**
+ * Milliseconds since it started, every frame while it's on screen (#58 review L6: off screen it stops drawing). For
+ * people who asked for less motion it stays at `still` (#58 review M1: a whole round, the reveal, not nothing).
+ */
+function useClock(still: number, el: React.RefObject<HTMLElement | null>) {
   const [t, setT] = useState(0);
+  const [reduced, setReduced] = useState(false);
   useEffect(() => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setReduced(true);
+      return;
+    }
     const start = performance.now();
     let f = 0;
+    let shown = true;
     // (One clock for both ends: the frame's own timestamp can come from another clock, e.g. under a test's fake
     // one, and then the difference was huge.)
     const loop = () => {
       setT(Math.max(0, performance.now() - start));
-      f = requestAnimationFrame(loop);
+      f = shown ? requestAnimationFrame(loop) : 0;
     };
     f = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(f);
-  }, []);
-  return t;
+    const watch =
+      typeof IntersectionObserver === "undefined" || !el.current
+        ? null
+        : new IntersectionObserver((entries) => {
+            const now = entries.some((x) => x.isIntersecting);
+            if (now === shown) return;
+            shown = now;
+            if (shown && !f) f = requestAnimationFrame(loop);
+            if (!shown && f) {
+              cancelAnimationFrame(f);
+              f = 0;
+            }
+          });
+    if (watch && el.current) watch.observe(el.current);
+    return () => {
+      cancelAnimationFrame(f);
+      watch?.disconnect();
+    };
+  }, [el]);
+  return reduced ? still : t;
 }
 
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
@@ -163,7 +189,9 @@ export function RoundPicture() {
   const LOCK = 500;
   const SHOW = 3400;
   const FADE = 450;
-  const t = useClock();
+  const root = useRef<HTMLDivElement>(null);
+  // (Less motion: the reveal, every colour shown.)
+  const t = useClock(SEE + MIX + LOCK + 1200, root);
   const leg = SEE + MIX + LOCK + SHOW;
   const n = Math.floor(t / leg);
   const into = t - n * leg;
@@ -185,6 +213,7 @@ export function RoundPicture() {
   const left = seeing ? 1 - into / SEE : mixing ? 1 - (into - SEE) / MIX : 0;
   return (
     <div
+      ref={root}
       aria-hidden="true"
       data-testid="round-picture"
       className="mx-auto flex w-full max-w-md flex-col items-center gap-3 [container-type:inline-size]"

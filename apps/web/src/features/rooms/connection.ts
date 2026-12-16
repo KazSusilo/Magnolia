@@ -5,6 +5,7 @@ import {
   localCardDate,
   parseServerMessage,
   ActivityIdSchema,
+  activityAvailable,
   type ActivityId,
   type BoothState,
   type ClientMessage,
@@ -704,11 +705,7 @@ export class RoomConnection {
           const start = sessionStorage.getItem(key);
           sessionStorage.removeItem(key);
           const known = ActivityIdSchema.safeParse(start);
-          if (
-            known.success &&
-            msg.booth.step === "lobby" &&
-            msg.booth.picks[msg.you.role] !== start
-          )
+          if (known.success && activityAvailable(known.data) && msg.booth.step === "lobby")
             this.setActivity(known.data);
         } catch {
           // (no storage: the lobby's own default)

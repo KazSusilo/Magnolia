@@ -34,11 +34,16 @@ test("P11–P14: from the home page's card to Colour Match's page; the room star
   await expect(pick(sam)).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
   // P15: Random in the panel's corner; the lobby still fits.
-  await expect(page.getByTestId("pick-panel").getByRole("button", { name: "Random" })).toBeVisible();
+  await expect(
+    page.getByTestId("pick-panel").getByRole("button", { name: "Random" }),
+  ).toBeVisible();
   expect(await fits(page)).toBe(true);
   // P14: Leave goes home.
   await sam.getByRole("button", { name: "Leave room" }).click();
-  await sam.getByRole("dialog", { name: "Leave room" }).getByRole("button", { name: "Leave" }).click();
+  await sam
+    .getByRole("dialog", { name: "Leave room" })
+    .getByRole("button", { name: "Leave" })
+    .click();
   await expect(sam).toHaveURL(/\/$/);
   await context.close();
 });

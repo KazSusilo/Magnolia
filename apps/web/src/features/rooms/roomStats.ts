@@ -139,8 +139,8 @@ export class RoomStats {
         ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
         : undefined,
     });
-    const me = this.role ?? "host";
-    const them = me === "host" ? "guest" : "host";
+    // One a match (P9): the host's browser sends it, the host's scores first (review L5: both used to).
+    if (this.role !== "host") return;
     track("colour_match_done", {
       see: m.settings.see,
       answer: m.settings.answer ?? 0,
@@ -153,7 +153,7 @@ export class RoomStats {
         ) === "draw",
       no_answers: m.rounds.filter((r) => r.point === "none").length,
       scores: m.rounds
-        .map((r) => `${Math.round(r.scores[me])}-${Math.round(r.scores[them])}`)
+        .map((r) => `${Math.round(r.scores.host)}-${Math.round(r.scores.guest)}`)
         .join(","),
     });
   }

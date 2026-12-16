@@ -22,7 +22,7 @@ const matches =
 
 /** The booth's random ID (#52 P5), never the code. */
 const booth = matches(/^[a-z0-9]{16}$/);
-const PAGES = ["home", "photobooth", "room", "privacy", "other"] as const;
+const PAGES = ["home", "photobooth", "colour-match", "room", "privacy", "other"] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
 const activity = oneOf("photobooth", "colour-match");
@@ -181,6 +181,7 @@ export function pageName(pathname: string): PageName {
   const p = pathname.replace(/\/+$/, "") || "/";
   if (p === "/") return "home";
   if (p === "/photobooth") return "photobooth";
+  if (p === "/colour-match") return "colour-match";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

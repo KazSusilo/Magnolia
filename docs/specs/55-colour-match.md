@@ -137,7 +137,9 @@ columns (you · the game · your partner), so the cameras never change shape.
   (the who-won screen), left (with its screen: `settings`, `round`, `reveal`; not from who won, which is done) and
   played again (Again); and one `colour_match_done` per match: `see` (1, 3, 5), `answer` (10, 20, 30, or 0 for no
   limit), `best_of` (3, 5, 7), `rounds` (1–7), `draw` (yes/no), `no_answers` (rounds nobody answered) and `scores`,
-  each round's two scores rounded to whole numbers, yours first (e.g. `83-91,40-77`). No colours, names or codes.
+  each round's two scores rounded to whole numbers, the host's first (e.g. `83-91,40-77`). Sent by the host's
+  browser only, so a match counts once (each browser still sends its own started/finished/left). No colours, names
+  or codes. Its page is `colour-match` in the page events.
 - **P10. Off until it's finished, then on.** The game ships in three parts; the card stayed "Coming soon" until the
   last part (#58), which switches it on everywhere: the home page, the lobby, the room. The release (1.1.0) is
   merged then.
@@ -162,7 +164,8 @@ columns (you · the game · your partner), so the cameras never change shape.
     (you one round, your partner the next);
   - the bars always there (greyed out except while you mix), starting each round from your last colour (they
     never jump); only the colour squares fade between rounds;
-  - smooth (no whole-number steps), and still for people who asked for less motion.
+  - smooth (no whole-number steps); for people who asked for less motion, a still picture of the reveal; it stops
+    drawing while it's off screen.
 - **P13. Start on the activity you came from:** a room made from an activity's page starts with that activity
   picked for you, and your partner joins on it (#30 P15: a newcomer starts on their partner's pick). Either of you
   can still change it.
@@ -297,3 +300,9 @@ the record's size and no storage writes).
   card line; Random in the panel's corner (B–F compared), waiting for the roll to land; rooms starting on the
   activity you came from; Leave going home; "You get the point"; the gold roll in dark mode; quiet tests (the
   Bluetooth headphones, traced to the test Firefox's sound processing with the owner listening).
+- 2026-12-16, building part 3 (#58): the independent review: the picture showed nothing with less motion (now the
+  reveal, still) and kept drawing off screen; Create got stuck when the browser blocks storage; the lobby's label
+  said "You both picked" during a roll; "Your partner" with no name; the page's own name in the stats;
+  colour_match_done from the host only (it counted each match twice). Also found: the picture's loop could run out
+  of stack (a large clock); `pnpm check` had been reusing old room and website results when only the shared rules
+  changed (fixed in turbo.json).

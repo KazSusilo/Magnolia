@@ -6,7 +6,7 @@ import {
   type Peer,
 } from "@magnolia/shared";
 import { beforeEach, describe, expect, it } from "vitest";
-import { cleanEvent, resetAnalytics, startAnalytics } from "@/lib/analytics";
+import { cleanEvent, pageName, resetAnalytics, startAnalytics } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 import { resetRoomStats, RoomStats } from "./roomStats";
 
@@ -163,21 +163,31 @@ describe("#58 P9: colour_match_done, once a match", () => {
     ]);
   });
 
-  it("no limit is 0; a draw is a draw; as the guest, your scores come first", async () => {
+  it("no limit is 0; a draw is a draw", async () => {
+    const m = { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }) };
+    const draw = room({ ...m, screen: "end", rounds: [played(60, 70, "both"), played(55, 30, "both")] });
+    play(room({ ...m }), draw);
+    await flush();
+    expect(events("colour_match_done")).toEqual([
+      expect.objectContaining({ answer: 0, best_of: 3, draw: true, scores: "60-70,55-30" }),
+    ]);
+  });
+
+  it("review: one a match: the host's browser sends it (the guest's doesn't), host's scores first", async () => {
     const s = new RoomStats(() => now);
     const me: Peer = { role: "guest", name: "Sam" };
     s.welcome({ you: me, boothId: BOOTH, openedAt: 1000, at: 2000 });
-    const m = { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }) };
-    const draw = room({
-      ...m,
-      screen: "end",
-      rounds: [played(60, 70, "both"), played(55, 30, "both")],
-    });
-    s.update({ ...room({ ...m }), you: me } as RoomState, { ...draw, you: me } as RoomState);
+    s.update({ ...settings, you: me } as RoomState, { ...end, you: me } as RoomState);
     await flush();
-    expect(events("colour_match_done")).toEqual([
-      expect.objectContaining({ answer: 0, best_of: 3, draw: true, scores: "70-60,30-55" }),
-    ]);
+    expect(events("colour_match_done")).toEqual([]);
+    // (The guest still says it finished: each browser's own events, as for the photobooth.)
+    expect(events("activity_finished")).toHaveLength(1);
+  });
+
+  it("review: two matches in a row: one each", async () => {
+    play(lobby, settings, playing, end, settings, playing, end);
+    await flush();
+    expect(events("colour_match_done")).toHaveLength(2);
   });
 
   it("not again on a later update of the same who-won screen", async () => {
@@ -207,5 +217,11 @@ describe("#58 P9: colour_match_done, once a match", () => {
     expect(kept({ ...ok, see: 2 })).not.toHaveProperty("see");
     expect(kept({ ...ok, rounds: 8 })).not.toHaveProperty("rounds");
     expect(kept({ ...ok, answer: 15 })).not.toHaveProperty("answer");
+  });
+});
+
+describe("#58 review: its page has its own name in the stats", () => {
+  it("/colour-match is “colour-match”, not “other”", () => {
+    expect(pageName("/colour-match")).toBe("colour-match");
   });
 });

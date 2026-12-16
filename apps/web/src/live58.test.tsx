@@ -119,7 +119,9 @@ describe("#58 P12: its own page", () => {
   });
 
   it("review: even a clock days ahead works out its round without building up", () => {
-    vi.spyOn(performance, "now").mockReturnValueOnce(0).mockReturnValue(3 * 24 * 3600 * 1000);
+    vi.spyOn(performance, "now")
+      .mockReturnValueOnce(0)
+      .mockReturnValue(3 * 24 * 3600 * 1000);
     let fired = false;
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
       if (!fired) {
@@ -143,6 +145,44 @@ describe("#58 P12: its own page", () => {
   });
 });
 
+describe("#58 review: the round picture", () => {
+  it("M1: with less motion, it's still a whole round (the squares show), not three empty bars", () => {
+    vi.spyOn(window, "matchMedia").mockReturnValue({
+      matches: true,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList);
+    render(<ColourMatchPage />);
+    const row = screen.getAllByTestId("picture-square")[0]!.parentElement!.parentElement!;
+    expect(row.style.opacity).not.toBe("0");
+    // (Frozen at the reveal: every colour shown, with its hex code.)
+    expect(screen.getByTestId("round-picture").textContent).toMatch(/#[0-9A-F]{6}/);
+  });
+
+  it("L6: off screen, it stops drawing", () => {
+    let report: (e: Array<{ isIntersecting: boolean }>) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: typeof report) {
+          report = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    render(<ColourMatchPage />);
+    act(() => report([{ isIntersecting: false }]));
+    raf.mockClear();
+    act(() => report([{ isIntersecting: false }]));
+    expect(raf).not.toHaveBeenCalled();
+    act(() => report([{ isIntersecting: true }]));
+    expect(raf).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("#58 P13: a room made from an activity's page starts on that activity", () => {
   const create = async (activity?: string) => {
     createRoom.mockResolvedValue({ ok: true, code: "ABCDEF", seatKey: "k".repeat(43) });
@@ -155,6 +195,14 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
   it("Create from Colour Match's page: remembered for that room", async () => {
     await create("colour-match");
     expect(sessionStorage.getItem("magnolia:start:ABCDEF")).toBe("colour-match");
+    expect(push).toHaveBeenCalledWith("/room/ABCDEF");
+  });
+
+  it("M2: a browser that blocks storage still opens the room (just on the lobby's default)", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    await create("colour-match");
     expect(push).toHaveBeenCalledWith("/room/ABCDEF");
   });
 
@@ -212,10 +260,14 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
     expect(picks(ws2)).toEqual([]);
   });
 
-  it("attack: only an activity the lobby knows", async () => {
+  it("attack: only an activity the lobby knows, and only a live one", async () => {
     sessionStorage.setItem("magnolia:start:ABCDEF", "not-a-game");
     const ws = await arrive(lobby);
     expect(picks(ws)).toEqual([]);
+    document.body.innerHTML = "";
+    sessionStorage.setItem("magnolia:start:ABCDEF", "draw");
+    const ws2 = await arrive(lobby);
+    expect(picks(ws2)).toEqual([]);
   });
 
   it("#58 P14: Leave goes home", async () => {
@@ -273,6 +325,21 @@ describe("#58 P15: Random in the panel's corner", () => {
     expect(title()).toContain("Colour Match");
     act(() => vi.advanceTimersByTime(1100));
     expect(title()).toContain("Photobooth");
+  });
+
+  it("L1: while it rolls, the label is from before too (not “You both picked” when you hadn't)", () => {
+    vi.useFakeTimers();
+    const r = render(<ActivityPicker {...props({ mine: "photobooth", theirs: "colour-match" })} />);
+    const label = () => within(screen.getByTestId("pick-panel")).getByText(/picked/).textContent;
+    expect(label()).toBe("You picked");
+    r.rerender(
+      <ActivityPicker
+        {...props({ mine: "colour-match", theirs: "colour-match", roll: { activity: "colour-match", at: Date.now() } })}
+      />,
+    );
+    expect(label()).toBe("You picked");
+    act(() => vi.advanceTimersByTime(2600));
+    expect(label()).toBe("You both picked");
   });
 
   it("an old roll (back in the lobby later): the pick at once", () => {
@@ -361,6 +428,33 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     expect(screen.getByText("Sam gets the point")).toBeTruthy();
   });
 
+  it("as the guest: “You get the point”, “You win!”", async () => {
+    vi.useFakeTimers();
+    render(<RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />);
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({ type: "welcome", you: { role: "guest", name: "Sam" }, peers: [{ role: "host", name: "Alex" }], maxParticipants: 2, booth: booth({ screen: "end", rounds: [won("guest"), won("guest")] }) });
+    });
+    expect(screen.getByText("You get the point")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(3100));
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
+  });
+
+  it("L3: a partner with no name is “Your partner”", async () => {
+    vi.useFakeTimers();
+    render(<RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />);
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    const b = booth({ screen: "reveal", rounds: [won("guest")] });
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({ type: "welcome", you: { role: "host", name: "Alex" }, peers: [{ role: "guest", name: "" }], maxParticipants: 2, booth: { ...b, names: { host: "Alex", guest: "" } } });
+    });
+    expect(screen.getByText("Your partner gets the point")).toBeTruthy();
+  });
+
   it("“You win the match!”, then “You win!”", async () => {
     await show(booth({ screen: "end", rounds: [won("host"), won("host")] }));
     expect(screen.getByText("You win the match!")).toBeTruthy();
@@ -375,5 +469,19 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
         "See a colour for a moment, then mix it from memory, closest gets the point",
       ),
     ).toBeTruthy();
+  });
+});
+
+describe("#58 P17: the tests' browsers stay quiet (config)", () => {
+  it("Chrome mutes; Firefox's sound processing (which woke the real mic) is off, and it plays nothing aloud", async () => {
+    const cfg = (await import("node:fs")).readFileSync("playwright.config.ts", "utf8");
+    expect(cfg).toContain('"--mute-audio"');
+    for (const pref of [
+      '"media.getusermedia.audio.processing.aec.enabled": false',
+      '"media.getusermedia.audio.processing.noise.enabled": false',
+      '"media.getusermedia.aec_enabled": false',
+      '"media.volume_scale": "0.0"',
+    ])
+      expect(cfg).toContain(pref);
   });
 });

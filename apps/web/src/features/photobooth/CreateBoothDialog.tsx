@@ -56,7 +56,11 @@ function CreateForm({ activity }: { activity?: string }) {
           // #52 P4: the start of every date.
           track("booth_created", { booth: result.boothId });
           // The activity you came from is picked for you as you arrive (then your partner joins on it).
-          if (activity) sessionStorage.setItem(`magnolia:start:${result.code}`, activity);
+          try {
+            if (activity) sessionStorage.setItem(`magnolia:start:${result.code}`, activity);
+          } catch {
+            // (Storage blocked: the room still opens, on the lobby's own default: review M2.)
+          }
           router.push(roomPath(result.code));
           return;
         }

@@ -1,3 +1,6 @@
+"use client";
+
+// MOCKUP: a client list, so the cards can read the panel.
 import { ActivityCard } from "./ActivityCard";
 import { ACTIVITIES, type Activity } from "./activities";
 

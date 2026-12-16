@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import type { Accent, Activity } from "./activities";
+import { choiceText, useMockup } from "@/features/mockup/mockup";
 
 // Full class names (not built from strings) so Tailwind can find them.
 const ACCENT_STYLES: Record<Accent, { tile: string; hoverShadow: string; cta: string }> = {
@@ -16,7 +19,12 @@ const ACCENT_STYLES: Record<Accent, { tile: string; hoverShadow: string; cta: st
 };
 
 export function ActivityCard({ activity }: { activity: Activity }) {
-  const { name, description, icon: Icon, accent, status, href } = activity;
+  const { icon: Icon, accent, status, href } = activity;
+  // MOCKUP: Card Streak's name and line come from the panel.
+  const mockName = useMockup("name");
+  const mockLine = choiceText("tile", useMockup("tile"));
+  const name = activity.id === "card-streak" ? mockName : activity.name;
+  const description = activity.id === "card-streak" ? mockLine : activity.description;
   const styles = ACCENT_STYLES[accent];
 
   const body = (

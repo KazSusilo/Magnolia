@@ -1,0 +1,776 @@
+"use client";
+
+// MOCKUP (exp/card-streak-mockups): Card Streak, played in this browser against a pretend partner ("Alex"), so the
+// screens, the turns and the animations can be tried before the spec. The real game will be run by the room.
+import { LogOut, Timer, Trophy } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { button, panel } from "@/components/ui/styles";
+import { ThemeToggle } from "@/features/theme/theme";
+import { JUMP_EVENT, useMockup } from "@/features/mockup/mockup";
+import {
+  CHOICES,
+  freshDeck,
+  GUESS_LABEL,
+  judge,
+  MOST_CARDS_A_RUN,
+  partnerGuess,
+  RANKS,
+  SUIT_SYMBOL,
+  TRIAL_TITLE,
+  TRIALS,
+  value,
+  type Card,
+  type Guess,
+  type Suit,
+  type Trial,
+} from "./deck";
+import { CardBack, PlayingCard, type Look } from "./PlayingCard";
+
+type Who = "you" | "partner";
+const PARTNER = "Alex";
+const other = (w: Who): Who => (w === "you" ? "partner" : "you");
+const nameOf = (w: Who) => (w === "you" ? "You" : PARTNER);
+const TURN_SECONDS = 30;
+let firstJump: string | null = null;
+
+interface Game {
+  deck: Card[];
+  used: Card[];
+  run: Card[];
+  /** The card being played: dealt face down to its slot, then turned over. */
+  pending: { card: Card; faceUp: boolean } | null;
+  trial: number;
+  turn: Who;
+  starter: Who;
+  /** Who is on their rebuttal (the other finished first): one run to tie. */
+  rebuttal: Who | null;
+  phase: "choose" | "busy" | "over";
+  picked: Guess | null;
+  note: { text: string; tone: "good" | "bad" | "free" | "info" } | null;
+  outcome: Who | "draw" | null;
+  shuffling: boolean;
+  timedOut: boolean;
+}
+
+const newGame = (starter: Who): Game => ({
+  deck: freshDeck(),
+  used: [],
+  run: [],
+  pending: null,
+  trial: 0,
+  turn: starter,
+  starter,
+  rebuttal: null,
+  phase: "choose",
+  picked: null,
+  note: null,
+  outcome: null,
+  shuffling: false,
+  timedOut: false,
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const lessMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Moves an element from where `from` is to where it is now (a deal), or (to) from here to `to` (to the pile). */
+function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms = 420, turn = 0) {
+  if (lessMotion()) return Promise.resolve();
+  const here = el.getBoundingClientRect();
+  const dx = rect.left + rect.width / 2 - (here.left + here.width / 2);
+  const dy = rect.top + rect.height / 2 - (here.top + here.height / 2);
+  const s = rect.width / here.width;
+  const away = `translate(${dx}px, ${dy}px) scale(${s}) rotate(${turn}deg)`;
+  const frames = dir === "from" ? [{ transform: away }, { transform: "none" }] : [{ transform: "none" }, { transform: away }];
+  return el
+    .animate(frames, { duration: ms, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" })
+    .finished.then(() => undefined);
+}
+
+export function CardStreakGame() {
+  const look = useMockup("look") as Look;
+  const showCount = useMockup("count") === "shown";
+  const timerOn = useMockup("timer") === "30";
+  const bannerOn = useMockup("turn") === "banner";
+  const name = useMockup("name");
+
+  const [g, setG] = useState<Game>(() => newGame("you"));
+  const ref = useRef(g);
+  const update = useCallback((next: Partial<Game> | ((s: Game) => Partial<Game>)) => {
+    const patch = typeof next === "function" ? next(ref.current) : next;
+    ref.current = { ...ref.current, ...patch };
+    setG(ref.current);
+  }, []);
+  /** Each new game (or jump) bumps this, so an old game's timeline stops. */
+  const gen = useRef(0);
+  const alive = (n: number) => gen.current === n;
+
+  const deckEl = useRef<HTMLDivElement>(null);
+  const usedEl = useRef<HTMLDivElement>(null);
+  const pendingEl = useRef<HTMLDivElement>(null);
+  const runEls = useRef<(HTMLDivElement | null)[]>([]);
+  const [banner, setBanner] = useState<{ text: string; key: number } | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const showBanner = (text: string) => {
+    setBanner({ text, key: Date.now() });
+    setTimeout(() => setBanner(null), 1700);
+  };
+
+  const shuffle = async (n: number) => {
+    update({
+      shuffling: true,
+      note: { text: "Not enough cards for a full run: shuffling the deck", tone: "info" },
+    });
+    // The used pile goes back onto the deck, then the riffle (see .cs-riffle in globals.css).
+    if (usedEl.current && deckEl.current && ref.current.used.length)
+      await glide(usedEl.current, deckEl.current.getBoundingClientRect(), "to", 500);
+    if (!alive(n)) return false;
+    update({ used: [] });
+    await sleep(lessMotion() ? 600 : 1700);
+    if (!alive(n)) return false;
+    update({ deck: freshDeck(), shuffling: false, note: null });
+    return true;
+  };
+
+  /** The start of someone's turn: shuffle first if a full run (10 cards at most) might not fit. */
+  const startTurn = async (who: Who, n: number, rebuttal = ref.current.rebuttal, keep = false) => {
+    update(keep ? { phase: "busy", rebuttal } : { turn: who, trial: 0, run: [], pending: null, picked: null, phase: "busy", rebuttal });
+    if (ref.current.deck.length < MOST_CARDS_A_RUN && !(await shuffle(n))) return;
+    if (!alive(n)) return;
+    if (bannerOn)
+      showBanner(
+        rebuttal === who
+          ? who === "you"
+            ? "Your rebuttal: one run to tie"
+            : `${PARTNER}'s rebuttal: one run to tie`
+          : who === "you"
+            ? "Your turn"
+            : `${PARTNER}'s turn`,
+      );
+    update({ phase: "choose", note: null, timedOut: false });
+  };
+
+  const sweep = async (n: number) => {
+    const to = usedEl.current?.getBoundingClientRect();
+    const els = [...runEls.current.slice(0, ref.current.run.length), pendingEl.current].filter(
+      (e): e is HTMLDivElement => !!e,
+    );
+    if (to)
+      await Promise.all(
+        els.map((el, i) => sleep(i * 90).then(() => glide(el, to, "to", 420, (i - 1) * 6))),
+      );
+    if (!alive(n)) return;
+    const s = ref.current;
+    update({ used: [...s.used, ...s.run, ...(s.pending ? [s.pending.card] : [])], run: [], pending: null });
+  };
+
+  const play = async (guess: Guess, timedOut = false) => {
+    const n = gen.current;
+    const s = ref.current;
+    if (s.phase !== "choose") return;
+    const trial = TRIALS[s.trial]!;
+    const [card, ...deck] = s.deck;
+    if (!card) return;
+    setDeadline(null);
+    update({ phase: "busy", picked: guess, deck, pending: { card, faceUp: false }, timedOut, note: timedOut ? { text: "Time's up: picked at random", tone: "info" } : null });
+    await sleep(30);
+    if (pendingEl.current && deckEl.current)
+      await glide(pendingEl.current, deckEl.current.getBoundingClientRect(), "from", 420);
+    if (!alive(n)) return;
+    update({ pending: { card, faceUp: true } });
+    await sleep(lessMotion() ? 200 : 550);
+    if (!alive(n)) return;
+    const verdict = judge(trial, ref.current.run, card, guess);
+    if (verdict === "right") {
+      const run = [...ref.current.run, card];
+      update({ run, pending: null, note: { text: "Right!", tone: "good" } });
+      await sleep(800);
+      if (!alive(n)) return;
+      if (run.length === 4) return finish(n);
+      update({ trial: run.length, phase: "choose", picked: null, note: null, timedOut: false });
+      return;
+    }
+    if (verdict === "free") {
+      update({
+        note: {
+          text: `Free pass: ${trial === "higher-lower" ? "same value" : "same as an edge"}, go again`,
+          tone: "free",
+        },
+      });
+      await sleep(1400);
+      if (!alive(n)) return;
+      if (pendingEl.current && usedEl.current)
+        await glide(pendingEl.current, usedEl.current.getBoundingClientRect(), "to", 420);
+      if (!alive(n)) return;
+      update((st) => ({ used: [...st.used, card], pending: null, phase: "choose", picked: null, note: null }));
+      return;
+    }
+    // Wrong: the whole run goes to the used pile, and it's the other person's turn.
+    update({ note: { text: s.turn === "you" ? "Missed" : `${PARTNER} missed`, tone: "bad" } });
+    await sleep(1300);
+    if (!alive(n)) return;
+    await sweep(n);
+    if (!alive(n)) return;
+    const st = ref.current;
+    if (st.rebuttal === st.turn) {
+      // The rebuttal missed: whoever finished first wins.
+      update({ phase: "over", outcome: other(st.turn), note: null });
+      return;
+    }
+    await startTurn(other(st.turn), n);
+  };
+
+  const finish = async (n: number) => {
+    const s = ref.current;
+    const who = s.turn;
+    if (s.rebuttal === who) {
+      update({ phase: "over", outcome: "draw", note: null });
+      return;
+    }
+    if (who === s.starter) {
+      // The first player finished: the other gets one run to tie (equal turns).
+      update({
+        note: {
+          text: who === "you" ? "Four in a row! Alex gets one run to tie" : "Alex got four in a row! One run to tie",
+          tone: "good",
+        },
+      });
+      await sleep(1900);
+      if (!alive(n)) return;
+      await sweep(n);
+      if (!alive(n)) return;
+      await startTurn(other(who), n, other(who));
+      return;
+    }
+    update({ phase: "over", outcome: who, note: null });
+  };
+
+  const begin = (starter: Who, setup?: (s: Game) => Partial<Game>) => {
+    const n = ++gen.current;
+    setDeadline(null);
+    ref.current = newGame(starter);
+    if (setup) ref.current = { ...ref.current, ...setup(ref.current) };
+    setG(ref.current);
+    void startTurn(ref.current.turn, n, ref.current.rebuttal, true);
+  };
+
+  // Again: a fresh deck, the loser starts (a draw: random).
+  const again = () => {
+    const o = ref.current.outcome;
+    begin(o === "you" ? "partner" : o === "partner" ? "you" : Math.random() < 0.5 ? "you" : "partner");
+  };
+
+  // The mockup's jumps (the panel's "Jump to").
+  const jump = (to: string) => {
+    const take = (deck: Card[], want: (c: Card) => boolean) => {
+      const i = deck.findIndex(want);
+      return [deck[i]!, ...deck.slice(0, i), ...deck.slice(i + 1)] as Card[];
+    };
+    const pull = (deck: Card[], c: Card) =>
+      deck.filter((d) => !(d.rank === c.rank && d.suit === c.suit));
+    if (to === "you-start") return begin("you");
+    if (to === "partner-start") return begin("partner");
+    if (to === "near-shuffle")
+      return begin("you", (s) => ({ deck: s.deck.slice(0, 11), used: s.deck.slice(11) }));
+    if (to === "shuffle-now")
+      return begin("you", (s) => ({ deck: s.deck.slice(0, 9), used: s.deck.slice(9) }));
+    if (to === "free-pass")
+      return begin("you", (s) => {
+        const first: Card = { rank: "7", suit: "hearts" };
+        let deck = pull(s.deck, first);
+        deck = take(deck, (c) => c.rank === "7");
+        return { deck, run: [first], trial: 1 };
+      });
+    if (to === "your-rebuttal") return begin("you", () => ({ starter: "partner", rebuttal: "you" }));
+    if (to === "one-to-go")
+      return begin("you", (s) => {
+        const run: Card[] = [
+          { rank: "4", suit: "diamonds" },
+          { rank: "J", suit: "spades" },
+          { rank: "8", suit: "clubs" },
+        ];
+        return { deck: run.reduce(pull, s.deck), run, trial: 3 };
+      });
+    if (to === "won" || to === "draw") {
+      const n = ++gen.current;
+      void n;
+      const run: Card[] = [
+        { rank: "Q", suit: "hearts" },
+        { rank: "6", suit: "clubs" },
+        { rank: "9", suit: "diamonds" },
+        { rank: "3", suit: "spades" },
+      ];
+      ref.current = { ...newGame("you"), run, trial: 4, phase: "over", outcome: to === "won" ? "you" : "draw" };
+      setG(ref.current);
+      return;
+    }
+    if (to === "timer-low") {
+      begin("you");
+      setTimeout(() => setDeadline(Date.now() + 5000), 1900);
+    }
+  };
+  const jumpRef = useRef(jump);
+  jumpRef.current = jump;
+  useEffect(() => {
+    const on = (e: Event) => jumpRef.current((e as CustomEvent<string>).detail);
+    window.addEventListener(JUMP_EVENT, on);
+    // (Read once per page load: dev's double effect would otherwise start a second game.)
+    firstJump ??= sessionStorage.getItem("mockup:cs:jump") ?? "you-start";
+    sessionStorage.removeItem("mockup:cs:jump");
+    jumpRef.current(firstJump);
+    return () => window.removeEventListener(JUMP_EVENT, on);
+  }, []);
+
+  // The pretend partner: thinks for a moment, shows their pick, then plays it.
+  const playRef = useRef(play);
+  playRef.current = play;
+  useEffect(() => {
+    if (g.phase !== "choose" || g.turn !== "partner") return;
+    const n = gen.current;
+    const trial = TRIALS[g.trial]!;
+    const guess = partnerGuess(trial, g.run);
+    const t1 = setTimeout(() => alive(n) && update({ picked: guess }), 1500);
+    const t2 = setTimeout(() => {
+      if (alive(n)) void playRef.current(guess);
+    }, 2200);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g.phase, g.turn, g.trial, g.run.length, g.deck.length]);
+
+  // The 30 s timer: each choice starts it; at 0, a random pick.
+  useEffect(() => {
+    if (!timerOn || g.phase !== "choose") return setDeadline(null);
+    setDeadline((d) => d ?? Date.now() + TURN_SECONDS * 1000);
+  }, [timerOn, g.phase, g.trial, g.turn, g.deck.length]);
+  useEffect(() => {
+    if (deadline === null) return;
+    const id = setInterval(() => setNow(Date.now()), 200);
+    return () => clearInterval(id);
+  }, [deadline]);
+  const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  useEffect(() => {
+    if (left !== 0 || g.phase !== "choose" || g.turn !== "you") return;
+    const choices = CHOICES[TRIALS[g.trial]!];
+    void playRef.current(choices[Math.floor(Math.random() * choices.length)]!, true);
+  }, [left, g.phase, g.turn, g.trial]);
+
+  const trial = TRIALS[g.trial]!;
+  const yours = g.turn === "you";
+  const felt = look === "felt";
+
+  return (
+    <div className="relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-24 sm:px-8">
+      <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
+        <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">Magnolia</span>
+        <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+          <TurnBar g={g} />
+        </div>
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
+          <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-bold text-muted-foreground">
+            <LogOut aria-hidden className="size-4" /> Leave
+          </span>
+          <span className="rounded-full bg-secondary px-3 py-2 font-legible text-sm font-bold">MAG-NOLI</span>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <h1 className="sr-only">{name}</h1>
+      <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Camera who="you" active={yours && !g.outcome} hue="#ffd43b" />
+
+        <section
+          aria-label={name}
+          className={`relative overflow-hidden p-5 sm:p-6 ${felt ? "rounded-[28px] text-white shadow-[0_0_0_2px_#0b4a2c,0_5px_0_#062e1b]" : panel}`}
+          style={
+            felt
+              ? { background: "radial-gradient(120% 90% at 50% 30%, #1d7a4a 0%, #0f5a35 60%, #0b4a2c 100%)" }
+              : undefined
+          }
+        >
+          {/* The deck and the used pile (only its top card shows: remember the rest). */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col items-center gap-1.5">
+              <div ref={deckEl} className="relative w-20 sm:w-24">
+                <DeckStack look={look} count={g.deck.length} shuffling={g.shuffling} />
+                {showCount && !g.shuffling && (
+                  <span
+                    className={`absolute -right-2 -bottom-2 grid min-w-8 place-items-center rounded-full px-2 py-1 text-xs font-black shadow-[0_2px_0_var(--edge)] ${felt ? "bg-white text-[#0b4a2c]" : "bg-secondary"}`}
+                  >
+                    {g.deck.length}
+                  </span>
+                )}
+              </div>
+              <span className={`text-xs font-bold ${felt ? "text-white/80" : "text-ink-soft"}`}>Deck</span>
+            </div>
+
+            <div className="flex min-w-0 flex-1 flex-col items-center justify-center self-center text-center">
+              <span className={`text-xs font-bold tracking-wide uppercase ${felt ? "text-white/70" : "text-ink-soft"}`}>
+                {name}
+              </span>
+              <ValueRow felt={felt} marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
+            </div>
+
+            <div className="flex flex-col items-center gap-1.5">
+              <div ref={usedEl} className="relative aspect-[5/7] w-20 sm:w-24">
+                {g.used.length > 1 && (
+                  <div className="absolute inset-0 translate-x-[3px] translate-y-[3px] rotate-3 rounded-[10%/7%] bg-white/70 shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.12)]" />
+                )}
+                {g.used.length ? (
+                  <PlayingCard
+                    key={`${g.used.length}`}
+                    card={g.used[g.used.length - 1]!}
+                    faceUp
+                    look={look}
+                    className="absolute inset-0 -rotate-2"
+                  />
+                ) : (
+                  <div className={`size-full rounded-[10%/7%] border-2 border-dashed ${felt ? "border-white/35" : "border-edge"}`} />
+                )}
+              </div>
+              <span className={`text-xs font-bold ${felt ? "text-white/80" : "text-ink-soft"}`}>Used</span>
+            </div>
+          </div>
+
+          {/* The run: four places, one per trial. */}
+          <ol className="mt-6 grid grid-cols-4 gap-3 sm:gap-4">
+            {TRIALS.map((t, i) => {
+              const kept = g.run[i];
+              const here = i === g.trial && !g.outcome && g.run.length === i;
+              return (
+                <li key={t} className="flex flex-col items-center gap-2">
+                  <div
+                    className={`relative aspect-[5/7] w-full max-w-28 rounded-[10%/7%] transition-shadow ${
+                      kept || (here && g.pending) ? "" : `border-2 border-dashed ${felt ? "border-white/35" : "border-edge"}`
+                    } ${here && !g.pending ? (felt ? "shadow-[0_0_0_3px_#ffd43b]" : "shadow-[0_0_0_3px_var(--primary)]") : ""}`}
+                  >
+                    {kept && (
+                      <PlayingCard
+                        ref={(el) => {
+                          runEls.current[i] = el;
+                        }}
+                        card={kept}
+                        faceUp
+                        look={look}
+                        className="absolute inset-0"
+                      />
+                    )}
+                    {here && g.pending && (
+                      <PlayingCard
+                        key={`${g.pending.card.rank}-${g.pending.card.suit}`}
+                        ref={pendingEl}
+                        card={g.pending.card}
+                        faceUp={g.pending.faceUp}
+                        look={look}
+                        className={`absolute inset-0 z-10 ${g.note?.tone === "bad" ? "cs-shake" : ""}`}
+                      />
+                    )}
+                  </div>
+                  <span
+                    className={`text-center text-xs font-bold ${
+                      i < g.run.length ? (felt ? "text-[#ffd43b]" : "text-foreground") : felt ? "text-white/70" : "text-ink-soft"
+                    }`}
+                  >
+                    {["Red or black", "Higher or lower", "In or out", "Suit"][i]}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+
+          {/* What's happening, and the choices. */}
+          <div className="mt-6 flex min-h-40 flex-col items-center gap-3">
+            {g.outcome ? (
+              <Outcome outcome={g.outcome} felt={felt} onAgain={again} />
+            ) : (
+              <>
+                {g.note ? (
+                  <span
+                    key={g.note.text}
+                    aria-live="polite"
+                    className={`cs-pop rounded-full px-5 py-1.5 text-lg font-black shadow-[0_3px_0_rgb(0_0_0/0.12)] ${
+                      g.note.tone === "good"
+                        ? "bg-[#d9f7e3] text-[#14653a]"
+                        : g.note.tone === "bad"
+                          ? "bg-pink-tint text-pink-ink"
+                          : g.note.tone === "free"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary text-foreground"
+                    }`}
+                  >
+                    {g.note.text}
+                  </span>
+                ) : (
+                <p className="text-center text-xl font-black" aria-live="polite">
+                  {g.shuffling
+                    ? "Shuffling…"
+                    : yours
+                      ? TRIAL_TITLE[trial]
+                      : g.picked
+                        ? `${PARTNER} picked ${GUESS_LABEL[g.picked]}`
+                        : `${PARTNER} is choosing: ${TRIAL_TITLE[trial].toLowerCase()}`}
+                </p>
+                )}
+                <Choices
+                  trial={trial}
+                  picked={g.picked}
+                  disabled={!yours || g.phase !== "choose"}
+                  watching={!yours}
+                  felt={felt}
+                  onPick={(x) => void play(x)}
+                />
+                {timerOn && left !== null && g.phase === "choose" && (
+                  <TimerBar left={left} felt={felt} yours={yours} />
+                )}
+              </>
+            )}
+          </div>
+
+          {banner && (
+            <div key={banner.key} className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+              <span
+                className={`cs-banner rounded-[22px] px-8 py-4 text-3xl font-black shadow-[0_6px_0_rgb(0_0_0/0.18)] ${
+                  banner.text.startsWith("Your") ? "bg-primary text-primary-foreground" : "bg-pink-tint text-pink-ink"
+                }`}
+              >
+                {banner.text}
+              </span>
+            </div>
+          )}
+        </section>
+
+        <Camera who="partner" active={!yours && !g.outcome} hue="#ff7eb3" />
+      </main>
+    </div>
+  );
+}
+
+/** The bar's middle: whose turn it is, and their streak so far (four dots). */
+function TurnBar({ g }: { g: Game }) {
+  if (g.outcome)
+    return (
+      <span className="rounded-full bg-secondary px-4 py-2 text-sm font-black">
+        {g.outcome === "draw" ? "A draw" : g.outcome === "you" ? "You win" : `${PARTNER} wins`}
+      </span>
+    );
+  const yours = g.turn === "you";
+  return (
+    <div className="flex items-center gap-3">
+      <span
+        className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-black transition-colors ${
+          yours ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]" : "bg-pink-tint text-pink-ink"
+        }`}
+      >
+        {yours ? "Your turn" : `${PARTNER}'s turn`}
+        {g.rebuttal === g.turn && (
+          <span className="rounded-full bg-card/80 px-2 py-0.5 text-xs text-foreground">Rebuttal</span>
+        )}
+      </span>
+      <span className="flex gap-1.5" aria-label={`Streak: ${g.run.length} of 4`}>
+        {TRIALS.map((t, i) => (
+          <span
+            key={t}
+            className={`size-3 rounded-full transition-colors ${
+              i < g.run.length ? (yours ? "bg-primary-edge" : "bg-pink-ink") : "bg-secondary shadow-[inset_0_0_0_2px_var(--border)]"
+            }`}
+          />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function Camera({ who, active, hue }: { who: Who; active: boolean; hue: string }) {
+  return (
+    <figure
+      className={`relative aspect-[3/4] overflow-hidden rounded-[28px] transition-shadow duration-300 ${
+        active ? "shadow-[0_0_0_4px_var(--primary),0_0_28px_rgb(255_212_59/0.55)]" : "shadow-[0_0_0_2px_var(--border)] opacity-90"
+      }`}
+      style={{ background: `linear-gradient(160deg, ${hue}55, ${hue}22 55%, var(--muted))` }}
+    >
+      <div className="absolute inset-0 grid place-items-center text-6xl font-black text-foreground/25">
+        {who === "you" ? "You" : PARTNER[0]}
+      </div>
+      <figcaption className="absolute bottom-3 left-3 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
+        {nameOf(who)}
+      </figcaption>
+      {active && (
+        <span className="cs-pop absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-1 text-sm font-black whitespace-nowrap text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]">
+          {who === "you" ? "Your turn" : `${PARTNER}'s turn`}
+        </span>
+      )}
+      <span className="absolute right-3 bottom-3 rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-bold text-white">
+        camera
+      </span>
+    </figure>
+  );
+}
+
+/** The deck: a stack whose thickness follows the cards left; the riffle while shuffling. */
+function DeckStack({ look, count, shuffling }: { look: Look; count: number; shuffling: boolean }) {
+  if (shuffling)
+    return (
+      <div className="relative aspect-[5/7] w-full">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div
+            key={i}
+            className={`absolute inset-0 ${i % 2 ? "cs-riffle-r" : "cs-riffle-l"}`}
+            style={{ animationDelay: `${i * 45}ms`, zIndex: i }}
+          >
+            <CardBack look={look} className="shadow-[0_1px_2px_rgb(0_0_0/0.25)]" />
+          </div>
+        ))}
+      </div>
+    );
+  const layers = Math.max(count ? 1 : 0, Math.ceil(count / 9));
+  return (
+    <div className="relative aspect-[5/7] w-full">
+      {count === 0 && <div className="size-full rounded-[10%/7%] border-2 border-dashed border-edge" />}
+      {Array.from({ length: layers }, (_, i) => (
+        <div
+          key={i}
+          className="absolute inset-0"
+          style={{ transform: `translate(${-i * 1.5}px, ${-i * 2}px)` }}
+        >
+          <CardBack look={look} className="shadow-[0_1px_2px_rgb(0_0_0/0.3)]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The cards' values in order (the owner: show the row, not "Ace is high"); the run's cards marked. */
+function ValueRow({ felt, marks }: { felt: boolean; marks: readonly Card[] }) {
+  const marked = new Set(marks.map(value));
+  return (
+    <div className="mt-2 flex flex-col items-center gap-1">
+      <div className="flex flex-wrap justify-center gap-0.5" aria-label="Card values, lowest to highest: 2 to Ace">
+        {RANKS.map((r, i) => (
+          <span
+            key={r}
+            className={`grid h-6 min-w-6 place-items-center rounded-md px-1 text-xs font-black transition-colors ${
+              marked.has(i)
+                ? "bg-primary text-primary-foreground"
+                : felt
+                  ? "bg-white/12 text-white/85"
+                  : "bg-secondary text-ink-soft"
+            }`}
+          >
+            {r}
+          </span>
+        ))}
+      </div>
+      <span className={`text-[10px] font-bold ${felt ? "text-white/60" : "text-ink-soft"}`}>lowest → highest</span>
+    </div>
+  );
+}
+
+const SUIT_TINT: Record<Suit, string> = {
+  hearts: "text-[#c8253a]",
+  diamonds: "text-[#c8253a]",
+  clubs: "text-[#1f1b2e]",
+  spades: "text-[#1f1b2e]",
+};
+
+function Choices({
+  trial,
+  picked,
+  disabled,
+  watching,
+  felt,
+  onPick,
+}: {
+  trial: Trial;
+  picked: Guess | null;
+  disabled: boolean;
+  watching: boolean;
+  felt: boolean;
+  onPick: (g: Guess) => void;
+}) {
+  const icon = (c: Guess): ReactNode => {
+    if (c === "red") return <span className="text-[#c8253a]">♥♦</span>;
+    if (c === "black") return <span className={felt ? "text-[#1f1b2e]" : "text-foreground"}>♣♠</span>;
+    if (c === "higher") return "↑";
+    if (c === "lower") return "↓";
+    if (c === "between") return "→←";
+    if (c === "outside") return "←→";
+    const red = c === "hearts" || c === "diamonds";
+    return (
+      <span className={`text-2xl ${red ? SUIT_TINT[c as Suit] : felt ? "text-[#1f1b2e]" : "text-foreground"}`}>
+        {SUIT_SYMBOL[c as Suit]}
+      </span>
+    );
+  };
+  return (
+    <div className={`grid w-full max-w-md gap-3 ${CHOICES[trial].length === 4 ? "grid-cols-4" : "grid-cols-2"}`}>
+      {CHOICES[trial].map((c) => {
+        const on = picked === c;
+        return (
+          <button
+            key={c}
+            type="button"
+            disabled={disabled && !on}
+            aria-pressed={on}
+            onClick={() => onPick(c)}
+            className={`press shrink flex flex-col items-center gap-1 rounded-[20px] px-3 py-3 text-base font-extrabold ${
+              on
+                ? "bg-primary text-primary-foreground shadow-[0_0_0_3px_var(--primary-edge)]"
+                : felt
+                  ? "bg-white text-[#1f1b2e]"
+                  : "bg-card shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]"
+            } ${watching && !on ? "opacity-60" : ""} ${on && watching ? "pointer-events-none" : ""}`}
+          >
+            <span className="text-lg leading-none">{icon(c)}</span>
+            <span className={CHOICES[trial].length === 4 ? "text-xs" : ""}>{GUESS_LABEL[c]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TimerBar({ left, felt, yours }: { left: number; felt: boolean; yours: boolean }) {
+  return (
+    <div className="flex w-full max-w-md items-center gap-2" aria-label={`${left} seconds left`}>
+      <Timer aria-hidden className={`size-4 ${felt ? "text-white/80" : "text-ink-soft"}`} />
+      <div className={`h-2 flex-1 overflow-hidden rounded-full ${felt ? "bg-white/20" : "bg-secondary"}`}>
+        <div
+          className={`h-full rounded-full transition-[width] duration-200 ${left <= 5 ? "bg-[#e5484d]" : yours ? "bg-primary" : "bg-pink-ink"}`}
+          style={{ width: `${(left / TURN_SECONDS) * 100}%` }}
+        />
+      </div>
+      <span className={`w-8 text-right text-sm font-black tabular-nums ${left <= 5 ? "text-[#e5484d]" : ""}`}>{left}s</span>
+    </div>
+  );
+}
+
+function Outcome({ outcome, felt, onAgain }: { outcome: Who | "draw"; felt: boolean; onAgain: () => void }) {
+  return (
+    <div className="cs-pop flex flex-col items-center gap-3 text-center">
+      <Trophy aria-hidden className={`size-10 ${felt ? "text-[#ffd43b]" : "text-primary-edge"}`} />
+      <h2 className="text-3xl font-black">
+        {outcome === "draw" ? "It's a draw!" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
+      </h2>
+      <p className={`text-sm font-bold ${felt ? "text-white/80" : "text-ink-soft"}`}>
+        {outcome === "draw"
+          ? "Four in a row each, with the same number of turns"
+          : "Four in a row, from a single deck"}
+      </p>
+      <div className="mt-2 flex gap-3">
+        <button type="button" className={button.secondary}>
+          Lobby
+        </button>
+        <button type="button" className={button.primary} onClick={onAgain}>
+          Again
+        </button>
+      </div>
+      <p className={`text-xs ${felt ? "text-white/60" : "text-ink-soft"}`}>
+        Again shuffles a fresh deck, and the loser starts
+      </p>
+    </div>
+  );
+}

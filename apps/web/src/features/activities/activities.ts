@@ -1,5 +1,5 @@
 import { previewActivities } from "@magnolia/shared";
-import { Brush, Camera, Link2, Palette, type LucideIcon } from "lucide-react";
+import { Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
@@ -52,6 +52,18 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    id: "card-streak",
+    name: "Card Streak",
+    description: "A streak of luck, dealt one card at a time",
+    status: "available",
+    href: "/card-streak",
+    accent: "pink",
+    icon: Spade,
+    about: "Red or black, higher or lower, in between or outside, then the suit: four right calls in a row to win",
+    time: "About 5 minutes",
+    group: "play",
+  },
+  {
     id: "draw",
     name: "Doodle",
     description: "Draw on the same page at the same time",
@@ -62,18 +74,6 @@ export const ACTIVITIES: readonly Activity[] = [
     about: "Draw on the same page at the same time",
     time: "As long as you like",
     group: "make",
-  },
-  {
-    id: "word-chain",
-    name: "Word Chain",
-    description: "Coming soon",
-    status: "coming-soon",
-    href: "/word-chain",
-    accent: "pink",
-    icon: Link2,
-    about: "Coming soon",
-    time: "A few minutes",
-    group: "play",
   },
 ];
 

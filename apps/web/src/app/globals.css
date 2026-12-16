@@ -535,3 +535,85 @@
 .dark .cm-score {
   color: var(--cm-score-dark);
 }
+
+/* MOCKUP (exp/card-streak-mockups): Card Streak's animations. */
+@media (prefers-reduced-motion: no-preference) {
+  .cs-pop {
+    animation: cs-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  }
+  @keyframes cs-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
+  .cs-shake {
+    animation: cs-shake 0.5s ease 0.1s both;
+  }
+  @keyframes cs-shake {
+    20%,
+    60% {
+      transform: translateX(-7px) rotate(-2deg);
+    }
+    40%,
+    80% {
+      transform: translateX(7px) rotate(2deg);
+    }
+  }
+  .cs-banner {
+    animation: cs-banner 1.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+  @keyframes cs-banner {
+    0% {
+      opacity: 0;
+      transform: translateX(-40%) scale(0.9);
+    }
+    18%,
+    78% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(40%) scale(0.95);
+    }
+  }
+  .cs-riffle-l {
+    animation: cs-riffle-l 0.85s ease-in-out 2 both;
+  }
+  .cs-riffle-r {
+    animation: cs-riffle-r 0.85s ease-in-out 2 both;
+  }
+  @keyframes cs-riffle-l {
+    35%,
+    55% {
+      transform: translate(-28%, -6%) rotate(-9deg);
+    }
+  }
+  @keyframes cs-riffle-r {
+    35%,
+    55% {
+      transform: translate(28%, -6%) rotate(9deg);
+    }
+  }
+  .cs-loop-card {
+    animation: cs-loop 8s ease-in-out infinite both;
+  }
+  @keyframes cs-loop {
+    0%,
+    4% {
+      opacity: 0;
+      transform: translateY(-30px) rotate(-6deg);
+    }
+    10%,
+    88% {
+      opacity: 1;
+      transform: none;
+    }
+    96%,
+    100% {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+}

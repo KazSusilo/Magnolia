@@ -241,9 +241,28 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   - **Coming back or reloading** (P8) shows the table as it is now, without replaying what you missed; more than one
     pick arriving at once (a slow connection) also jumps straight to the latest.
   - **The lobby** lists Suit Yourself only where the preview switch is on (`PREVIEW_ACTIVITIES=suit-yourself`):
-    production's lobby and home page don't change until part 3.
-  - **The page** uses the mockup's own width and padding while in Suit Yourself (wider than the photobooth's, as
-    the mockup).
+    production's lobby and home page don't change until part 3. There it takes Word Chain's place (third, as P17
+    on the home page), so the lobby keeps its four.
+  - **The page** uses the mockup's own width and top padding while in Suit Yourself (wider than the photobooth's,
+    as the mockup); its bottom padding is the room's 20 px, not the mockup's 96 px (that only made room for the
+    mockup's options panel, and with it who won didn't fit 1280 × 800).
+  - **Colours:** each person's own colour from the room (the mockup always had you blue and your partner pink; a
+    room's host starts pink).
+  - **The timer bar** follows the room's 30 s: where the screen's animation is shorter than the room's allowance
+    (a miss, 0.4–0.6 s; the rebuttal hand-over, about 0.9 s; the opening and a reshuffle, about 0.2 s), the bar
+    waits full for that moment. Watching your partner, their card's 0.3 s ring makes their bar start about 0.3 s
+    drained (yours never is).
+  - **Your choices** can only be pressed once the room will take them: from 1 s before its 30 s start, and not
+    while your partner is away (the clock stands still; their camera says they left). A pick the room didn't take
+    (nothing changes for 3 s) can be made again.
+  - **With less motion** the camera lift and the fan's gather are instant too (the mockup still moved them).
+  - **The bar's middle** sits a little left of the mockup's: the room's own code chip (with its link) is wider than
+    the mockup's stand-in.
+- 2026-12-16 (the two fidelity reviews, #61): fixed: your own time-out no longer waits before its card; your
+  partner's timer stays showing under their gold ring (it vanished at once); the camera lift and the fan's gather are
+  instant with less motion; your picked button keeps the mockup's hover; after "Right!" the question, its
+  choices and your gold ring stay until the message has shown, then the next trial (the next question had shown as
+  soon as the card landed: found comparing the screenshots afterwards).
 
 ## Part 1, as built (#59)
 
@@ -258,3 +277,18 @@ different shuffles; P2, P3 refereed, refusals out loud, two tabs; P4; P5, P6, P9
 the random pick, the pause and no more alarms, Continue; P8 away and back; cost: the record's size, one write a pick;
 the review's M1 (Continue while away; a silent partner at time's up), a random starter, a draw and the second
 player's win through the room).
+
+## Part 2, as built (#61)
+
+`apps/web/src/features/suit-yourself/SuitYourself.test.tsx` (47: P12 the three columns, the deck's count, the
+values row between the deck and the used pile and its marks, the used pile's top card only, the places' symbols,
+each trial's question and choices, the 30 s on the room's clock (red for the last 5, starting when the room's do,
+standing still while your partner's away); P13 the pill, the dots, the Rebuttal tag, the camera lifting, the
+hand-over and rebuttal banners, your partner's gold ring before their card (and their timer under it); P2 and P7
+on screen: a pick sent once naming its place, nothing on your partner's turn, again if the room didn't take it,
+Paused and Continue; P14 every message, nothing longer; P9 who won, Lobby lilac and Again yellow staying yellow
+"Not yet", "How was your date?"; P8 a reload at once, several picks at once; P15 dealt face down then turned over,
+the fade, the swept miss on top of the pile; P16 the faces' colours, the back and its dark version) and
+`apps/web/e2e/suitYourself61.spec.ts` (7, two real browsers: the opening then one person's turn and the same card
+on both screens, fitting 1280 × 800; a miss handing over; a reload; your partner away; 1200 × 800; who won at both
+sizes).

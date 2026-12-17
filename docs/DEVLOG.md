@@ -1664,7 +1664,8 @@ cache's slower ordering, accepted).
 
 ## 38. Suit Yourself, part 1: the referee
 
-**When:** PR opened 2026-12-16 · **Version:** 1.2.0 (a new activity: released when all three parts are in)
+**When:** PR opened 2026-12-16, merged 2026-12-16 · **Version:** 1.2.0 (a new activity: released when all three parts
+are in)
 
 **What:** the rules of a third game, refereed by the room, with nothing visible yet. Suit Yourself: take turns
 calling the next card, four calls in a row to win (red or black, higher or lower, in between or outside, then the
@@ -1704,3 +1705,49 @@ failed, 0 flaky; Colour Match's two browser tests now pick best of 3, 3× in eve
 to an edge is always a free pass first);
 reviews: an independent review (0 high, 2 medium, 3 low and some test gaps: both mediums fixed test-first, the
 gaps tested, the lows written down).
+
+## 39. Suit Yourself, part 2: the screens
+
+**When:** PR opened 2026-12-16 · **Version:** 1.2.0 (released when all three parts are in)
+
+**What:** the game on screen, carried over from the mockup (`exp/card-streak-mockups`): the table (the deck and
+its count, the values row, the used pile's top card, the four places and their symbols), whose turn (the bar's pill
+and dots, the camera lifting with a light round its ring, the banner), the short messages, the animations (the
+deal and turn over, the shake and sweep, the fan, riffle and glide, the timer's drain), the cards (classic faces, the
+off-white back with the gold frame and the trumpet lily, navy and gold in dark mode) and who won. Behind the preview
+switch: nothing changes for anyone else until part 3.
+
+**Story beats:**
+
+1. The owner's ask: "ensure this time that we're really following the mockup to a tee… Make subagents to verify
+   that". So the mockup's own components and CSS were carried over, not redrawn; only its pretend partner and local
+   game were replaced by the room's state, with each change the room sends played out one at a time.
+2. Carrying the mockup's timings over turned up a mismatch with part 1: its free pass takes 2.82 s on screen, but the
+   room started the next 30 s after 2.4 s. The spec changed first (2.9 s), then the test, then the number.
+3. The first real browser run: who won didn't fit 1280 × 800. The mockup's 96 px of bottom padding only made room
+   for its options panel; the room keeps its own 20 px.
+4. The moving light round your camera showed through a camera that's off (the real tile is see-through there; the
+   mockup's placeholder wasn't): the camera now sits on the card's colour.
+5. The project's rule of no raw colours in components meant the mockup's colours moved into named CSS variables,
+   with the same values.
+6. The room also sends a plain-text "pong" (its keep-alive): the browser tests that rewrite what a browser is told
+   now pass it on untouched.
+7. Two independent fidelity reviews:
+   - **The code, line by line, against the mockup branch:** 17 differences. Fixed: your own time-out waited 0.3 s
+     and dropped the deck's count late; with less motion the camera lift and the fan still moved; your picked button
+     lost its hover. The rest are written down in the spec (the bottom padding, the colours, the timer waiting full
+     where an animation is shorter than the room's allowance, "Paused" and Continue, choices only when the room will
+     take them).
+   - **The screenshots, side by side, at 28 moments** in light and dark, 1280 and 1200 wide: "very close to 'to a
+     tee'". Fixed: your partner's timer vanished as soon as their pick showed (the mockup kept it under the gold
+     ring). The rest are a hovered button in the mockup's shots, capture timing, and the room's wider code chip.
+   - **Looking at the pairs again afterwards:** after "Right!" the mockup keeps the question and your gold ring
+     until the message has shown; the real game had moved on as soon as the card landed. Fixed, with a test seen
+     failing on the old way.
+8. Turning the preview on for the browser tests made the lobby list five, and five older lobby-layout tests failed
+   in every browser: Suit Yourself now takes Word Chain's place there (as part 3 will on the home page).
+
+**Numbers:** web 1,197 tests (new: 47 for Suit Yourself, all seen failing first); e2e: 496 passed, 0 failed, 0 flaky (the new spec and the changed lobby test 3× in Chrome, Firefox, Safari and iPhone: 147 passed);
+mutations: 28 planted, 27 caught (the 28th, the deck's count after a reshuffle, is set again at the same moment);
+reviews: two fidelity reviews (code: 17 differences, 4 fixed, the rest written down; screenshots: 10, 1 fixed, the
+rest explained; 1 more found comparing them afterwards, fixed).

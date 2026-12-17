@@ -83,6 +83,8 @@ export interface Table {
   usedTop: Card | null;
   usedCount: number;
   run: Card[];
+  /** The trial being asked (as the mockup: it moves on after "Right!" has shown, not when the card lands). */
+  trial: number;
   /** The card being played: dealt face down to its place, then turned over. */
   pending: { card: Card; faceUp: boolean; hidden?: boolean } | null;
   turn: Role;
@@ -96,6 +98,8 @@ export interface Table {
   /** A new game's fresh deck being shown and shuffled: nobody's turn yet. */
   opening: boolean;
   paused: boolean;
+  /** While your partner's pick shows as the gold ring: their 30 s as they were, still shown (as the mockup). */
+  heldTimer?: SuitState["timer"];
 }
 
 const fromRoom = (s: SuitState): Table => ({
@@ -104,6 +108,7 @@ const fromRoom = (s: SuitState): Table => ({
   usedTop: s.usedTop ? toCard(s.usedTop) : null,
   usedCount: s.usedCount,
   run: s.run.map(toCard),
+  trial: Math.min(s.run.length, 3),
   pending: null,
   turn: s.turn,
   starter: s.starter,
@@ -317,6 +322,7 @@ export function SuitYourself(props: SuitYourselfProps) {
         starter: to.starter,
         rebuttal: to.rebuttal,
         run: [],
+        trial: 0,
         pending: null,
         picked: null,
         phase: "busy",
@@ -390,9 +396,15 @@ export function SuitYourself(props: SuitYourselfProps) {
         phase: "busy",
         picked: last.guess,
         note: last.timedOut ? { text: "Time's up", tone: "info" } : null,
+        heldTimer: byYou ? null : from.timer,
       });
-      // (Your partner's pick, or the room's for you at time's up: the gold ring first, then the card.)
-      if (!byYou || last.timedOut) await sleep(MS.ring);
+      // (Your partner's pick: the gold ring first, their timer still showing, then their card. Yours, or the room's
+      // for you at time's up, as in the mockup: the deck's count drops at once and the card is dealt.)
+      if (byYou) update({ left: from.left - 1 });
+      else {
+        await sleep(MS.ring);
+        update({ heldTimer: null });
+      }
       if (!alive()) return;
       update({ pending: { card, faceUp: false, hidden: true }, left: from.left - 1 });
       await sleep(30);
@@ -425,7 +437,7 @@ export function SuitYourself(props: SuitYourselfProps) {
           await startTurn(from, to);
           return;
         }
-        update({ phase: "choose", picked: null, note: null });
+        update({ trial: run.length, phase: "choose", picked: null, note: null });
         return;
       }
       if (last.verdict === "free") {
@@ -491,7 +503,7 @@ export function SuitYourself(props: SuitYourselfProps) {
   }, [s]);
 
   if (!s || !t) return null;
-  const trial = TRIALS[Math.min(t.run.length, 3)]!;
+  const trial = TRIALS[t.trial]!;
   const yours = t.turn === you;
   const timer = s.timer;
   const clockRunning = !!timer && timer.pausedAt === null;
@@ -503,7 +515,9 @@ export function SuitYourself(props: SuitYourselfProps) {
     !s.paused &&
     clockRunning &&
     roomNow >= timer!.startsAt - EARLY_PICK_MS;
-  const showTimer = t.phase === "choose" && !t.outcome && !t.paused && !s.paused && !!timer;
+  const shownTimer = t.heldTimer ?? timer;
+  const showTimer =
+    (t.phase === "choose" || !!t.heldTimer) && !t.outcome && !t.paused && !s.paused && !!shownTimer;
 
   // Your pick: the gold ring at once, sent once; if the room doesn't take it (nothing changes), you can pick again.
   const pick = (guess: Guess) => {
@@ -579,7 +593,7 @@ export function SuitYourself(props: SuitYourselfProps) {
         <ol aria-label="The run" className="mt-6 grid grid-cols-4 gap-3 sm:gap-4">
           {TRIALS.map((tr, i) => {
             const kept = t.run[i];
-            const here = i === t.run.length && !t.outcome && !t.opening;
+            const here = i === t.trial && t.run.length === i && !t.outcome && !t.opening;
             return (
               <li key={tr} className="flex flex-col items-center gap-2">
                 <div
@@ -679,10 +693,10 @@ export function SuitYourself(props: SuitYourselfProps) {
                   />
                 )
               )}
-              {showTimer && timer && (
+              {showTimer && shownTimer && (
                 <TimerBar
-                  key={`${timer.startsAt}-${timer.pausedAt ?? ""}`}
-                  timer={timer}
+                  key={`${shownTimer.startsAt}-${shownTimer.pausedAt ?? ""}`}
+                  timer={shownTimer}
                   roomNow={roomNow}
                 />
               )}
@@ -754,7 +768,7 @@ function Fan({ phase }: { phase: "in" | "flip" | "gather" }) {
           return (
             <div
               key={`${c.rank}-${c.suit}`}
-              className="absolute bottom-0 left-0 w-14 transition-transform duration-500 ease-in-out"
+              className="absolute bottom-0 left-0 w-14 transition-transform duration-500 ease-in-out motion-reduce:transition-none"
               style={{
                 transformOrigin: "50% 260%",
                 // (Gathered: the same place and size as the shuffle's stack, so the riffle carries straight on.)
@@ -897,7 +911,7 @@ function Camera({
     <div
       data-testid={testId}
       data-turn={String(active)}
-      className={`relative transition-transform duration-500 ease-out ${active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
+      className={`relative transition-transform duration-500 ease-out motion-reduce:transition-none ${active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
     >
       {active && (
         <div aria-hidden className="absolute -inset-[11px] overflow-hidden rounded-[33px]">
@@ -1027,7 +1041,7 @@ function Choices({
             }
             className={`press shrink flex flex-col items-center gap-1 rounded-[20px] px-3 py-3 text-base font-extrabold ${
               on ? "bg-card" : "bg-card shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]"
-            } ${watching && !on ? "opacity-60" : ""} ${on && (watching || disabled) ? "pointer-events-none" : ""}`}
+            } ${watching && !on ? "opacity-60" : ""} ${on && watching ? "pointer-events-none" : ""}`}
           >
             <span className="text-lg leading-none">{icon(c)}</span>
             <span className={CHOICES[trial].length === 4 ? "text-xs" : ""}>{GUESS_LABEL[c]}</span>

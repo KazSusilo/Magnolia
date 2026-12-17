@@ -86,8 +86,8 @@ export const ACTIVITIES: readonly Activity[] = [
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
 /**
- * #61: Suit Yourself in the lobby only where the preview switch has it, until part 3 puts it on the home page (in
- * Word Chain's place) and makes it available everywhere.
+ * #61: Suit Yourself in the lobby only where the preview switch has it, in Word Chain's place (as part 3 does on the
+ * home page: Photobooth, Colour Match, Suit Yourself, Doodle), until part 3 makes it available everywhere.
  */
 const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("suit-yourself")
   ? [
@@ -110,7 +110,7 @@ const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("suit-yourself")
 export const LOBBY_ACTIVITIES = [
   ...ACTIVITIES.slice(0, 2),
   ...IN_LOBBY_ONLY,
-  ...ACTIVITIES.slice(2),
+  ...ACTIVITIES.slice(2).filter((a) => !(IN_LOBBY_ONLY.length && a.id === "word-chain")),
 ].map((a) => ({
   id: a.id,
   name: a.name,

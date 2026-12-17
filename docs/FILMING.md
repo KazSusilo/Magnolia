@@ -719,3 +719,22 @@ rebuttal); the control panel and the eight rounds; the logo sheets; the spec's p
 **Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (Decisions, Changes); the
 `exp/card-streak-mockups` branch; the `progress/59-suit-yourself-rules` tag when it merges. The raw mockup code and
 the chat history are kept privately, outside the repo.
+
+## Chapter 31: Suit Yourself, part 2: the screens (#61)
+
+**Goal:** the game on screen, exactly the mockup, now played for real between two people.
+
+**Key moments**
+
+- The owner: "ensure this time that we're really following the mockup to a tee… Make subagents to verify that".
+- Carrying the mockup's timings over found the free pass took longer on screen than the room allowed.
+- Who won not fitting the screen, because of the mockup's room for its own options panel.
+- The light round the camera showing through a camera that's off.
+- The two fidelity reviews: the code line by line, and 28 moments side by side in both themes and two widths.
+
+**Show on screen:** the mockup and the real game side by side at the same moments (the fan, a deal, a miss and its
+sweep, the hand-over banner, a free pass, the reshuffle, who won); two browsers playing a real game.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (Changes); the `exp/card-streak-mockups`
+branch; the `progress/61-suit-yourself-screens` tag when it merges. The side-by-side screenshots and the chat history
+are kept privately, outside the repo.

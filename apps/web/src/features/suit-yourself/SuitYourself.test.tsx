@@ -338,8 +338,15 @@ describe("#61 P13: whose turn", () => {
     );
     expect(choice("Black").getAttribute("aria-pressed")).toBe("true");
     expect(choice("Red").getAttribute("aria-pressed")).toBe("false");
-    // (0.3 s of the ring, then the deal: the card isn't in its place yet.)
+    // (0.3 s of the ring, then the deal: the card isn't in its place yet, not even face down.)
     expect(cardsIn(places()[0]!)).toEqual([]);
+    await tick(150);
+    expect(cardsIn(places()[0]!)).toEqual([]);
+    expect(choice("Black").getAttribute("aria-pressed")).toBe("true");
+    // (Their timer still shows under the ring, as in the mockup; gone once their card is dealt.)
+    expect(screen.getByTestId("sy-timer")).toBeTruthy();
+    await tick(300);
+    expect(screen.queryByTestId("sy-timer")).toBeNull();
     await tick(1500);
     expect(cardsIn(places()[0]!)).toEqual(["King of clubs"]);
   });
@@ -390,13 +397,18 @@ describe("#61 P14: short messages only", () => {
     await tick(400);
   };
 
-  it("right: “Right!”", async () => {
+  it("right: “Right!”, with this trial's choices and your gold ring still showing; then the next trial", async () => {
     await pickAndSee(
       {},
       { by: "host", trial: 0, guess: "red", card: "5h", verdict: "right", timedOut: false },
       { run: ["5h"] },
     );
     expect(screen.getByText("Right!")).toBeTruthy();
+    expect(choice("Red").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /Higher$/ })).toBeNull();
+    await tick(900);
+    expect(screen.getByText("Higher or lower?")).toBeTruthy();
+    expect(choice("Higher").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("your miss: “Missed”", async () => {
@@ -457,6 +469,26 @@ describe("#61 P14: short messages only", () => {
     expect(screen.getByText("Shuffling the deck")).toBeTruthy();
     await tick(4000);
     expect(screen.getByTestId("sy-deck").textContent).toContain("52");
+  });
+
+  it("with motion: the swept run's last card (the miss) is on top of the used pile as it goes to the reshuffle", async () => {
+    motion(true);
+    const ws = await renderRoom(booth({ run: ["Kc"], left: 9 }));
+    fireEvent.click(choice("Higher"));
+    update(
+      ws,
+      booth(
+        after(
+          { run: ["Kc"], left: 9 },
+          { by: "host", trial: 1, guess: "higher", card: "5s", verdict: "wrong", timedOut: false },
+          { turn: "guest", run: [], left: 52, usedTop: null, usedCount: 0, shuffles: 1 },
+        ),
+      ),
+    );
+    // (The deal 0.42 s, the turn 0.55 s, "Missed" 1.3 s, the sweep about 0.55 s: then the pile meets the deck.)
+    await tick(3000);
+    expect(screen.getByText("Shuffling the deck")).toBeTruthy();
+    expect(cardsIn(screen.getByTestId("sy-used"))).toEqual(["5 of spades"]);
   });
 
   it("a new game: “A fresh deck”, then “Shuffling”, then the first turn's banner (the bar: “New game”)", async () => {

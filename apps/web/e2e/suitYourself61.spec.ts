@@ -185,7 +185,8 @@ test.describe("#61 Suit Yourself, the screens", () => {
         const server = ws.connectToServer();
         ws.onMessage((m) => server.send(m));
         server.onMessage((m) => {
-          if (!over || typeof m !== "string") return ws.send(m);
+          // (Only the room's JSON messages: its keep-alive "pong" is passed on as it is.)
+          if (!over || typeof m !== "string" || !m.startsWith("{")) return ws.send(m);
           const msg = JSON.parse(m) as {
             booth?: { suitYourself?: Record<string, unknown> | null };
           };

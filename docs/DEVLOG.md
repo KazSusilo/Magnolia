@@ -1699,7 +1699,8 @@ point, and best of 5 is the default.
    2,048 note was out of date, so the margin is now 2,000), and Colour Match's tests that assumed best of 3.
 
 **Numbers:** shared 333, realtime 686, web 1,150 tests (new: 42 shared and 34 room for Suit Yourself, 1 shared for
-Colour Match; all seen failing first, the room's 29 by timing out with no game to play); mutations: 38 planted, 37 caught, 1 that can't change anything (outside made non-strict: a card equal
+Colour Match; all seen failing first, the room's 29 by timing out with no game to play); e2e: 468 passed (0
+failed, 0 flaky; Colour Match's two browser tests now pick best of 3, 3× in every browser); mutations: 38 planted, 37 caught, 1 that can't change anything (outside made non-strict: a card equal
 to an edge is always a free pass first);
 reviews: an independent review (0 high, 2 medium, 3 low and some test gaps: both mediums fixed test-first, the
 gaps tested, the lows written down).

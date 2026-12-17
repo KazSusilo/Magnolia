@@ -68,7 +68,7 @@ export function SoundPicture({
     >
       {style === "still" && (
         <svg viewBox="0 0 400 160" className="w-[88%]">
-          <path d={sinePath(4, 0, 52)} fill="none" stroke={colour} strokeWidth="6" strokeLinecap="round" />
+          <path d={sinePath(cycles, 0, 52)} fill="none" stroke={colour} strokeWidth="6" strokeLinecap="round" />
         </svg>
       )}
       {style === "flow" && (

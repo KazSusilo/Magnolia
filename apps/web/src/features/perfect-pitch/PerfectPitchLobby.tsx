@@ -40,42 +40,68 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
   return pts.join(" ");
 }
 
-/** A: a round: the note plays (its wave), the slider finds it, then the reveal's scale with the point. */
+/**
+ * A: a round (the owner, round 2): 3-2-1, the note plays (its countdown), then you both slide (your waves, the
+ * yellow time-to-answer bar draining), then the reveal: the note's own wave, its star between your guesses, +1.
+ */
 function RoundPicture() {
-  const t = useLoop(9);
-  const listening = t < 3;
+  const t = useLoop(12);
+  const phase = t < 2.4 ? "ready" : t < 5.4 ? "listen" : t < 9 ? "match" : "reveal";
   const target = 0.62;
-  const you = 0.2 + (target - 0.2 + 0.04) * ease((t - 3.2) / 2.6);
-  const alex = 0.85 - (0.85 - target + 0.13) * ease((t - 3.6) / 2.4);
-  const reveal = t > 6.3;
+  const you = 0.22 + (target - 0.22 + 0.04) * ease((t - 5.6) / 2.8);
+  const alex = 0.86 - (0.86 - target + 0.13) * ease((t - 5.9) / 2.6);
+  const count = phase === "ready" ? 3 - Math.floor(t / 0.8) : phase === "listen" ? 3 - Math.floor((t - 2.4) / 1) : 0;
+  const card = "grid place-items-center rounded-[18px] bg-secondary";
+  const wave = (pos: number, col: string, h: string, amp = 36) => (
+    <div className={`${card} ${h}`}>
+      <svg viewBox="0 0 400 120" className="w-[88%]">
+        <path d={wavePath(2 + pos * 9, -t * 8, amp)} fill="none" stroke={col} strokeWidth="6" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
   return (
-    <div className={`${panel} flex flex-col gap-5 p-6`}>
-      <div className="grid aspect-[2/1] place-items-center rounded-[22px] bg-secondary">
-        <svg viewBox="0 0 400 120" className="w-[88%]">
-          <path
-            d={wavePath(listening ? 2 + target * 9 : 2 + you * 9, -t * 8, listening || !reveal ? 40 : 10)}
-            fill="none"
-            stroke={listening ? "var(--foreground)" : YOU}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-        </svg>
-      </div>
+    <div className={`${panel} flex flex-col gap-4 p-6`}>
+      {phase === "ready" && (
+        <div className={`${card} aspect-[2/1]`}>
+          <span key={count} className="cs-pop text-7xl font-black tabular-nums">
+            {count}
+          </span>
+        </div>
+      )}
+      {phase === "listen" && (
+        <div className="relative">
+          {wave(0.45, "var(--foreground)", "aspect-[2/1]", 44)}
+          <span className="absolute right-4 bottom-3 text-2xl font-black tabular-nums">{count}</span>
+        </div>
+      )}
+      {phase === "match" && (
+        <div className="grid aspect-[2/1] grid-rows-2 gap-2">
+          {wave(you, YOU, "")}
+          {wave(alex, ALEX, "")}
+        </div>
+      )}
+      {phase === "reveal" && wave(target, "var(--foreground)", "aspect-[2/1]", 44)}
       <div className="relative h-9 rounded-full" style={{ background: "linear-gradient(to right, #c9d8fb, #ffd43b 50%, #ffc0dc)" }}>
-        {!listening && (
+        {(phase === "match" || phase === "reveal") && (
           <>
             <span className="absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white shadow" style={{ left: `${you * 100}%`, background: YOU }} />
             <span className="absolute top-1/2 size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-white shadow" style={{ left: `${alex * 100}%`, background: ALEX }} />
           </>
         )}
-        {reveal && (
+        {phase === "reveal" && (
           <span className="cs-pop absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl" style={{ left: `${target * 100}%` }}>
             ★
           </span>
         )}
       </div>
-      <div className="flex h-8 justify-center">
-        {reveal && (
+      {/* The time to answer: the yellow bar draining, as in Colour Match's picture. */}
+      <div className="flex h-8 items-center justify-center">
+        {phase === "match" && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+            <div className="h-full origin-left bg-primary" style={{ transform: `scaleX(${1 - (t - 5.4) / 3.6})` }} />
+          </div>
+        )}
+        {phase === "reveal" && (
           <span className="cs-pop rounded-full px-4 py-1 text-sm font-black" style={{ background: "color-mix(in oklch, #2f62d6 18%, var(--card))", color: YOU }}>
             +1
           </span>

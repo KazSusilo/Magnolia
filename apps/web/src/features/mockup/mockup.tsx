@@ -52,6 +52,22 @@ export const OPTIONS = {
     ],
     def: "flow",
   },
+  listenPicture: {
+    label: "While the note plays",
+    choices: [
+      ["hidden", "The picture doesn't follow the note (your idea)"],
+      ["accurate", "The picture follows the note"],
+    ],
+    def: "hidden",
+  },
+  recap: {
+    label: "Who won's rounds",
+    choices: [
+      ["scale", "A. A little scale: the note's star and both guesses"],
+      ["waves", "B. The note's wave and both guesses' waves"],
+    ],
+    def: "scale",
+  },
   guess: {
     label: "Your guess plays",
     choices: [
@@ -89,12 +105,13 @@ export const OPTIONS = {
   tagline: {
     label: "Its page's line",
     choices: [
-      ["Hear it once, find it again, closest ear wins", "Hear it once, find it again, closest ear wins"],
-      ["Listen close, slide it right, hit the note just right", "Listen close, slide it right, hit the note just right"],
-      ["One tone, two ears, who's more in tune?", "One tone, two ears, who's more in tune?"],
-      ["Catch the note, chase it down, call it close", "Catch the note, chase it down, call it close"],
+      ["Listen close, hold the tone, slide it home, make it your own", "Listen close, hold the tone, slide it home, make it your own"],
+      ["Listen close, hum it back, slide it home, stay on track", "Listen close, hum it back, slide it home, stay on track"],
+      ["Listen close, keep it near, slide it home, bring it here", "Listen close, keep it near, slide it home, bring it here"],
+      ["Listen close, hold the sound, slide on in, win the round", "Listen close, hold the sound, slide on in, win the round"],
+      ["Hear it once, find it again, closest ear wins", "Hear it once, find it again, closest ear wins (round 1)"],
     ],
-    def: "Hear it once, find it again, closest ear wins",
+    def: "Listen close, hold the tone, slide it home, make it your own",
   },
   homeLine: {
     label: "Home page line",

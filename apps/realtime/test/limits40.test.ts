@@ -966,8 +966,10 @@ describe("#40 P8: small fixes", () => {
           (ws) => new TextEncoder().encode(JSON.stringify(ws.deserializeAttachment())).byteLength,
         ),
     );
-    // (Measured in JSON, a little bigger than Cloudflare's own encoding.)
-    for (const size of sizes) expect(size).toBeLessThan(1500);
+    // (Measured in JSON, a little bigger than Cloudflare's own encoding.) #59: Cloudflare's documented limit is now
+    // 16,384 bytes (checked 2026-12-16); this stays under 2,000 anyway, inside the old 2,048 (the empty Suit Yourself
+    // field took a lobby with the longest names from about 1,490 to 1,512).
+    for (const size of sizes) expect(size).toBeLessThan(2000);
   });
 
   it("the worst case (every field at its largest) is accepted by Cloudflare's own 2,048-byte check (review)", async () => {

@@ -45,8 +45,9 @@ describe("#55 P1: the settings", () => {
   ])("refuses anything else: %j", (s) => {
     expect(ColourSettingsSchema.safeParse(s).success).toBe(false);
   });
-  it("defaults to 5 s, no limit, best of 3", () => {
-    expect(DEFAULT_COLOUR_SETTINGS).toEqual({ see: 5, answer: null, bestOf: 3 });
+  it("defaults to 5 s, no limit, best of 5 (#59 P11)", () => {
+    // #59 P11: best of 5 by default (was best of 3).
+    expect(DEFAULT_COLOUR_SETTINGS).toEqual({ see: 5, answer: null, bestOf: 5 });
   });
 });
 
@@ -205,7 +206,11 @@ describe("#55 P4: the round's point", () => {
   });
   it("is a point each when equal to one decimal", () => {
     expect(roundPoint({ host: 82.6, guest: 82.6 })).toBe("both");
-    expect(roundPoint({ host: 0, guest: 0 })).toBe("both");
+    expect(roundPoint({ host: 0.1, guest: 0.1 })).toBe("both");
+  });
+  it("#59 P10: a tie at 0.0 gets nobody the point", () => {
+    expect(roundPoint({ host: 0, guest: 0 })).toBe("none");
+    expect(roundPoint({ host: 0, guest: 0 }, { host: true, guest: true })).toBe("none");
   });
 });
 

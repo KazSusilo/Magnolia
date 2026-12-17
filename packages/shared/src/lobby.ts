@@ -7,8 +7,8 @@ import { z } from "zod";
 export const ROOM_ACTIVITIES = [
   { id: "photobooth", available: true },
   { id: "colour-match", available: true },
-  // #59: Suit Yourself (Coming soon until its part 3).
-  { id: "suit-yourself", available: false },
+  // #59: Suit Yourself (live since #62).
+  { id: "suit-yourself", available: true },
   { id: "draw", available: false },
   { id: "word-chain", available: false },
 ] as const;

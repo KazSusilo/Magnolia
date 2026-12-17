@@ -22,10 +22,18 @@ const matches =
 
 /** The booth's random ID (#52 P5), never the code. */
 const booth = matches(/^[a-z0-9]{16}$/);
-const PAGES = ["home", "photobooth", "colour-match", "room", "privacy", "other"] as const;
+const PAGES = [
+  "home",
+  "photobooth",
+  "colour-match",
+  "suit-yourself",
+  "room",
+  "privacy",
+  "other",
+] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
-const activity = oneOf("photobooth", "colour-match");
+const activity = oneOf("photobooth", "colour-match", "suit-yourself");
 const BIG = 10_000_000;
 
 /** P4: exactly these events, each with exactly these properties (and the values each may have). */
@@ -61,7 +69,8 @@ const EVENTS = {
   activity_left: {
     booth,
     activity,
-    step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal"),
+    // (Suit Yourself's: "game", #62.)
+    step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal", "game"),
   },
   played_again: { booth, activity },
   photobooth_done: {
@@ -82,6 +91,13 @@ const EVENTS = {
     draw: yesNo,
     no_answers: whole(0, 7),
     scores: matches(/^(\d{1,3}-\d{1,3},){0,6}\d{1,3}-\d{1,3}$/),
+  },
+  /** #62 P20: one a game: how long (turns), how often time ran out, and win or draw. Nothing else (the owner). */
+  suit_yourself_done: {
+    booth,
+    turns: whole(1, 10_000),
+    timeouts: whole(0, 10_000),
+    result: oneOf("win", "draw"),
   },
   keepsake_saved: { booth, activity, format: oneOf("strip", "card") },
   keepsake_failed: { booth, activity, reason: oneOf("drawing", "saving") },
@@ -182,6 +198,7 @@ export function pageName(pathname: string): PageName {
   if (p === "/") return "home";
   if (p === "/photobooth") return "photobooth";
   if (p === "/colour-match") return "colour-match";
+  if (p === "/suit-yourself") return "suit-yourself";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

@@ -129,11 +129,10 @@ async function pickNow(room: PairRoom, guess: string) {
 }
 
 describe("#59 part 1: off until it's finished", () => {
-  it("Coming soon: the lobby can't pick Suit Yourself yet", async () => {
+  it("live (#62 P19): the lobby can pick Suit Yourself (was Coming soon until part 3)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-activity", activity: "suit-yourself" });
-    const err = await room.host.next("error");
-    expect(err.about).toBe("activity");
+    for (;;) if ((await room.host.next("booth")).booth.picks.host === "suit-yourself") break;
   });
 });
 

@@ -738,3 +738,20 @@ sweep, the hand-over banner, a free pass, the reshuffle, who won); two browsers 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (Changes); the `exp/card-streak-mockups`
 branch; the `progress/61-suit-yourself-screens` tag when it merges. The side-by-side screenshots and the chat history
 are kept privately, outside the repo.
+
+## Chapter 32: Suit Yourself, part 3: live (#62)
+
+**Goal:** the card game for everyone: on the home page, its own page, the lobby, and a few honest stats.
+
+**Key moments**
+
+- The home page's new card, in Word Chain's place.
+- The owner questioning the stats ("is it actually useful or just noise"), and cutting them to the three that would
+  change a decision.
+- The page's streak picture: real turns, a miss, then all four with the gold ring.
+
+**Show on screen:** the home page to its page to a room that starts on Suit Yourself; the picture on a loop; the
+stats question in the chat.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (P17–P20, Changes); the
+`progress/62-suit-yourself-live` tag when it merges; then the 1.2.0 release.

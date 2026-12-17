@@ -145,12 +145,15 @@ function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms: number = 
     dir === "from"
       ? [{ transform: away }, { transform: "none" }]
       : [{ transform: "none" }, { transform: away }];
-  return el
+  const moved = el
     .animate(frames, { duration: ms, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" })
     .finished.then(
       () => undefined,
       () => undefined,
     );
+  // (A hidden tab or window can pause animations, and then `finished` never comes: the game never waits longer
+  // than the move itself.)
+  return Promise.race([moved, sleep(ms + 150)]);
 }
 
 /** The room's clock, ticking 5 times a second (the timer, and when your choices open). */

@@ -1,7 +1,7 @@
 # 59: Suit Yourself (the card game)
 
 **Status:** Approved 2026-12-16; part 1 (the rules on the server) implemented in #59; part 2 (the screens) in
-#61 · **PRs:** #59 (part 1), #61 (part 2), then part 3 · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
+#61; part 3 (live) in #62 · **PRs:** #59 (part 1), #61 (part 2), #62 (part 3) · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
 version, released when all three parts are in)
 
 ## Goal
@@ -127,11 +127,11 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   four in a row before the cut", Create / Join, and the mockup's picture on a loop (real turns with picks and
   misses, blue for you and pink for your partner, the gold highlight on the win). A room made here starts on Suit
   Yourself.
-- **P19. The lobby.** In the picker: "Four right calls in a row: colour, higher or lower, in or out, then the
-  suit", about 5 minutes.
-- **P20. Stats.** The activity's started / finished / left events, and one `suit_yourself_done` per game (from the
-  host): turns, shuffles, free passes, time-outs, rebuttal (yes/no), and the result (win or draw). No cards, no
-  names.
+- **P19. The lobby.** In the picker: "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit", about 5 minutes.
+- **P20. Stats.** The activity's started / finished / left events (and played again), and one `suit_yourself_done`
+  per game (from the host): **turns** (how long games really are: the cost estimate above), **time-outs** (is 30 s
+  right; how often nobody's there) and the **result** (win or draw). No cards, no names. (The owner, part 3: only
+  what would change a decision; shuffles, free passes and rebuttals dropped, to revisit later.)
 
 ## The three parts
 
@@ -164,26 +164,26 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 
 ## Decisions
 
-| Question                  | Answer (and who decided)                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| The name                  | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                                                                           |
-| Rules                     | Four trials, a miss passes the turn, the same deck carries on (the owner)                                                                       |
-| Equal cards               | A free pass: the card is used, the same trial again (the owner)                                                                                 |
-| Ace                       | Always high; shown as the values row, not a note (the owner)                                                                                    |
-| When to shuffle           | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                                                                      |
-| Winning                   | First to finish; the second gets a rebuttal; both finish: a draw (the owner)                                                                    |
-| Who starts                | Random, then the loser; random after a draw (the owner)                                                                                         |
-| Timer                     | 30 s built in, random pick at 0 (the owner)                                                                                                     |
-| Used pile                 | Only its top card (the owner)                                                                                                                   |
-| Cards left                | A number on the deck (the owner)                                                                                                                |
-| Whose turn                | Person's colour; the camera lifts with a slow light round its ring (the owner)                                                                  |
-| Picks                     | The gold ring (the owner)                                                                                                                       |
-| Labels under the places   | Symbols (the owner)                                                                                                                             |
-| Card back                 | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                                                                      |
-| Lobby / Again             | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)                                                              |
-| Nobody there              | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)                                                             |
-| The lobby's line and time | "Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
-| **3. Shipping**           | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)**                                                      |
+| Question                  | Answer (and who decided)                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                                                                                                                                     |
+| Rules                     | Four trials, a miss passes the turn, the same deck carries on (the owner)                                                                                                                                 |
+| Equal cards               | A free pass: the card is used, the same trial again (the owner)                                                                                                                                           |
+| Ace                       | Always high; shown as the values row, not a note (the owner)                                                                                                                                              |
+| When to shuffle           | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                                                                                                                                |
+| Winning                   | First to finish; the second gets a rebuttal; both finish: a draw (the owner)                                                                                                                              |
+| Who starts                | Random, then the loser; random after a draw (the owner)                                                                                                                                                   |
+| Timer                     | 30 s built in, random pick at 0 (the owner)                                                                                                                                                               |
+| Used pile                 | Only its top card (the owner)                                                                                                                                                                             |
+| Cards left                | A number on the deck (the owner)                                                                                                                                                                          |
+| Whose turn                | Person's colour; the camera lifts with a slow light round its ring (the owner)                                                                                                                            |
+| Picks                     | The gold ring (the owner)                                                                                                                                                                                 |
+| Labels under the places   | Symbols (the owner)                                                                                                                                                                                       |
+| Card back                 | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                                                                                                                                |
+| Lobby / Again             | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)                                                                                                                        |
+| Nobody there              | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)                                                                                                                       |
+| The lobby's line and time | "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
+| **3. Shipping**           | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)**                                                                                                                |
 
 ## Cost and abuse (the 5 questions)
 
@@ -271,6 +271,19 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   choices and your gold ring stay until the message has shown, then the next trial (the next question had shown as
   soon as the card landed: found comparing the screenshots afterwards).
 
+- 2026-12-16 (part 3, #62): P20's stats cut to turns, time-outs and the result (the owner: "I can revisit the stats
+  we collect later"). Random can land on any live activity, so with three it may land on either other one (Colour
+  Match's #58 test said "always the Photobooth": true only with two). Word Chain leaves the home page and the lobby
+  (as the mockup); the room still knows it, Coming soon.
+  The page matches the mockup's (/card-streak) frame for frame, in light and dark; it adds the Rejoin card (shown only
+  when you have a room to go back to), as Colour Match's page; with less motion its picture is the win, still (as
+  Colour Match's picture, #58 review M1). Animations never hold the game up: a hidden tab or window can pause them,
+  so each move is waited for no longer than its own length (found by the browser tests under load).
+
+- 2026-12-17 (the owner, trying part 3, #62): the lobby's line, clearer and without a colon ("in or out" was
+  ambiguous): "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit". The owner's first wording (202 characters) was cut off by the panel's two lines, so this is its
+  shorter form (the owner's pick; 133 characters, whole on a laptop, a phone still cuts its end).
+
 ## Part 1, as built (#59)
 
 `packages/shared/src/suitYourself.test.ts` (42: P1 the deck, an unbiased shuffle, nothing undrawn in a browser's
@@ -299,3 +312,14 @@ the fade, the swept miss on top of the pile; P16 the faces' colours, the back an
 `apps/web/e2e/suitYourself61.spec.ts` (7, two real browsers: the opening then one person's turn and the same card
 on both screens, fitting 1280 × 800; a miss handing over; a reload; your partner away; 1200 × 800; who won at both
 sizes).
+
+## Part 3, as built (#62)
+
+`apps/web/src/live62.test.tsx` (P17 live in the room, third on the home page in Word Chain's place, its card and
+link; P19 the lobby's line, time and list; P18 the page's name, tagline, Create / Join, the picture (four places,
+hidden from screen readers, your turn then your partner's, ✓ and ✗ after each card, still on the win with less
+motion), its page name in the stats, a room made there starting on Suit Yourself), `apps/web/src/features/rooms/
+suitStats62.test.ts` (P20 started, finished, played again, left from "game", not from who won; one
+suit_yourself_done a game from the host with only turns, time-outs and the result; nothing else on the
+allow-list), `packages/shared/src/lobby.test.ts` (Random can land on it) and `apps/web/e2e/live62.spec.ts` (home →
+its page → Create → both start on it and play; the page on a phone, its picture looping).

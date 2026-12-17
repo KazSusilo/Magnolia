@@ -1708,7 +1708,7 @@ gaps tested, the lows written down).
 
 ## 39. Suit Yourself, part 2: the screens
 
-**When:** PR opened 2026-12-16 · **Version:** 1.2.0 (released when all three parts are in)
+**When:** PR opened 2026-12-16, merged 2026-12-16 · **Version:** 1.2.0 (released when all three parts are in)
 
 **What:** the game on screen, carried over from the mockup (`exp/card-streak-mockups`): the table (the deck and
 its count, the values row, the used pile's top card, the four places and their symbols), whose turn (the bar's pill
@@ -1761,3 +1761,30 @@ switch: nothing changes for anyone else until part 3.
 mutations: 30 planted, 29 caught (the 30th, the deck's count after a reshuffle, is set again at the same moment);
 reviews: two fidelity reviews (code: 17 differences, 4 fixed, the rest written down; screenshots: 10, 1 fixed, the
 rest explained; 1 more found comparing them afterwards, fixed).
+
+## 40. Suit Yourself, part 3: live
+
+**When:** PR opened 2026-12-16 · **Version:** 1.2.0 (the release, merged after this)
+
+**What:** Suit Yourself for everyone: third on the home page in Word Chain's place ("A card game of hunches, hearts,
+and high hopes"), its own page (`/suit-yourself`: "Read the cards, trust your gut, four in a row before the cut",
+Create / Join, and the mockup's streak picture on a loop), live in the lobby ("Four right calls in a row: colour,
+higher or lower, in or out, then the suit", about 5 minutes; Random can land on it), and its stats.
+
+**Story beats:**
+
+1. The stats, questioned by the owner: "Do we need stats like turns, shuffles, passes, timeouts? … is it actually
+   useful or just noise". Only three would change a decision: how long games are (turns: the cost estimate), how
+   often time runs out (is 30 s right; how often nobody's there) and win or draw. Shuffles, free passes and rebuttals
+   were dropped ("I can revisit the stats we collect later").
+2. Word Chain leaves the home page and the lobby, as in the mockup (the room still knows it, Coming soon).
+3. Colour Match's browser test said Random "always lands on the other one: the Photobooth": true only with two live
+   activities. With three it lands on either other one; the test now says so.
+4. The preview switch comes off the browser tests: every Suit Yourself test now plays the live game.
+5. Trying it, the owner found the lobby's line unclear ("in or out can be confusing, it's ambiguous") and didn't
+   like the colon. Their own wording (202 characters) was cut off by the panel's two lines, so it's now the shorter
+   form they picked: "Call the next card four times in a row, its colour, higher or lower than the first, in between or
+   outside the first two, then its suit". A browser test now checks the line isn't cut off on a laptop.
+
+**Numbers:** shared 334, realtime 686, web 1,223 tests (new: 22 web; updated with the spec: 3 shared, 1 room, 5
+web, 1 browser); e2e: 512 passed, 0 failed, 0 flaky; mutations: 13 planted, 13 caught (one survived at first: the page's Create wasn't checked in the web tests, only in the browser; now it is).

@@ -131,7 +131,7 @@ export const SHOW_MS = {
   opening: 5500,
   reshuffle: 3000,
   right: 1800,
-  free: 2400,
+  free: 2900,
   wrong: 3400,
 } as const;
 

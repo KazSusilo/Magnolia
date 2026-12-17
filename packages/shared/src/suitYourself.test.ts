@@ -17,7 +17,7 @@ import {
 
 /**
  * #59 Suit Yourself, the shared rules (written from docs/specs/59-suit-yourself.md before the code). Numbers are
- * the spec's own (52 cards, fewer than 10, 30 s, 1 s, 5.5 / 3 / 1.8 / 2.4 / 3.4 s, 2 time-outs), never the code's.
+ * the spec's own (52 cards, fewer than 10, 30 s, 1 s, 5.5 / 3 / 1.8 / 2.9 / 3.4 s, 2 time-outs), never the code's.
  *
  * Cards are written value + suit letter: "2h" … "10s" … "Ac" (hearts, diamonds, clubs, spades).
  */
@@ -340,12 +340,12 @@ describe("P7: 30 seconds a pick", () => {
     expect(suitPick(g, "host", 0, "red", open(g) + 31_001, first)).toBeNull();
   });
 
-  it("the next 30 s start after what just happened is shown: right 1.8 s, free 2.4 s, miss 3.4 s", () => {
+  it("the next 30 s start after what just happened is shown: right 1.8 s, free 2.9 s, miss 3.4 s", () => {
     const at = (g: SuitState) => open(g);
     const right = pick(game("host", ["5h"]), "red", 10_000);
     expect(right.timer!.startsAt).toBe(10_000 + 1800);
     const free = pick(pick(game("host", ["7h", "7c"]), "red"), "higher");
-    expect(free.timer!.startsAt).toBe(at(pick(game("host", ["7h"]), "red")) + 2400);
+    expect(free.timer!.startsAt).toBe(at(pick(game("host", ["7h"]), "red")) + 2900);
     const miss = pick(game("host", ["5c"]), "red", 10_000);
     expect(miss.timer!.startsAt).toBe(10_000 + 3400);
   });

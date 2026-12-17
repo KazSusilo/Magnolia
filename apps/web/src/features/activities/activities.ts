@@ -1,9 +1,11 @@
 import { previewActivities } from "@magnolia/shared";
-import { Brush, Camera, Link2, Palette, type LucideIcon } from "lucide-react";
+import { Brush, Camera, Link2, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
   "colour-match": "A colour shows for a moment. Make it again from memory. Closest gets the point",
+  // #59 P19 (the owner agreed, to see on the dev).
+  "suit-yourself": "Four right calls in a row: colour, higher or lower, in or out, then the suit",
 };
 
 export type ActivityStatus = "available" | "coming-soon";
@@ -83,8 +85,33 @@ export const ACTIVITIES: readonly Activity[] = [
  */
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
-/** The activities as the lobby's picker shows them (#30 P14–P17). */
-export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
+/**
+ * #61: Suit Yourself in the lobby only where the preview switch has it, until part 3 puts it on the home page (in
+ * Word Chain's place) and makes it available everywhere.
+ */
+const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("suit-yourself")
+  ? [
+      {
+        id: "suit-yourself",
+        name: "Suit Yourself",
+        description: "A card game of hunches, hearts, and high hopes",
+        status: "coming-soon",
+        href: "/suit-yourself",
+        accent: "pink",
+        icon: Spade,
+        about: "Coming soon",
+        time: "About 5 minutes",
+        group: "play",
+      },
+    ]
+  : [];
+
+/** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
+export const LOBBY_ACTIVITIES = [
+  ...ACTIVITIES.slice(0, 2),
+  ...IN_LOBBY_ONLY,
+  ...ACTIVITIES.slice(2),
+].map((a) => ({
   id: a.id,
   name: a.name,
   line:

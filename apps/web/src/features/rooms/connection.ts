@@ -17,6 +17,7 @@ import {
   type ShootSettings,
   type Signal,
   type ColourSettings,
+  type Guess,
   type Hsb,
 } from "@magnolia/shared";
 import { RoomStats } from "./roomStats";
@@ -525,6 +526,32 @@ export class RoomConnection {
   colourEnd(choice: "again" | "lobby", ready: boolean): void {
     const s = this.state;
     if (s.phase !== "in-room" || s.booth.step !== "colour-match") return;
+    this.send({
+      type: "set-ready",
+      ready,
+      layout: s.booth.layout,
+      ...(choice === "again" ? { again: true as const } : { lobby: true as const }),
+    });
+  }
+
+  /** Suit Yourself (#59 P2, #61): your pick for the current card, naming how many picks came before it. */
+  suitPick(seq: number, guess: Guess): boolean {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "suit-yourself") return false;
+    return this.send({ type: "suit-pick", seq, guess });
+  }
+
+  /** Suit Yourself (#59 P7): carry on after the game paused. */
+  suitContinue(): void {
+    const s = this.state;
+    if (s.phase === "in-room" && s.booth.step === "suit-yourself")
+      this.send({ type: "suit-continue" });
+  }
+
+  /** Suit Yourself's who-won (#59 P9): Lobby or Again, or take it back (as Colour Match's). */
+  suitEnd(choice: "again" | "lobby", ready: boolean): void {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "suit-yourself") return;
     this.send({
       type: "set-ready",
       ready,

@@ -558,7 +558,7 @@ A card game, refereed by the room like Colour Match (`packages/shared/src/suitYo
   10 left (the most one run can use). The starter finishing first gives the other a rebuttal run; both finish, a
   draw. Again: the loser starts; after a draw, random.
 - **The clock:** 30 s a pick on the room's clock, starting once the screens have shown what just happened (5.5 s
-  opening, 3 s reshuffle, 1.8 / 2.4 / 3.4 s after a right card, a free pass, a miss). One alarm for 1 s after time's
+  opening, 3 s reshuffle, 1.8 / 2.9 / 3.4 s after a right card, a free pass, a miss). One alarm for 1 s after time's
   up; then the room picks at random. 2 time-outs in a row by the same person pause it until Continue. Someone away:
   the clock stands still (Continue then too); back, it carries on.
 - **Picks** name how many picks came before them in the game, so a repeat, a second tab or a late copy counts once.

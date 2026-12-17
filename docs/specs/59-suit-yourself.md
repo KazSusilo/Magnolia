@@ -1,7 +1,7 @@
 # 59: Suit Yourself (the card game)
 
-**Status:** Approved 2026-12-16; part 1 (the rules on the server) implemented in #59 · **PRs:** #59 (part 1),
-then parts 2 and 3 · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
+**Status:** Approved 2026-12-16; part 1 (the rules on the server) implemented in #59; part 2 (the screens) in
+#61 · **PRs:** #59 (part 1), #61 (part 2), then part 3 · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
 version, released when all three parts are in)
 
 ## Goal
@@ -73,7 +73,7 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   in Colour Match.
   - **The 30 s starts once the screens have shown what just happened**, so an animation never uses your time: after
     a new game's opening (fan, turn over, gather, riffle: **5.5 s**), a reshuffle (**3 s**), a right card (**1.8 s**),
-    a free pass (**2.4 s**) or a miss and its sweep (**3.4 s**). A pick up to 1 s before then still counts (the
+    a free pass (**2.9 s**) or a miss and its sweep (**3.4 s**). A pick up to 1 s before then still counts (the
     two clocks are never quite the same); earlier is refused.
   - Each pick names how many picks came before it in this game, so a double click, a second tab or a late copy
     can't count twice.
@@ -227,6 +227,23 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 - 2026-12-16 (the independent review, part 1): Continue pressed while your partner is away starts the fresh 30 s
   standing still until they're back (P8); a time-out's next 30 s start from when the room picked, after its card is
   shown (P7). Cost note: in fast play each pick's earlier alarm still wakes the room once (bounded by play).
+
+- 2026-12-16 (starting part 2, #61): the mockup's free pass takes 2.82 s on screen (dealt and turned over 1 s,
+  "Go again" 1.4 s, onto the used pile 0.42 s), so its 30 s now start after **2.9 s** (was 2.4: the next 30 s would
+  have started before the card was on the pile). Part 2's choices, written down:
+  - **The starter's fourth right card** says "Right!" (as any right card), then the run sweeps to the used pile and
+    the rebuttal banner shows. The mockup's longer line there ("Four in a row! Alex gets one run to tie") isn't one
+    of P14's short messages, and wouldn't fit the hand-over's 3.4 s.
+  - **Your partner's pick** shows as the gold ring for 0.3 s before their card is dealt (the mockup's pretend
+    partner showed it 0.7 s; the room sends the pick and its card together, and 0.7 s wouldn't fit inside 1.8 s).
+  - **Paused** (P7): the message row says "Paused" and a yellow Continue replaces the choices (the mockup had no
+    pause).
+  - **Coming back or reloading** (P8) shows the table as it is now, without replaying what you missed; more than one
+    pick arriving at once (a slow connection) also jumps straight to the latest.
+  - **The lobby** lists Suit Yourself only where the preview switch is on (`PREVIEW_ACTIVITIES=suit-yourself`):
+    production's lobby and home page don't change until part 3.
+  - **The page** uses the mockup's own width and padding while in Suit Yourself (wider than the photobooth's, as
+    the mockup).
 
 ## Part 1, as built (#59)
 

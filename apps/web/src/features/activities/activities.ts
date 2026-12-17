@@ -1,5 +1,5 @@
 import { previewActivities } from "@magnolia/shared";
-import { Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
+import { AudioWaveform, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
@@ -67,12 +67,25 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    // MOCKUP (exp/perfect-pitch-mockups): fourth, Doodle fifth (the owner); its name and line come from the panel.
+    id: "perfect-pitch",
+    name: "Perfect Pitch",
+    description: "A listening game for two pairs of ears",
+    status: "available",
+    href: "/perfect-pitch",
+    accent: "blue",
+    icon: AudioWaveform,
+    about: "Hear a note for a moment, then find it again with the slider, closest gets the point",
+    time: "About 3 minutes",
+    group: "play",
+  },
+  {
     id: "draw",
     name: "Doodle",
     description: "Draw on the same page at the same time",
     status: "coming-soon",
     href: "/draw",
-    accent: "blue",
+    accent: "pink",
     icon: Brush,
     about: "Draw on the same page at the same time",
     time: "As long as you like",

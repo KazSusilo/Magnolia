@@ -1,0 +1,880 @@
+"use client";
+
+// MOCKUP (exp/perfect-pitch-mockups): Perfect Pitch, played in this browser against a pretend partner ("Alex"), so
+// the screens and sounds can be tried before the spec. Colour Match's structure, with a tone instead of a colour.
+// The real game will be refereed by the room, as Colour Match.
+import { Infinity as InfinityIcon, LogOut, Play, Square, Timer, Trophy, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { button, panel } from "@/components/ui/styles";
+import { ThemeToggle } from "@/features/theme/theme";
+import { DateFeedback } from "@/features/photobooth/DateFeedback";
+import { JUMP_EVENT, TEST_EVENT, useMockup } from "@/features/mockup/mockup";
+import { SoundPicture, type WaveStyle } from "./SoundPicture";
+import {
+  allowSound,
+  offWords,
+  playTone,
+  score,
+  soundAllowed,
+  toHz,
+  toPos,
+  type Tone,
+  type ToneKind,
+} from "./tone";
+
+const PARTNER = "Alex";
+const YOU_COLOUR = "#2f62d6";
+const ALEX_COLOUR = "#e8579c";
+const HEAR = [1, 3, 5] as const;
+const ANSWER = [10, 20, 30, null] as const;
+const BEST = [3, 5, 7] as const;
+type Settings = { hear: number; answer: number | null; bestOf: number };
+type Played = { target: number; you: number | null; alex: number | null; scores: [number, number] };
+type Screen = "settings" | "listen" | "match" | "reveal" | "won";
+
+const secs = (v: number | null) => (v === null ? "No limit" : `${v}s`);
+const hz = (f: number) => `${Math.round(f).toLocaleString()} Hz`;
+
+function useRange(): [number, number] {
+  const [lo, hi] = useMockup("range").split("-").map(Number) as [number, number];
+  return [lo, hi];
+}
+function useVolume() {
+  const [v, setV] = useState(() => {
+    try {
+      return Number(localStorage.getItem("mockup:pp:volume") ?? "0.25");
+    } catch {
+      return 0.25;
+    }
+  });
+  const set = (x: number) => {
+    setV(x);
+    localStorage.setItem("mockup:pp:volume", String(x));
+  };
+  return [v, set] as const;
+}
+
+/** One tone at a time: starts, glides, stops; follows the volume. */
+function useTonePlayer(kind: ToneKind, volume: number) {
+  const tone = useRef<Tone | null>(null);
+  const [analyser, setAnalyser] = useState<AnalyserNode | null>(null);
+  const stop = useCallback(() => {
+    tone.current?.stop();
+    tone.current = null;
+    setAnalyser(null);
+  }, []);
+  const play = useCallback(
+    (f: number) => {
+      if (tone.current) return tone.current.setFreq(f);
+      tone.current = playTone(kind, f, volume);
+      setAnalyser(tone.current.analyser);
+    },
+    [kind, volume],
+  );
+  useEffect(() => tone.current?.setVolume(volume), [volume]);
+  useEffect(() => () => tone.current?.stop(), []);
+  // (A new tone type: the next sound uses it.)
+  useEffect(() => stop, [kind, stop]);
+  return { play, stop, analyser, playing: !!analyser };
+}
+
+export function PerfectPitchGame() {
+  const name = useMockup("name");
+  const kind = useMockup("tone") as ToneKind;
+  const wave = useMockup("wave") as WaveStyle;
+  const guessMode = useMockup("guess");
+  const zeroAt = useMockup("score") === "half" ? 600 : 1200;
+  const [lo, hi] = useRange();
+  const [volume, setVolume] = useVolume();
+  const player = useTonePlayer(kind, volume);
+
+  const [screen, setScreen] = useState<Screen>("settings");
+  const [settings, setSettings] = useState<Settings>({ hear: 3, answer: null, bestOf: 5 });
+  const [rounds, setRounds] = useState<Played[]>([]);
+  const [target, setTarget] = useState(440);
+  const [guessPos, setGuessPos] = useState(0.5);
+  const [alexGuess, setAlexGuess] = useState<number | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [dragging, setDragging] = useState(false);
+  const [needTap, setNeedTap] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  // The room's clock, roughly: ticks while something counts down.
+  useEffect(() => {
+    if (deadline === null) return;
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [deadline]);
+
+  const newTarget = () => toHz(0.05 + Math.random() * 0.9, lo, hi);
+  const startRound = useCallback(() => {
+    const t = toHz(0.05 + Math.random() * 0.9, lo, hi);
+    setTarget(t);
+    setGuessPos(0.15 + Math.random() * 0.7);
+    setAlexGuess(null);
+    setLocked(false);
+    setScreen("listen");
+    setNow(Date.now());
+    setDeadline(Date.now() + settings.hear * 1000);
+    if (!soundAllowed()) setNeedTap(true);
+  }, [lo, hi, settings.hear]);
+
+  // Listening: the note plays for the "hear it" time, then the matching starts.
+  useEffect(() => {
+    if (screen !== "listen" || needTap) return;
+    player.play(target);
+    const id = setTimeout(() => {
+      player.stop();
+      setScreen("match");
+      setDeadline(settings.answer === null ? null : Date.now() + settings.answer * 1000);
+      setNow(Date.now());
+    }, settings.hear * 1000);
+    return () => {
+      clearTimeout(id);
+      player.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, needTap, target]);
+
+  // Matching: your guess plays (all the time, or only while you drag), until you lock in.
+  const guessHz = toHz(guessPos, lo, hi);
+  const sounding = screen === "match" && !locked && (guessMode === "always" || dragging) && !needTap;
+  useEffect(() => {
+    if (sounding) player.play(guessHz);
+    else if (screen === "match") player.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sounding, guessHz]);
+
+  // The pretend partner: locks in a guess near the note after a few seconds.
+  useEffect(() => {
+    if (screen !== "match") return;
+    const id = setTimeout(
+      () => {
+        const off = (Math.random() - 0.5) * 900;
+        setAlexGuess(Math.min(hi, Math.max(lo, target * Math.pow(2, off / 1200))));
+      },
+      2000 + Math.random() * 3000,
+    );
+    return () => clearTimeout(id);
+  }, [screen, target, lo, hi]);
+
+  const finishRound = useCallback(
+    (you: number | null) => {
+      player.stop();
+      const alex = alexGuess ?? target * Math.pow(2, (Math.random() - 0.5) * 0.8);
+      setRounds((r) => [
+        ...r,
+        {
+          target,
+          you,
+          alex,
+          scores: [you === null ? 0 : score(you, target, zeroAt), score(alex, target, zeroAt)],
+        },
+      ]);
+      setDeadline(null);
+      setReady(false);
+      setScreen("reveal");
+    },
+    [alexGuess, target, zeroAt, player],
+  );
+  // Both locked in: the reveal.
+  useEffect(() => {
+    if (screen === "match" && locked && alexGuess !== null) {
+      const id = setTimeout(() => finishRound(guessHz), 400);
+      return () => clearTimeout(id);
+    }
+  }, [screen, locked, alexGuess, guessHz, finishRound]);
+  // Time's up: what the slider shows is locked in.
+  const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  useEffect(() => {
+    if (screen === "match" && left === 0 && !locked) setLocked(true);
+  }, [screen, left, locked]);
+
+  const point = (r: Played) =>
+    r.scores[0] === r.scores[1] ? (r.scores[0] === 0 ? "none" : "both") : r.scores[0] > r.scores[1] ? "you" : "alex";
+  const totals = rounds.reduce(
+    (t, r) => {
+      const p = point(r);
+      return { you: t.you + (p === "you" || p === "both" ? 1 : 0), alex: t.alex + (p === "alex" || p === "both" ? 1 : 0) };
+    },
+    { you: 0, alex: 0 },
+  );
+  const need = Math.ceil(settings.bestOf / 2);
+  const over = totals.you >= need || totals.alex >= need || rounds.length >= settings.bestOf;
+
+  const next = () => {
+    if (over) return setScreen("won");
+    startRound();
+  };
+  // Next round: the pretend partner is ready a moment after you.
+  useEffect(() => {
+    if (screen !== "reveal" || !ready) return;
+    const id = setTimeout(next, 900);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, ready]);
+
+  // The panel's jumps, and its range test.
+  const jumpRef = useRef<(to: string) => void>(() => {});
+  jumpRef.current = (to) => {
+    player.stop();
+    setNeedTap(false);
+    if (to === "settings") {
+      setRounds([]);
+      setScreen("settings");
+      setReady(false);
+    } else if (to === "listen") startRound();
+    else if (to === "match") {
+      setTarget(newTarget());
+      setGuessPos(0.3);
+      setLocked(false);
+      setAlexGuess(null);
+      setScreen("match");
+      setDeadline(settings.answer === null ? null : Date.now() + settings.answer * 1000);
+    } else if (to === "reveal") {
+      const t = toHz(0.35 + Math.random() * 0.3, lo, hi);
+      const you = t * Math.pow(2, 150 / 1200);
+      const alex = t * Math.pow(2, -420 / 1200);
+      setTarget(t);
+      setRounds([{ target: t, you, alex, scores: [score(you, t, zeroAt), score(alex, t, zeroAt)] }]);
+      setReady(false);
+      setScreen("reveal");
+    } else if (to === "won" || to === "draw") {
+      const mk = (you: number, alex: number): Played => {
+        const t = newTarget();
+        const g = (c: number) => t * Math.pow(2, c / 1200);
+        return { target: t, you: g(you), alex: g(alex), scores: [score(g(you), t, zeroAt), score(g(alex), t, zeroAt)] };
+      };
+      setRounds(
+        to === "won"
+          ? [mk(40, 300), mk(-500, 90), mk(20, -260), mk(-60, 700)]
+          : [mk(40, 300), mk(-500, 90), mk(1300, 1300), mk(20, -260), mk(-600, 50)],
+      );
+      setSettings((s) => ({ ...s, bestOf: to === "won" ? 5 : 5 }));
+      setScreen("won");
+    }
+  };
+  useEffect(() => {
+    const on = (e: Event) => jumpRef.current((e as CustomEvent<string>).detail);
+    const test = (e: Event) => {
+      void allowSound().then(() => {
+        const t = playTone(kind, (e as CustomEvent<string>).detail === "low" ? lo : hi, volume);
+        setTimeout(() => t.stop(), 1500);
+      });
+    };
+    window.addEventListener(JUMP_EVENT, on);
+    window.addEventListener(TEST_EVENT, test);
+    const first = sessionStorage.getItem("mockup:pp:jump");
+    if (first) {
+      sessionStorage.removeItem("mockup:pp:jump");
+      jumpRef.current(first);
+    }
+    return () => {
+      window.removeEventListener(JUMP_EVENT, on);
+      window.removeEventListener(TEST_EVENT, test);
+    };
+  }, [kind, lo, hi, volume]);
+
+  const last = rounds.at(-1);
+  const callPaused = screen === "listen" || screen === "match";
+
+  return (
+    <div className="relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-24 sm:px-8">
+      <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
+        <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">Magnolia</span>
+        <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+          <RoundBar screen={screen} rounds={rounds} bestOf={settings.bestOf} point={point} totals={totals} name={name} />
+        </div>
+        <div className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
+          <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-bold text-muted-foreground">
+            <LogOut aria-hidden className="size-4" /> Leave
+          </span>
+          <span className="rounded-full bg-secondary px-3 py-2 font-legible text-sm font-bold">MAG-NOLI</span>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <h1 className="sr-only">{name}</h1>
+      <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <Camera who="you" muted={callPaused} />
+          {screen === "reveal" && last && (
+            <GuessCard who="you" hzValue={last.you} target={last.target} score={last.scores[0]} won={["you", "both"].includes(point(last))} kind={kind} volume={volume} />
+          )}
+        </div>
+
+        <div>
+          {needTap && (screen === "listen" || screen === "match") ? (
+            <section className={`${panel} flex flex-col items-center gap-4 p-8 text-center`}>
+              <Volume2 aria-hidden className="size-10 text-primary-edge" />
+              <h2 className="text-xl font-extrabold">Turn your sound on</h2>
+              <p className="text-sm text-ink-soft">Your browser needs a tap before it can play the note.</p>
+              <button
+                type="button"
+                className={button.primary}
+                onClick={() => void allowSound().then(() => setNeedTap(false))}
+              >
+                Turn sound on
+              </button>
+            </section>
+          ) : screen === "settings" ? (
+            <SettingsScreen
+              name={name}
+              settings={settings}
+              onSettings={setSettings}
+              volume={volume}
+              onVolume={setVolume}
+              kind={kind}
+              onReady={() => void allowSound().then(startRound)}
+            />
+          ) : screen === "listen" ? (
+            <div className="flex flex-col items-center gap-3">
+              <SoundPicture
+                style={wave}
+                pos={toPos(target, lo, hi)}
+                playing={player.playing}
+                colour="var(--foreground)"
+                analyser={player.analyser}
+                label="The note"
+                className="pp-appear aspect-square w-full"
+              />
+              <Countdown left={left ?? 0} total={settings.hear} key={`l${target}`} />
+              <h2 className="font-bold">Listen closely</h2>
+            </div>
+          ) : screen === "match" ? (
+            <section className={`${panel} flex flex-col items-center gap-5 p-6`}>
+              <SoundPicture
+                style={wave}
+                pos={guessPos}
+                playing={sounding}
+                colour={YOU_COLOUR}
+                analyser={player.analyser}
+                label="Your note"
+                className="aspect-[2/1] w-full max-w-md"
+              />
+              <PitchSlider
+                pos={guessPos}
+                disabled={locked}
+                onChange={setGuessPos}
+                onDrag={setDragging}
+              />
+              {left !== null && (
+                <div className="w-full max-w-md">
+                  <Countdown left={left} total={settings.answer!} key={`m${target}`} />
+                </div>
+              )}
+              <button type="button" className={button.primary} disabled={locked} onClick={() => setLocked(true)}>
+                {locked ? "Locked in ✓" : "Lock in"}
+              </button>
+              <p className="h-4 text-sm font-bold text-blue-ink">
+                {alexGuess !== null ? `${PARTNER} locked in` : `${PARTNER} is matching…`}
+              </p>
+            </section>
+          ) : screen === "reveal" && last ? (
+            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} />
+          ) : screen === "won" ? (
+            <Won rounds={rounds} totals={totals} point={point} onAgain={() => { setRounds([]); setScreen("settings"); }} />
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <Camera who="alex" muted={callPaused} />
+          {screen === "reveal" && last && (
+            <GuessCard who="alex" hzValue={last.alex} target={last.target} score={last.scores[1]} won={["alex", "both"].includes(point(last))} kind={kind} volume={volume} />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** The bar's middle: a pill per round and the score (Colour Match's). */
+function RoundBar({
+  screen,
+  rounds,
+  bestOf,
+  point,
+  totals,
+  name,
+}: {
+  screen: Screen;
+  rounds: Played[];
+  bestOf: number;
+  point: (r: Played) => string;
+  totals: { you: number; alex: number };
+  name: string;
+}) {
+  if (screen === "settings")
+    return <span className="rounded-full bg-foreground px-3 py-1 text-sm font-extrabold text-background">{name}</span>;
+  const current = screen === "listen" || screen === "match" ? rounds.length : screen === "reveal" ? rounds.length - 1 : -1;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2 text-sm">
+      {Array.from({ length: bestOf }, (_, i) => {
+        const r = rounds[i];
+        const p = r ? point(r) : null;
+        return (
+          <span
+            key={i}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 ${i === current ? "bg-foreground font-extrabold text-background" : "bg-secondary text-muted-foreground"}`}
+          >
+            <span className="opacity-60">{i + 1}</span>
+            {p && p !== "none" && (
+              <span className="flex -space-x-1">
+                {p !== "alex" && <Dot colour={YOU_COLOUR} />}
+                {p !== "you" && <Dot colour={ALEX_COLOUR} />}
+              </span>
+            )}
+          </span>
+        );
+      })}
+      <span className="ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)]">
+        <span style={{ color: YOU_COLOUR }}>You {totals.you}</span> –{" "}
+        <span style={{ color: ALEX_COLOUR }}>{totals.alex} {PARTNER}</span>
+      </span>
+    </div>
+  );
+}
+
+const Dot = ({ colour }: { colour: string }) => (
+  <span className="size-3 shrink-0 rounded-full ring-2 ring-card" style={{ background: colour }} />
+);
+
+/** A camera, as in the room; while the call's sound is paused it says so. */
+function Camera({ who, muted }: { who: "you" | "alex"; muted: boolean }) {
+  const colour = who === "you" ? YOU_COLOUR : ALEX_COLOUR;
+  return (
+    <figure className="halo relative aspect-[3/4] rounded-[22px] bg-card" style={{ "--person-color": colour } as React.CSSProperties}>
+      <div
+        className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
+        style={{ background: `linear-gradient(160deg, color-mix(in oklch, ${colour} 30%, var(--muted)), var(--muted))` }}
+      >
+        <span className="text-6xl font-black text-foreground/25">{who === "you" ? "You" : "A"}</span>
+      </div>
+      {muted && (
+        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-xs font-bold text-[var(--on-video-foreground)]">
+          <VolumeX aria-hidden className="size-3.5" /> Call sound paused
+        </span>
+      )}
+      <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
+        <span className="size-2.5 rounded-full" style={{ background: colour }} />
+        {who === "you" ? "You" : PARTNER}
+      </figcaption>
+    </figure>
+  );
+}
+
+function SettingsScreen({
+  name,
+  settings,
+  onSettings,
+  volume,
+  onVolume,
+  kind,
+  onReady,
+}: {
+  name: string;
+  settings: Settings;
+  onSettings: (s: Settings) => void;
+  volume: number;
+  onVolume: (v: number) => void;
+  kind: ToneKind;
+  onReady: () => void;
+}) {
+  const [testing, setTesting] = useState<Tone | null>(null);
+  const test = () => {
+    if (testing) {
+      testing.stop();
+      return setTesting(null);
+    }
+    void allowSound().then(() => {
+      const t = playTone(kind, 440, volume);
+      setTesting(t);
+      setTimeout(() => {
+        t.stop();
+        setTesting(null);
+      }, 1500);
+    });
+  };
+  useEffect(() => testing?.setVolume(volume), [testing, volume]);
+  return (
+    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
+      <h2 className="text-2xl font-extrabold">{name}</h2>
+      <p className="max-w-sm text-center text-sm text-ink-soft">
+        Hear a note for a moment, then find it again with the slider, closest gets the point
+      </p>
+      <Choice title="Hear the note for" options={HEAR} mine={settings.hear} show={secs} onPick={(hear) => onSettings({ ...settings, hear })} />
+      <Choice title="Time to answer" options={ANSWER} mine={settings.answer} show={secs} onPick={(answer) => onSettings({ ...settings, answer })} />
+      <Choice title="Match" options={BEST} mine={settings.bestOf} show={(v) => `Best of ${v}`} onPick={(bestOf) => onSettings({ ...settings, bestOf })} />
+      {/* The sound check (the owner: know what to expect before it starts; quiet to begin with). */}
+      <div className="flex w-full max-w-md flex-col items-center gap-2 rounded-2xl bg-secondary p-4">
+        <p className="text-sm font-bold text-ink-soft">Sound check</p>
+        <div className="flex w-full items-center gap-3">
+          <button
+            type="button"
+            onClick={test}
+            aria-label={testing ? "Stop the test note" : "Play a test note"}
+            className="press grid size-10 shrink-0 place-items-center rounded-full bg-card shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
+          >
+            {testing ? <Square className="size-4" /> : <Play className="size-4" />}
+          </button>
+          <VolumeX aria-hidden className="size-4 text-ink-soft" />
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.01}
+            value={volume}
+            aria-label="Volume"
+            onChange={(e) => onVolume(Number(e.target.value))}
+            className="pp-volume h-2 flex-1 cursor-pointer appearance-none rounded-full"
+            style={{ ["--v" as string]: `${volume * 100}%` }}
+          />
+          <Volume2 aria-hidden className="size-4 text-ink-soft" />
+        </div>
+        <p className="text-center text-xs text-ink-soft">
+          Headphones help. The call&apos;s sound pauses while you listen and match, so you only hear the notes
+        </p>
+      </div>
+      <button type="button" className={`${button.primary} w-full max-w-md`} onClick={onReady}>
+        Ready
+      </button>
+      <p className="-mt-2 text-xs text-ink-soft">(The mockup: {PARTNER} agrees and is ready at once)</p>
+    </section>
+  );
+}
+
+function Choice<T extends number | null>({
+  title,
+  options,
+  mine,
+  show,
+  onPick,
+}: {
+  title: string;
+  options: readonly T[];
+  mine: T;
+  show: (v: T) => string;
+  onPick: (v: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={title} className="flex flex-col items-center gap-2">
+      <p aria-hidden className="text-sm font-bold text-ink-soft">
+        {title}
+      </p>
+      <div className="flex flex-nowrap justify-center gap-1.5">
+        {options.map((o) => {
+          const m = o === mine;
+          return (
+            <button
+              key={String(o)}
+              type="button"
+              aria-pressed={m}
+              onClick={() => onPick(o)}
+              data-mine={m || undefined}
+              data-theirs={m || undefined}
+              data-agreed={m || undefined}
+              className={`press pick-pill relative flex shrink items-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold whitespace-nowrap ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"}`}
+            >
+              <span className="flex items-center gap-1">
+                {show(o) === "No limit" ? <InfinityIcon aria-hidden className="size-4" /> : !show(o).startsWith("Best") ? <Timer aria-hidden className="size-4" /> : null}
+                {show(o)}
+              </span>
+              {m && (
+                <span aria-hidden className="absolute top-0 right-0 flex -space-x-1">
+                  <Dot colour={YOU_COLOUR} />
+                  <Dot colour={ALEX_COLOUR} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="h-2" />
+    </div>
+  );
+}
+
+/** The one slider: low on the left, high on the right, spaced the way we hear. */
+function PitchSlider({
+  pos,
+  onChange,
+  onDrag,
+  disabled,
+}: {
+  pos: number;
+  onChange: (p: number) => void;
+  onDrag: (d: boolean) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-1.5">
+      <input
+        type="range"
+        min={0}
+        max={1000}
+        step={1}
+        value={Math.round(pos * 1000)}
+        aria-label="Pitch"
+        disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value) / 1000)}
+        onPointerDown={() => onDrag(true)}
+        onPointerUp={() => onDrag(false)}
+        onPointerCancel={() => onDrag(false)}
+        onKeyDown={() => onDrag(true)}
+        onKeyUp={() => onDrag(false)}
+        className="pp-pitch h-9 w-full cursor-pointer appearance-none rounded-full disabled:cursor-default"
+        style={{ ["--p" as string]: `${pos * 100}%` }}
+      />
+      <div className="flex justify-between text-xs font-bold text-ink-soft">
+        <span>Low</span>
+        <span>High</span>
+      </div>
+    </div>
+  );
+}
+
+function Countdown({ left, total }: { left: number; total: number }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      <div aria-hidden className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+        <div className="countdown-drain h-full origin-left bg-primary" style={{ animationDuration: `${total}s` }} />
+      </div>
+      <span className="text-2xl font-black tabular-nums">{left}</span>
+    </div>
+  );
+}
+
+/** A small play button for a note at the reveal (nothing plays by itself: the owner). */
+function PlayButton({ f, kind, volume, label }: { f: number; kind: ToneKind; volume: number; label: string }) {
+  const [on, setOn] = useState(false);
+  const tone = useRef<Tone | null>(null);
+  const toggle = () => {
+    if (tone.current) {
+      tone.current.stop();
+      tone.current = null;
+      return setOn(false);
+    }
+    void allowSound().then(() => {
+      tone.current = playTone(kind, f, volume);
+      setOn(true);
+      setTimeout(() => {
+        tone.current?.stop();
+        tone.current = null;
+        setOn(false);
+      }, 1500);
+    });
+  };
+  useEffect(() => () => tone.current?.stop(), []);
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      className="press grid size-9 shrink-0 place-items-center rounded-full bg-card shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
+    >
+      {on ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+    </button>
+  );
+}
+
+/** Someone's guess under their camera: its Hz, how far off, the score, +1 if theirs, and a play button. */
+function GuessCard({
+  who,
+  hzValue,
+  target,
+  score: s,
+  won,
+  kind,
+  volume,
+}: {
+  who: "you" | "alex";
+  hzValue: number | null;
+  target: number;
+  score: number;
+  won: boolean;
+  kind: ToneKind;
+  volume: number;
+}) {
+  const colour = who === "you" ? YOU_COLOUR : ALEX_COLOUR;
+  return (
+    <div className="flex w-full flex-col items-center gap-2">
+      {hzValue !== null ? (
+        <div
+          className="flex w-full items-center justify-between gap-2 rounded-[22px] px-4 py-3 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+          style={{ background: `color-mix(in oklch, ${colour} 14%, var(--card))` }}
+        >
+          <div className="flex flex-col">
+            <span className="font-mono text-lg font-black">{hz(hzValue)}</span>
+            <span className="text-xs font-bold text-ink-soft">{offWords(hzValue, target)}</span>
+          </div>
+          <PlayButton f={hzValue} kind={kind} volume={volume} label={`Play ${who === "you" ? "your" : `${PARTNER}'s`} note`} />
+        </div>
+      ) : (
+        <div className="grid w-full place-items-center rounded-[22px] border-2 border-dashed border-edge py-4 text-sm font-bold text-ink-soft">
+          No answer
+        </div>
+      )}
+      <p className="flex items-center gap-2 text-2xl leading-none font-black tabular-nums" style={{ color: colour }}>
+        {s.toFixed(1)}
+        {won && <span className="rounded-full bg-primary px-2 text-sm leading-6 text-primary-foreground">+1</span>}
+      </p>
+    </div>
+  );
+}
+
+/** The reveal: the note's Hz, all three on one scale, who gets the point; nothing plays by itself. */
+function Reveal({
+  r,
+  point,
+  lo,
+  hi,
+  kind,
+  volume,
+  over,
+  ready,
+  onReady,
+}: {
+  r: Played;
+  point: string;
+  lo: number;
+  hi: number;
+  kind: ToneKind;
+  volume: number;
+  over: boolean;
+  ready: boolean;
+  onReady: () => void;
+}) {
+  const at = (f: number | null) => (f === null ? null : `${toPos(f, lo, hi) * 100}%`);
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <section className={`${panel} flex w-full flex-col items-center gap-5 p-6`}>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-bold">
+          <Volume2 aria-hidden className="size-3.5" /> Call sound back on
+        </span>
+        <div className="flex items-center gap-3">
+          <div className="flex flex-col items-center">
+            <span className="text-xs font-bold text-ink-soft">The note</span>
+            <span className="font-mono text-4xl font-black">{hz(r.target)}</span>
+          </div>
+          <PlayButton f={r.target} kind={kind} volume={volume} label="Play the note" />
+        </div>
+        {/* All three on the slider's scale: the note, and each guess in its person's colour. */}
+        <div className="relative w-full max-w-md pt-10 pb-2">
+          <div className="h-2 rounded-full bg-secondary" />
+          <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl" style={{ left: at(r.target)! }} aria-hidden>
+            ★
+          </span>
+          {(
+            [
+              [r.you, YOU_COLOUR, "You"],
+              [r.alex, ALEX_COLOUR, PARTNER],
+            ] as const
+          ).map(
+            ([f, c, n]) =>
+              f !== null && (
+                <span key={n} className="absolute bottom-[calc(50%-10px)] flex -translate-x-1/2 flex-col-reverse items-center" style={{ left: at(f)! }}>
+                  <span className="size-5 rounded-full ring-4 ring-card" style={{ background: c }} />
+                  <span className="mb-1 text-[10px] font-black" style={{ color: c }}>
+                    {n}
+                  </span>
+                </span>
+              ),
+          )}
+          <div className="mt-4 flex justify-between text-xs font-bold text-ink-soft">
+            <span>Low</span>
+            <span>High</span>
+          </div>
+        </div>
+      </section>
+      <h2 className="font-bold">
+        {point === "both" ? "A tie: a point each" : point === "none" ? "Nobody gets the point" : point === "you" ? "You get the point" : `${PARTNER} gets the point`}
+      </h2>
+      {over ? (
+        <button type="button" className={button.primary} onClick={onReady}>
+          See who won
+        </button>
+      ) : (
+        <button type="button" className={ready ? button.secondary : button.primary} onClick={onReady}>
+          {ready ? "Not ready" : "Next round"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Won({
+  rounds,
+  totals,
+  point,
+  onAgain,
+}: {
+  rounds: Played[];
+  totals: { you: number; alex: number };
+  point: (r: Played) => string;
+  onAgain: () => void;
+}) {
+  const [mine, setMine] = useState<"lobby" | "again" | null>(null);
+  useEffect(() => {
+    if (mine !== "again") return;
+    const id = setTimeout(onAgain, 1600);
+    return () => clearTimeout(id);
+  }, [mine, onAgain]);
+  const outcome = totals.you === totals.alex ? "draw" : totals.you > totals.alex ? "you" : "alex";
+  return (
+    <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
+      <Trophy aria-hidden className="size-10 text-primary" />
+      <h2 className="text-3xl font-extrabold">{outcome === "draw" ? "Draw" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}</h2>
+      <p className="text-lg font-bold">
+        <span style={{ color: YOU_COLOUR }}>You {totals.you}</span> –{" "}
+        <span style={{ color: ALEX_COLOUR }}>{totals.alex} {PARTNER}</span>
+      </p>
+      <ol className="flex flex-wrap justify-center gap-3">
+        {rounds.map((r, i) => {
+          const p = point(r);
+          return (
+            <li key={i} className="flex w-24 flex-col items-center gap-1">
+              <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
+              <span className="w-full rounded-xl bg-secondary px-2 py-1.5 text-center font-mono text-xs font-black">{hz(r.target)}</span>
+              <span className="flex w-full justify-between px-0.5">
+                {(["you", "alex"] as const).map((w, k) => (
+                  <span
+                    key={w}
+                    className={`rounded-full px-1.5 text-xs font-black tabular-nums ${p === w || p === "both" ? "bg-primary text-primary-foreground" : ""}`}
+                    style={p === w || p === "both" ? undefined : { color: w === "you" ? YOU_COLOUR : ALEX_COLOUR }}
+                  >
+                    {r.scores[k]!.toFixed(1)}
+                  </span>
+                ))}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {/* The owner's pattern: Lobby lilac; Again yellow, still yellow "Not yet" once pressed. */}
+      <div className="grid w-72 grid-cols-2 gap-2">
+        {(["lobby", "again"] as const).map((c) => {
+          const pressed = mine === c;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => setMine((m) => (m === c ? null : c))}
+              className={`${c === "again" ? button.primary : button.secondary} h-11 w-full min-w-0 justify-center px-3`}
+            >
+              {pressed ? "Not yet" : c === "lobby" ? "Lobby" : "Again"}
+            </button>
+          );
+        })}
+      </div>
+      <p className="-my-1 min-h-5 text-sm text-ink-soft">{mine ? `Waiting for ${PARTNER}` : ""}</p>
+      <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
+        <DateFeedback booth={null} />
+      </div>
+    </section>
+  );
+}
+
+export type { ReactNode };

@@ -71,7 +71,7 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   picks one of that trial's choices at random ("Time's up"). A pick up to 1 s late still counts (network delay), as
   in Colour Match.
   - **Nobody there:** if the same person's time runs out on **2 picks in a row**, the game pauses ("Paused" until
-    either of you taps Continue) instead of playing itself forever. (Decision 1.)
+    either of you taps Continue) instead of playing itself forever.
 - **P8. Partner away, or a reload.** As in Colour Match: the game waits where it is; coming back, everything is as it
   was (the deck, the run, the used pile's top card, whose turn); the clock stands still while your partner is
   away. Lobby alone after a dropout goes on its own at 30 s.
@@ -120,7 +120,8 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   four in a row before the cut", Create / Join, and the mockup's picture on a loop (real turns with picks and
   misses, blue for you and pink for your partner, the gold highlight on the win). A room made here starts on Suit
   Yourself.
-- **P19. The lobby.** In the picker with its line and time (Decision 2).
+- **P19. The lobby.** In the picker: "Four right calls in a row: colour, higher or lower, in or out, then the
+  suit", about 5 minutes.
 - **P20. Stats.** The activity's started / finished / left events, and one `suit_yourself_done` per game (from the
   host): turns, shuffles, free passes, time-outs, rebuttal (yes/no), and the result (win or draw). No cards, no
   names.
@@ -173,8 +174,8 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 | Labels under the places          | Symbols (the owner)                                                                       |
 | Card back                        | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                |
 | Lobby / Again                    | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)        |
-| **1. Nobody there**              | **Pause after 2 time-outs in a row by the same person (recommended): the owner to decide** |
-| **2. The lobby's line and time** | **"Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed)** |
+| Nobody there                     | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)       |
+| The lobby's line and time        | "Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
 | **3. Shipping**                  | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)** |
 
 ## Cost and abuse (the 5 questions)

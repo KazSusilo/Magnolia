@@ -172,6 +172,31 @@ test.describe("#61 Suit Yourself, the screens", () => {
   });
 
   for (const size of [
+    { width: 900, height: 900 },
+    { width: 390, height: 844 },
+  ])
+    test(`P12: narrower screens (${size.width} wide): the two cameras side by side, small, above the table`, async ({
+      page,
+      browser,
+    }) => {
+      const { sam } = await inSuit(page, browser, size);
+      await expect(page.getByText("A fresh deck")).toBeVisible();
+      const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+      const you = await box("sy-camera-you");
+      const partner = await box("sy-camera-partner");
+      const table = (await page.getByRole("region", { name: "Suit Yourself" }).boundingBox())!;
+      // Side by side on one row…
+      expect(Math.abs(you.y - partner.y)).toBeLessThan(2);
+      expect(you.x + you.width).toBeLessThanOrEqual(partner.x);
+      // …small (no more than about a third of the screen's height each)…
+      expect(you.height).toBeLessThanOrEqual(size.height / 3);
+      expect(partner.height).toBeLessThanOrEqual(size.height / 3);
+      // …with the table under them.
+      expect(table.y).toBeGreaterThanOrEqual(you.y + you.height);
+      await sam.context.close();
+    });
+
+  for (const size of [
     { width: 1280, height: 800 },
     { width: 1200, height: 800 },
   ])

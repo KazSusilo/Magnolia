@@ -98,7 +98,7 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   between the deck and the used pile (wrapping on narrow tables); the used pile showing only its top card; the four
   places with their symbol labels (♥♦ | ♣♠ · ↑ | ↓ · →← | ←→ · ♥ | ♦ | ♣ | ♠); the message row at one fixed height;
   the choices; the timer bar. Fits a 1280 × 800 screen without scrolling at every moment, who won with "How was
-  your date?" included (also checked at 1200 × 800). Narrower screens stack like the photobooth.
+  your date?" included (also checked at 1200 × 800). Narrower screens: the two cameras side by side, small, above the table.
 - **P13. Whose turn.** The bar: a pill in that person's colour ("Your turn" / "{Name}'s turn", a "Rebuttal" tag on a
   rebuttal) and four dots (passed: filled; the current trial: ringed). Their camera lifts a little, with a light
   running slowly round their colour ring (5 s a lap); talking still pulses the ring itself. A banner on each change
@@ -258,6 +258,10 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   - **With less motion** the camera lift and the fan's gather are instant too (the mockup still moved them).
   - **The bar's middle** sits a little left of the mockup's: the room's own code chip (with its link) is wider than
     the mockup's stand-in.
+- 2026-12-16 (the owner, trying the dev, #61): narrower screens put the two cameras side by side, small, above the
+  table (stacked full width, each camera took most of the screen; the mockup did the same); Random can land on an
+  activity switched on early (it only ever picked the released two); the opening no longer sticks on "A fresh deck"
+  under the dev server's strict mode (React starts each screen twice there; the production build doesn't).
 - 2026-12-16 (the two fidelity reviews, #61): fixed: your own time-out no longer waits before its card; your
   partner's timer stays showing under their gold ring (it vanished at once); the camera lift and the fan's gather are
   instant with less motion; your picked button keeps the mockup's hover; after "Right!" the question, its

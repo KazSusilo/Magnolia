@@ -238,7 +238,8 @@ export function SuitYourself(props: SuitYourselfProps) {
   // The room's state shown so far, and the latest it sent.
   const seen = useRef<SuitState | null>(null);
   const latest = useRef<SuitState | null>(s);
-  const busy = useRef(false);
+  /** The timeline playing now (its `gen`), or null. */
+  const busy = useRef<number | null>(null);
   /** Bumped when this unmounts, so a timeline stops. */
   const gen = useRef(0);
 
@@ -261,7 +262,12 @@ export function SuitYourself(props: SuitYourselfProps) {
   }, [t]);
   useEffect(
     () => () => {
+      // (Gone, or React's strict mode trying it twice, as the dev server does: the timeline stops, and coming back
+      // plays the room's state again from the start, instead of thinking it's already shown.)
       gen.current++;
+      seen.current = null;
+      busy.current = null;
+      setFan(null);
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
       onTable.current?.(null);
     },
@@ -471,8 +477,8 @@ export function SuitYourself(props: SuitYourselfProps) {
     };
 
     // One change at a time, in order; more than one waiting (a slow connection): straight to the latest (P8).
-    if (busy.current) return;
-    busy.current = true;
+    if (busy.current === n) return;
+    busy.current = n;
     try {
       while (alive() && latest.current && latest.current !== seen.current) {
         const from = seen.current;
@@ -491,7 +497,7 @@ export function SuitYourself(props: SuitYourselfProps) {
         }
       }
     } finally {
-      busy.current = false;
+      if (busy.current === n) busy.current = null;
     }
   };
 
@@ -530,7 +536,7 @@ export function SuitYourself(props: SuitYourselfProps) {
     }
     const at = room.picks;
     setTimeout(() => {
-      if (seen.current?.picks === at && ref.current?.phase === "busy" && !busy.current)
+      if (seen.current?.picks === at && ref.current?.phase === "busy" && busy.current === null)
         update({ picked: null, phase: "choose" });
     }, 3000);
   };
@@ -538,20 +544,25 @@ export function SuitYourself(props: SuitYourselfProps) {
   return (
     <div
       data-testid="suit-yourself"
-      className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1fr)]"
+      // (Narrower than the mockup's three columns: the two cameras side by side, small, with the table under them.)
+      className="mt-6 grid w-full grid-cols-2 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_minmax(0,1fr)]"
     >
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">
         {NAME}
       </h1>
       <Camera
         testId="sy-camera-you"
+        className="max-w-48 justify-self-end lg:max-w-none lg:justify-self-stretch"
         colour={colours.mine.colour}
         active={yours && !t.outcome && !t.opening}
       >
         {cameras.you}
       </Camera>
 
-      <section aria-label={NAME} className={`relative overflow-hidden p-5 sm:p-6 ${panel}`}>
+      <section
+        aria-label={NAME}
+        className={`relative order-last col-span-2 overflow-hidden p-5 sm:p-6 lg:order-none lg:col-span-1 ${panel}`}
+      >
         {/* The deck and the used pile (only its top card shows: remember the rest). */}
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col items-center gap-1.5">
@@ -744,6 +755,7 @@ export function SuitYourself(props: SuitYourselfProps) {
 
       <Camera
         testId="sy-camera-partner"
+        className="max-w-48 justify-self-start lg:max-w-none lg:justify-self-stretch"
         colour={colours.theirs.colour}
         active={!yours && !t.outcome && !t.opening}
       >
@@ -898,11 +910,13 @@ function TurnPill({
  */
 function Camera({
   testId,
+  className = "",
   colour,
   active,
   children,
 }: {
   testId: string;
+  className?: string;
   colour: string;
   active: boolean;
   children: ReactNode;
@@ -911,7 +925,7 @@ function Camera({
     <div
       data-testid={testId}
       data-turn={String(active)}
-      className={`relative transition-transform duration-500 ease-out motion-reduce:transition-none ${active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
+      className={`relative w-full transition-transform duration-500 ease-out motion-reduce:transition-none ${className} ${active ? "-translate-y-1.5 scale-[1.03]" : ""}`}
     >
       {active && (
         <div aria-hidden className="absolute -inset-[11px] overflow-hidden rounded-[33px]">

@@ -1746,6 +1746,13 @@ switch: nothing changes for anyone else until part 3.
      failing on the old way.
 8. Turning the preview on for the browser tests made the lobby list five, and five older lobby-layout tests failed
    in every browser: Suit Yourself now takes Word Chain's place there (as part 3 will on the home page).
+9. The owner tried the dev and found three things the tests hadn't:
+   - **The opening stuck on "A fresh deck":** the dev server's React strict mode starts each screen twice, and
+     the second start thought the opening had already played. The browser tests use the production build, which
+     doesn't do that. Two tests now run it under strict mode.
+   - **Random only ever landed on the two released activities:** the room left previewed ones out of Random (a #57
+     choice). Now what you can pick, Random can land on.
+   - **On a narrow screen each camera took the full width:** now the two sit side by side, small, above the table.
 
 **Numbers:** web 1,197 tests (new: 47 for Suit Yourself, all seen failing first); e2e: 496 passed, 0 failed, 0 flaky (the new spec and the changed lobby test 3× in Chrome, Firefox, Safari and iPhone: 147 passed);
 mutations: 28 planted, 27 caught (the 28th, the deck's count after a reshuffle, is set again at the same moment);

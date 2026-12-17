@@ -32,6 +32,11 @@ export function activityAvailable(id: ActivityId, preview: readonly ActivityId[]
   return activityRules.availableIds().includes(id) || preview.includes(id);
 }
 
+/** #61: what Random can land on: the released activities and any switched on early, in the lobby's order. */
+export function rollableActivities(preview: readonly ActivityId[] = []): ActivityId[] {
+  return ROOM_ACTIVITIES.map((a) => a.id).filter((id) => activityAvailable(id, preview));
+}
+
 /**
  * #57: activities switched on early for trying them out locally (a comma-separated list, e.g. "colour-match"), from
  * the git-ignored local settings and the automated tests' servers only, never production's. Unknown names are

@@ -1,5 +1,6 @@
 import { DEFAULT_BOOTH, type BoothState, type Peer, type SuitState } from "@magnolia/shared";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -587,6 +588,71 @@ describe("#61 P9, P14: who won", () => {
   it("“How was your date?” at the bottom", async () => {
     await renderRoom(over("host"));
     expect(screen.getByText("How was your date?")).toBeTruthy();
+  });
+});
+
+describe("#61 P15: the opening under React's strict mode (the dev server starts each screen twice)", () => {
+  it("a fresh game arriving: the opening still plays through to the first turn", async () => {
+    render(
+      <StrictMode>
+        <RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />
+      </StrictMode>,
+    );
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({
+        type: "welcome",
+        you: host,
+        peers: [guest],
+        maxParticipants: 2,
+        booth: booth({}, { step: "lobby", suitYourself: null }),
+      });
+    });
+    update(
+      ws,
+      booth({
+        picks: 0,
+        left: 52,
+        usedTop: null,
+        usedCount: 0,
+        timer: { startsAt: NOW + 5500, pausedAt: null },
+      }),
+    );
+    await tick(2200);
+    expect(screen.queryByText("A fresh deck")).toBeNull();
+    expect(screen.getByText("Red or black?")).toBeTruthy();
+    expect(within(bar()).getByText("Your turn")).toBeTruthy();
+  });
+
+  it("a reload part-way into the game: the table at once, not stuck", async () => {
+    render(
+      <StrictMode>
+        <RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />
+      </StrictMode>,
+    );
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({
+        type: "welcome",
+        you: host,
+        peers: [guest],
+        maxParticipants: 2,
+        booth: booth({
+          picks: 0,
+          left: 52,
+          usedTop: null,
+          usedCount: 0,
+          timer: { startsAt: NOW + 5500, pausedAt: null },
+        }),
+      });
+    });
+    await tick(2200);
+    expect(screen.queryByText("A fresh deck")).toBeNull();
+    expect(screen.getByText("Red or black?")).toBeTruthy();
   });
 });
 

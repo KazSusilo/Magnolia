@@ -10,7 +10,7 @@ describe("#20 the lobby's messages", () => {
       { id: "photobooth", available: true },
       { id: "colour-match", available: true },
       // #59: Suit Yourself, Coming soon until its part 3.
-      { id: "suit-yourself", available: false },
+      { id: "suit-yourself", available: true },
       { id: "draw", available: false },
       { id: "word-chain", available: false },
     ]);
@@ -95,14 +95,15 @@ describe("#20 review: names count emoji as one character (as the name box does)"
 });
 
 describe("#61: Random includes activities switched on early (the preview switch)", () => {
-  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones", async () => {
+  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones (changed by #62: Suit Yourself is live)", async () => {
     const { rollableActivities } = await import("./lobby");
-    expect(rollableActivities(["suit-yourself"])).toEqual([
+    expect(rollableActivities(["draw"])).toEqual([
       "photobooth",
       "colour-match",
       "suit-yourself",
+      "draw",
     ]);
-    expect(rollableActivities([])).toEqual(["photobooth", "colour-match"]);
+    expect(rollableActivities([])).toEqual(["photobooth", "colour-match", "suit-yourself"]);
     // (A previewed one that's already released isn't counted twice.)
     expect(rollableActivities(["colour-match", "suit-yourself"])).toEqual([
       "photobooth",

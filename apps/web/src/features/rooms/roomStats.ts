@@ -13,11 +13,25 @@ const joinedSent = new Set<string>();
 const apartSent = new Set<string>();
 
 type Step = BoothState["step"];
-/** Where you are, for the stats: the step, or Colour Match's screen (#58 P9). */
-type Where = Exclude<Step, "colour-match"> | "settings" | "round" | "reveal" | "end";
+/**
+ * Where you are, for the stats: the step, Colour Match's screen (#58 P9), or Suit Yourself's game or who won (#62).
+ */
+type Where =
+  | Exclude<Step, "colour-match" | "suit-yourself">
+  | "settings"
+  | "round"
+  | "reveal"
+  | "game"
+  | "end";
 const inActivity = (w: Where) => w !== "lobby" && w !== "done" && w !== "end";
 const whereIn = (b: BoothState): Where =>
-  b.step === "colour-match" ? (b.colourMatch?.screen ?? "settings") : b.step;
+  b.step === "colour-match"
+    ? (b.colourMatch?.screen ?? "settings")
+    : b.step === "suit-yourself"
+      ? b.suitYourself?.outcome
+        ? "end"
+        : "game"
+      : b.step;
 
 function waitBucket(ms: number) {
   if (ms < 30_000) return "under 30 s";
@@ -100,6 +114,7 @@ export class RoomStats {
     if (from === here) return;
     if (from === "lobby" && here !== "lobby") this.start();
     else if (b.step === "colour-match") this.colourMatch(b, from, here);
+    else if (b.step === "suit-yourself") this.suitYourself(b, from, here);
     else if (from === "done" && b.step === "layout") {
       track("played_again", { activity: b.activity });
       this.start();
@@ -121,6 +136,30 @@ export class RoomStats {
     } else if (b.step === "lobby" && inActivity(from)) {
       track("activity_left", { activity: b.activity, step: from });
     }
+  }
+
+  /** #62 P20: Suit Yourself: Again; who won (finished, and the game's summary, once, from the host). */
+  private suitYourself(b: BoothState, from: Where, here: Where) {
+    const g = b.suitYourself;
+    if (!g) return;
+    if (from === "end" && here === "game") {
+      track("played_again", { activity: b.activity });
+      this.start();
+      return;
+    }
+    if (here !== "end") return;
+    track("activity_finished", {
+      activity: b.activity,
+      seconds: this.startedAt
+        ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+        : undefined,
+    });
+    if (this.role !== "host") return;
+    track("suit_yourself_done", {
+      turns: g.turns,
+      timeouts: g.timeoutsTotal,
+      result: g.outcome === "draw" ? "draw" : "win",
+    });
   }
 
   /** #58 P9: Colour Match: Again; who won (finished, and the match's summary, once). */

@@ -1,11 +1,9 @@
 import { previewActivities } from "@magnolia/shared";
-import { Brush, Camera, Link2, Palette, Spade, type LucideIcon } from "lucide-react";
+import { Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
   "colour-match": "A colour shows for a moment. Make it again from memory. Closest gets the point",
-  // #59 P19 (the owner agreed, to see on the dev).
-  "suit-yourself": "Four right calls in a row: colour, higher or lower, in or out, then the suit",
 };
 
 export type ActivityStatus = "available" | "coming-soon";
@@ -54,6 +52,20 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    // #62 P17: third, in Word Chain's place (Word Chain comes back later).
+    id: "suit-yourself",
+    name: "Suit Yourself",
+    description: "A card game of hunches, hearts, and high hopes",
+    status: "available",
+    href: "/suit-yourself",
+    accent: "pink",
+    icon: Spade,
+    // #59 P19 (the owner agreed).
+    about: "Four right calls in a row: colour, higher or lower, in or out, then the suit",
+    time: "About 5 minutes",
+    group: "play",
+  },
+  {
     id: "draw",
     name: "Doodle",
     description: "Draw on the same page at the same time",
@@ -65,18 +77,6 @@ export const ACTIVITIES: readonly Activity[] = [
     time: "As long as you like",
     group: "make",
   },
-  {
-    id: "word-chain",
-    name: "Word Chain",
-    description: "Coming soon",
-    status: "coming-soon",
-    href: "/word-chain",
-    accent: "pink",
-    icon: Link2,
-    about: "Coming soon",
-    time: "A few minutes",
-    group: "play",
-  },
 ];
 
 /**
@@ -85,33 +85,8 @@ export const ACTIVITIES: readonly Activity[] = [
  */
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
-/**
- * #61: Suit Yourself in the lobby only where the preview switch has it, in Word Chain's place (as part 3 does on the
- * home page: Photobooth, Colour Match, Suit Yourself, Doodle), until part 3 makes it available everywhere.
- */
-const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("suit-yourself")
-  ? [
-      {
-        id: "suit-yourself",
-        name: "Suit Yourself",
-        description: "A card game of hunches, hearts, and high hopes",
-        status: "coming-soon",
-        href: "/suit-yourself",
-        accent: "pink",
-        icon: Spade,
-        about: "Coming soon",
-        time: "About 5 minutes",
-        group: "play",
-      },
-    ]
-  : [];
-
 /** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
-export const LOBBY_ACTIVITIES = [
-  ...ACTIVITIES.slice(0, 2),
-  ...IN_LOBBY_ONLY,
-  ...ACTIVITIES.slice(2).filter((a) => !(IN_LOBBY_ONLY.length && a.id === "word-chain")),
-].map((a) => ({
+export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
   id: a.id,
   name: a.name,
   line:

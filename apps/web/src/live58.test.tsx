@@ -58,7 +58,8 @@ describe("#58 P10, P11: live on the home page and in the lobby", () => {
   it("second, next to the Photobooth: the live ones together, then Coming soon", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    const order = ["Photobooth", "Colour Match", "Doodle", "Word Chain"];
+    // (Changed by #62: Suit Yourself third, live, in Word Chain's place.)
+    const order = ["Photobooth", "Colour Match", "Suit Yourself", "Doodle"];
     expect(order.map((n) => items.findIndex((i) => within(i).queryByText(n)))).toEqual([
       0, 1, 2, 3,
     ]);

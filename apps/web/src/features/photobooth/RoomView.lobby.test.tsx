@@ -108,19 +108,19 @@ describe("#20 P1, P2: the lobby", () => {
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
-    // (Changed by #58: Colour Match live, second.)
+    // (Changed by #58: Colour Match live, second; by #62: Suit Yourself live, third, in Word Chain's place.)
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
       "Colour Match",
+      "Suit Yourself",
       "Doodle, coming soon",
-      "Word Chain, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
     // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.
-    expect(card(/^Word Chain/)).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(card(/^Word Chain/));
+    expect(card(/^Doodle/)).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(card(/^Doodle/));
     expect(sent(ws, "set-activity")).toEqual([]);
-    expect(card(/^Word Chain/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Doodle/)).toHaveAttribute("aria-checked", "false");
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
   });
 
@@ -140,25 +140,25 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("button", { name: "More activities" })).not.toBeInTheDocument();
   });
 
-  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick) (changed by #32 P12: Ready stays; 'Sam is looking at Word Chain', its name the shortcut)", async () => {
+  it("P2: your partner's choice shows (the room's answer) (changed by #30 P15: each of you has your own pick) (changed by #32 P12: Ready stays; 'Sam is looking at …', its name the shortcut) (changed by #62: Suit Yourself, as Word Chain left the lobby)", async () => {
     const ws = await renderRoom(lobby());
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "photobooth", guest: "word-chain" } }),
+      booth: lobby({ picks: { host: "photobooth", guest: "suit-yourself" } }),
       by: "guest",
     });
     // Yours is still yours; theirs is named on theirs, and the panel offers to go to it.
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
-    expect(card(/^Word Chain, Sam's pick/)).toHaveAttribute("aria-checked", "false");
+    expect(card(/^Suit Yourself, Sam's pick/)).toHaveAttribute("aria-checked", "false");
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You picked");
     expect(screen.getByRole("button", { name: "Ready" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Go to/ })).not.toBeInTheDocument();
-    expect(screen.getByTestId("pick-panel")).toHaveTextContent("Sam is looking at Word Chain");
-    fireEvent.click(screen.getByRole("button", { name: "Word Chain" }));
-    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "word-chain" }]);
+    expect(screen.getByTestId("pick-panel")).toHaveTextContent("Sam is looking at Suit Yourself");
+    fireEvent.click(screen.getByRole("button", { name: "Suit Yourself" }));
+    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "suit-yourself" }]);
     server(ws, {
       type: "booth",
-      booth: lobby({ picks: { host: "word-chain", guest: "word-chain" } }),
+      booth: lobby({ picks: { host: "suit-yourself", guest: "suit-yourself" } }),
       by: "host",
     });
     expect(screen.getByTestId("pick-panel")).toHaveTextContent("You both picked");

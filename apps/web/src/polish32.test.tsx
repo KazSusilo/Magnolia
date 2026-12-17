@@ -53,12 +53,12 @@ describe("P1, P2: the home page", () => {
     expect(footer.querySelector("svg")).not.toBeNull();
   });
 
-  it("four cards: Photobooth, Colour Match, Doodle, Word Chain (changed by #58: Colour Match live, second)", () => {
+  it("four cards: Photobooth, Colour Match, Suit Yourself, Doodle (changed by #58: Colour Match live, second; by #62: Suit Yourself third, in Word Chain's place)", () => {
     expect(ACTIVITIES.map((a) => [a.name, a.description, a.status])).toEqual([
       ["Photobooth", "Create memories with a digital photo strip", "available"],
       ["Colour Match", "A memory game in every shade and form", "available"],
+      ["Suit Yourself", "A card game of hunches, hearts, and high hopes", "available"],
       ["Doodle", "Draw on the same page at the same time", "coming-soon"],
-      ["Word Chain", "Coming soon", "coming-soon"],
     ]);
     render(<HomePage />);
     for (const gone of ["Questions", "Mini-games", "Draw Together", "Card Streak"])

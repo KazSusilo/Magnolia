@@ -1,7 +1,7 @@
 # 59: Suit Yourself (the card game)
 
 **Status:** Approved 2026-12-16; part 1 (the rules on the server) implemented in #59; part 2 (the screens) in
-#61 · **PRs:** #59 (part 1), #61 (part 2), then part 3 · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
+#61; part 3 (live) in #62 · **PRs:** #59 (part 1), #61 (part 2), #62 (part 3) · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
 version, released when all three parts are in)
 
 ## Goal
@@ -129,9 +129,10 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   Yourself.
 - **P19. The lobby.** In the picker: "Four right calls in a row: colour, higher or lower, in or out, then the
   suit", about 5 minutes.
-- **P20. Stats.** The activity's started / finished / left events, and one `suit_yourself_done` per game (from the
-  host): turns, shuffles, free passes, time-outs, rebuttal (yes/no), and the result (win or draw). No cards, no
-  names.
+- **P20. Stats.** The activity's started / finished / left events (and played again), and one `suit_yourself_done`
+  per game (from the host): **turns** (how long games really are: the cost estimate above), **time-outs** (is 30 s
+  right; how often nobody's there) and the **result** (win or draw). No cards, no names. (The owner, part 3: only
+  what would change a decision; shuffles, free passes and rebuttals dropped, to revisit later.)
 
 ## The three parts
 
@@ -270,6 +271,11 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   instant with less motion; your picked button keeps the mockup's hover; after "Right!" the question, its
   choices and your gold ring stay until the message has shown, then the next trial (the next question had shown as
   soon as the card landed: found comparing the screenshots afterwards).
+
+- 2026-12-16 (part 3, #62): P20's stats cut to turns, time-outs and the result (the owner: "I can revisit the stats
+  we collect later"). Random can land on any live activity, so with three it may land on either other one (Colour
+  Match's #58 test said "always the Photobooth": true only with two). Word Chain leaves the home page and the lobby
+  (as the mockup); the room still knows it, Coming soon.
 
 ## Part 1, as built (#59)
 

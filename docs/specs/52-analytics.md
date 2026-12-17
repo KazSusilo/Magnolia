@@ -199,3 +199,6 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
   discarded, no names or codes), the region matters little, so Magnolia sends to `us.i.posthog.com`. And one project
   for both the website and the server (the free plan has 1): fake server summaries become possible but harmless;
   a secret stamp on them can come later.
+- 2026-12-16 (#62, Suit Yourself live): `suit_yourself_done`, one a game from the host's browser: `booth`, `turns`
+  (1–10,000), `timeouts` (0–10,000), `result` (win, draw). `activity` may be `suit-yourself`, `page` `suit-yourself`,
+  and `activity_left`'s `step` `game`. Nothing about the cards (docs/specs/59-suit-yourself.md P20).

@@ -6,11 +6,13 @@ test.describe("home page", () => {
     await expect(page).toHaveTitle("Magnolia");
     await expect(page.getByRole("heading", { level: 1, name: "Magnolia" })).toBeVisible();
 
-    for (const name of ["Photobooth", "Doodle", "Word Chain", "Colour Match"]) {
+    for (const name of ["Photobooth", "Colour Match", "Suit Yourself", "Doodle"]) {
       await expect(page.getByText(name, { exact: true })).toBeVisible();
     }
-    // Two "Coming soon" badges, plus Word Chain's line (#32 P2; changed by #58: Colour Match is live).
-    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(3);
+    // Doodle's "Coming soon" badge only (#32 P2; changed by #58: Colour Match is live; by #62: Suit Yourself is live,
+    // in Word Chain's place).
+    await expect(page.getByText("Word Chain", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1);
   });
 
   test("Photobooth card opens the photobooth page", async ({ page }) => {

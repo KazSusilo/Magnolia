@@ -12,10 +12,11 @@ import { FakeStream, asStream } from "@/test/fakeMedia";
  * are the spec's, never read from the code.
  */
 const push = vi.fn();
+let search = new URLSearchParams();
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn(), back: vi.fn() }),
   usePathname: () => "/suit-yourself",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => search,
 }));
 vi.mock("@/features/rooms/Turnstile", () => ({
   Turnstile: ({ onToken }: { onToken: (t: string) => void }) => (
@@ -58,6 +59,7 @@ beforeEach(() => {
   push.mockReset();
   createRoom.mockReset();
   sessionStorage.clear();
+  search = new URLSearchParams();
   motion(true);
   Object.defineProperty(HTMLMediaElement.prototype, "play", {
     value: () => Promise.resolve(),
@@ -173,6 +175,16 @@ describe("#62 P18: its own page", () => {
 });
 
 describe("#62 P18: a room made from its page starts on Suit Yourself", () => {
+  it("its page's Create: the room it makes is remembered as Suit Yourself's", async () => {
+    search = new URLSearchParams("action=create");
+    createRoom.mockResolvedValue({ ok: true, code: "ABCDEF", seatKey: "k".repeat(43) });
+    render(<SuitYourselfPage />);
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Alex" } });
+    fireEvent.click(screen.getByRole("button", { name: "pass human check" }));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /^create$/i })));
+    expect(sessionStorage.getItem("magnolia:start:ABCDEF")).toBe("suit-yourself");
+  });
+
   it("Create from Suit Yourself's page: remembered for that room", async () => {
     createRoom.mockResolvedValue({ ok: true, code: "ABCDEF", seatKey: "k".repeat(43) });
     render(<CreateBoothDialog open onClose={() => {}} activity="suit-yourself" />);

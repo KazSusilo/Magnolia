@@ -276,6 +276,10 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   we collect later"). Random can land on any live activity, so with three it may land on either other one (Colour
   Match's #58 test said "always the Photobooth": true only with two). Word Chain leaves the home page and the lobby
   (as the mockup); the room still knows it, Coming soon.
+  The page matches the mockup's (/card-streak) frame for frame, in light and dark; it adds the Rejoin card (shown only
+  when you have a room to go back to), as Colour Match's page; with less motion its picture is the win, still (as
+  Colour Match's picture, #58 review M1). Animations never hold the game up: a hidden tab or window can pause them,
+  so each move is waited for no longer than its own length (found by the browser tests under load).
 
 ## Part 1, as built (#59)
 
@@ -305,3 +309,14 @@ the fade, the swept miss on top of the pile; P16 the faces' colours, the back an
 `apps/web/e2e/suitYourself61.spec.ts` (7, two real browsers: the opening then one person's turn and the same card
 on both screens, fitting 1280 × 800; a miss handing over; a reload; your partner away; 1200 × 800; who won at both
 sizes).
+
+## Part 3, as built (#62)
+
+`apps/web/src/live62.test.tsx` (P17 live in the room, third on the home page in Word Chain's place, its card and
+link; P19 the lobby's line, time and list; P18 the page's name, tagline, Create / Join, the picture (four places,
+hidden from screen readers, your turn then your partner's, ✓ and ✗ after each card, still on the win with less
+motion), its page name in the stats, a room made there starting on Suit Yourself), `apps/web/src/features/rooms/
+suitStats62.test.ts` (P20 started, finished, played again, left from "game", not from who won; one
+suit_yourself_done a game from the host with only turns, time-outs and the result; nothing else on the
+allow-list), `packages/shared/src/lobby.test.ts` (Random can land on it) and `apps/web/e2e/live62.spec.ts` (home →
+its page → Create → both start on it and play; the page on a phone, its picture looping).

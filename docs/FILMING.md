@@ -697,3 +697,25 @@ mockup rounds; the lobby's Random; the screenshots in `docs/progress/58-colour-m
 **Where it's recorded:** the DEVLOG entry; `docs/specs/55-colour-match.md` (P9–P17, Changes); the
 `exp/colour-match-live-mockups` branch; the `progress/58-colour-match-live` tag when it merges. The raw mockup code
 and the chat history are kept privately, outside the repo.
+
+## Chapter 30: Suit Yourself, part 1: the referee (#59)
+
+**Goal:** a third game, a card game of hunches and memory, its rules refereed by the room before any screen exists.
+
+**Key moments**
+
+- The owner's idea: "in order for players to win, they need to pass 4 trials in a row", and the deck isn't
+  reshuffled between players, so memory pays.
+- Free passes, and working out why 10 cards is the safe reshuffle point.
+- Eight mockup rounds of a playable game against a pretend partner: the table, the card backs, whose turn, the
+  timer, the wording ("A card game of hunches, hearts, and high hopes", with the Oxford comma).
+- The logo search: eight rounds of lilies, then pinned ("this logo decision isn't really holding the MVP back").
+- The cost trap found while writing the spec: an empty room auto-playing forever, and the pause that stops it.
+- The independent review's two clock bugs.
+
+**Show on screen:** the mockup played in the browser (the fan, the riffle, a free pass, a miss's sweep, the
+rebuttal); the control panel and the eight rounds; the logo sheets; the spec's promises next to the room's tests.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (Decisions, Changes); the
+`exp/card-streak-mockups` branch; the `progress/59-suit-yourself-rules` tag when it merges. The raw mockup code and
+the chat history are kept privately, outside the repo.

@@ -29,14 +29,28 @@ async function inColourMatch(page: Page, browser: Browser) {
   return t;
 }
 
-/** Both pick 1 s to see the colour (quicker tests), then Ready: the first colour shows. */
+/**
+ * Both pick 1 s to see the colour and best of 3 (quicker tests; #59 P11 made best of 5 the default), then Ready: the
+ * first colour shows.
+ */
 async function started(page: Page, browser: Browser) {
   const t = await inColourMatch(page, browser);
-  for (const p of [page, t.sam.page])
-    await p
+  // (One choice at a time: the room ignores a second change from the same person within 250 ms.)
+  for (const p of [page, t.sam.page]) {
+    const see = p
       .getByRole("group", { name: "See the colour for" })
-      .getByRole("button", { name: "1s", exact: true })
-      .click();
+      .getByRole("button", { name: "1s", exact: true });
+    await see.click();
+    await expect(see).toHaveAttribute("aria-pressed", "true");
+  }
+  for (const p of [page, t.sam.page]) {
+    const best = p
+      .getByRole("group", { name: "Match" })
+      .getByRole("button", { name: "Best of 3", exact: true });
+    await p.waitForTimeout(300);
+    await best.click();
+    await expect(best).toHaveAttribute("aria-pressed", "true");
+  }
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
@@ -52,13 +66,14 @@ test.describe("#57 Colour Match", () => {
     browser,
   }) => {
     const { sam } = await inColourMatch(page, browser);
+    // (#59 P11: best of 5 is the default now, so Sam picks best of 3 to differ.)
     await sam.page
       .getByRole("group", { name: "Match" })
-      .getByRole("button", { name: "Best of 5" })
+      .getByRole("button", { name: "Best of 3" })
       .click();
     await expect(page.getByText("Pick the same settings to start")).toBeVisible();
     await expect(page.getByRole("button", { name: "Ready" })).toBeDisabled();
-    await page.getByRole("button", { name: "Sam wants best of 5" }).click();
+    await page.getByRole("button", { name: "Sam wants best of 3" }).click();
     await expect(page.getByText("Pick the same settings to start")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Ready" })).toBeEnabled();
     expect(await fits(page)).toBe(true);

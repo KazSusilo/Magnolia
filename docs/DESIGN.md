@@ -545,6 +545,24 @@ Designed for the happy path (no ill intent): **people just join**, with no promp
 - **Hello first:** a connection gets a seat only after its `hello` (name + optional key); silent connections are
   closed after 10 s.
 
+### Suit Yourself (#59)
+
+A card game, refereed by the room like Colour Match (`packages/shared/src/suitYourself.ts`, the promises in
+`docs/specs/59-suit-yourself.md`):
+
+- **One real deck:** 52 cards, Ace high, shuffled with the runtime's secure random numbers (whole numbers drawn
+  without modulo bias, an unbiased Fisher–Yates). Every drawn card is used up until a reshuffle. The deck's order
+  stays in the room: every copy a browser is sent has an empty deck and the number left.
+- **A turn:** four trials in order; right keeps the card; wrong sends the run to the used pile and passes the turn
+  (the same deck). Equal cards on trials 2 and 3 are free passes. A reshuffle only at a turn's start with fewer than
+  10 left (the most one run can use). The starter finishing first gives the other a rebuttal run; both finish, a
+  draw. Again: the loser starts; after a draw, random.
+- **The clock:** 30 s a pick on the room's clock, starting once the screens have shown what just happened (5.5 s
+  opening, 3 s reshuffle, 1.8 / 2.4 / 3.4 s after a right card, a free pass, a miss). One alarm for 1 s after time's
+  up; then the room picks at random. 2 time-outs in a row by the same person pause it until Continue. Someone away:
+  the clock stands still (Continue then too); back, it carries on.
+- **Picks** name how many picks came before them in the game, so a repeat, a second tab or a late copy counts once.
+
 ## 7. Hosting and cost
 
 | Service                                    | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
@@ -956,3 +974,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 201 | Random in the lobby panel's corner; the panel waits for the roll to land                                                          | A row above; the end of the list; beside Ready                            | No extra row (fits 1280 × 800); nothing gives the result away early (the owner, #58)                                                                                                       |
 | 202 | colour_match_done from the host's browser only                                                                                    | Both, mirrored                                                            | One a match in the counts (#58 review)                                                                                                                                                     |
 | 203 | Test browsers muted; the test Firefox's sound processing off                                                                      | Leave it                                                                  | It switched the owner's Bluetooth headphones into call mode (#58)                                                                                                                          |
+| 204 | Suit Yourself's deck kept by the room; browsers told only the count                                                               | Send the deck, hide it on screen                                          | A hacked page can't peek at the next card (#59)                                                                                                                                            |
+| 205 | Reshuffle only at a turn's start with fewer than 10 left                                                                          | Work out each deck's exact worst case; reshuffle mid-run                  | 10 is the most one run can use (4 + 3 + 3 free passes); simple to explain (the owner, #59)                                                                                                 |
+| 206 | 30 s a pick, a random pick at 0; 2 time-outs in a row pause it                                                                    | No timer; a timer as a setting; auto-pick forever                         | Keeps the game moving (the owner); the pause stops an empty room waking every 30 s (#59)                                                                                                   |
+| 207 | The 30 s start after each animation's length                                                                                      | Start at once                                                             | Animations never take your time (#59)                                                                                                                                                      |
+| 208 | Colour Match: a 0.0 tie gets nobody the point; best of 5 by default                                                               | A point each; best of 3                                                   | Two complete misses shouldn't score (the owner, after #58)                                                                                                                                 |

@@ -21,7 +21,8 @@ export const ColourSettingsSchema = z.object({
 });
 export type ColourSettings = z.infer<typeof ColourSettingsSchema>;
 
-export const DEFAULT_COLOUR_SETTINGS: ColourSettings = { see: 5, answer: null, bestOf: 3 };
+/** #59 P11: best of 5 by default (was best of 3). */
+export const DEFAULT_COLOUR_SETTINGS: ColourSettings = { see: 5, answer: null, bestOf: 5 };
 
 /** A colour as the bars give it: hue 0-359, saturation and brightness 0-100, whole numbers. */
 export const HsbSchema = z.object({
@@ -171,7 +172,7 @@ export function colourScore(target: Hsb, guess: Hsb | null): number {
 export type RoundPoint = "host" | "guest" | "both" | "none";
 
 /**
- * P4: the closer guess gets the point; equal (to one decimal): a point each. No answer never gets it: one of you
+ * P4: the closer guess gets the point; equal (to one decimal): a point each, unless both are 0.0 (#59 P10). No answer never gets it: one of you
  * answered, they do; neither did, nobody does (#57).
  */
 export function roundPoint(
@@ -181,7 +182,8 @@ export function roundPoint(
   if (!answered.host && !answered.guest) return "none";
   if (!answered.host) return "guest";
   if (!answered.guest) return "host";
-  if (scores.host === scores.guest) return "both";
+  // (#59 P10: a tie at 0.0, two complete misses, gets nobody the point.)
+  if (scores.host === scores.guest) return scores.host === 0 ? "none" : "both";
   return scores.host > scores.guest ? "host" : "guest";
 }
 

@@ -33,6 +33,16 @@ import {
   type ColourSettings,
   type Hsb,
   recordSides,
+  newSuitGame,
+  PICK_MS,
+  suitContinue,
+  suitDueAt,
+  suitFor,
+  suitPause,
+  suitPick,
+  suitResume,
+  suitStarter,
+  suitTimeOut,
   settleShoot,
   startRun,
   stopShoot,
@@ -632,6 +642,39 @@ export class Room extends DurableObject<Env> {
         )
           refuse(ws, "That guess can't be locked in now.");
         return this.scheduleAlarm();
+      case "suit-pick": {
+        // Suit Yourself (#59 P2-P7): only on your turn, one of this trial's choices, once per card, in its time.
+        // No gap: the room judges each pick at once (the pick names its place, so a repeat can't count).
+        const role = roleOf(me);
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => {
+            if (b.step !== "suit-yourself" || !b.suitYourself) return b;
+            const next = suitPick(b.suitYourself, role, msg.seq, msg.guess, Date.now(), randomInt);
+            return next ? { ...b, suitYourself: next } : b;
+          },
+          { gap: false },
+        );
+        if (result === "same") refuse(ws, "That pick can't be made now.");
+        return this.scheduleAlarm();
+      }
+      case "suit-continue": {
+        // Suit Yourself (#59 P7): carry on after the game paused (nobody there). Either of you. With your partner
+        // away, the fresh 30 s wait for them (P8, review M1).
+        const now = Date.now();
+        const partnerAway = this.seated().filter((w) => !this.isStale(w, now)).length < 2;
+        await this.changeBooth(
+          ws,
+          me,
+          (b) =>
+            b.step === "suit-yourself" && b.suitYourself
+              ? { ...b, suitYourself: suitContinue(b.suitYourself, now, partnerAway) }
+              : b,
+          { gap: false },
+        );
+        return this.scheduleAlarm();
+      }
       case "stop-shoot":
         // No half-second gap: Stop must always work.
         return this.changeBooth(ws, me, (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason), {
@@ -645,6 +688,20 @@ export class Room extends DurableObject<Env> {
           (current) => {
             if (current.step === "colour-match")
               return this.colourReady(current, me, msg, Date.now());
+            if (current.step === "suit-yourself") {
+              // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
+              const g = current.suitYourself;
+              if (!g?.outcome || !(msg.lobby || msg.again) || (msg.lobby && msg.again))
+                return current;
+              if (msg.colourMatch || msg.round !== undefined) return current;
+              return this.doneChoice(
+                current,
+                me,
+                msg.lobby ? "lobby" : "again",
+                msg.ready,
+                Date.now(),
+              );
+            }
             // The card's date is the host's own (#19 P9), if it's today somewhere on Earth: the latest until
             // the shoot starts (the day of the shoot); after that only if there's none yet; never from Style on.
             const beforeShoot =
@@ -718,7 +775,23 @@ export class Room extends DurableObject<Env> {
             if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
             // From the lobby into the activity: the Photobooth's first step (#20 P3), or Colour Match's settings
             // with the defaults (#55 P1).
-            if (b.step === "lobby")
+            if (b.step === "lobby") {
+              // Suit Yourself (#59 P1, P5): straight into the first game: a fresh deck, a random starter.
+              if (b.picks.host === "suit-yourself")
+                return {
+                  ...b,
+                  activity: b.picks.host,
+                  step: "suit-yourself",
+                  ready: NOBODY_READY,
+                  clash: false,
+                  colourMatch: null,
+                  suitYourself: newSuitGame({
+                    starter: randomInt(2) === 0 ? "host" : "guest",
+                    game: 1,
+                    now,
+                    randomInt,
+                  }),
+                };
               return {
                 ...b,
                 activity: b.picks.host,
@@ -727,6 +800,7 @@ export class Room extends DurableObject<Env> {
                 clash: false,
                 colourMatch: b.picks.host === "colour-match" ? DEFAULT_COLOUR_MATCH : null,
               };
+            }
             if (b.step === "layout")
               return { ...b, step: "shoot", ready: NOBODY_READY, clash: false };
             if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
@@ -748,7 +822,12 @@ export class Room extends DurableObject<Env> {
         );
         // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13); Colour Match: a new round's
         // time's up (#55 P3). (Nothing on the photobooth's steps: #18 P10.)
-        if (me.partnerDroppedAt !== undefined || me.booth?.step === "colour-match")
+        // (Suit Yourself, #59 P7: its first pick's time's up.)
+        if (
+          me.partnerDroppedAt !== undefined ||
+          me.booth?.step === "colour-match" ||
+          me.booth?.step === "suit-yourself"
+        )
           await this.scheduleAlarm();
         return;
     }
@@ -865,6 +944,18 @@ export class Room extends DurableObject<Env> {
         step: "colour-match",
         colourMatch: newColourMatch(b.colourMatch?.settings),
       };
+    // Suit Yourself's Again (#59 P5, P9): a new game with a fresh deck; whoever lost starts (a draw: random).
+    if (b.step === "suit-yourself" && choice === "again" && b.suitYourself?.outcome)
+      return {
+        ...round,
+        step: "suit-yourself",
+        suitYourself: newSuitGame({
+          starter: suitStarter(b.suitYourself.outcome, randomInt),
+          game: b.suitYourself.game + 1,
+          now,
+          randomInt,
+        }),
+      };
     // Go again stays in the photobooth (its Layout, not the lobby: #20 P22); Back to lobby goes to the lobby.
     return { ...round, step: choice === "again" ? "layout" : "lobby" };
   }
@@ -896,7 +987,9 @@ export class Room extends DurableObject<Env> {
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return {
       ...found,
-      booth: withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+      booth: withSuit(
+        withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+      ),
     };
   }
 
@@ -1157,6 +1250,43 @@ export class Room extends DurableObject<Env> {
       await this.changeBooth(anyone, a, (b) => noAnswers(b, now, here));
     }
 
+    // Suit Yourself (#59 P7): the time's up: the room picks at random for whoever's turn it is, if they're here
+    // (someone away: the clock stands still instead, P8; a silent seat is let go first, as above).
+    const suit = this.seated()
+      .map((w) => attachment(w).booth?.suitYourself)
+      .find((g) => g);
+    const suitDue = suit ? suitDueAt(suit) : null;
+    if (suitDue !== null && now >= suitDue) {
+      for (const ws of this.seated()) {
+        if (!this.isStale(ws, now)) continue;
+        const a = attachment(ws);
+        ws.serializeAttachment({ ...a, state: "closed" });
+        try {
+          ws.close(CLOSE_CODES.noResponse, "No response");
+        } catch {
+          // already gone
+        }
+        await this.left(ws, a, this.lastHeard(ws));
+      }
+      const first = this.seated()[0];
+      if (first) {
+        const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+        await this.changeBooth(first, attachment(first), (b) =>
+          b.step === "suit-yourself" && b.suitYourself
+            ? {
+                ...b,
+                suitYourself: bothHere
+                  ? suitTimeOut(b.suitYourself, now, randomInt)
+                  : suitPause(
+                      b.suitYourself,
+                      Math.min(now, b.suitYourself.timer!.startsAt + PICK_MS),
+                    ),
+              }
+            : b,
+        );
+      }
+    }
+
     if (now >= meta.createdAt + LIMITS.maxSessionMs) {
       for (const ws of this.open()) ws.close(CLOSE_CODES.sessionEnded, "Session ended");
       await this.retire("ended", "8-hours", meta);
@@ -1322,6 +1452,9 @@ export class Room extends DurableObject<Env> {
       (o) => attachment(o).seat !== seat && !this.isStale(o, Date.now()),
     );
     if (partnerAround) booth = resumeRound(booth, Date.now());
+    // Suit Yourself (#59 P8): the same.
+    if (partnerAround && booth.suitYourself)
+      booth = { ...booth, suitYourself: suitResume(booth.suitYourself, Date.now()) };
     // Your name and colour (#20 P10, P14, P16). Back with your own key in an activity: the room's stand (a
     // different name or colour in this browser doesn't change them). Otherwise (the lobby, a first arrival, or
     // someone new in the seat): the name you came with, and your colour as you arrive: the one this browser
@@ -1512,6 +1645,18 @@ export class Room extends DurableObject<Env> {
             : stopShoot(current.booth, silentSince, roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (
+        current.booth.step === "suit-yourself" &&
+        current.booth.suitYourself?.timer &&
+        current.booth.suitYourself.timer.pausedAt === null
+      ) {
+        // Suit Yourself (#59 P8): the clock stands still while someone's away (a silent one: from when last heard).
+        const booth = {
+          ...current.booth,
+          suitYourself: suitPause(current.booth.suitYourself, silentSince ?? Date.now()),
+        };
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (playingRound(current.booth)) {
         // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
         const booth = pauseRound(current.booth, silentSince ?? Date.now());
@@ -1619,6 +1764,9 @@ export class Room extends DurableObject<Env> {
       .find((b) => b !== undefined);
     const due = booth ? noAnswerAt(booth) : null;
     if (due !== null && due > Date.now()) deadlines.push(due);
+    // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
+    const suitDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
+    if (suitDue !== null && suitDue > Date.now()) deadlines.push(suitDue);
     const at = Math.min(...deadlines);
     const current = await this.ctx.storage.getAlarm();
     if (current !== null && current <= at && current > Date.now()) return;
@@ -1787,6 +1935,18 @@ function gapFor(kind: GapKind): number {
   return LIMITS.boothChangeGapMs;
 }
 
+/**
+ * A random whole number in [0, n), from the runtime's secure generator, without modulo bias (#59 P1: values past
+ * the last whole multiple of n are drawn again), so every shuffle order is equally likely.
+ */
+function randomInt(n: number): number {
+  const limit = Math.floor(2 ** 32 / n) * n;
+  for (;;) {
+    const x = crypto.getRandomValues(new Uint32Array(1))[0]!;
+    if (x < limit) return x % n;
+  }
+}
+
 /** A random number in [0, 1), from the runtime's secure generator (Random can't be predicted). */
 function randomUnit(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
@@ -1835,10 +1995,21 @@ function withColourMatch(b: BoothState): BoothState {
   return b.colourMatch === null ? b : { ...b, colourMatch: null };
 }
 
-/** What one of you is told (#55 P3: your partner's guess is hidden until you're both in). */
+/** Suit Yourself's game is there only while you're in it (#59), like Colour Match's. */
+function withSuit(b: BoothState): BoothState {
+  if (b.step === "suit-yourself" || b.suitYourself === null) return b;
+  return { ...b, suitYourself: null };
+}
+
+/**
+ * What one of you is told (#55 P3: your partner's guess is hidden until you're both in; #59 P1: the deck's order
+ * never leaves the room).
+ */
 function boothFor(b: BoothState, role: Role): BoothState {
-  if (!b.colourMatch?.round) return b;
-  return { ...b, colourMatch: colourMatchFor(b.colourMatch, role) };
+  let told = b;
+  if (b.colourMatch?.round) told = { ...told, colourMatch: colourMatchFor(b.colourMatch, role) };
+  if (b.suitYourself) told = { ...told, suitYourself: suitFor(b.suitYourself) };
+  return told;
 }
 
 /** A Colour Match round with a guess still to come. */
@@ -1965,5 +2136,9 @@ function scoreRound(b: BoothState): BoothState {
 
 /** The Done screen, or Colour Match's who-won screen: Lobby / Again (#25, #55 P6). */
 function atEnd(b: BoothState | undefined): boolean {
-  return b?.step === "done" || (b?.step === "colour-match" && b.colourMatch?.screen === "end");
+  return (
+    b?.step === "done" ||
+    (b?.step === "colour-match" && b.colourMatch?.screen === "end") ||
+    (b?.step === "suit-yourself" && !!b.suitYourself?.outcome)
+  );
 }

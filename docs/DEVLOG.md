@@ -1629,7 +1629,7 @@ but 2 lows, written down).
 
 ## 37. Colour Match, part 3: live
 
-**When:** PR opened 2026-12-16 · **Version:** 1.1.0 (the release, merged after this)
+**When:** PR opened 2026-12-16, merged 2026-12-16 · **Version:** 1.1.0 (released the same day)
 
 **What:** Colour Match is switched on: second on the home page, next to the Photobooth, with its own page (Create,
 Join, and a round on a loop), rooms that start on the game you came from, Leave going home, Random in the lobby
@@ -1661,3 +1661,46 @@ that said "only the Photobooth is live" or "Leave goes to the Photobooth" update
 (0 failed, 0 flaky), the new and changed specs 3× in Chrome, Firefox, Safari and iPhone, the accessibility checks
 5×; mutations: 22 planted, 22 caught; reviews: an independent review (0 high, 2 medium, 7 low: all fixed but the
 cache's slower ordering, accepted).
+
+## 38. Suit Yourself, part 1: the referee
+
+**When:** PR opened 2026-12-16 · **Version:** 1.2.0 (a new activity: released when all three parts are in)
+
+**What:** the rules of a third game, refereed by the room, with nothing visible yet. Suit Yourself: take turns
+calling the next card, four calls in a row to win (red or black, higher or lower, in between or outside, then the
+suit), from one real deck reshuffled only when it must be. Also two Colour Match fixes: a tie at 0.0 gets nobody the
+point, and best of 5 is the default.
+
+**Story beats:**
+
+1. The owner brought the game ("I want something different entirely"): four trials, a miss passes the turn, and
+   the deck isn't reshuffled for the next player, "so if people were paying attention, they would know more red
+   cards were played than black cards".
+2. Equal cards became free passes ("they get to go again"), which raised a question: how many cards can one run
+   use? Four trials plus at most 3 free passes on higher or lower and 3 on in between or outside: 10. So the room
+   reshuffles at the start of a turn only when fewer than 10 are left ("just go with simple 10").
+3. Equal turns: whoever goes second gets a rebuttal if the starter finishes first; both finish, a draw.
+4. Eight mockup rounds (`exp/card-streak-mockups`), a playable game against a pretend partner. The name
+   became Suit Yourself, "A card game of hunches, hearts, and high hopes" (the owner wanted the Oxford comma), and
+   "Read the cards, trust your gut, four in a row before the cut". A site logo was tried for eight rounds and pinned:
+   the trumpet lily only goes on the card backs for now.
+5. Writing the spec turned up a cost trap: with a built-in 30 s timer, two people who walked away would have the room
+   waking every 30 s forever, picking at random (the timer's wake-ups aren't messages, so the awake cap wouldn't
+   stop them). Now 2 time-outs in a row by the same person pause the game until someone taps Continue.
+6. The 30 s now start only once the screens have shown what just happened (the opening, a reshuffle, a card, a
+   miss's sweep), so animations never eat into your time.
+7. The deck's order never leaves the room: every copy a browser gets has an empty deck and a count; a test plays
+   several picks and checks no undrawn card appears in any message.
+8. The independent review found two clock bugs: Continue pressed while your partner was away started the clock
+   without them (and could leave the game stuck when they came back), and after a time-out the next 30 s were dated
+   from the end of the old ones instead of from when the room picked. Both fixed with failing tests first.
+9. Two older tests needed updating with the spec: the lobby record's size margin (the empty game field took the
+   longest-names lobby from about 1,490 to 1,512 bytes; Cloudflare's documented limit is 16,384, the test's old
+   2,048 note was out of date, so the margin is now 2,000), and Colour Match's tests that assumed best of 3.
+
+**Numbers:** shared 333, realtime 686, web 1,150 tests (new: 42 shared and 34 room for Suit Yourself, 1 shared for
+Colour Match; all seen failing first, the room's 29 by timing out with no game to play); e2e: 468 passed (0
+failed, 0 flaky; Colour Match's two browser tests now pick best of 3, 3× in every browser); mutations: 38 planted, 37 caught, 1 that can't change anything (outside made non-strict: a card equal
+to an edge is always a free pass first);
+reviews: an independent review (0 high, 2 medium, 3 low and some test gaps: both mediums fixed test-first, the
+gaps tested, the lows written down).

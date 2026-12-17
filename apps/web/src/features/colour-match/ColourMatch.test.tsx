@@ -84,7 +84,7 @@ const booth = (m: Partial<ColourMatchState> = {}, over: Partial<BoothState> = {}
   activity: "colour-match",
   picks: { host: "colour-match", guest: "colour-match" },
   step: "colour-match",
-  colourMatch: { ...newColourMatch(), ...m },
+  colourMatch: { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }), ...m }, // (#59 P11: the default is best of 5 now; these tests are best of 3)
   ...over,
 });
 const playing = (s: ColourSettings = DEFAULTS, extra: Partial<ColourMatchState> = {}) =>

@@ -5,6 +5,7 @@ import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
 import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { ColourSettingsSchema, HsbSchema, MAX_ROUNDS } from "./colourMatch";
+import { GuessSchema } from "./suitYourself";
 import {
   BoothStateSchema,
   CardSchema,
@@ -194,6 +195,17 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     round: RoundIndexSchema,
     guess: HsbSchema.nullable(),
   }),
+  /**
+   * Suit Yourself (#59 P2, P7): your pick for the current card, naming how many picks came before it in this game
+   * (so it counts once). Only on your turn; the room draws the card and judges it.
+   */
+  z.object({
+    type: z.literal("suit-pick"),
+    seq: z.number().int().min(0).max(100_000),
+    guess: GuessSchema,
+  }),
+  /** Suit Yourself (#59 P7): carry on after the game paused (nobody there). Either of you. */
+  z.object({ type: z.literal("suit-continue") }),
   /** Style (#19): choose the card's frame (either of you; both see it). */
   z.object({ type: z.literal("set-frame"), frame: FrameSchema }),
   /**

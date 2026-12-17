@@ -5,10 +5,12 @@ import { parseClientMessage, parseServerMessage } from "./messages";
 
 /** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
 describe("#20 the lobby's messages", () => {
-  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second)", () => {
+  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon)", () => {
     expect(ROOM_ACTIVITIES).toEqual([
       { id: "photobooth", available: true },
       { id: "colour-match", available: true },
+      // #59: Suit Yourself, Coming soon until its part 3.
+      { id: "suit-yourself", available: false },
       { id: "draw", available: false },
       { id: "word-chain", available: false },
     ]);

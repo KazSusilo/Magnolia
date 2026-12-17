@@ -306,3 +306,5 @@ the record's size and no storage writes).
   colour_match_done from the host only (it counted each match twice). Also found: the picture's loop could run out
   of stack (a large clock); `pnpm check` had been reusing old room and website results when only the shared rules
   changed (fixed in turbo.json).
+- 2026-12-16 (#59, after #58): a tie at 0.0 (two complete misses) gets nobody the point (P4); best of 5 is the default
+  (P1, was best of 3). The room's and the website's older tests now say best of 3 where they were written for it.

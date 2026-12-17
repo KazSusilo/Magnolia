@@ -78,7 +78,9 @@ async function roomBooth(code: string): Promise<Booth> {
 const alarmAt = (code: string) =>
   runInDurableObject(roomStub(code), (_i, state) => state.storage.getAlarm());
 
-const DEFAULTS: Settings = { see: 5, answer: null, bestOf: 3 };
+// #59 P11: the defaults are best of 5 (was best of 3); the tests below written for best of 3 still play it.
+const DEFAULTS: Settings = { see: 5, answer: null, bestOf: 5 };
+const BO3: Settings = { see: 5, answer: null, bestOf: 3 };
 const setSettings = (who: Socket, s: Settings) => who.send({ type: "set-colour-settings", ...s });
 const ready = (who: Socket, s: Settings, on = true) =>
   who.send({ type: "set-ready", ready: on, layout: "4-cut", colourMatch: s });
@@ -101,7 +103,7 @@ async function inColourMatch(): Promise<PairRoom> {
 }
 
 /** …then both Ready on `s`: the first round has started (the colour is showing). */
-async function playing(s: Settings = DEFAULTS) {
+async function playing(s: Settings = BO3) {
   const room = await inColourMatch();
   if (JSON.stringify(s) !== JSON.stringify(DEFAULTS)) {
     setSettings(room.host, s);
@@ -165,7 +167,7 @@ describe("#55 P10: off until it's finished", () => {
 });
 
 describe("#55 P1: the settings, agreed together", () => {
-  it("starts on the settings screen with the defaults picked for both (5 s, no limit, best of 3)", async () => {
+  it("starts on the settings screen with the defaults picked for both (5 s, no limit, best of 5: #59 P11)", async () => {
     const room = await inColourMatch();
     const g = game(await roomBooth(room.code));
     expect(g.screen).toBe("settings");
@@ -247,8 +249,9 @@ describe("#55 P1: the settings, agreed together", () => {
     setSettings(room.host, { see: 1, answer: 10, bestOf: 7 });
     await settle();
     const g = game(await roomBooth(room.code));
-    expect(g.picks.host).toEqual(DEFAULTS);
-    expect(g.settings).toEqual(DEFAULTS);
+    // (Playing best of 3, as written: #59 P11 made best of 5 the default.)
+    expect(g.picks.host).toEqual(BO3);
+    expect(g.settings).toEqual(BO3);
   });
 
   it("attack: not on the photobooth's steps either", async () => {

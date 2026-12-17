@@ -416,3 +416,13 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 Until #58 it only looked at each package's own files, so a change to `packages/shared` alone showed the room's and
 the website's old results. Their `typecheck`, `test` and `test:coverage` now depend on the shared package's
 (`dependsOn: ["^…"]` in turbo.json), so they rerun whenever the shared rules change.
+
+## Rigged decks and fixed randomness (#59)
+
+Suit Yourself's room tests play over real connections, but a shuffled deck would make most rules untestable. A test
+can **rig** the room's next cards (`rig()` in `apps/realtime/test/suitYourself59.test.ts` rewrites the deck in every
+connection's record: setup only, never through a message), and **fix the room's random numbers** at 0 (`zeroRandom()`
+spies on `crypto.getRandomValues`) where a time-out's random pick would otherwise decide the test. The shared rules'
+tests pass their own seeded random numbers. Fairness itself is tested on the shared shuffle (each card first about
+1 time in 52 over 26,000 shuffles); the room's own whole-number draw (no modulo bias) is checked by review, not by a
+test (a known gap: its bias would be far too small to measure).

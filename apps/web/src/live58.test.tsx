@@ -398,7 +398,7 @@ describe("#58 P16: “You” in sentences; P11: no full stops on the settings sc
     activity: "colour-match",
     picks: { host: "colour-match", guest: "colour-match" },
     step: "colour-match",
-    colourMatch: { ...newColourMatch(), ...m },
+    colourMatch: { ...newColourMatch({ see: 5, answer: null, bestOf: 3 }), ...m }, // (#59 P11: the default is best of 5 now; these tests are best of 3)
   });
   const won = (point: "host" | "guest") => ({
     target: C,

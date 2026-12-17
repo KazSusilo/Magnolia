@@ -1,6 +1,7 @@
 # 59: Suit Yourself (the card game)
 
-**Status:** Draft · **PRs:** #59 (part 1), then parts 2 and 3 · **Version:** 1.2.0 (a new activity: a minor
+**Status:** Approved 2026-12-16; part 1 (the rules on the server) implemented in #59 · **PRs:** #59 (part 1),
+then parts 2 and 3 · **Tag:** `progress/59-suit-yourself-rules` · **Version:** 1.2.0 (a new activity: a minor
 version, released when all three parts are in)
 
 ## Goal
@@ -70,6 +71,12 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 - **P7. 30 seconds a pick.** Each pick has 30 s, on the room's clock (both screens count together). At 0 the room
   picks one of that trial's choices at random ("Time's up"). A pick up to 1 s late still counts (network delay), as
   in Colour Match.
+  - **The 30 s starts once the screens have shown what just happened**, so an animation never uses your time: after
+    a new game's opening (fan, turn over, gather, riffle: **5.5 s**), a reshuffle (**3 s**), a right card (**1.8 s**),
+    a free pass (**2.4 s**) or a miss and its sweep (**3.4 s**). A pick up to 1 s before then still counts (the
+    two clocks are never quite the same); earlier is refused.
+  - Each pick names how many picks came before it in this game, so a double click, a second tab or a late copy
+    can't count twice.
   - **Nobody there:** if the same person's time runs out on **2 picks in a row**, the game pauses ("Paused" until
     either of you taps Continue) instead of playing itself forever.
 - **P8. Partner away, or a reload.** As in Colour Match: the game waits where it is; coming back, everything is as it
@@ -157,26 +164,26 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 
 ## Decisions
 
-| Question                         | Answer (and who decided)                                                                  |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| The name                         | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                     |
-| Rules                            | Four trials, a miss passes the turn, the same deck carries on (the owner)                 |
-| Equal cards                      | A free pass: the card is used, the same trial again (the owner)                           |
-| Ace                              | Always high; shown as the values row, not a note (the owner)                              |
-| When to shuffle                  | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                |
-| Winning                          | First to finish; the second gets a rebuttal; both finish: a draw (the owner)              |
-| Who starts                       | Random, then the loser; random after a draw (the owner)                                   |
-| Timer                            | 30 s built in, random pick at 0 (the owner)                                               |
-| Used pile                        | Only its top card (the owner)                                                             |
-| Cards left                       | A number on the deck (the owner)                                                          |
-| Whose turn                       | Person's colour; the camera lifts with a slow light round its ring (the owner)            |
-| Picks                            | The gold ring (the owner)                                                                 |
-| Labels under the places          | Symbols (the owner)                                                                       |
-| Card back                        | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                |
-| Lobby / Again                    | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)        |
-| Nobody there                     | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)       |
-| The lobby's line and time        | "Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
-| **3. Shipping**                  | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)** |
+| Question                  | Answer (and who decided)                                                                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                                                                           |
+| Rules                     | Four trials, a miss passes the turn, the same deck carries on (the owner)                                                                       |
+| Equal cards               | A free pass: the card is used, the same trial again (the owner)                                                                                 |
+| Ace                       | Always high; shown as the values row, not a note (the owner)                                                                                    |
+| When to shuffle           | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                                                                      |
+| Winning                   | First to finish; the second gets a rebuttal; both finish: a draw (the owner)                                                                    |
+| Who starts                | Random, then the loser; random after a draw (the owner)                                                                                         |
+| Timer                     | 30 s built in, random pick at 0 (the owner)                                                                                                     |
+| Used pile                 | Only its top card (the owner)                                                                                                                   |
+| Cards left                | A number on the deck (the owner)                                                                                                                |
+| Whose turn                | Person's colour; the camera lifts with a slow light round its ring (the owner)                                                                  |
+| Picks                     | The gold ring (the owner)                                                                                                                       |
+| Labels under the places   | Symbols (the owner)                                                                                                                             |
+| Card back                 | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                                                                      |
+| Lobby / Again             | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)                                                              |
+| Nobody there              | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)                                                             |
+| The lobby's line and time | "Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
+| **3. Shipping**           | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)**                                                      |
 
 ## Cost and abuse (the 5 questions)
 
@@ -200,17 +207,37 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 
 ## Test plan
 
-| Promise   | Tests (part)                                                                                                     |
-| --------- | ---------------------------------------------------------------------------------------------------------------- |
-| P1        | shared (52 distinct cards, values, an unbiased shuffle: every position ~1/52 over many shuffles); realtime (the order never in a message, each card once between shuffles, a fresh deck each game) (1) |
-| P2, P3    | shared (every trial's right / wrong / free pass, the strict edges, 7-and-7 can't happen); realtime (only the current player, only valid choices, once per card) (1) |
-| P4        | shared + realtime (9 left shuffles, 10 doesn't, never mid-run, all 52 come back) (1)                              |
-| P5, P6    | shared + realtime (random first, loser starts, rebuttal: finish = draw, miss = starter wins; second finisher wins) (1) |
-| P7        | realtime (30 s on the room's clock, random pick at 0, 1 s grace, pause after 2 in a row, Continue) (1)            |
-| P8        | realtime (leave and come back mid-run, reload; the clock stands still) (1); e2e (2)                              |
-| P9        | realtime (Lobby / Again both choose, the loser starts) (1); web (the buttons' colours and "Not yet") (2)          |
-| P10, P11  | shared + realtime Colour Match tests (1)                                                                         |
-| P12–P16   | web (each screen and message); e2e at 1280 × 800 and 1200 × 800; the two fidelity reviews (2)                    |
-| P17–P20   | web, e2e and stats tests (3)                                                                                     |
+| Promise  | Tests (part)                                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1       | shared (52 distinct cards, values, an unbiased shuffle: every position ~1/52 over many shuffles); realtime (the order never in a message, each card once between shuffles, a fresh deck each game) (1) |
+| P2, P3   | shared (every trial's right / wrong / free pass, the strict edges, 7-and-7 can't happen); realtime (only the current player, only valid choices, once per card) (1)                                    |
+| P4       | shared + realtime (9 left shuffles, 10 doesn't, never mid-run, all 52 come back) (1)                                                                                                                   |
+| P5, P6   | shared + realtime (random first, loser starts, rebuttal: finish = draw, miss = starter wins; second finisher wins) (1)                                                                                 |
+| P7       | realtime (30 s on the room's clock, random pick at 0, 1 s grace, pause after 2 in a row, Continue) (1)                                                                                                 |
+| P8       | realtime (leave and come back mid-run, reload; the clock stands still) (1); e2e (2)                                                                                                                    |
+| P9       | realtime (Lobby / Again both choose, the loser starts) (1); web (the buttons' colours and "Not yet") (2)                                                                                               |
+| P10, P11 | shared + realtime Colour Match tests (1)                                                                                                                                                               |
+| P12–P16  | web (each screen and message); e2e at 1280 × 800 and 1200 × 800; the two fidelity reviews (2)                                                                                                          |
+| P17–P20  | web, e2e and stats tests (3)                                                                                                                                                                           |
 
 ## Changes
+
+- 2026-12-16 (writing part 1's tests): P7 now says when the 30 s starts (after each animation's length) and
+  that a pick names its place in the game (once only).
+- 2026-12-16 (the independent review, part 1): Continue pressed while your partner is away starts the fresh 30 s
+  standing still until they're back (P8); a time-out's next 30 s start from when the room picked, after its card is
+  shown (P7). Cost note: in fast play each pick's earlier alarm still wakes the room once (bounded by play).
+
+## Part 1, as built (#59)
+
+`packages/shared/src/suitYourself.test.ts` (42: P1 the deck, an unbiased shuffle, nothing undrawn in a browser's
+copy, no card twice; P2 every trial, strict edges, only the current player, only this trial's choices, once per
+card, nothing after the end; P3 free passes on trials 2 and 3, 7-and-7 can't happen; P4 9 shuffles, 10 doesn't,
+never mid-run; P5 who starts; P6 the rebuttal, a draw, the second player winning; P7 the opening's 5.5 s, 1 s early
+and late, each animation's time, the random pick, the pause after 2, a real pick resetting it, Continue; P8 pause and
+resume; the review's M1, M2 and alternating time-outs), `packages/shared/src/colourMatch.test.ts` (P10, P11) and
+`apps/realtime/test/suitYourself59.test.ts` (34: Coming soon; P1 the deck kept by the room, never in any message,
+different shuffles; P2, P3 refereed, refusals out loud, two tabs; P4; P5, P6, P9 the end, Again, Lobby; P7 the alarm,
+the random pick, the pause and no more alarms, Continue; P8 away and back; cost: the record's size, one write a pick;
+the review's M1 (Continue while away; a silent partner at time's up), a random starter, a draw and the second
+player's win through the room).

@@ -47,6 +47,12 @@ import {
   ColourMatchBar,
   type ColourMatchProps,
 } from "@/features/colour-match/ColourMatch";
+import {
+  SuitYourself,
+  SuitYourselfBar,
+  type SuitYourselfProps,
+  type Table as SuitTable,
+} from "@/features/suit-yourself/SuitYourself";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
@@ -114,7 +120,14 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   };
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5">
+    <div
+      className={
+        // Suit Yourself: the mockup's own width and padding (#61; written down in its spec).
+        state.phase === "in-room" && state.booth.step === "suit-yourself"
+          ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
+          : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
+      }
+    >
       {state.phase === "in-room" || roomHasEnded(state) ? null : (
         <Link href="/" className={`${button.ghost} -ml-2 self-start`}>
           <ArrowLeft className="size-4" /> All activities
@@ -142,6 +155,11 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
             onReady: (ready) => connection.colourReady(ready),
             onLock: (round, guess) => connection.colourLock(round, guess),
             onEnd: (choice, ready) => connection.colourEnd(choice, ready),
+          }}
+          suitYourself={{
+            onPick: (seq, guess) => connection.suitPick(seq, guess),
+            onContinue: () => connection.suitContinue(),
+            onEnd: (choice, ready) => connection.suitEnd(choice, ready),
           }}
           onMovePhoto={(slot, photo, was) => connection.setPick(slot, photo, was)}
           onFrame={(frame) => connection.setFrame(frame)}
@@ -372,6 +390,7 @@ function InRoom({
   callController,
   shootDeps,
   colourMatch,
+  suitYourself,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
@@ -395,6 +414,8 @@ function InRoom({
   onLeave: () => void;
   /** Colour Match (#57). */
   colourMatch: Pick<ColourMatchProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
+  /** Suit Yourself (#61). */
+  suitYourself: Pick<SuitYourselfProps, "onPick" | "onContinue" | "onEnd">;
   call: CallState;
   callController: CallController | null;
   shootDeps?: ShootDeps;
@@ -478,6 +499,9 @@ function InRoom({
   // The lobby (#20): where you meet, set your name and colour, and choose what to do.
   const inLobby = shown.step === "lobby";
   const inColourMatch = shown.step === "colour-match";
+  const inSuit = shown.step === "suit-yourself";
+  // Suit Yourself's table as shown (it plays each change out), for the bar's whose turn (#61 P13).
+  const [suitTable, setSuitTable] = useState<SuitTable | null>(null);
   // Each person's colour (#20 P15): yours as you just clicked it (until the room answers), else the room's.
   const myColour: ColourId =
     state.colourWish ?? colourOf(state.booth.colours[state.you.role], state.you.role).id;
@@ -662,6 +686,16 @@ function InRoom({
               colours={{ mine: myPalette, theirs: partnerPalette }}
             />
           </div>
+        ) : inSuit ? (
+          // Suit Yourself's own bar (#61 P13): whose turn, and their four dots.
+          <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+            <SuitYourselfBar
+              t={suitTable}
+              you={state.you.role}
+              partnerName={partnerName || state.booth.names[partnerRole] || "Your partner"}
+              colours={{ mine: myPalette, theirs: partnerPalette }}
+            />
+          </div>
         ) : !inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
@@ -727,8 +761,23 @@ function InRoom({
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
           // left, the steps on the right (stacked on a phone).
           <>
-            {!inColourMatch && <h1 className="sr-only">Your photobooth</h1>}
-            {inColourMatch ? (
+            {!inColourMatch && !inSuit && <h1 className="sr-only">Your photobooth</h1>}
+            {inSuit ? (
+              <SuitYourself
+                booth={shown}
+                you={state.you.role}
+                myName={state.you.name}
+                partnerName={partnerName}
+                present={!!partner}
+                clockOffset={state.clockOffset}
+                colours={{ mine: myPalette, theirs: partnerPalette }}
+                // You on the left, your partner on the right, portrait (as Colour Match).
+                cameras={{ you: selfTile({ fill: true }), partner: partnerTile({ fill: true }) }}
+                headingRef={stepHeading}
+                onTable={setSuitTable}
+                {...suitYourself}
+              />
+            ) : inColourMatch ? (
               <ColourMatch
                 booth={shown}
                 you={state.you.role}

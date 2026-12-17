@@ -9,9 +9,9 @@ import {
   LAYOUTS,
   ROLL_MS,
   activityAvailable,
-  activityRules,
   previewActivities,
   rollActivity,
+  rollableActivities,
   type ActivityId,
   arrivalColour,
   canSwap,
@@ -482,8 +482,8 @@ export class Room extends DurableObject<Env> {
           (b) => {
             const landed =
               b.step === "lobby"
-                ? // (Not activities switched on early, #57: Random's layout in the lobby comes with part 3.)
-                  rollActivity(activityRules.availableIds(), b.picks[roleOf(me)], randomUnit)
+                ? // (Activities switched on early too, #61: what you can pick, Random can land on.)
+                  rollActivity(rollableActivities(this.preview()), b.picks[roleOf(me)], randomUnit)
                 : null;
             if (!landed) {
               refused = true;

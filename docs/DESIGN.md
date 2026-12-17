@@ -558,10 +558,13 @@ A card game, refereed by the room like Colour Match (`packages/shared/src/suitYo
   10 left (the most one run can use). The starter finishing first gives the other a rebuttal run; both finish, a
   draw. Again: the loser starts; after a draw, random.
 - **The clock:** 30 s a pick on the room's clock, starting once the screens have shown what just happened (5.5 s
-  opening, 3 s reshuffle, 1.8 / 2.4 / 3.4 s after a right card, a free pass, a miss). One alarm for 1 s after time's
+  opening, 3 s reshuffle, 1.8 / 2.9 / 3.4 s after a right card, a free pass, a miss). One alarm for 1 s after time's
   up; then the room picks at random. 2 time-outs in a row by the same person pause it until Continue. Someone away:
   the clock stands still (Continue then too); back, it carries on.
 - **Picks** name how many picks came before them in the game, so a repeat, a second tab or a late copy counts once.
+- **The screens (#61)** are the mockup's (`apps/web/src/features/suit-yourself/`): each change the room sends is
+  played out with its animations, one at a time; your choices open only when the room will take them (from 1 s
+  before its 30 s, not while your partner is away); a reload shows the table as it is now.
 
 ## 7. Hosting and cost
 
@@ -979,3 +982,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 206 | 30 s a pick, a random pick at 0; 2 time-outs in a row pause it                                                                    | No timer; a timer as a setting; auto-pick forever                         | Keeps the game moving (the owner); the pause stops an empty room waking every 30 s (#59)                                                                                                   |
 | 207 | The 30 s start after each animation's length                                                                                      | Start at once                                                             | Animations never take your time (#59)                                                                                                                                                      |
 | 208 | Colour Match: a 0.0 tie gets nobody the point; best of 5 by default                                                               | A point each; best of 3                                                   | Two complete misses shouldn't score (the owner, after #58)                                                                                                                                 |
+| 209 | Suit Yourself's screens carried over from the mockup's own components and CSS, driven by the room's state                         | Redraw them; a new design                                                 | The owner: "to a tee"; two independent fidelity reviews (#61)                                                                                                                              |
+| 210 | The screens play each change from the room out in order; several at once jump to the latest                                       | Show only the latest; replay everything                                   | The mockup's animations for each pick; a reload or a slow connection never replays what you missed (#61)                                                                                   |
+| 211 | A free pass's 30 s start after 2.9 s                                                                                              | 2.4 s                                                                     | The mockup's free pass takes 2.82 s on screen (#61)                                                                                                                                        |

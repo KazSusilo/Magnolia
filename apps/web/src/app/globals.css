@@ -535,3 +535,133 @@
 .dark .cm-score {
   color: var(--cm-score-dark);
 }
+
+/*
+ * #61 Suit Yourself's colours (the mockup's own, exp/card-streak-mockups): the cards' red and black, the card back
+ * (off-white with the gold frame; navy and gold in dark mode), the trumpet lily, the messages and the timer's red.
+ */
+:root {
+  --cs-red: #c8253a;
+  --cs-black: #1f1b2e;
+  --cs-back-ink: #2a2340;
+  --cs-back-dark: #332b57;
+  --cs-back-dark-edge: #4a4170;
+  --cs-right-bg: #d9f7e3;
+  --cs-right-ink: #14653a;
+  --cs-back-edge: #dcd7ea;
+  --cs-gold-deep: #e0ad00;
+  --cs-low: #e5484d;
+  --cs-lily-deep: #e8579c;
+  --cs-back: #f4f2f9;
+  --cs-lily: #ff9cc5;
+  --cs-lily-soft: #ffd0e3;
+  --cs-gold: #ffd43b;
+}
+
+/* #61 Suit Yourself's animations (carried over from the mockup, exp/card-streak-mockups). */
+@media (prefers-reduced-motion: no-preference) {
+  .cs-pop {
+    animation: cs-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  }
+  @keyframes cs-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
+  .cs-shake {
+    animation: cs-shake 0.5s ease 0.1s both;
+  }
+  @keyframes cs-shake {
+    20%,
+    60% {
+      transform: translateX(-7px) rotate(-2deg);
+    }
+    40%,
+    80% {
+      transform: translateX(7px) rotate(2deg);
+    }
+  }
+  .cs-banner {
+    animation: cs-banner 1.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  }
+  @keyframes cs-banner {
+    0% {
+      opacity: 0;
+      transform: translateX(-40%) scale(0.9);
+    }
+    18%,
+    78% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+      transform: translateX(40%) scale(0.95);
+    }
+  }
+  .cs-riffle-l {
+    animation: cs-riffle-l 0.85s ease-in-out 2 both;
+  }
+  .cs-riffle-r {
+    animation: cs-riffle-r 0.85s ease-in-out 2 both;
+  }
+  @keyframes cs-riffle-l {
+    35%,
+    55% {
+      transform: translate(-58%, -4%) rotate(-10deg);
+    }
+  }
+  @keyframes cs-riffle-r {
+    35%,
+    55% {
+      transform: translate(58%, -4%) rotate(10deg);
+    }
+  }
+}
+
+/* The timer's drain (shown with less motion too: it's the time left). */
+.cs-drain {
+  animation-name: cs-drain;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes cs-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Whose turn: the running light round their camera's ring (5 s a lap). */
+@media (prefers-reduced-motion: no-preference) {
+  .cs-sweep {
+    animation: cs-sweep 5s linear infinite;
+  }
+  @keyframes cs-sweep {
+    from {
+      transform: translate(-50%, -50%) rotate(0deg);
+    }
+    to {
+      transform: translate(-50%, -50%) rotate(360deg);
+    }
+  }
+}
+.cs-sweep {
+  transform: translate(-50%, -50%);
+}
+
+/* The next person's question and choices fade in (0.4 s). */
+@media (prefers-reduced-motion: no-preference) {
+  .cs-fade {
+    animation: cs-fade 0.4s ease-out both;
+  }
+  @keyframes cs-fade {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

@@ -426,3 +426,12 @@ spies on `crypto.getRandomValues`) where a time-out's random pick would otherwis
 tests pass their own seeded random numbers. Fairness itself is tested on the shared shuffle (each card first about
 1 time in 52 over 26,000 shuffles); the room's own whole-number draw (no modulo bias) is checked by review, not by a
 test (a known gap: its bias would be far too small to measure).
+
+## The mockup, side by side (#61)
+
+Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by
+reviewers who hadn't built them: once line by line against the mockup branch, once from screenshots of the mockup and
+the real game at the same 28 moments (light and dark, 1280 and 1200 wide). The real game's screenshots were taken
+in a real room, with one browser then told chosen states (the room's deck is random); the scripts aren't kept in the
+repo. The browser test for who won does the same (it can't be played to on purpose); every other browser test is
+real play. The web tests fake the clock and step each animation through.

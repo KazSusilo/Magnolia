@@ -38,7 +38,7 @@ spec is the agreement for one PR.
 | #48                     | [Pre-launch fixes (and the version number)](48-prelaunch-fixes.md)                                  | Implemented in #48                          |
 | #52                     | [Analytics (PostHog, cookieless) and the privacy page](52-analytics.md)                             | Implemented in #52                          |
 | #55                     | [Colour Match](55-colour-match.md)                                                                  | Draft                                       |
-| #59                     | [Suit Yourself (the card game)](59-suit-yourself.md)                                                | Part 1 implemented in #59                   |
+| #59                     | [Suit Yourself (the card game)](59-suit-yourself.md)                                                | Parts 1–2 implemented in #59, #61           |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

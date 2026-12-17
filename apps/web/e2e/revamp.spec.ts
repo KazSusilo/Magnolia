@@ -30,11 +30,13 @@ test.describe("#30 P15: each of you picks", () => {
   }) => {
     const { sam } = await together(page, browser);
     await expect(panel(page)).toContainText("You both picked");
-    const questions = sam.page.getByRole("radio", { name: /^Word Chain, coming soon/ });
+    // (#61: with the tests' preview switch, Suit Yourself takes Word Chain's place in the lobby: Doodle is the
+    // Coming soon one here.)
+    const questions = sam.page.getByRole("radio", { name: /^Doodle, coming soon/ });
     await expect(questions).toHaveAttribute("aria-disabled", "true");
     await questions.click({ force: true });
     await expect(panel(page)).toContainText("You both picked");
-    await expect(page.getByRole("radio", { name: /^Word Chain/ })).not.toHaveAccessibleName(
+    await expect(page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAccessibleName(
       /Sam's pick/,
     );
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();

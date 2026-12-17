@@ -198,7 +198,7 @@ export function CardStreakGame() {
     const [card, ...deck] = s.deck;
     if (!card) return;
     setDeadline(null);
-    update({ phase: "busy", picked: guess, deck, pending: { card, faceUp: false, hidden: true }, timedOut, note: timedOut ? { text: "Time's up: picked at random", tone: "info" } : null });
+    update({ phase: "busy", picked: guess, deck, pending: { card, faceUp: false, hidden: true }, timedOut, note: timedOut ? { text: "Time's up", tone: "info" } : null });
     await sleep(30);
     // The deal starts (at the deck) before the card is shown, so it never flashes in its place first.
     const dealt =

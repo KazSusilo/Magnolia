@@ -25,7 +25,7 @@ export const OPTIONS = {
       ["bold-layers", "Lily 5: two layers of three"],
       ["bold-small", "Lily 6: bold and small"],
     ],
-    def: "m",
+    def: "trumpet",
   },
   values: {
     label: "Card values row",
@@ -33,7 +33,7 @@ export const OPTIONS = {
       ["row", "Its own row, above the cards (round 7)"],
       ["middle", "Between the deck and the pile (rounds 1-6)"],
     ],
-    def: "row",
+    def: "middle",
   },
   talking: {
     label: "Talking (mic on)",

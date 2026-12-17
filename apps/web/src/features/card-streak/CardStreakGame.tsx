@@ -99,6 +99,7 @@ export function CardStreakGame() {
   const bannerOn = true;
   const name = "Suit Yourself";
   const tone = useTone();
+  const valuesInMiddle = useMockup("values") === "middle";
 
   const [g, setG] = useState<Game>(() => newGame("you"));
   const ref = useRef(g);
@@ -472,6 +473,9 @@ export function CardStreakGame() {
               <span className={`text-xs font-bold tracking-wide uppercase ${felt ? "text-white/70" : "text-ink-soft"}`}>
                 {name}
               </span>
+              {valuesInMiddle && (
+                <ValueRow felt={felt} wrap marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
+              )}
             </div>
 
             <div className="flex flex-col items-center gap-1.5">
@@ -496,12 +500,14 @@ export function CardStreakGame() {
           </div>
 
           {/* The card values, in order: their own row, so they never squeeze between the deck and the pile. */}
-          <div className="mt-3">
-            <ValueRow felt={felt} marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
-          </div>
+          {!valuesInMiddle && (
+            <div className="mt-3">
+              <ValueRow felt={felt} marks={trial === "higher-lower" || trial === "in-out" ? g.run : []} />
+            </div>
+          )}
 
           {/* The run: four places, one per trial. */}
-          <ol className="mt-3 grid grid-cols-4 gap-3 sm:gap-4">
+          <ol className={`${valuesInMiddle ? "mt-6" : "mt-3"} grid grid-cols-4 gap-3 sm:gap-4`}>
             {TRIALS.map((t, i) => {
               const kept = g.run[i];
               const here = i === g.trial && !g.outcome && !g.opening && g.run.length === i;
@@ -861,11 +867,11 @@ function DeckStack({ look, count, shuffling }: { look: Look; count: number; shuf
 }
 
 /** The cards' values in order (the owner: show the row, not "Ace is high"); the run's cards marked. */
-function ValueRow({ felt, marks }: { felt: boolean; marks: readonly Card[] }) {
+function ValueRow({ felt, marks, wrap = false }: { felt: boolean; marks: readonly Card[]; wrap?: boolean }) {
   const marked = new Set(marks.map(value));
   return (
     <div className="mt-2 flex flex-col items-center gap-1">
-      <div className="flex justify-center gap-0.5" aria-label="Card values, lowest to highest: 2 to Ace">
+      <div className={`flex justify-center gap-0.5 ${wrap ? "flex-wrap" : ""}`} aria-label="Card values, lowest to highest: 2 to Ace">
         {RANKS.map((r, i) => (
           <span
             key={r}

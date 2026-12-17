@@ -77,85 +77,78 @@ export const MARKS: Mark[] = [
       );
     },
   },
-  // Round 7 (the owner's two examples: minimal outline lily icons): one bold, even line, as few shapes as possible,
-  // the stamens with dots to say "lily". No fill; in colour only the line turns pink.
+  // Round 8 (the owner's two reference pictures: bold outline lily icons): one bold even line, pointed almond
+  // petals around a centre, stamens on thin stalks with round tips. Drawn fresh in that style, not traced. Petals are
+  // filled with the page's colour so the ones in front neatly cover the ones behind; in colour, a soft pink.
   {
-    id: "icon-side",
-    name: "3. Lily icon",
-    about: "One bold line: three petals with their tips flicking back, two stamens rising out of the middle",
-    draw: (f) => {
-      const p = { ...line(4.2), stroke: f ? PINK_DEEP : "currentColor" };
-      return (
-        <g transform="translate(0 4)">
-          <path d="M50 80 C 41 64 41 40 50 20 C 59 40 59 64 50 80 Z" {...p} />
-          <path d="M46 80 C 30 76 18 62 14 44 C 13 39 10 37 6 38" {...p} />
-          <path d="M54 80 C 70 76 82 62 86 44 C 87 39 90 37 94 38" {...p} />
-          <path d="M44 66 C 36 56 31 44 31 30 M56 66 C 64 56 69 44 69 30" {...line(3)} />
-          <circle cx="31" cy="25" r="4" fill="currentColor" />
-          <circle cx="69" cy="25" r="4" fill="currentColor" />
-        </g>
-      );
-    },
+    id: "bold-five",
+    name: "3. Five petals, ringed stamens",
+    about: "Five pointed petals, the lower two in front, three stamens with ringed tips",
+    draw: (f) => (
+      <g transform="translate(0 4)">
+          <path d="M50 50 Q 29 28.0 50 6 Q 71 28.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(148 50 50)" />
+          <path d="M50 50 Q 29 28.0 50 6 Q 71 28.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(-148 50 50)" />
+          <path d="M50 50 Q 29 28.0 50 6 Q 71 28.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(76 50 50)" />
+          <path d="M50 50 Q 29 28.0 50 6 Q 71 28.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(-76 50 50)" />
+          <path d="M50 50 Q 28 26.0 50 2 Q 72 26.0 50 50 Z" {...line(4.2)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(0 50 50)" />
+          <g transform="rotate(-11 50 52)"><path d="M50 52 L 50 27" {...line(3.4)} /><circle cx="50" cy="22" r="5" fill="var(--card, #fff)" stroke="currentColor" strokeWidth="3.4" /></g>
+          <g transform="rotate(11 50 52)"><path d="M50 52 L 50 27" {...line(3.4)} /><circle cx="50" cy="22" r="5" fill="var(--card, #fff)" stroke="currentColor" strokeWidth="3.4" /></g>
+      </g>
+    ),
   },
   {
-    id: "icon-stem",
-    name: "4. Lily icon on a stem",
-    about: "The same bold lily, smaller, on a stem with two leaves: the classic flower icon shape",
-    draw: (f) => {
-      const p = { ...line(4), stroke: f ? PINK_DEEP : "currentColor" };
-      return (
-        <>
-          <path d="M50 60 L 50 96 M50 84 C 40 82 33 76 30 68 M50 78 C 60 76 67 70 70 62" {...line(3.6)} />
-          <g transform="translate(50 36) scale(0.64) translate(-50 -50)">
-            <path d="M50 84 C 41 68 41 42 50 20 C 59 42 59 68 50 84 Z" {...p} strokeWidth={6} />
-            <path d="M46 84 C 30 80 18 66 14 48 C 13 43 10 41 6 42" {...p} strokeWidth={6} />
-            <path d="M54 84 C 70 80 82 66 86 48 C 87 43 90 41 94 42" {...p} strokeWidth={6} />
-            <path d="M44 70 C 36 60 31 48 31 34 M56 70 C 64 60 69 48 69 34" {...line(4.4)} />
-            <circle cx="31" cy="28" r="5.6" fill="currentColor" />
-            <circle cx="69" cy="28" r="5.6" fill="currentColor" />
-          </g>
-        </>
-      );
-    },
+    id: "bold-six",
+    name: "4. Six petals, veins and dots",
+    about: "Six pointed petals, a short vein in each, three stamens with dotted tips",
+    draw: (f) => (
+      <g transform="translate(0 4)">
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(60 50 50)" />
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(180 50 50)" />
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(300 50 50)" />
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(0 50 50)" />
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(120 50 50)" />
+          <path d="M50 50 Q 31 27.0 50 4 Q 69 27.0 50 50 Z" {...line(4)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(240 50 50)" />
+          <path d="M50 37.12 L 50 17.800000000000004" {...line(3.2)} transform="rotate(60 50 50)" />
+          <path d="M50 37.12 L 50 17.800000000000004" {...line(3.2)} transform="rotate(180 50 50)" />
+          <path d="M50 37.12 L 50 17.800000000000004" {...line(3.2)} transform="rotate(300 50 50)" />
+          <path d="M50 37.12 L 50 17.800000000000004" {...line(3.2)} transform="rotate(120 50 50)" />
+          <path d="M50 37.12 L 50 17.800000000000004" {...line(3.2)} transform="rotate(240 50 50)" />
+          <g transform="rotate(-24 50 52)"><path d="M50 52 L 50 30" {...line(3)} /><circle cx="50" cy="26.6" r="4.4" fill="currentColor" /></g>
+          <g transform="rotate(0 50 52)"><path d="M50 52 L 50 30" {...line(3)} /><circle cx="50" cy="26.6" r="4.4" fill="currentColor" /></g>
+          <g transform="rotate(24 50 52)"><path d="M50 52 L 50 30" {...line(3)} /><circle cx="50" cy="26.6" r="4.4" fill="currentColor" /></g>
+      </g>
+    ),
   },
   {
-    id: "icon-front",
-    name: "5. Lily icon, from the front",
-    about: "Six pointed petals around three stamens, in one bold line",
-    draw: (f) => {
-      const p = { ...line(3.6), stroke: f ? PINK_DEEP : "currentColor" };
-      return (
-        <>
-          {[0, 60, 120, 180, 240, 300].map((r) => (
-            <path key={r} d="M50 50 C 43 40 43 24 50 10 C 57 24 57 40 50 50" {...p} transform={`rotate(${r} 50 50)`} />
-          ))}
-          {[0, 120, 240].map((r) => (
-            <g key={r} transform={`rotate(${r} 50 50)`}>
-              <path d="M50 50 L 50 37" {...line(2.6)} />
-              <circle cx="50" cy="34" r="3.2" fill="currentColor" />
-            </g>
-          ))}
-        </>
-      );
-    },
+    id: "bold-layers",
+    name: "5. Two layers of three",
+    about: "Three wide petals behind, three slimmer in front, and two ringed stamens: plain and balanced",
+    draw: (f) => (
+      <g transform="translate(0 4)">
+          <path d="M50 50 Q 27 27.0 50 4 Q 73 27.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(60 50 50)" />
+          <path d="M50 50 Q 27 27.0 50 4 Q 73 27.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(180 50 50)" />
+          <path d="M50 50 Q 27 27.0 50 4 Q 73 27.0 50 50 Z" {...line(4.2)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(300 50 50)" />
+          <path d="M50 50 Q 34 29.0 50 8 Q 66 29.0 50 50 Z" {...line(4.2)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(0 50 50)" />
+          <path d="M50 50 Q 34 29.0 50 8 Q 66 29.0 50 50 Z" {...line(4.2)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(120 50 50)" />
+          <path d="M50 50 Q 34 29.0 50 8 Q 66 29.0 50 50 Z" {...line(4.2)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(240 50 50)" />
+          <g transform="rotate(-12 50 52)"><path d="M50 52 L 50 28" {...line(3.2)} /><circle cx="50" cy="23.4" r="4.6" fill="var(--card, #fff)" stroke="currentColor" strokeWidth="3.2" /></g>
+          <g transform="rotate(12 50 52)"><path d="M50 52 L 50 28" {...line(3.2)} /><circle cx="50" cy="23.4" r="4.6" fill="var(--card, #fff)" stroke="currentColor" strokeWidth="3.2" /></g>
+      </g>
+    ),
   },
   {
-    id: "icon-fine",
-    name: "6. Delicate lily",
-    about: "The lily icon in a fine line, with a third stamen: lighter, like the minimalist outline",
-    draw: (f) => {
-      const p = { ...line(2), stroke: f ? PINK_DEEP : "currentColor" };
-      return (
-        <g transform="translate(0 4)">
-          <path d="M50 80 C 41 64 41 40 50 20 C 59 40 59 64 50 80 Z" {...p} />
-          <path d="M46 80 C 30 76 18 62 14 44 C 13 39 10 37 6 38" {...p} />
-          <path d="M54 80 C 70 76 82 62 86 44 C 87 39 90 37 94 38" {...p} />
-          <path d="M45 68 C 37 58 32 46 32 32 M55 68 C 63 58 68 46 68 32 M50 68 C 50 56 51 44 53 34" {...line(1.5)} />
-          <circle cx="32" cy="28" r="2.6" fill="currentColor" />
-          <circle cx="68" cy="28" r="2.6" fill="currentColor" />
-        </g>
-      );
-    },
+    id: "bold-small",
+    name: "6. Bold and small",
+    about: "The fewest lines: three petals and two dotted stamens, extra bold so it reads in a browser tab",
+    draw: (f) => (
+      <g transform="translate(0 4)">
+          <path d="M50 50 Q 28 28.0 50 6 Q 72 28.0 50 50 Z" {...line(5.6)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(112 50 50)" />
+          <path d="M50 50 Q 28 28.0 50 6 Q 72 28.0 50 50 Z" {...line(5.6)} fill={f ? "#ffd0e3" : "var(--card, #fff)"} transform="rotate(-112 50 50)" />
+          <path d="M50 50 Q 27 26.0 50 2 Q 73 26.0 50 50 Z" {...line(5.6)} fill={f ? "#ff9cc5" : "var(--card, #fff)"} transform="rotate(0 50 50)" />
+          <g transform="rotate(-13 50 52)"><path d="M50 52 L 50 27" {...line(4)} /><circle cx="50" cy="23" r="5" fill="currentColor" /></g>
+          <g transform="rotate(13 50 52)"><path d="M50 52 L 50 27" {...line(4)} /><circle cx="50" cy="23" r="5" fill="currentColor" /></g>
+      </g>
+    ),
   },
 ];
 

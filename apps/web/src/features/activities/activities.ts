@@ -61,7 +61,8 @@ export const ACTIVITIES: readonly Activity[] = [
     accent: "pink",
     icon: Spade,
     // #59 P19 (the owner agreed).
-    about: "Four right calls in a row: colour, higher or lower, in or out, then the suit",
+    about:
+      "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit",
     time: "About 5 minutes",
     group: "play",
   },

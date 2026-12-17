@@ -1781,6 +1781,10 @@ higher or lower, in or out, then the suit", about 5 minutes; Random can land on 
 3. Colour Match's browser test said Random "always lands on the other one: the Photobooth": true only with two live
    activities. With three it lands on either other one; the test now says so.
 4. The preview switch comes off the browser tests: every Suit Yourself test now plays the live game.
+5. Trying it, the owner found the lobby's line unclear ("in or out can be confusing, it's ambiguous") and didn't
+   like the colon. Their own wording (202 characters) was cut off by the panel's two lines, so it's now the shorter
+   form they picked: "Call the next card four times in a row, its colour, higher or lower than the first, in between or
+   outside the first two, then its suit". A browser test now checks the line isn't cut off on a laptop.
 
 **Numbers:** shared 334, realtime 686, web 1,223 tests (new: 22 web; updated with the spec: 3 shared, 1 room, 5
 web, 1 browser); e2e: 512 passed, 0 failed, 0 flaky; mutations: 13 planted, 13 caught (one survived at first: the page's Create wasn't checked in the web tests, only in the browser; now it is).

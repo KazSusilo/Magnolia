@@ -127,8 +127,7 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   four in a row before the cut", Create / Join, and the mockup's picture on a loop (real turns with picks and
   misses, blue for you and pink for your partner, the gold highlight on the win). A room made here starts on Suit
   Yourself.
-- **P19. The lobby.** In the picker: "Four right calls in a row: colour, higher or lower, in or out, then the
-  suit", about 5 minutes.
+- **P19. The lobby.** In the picker: "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit", about 5 minutes.
 - **P20. Stats.** The activity's started / finished / left events (and played again), and one `suit_yourself_done`
   per game (from the host): **turns** (how long games really are: the cost estimate above), **time-outs** (is 30 s
   right; how often nobody's there) and the **result** (win or draw). No cards, no names. (The owner, part 3: only
@@ -165,26 +164,26 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
 
 ## Decisions
 
-| Question                  | Answer (and who decided)                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| The name                  | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                                                                           |
-| Rules                     | Four trials, a miss passes the turn, the same deck carries on (the owner)                                                                       |
-| Equal cards               | A free pass: the card is used, the same trial again (the owner)                                                                                 |
-| Ace                       | Always high; shown as the values row, not a note (the owner)                                                                                    |
-| When to shuffle           | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                                                                      |
-| Winning                   | First to finish; the second gets a rebuttal; both finish: a draw (the owner)                                                                    |
-| Who starts                | Random, then the loser; random after a draw (the owner)                                                                                         |
-| Timer                     | 30 s built in, random pick at 0 (the owner)                                                                                                     |
-| Used pile                 | Only its top card (the owner)                                                                                                                   |
-| Cards left                | A number on the deck (the owner)                                                                                                                |
-| Whose turn                | Person's colour; the camera lifts with a slow light round its ring (the owner)                                                                  |
-| Picks                     | The gold ring (the owner)                                                                                                                       |
-| Labels under the places   | Symbols (the owner)                                                                                                                             |
-| Card back                 | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                                                                      |
-| Lobby / Again             | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)                                                              |
-| Nobody there              | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)                                                             |
-| The lobby's line and time | "Four right calls in a row: colour, higher or lower, in or out, then the suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
-| **3. Shipping**           | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)**                                                      |
+| Question                  | Answer (and who decided)                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Suit Yourself (the owner, round 2); the code calls it `suit-yourself`                                                                                                                                     |
+| Rules                     | Four trials, a miss passes the turn, the same deck carries on (the owner)                                                                                                                                 |
+| Equal cards               | A free pass: the card is used, the same trial again (the owner)                                                                                                                                           |
+| Ace                       | Always high; shown as the values row, not a note (the owner)                                                                                                                                              |
+| When to shuffle           | Fewer than 10 left at a turn's start (recommended; the owner: "simple 10")                                                                                                                                |
+| Winning                   | First to finish; the second gets a rebuttal; both finish: a draw (the owner)                                                                                                                              |
+| Who starts                | Random, then the loser; random after a draw (the owner)                                                                                                                                                   |
+| Timer                     | 30 s built in, random pick at 0 (the owner)                                                                                                                                                               |
+| Used pile                 | Only its top card (the owner)                                                                                                                                                                             |
+| Cards left                | A number on the deck (the owner)                                                                                                                                                                          |
+| Whose turn                | Person's colour; the camera lifts with a slow light round its ring (the owner)                                                                                                                            |
+| Picks                     | The gold ring (the owner)                                                                                                                                                                                 |
+| Labels under the places   | Symbols (the owner)                                                                                                                                                                                       |
+| Card back                 | Off-white, gold double frame, the trumpet lily; a dark version (the owner)                                                                                                                                |
+| Lobby / Again             | Lobby lilac; Again yellow, stays yellow "Not yet" (the owner; a pattern for later)                                                                                                                        |
+| Nobody there              | Pause after 2 time-outs in a row by the same person (recommended; the owner agreed)                                                                                                                       |
+| The lobby's line and time | "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit", about 5 minutes (proposed; the owner agreed, to see on the dev) |
+| **3. Shipping**           | **Three PRs behind the preview switch, one release, 1.2.0 (recommended, as Colour Match)**                                                                                                                |
 
 ## Cost and abuse (the 5 questions)
 
@@ -280,6 +279,10 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   when you have a room to go back to), as Colour Match's page; with less motion its picture is the win, still (as
   Colour Match's picture, #58 review M1). Animations never hold the game up: a hidden tab or window can pause them,
   so each move is waited for no longer than its own length (found by the browser tests under load).
+
+- 2026-12-17 (the owner, trying part 3, #62): the lobby's line, clearer and without a colon ("in or out" was
+  ambiguous): "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit". The owner's first wording (202 characters) was cut off by the panel's two lines, so this is its
+  shorter form (the owner's pick; 133 characters, whole on a laptop, a phone still cuts its end).
 
 ## Part 1, as built (#59)
 

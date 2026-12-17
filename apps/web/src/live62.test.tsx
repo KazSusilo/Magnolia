@@ -101,7 +101,7 @@ describe("#62 P19: in the lobby", () => {
     expect(a.available).toBe(true);
     expect(a.preview).toBe(false);
     expect(a.line).toBe(
-      "Four right calls in a row: colour, higher or lower, in or out, then the suit",
+      "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit",
     );
     expect(a.time).toBe("About 5 minutes");
     expect(LOBBY_ACTIVITIES.map((x) => x.id)).toEqual([

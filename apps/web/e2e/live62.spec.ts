@@ -32,8 +32,12 @@ test("P17–P19: from the home page's card to its page; a room made there starts
   const pick = (p: Page) => p.getByRole("radio", { name: /^Suit Yourself/ });
   await expect(pick(page)).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("pick-panel")).toContainText(
-    "Four right calls in a row: colour, higher or lower, in or out, then the suit",
+    "Call the next card four times in a row, its colour, higher or lower than the first, in between or outside the first two, then its suit",
   );
+  // (Its longer line, the owner's: the lobby still fits, with it picked, and the line isn't cut off on a laptop.)
+  expect(await fits(page)).toBe(true);
+  const line = page.getByTestId("pick-panel").getByText(/^Call the next card/);
+  expect(await line.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
   const code = (await page.getByTestId("room-code").textContent())!.trim();
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const sam = await context.newPage();

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.0](https://github.com/KazSusilo/Magnolia/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+
+### Features
+
+* Suit Yourself part 1, the rules ([#59](https://github.com/KazSusilo/Magnolia/issues/59)) ([0d2277d](https://github.com/KazSusilo/Magnolia/commit/0d2277de9283e43e01e7fe56e614c4c4da4023e0))
+* Suit Yourself part 2, the screens ([#61](https://github.com/KazSusilo/Magnolia/issues/61)) ([e9bf237](https://github.com/KazSusilo/Magnolia/commit/e9bf237fc411ed7f971f096ef997e77afd4c0eb0))
+* Suit Yourself part 3, live ([#62](https://github.com/KazSusilo/Magnolia/issues/62)) ([e2f534d](https://github.com/KazSusilo/Magnolia/commit/e2f534dd1b147a43ae09fc7265f3bdb1519fa54d))
+
 ## [1.1.0](https://github.com/KazSusilo/Magnolia/compare/v1.0.2...v1.1.0) (2026-12-16)
 
 

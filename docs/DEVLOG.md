@@ -1753,8 +1753,11 @@ switch: nothing changes for anyone else until part 3.
    - **Random only ever landed on the two released activities:** the room left previewed ones out of Random (a #57
      choice). Now what you can pick, Random can land on.
    - **On a narrow screen each camera took the full width:** now the two sit side by side, small, above the table.
+10. Then a nit: pressing different ones on who won (one Lobby, one Again) said nothing, and before you'd pressed,
+    nothing said what your partner wanted. Now "You both need to pick the same one", and "Sam is ready to go
+    again" / "Sam wants to go back to the lobby" (the photobooth's Done screen's words).
 
 **Numbers:** web 1,197 tests (new: 47 for Suit Yourself, all seen failing first); e2e: 496 passed, 0 failed, 0 flaky (the new spec and the changed lobby test 3× in Chrome, Firefox, Safari and iPhone: 147 passed);
-mutations: 28 planted, 27 caught (the 28th, the deck's count after a reshuffle, is set again at the same moment);
+mutations: 30 planted, 29 caught (the 30th, the deck's count after a reshuffle, is set again at the same moment);
 reviews: two fidelity reviews (code: 17 differences, 4 fixed, the rest written down; screenshots: 10, 1 fixed, the
 rest explained; 1 more found comparing them afterwards, fixed).

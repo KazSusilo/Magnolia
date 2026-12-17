@@ -585,6 +585,27 @@ describe("#61 P9, P14: who won", () => {
     expect(screen.getByRole("button", { name: "Not yet" }).dataset.look).toBe("lilac");
   });
 
+  it("Sam pressed and you haven't: what Sam wants (“Sam is ready to go again” / “… back to the lobby”)", async () => {
+    const ws = await renderRoom(
+      over("host", { ready: { host: false, guest: true }, choice: "again" }),
+    );
+    expect(screen.getByText("Sam is ready to go again")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Again" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    update(ws, over("host", { ready: { host: false, guest: true }, choice: "lobby" }));
+    expect(screen.getByText("Sam wants to go back to the lobby")).toBeTruthy();
+  });
+
+  it("you pressed different ones: “You both need to pick the same one”, in the error colour", async () => {
+    await renderRoom(
+      over("host", { ready: { host: false, guest: false }, choice: null, clash: true }),
+    );
+    const line = screen.getByText("You both need to pick the same one");
+    expect(line.className).toContain("text-pink-ink");
+    expect(screen.queryByText(/Waiting for/)).toBeNull();
+  });
+
   it("“How was your date?” at the bottom", async () => {
     await renderRoom(over("host"));
     expect(screen.getByText("How was your date?")).toBeTruthy();

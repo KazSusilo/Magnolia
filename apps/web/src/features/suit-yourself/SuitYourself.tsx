@@ -1116,6 +1116,8 @@ function Outcome({
   onEnd: (choice: "again" | "lobby", ready: boolean) => void;
 }) {
   const mine = booth.ready[you] ? booth.choice : null;
+  // What your partner chose, before you have (the photobooth's Done screen's words).
+  const theirs = !mine && booth.ready[other(you)] ? booth.choice : null;
   return (
     <div className="cs-pop flex flex-col items-center gap-3 text-center">
       {/* (Compact, so "How was your date?" fits on a 1200 x 800 screen too.) */}
@@ -1141,9 +1143,21 @@ function Outcome({
           );
         })}
       </div>
-      <p className="-my-1 min-h-5 text-sm text-ink-soft">
-        {mine ? `Waiting for ${partnerName}` : ""}
-      </p>
+      {booth.clash ? (
+        <p className="-my-1 min-h-5 text-sm font-semibold text-pink-ink">
+          You both need to pick the same one
+        </p>
+      ) : (
+        <p className="-my-1 min-h-5 text-sm text-ink-soft">
+          {mine
+            ? `Waiting for ${partnerName}`
+            : theirs === "lobby"
+              ? `${partnerName} wants to go back to the lobby`
+              : theirs === "again"
+                ? `${partnerName} is ready to go again`
+                : ""}
+        </p>
+      )}
       <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
         <DateFeedback booth={getBooth()} />
       </div>

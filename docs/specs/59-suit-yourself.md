@@ -258,6 +258,9 @@ Bar: Magnolia · (● Your turn) ●●◯○ · Leave · code · theme
   - **With less motion** the camera lift and the fan's gather are instant too (the mockup still moved them).
   - **The bar's middle** sits a little left of the mockup's: the room's own code chip (with its link) is wider than
     the mockup's stand-in.
+- 2026-12-16 (the owner, trying the dev again, #61): who won says what your partner chose before you have ("Sam is
+  ready to go again" / "Sam wants to go back to the lobby"), and when you chose different ones, "You both need to
+  pick the same one" (the photobooth's Done screen's words; the room already clears both, as there).
 - 2026-12-16 (the owner, trying the dev, #61): narrower screens put the two cameras side by side, small, above the
   table (stacked full width, each camera took most of the screen; the mockup did the same); Random can land on an
   activity switched on early (it only ever picked the released two); the opening no longer sticks on "A fresh deck"

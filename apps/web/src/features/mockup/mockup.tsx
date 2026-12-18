@@ -8,88 +8,40 @@ const EVENT = "mockup-options";
 /** The game listens for this to jump to a moment (a round's listening, the reveal, who won…). */
 export const JUMP_EVENT = "mockup-jump";
 
+// Locked in (round 5): the line "Catch the tone, dial it in, closest ear takes the win", tone 1 (a soft room), the
+// strings, the blurred strings while the note plays, your guess heard until you lock in, the home line.
 export const OPTIONS = {
   name: {
     label: "Name",
     choices: [
       ["Pitch Perfect", "Pitch Perfect"],
       ["Tuned In", "Tuned In"],
-      ["In Tune", "In Tune"],
+      ["Tune In", "Tune In"],
+      ["Tune Match", "Tune Match"],
+      ["Twin Tunes", "Twin Tunes"],
+      ["Tune Mates", "Tune Mates"],
       ["Fine Tune", "Fine Tune"],
-      ["Stay Tuned", "Stay Tuned"],
-      ["Tune Up", "Tune Up"],
-      ["Carry a Tune", "Carry a Tune"],
-      ["Tuned Together", "Tuned Together"],
+      ["Tuned Up", "Tuned Up"],
     ],
     def: "Pitch Perfect",
-  },
-  tone: {
-    label: "Tone",
-    choices: [
-      ["room", "1. Pure, a soft room (your pick)"],
-      ["hall", "2. Pure, a big hall"],
-      ["cathedral", "3. Pure, a cathedral (the longest ring)"],
-      ["plate", "4. Pure, a bright plate"],
-      ["echo", "5. Pure, with an echo repeating"],
-      ["shimmer", "6. Pure, a shimmering hall"],
-    ],
-    def: "room",
   },
   dial: {
     label: "The dial",
     choices: [
-      ["radio", "A. A radio's tuning dial (a needle)"],
-      ["knob", "B. A knob you turn"],
+      ["safe", "A. A combination-lock dial (turns under an arrow)"],
+      ["knob", "B. A solid knob with a pointer, Hz round it"],
+      ["ring", "C. A solid knob in a ring of lights"],
+      ["jog", "D. A big wheel to spin (finest tuning)"],
     ],
-    def: "radio",
-  },
-  wave: {
-    label: "Wave look",
-    choices: [
-      ["strings", "C. Strings (your pick)"],
-      ["three", "C2. Three strings, cleaner"],
-      ["harp", "C3. A harp: six strings side by side"],
-      ["plucked", "C4. Plucked: rings out and fades, again"],
-      ["echo", "C5. Echoes trailing behind"],
-    ],
-    def: "strings",
-  },
-  listenPicture: {
-    label: "While the note plays",
-    choices: [
-      ["question", "A. Just a ? (nothing to see)"],
-      ["blur", "B. The strings, blurred"],
-      ["fixed", "C. The strings, not following the note"],
-      ["follows", "D. The strings, following the note"],
-    ],
-    def: "question",
-  },
-  marker: {
-    label: "The note at the reveal",
-    choices: [
-      ["pin", "A. A gold pin"],
-      ["flag", "B. A gold flag"],
-      ["diamond", "C. A gold diamond"],
-      ["dial", "D. On the dial: a gold needle and yours"],
-    ],
-    def: "pin",
+    def: "safe",
   },
   recap: {
     label: "Who won's rounds",
     choices: [
-      ["waves", "B. The three waves, stacked (your pick)"],
-      ["overlay", "B2. The three waves on top of each other"],
-      ["dial", "B3. A little dial with the three needles"],
+      ["dial", "A. A little dial per round"],
+      ["dial-waves", "B. A little dial and the three waves"],
     ],
-    def: "waves",
-  },
-  guess: {
-    label: "Your guess plays",
-    choices: [
-      ["always", "All the time, until Lock in (your pick)"],
-      ["drag", "Only while you turn"],
-    ],
-    def: "always",
+    def: "dial",
   },
   score: {
     label: "Scoring",
@@ -98,17 +50,6 @@ export const OPTIONS = {
       ["half", "0 points at half an octave off (harder)"],
     ],
     def: "octave",
-  },
-  tagline: {
-    label: "Its page's line",
-    choices: [
-      ["Catch the tone, dial it in, closest ear takes the win", "Catch the tone, dial it in, closest ear takes the win"],
-      ["Hear it ring, give a spin, closest tune takes the win", "Hear it ring, give a spin, closest tune takes the win"],
-      ["Lend an ear, tune it near, hit the note and give a cheer", "Lend an ear, tune it near, hit the note and give a cheer"],
-      ["One sound, one shot, turn the dial and hit the spot", "One sound, one shot, turn the dial and hit the spot"],
-      ["Listen in, then turn the dial, find the note and win in style", "Listen in, then turn the dial, find the note and win in style"],
-    ],
-    def: "Catch the tone, dial it in, closest ear takes the win",
   },
 } as const;
 export type OptionKey = keyof typeof OPTIONS;

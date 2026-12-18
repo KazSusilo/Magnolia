@@ -9,7 +9,7 @@ import { panel } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
 import { ChoiceCard } from "@/features/photobooth/PhotoboothLobby";
 import { useMockup } from "@/features/mockup/mockup";
-import { DialFace } from "./PitchDial";
+import { DialFace, type DialLook } from "./PitchDial";
 
 const YOU = "#2f62d6";
 const ALEX = "#e8579c";
@@ -46,6 +46,7 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
  * guess (the yellow answer bar draining); then the reveal: the note's needle, where your partner landed, the point.
  */
 function PlaythroughPicture() {
+  const dialLook = useMockup("dial") as DialLook;
   const t = useLoop(12);
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
   const target = 0.62;
@@ -69,7 +70,7 @@ function PlaythroughPicture() {
               key={i}
               d={wavePath(phase === "listen" ? 2 + target * 9 : 2 + (phase === "reveal" ? target : you) * 9, -t * 8 + i * 0.35, 40 * k)}
               fill="none"
-              stroke={phase === "match" ? YOU : "var(--primary-edge)"}
+              stroke={phase === "match" ? YOU : "var(--primary)"}
               strokeOpacity={1 - i * 0.2}
               strokeWidth={4 - i * 0.7}
               strokeLinecap="round"
@@ -86,7 +87,12 @@ function PlaythroughPicture() {
             </span>
           </div>
         ) : (
-          <DialFace look="radio" needles={needles} />
+          <DialFace
+            look={dialLook}
+            pos={phase === "reveal" ? target : you}
+            marks={needles}
+            labels={[150, 200, 300, 400, 600, 800, 1200].map((f) => [Math.log(f / 150) / Math.log(8), String(f)] as [number, string])}
+          />
         )}
       </div>
       <div className="flex h-8 items-center justify-center">
@@ -107,7 +113,8 @@ function PlaythroughPicture() {
 
 export function PerfectPitchLobby() {
   const name = useMockup("name");
-  const tagline = useMockup("tagline");
+  // Locked in (round 5).
+  const tagline = "Catch the tone, dial it in, closest ear takes the win";
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
       <div className="flex items-center justify-between">

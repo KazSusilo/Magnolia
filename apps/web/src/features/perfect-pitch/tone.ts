@@ -67,6 +67,7 @@ export function playTone(kind: ToneKind, hz: number, volume: number): Tone {
   env.gain.setValueAtTime(0, now);
   env.gain.linearRampToValueAtTime(1, now + sp.attack);
   osc.connect(env);
+  osc.start();
   const master = a.createGain();
   master.gain.value = Math.max(0, Math.min(1, volume)) * 0.35;
   // The dry note, and its space.

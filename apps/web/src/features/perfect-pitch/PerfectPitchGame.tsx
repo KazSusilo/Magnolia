@@ -11,7 +11,7 @@ import { ThemeToggle } from "@/features/theme/theme";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { JUMP_EVENT, TEST_EVENT, useMockup } from "@/features/mockup/mockup";
 import { SoundPicture, type WaveStyle } from "./SoundPicture";
-import { DialFace, PitchDial } from "./PitchDial";
+import { DialFace, PitchDial, type DialLook } from "./PitchDial";
 import {
   allowSound,
   offWords,
@@ -27,8 +27,10 @@ import {
 const PARTNER = "Alex";
 const YOU_COLOUR = "#2f62d6";
 const ALEX_COLOUR = "#e8579c";
-/** The note itself: gold, Magnolia's own colour (the owner, round 4). */
-const NOTE_COLOUR = "var(--primary-edge)";
+/** The note itself: Magnolia's yellow (the owner, round 5: not gold). */
+const NOTE_COLOUR = "var(--primary)";
+/** Pitches written round the dial. */
+const DIAL_HZ = [150, 200, 300, 400, 600, 800, 1200];
 const HEAR = [1, 3, 5] as const;
 const ANSWER = [10, 20, 30, null] as const;
 const BEST = [3, 5, 7] as const;
@@ -107,13 +109,13 @@ function useTonePlayer(kind: ToneKind, volume: number) {
 
 export function PerfectPitchGame() {
   const name = useMockup("name");
-  const kind = useMockup("tone") as ToneKind;
-  const wave = useMockup("wave") as WaveStyle;
-  const listenPicture = useMockup("listenPicture");
+  // Locked in (round 5): tone 1, the strings, blurred while the note plays, your guess heard until you lock in.
+  const kind: ToneKind = "room";
+  const wave: WaveStyle = "strings";
   const recap = useMockup("recap");
-  const marker = useMockup("marker");
-  const dialLook = useMockup("dial") as "radio" | "knob";
-  const guessMode = useMockup("guess");
+  const dialLook = useMockup("dial") as DialLook;
+  const dialLabels = DIAL_HZ.map((f) => [toPos(f, LO, HI), String(f)] as [number, string]);
+  const guessMode = "always";
   const zeroAt = useMockup("score") === "half" ? 600 : 1200;
   const [lo, hi] = useRange();
   const [volume, setVolume] = useVolume();
@@ -400,26 +402,9 @@ export function PerfectPitchGame() {
             </div>
           ) : screen === "listen" ? (
             <div className="flex flex-col items-center gap-3">
-              {listenPicture === "question" ? (
-                // (Round 4: nothing to see at all, only to hear.)
-                <div role="img" aria-label="The note" className="pp-appear grid aspect-square w-full place-items-center rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]" style={{ background: "color-mix(in oklch, var(--primary) 16%, var(--card))" }}>
-                  <span className={`text-[10rem] leading-none font-black ${player.playing ? "pp-breathe" : ""}`} style={{ color: NOTE_COLOUR }}>
-                    ?
-                  </span>
-                </div>
-              ) : (
-                <div className={`w-full ${listenPicture === "blur" ? "[&_svg]:blur-[9px]" : ""}`}>
-                  <SoundPicture
-                    style={wave}
-                    // (Only "follows" draws the real note; the others can't give it away.)
-                    pos={listenPicture === "follows" ? toPos(target, lo, hi) : 0.45}
-                    playing={player.playing}
-                    colour={NOTE_COLOUR}
-                    label="The note"
-                    className="pp-appear aspect-square w-full"
-                  />
-                </div>
-              )}
+              <div className="w-full [&_svg]:blur-[9px]">
+                <SweepingStrings playing={player.playing} />
+              </div>
               <Countdown left={left ?? 0} total={settings.hear} key={`l${target}`} />
               <h2 className="font-bold">Listen closely</h2>
             </div>
@@ -442,6 +427,7 @@ export function PerfectPitchGame() {
                 colour={YOU_COLOUR}
                 look={dialLook}
                 hzText={hz(guessHz)}
+                labels={dialLabels}
               />
               {left !== null && (
                 <div className="w-full max-w-md">
@@ -456,9 +442,9 @@ export function PerfectPitchGame() {
               </p>
             </section>
           ) : screen === "reveal" && last ? (
-            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} marker={marker} dialLook={dialLook} />
+            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} dialLook={dialLook} labels={dialLabels} />
           ) : screen === "won" ? (
-            <Won rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
+            <Won rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={dialLabels} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
           ) : null}
         </div>
 
@@ -862,12 +848,12 @@ function Reveal({
   ready,
   onReady,
   wave,
-  marker,
   dialLook,
+  labels,
 }: {
   wave: WaveStyle;
-  marker: string;
-  dialLook: "radio" | "knob";
+  dialLook: DialLook;
+  labels: Array<[number, string]>;
   r: Played;
   point: string;
   lo: number;
@@ -882,7 +868,7 @@ function Reveal({
   const [playing, setPlaying] = useState(false);
   return (
     <div className="flex flex-col items-center gap-3">
-      <section className={`${panel} flex w-full flex-col items-center gap-5 p-6`}>
+      <section className={`${panel} flex w-full flex-col items-center gap-3 p-5`}>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-bold">
           <Volume2 aria-hidden className="size-3.5" /> Call sound back on
         </span>
@@ -894,7 +880,7 @@ function Reveal({
           held
           colour={NOTE_COLOUR}
           label="The note"
-          className="aspect-[3/1] w-full max-w-md"
+          className="aspect-[4/1] w-full max-w-md"
         />
         <div className="flex items-center gap-3">
           <div className="flex flex-col items-center">
@@ -903,67 +889,19 @@ function Reveal({
           </div>
           <PlayButton f={r.target} kind={kind} volume={volume} label="Play the note" onPlaying={setPlaying} />
         </div>
-        {/* Where everyone landed (round 4: the note always gold): a pin, a flag, a diamond, or the dial's needles. */}
-        {marker === "dial" ? (
-          <div className="w-full max-w-[12.5rem]">
-            <DialFace
-              look={dialLook}
-              needles={[
-                ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
-                ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
-                { pos: toPos(r.target, lo, hi), colour: "var(--primary)", note: true },
-              ]}
-            />
-          </div>
-        ) : (
-          <div className="relative w-full max-w-md pt-12 pb-2">
-            <div className="relative h-2 rounded-full bg-secondary" />
-            <span className="absolute top-1 flex -translate-x-1/2 flex-col items-center" style={{ left: at(r.target)! }}>
-              {marker === "flag" ? (
-                <span className="flex items-start">
-                  <span className="h-10 w-1 rounded-full" style={{ background: NOTE_COLOUR }} />
-                  <span className="-ml-px rounded-r-md bg-primary px-2 py-0.5 text-[10px] font-black whitespace-nowrap text-primary-foreground shadow-[0_0_0_1.5px_var(--primary-edge)]">
-                    The note
-                  </span>
-                </span>
-              ) : marker === "diamond" ? (
-                <>
-                  <span className="mb-1 text-[10px] font-black whitespace-nowrap" style={{ color: NOTE_COLOUR }}>
-                    The note
-                  </span>
-                  <span className="mt-2 size-5 rotate-45 rounded-[4px] bg-primary shadow-[0_0_0_2px_var(--primary-edge),0_0_12px_var(--primary)]" />
-                </>
-              ) : (
-                <>
-                  <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-black whitespace-nowrap text-primary-foreground shadow-[0_0_0_1.5px_var(--primary-edge)]">
-                    The note
-                  </span>
-                  <span className="h-7 w-1 rounded-full" style={{ background: NOTE_COLOUR }} />
-                </>
-              )}
-            </span>
-            {(
-              [
-                [r.you, YOU_COLOUR, "You"],
-                [r.alex, ALEX_COLOUR, PARTNER],
-              ] as const
-            ).map(
-              ([f, c, n]) =>
-                f !== null && (
-                  <span key={n} className="absolute top-[3.4rem] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: at(f)! }}>
-                    <span className="size-5 rounded-full ring-4 ring-card" style={{ background: c }} />
-                    <span className="mt-1 text-[10px] font-black" style={{ color: c }}>
-                      {n}
-                    </span>
-                  </span>
-                ),
-            )}
-            <div className="mt-6 flex justify-between text-xs font-bold text-ink-soft">
-              <span>Low</span>
-              <span>High</span>
-            </div>
-          </div>
-        )}
+        {/* Where everyone landed, on the dial you tuned with (round 5): turned to the note, its mark yellow. */}
+        <div className="w-full max-w-[13rem]">
+          <DialFace
+            look={dialLook}
+            pos={toPos(r.target, lo, hi)}
+            labels={labels}
+            marks={[
+              ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+              ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+              { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+            ]}
+          />
+        </div>
       </section>
       <h2 className="font-bold">
         {point === "both" ? "A tie: a point each" : point === "none" ? "Nobody gets the point" : point === "you" ? "You get the point" : `${PARTNER} gets the point`}
@@ -991,6 +929,7 @@ function Won({
   hi,
   wave,
   dialLook,
+  labels,
 }: {
   rounds: Played[];
   totals: { you: number; alex: number };
@@ -1000,7 +939,8 @@ function Won({
   lo: number;
   hi: number;
   wave: WaveStyle;
-  dialLook: "radio" | "knob";
+  dialLook: DialLook;
+  labels: Array<[number, string]>;
 }) {
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
   useEffect(() => {
@@ -1017,13 +957,13 @@ function Won({
         <span style={{ color: YOU_COLOUR }}>You {totals.you}</span> –{" "}
         <span style={{ color: ALEX_COLOUR }}>{totals.alex} {PARTNER}</span>
       </p>
-      <ol className="flex flex-wrap justify-center gap-3">
+      <ol className="flex flex-wrap justify-center gap-2">
         {rounds.map((r, i) => {
           const p = point(r);
           return (
-            <li key={i} className="pp-rise flex w-28 flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms` }}>
+            <li key={i} className="pp-rise flex w-[5.5rem] flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms` }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
-              <RoundRecap r={r} style={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} />
+              <RoundRecap r={r} style={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={labels} />
               <span className="flex w-full justify-between px-0.5">
                 {(["you", "alex"] as const).map((w, k) => (
                   <span
@@ -1067,9 +1007,8 @@ function Won({
 export type { ReactNode };
 
 /**
- * A round on who won (the owner, round 4: B, the waves, kept; more like it): A, the note's wave (gold) and both
- * guesses' waves stacked; B, all three waves on top of each other (closer: they line up); C, a little dial with the
- * three needles.
+ * A round on who won (round 5: on the dial, as the reveal): A, the little dial with the note's mark and both guesses';
+ * B, the little dial and, under it, the three waves.
  */
 function RoundRecap({
   r,
@@ -1078,61 +1017,68 @@ function RoundRecap({
   hi,
   wave,
   dialLook,
+  labels,
 }: {
   r: Played;
   style: string;
   lo: number;
   hi: number;
   wave: WaveStyle;
-  dialLook: "radio" | "knob";
+  dialLook: DialLook;
+  labels: Array<[number, string]>;
 }) {
-  const three = [
-    [r.target, NOTE_COLOUR],
-    [r.you, YOU_COLOUR],
-    [r.alex, ALEX_COLOUR],
-  ] as const;
-  if (style === "dial")
-    return (
-      <div className="flex w-full flex-col items-center rounded-xl bg-secondary p-1.5">
-        <DialFace
-          look={dialLook}
-          size="w-full"
-          needles={[
-            ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
-            ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
-            { pos: toPos(r.target, lo, hi), colour: "var(--primary)", note: true },
-          ]}
-        />
-        <span className="-mt-2 font-mono text-[10px] font-black">{hz(r.target)}</span>
-      </div>
-    );
-  if (style === "overlay")
-    return (
-      <div className="flex w-full flex-col gap-1 rounded-xl bg-secondary p-1.5">
-        <div className="relative h-12 w-full">
-          {three.map(([f, c], k) =>
-            f === null ? null : (
-              <div key={k} className="absolute inset-0">
-                <SoundPicture bare style={wave === "harp" ? "three" : wave} pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />
-              </div>
-            ),
-          )}
-        </div>
-        <span className="text-center font-mono text-[10px] font-black">{hz(r.target)}</span>
-      </div>
-    );
+  const marks = [
+    ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+    ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+    { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+  ];
   return (
-    <div className="flex w-full flex-col gap-1 rounded-xl bg-secondary p-1.5">
-      {three.map(([f, c], k) =>
-        f === null ? (
-          <div key={k} className="h-5" />
-        ) : (
-          <div key={k} className="h-5 w-full">
-            <SoundPicture bare style={wave === "harp" ? "three" : wave} pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />
-          </div>
-        ),
-      )}
-      <span className="text-center font-mono text-[10px] font-black">{hz(r.target)}</span>
+    <div className="flex w-full flex-col items-center gap-1 rounded-xl bg-secondary p-1.5">
+      <DialFace look={dialLook} pos={toPos(r.target, lo, hi)} marks={marks} labels={labels} />
+      {style === "dial-waves" &&
+        (
+          [
+            [r.target, NOTE_COLOUR],
+            [r.you, YOU_COLOUR],
+            [r.alex, ALEX_COLOUR],
+          ] as const
+        ).map(([f, c], k) =>
+          f === null ? (
+            <div key={k} className="h-4" />
+          ) : (
+            <div key={k} className="h-4 w-full">
+              <SoundPicture bare style={wave} pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />
+            </div>
+          ),
+        )}
+      <span className="font-mono text-[10px] font-black">{hz(r.target)}</span>
     </div>
   );
 }
+
+/** While the note plays (round 5): the strings, sweeping slowly up and down the range, never the real note. */
+function SweepingStrings({ playing }: { playing: boolean }) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (!playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let f = 0;
+    const start = performance.now();
+    const loop = () => {
+      setT((performance.now() - start) / 1000);
+      f = requestAnimationFrame(loop);
+    };
+    f = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(f);
+  }, [playing]);
+  return (
+    <SoundPicture
+      style="strings"
+      pos={0.5 + 0.45 * Math.sin(t * 0.9)}
+      playing={playing}
+      colour={NOTE_COLOUR}
+      label="The note"
+      className="pp-appear aspect-square w-full"
+    />
+  );
+}
+

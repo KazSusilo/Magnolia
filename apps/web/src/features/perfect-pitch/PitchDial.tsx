@@ -1,101 +1,157 @@
 "use client";
 
-// MOCKUP (exp/perfect-pitch-mockups), round 4 (the owner: "instead of using just a regular slider, I want us to use a
-// dial, as if we're tuning into the specific frequency"): turn it to tune, low at the left end, high at the right.
-// Drag round it, scroll on it, or use the arrow keys. Two looks: a radio's tuning dial, or a knob.
+// MOCKUP (exp/perfect-pitch-mockups), round 5 (the owner: "a solid dial where there's options around it with a lil
+// arrow or indicator of where you're at… you can move the dial around and you can see the Hz you're at"). Four ideas,
+// all solid dials you turn, the Hz in the middle; the same dial shows where everyone landed at the reveal.
+//   A "safe"  : a combination-lock dial: the disc turns under a fixed arrow; Hz marked round the disc.
+//   B "knob"  : a solid knob with a raised pointer; the Hz marked round the outside.
+//   C "ring"  : a solid knob in a ring of lights; the lights fill up to where you are.
+//   D "jog"   : a big wheel with a finger dip, turned round and round (3 turns, low to high) for fine tuning; a
+//               little arrow on the scale outside shows where you are.
 import { useRef } from "react";
 
-const START = -135;
-const SWEEP = 270;
-const rad = (d: number) => (d * Math.PI) / 180;
-const onCircle = (r: number, deg: number, c = 120): [number, number] => [
-  c + r * Math.sin(rad(deg)),
-  c - r * Math.cos(rad(deg)),
-];
-const arc = (r: number, from: number, to: number) => {
-  const [x1, y1] = onCircle(r, from);
-  const [x2, y2] = onCircle(r, to);
-  return `M${x1},${y1} A${r},${r} 0 ${to - from > 180 ? 1 : 0} 1 ${x2},${y2}`;
-};
+export type DialLook = "safe" | "knob" | "ring" | "jog";
 
-export interface Needle {
+export interface Mark {
   pos: number;
   colour: string;
-  /** The note's (gold, longer); a guess's otherwise. */
+  /** The note's (bigger, yellow); someone's guess otherwise. */
   note?: boolean;
 }
 
-/** The dial itself, drawn: its scale, and any needles (one while you tune; three at the reveal). */
+const C = 120;
+const rad = (d: number) => (d * Math.PI) / 180;
+const at = (r: number, deg: number): [number, number] => [C + r * Math.sin(rad(deg)), C - r * Math.cos(rad(deg))];
+/** The fixed scale's angle for a pitch (B, C, D): -135° low to 135° high. */
+const scaleDeg = (p: number) => -135 + p * 270;
+/** How far the safe's disc turns from low to high, and the jog wheel's. */
+const SAFE_TURN = 300;
+const JOG_TURN = 1080;
+
+/** A small arrowhead pointing in at the dial, at `deg`, just outside radius `r`. */
+function Arrow({ deg, r, colour, big }: { deg: number; r: number; colour: string; big?: boolean }) {
+  const s = big ? 1.35 : 1;
+  const [tx, ty] = at(r, deg);
+  const [lx, ly] = at(r + 16 * s, deg - 6 * s);
+  const [rx, ry] = at(r + 16 * s, deg + 6 * s);
+  return <path d={`M${tx},${ty} L${lx},${ly} L${rx},${ry} Z`} fill={colour} stroke="var(--card)" strokeWidth="2.5" strokeLinejoin="round" />;
+}
+
+/**
+ * The dial, drawn. `pos` is where it's turned to (yours while tuning; at the reveal, the note). `marks` are every
+ * indicator to show (yours while tuning; the note, you and your partner at the reveal). `labels` are pitches to write
+ * round it (as positions 0–1 with their text).
+ */
 export function DialFace({
-  needles,
   look,
+  pos,
+  marks,
+  labels,
   centre,
   size = "w-full",
 }: {
-  needles: Needle[];
-  look: "radio" | "knob";
+  look: DialLook;
+  pos: number;
+  marks: Mark[];
+  labels: Array<[number, string]>;
   centre?: React.ReactNode;
   size?: string;
 }) {
-  const id = "pp-dial-grad";
+  const disc = "var(--card)";
+  const rim = "var(--border)";
+  const shade = "var(--edge)";
+  const markers = (r: number, deg: (m: Mark) => number) =>
+    // (The note's drawn last, on top.)
+    [...marks].sort((a, b) => Number(!!a.note) - Number(!!b.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} />);
   return (
-    <svg viewBox="0 0 240 240" className={`${size} select-none`} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#c9d8fb" />
-          <stop offset="0.5" stopColor="#ffd43b" />
-          <stop offset="1" stopColor="#ffc0dc" />
-        </linearGradient>
-      </defs>
-      {/* The scale: a coloured arc, low to high, with ticks. */}
-      <path d={arc(100, START, START + SWEEP)} fill="none" stroke={`url(#${id})`} strokeWidth="14" strokeLinecap="round" />
-      {Array.from({ length: 28 }, (_, i) => {
-        const d = START + (i / 27) * SWEEP;
-        const big = i % 3 === 0;
-        const [x1, y1] = onCircle(big ? 82 : 86, d);
-        const [x2, y2] = onCircle(90, d);
-        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--border)" strokeWidth={big ? 3 : 2} strokeLinecap="round" />;
-      })}
-      {look === "knob" ? (
+    <svg viewBox="-12 -12 264 264" className={`${size} select-none`} aria-hidden>
+      {look === "safe" && (
         <>
-          <circle cx="120" cy="120" r="66" fill="var(--card)" stroke="var(--border)" strokeWidth="3" />
-          <circle cx="120" cy="124" r="62" fill="none" stroke="var(--edge)" strokeWidth="3" opacity="0.6" />
-          {needles.map((n, i) => {
-            const d = START + n.pos * SWEEP;
-            const [x1, y1] = onCircle(36, d);
-            const [x2, y2] = onCircle(n.note ? 64 : 58, d);
-            const [bx, by] = onCircle(100, d);
-            return (
-              <g key={i}>
-                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={n.colour} strokeWidth={n.note ? 7 : 6} strokeLinecap="round" />
-                <circle cx={bx} cy={by} r={n.note ? 10 : 9} fill={n.colour} stroke="white" strokeWidth="3" />
-              </g>
-            );
-          })}
-        </>
-      ) : (
-        <>
-          {needles.map((n, i) => {
-            const d = START + n.pos * SWEEP;
-            const [x2, y2] = onCircle(n.note ? 98 : 92, d);
-            return (
-              <g key={i}>
-                <line x1="120" y1="120" x2={x2} y2={y2} stroke={n.colour} strokeWidth={n.note ? 6 : 5} strokeLinecap="round" />
-                <circle cx={x2} cy={y2} r={n.note ? 9 : 8} fill={n.colour} stroke="white" strokeWidth="3" />
-              </g>
-            );
-          })}
-          <circle cx="120" cy="120" r="14" fill="var(--foreground)" />
+          <g style={{ transform: `rotate(${pos * SAFE_TURN}deg)`, transformOrigin: `${C}px ${C}px`, transition: "transform 60ms linear" }}>
+            <circle cx={C} cy={C} r="100" fill={disc} stroke={rim} strokeWidth="4" />
+            <circle cx={C} cy={C + 4} r="100" fill="none" stroke={shade} strokeWidth="4" opacity="0.5" />
+            {Array.from({ length: 61 }, (_, i) => {
+              const d = -(i / 60) * SAFE_TURN;
+              const big = i % 5 === 0;
+              const [x1, y1] = at(big ? 82 : 88, d);
+              const [x2, y2] = at(96, d);
+              return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={big ? "var(--foreground)" : rim} strokeWidth={big ? 2.5 : 1.5} strokeLinecap="round" />;
+            })}
+            {labels.map(([p, text]) => {
+              const [x, y] = at(68, -p * SAFE_TURN);
+              return (
+                <text key={text} x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--muted-foreground)" transform={`rotate(${-p * SAFE_TURN} ${x} ${y})`}>
+                  {text}
+                </text>
+              );
+            })}
+            <circle cx={C} cy={C} r="44" fill="var(--secondary)" />
+          </g>
+          {/* Where each lands, on the fixed rim: the note under the top arrow at the reveal. */}
+          {markers(104, (m) => (pos - m.pos) * SAFE_TURN)}
         </>
       )}
-      <text x="40" y="214" fontSize="13" fontWeight="800" fill="var(--muted-foreground)">
-        Low
-      </text>
-      <text x="200" y="214" fontSize="13" fontWeight="800" textAnchor="end" fill="var(--muted-foreground)">
-        High
-      </text>
+      {(look === "knob" || look === "ring") && (
+        <>
+          {look === "ring" &&
+            Array.from({ length: 31 }, (_, i) => {
+              const p = i / 30;
+              const [x, y] = at(108, scaleDeg(p));
+              const mine = marks.find((m) => !m.note);
+              const lit = mine ? p <= mine.pos + 0.0001 : false;
+              return <circle key={i} cx={x} cy={y} r="4.2" fill={lit ? (mine?.colour ?? "var(--primary)") : "var(--secondary)"} stroke={rim} strokeWidth="1" />;
+            })}
+          {look === "knob" &&
+            labels.map(([p, text]) => {
+              const [x, y] = at(114, scaleDeg(p));
+              return (
+                <text key={text} x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--muted-foreground)">
+                  {text}
+                </text>
+              );
+            })}
+          {look === "knob" &&
+            Array.from({ length: 28 }, (_, i) => {
+              const d = scaleDeg(i / 27);
+              const [x1, y1] = at(92, d);
+              const [x2, y2] = at(99, d);
+              return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={rim} strokeWidth={i % 3 === 0 ? 3 : 1.5} strokeLinecap="round" />;
+            })}
+          <circle cx={C} cy={C + 5} r="84" fill={shade} opacity="0.6" />
+          <circle cx={C} cy={C} r="84" fill={disc} stroke={rim} strokeWidth="4" />
+          {/* The knob's grip: little ridges round its edge, turning with it. */}
+          <g style={{ transform: `rotate(${scaleDeg(pos)}deg)`, transformOrigin: `${C}px ${C}px` }}>
+            {Array.from({ length: 36 }, (_, i) => {
+              const [x1, y1] = at(76, i * 10);
+              const [x2, y2] = at(83, i * 10);
+              return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={rim} strokeWidth="2" />;
+            })}
+            <rect x={C - 4} y={C - 72} width="8" height="26" rx="4" fill="var(--foreground)" />
+          </g>
+          {look === "knob" && markers(100, (m) => scaleDeg(m.pos))}
+          {look === "ring" && marks.filter((m) => m.note || marks.length > 1).length > 1 && markers(118, (m) => scaleDeg(m.pos))}
+        </>
+      )}
+      {look === "jog" && (
+        <>
+          {/* The fixed scale outside, its arrows showing where each is. */}
+          <path d={`M${at(110, -135).join(",")} A110,110 0 1 1 ${at(110, 135).join(",")}`} fill="none" stroke="var(--secondary)" strokeWidth="6" strokeLinecap="round" />
+          {markers(112, (m) => scaleDeg(m.pos))}
+          <circle cx={C} cy={C + 5} r="92" fill={shade} opacity="0.6" />
+          <circle cx={C} cy={C} r="92" fill={disc} stroke={rim} strokeWidth="4" />
+          <g style={{ transform: `rotate(${pos * JOG_TURN}deg)`, transformOrigin: `${C}px ${C}px` }}>
+            {Array.from({ length: 48 }, (_, i) => {
+              const [x1, y1] = at(84, i * 7.5);
+              const [x2, y2] = at(90, i * 7.5);
+              return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={rim} strokeWidth="2" />;
+            })}
+            {/* The finger dip. */}
+            <circle cx={at(62, 0)[0]} cy={at(62, 0)[1]} r="13" fill="var(--secondary)" stroke={rim} strokeWidth="2.5" />
+          </g>
+        </>
+      )}
       {centre !== undefined && (
-        <foreignObject x="60" y={look === "knob" ? 100 : 150} width="120" height="40">
+        <foreignObject x="60" y="100" width="120" height="40">
           <div className="grid h-full place-items-center">{centre}</div>
         </foreignObject>
       )}
@@ -103,7 +159,7 @@ export function DialFace({
   );
 }
 
-/** The dial you tune with. */
+/** The dial you tune with: drag it round, scroll on it, or use the arrow keys. Turning right is higher. */
 export function PitchDial({
   pos,
   onChange,
@@ -112,27 +168,41 @@ export function PitchDial({
   colour,
   look,
   hzText,
+  labels,
 }: {
   pos: number;
   onChange: (p: number) => void;
   onDrag: (d: boolean) => void;
   disabled: boolean;
   colour: string;
-  look: "radio" | "knob";
+  look: DialLook;
   hzText: string;
+  labels: Array<[number, string]>;
 }) {
   const el = useRef<HTMLDivElement>(null);
-  const at = (e: React.PointerEvent) => {
+  const last = useRef<number | null>(null);
+  const angle = (e: React.PointerEvent) => {
     const r = el.current!.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2);
-    const dy = e.clientY - (r.top + r.height / 2);
-    let deg = (Math.atan2(dx, -dy) * 180) / Math.PI;
-    // (In the gap at the bottom: the nearer end.)
-    if (deg > 135) deg = 135;
-    if (deg < -135) deg = -135;
-    onChange(Math.min(1, Math.max(0, (deg - START) / SWEEP)));
+    return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180) / Math.PI;
   };
-  const step = (by: number) => onChange(Math.min(1, Math.max(0, pos + by)));
+  const clamp = (p: number) => Math.min(1, Math.max(0, p));
+  const move = (e: React.PointerEvent, first: boolean) => {
+    const a = angle(e);
+    if (look === "safe" || look === "jog") {
+      // Turned by how far you drag round it (the disc follows your finger).
+      if (!first && last.current !== null) {
+        let d = a - last.current;
+        if (d > 180) d -= 360;
+        if (d < -180) d += 360;
+        onChange(clamp(pos + d / (look === "safe" ? SAFE_TURN : JOG_TURN)));
+      }
+      last.current = a;
+    } else {
+      // Turned to where you point.
+      onChange(clamp((Math.max(-135, Math.min(135, a)) + 135) / 270));
+    }
+  };
+  const step = (by: number) => onChange(clamp(pos + by));
   return (
     <div
       ref={el}
@@ -144,32 +214,36 @@ export function PitchDial({
       aria-valuetext={hzText}
       aria-disabled={disabled}
       tabIndex={disabled ? -1 : 0}
-      className={`relative mx-auto aspect-square w-full max-w-[17rem] touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring ${disabled ? "" : "cursor-grab active:cursor-grabbing"}`}
+      className={`relative mx-auto aspect-square w-full max-w-[16rem] touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring ${disabled ? "" : "cursor-grab active:cursor-grabbing"}`}
       onPointerDown={(e) => {
         if (disabled) return;
         el.current!.setPointerCapture(e.pointerId);
         onDrag(true);
-        at(e);
+        last.current = null;
+        move(e, true);
       }}
       onPointerMove={(e) => {
-        if (!disabled && el.current!.hasPointerCapture(e.pointerId)) at(e);
+        if (!disabled && el.current!.hasPointerCapture(e.pointerId)) move(e, false);
       }}
-      onPointerUp={() => onDrag(false)}
+      onPointerUp={() => {
+        last.current = null;
+        onDrag(false);
+      }}
       onPointerCancel={() => onDrag(false)}
-      onWheel={(e) => !disabled && step(e.deltaY > 0 ? -0.006 : 0.006)}
+      onWheel={(e) => !disabled && step(e.deltaY > 0 ? -0.005 : 0.005)}
       onKeyDown={(e) => {
         if (disabled) return;
         const by = e.key === "PageUp" ? 0.05 : e.key === "PageDown" ? -0.05 : e.key === "ArrowRight" || e.key === "ArrowUp" ? 0.004 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -0.004 : 0;
         if (!by) return;
         e.preventDefault();
-        onDrag(true);
         step(by);
       }}
-      onKeyUp={() => onDrag(false)}
     >
       <DialFace
-        needles={[{ pos, colour }]}
         look={look}
+        pos={pos}
+        marks={[{ pos, colour }]}
+        labels={labels}
         centre={<span className="font-mono text-base font-black text-foreground">{hzText}</span>}
       />
     </div>

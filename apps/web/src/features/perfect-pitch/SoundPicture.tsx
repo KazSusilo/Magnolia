@@ -71,7 +71,7 @@ export function SoundPicture({
   const amp = playing || held ? 52 : 5;
   // (The note's gold stays gold: a lighter gold, not violet, which made it orange.)
   const second = colour.includes("primary")
-    ? "var(--primary)"
+    ? "var(--primary-edge)"
     : `color-mix(in oklch, ${colour} 55%, #8b5cf6)`;
   const stroke = `url(#l${id})`;
   let body: React.ReactNode = null;

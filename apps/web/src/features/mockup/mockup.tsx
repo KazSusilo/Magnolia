@@ -26,15 +26,14 @@ export const OPTIONS = {
     ],
     def: "Pitch Perfect",
   },
-  pageReveal: {
-    label: "Its page's picture",
+  chip: {
+    label: "Who won's rounds",
     choices: [
-      ["steady", "A2. One frame, same sizes: the note's wave; both guesses below"],
-      ["pills", "A3. One frame: the note's wave; names, Hz and scores below"],
-      ["split", "A4. One frame: all three waves in the box; scores below"],
-      ["game", "A. As round 8 (things resize)"],
+      ["knob", "A. The knob: arrows, the note's Hz in it, yours under"],
+      ["gauge", "B. A gauge (half a dial), flatter"],
+      ["split", "C. Colour Match's chip: your halves, the knob between"],
     ],
-    def: "steady",
+    def: "knob",
   },
   score: {
     label: "Scoring",

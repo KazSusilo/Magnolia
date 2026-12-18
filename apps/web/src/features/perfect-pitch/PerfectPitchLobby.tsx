@@ -51,14 +51,18 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
 function PlaythroughPicture() {
   const main: WaveStyle = "strings";
   const behind: WaveStyle = "bars";
-  const style = useMockup("pageReveal");
+  // Locked in (round 10): A2.
+  const style: string = "steady";
   const dialLook: DialLook = "knob";
-  const t = useLoop(14);
+  // (Round 10: two rounds, you win the first, your partner the second.)
+  const full = useLoop(28);
+  const second = full >= 14;
+  const t = full % 14;
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
-  const target = 0.62;
-  const youEnd = 0.67;
-  const you = 0.24 + (youEnd - 0.24) * ease((t - 3.2) / 3.4);
-  const alex = 0.4;
+  const target = second ? 0.34 : 0.62;
+  const youEnd = second ? 0.56 : 0.67;
+  const you = (second ? 0.8 : 0.24) + (youEnd - (second ? 0.8 : 0.24)) * ease((t - 3.2) / 3.4);
+  const alex = second ? 0.37 : 0.4;
   const hzAt = (p: number) => toHz(p, 150, 1200);
   const scores = { you: score(hzAt(youEnd), hzAt(target)), alex: score(hzAt(alex), hzAt(target)) };
   const counted = ease((t - 8) / 0.7);
@@ -240,7 +244,9 @@ function SteadyPicture({
 }) {
   // (Fades: out over the 0.3 s before each change, in over the 0.3 s after.)
   const edge = Math.min(Math.abs(t - 3), Math.abs(t - 7.5), t, 14 - t);
-  const fade = { opacity: Math.min(1, edge / 0.3), transition: "opacity 80ms linear" };
+  // (As Suit Yourself's cs-fade: each part rises a little as it fades in.)
+  const k = Math.min(1, edge / 0.4);
+  const fade = { opacity: k, transform: `translateY(${((1 - k) * 6).toFixed(1)}px)` };
   const hzAt = (p: number) => Math.round(toHz(p, 150, 1200));
   const youWon = scores.you >= scores.alex;
   const box = "relative aspect-[3/1] w-full overflow-hidden rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";
@@ -259,7 +265,7 @@ function SteadyPicture({
     <div className="flex h-full items-center gap-2 rounded-[14px] px-2.5" style={{ background: `color-mix(in oklch, ${colour} 12%, var(--card))` }}>
       {style === "steady" && (
         <div className="h-7 w-14 shrink-0">
-          <SoundPicture bare style="strings" pos={pos} playing={false} held colour={colour} label="" />
+          <SoundPicture bare style="strings" pos={pos} playing held colour={colour} label="" />
         </div>
       )}
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -342,7 +348,7 @@ function SteadyPicture({
         {phase === "reveal" && (
           <div className="grid h-full w-full grid-cols-2 gap-2">
             {guess("You", youEnd, YOU, scores.you, youWon)}
-            {guess("Your partner", alex, ALEX, scores.alex, !youWon)}
+            {guess("Partner", alex, ALEX, scores.alex, !youWon)}
           </div>
         )}
       </div>

@@ -52,7 +52,10 @@ function go(update: () => void) {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   // (Round 3: a glide asked for while the tab is in the background is refused by the browser, which the dev page
   // showed as errors: there, and if one is refused anyway, the screen just changes.)
-  if (!doc.startViewTransition || reduced || document.hidden) return update();
+  // (Round 10: Suit Yourself's way instead, each screen fading up as it comes in: see the middle's key.)
+  void reduced;
+  return update();
+  if (!doc.startViewTransition || document.hidden) return update();
   const g = doc.startViewTransition(() => flushSync(update));
   for (const p of [g.ready, g.finished, g.updateCallbackDone]) p?.catch(() => {});
 }
@@ -406,7 +409,7 @@ export function PerfectPitchGame() {
           )}
         </div>
 
-        <div style={glide("pp-middle")}>
+        <div key={`${screen}-${rounds.length}`} className="cs-fade">
           {needTap && (screen === "ready" || screen === "listen" || screen === "match") ? (
             <section className={`${panel} flex flex-col items-center gap-4 p-8 text-center`}>
               <Volume2 aria-hidden className="size-10 text-primary-edge" />
@@ -858,19 +861,20 @@ function GuessCard({
     <div className="pp-rise flex w-full flex-col items-center gap-2">
       {hzValue !== null ? (
         <div
-          className="flex w-full flex-col gap-2 rounded-[22px] p-3 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+          className="relative flex w-full flex-col gap-2 rounded-[22px] p-3 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
           style={{ background: `color-mix(in oklch, ${colour} 14%, var(--card))` }}
         >
           {/* Their wave, true to their note (the owner, round 2); it moves while it plays. */}
           <SoundPicture
             style={wave}
             pos={toPos(hzValue, lo, hi)}
-            playing={playing}
+            playing
             held
             colour={colour}
             label={`${who === "you" ? "Your" : `${PARTNER}'s`} note`}
             className="aspect-[3/1] w-full"
           />
+          {playing && <SoundOn />}
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex flex-col">
               <span className="font-mono text-lg font-black">{hz(hzValue)}</span>
@@ -924,7 +928,7 @@ function Reveal({
   const [playing, setPlaying] = useState(false);
   return (
     <div className="flex flex-col items-center gap-3">
-      <section className={`${panel} flex w-full flex-col items-center gap-3 p-5`}>
+      <section className={`${panel} relative flex w-full flex-col items-center gap-3 p-5`}>
         {layout === "stack" ? (
           // B (round 6): the three waves, one under the other, each with its Hz and a play button; the scores count
           // up beside the guesses and the +1 pops on the closer one.
@@ -939,12 +943,13 @@ function Reveal({
             <SoundPicture
               style={wave}
               pos={toPos(r.target, lo, hi)}
-              playing={playing}
+              playing
               held
               colour={NOTE_COLOUR}
               label="The note"
               className="aspect-[4/1] w-full max-w-md"
             />
+            {playing && <SoundOn note />}
             <div className="flex flex-col items-center">
               <span className="text-xs font-bold text-ink-soft">The note</span>
               <div className="relative flex items-center">
@@ -1012,6 +1017,7 @@ function Won({
   total?: boolean;
 }) {
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
+  const chip = useMockup("chip");
   useEffect(() => {
     if (mine !== "again") return;
     const id = setTimeout(onAgain, 1600);
@@ -1028,13 +1034,19 @@ function Won({
           {total ? totals.alex.toFixed(1) : totals.alex} {PARTNER}
         </span>
       </p>
-      <ol className="flex flex-wrap justify-center gap-2">
-        {rounds.map((r, i) => {
-          const p = point(r);
+      <ol aria-label="Round by round" className="flex w-full flex-col items-center gap-2">
+        {chipRows(rounds.length).map((count, row, all) => {
+          const from = all.slice(0, row).reduce((a, b) => a + b, 0);
+          const widest = Math.max(...all);
           return (
-            <li key={i} className="pp-rise flex w-24 flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms` }}>
+            <li key={row} className="flex w-full justify-center gap-4">
+              {rounds.slice(from, from + count).map((r, j) => {
+                const i = from + j;
+                const p = point(r);
+                return (
+            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: all.length === 1 ? "7rem" : "5.5rem" }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
-              <DialChip r={r} lo={lo} hi={hi} look={dialLook} />
+              <DialChip r={r} lo={lo} hi={hi} look={dialLook} style={chip} />
               <span className="flex w-full justify-between px-0.5">
                 {(["you", "alex"] as const).map((w, k) => (
                   <span
@@ -1046,6 +1058,9 @@ function Won({
                   </span>
                 ))}
               </span>
+            </div>
+                );
+              })}
             </li>
           );
         })}
@@ -1228,25 +1243,82 @@ function WaveRow({
   );
 }
 
-/** Who won's round (round 9): just the knob and the three arrows, then each Hz in its colour (the note's first). */
-function DialChip({ r, lo, hi, look }: { r: Played; lo: number; hi: number; look: DialLook }) {
+/** At most two centred rows (Colour Match's): 2 → 2; 3 → 2, 1; 4 → 2, 2; 5 → 3, 2; 6 → 3, 3; 7 → 4, 3; 9 → 5, 4. */
+function chipRows(n: number): number[] {
+  if (n <= 2) return [n];
+  const top = Math.ceil(n / 2);
+  return [top, n - top];
+}
+
+/** The sound-on mark on a card while it plays (round 10). */
+function SoundOn({ note = false }: { note?: boolean }) {
   return (
-    <div className="flex w-full flex-col items-center gap-1 rounded-[14px] bg-secondary px-1.5 pt-1.5 pb-2">
-      <DialFace
-        dim
-        look={look}
-        pos={toPos(r.target, lo, hi)}
-        labels={[]}
-        marks={[
-          ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
-          ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
-          { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
-        ]}
-      />
-      <span className="font-mono text-[11px] leading-tight font-black">{hz(r.target)}</span>
+    <span aria-label="Playing" className={`cs-pop absolute ${note ? "top-3 right-3" : "top-4 right-4"} grid size-8 place-items-center rounded-full bg-[var(--on-video)] text-[var(--on-video-foreground)]`}>
+      <Volume2 aria-hidden className="size-4" />
+    </span>
+  );
+}
+
+/**
+ * Who won's round (round 10, three to compare):
+ *   knob : the knob greyed, the three arrows, the note's Hz in the knob; your Hz and your partner's under it.
+ *   gauge: half a dial (a gauge), flatter like Colour Match's chips, the three arrows on its arc, the note's Hz below.
+ *   split: Colour Match's chip: your half and your partner's half (each Hz on it), the little knob in the middle.
+ */
+function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
+  const marks = [
+    ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+    ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+    { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+  ];
+  const n = (f: number | null) => (f === null ? "—" : String(Math.round(f)));
+  const shell = "w-full overflow-hidden shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]";
+  if (style === "gauge") {
+    const at = (p: number, rad: number): [number, number] => {
+      const a = Math.PI * (1 - p);
+      return [Math.round((60 + rad * Math.cos(a)) * 10) / 10, Math.round((58 - rad * Math.sin(a)) * 10) / 10];
+    };
+    return (
+      <div className={`${shell} flex flex-col items-center bg-card px-1.5 pt-1.5 pb-1`} style={{ borderRadius: "14px" }}>
+        <svg viewBox="0 0 120 66" className="w-full" aria-hidden>
+          <path d="M14,58 A46,46 0 0 1 106,58" fill="none" stroke="var(--secondary)" strokeWidth="9" strokeLinecap="round" />
+          {[...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, k) => {
+            const [x1, y1] = at(m.pos, 18);
+            const [x2, y2] = at(m.pos, m.note ? 50 : 46);
+            return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke={m.colour} strokeWidth={m.note ? 7 : 4.5} strokeLinecap="round" />;
+          })}
+          <circle cx="60" cy="58" r="7" fill="var(--foreground)" />
+        </svg>
+        <span className="font-mono text-[11px] font-black">{n(r.target)} Hz</span>
+      </div>
+    );
+  }
+  if (style === "split")
+    return (
+      <div
+        className={`${shell} relative grid aspect-[4/3] grid-cols-2`}
+        style={{ borderRadius: "12.5% / 16.7%" }}
+      >
+        <span className="flex items-end justify-start p-1.5 font-mono text-[10px] font-black" style={{ background: "color-mix(in oklch, #2f62d6 22%, var(--card))", color: YOU_COLOUR }}>
+          {n(r.you)}
+        </span>
+        <span className="flex items-end justify-end p-1.5 font-mono text-[10px] font-black" style={{ background: "color-mix(in oklch, #e8579c 22%, var(--card))", color: ALEX_COLOUR }}>
+          {n(r.alex)}
+        </span>
+        <span className="absolute top-1/2 left-1/2 w-[52%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ boxShadow: "0 0 0 3px var(--card)" }}>
+          <DialFace dim look={look} pos={toPos(r.target, lo, hi)} labels={[]} marks={marks} />
+        </span>
+      </div>
+    );
+  return (
+    <div className={`${shell} flex flex-col items-center gap-0.5 bg-card px-1.5 pt-1 pb-1.5`} style={{ borderRadius: "14px" }}>
+      <div className="relative w-full">
+        <DialFace dim look={look} pos={toPos(r.target, lo, hi)} labels={[]} marks={marks} />
+        <span className="absolute inset-0 grid place-items-center font-mono text-[11px] font-black">{n(r.target)}</span>
+      </div>
       <span className="flex w-full justify-between px-0.5 font-mono text-[10px] leading-tight font-black">
-        <span style={{ color: YOU_COLOUR }}>{r.you === null ? "—" : Math.round(r.you)}</span>
-        <span style={{ color: ALEX_COLOUR }}>{r.alex === null ? "—" : Math.round(r.alex)}</span>
+        <span style={{ color: YOU_COLOUR }}>{n(r.you)}</span>
+        <span style={{ color: ALEX_COLOUR }}>{n(r.alex)}</span>
       </span>
     </div>
   );

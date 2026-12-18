@@ -4,7 +4,7 @@
 // the screens and sounds can be tried before the spec. Colour Match's structure, with a tone instead of a colour.
 // The real game will be refereed by the room, as Colour Match.
 import { Infinity as InfinityIcon, LogOut, Play, Square, Timer, Trophy, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { button, panel } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
@@ -35,10 +35,14 @@ type Screen = "settings" | "ready" | "listen" | "match" | "reveal" | "won";
 
 /** Moves between screens with the browser's view transitions (Colour Match's: things glide, the rest cross-fades). */
 function go(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+  type Glide = { ready?: Promise<void>; finished?: Promise<void>; updateCallbackDone?: Promise<void> };
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => Glide };
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  if (doc.startViewTransition && !reduced) doc.startViewTransition(() => flushSync(update));
-  else update();
+  // (Round 3: a glide asked for while the tab is in the background is refused by the browser, which the dev page
+  // showed as errors: there, and if one is refused anyway, the screen just changes.)
+  if (!doc.startViewTransition || reduced || document.hidden) return update();
+  const g = doc.startViewTransition(() => flushSync(update));
+  for (const p of [g.ready, g.finished, g.updateCallbackDone]) p?.catch(() => {});
 }
 const glide = (name: string): CSSProperties => ({ viewTransitionName: name });
 /** The 3-2-1 before each note (the owner, round 2: so you're ready to listen). */
@@ -47,10 +51,14 @@ const GET_READY_MS = 3000;
 const secs = (v: number | null) => (v === null ? "No limit" : `${v}s`);
 const hz = (f: number) => `${Math.round(f).toLocaleString()} Hz`;
 
+/** The range (the owner, round 3: 150 to 1,200 Hz). */
+const LO = 150;
+const HI = 1200;
 function useRange(): [number, number] {
-  const [lo, hi] = useMockup("range").split("-").map(Number) as [number, number];
-  return [lo, hi];
+  return [LO, HI];
 }
+/** A moment of quiet as the matching starts, so your note coming in doesn't tell you if you're above or below. */
+const QUIET_MS = 900;
 function useVolume() {
   const [v, setV] = useState(() => {
     try {
@@ -87,7 +95,9 @@ function useTonePlayer(kind: ToneKind, volume: number) {
   useEffect(() => () => tone.current?.stop(), []);
   // (A new tone type: the next sound uses it.)
   useEffect(() => stop, [kind, stop]);
-  return { play, stop, analyser, playing: !!analyser };
+  // (The same object between draws: the reveal's timer used to restart on every tick and never fire. Round 3.)
+  const playing = !!analyser;
+  return useMemo(() => ({ play, stop, analyser, playing }), [play, stop, analyser, playing]);
 }
 
 export function PerfectPitchGame() {
@@ -96,6 +106,7 @@ export function PerfectPitchGame() {
   const wave = useMockup("wave") as WaveStyle;
   const listenPicture = useMockup("listenPicture");
   const recap = useMockup("recap");
+  const marker = useMockup("marker");
   const guessMode = useMockup("guess");
   const zeroAt = useMockup("score") === "half" ? 600 : 1200;
   const [lo, hi] = useRange();
@@ -115,6 +126,7 @@ export function PerfectPitchGame() {
   const [dragging, setDragging] = useState(false);
   const [needTap, setNeedTap] = useState(false);
   const [ready, setReady] = useState(false);
+  const [quietUntil, setQuietUntil] = useState(0);
 
   // The room's clock, roughly: ticks while something counts down.
   useEffect(() => {
@@ -155,6 +167,8 @@ export function PerfectPitchGame() {
     const id = setTimeout(() => {
       player.stop();
       go(() => setScreen("match"));
+      setQuietUntil(Date.now() + QUIET_MS);
+      setTimeout(() => setNow(Date.now()), QUIET_MS + 20);
       setDeadline(settings.answer === null ? null : Date.now() + settings.answer * 1000);
       setNow(Date.now());
     }, settings.hear * 1000);
@@ -167,7 +181,12 @@ export function PerfectPitchGame() {
 
   // Matching: your guess plays (all the time, or only while you drag), until you lock in.
   const guessHz = toHz(guessPos, lo, hi);
-  const sounding = screen === "match" && !locked && (guessMode === "always" || dragging) && !needTap;
+  const sounding =
+    screen === "match" &&
+    !locked &&
+    (guessMode === "always" || dragging) &&
+    !needTap &&
+    now >= quietUntil;
   useEffect(() => {
     if (sounding) player.play(guessHz);
     else if (screen === "match") player.stop();
@@ -207,12 +226,18 @@ export function PerfectPitchGame() {
     [alexGuess, target, zeroAt, player],
   );
   // Both locked in: the reveal.
+  const finishRef = useRef(finishRound);
   useEffect(() => {
-    if (screen === "match" && locked && alexGuess !== null) {
-      const id = setTimeout(() => finishRound(guessHz), 400);
-      return () => clearTimeout(id);
-    }
-  }, [screen, locked, alexGuess, guessHz, finishRound]);
+    finishRef.current = finishRound;
+  });
+  const lockedHz = useRef(guessHz);
+  if (!locked) lockedHz.current = guessHz;
+  const bothIn = screen === "match" && locked && alexGuess !== null;
+  useEffect(() => {
+    if (!bothIn) return;
+    const id = setTimeout(() => finishRef.current(lockedHz.current), 400);
+    return () => clearTimeout(id);
+  }, [bothIn]);
   // Time's up: what the slider shows is locked in.
   const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
   useEffect(() => {
@@ -375,7 +400,6 @@ export function PerfectPitchGame() {
                 pos={listenPicture === "accurate" ? toPos(target, lo, hi) : 0.45}
                 playing={player.playing}
                 colour="var(--foreground)"
-                analyser={player.analyser}
                 label="The note"
                 className="pp-appear aspect-square w-full"
               />
@@ -388,8 +412,8 @@ export function PerfectPitchGame() {
                 style={wave}
                 pos={guessPos}
                 playing={sounding}
+                held={locked}
                 colour={YOU_COLOUR}
-                analyser={player.analyser}
                 label="Your note"
                 className="aspect-[2/1] w-full max-w-md"
               />
@@ -398,6 +422,7 @@ export function PerfectPitchGame() {
                 disabled={locked}
                 onChange={setGuessPos}
                 onDrag={setDragging}
+                hzText={hz(guessHz)}
               />
               {left !== null && (
                 <div className="w-full max-w-md">
@@ -412,7 +437,7 @@ export function PerfectPitchGame() {
               </p>
             </section>
           ) : screen === "reveal" && last ? (
-            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} />
+            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} marker={marker} />
           ) : screen === "won" ? (
             <Won rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
           ) : null}
@@ -643,11 +668,13 @@ function PitchSlider({
   onChange,
   onDrag,
   disabled,
+  hzText,
 }: {
   pos: number;
   onChange: (p: number) => void;
   onDrag: (d: boolean) => void;
   disabled: boolean;
+  hzText: string;
 }) {
   return (
     <div className="flex w-full max-w-md flex-col gap-1.5">
@@ -665,11 +692,15 @@ function PitchSlider({
         onPointerCancel={() => onDrag(false)}
         onKeyDown={() => onDrag(true)}
         onKeyUp={() => onDrag(false)}
-        className="pp-pitch h-9 w-full cursor-pointer appearance-none rounded-full disabled:cursor-default"
-        style={{ ["--p" as string]: `${pos * 100}%` }}
+        className="colour-bar h-9 w-full cursor-pointer appearance-none rounded-full disabled:cursor-default"
+        style={{
+          background: "linear-gradient(to right, #c9d8fb, #ffd43b 50%, #ffc0dc)",
+          ["--here" as string]: YOU_COLOUR,
+        }}
       />
       <div className="flex justify-between text-xs font-bold text-ink-soft">
         <span>Low</span>
+        <span className="font-mono text-sm font-black text-foreground">{hzText}</span>
         <span>High</span>
       </div>
     </div>
@@ -771,9 +802,10 @@ function GuessCard({
         >
           {/* Their wave, true to their note (the owner, round 2); it moves while it plays. */}
           <SoundPicture
-            style={playing ? (wave === "still" ? "flow" : wave) : "still"}
+            style={wave}
             pos={toPos(hzValue, lo, hi)}
             playing={playing}
+            held
             colour={colour}
             label={`${who === "you" ? "Your" : `${PARTNER}'s`} note`}
             className="aspect-[3/1] w-full"
@@ -810,7 +842,11 @@ function Reveal({
   over,
   ready,
   onReady,
+  wave,
+  marker,
 }: {
+  wave: WaveStyle;
+  marker: string;
   r: Played;
   point: string;
   lo: number;
@@ -831,9 +867,10 @@ function Reveal({
         </span>
         {/* The note's own wave, true to it at last (the owner, round 2). */}
         <SoundPicture
-          style={playing ? "flow" : "still"}
+          style={wave}
           pos={toPos(r.target, lo, hi)}
           playing={playing}
+          held
           colour="var(--foreground)"
           label="The note"
           className="aspect-[3/1] w-full max-w-md"
@@ -845,12 +882,34 @@ function Reveal({
           </div>
           <PlayButton f={r.target} kind={kind} volume={volume} label="Play the note" onPlaying={setPlaying} />
         </div>
-        {/* All three on the slider's scale: the note, and each guess in its person's colour. */}
-        <div className="relative w-full max-w-md pt-10 pb-2">
-          <div className="h-2 rounded-full bg-secondary" />
-          <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl" style={{ left: at(r.target)! }} aria-hidden>
-            ★
-          </span>
+        {/* All three on the slider's scale: the note (a pin with its name, or a glowing zone), each guess in its
+            person's colour (round 3: no star). */}
+        <div className="relative w-full max-w-md pt-12 pb-2">
+          <div className="relative h-2 rounded-full bg-secondary">
+            {marker === "zone" ? (
+              <span
+                className="absolute -top-2 h-6 -translate-x-1/2 rounded-full"
+                style={{
+                  left: at(r.target)!,
+                  width: "9%",
+                  background: "color-mix(in oklch, var(--primary) 45%, transparent)",
+                  boxShadow: "0 0 14px var(--primary)",
+                }}
+              />
+            ) : null}
+          </div>
+          {marker === "zone" ? (
+            <span className="absolute top-3 -translate-x-1/2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-black text-primary-foreground" style={{ left: at(r.target)! }}>
+              The note
+            </span>
+          ) : (
+            <span className="absolute top-2 flex -translate-x-1/2 flex-col items-center" style={{ left: at(r.target)! }}>
+              <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-black whitespace-nowrap text-background">
+                The note
+              </span>
+              <span className="h-7 w-1 rounded-full bg-foreground" />
+            </span>
+          )}
           {(
             [
               [r.you, YOU_COLOUR, "You"],
@@ -859,15 +918,15 @@ function Reveal({
           ).map(
             ([f, c, n]) =>
               f !== null && (
-                <span key={n} className="absolute bottom-[calc(50%-10px)] flex -translate-x-1/2 flex-col-reverse items-center" style={{ left: at(f)! }}>
+                <span key={n} className="absolute top-[3.4rem] flex -translate-x-1/2 -translate-y-1/2 flex-col items-center" style={{ left: at(f)! }}>
                   <span className="size-5 rounded-full ring-4 ring-card" style={{ background: c }} />
-                  <span className="mb-1 text-[10px] font-black" style={{ color: c }}>
+                  <span className="mt-1 text-[10px] font-black" style={{ color: c }}>
                     {n}
                   </span>
                 </span>
               ),
           )}
-          <div className="mt-4 flex justify-between text-xs font-bold text-ink-soft">
+          <div className="mt-6 flex justify-between text-xs font-bold text-ink-soft">
             <span>Low</span>
             <span>High</span>
           </div>
@@ -989,7 +1048,7 @@ function RoundRecap({ r, style, lo, hi }: { r: Played; style: string; lo: number
           f === null ? (
             <div key={k} className="h-4" />
           ) : (
-            <SoundPicture key={k} style="still" pos={toPos(f, lo, hi)} playing={false} colour={c} label="" className="h-5 w-full !rounded-md !shadow-none" />
+            <SoundPicture key={k} style="flow" pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" className="h-5 w-full !rounded-md !shadow-none" />
           ),
         )}
         <span className="text-center font-mono text-[10px] font-black">{hz(r.target)}</span>
@@ -998,9 +1057,7 @@ function RoundRecap({ r, style, lo, hi }: { r: Played; style: string; lo: number
   return (
     <div className="flex w-full flex-col gap-1 rounded-xl bg-secondary px-2 pt-4 pb-1.5">
       <div className="relative h-1.5 rounded-full bg-card">
-        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-sm leading-none" style={{ left: at(r.target) }}>
-          ★
-        </span>
+        <span className="absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground" style={{ left: at(r.target) }} />
         {r.you !== null && (
           <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: at(r.you), background: YOU_COLOUR }} />
         )}

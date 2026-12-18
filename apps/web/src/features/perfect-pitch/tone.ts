@@ -1,12 +1,12 @@
 // MOCKUP (exp/perfect-pitch-mockups): Perfect Pitch's sound, made in the browser (Web Audio): one tone at a time,
-// faded in and out so it never clicks, its pitch gliding as the slider moves. Nothing is recorded or sent.
+// faded in and out gently, its pitch gliding as the slider moves. Nothing is recorded or sent. Round 3 (the owner:
+// "Pure is close but not perfect"): richer pure tones, each with a soft room around it (a short reverb) and gentle
+// fades, so it sounds like a played note rather than a test beep.
 
-export type ToneKind = "sine" | "triangle" | "warm" | "hollow" | "buzzy";
-
-/** Each tone's own loudness, so switching between them doesn't jump in volume (squares and saws are much louder). */
-const LEVEL: Record<ToneKind, number> = { sine: 1, triangle: 0.85, warm: 0.6, hollow: 0.3, buzzy: 0.3 };
+export type ToneKind = "pure" | "room" | "warm" | "glass" | "pad";
 
 let ctx: AudioContext | null = null;
+let room: AudioBuffer | null = null;
 export function audio(): AudioContext {
   ctx ??= new AudioContext();
   return ctx;
@@ -17,6 +17,43 @@ export async function allowSound() {
   await audio().resume();
 }
 
+/** A small room's echo (made, not recorded): a short burst of noise fading out over ~1.4 s. */
+function roomEcho(a: AudioContext): AudioBuffer {
+  if (room) return room;
+  const len = Math.floor(a.sampleRate * 1.4);
+  room = a.createBuffer(2, len, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = room.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+  }
+  return room;
+}
+
+/** Each tone's partials: [multiple of the note, loudness, detune in cents]. Pitch is always the note's. */
+const PARTIALS: Record<ToneKind, Array<[number, number, number]>> = {
+  pure: [[1, 1, 0]],
+  room: [[1, 1, 0]],
+  warm: [
+    [1, 1, 0],
+    [2, 0.12, 0],
+    [3, 0.04, 0],
+  ],
+  glass: [
+    [1, 1, 0],
+    [2, 0.18, 0],
+    [4, 0.06, 0],
+  ],
+  // (Three, a hair apart either side: a soft shimmer, still heard as the one note.)
+  pad: [
+    [1, 0.6, -5],
+    [1, 0.6, 5],
+    [1, 0.5, 0],
+    [2, 0.06, 0],
+  ],
+};
+const WET: Record<ToneKind, number> = { pure: 0, room: 0.28, warm: 0.3, glass: 0.4, pad: 0.38 };
+const ATTACK: Record<ToneKind, number> = { pure: 0.04, room: 0.07, warm: 0.08, glass: 0.03, pad: 0.18 };
+
 export interface Tone {
   setFreq(hz: number): void;
   setVolume(v: number): void;
@@ -24,56 +61,70 @@ export interface Tone {
   analyser: AnalyserNode;
 }
 
-/** A tone at `hz`, at `volume` (0–1 of a comfortable maximum), faded in over 40 ms. */
+/** A tone at `hz`, at `volume` (0–1 of a comfortable maximum), faded in. */
 export function playTone(kind: ToneKind, hz: number, volume: number): Tone {
   const a = audio();
-  const osc = a.createOscillator();
-  const gain = a.createGain();
+  const now = a.currentTime;
+  const env = a.createGain();
   const master = a.createGain();
   const analyser = a.createAnalyser();
   analyser.fftSize = 2048;
-  let filter: BiquadFilterNode | null = null;
-  if (kind === "warm") {
-    // An organ-like tone: the note and a few softer overtones.
-    const real = new Float32Array([0, 1, 0.45, 0.22, 0.1, 0.05]);
-    osc.setPeriodicWave(a.createPeriodicWave(real, new Float32Array(real.length)));
-  } else if (kind === "hollow" || kind === "buzzy") {
-    osc.type = kind === "hollow" ? "square" : "sawtooth";
-    // (Softened: the harshest overtones taken off.)
-    filter = a.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 2400;
-  } else {
-    osc.type = kind;
+  // (A gentle top cut: nothing sharp at the high end.)
+  const soft = a.createBiquadFilter();
+  soft.type = "lowpass";
+  soft.frequency.value = 5000;
+  const partials = PARTIALS[kind];
+  const total = partials.reduce((t, [, l]) => t + l, 0);
+  const oscs = partials.map(([mult, level, detune]) => {
+    const o = a.createOscillator();
+    o.type = "sine";
+    o.frequency.value = hz * mult;
+    o.detune.value = detune;
+    const g = a.createGain();
+    g.gain.value = level / total;
+    o.connect(g).connect(env);
+    o.start();
+    return { o, mult };
+  });
+  env.gain.setValueAtTime(0, now);
+  env.gain.linearRampToValueAtTime(1, now + ATTACK[kind]);
+  env.connect(soft);
+  // Dry and the room's echo, mixed.
+  const dry = a.createGain();
+  dry.gain.value = 1 - WET[kind] * 0.5;
+  soft.connect(dry).connect(master);
+  if (WET[kind] > 0) {
+    const verb = a.createConvolver();
+    verb.buffer = roomEcho(a);
+    const wet = a.createGain();
+    wet.gain.value = WET[kind];
+    soft.connect(verb).connect(wet).connect(master);
   }
-  osc.frequency.value = hz;
-  const now = a.currentTime;
-  gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(LEVEL[kind], now + 0.04);
   // (A comfortable maximum: even at full volume, no louder than about a third of what the device can do.)
   master.gain.value = Math.max(0, Math.min(1, volume)) * 0.35;
-  osc.connect(gain);
-  (filter ? (gain.connect(filter), filter) : gain).connect(master);
   master.connect(analyser);
   analyser.connect(a.destination);
-  osc.start();
   let stopped = false;
   return {
     analyser,
     setFreq(f) {
-      if (!stopped) osc.frequency.setTargetAtTime(f, a.currentTime, 0.015);
+      if (stopped) return;
+      for (const { o, mult } of oscs) o.frequency.setTargetAtTime(f * mult, a.currentTime, 0.015);
     },
     setVolume(v) {
-      if (!stopped) master.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * 0.35, a.currentTime, 0.02);
+      if (!stopped)
+        master.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * 0.35, a.currentTime, 0.02);
     },
     stop() {
       if (stopped) return;
       stopped = true;
       const t = a.currentTime;
-      gain.gain.cancelScheduledValues(t);
-      gain.gain.setValueAtTime(gain.gain.value, t);
-      gain.gain.linearRampToValueAtTime(0, t + 0.08);
-      osc.stop(t + 0.1);
+      env.gain.cancelScheduledValues(t);
+      env.gain.setValueAtTime(env.gain.value, t);
+      // (A soft release, and the room's echo dies away after it.)
+      env.gain.setTargetAtTime(0, t, 0.06);
+      for (const { o } of oscs) o.stop(t + 0.5);
+      setTimeout(() => master.disconnect(), 2000);
     },
   };
 }

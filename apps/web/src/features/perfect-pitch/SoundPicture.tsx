@@ -1,11 +1,12 @@
 "use client";
 
 // MOCKUP (exp/perfect-pitch-mockups): what's on screen while a tone plays (the owner: "I want the users to feel
-// immersed"). Five ways, picked in the panel. `pos` is the pitch on the slider (0 low, 1 high): higher sounds draw
-// tighter or faster; no numbers (nothing to memorise).
-import { useEffect, useRef, useState } from "react";
+// immersed"). Round 3: the flowing wave kept, and four richer looks (the owner: "the wave looks too simple, it
+// doesn't really look cool"): a ribbon of many fine lines twisting, a glowing neon line, strings, and a filled wave.
+// `pos` is the pitch on the slider (0 low, 1 high): higher sounds draw tighter and faster.
+import { useEffect, useId, useState } from "react";
 
-export type WaveStyle = "still" | "flow" | "bars" | "rings" | "scope";
+export type WaveStyle = "flow" | "ribbon" | "glow" | "strings" | "filled";
 
 const lessMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -27,147 +28,138 @@ function useTime(on: boolean): number {
   return t;
 }
 
-function sinePath(cycles: number, phase: number, amp: number, w = 400, h = 160) {
-  const pts: string[] = [];
-  for (let x = 0; x <= w; x += 4) {
-    // (Fading to flat at both ends, so the wave sits inside its card.)
-    const edge = Math.sin((Math.PI * x) / w);
-    const y = h / 2 + Math.sin((x / w) * cycles * 2 * Math.PI + phase) * amp * edge;
-    pts.push(`${x === 0 ? "M" : "L"}${x},${y.toFixed(1)}`);
+const W = 400;
+const H = 160;
+/** The wave's points: `cycles` across, fading flat at both ends so it sits inside its card. */
+function points(cycles: number, phase: number, amp: number, step = 4): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let x = 0; x <= W; x += step) {
+    const edge = Math.sin((Math.PI * x) / W);
+    out.push([x, H / 2 + Math.sin((x / W) * cycles * 2 * Math.PI + phase) * amp * edge]);
   }
-  return pts.join(" ");
+  return out;
 }
+const path = (pts: Array<[number, number]>) =>
+  pts.map(([x, y], i) => `${i ? "L" : "M"}${x},${y.toFixed(1)}`).join(" ");
 
 export function SoundPicture({
   style,
   pos,
   playing,
+  held = false,
   colour,
-  analyser,
   label,
   className = "",
 }: {
   style: WaveStyle;
   pos: number;
   playing: boolean;
+  /** Not playing, but showing its shape at full size (locked in, or at the reveal). */
+  held?: boolean;
   /** The wave's colour (the person's, or the ink for the note itself). */
   colour: string;
-  analyser?: AnalyserNode | null;
   label: string;
   className?: string;
 }) {
-  const t = useTime(playing && style !== "still");
+  const id = useId().replace(/:/g, "");
+  const moving = playing && !lessMotion();
+  const live = useTime(moving);
+  const t = moving ? live : 0.6;
   const cycles = 2 + pos * 9;
-  const amp = playing ? 52 : 6;
+  const speed = 6 + pos * 14;
+  const amp = playing || held ? 52 : 5;
+  const second = `color-mix(in oklch, ${colour} 55%, #8b5cf6)`;
   return (
     <div
       role="img"
       aria-label={label}
-      className={`relative grid place-items-center overflow-hidden rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${className}`}
-      style={{ background: `color-mix(in oklch, ${colour} 10%, var(--card))` }}
+      className={`relative grid place-items-center overflow-hidden rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${className}`}
+      style={{ background: `color-mix(in oklch, ${colour} 9%, var(--card))` }}
     >
-      {style === "still" && (
-        <svg viewBox="0 0 400 160" className="w-[88%]">
-          <path d={sinePath(cycles, 0, 52)} fill="none" stroke={colour} strokeWidth="6" strokeLinecap="round" />
-        </svg>
-      )}
-      {style === "flow" && (
-        <svg viewBox="0 0 400 160" className="w-[88%]">
-          <path
-            d={sinePath(cycles, -t * (4 + pos * 10), amp * 0.55)}
-            fill="none"
-            stroke={colour}
-            strokeOpacity={0.35}
-            strokeWidth="4"
-            strokeLinecap="round"
-          />
-          <path
-            d={sinePath(cycles, -t * (6 + pos * 14), amp)}
-            fill="none"
-            stroke={colour}
-            strokeWidth="6"
-            strokeLinecap="round"
-          />
-        </svg>
-      )}
-      {style === "bars" && (
-        <div className="flex h-[60%] w-[80%] items-center justify-between">
-          {Array.from({ length: 21 }, (_, i) => {
-            const k = Math.abs(i - 10) / 10;
-            const h = playing
-              ? 18 + 70 * (0.5 + 0.5 * Math.sin(t * (5 + pos * 12) + i * (0.6 + pos))) * (1 - k * 0.6)
-              : 8;
-            return (
-              <span
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-[92%] overflow-visible">
+        <defs>
+          <filter id={`g${id}`} x="-20%" y="-60%" width="140%" height="220%">
+            <feGaussianBlur stdDeviation="5" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <linearGradient id={`l${id}`} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stopColor={colour} />
+            <stop offset="0.5" stopColor={second} />
+            <stop offset="1" stopColor={colour} />
+          </linearGradient>
+          <linearGradient id={`f${id}`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0" stopColor={colour} stopOpacity="0.55" />
+            <stop offset="0.5" stopColor={second} stopOpacity="0.15" />
+            <stop offset="1" stopColor={colour} stopOpacity="0.55" />
+          </linearGradient>
+        </defs>
+        {style === "flow" && (
+          <>
+            <path d={path(points(cycles, -t * (speed * 0.7), amp * 0.55))} fill="none" stroke={colour} strokeOpacity={0.35} strokeWidth="4" strokeLinecap="round" />
+            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={colour} strokeWidth="6" strokeLinecap="round" />
+          </>
+        )}
+        {style === "ribbon" && (
+          // Many fine lines, each the wave at a different turn of a twisting ribbon.
+          <g filter={`url(#g${id})`}>
+            {Array.from({ length: 18 }, (_, k) => {
+              const turn = Math.cos(t * 1.6 + (k / 18) * Math.PI);
+              return (
+                <path
+                  key={k}
+                  d={path(points(cycles, -t * speed + k * 0.05, amp * turn))}
+                  fill="none"
+                  stroke={`url(#l${id})`}
+                  strokeOpacity={0.25 + 0.75 * Math.abs(turn)}
+                  strokeWidth="1.3"
+                />
+              );
+            })}
+          </g>
+        )}
+        {style === "glow" && (
+          <g>
+            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={colour} strokeWidth="10" strokeLinecap="round" filter={`url(#g${id})`} opacity={0.7} />
+            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={`url(#l${id})`} strokeWidth="5" strokeLinecap="round" />
+            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke="white" strokeOpacity={0.85} strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        )}
+        {style === "strings" && (
+          <g filter={`url(#g${id})`}>
+            {[1, 0.78, 0.56, 0.36, 0.18].map((k, i) => (
+              <path
                 key={i}
-                className="w-[3.2%] rounded-full"
-                style={{ height: `${h}%`, background: colour, transition: "height 60ms linear" }}
+                d={path(points(cycles, -t * speed + i * 0.35, amp * k))}
+                fill="none"
+                stroke={`url(#l${id})`}
+                strokeOpacity={1 - i * 0.16}
+                strokeWidth={4 - i * 0.6}
+                strokeLinecap="round"
               />
+            ))}
+          </g>
+        )}
+        {style === "filled" &&
+          (() => {
+            const top = points(cycles, -t * speed, amp);
+            const bottom = top.map(([x, y]) => [x, H - y] as [number, number]);
+            const area = `${path(top)} ${bottom
+              .slice()
+              .reverse()
+              .map(([x, y]) => `L${x},${y.toFixed(1)}`)
+              .join(" ")} Z`;
+            return (
+              <g>
+                <path d={area} fill={`url(#f${id})`} />
+                <path d={path(top)} fill="none" stroke={`url(#l${id})`} strokeWidth="3.5" strokeLinecap="round" />
+                <path d={path(bottom)} fill="none" stroke={`url(#l${id})`} strokeWidth="3.5" strokeLinecap="round" />
+              </g>
             );
-          })}
-        </div>
-      )}
-      {style === "rings" && (
-        <div className="relative aspect-square h-[78%]">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className={`absolute inset-0 rounded-full border-[5px] ${playing && !lessMotion() ? "pp-ring" : ""}`}
-              style={{
-                borderColor: colour,
-                animationDuration: `${2.2 - pos * 1.4}s`,
-                animationDelay: `${(i * (2.2 - pos * 1.4)) / 3}s`,
-                opacity: playing ? undefined : 0.25,
-                transform: playing ? undefined : `scale(${0.4 + i * 0.25})`,
-              }}
-            />
-          ))}
-          <span className="absolute inset-[38%] rounded-full" style={{ background: colour }} />
-        </div>
-      )}
-      {style === "scope" && <Scope analyser={analyser ?? null} playing={playing} colour={colour} />}
+          })()}
+      </svg>
     </div>
   );
-}
-
-/** The tone's real waveform, drawn as it plays (an oscilloscope). */
-function Scope({ analyser, playing, colour }: { analyser: AnalyserNode | null; playing: boolean; colour: string }) {
-  const el = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = el.current;
-    if (!c) return;
-    const g = c.getContext("2d")!;
-    const data = new Float32Array(2048);
-    let f = 0;
-    const draw = () => {
-      const w = (c.width = c.clientWidth * 2);
-      const h = (c.height = c.clientHeight * 2);
-      g.clearRect(0, 0, w, h);
-      g.lineWidth = 8;
-      g.lineCap = "round";
-      g.strokeStyle = getComputedStyle(c).color;
-      g.beginPath();
-      if (analyser && playing) analyser.getFloatTimeDomainData(data);
-      else data.fill(0);
-      // (Starts where the wave crosses upwards, so it stands still instead of jittering.)
-      let s = 0;
-      for (let i = 1; i < 1024; i++)
-        if (data[i - 1]! < 0 && data[i]! >= 0) {
-          s = i;
-          break;
-        }
-      const n = 700;
-      for (let i = 0; i < n; i++) {
-        const x = (i / n) * w;
-        const y = h / 2 - (data[s + i] ?? 0) * h * 1.6;
-        if (i === 0) g.moveTo(x, y);
-        else g.lineTo(x, y);
-      }
-      g.stroke();
-      f = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(f);
-  }, [analyser, playing]);
-  return <canvas ref={el} className="h-[70%] w-[88%]" style={{ color: colour }} />;
 }

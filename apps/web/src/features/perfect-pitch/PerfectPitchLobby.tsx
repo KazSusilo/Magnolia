@@ -89,8 +89,9 @@ function RoundPicture() {
           </>
         )}
         {phase === "reveal" && (
-          <span className="cs-pop absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-3xl" style={{ left: `${target * 100}%` }}>
-            ★
+          <span className="cs-pop absolute -top-7 flex -translate-x-1/2 flex-col items-center" style={{ left: `${target * 100}%` }}>
+            <span className="rounded-full bg-foreground px-2 py-0.5 text-[10px] font-black whitespace-nowrap text-background">The note</span>
+            <span className="h-9 w-1 rounded-full bg-foreground" />
           </span>
         )}
       </div>

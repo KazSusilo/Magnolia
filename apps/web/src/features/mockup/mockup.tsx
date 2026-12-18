@@ -12,45 +12,45 @@ export const OPTIONS = {
   name: {
     label: "Name",
     choices: [
-      ["Perfect Pitch", "Perfect Pitch"],
-      ["Pitch Perfect", "Pitch Perfect (also a film's title)"],
-      ["Pitch Match", "Pitch Match (Colour Match's twin)"],
-      ["Tune In", "Tune In"],
-      ["Sound Check", "Sound Check"],
-      ["Hum Along", "Hum Along"],
+      ["Pitch Perfect", "Pitch Perfect (your pick for now)"],
+      ["Same Wavelength", "Same Wavelength"],
+      ["Note to Self", "Note to Self"],
+      ["Pitch Please", "Pitch Please"],
+      ["Tuned In", "Tuned In"],
+      ["Ear Candy", "Ear Candy"],
+      ["Hear Me Out", "Hear Me Out"],
     ],
-    def: "Perfect Pitch",
+    def: "Pitch Perfect",
   },
   tone: {
     label: "Tone",
     choices: [
-      ["sine", "1. Pure (a smooth sine: your pick)"],
-      ["triangle", "2. Soft (a triangle: a little brighter)"],
-      ["warm", "3. Warm (organ-like: a few overtones)"],
-      ["hollow", "4. Hollow (a softened square, like a clarinet)"],
-      ["buzzy", "5. Buzzy (a softened sawtooth, like a synth)"],
+      ["room", "1. Pure, with a soft room around it"],
+      ["warm", "2. Pure and warm (a whisper of overtones)"],
+      ["glass", "3. Glassy (a bell-like shine)"],
+      ["pad", "4. Soft pad (a gentle shimmer)"],
+      ["pure", "5. Pure, plain (round 1's)"],
     ],
-    def: "sine",
-  },
-  range: {
-    label: "Range",
-    choices: [
-      ["150-1500", "150 Hz to 1,500 Hz (recommended)"],
-      ["200-1200", "200 Hz to 1,200 Hz (narrower, gentler)"],
-      ["100-2000", "100 Hz to 2,000 Hz (wider)"],
-    ],
-    def: "150-1500",
+    def: "room",
   },
   wave: {
-    label: "Sound picture",
+    label: "Wave look",
     choices: [
-      ["still", "A. A still wave (a picture)"],
-      ["flow", "B. A flowing wave (tighter when higher)"],
-      ["bars", "C. Bars bouncing"],
-      ["rings", "D. Rings pulsing out"],
-      ["scope", "E. The real sound, drawn live"],
+      ["ribbon", "A. A ribbon of fine lines, twisting"],
+      ["glow", "B. A glowing neon line"],
+      ["strings", "C. Strings, vibrating together"],
+      ["filled", "D. A filled wave, mirrored"],
+      ["flow", "E. The flowing wave (round 2's)"],
     ],
-    def: "flow",
+    def: "ribbon",
+  },
+  marker: {
+    label: "The note at the reveal",
+    choices: [
+      ["pin", "A. A pin: \"The note\" above the line"],
+      ["zone", "B. A glowing zone on the line"],
+    ],
+    def: "pin",
   },
   listenPicture: {
     label: "While the note plays",
@@ -128,7 +128,11 @@ export type OptionKey = keyof typeof OPTIONS;
 
 const read = (k: OptionKey) => {
   try {
-    return localStorage.getItem(`mockup:pp:${k}`) ?? OPTIONS[k].def;
+    const v = localStorage.getItem(`mockup:pp:${k}`);
+    // (A choice from an earlier round that's gone now: the default.)
+    return v !== null && (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).some(([x]) => x === v)
+      ? v
+      : OPTIONS[k].def;
   } catch {
     return OPTIONS[k].def;
   }

@@ -87,8 +87,9 @@ export function SoundPicture({
       const x = (i + 0.5) / n;
       const edge = Math.sin(Math.PI * x);
       const wave = Math.abs(Math.sin(x * cycles * Math.PI + (playing ? -t * speed * 0.5 : 0.6)));
-      const h = 8 + (amp / 52) * 130 * wave * edge;
-      return <rect key={i} x={i * (W / n) + 3} y={H / 2 - h / 2} width={W / n - 6} height={h} rx={(W / n - 6) / 2} fill={stroke} />;
+      // (Rounded, so the server and the browser draw the same.)
+      const h = Math.round((8 + (amp / 52) * 130 * wave * edge) * 10) / 10;
+      return <rect key={i} x={i * (W / n) + 3} y={Math.round((H / 2 - h / 2) * 10) / 10} width={W / n - 6} height={h} rx={(W / n - 6) / 2} fill={stroke} />;
     });
   } else if (style === "three")
     // Three strings, clean: the note and two softer echoes of it.

@@ -21,7 +21,9 @@ export interface Mark {
 
 const C = 120;
 const rad = (d: number) => (d * Math.PI) / 180;
-const at = (r: number, deg: number): [number, number] => [C + r * Math.sin(rad(deg)), C - r * Math.cos(rad(deg))];
+// (Rounded: the server and the browser work out sines a hair differently, which broke the page's hydration.)
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const at = (r: number, deg: number): [number, number] => [r2(C + r * Math.sin(rad(deg))), r2(C - r * Math.cos(rad(deg)))];
 /** The fixed scale's angle for a pitch (B, C, D): -135° low to 135° high. */
 const scaleDeg = (p: number) => -135 + p * 270;
 /** How far the safe's disc turns from low to high, and the jog wheel's. */
@@ -107,9 +109,9 @@ export function DialFace({
             })}
           {look === "knob" &&
             labels.map(([p, text]) => {
-              const [x, y] = at(134, scaleDeg(p));
+              const [x, y] = at(136, scaleDeg(p));
               return (
-                <text key={text} x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--muted-foreground)">
+                <text key={text} x={x} y={y + 5} textAnchor="middle" fontSize="15" fontWeight="800" fill="var(--muted-foreground)">
                   {text}
                 </text>
               );

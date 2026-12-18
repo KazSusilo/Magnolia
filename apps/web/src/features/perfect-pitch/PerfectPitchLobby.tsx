@@ -49,8 +49,9 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
  * reveal: the note's wave, yours and your partner's, each with its Hz, the scores counting up, the +1 to the closer.
  */
 function PlaythroughPicture() {
-  const main = useMockup("wave") as WaveStyle;
-  const behind: WaveStyle = main === "bars" ? "strings" : "bars";
+  const main: WaveStyle = "strings";
+  const behind: WaveStyle = "bars";
+  const style = useMockup("pageReveal");
   const dialLook: DialLook = "knob";
   const t = useLoop(14);
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
@@ -80,20 +81,90 @@ function PlaythroughPicture() {
       )}
     </div>
   );
+  const dial = (
+    <DialFace
+      dim
+      look={dialLook}
+      pos={target}
+      labels={labels}
+      marks={[
+        { pos: alex, colour: ALEX },
+        { pos: youEnd, colour: YOU },
+        { pos: target, colour: "var(--primary)", note: true },
+      ]}
+    />
+  );
+  const counter = (sc: number, colour: string, won: boolean, big = false) => (
+    <span className={`flex items-center gap-1.5 font-black tabular-nums ${big ? "text-2xl" : "text-xl"}`} style={{ color: colour }}>
+      {(sc * counted).toFixed(1)}
+      {won && plusOne && <span className="cm-pop rounded-full bg-primary px-2 text-xs leading-5 text-primary-foreground">+1</span>}
+    </span>
+  );
+  // A guess under the dial: its wave, Hz and score (the game's guess card, small).
+  const tile = (label: string, pos: number, colour: string, sc: number, won: boolean) => (
+    <div className="cs-pop flex flex-col gap-1 rounded-[14px] p-2" style={{ background: `color-mix(in oklch, ${colour} 12%, var(--card))` }}>
+      <SoundPicture style={main} pos={pos} playing held colour={colour} label="" className="aspect-[3/1] w-full !rounded-[10px]" />
+      <div className="flex items-center justify-between px-1">
+        <span className="font-mono text-sm font-black">{Math.round(hzAt(pos))} Hz</span>
+        {counter(sc, colour, won)}
+      </div>
+    </div>
+  );
+  // Just the name, Hz and score.
+  const pill = (label: string, pos: number, colour: string, sc: number, won: boolean) => (
+    <div className="cs-pop flex items-center justify-between rounded-[14px] px-3 py-2" style={{ background: `color-mix(in oklch, ${colour} 12%, var(--card))` }}>
+      <span className="flex flex-col">
+        <span className="text-[11px] font-bold" style={{ color: colour }}>
+          {label}
+        </span>
+        <span className="font-mono text-sm font-black">{Math.round(hzAt(pos))} Hz</span>
+      </span>
+      {counter(sc, colour, won)}
+    </div>
+  );
   return (
-    <div className={`${panel} flex min-h-[27rem] flex-col gap-4 p-6`}>
+    <div className={`${panel} flex min-h-[29rem] flex-col gap-4 p-6`}>
       {phase === "reveal" ? (
-        <div className="flex flex-1 flex-col justify-center gap-2.5">
-          {row("The note", target, "var(--primary)")}
-          {row("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
-          {row("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
-        </div>
+        // The reveal, as in the game (round 8), three ways to compare (the panel's "Its page's reveal").
+        style === "rows" ? (
+          <div className="flex flex-1 flex-col justify-center gap-2">
+            <div className="mx-auto w-[46%]">{dial}</div>
+            {row("The note", target, "var(--primary)")}
+            {row("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
+            {row("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
+          </div>
+        ) : style === "dial" ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3">
+            <div className="flex flex-col items-center">
+              <span className="text-[11px] font-bold text-ink-soft">The note</span>
+              <span className="font-mono text-3xl font-black">{Math.round(hzAt(target))} Hz</span>
+            </div>
+            <div className="w-[62%]">{dial}</div>
+            <div className="grid w-full grid-cols-2 gap-2">
+              {pill("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
+              {pill("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3">
+            <SoundPicture style={main} pos={target} playing held colour="var(--primary)" label="" className="aspect-[4/1] w-full" />
+            <div className="flex flex-col items-center">
+              <span className="text-[11px] font-bold text-ink-soft">The note</span>
+              <span className="font-mono text-2xl font-black">{Math.round(hzAt(target))} Hz</span>
+            </div>
+            <div className="w-[46%]">{dial}</div>
+            <div className="grid w-full grid-cols-2 gap-2">
+              {tile("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
+              {tile("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
+            </div>
+          </div>
+        )
       ) : (
         <>
           <div className={`relative ${phase === "listen" ? "[&_svg]:blur-[8px]" : ""}`}>
             <SoundPicture
               style={phase === "listen" ? behind : main}
-              pos={phase === "listen" ? 0.5 + 0.47 * Math.sin((t * 2 * Math.PI) / 1.7) : you}
+              pos={phase === "listen" ? 0.45 : you}
               playing
               colour={phase === "listen" ? "var(--primary)" : YOU}
               label=""
@@ -102,12 +173,9 @@ function PlaythroughPicture() {
             {phase === "listen" && <span className="absolute right-4 bottom-2 text-2xl font-black tabular-nums">{3 - Math.floor(t)}</span>}
           </div>
           <div className="mx-auto w-[58%]">
+            {/* (While the note plays the dial waits, greyed, as Colour Match's bars: round 8.) */}
             {phase === "listen" ? (
-              <div className="grid aspect-square place-items-center">
-                <span className="pp-breathe text-7xl font-black" style={{ color: "var(--primary)" }}>
-                  ?
-                </span>
-              </div>
+              <DialFace dim look={dialLook} pos={0.24} marks={[]} labels={labels} />
             ) : (
               <DialFace look={dialLook} pos={you} marks={[{ pos: you, colour: YOU }]} labels={labels} />
             )}

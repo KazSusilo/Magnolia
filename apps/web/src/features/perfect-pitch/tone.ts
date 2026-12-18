@@ -138,10 +138,16 @@ export const toPos = (hz: number, lo: number, hi: number) => Math.log(hz / lo) /
 /** How far off, in cents (100 a semitone, 1,200 an octave): + is high. */
 export const centsOff = (guess: number, target: number) => 1200 * Math.log2(guess / target);
 
-/** 100 exact, down to 0 at an octave off (or half an octave, the harder option). */
+/**
+ * A full 100 within 10 cents (a tenth of a semitone: about the smallest difference people can hear, so "spot on"
+ * scores 100; round 8, the owner got 244 Hz on 244 Hz and saw 99.9), then down to 0 at an octave off (or half an
+ * octave, the harder option).
+ */
+export const SPOT_ON_CENTS = 10;
 export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200): number {
   const c = Math.abs(centsOff(guess, target));
-  return Math.round(Math.max(0, 100 * (1 - c / zeroAt)) * 10) / 10;
+  if (c <= SPOT_ON_CENTS) return 100;
+  return Math.round(Math.max(0, 100 * (1 - (c - SPOT_ON_CENTS) / (zeroAt - SPOT_ON_CENTS))) * 10) / 10;
 }
 
 /** How far off, in plain words. */
@@ -149,7 +155,8 @@ export function offWords(guess: number, target: number): string {
   const c = centsOff(guess, target);
   const a = Math.abs(c);
   const way = c > 0 ? "high" : "low";
-  if (a < 25) return "Spot on";
+  if (a <= SPOT_ON_CENTS) return "Spot on";
+  if (a < 25) return `A hair ${way}`;
   if (a < 100) return `A touch ${way}`;
   if (a < 300) return `A little ${way}`;
   if (a < 700) return `Too ${way}`;

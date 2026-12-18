@@ -117,14 +117,16 @@ export function PerfectPitchGame() {
   const name = useMockup("name");
   // Locked in (round 5): tone 1, the strings, blurred while the note plays, your guess heard until you lock in.
   const kind: ToneKind = "room";
-  const wave = useMockup("wave") as WaveStyle;
+  // Locked in (round 8): the strings; bars behind the blur.
+  const wave: WaveStyle = "strings";
+  const format = useMockup("format");
   const recap = useMockup("recap");
   // Locked in (round 6): dial B, the knob.
   const dialLook: DialLook = "knob";
   const dialLabels = DIAL_LABELS;
   // (Round 7: the reveal stays A; behind the blur, the look you didn't pick.)
   const layout: string = "sides";
-  const behind: WaveStyle = wave === "bars" ? "strings" : "bars";
+  const behind: WaveStyle = "bars";
   const guessMode = "always";
   const zeroAt = useMockup("score") === "half" ? 600 : 1200;
   const [lo, hi] = useRange();
@@ -133,7 +135,8 @@ export function PerfectPitchGame() {
 
   const [screen, setScreen] = useState<Screen>("settings");
   // (The owner, round 2: 5 s, 30 s, best of 5.)
-  const [settings, setSettings] = useState<Settings>({ hear: 5, answer: 30, bestOf: 5 });
+  // (The owner, round 8: 3 s to hear, 20 s to answer.)
+  const [settings, setSettings] = useState<Settings>({ hear: 3, answer: 20, bestOf: 5 });
   const [rounds, setRounds] = useState<Played[]>([]);
   const [target, setTarget] = useState(440);
   const [guessPos, setGuessPos] = useState(0.5);
@@ -266,13 +269,22 @@ export function PerfectPitchGame() {
     r.scores[0] === r.scores[1] ? (r.scores[0] === 0 ? "none" : "both") : r.scores[0] > r.scores[1] ? "you" : "alex";
   const totals = rounds.reduce(
     (t, r) => {
+      if (format === "total")
+        return { you: t.you + (r.scores[0] ?? 0), alex: t.alex + (r.scores[1] ?? 0) };
       const p = point(r);
       return { you: t.you + (p === "you" || p === "both" ? 1 : 0), alex: t.alex + (p === "alex" || p === "both" ? 1 : 0) };
     },
     { you: 0, alex: 0 },
   );
-  const need = Math.ceil(settings.bestOf / 2);
-  const over = totals.you >= need || totals.alex >= need || rounds.length >= settings.bestOf;
+  // (Round 8, three formats to try: best of N; first to N; N rounds, every point counts.)
+  const n = settings.bestOf;
+  const most = format === "firstto" ? 2 * n - 1 : n;
+  const over =
+    format === "total"
+      ? rounds.length >= n
+      : format === "firstto"
+        ? totals.you >= n || totals.alex >= n || rounds.length >= most
+        : totals.you >= Math.ceil(n / 2) || totals.alex >= Math.ceil(n / 2) || rounds.length >= n;
 
   const next = () => {
     if (over) return go(() => setScreen("won"));
@@ -349,13 +361,22 @@ export function PerfectPitchGame() {
 
   const last = rounds.at(-1);
   const callPaused = screen === "ready" || screen === "listen" || screen === "match";
+  // At the reveal, the sound icon shows on each camera for a moment (round 8), then goes.
+  const [soundBack, setSoundBack] = useState(false);
+  useEffect(() => {
+    if (screen !== "reveal") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSoundBack(true);
+    const id = setTimeout(() => setSoundBack(false), 1800);
+    return () => clearTimeout(id);
+  }, [screen]);
 
   return (
     <div className="relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-24 sm:px-8">
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">Magnolia</span>
         <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
-          <RoundBar screen={screen} rounds={rounds} bestOf={settings.bestOf} point={point} totals={totals} name={name} />
+          <RoundBar screen={screen} rounds={rounds} bestOf={format === "firstto" ? Math.max(rounds.length + (over ? 0 : 1), n) : n} point={point} totals={totals} name={name} total={format === "total"} />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
           <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-bold text-muted-foreground">
@@ -370,7 +391,7 @@ export function PerfectPitchGame() {
       <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <div style={glide("pp-cam-you")}>
-            <Camera who="you" muted={callPaused} />
+            <Camera who="you" muted={callPaused} soundBack={soundBack} />
           </div>
           {screen === "reveal" && last && layout !== "stack" && (
             <GuessCard who="you" hzValue={last.you} target={last.target} score={last.scores[0]} won={["you", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
@@ -393,6 +414,7 @@ export function PerfectPitchGame() {
             </section>
           ) : screen === "settings" ? (
             <SettingsScreen
+              format={format}
               name={name}
               settings={settings}
               onSettings={setSettings}
@@ -454,13 +476,13 @@ export function PerfectPitchGame() {
           ) : screen === "reveal" && last ? (
             <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} dialLook={dialLook} labels={dialLabels} layout={layout} />
           ) : screen === "won" ? (
-            <Won rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={dialLabels} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
+            <Won total={format === "total"} rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={dialLabels} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
           ) : null}
         </div>
 
         <div className="flex flex-col gap-3">
           <div style={glide("pp-cam-alex")}>
-            <Camera who="alex" muted={callPaused} />
+            <Camera who="alex" muted={callPaused} soundBack={soundBack} />
           </div>
           {screen === "reveal" && last && layout !== "stack" && (
             <GuessCard who="alex" hzValue={last.alex} target={last.target} score={last.scores[1]} won={["alex", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
@@ -479,6 +501,7 @@ function RoundBar({
   point,
   totals,
   name,
+  total = false,
 }: {
   screen: Screen;
   rounds: Played[];
@@ -486,6 +509,7 @@ function RoundBar({
   point: (r: Played) => string;
   totals: { you: number; alex: number };
   name: string;
+  total?: boolean;
 }) {
   if (screen === "settings")
     return <span className="rounded-full bg-foreground px-3 py-1 text-sm font-extrabold text-background">{name}</span>;
@@ -511,8 +535,10 @@ function RoundBar({
         );
       })}
       <span className="ml-2 rounded-full bg-card px-3 py-1 font-extrabold shadow-[0_0_0_2px_var(--border)]">
-        <span style={{ color: YOU_COLOUR }}>You {totals.you}</span> –{" "}
-        <span style={{ color: ALEX_COLOUR }}>{totals.alex} {PARTNER}</span>
+        <span style={{ color: YOU_COLOUR }}>You {total ? totals.you.toFixed(1) : totals.you}</span> –{" "}
+        <span style={{ color: ALEX_COLOUR }}>
+          {total ? totals.alex.toFixed(1) : totals.alex} {PARTNER}
+        </span>
       </span>
     </div>
   );
@@ -523,7 +549,7 @@ const Dot = ({ colour }: { colour: string }) => (
 );
 
 /** A camera, as in the room; while the call's sound is paused it says so. */
-function Camera({ who, muted }: { who: "you" | "alex"; muted: boolean }) {
+function Camera({ who, muted, soundBack = false }: { who: "you" | "alex"; muted: boolean; soundBack?: boolean }) {
   const colour = who === "you" ? YOU_COLOUR : ALEX_COLOUR;
   return (
     <figure className="halo relative aspect-[3/4] rounded-[22px] bg-card" style={{ "--person-color": colour } as React.CSSProperties}>
@@ -533,9 +559,13 @@ function Camera({ who, muted }: { who: "you" | "alex"; muted: boolean }) {
       >
         <span className="text-6xl font-black text-foreground/25">{who === "you" ? "You" : "A"}</span>
       </div>
-      {muted && (
-        <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-xs font-bold text-[var(--on-video-foreground)]">
-          <VolumeX aria-hidden className="size-3.5" /> Call sound paused
+      {(muted || soundBack) && (
+        <span
+          key={muted ? "off" : "on"}
+          aria-label={muted ? "Call sound paused" : "Call sound back on"}
+          className={`cs-pop absolute top-3 left-3 grid size-9 place-items-center rounded-full bg-[var(--on-video)] text-[var(--on-video-foreground)] ${soundBack && !muted ? "pp-fade-away" : ""}`}
+        >
+          {muted ? <VolumeX aria-hidden className="size-4" /> : <Volume2 aria-hidden className="size-4" />}
         </span>
       )}
       <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
@@ -547,6 +577,7 @@ function Camera({ who, muted }: { who: "you" | "alex"; muted: boolean }) {
 }
 
 function SettingsScreen({
+  format,
   name,
   settings,
   onSettings,
@@ -562,6 +593,7 @@ function SettingsScreen({
   onVolume: (v: number) => void;
   kind: ToneKind;
   onReady: () => void;
+  format: string;
 }) {
   const [testing, setTesting] = useState<Tone | null>(null);
   const test = () => {
@@ -587,7 +619,13 @@ function SettingsScreen({
       </p>
       <Choice title="Hear the note for" options={HEAR} mine={settings.hear} show={secs} onPick={(hear) => onSettings({ ...settings, hear })} />
       <Choice title="Time to answer" options={ANSWER} mine={settings.answer} show={secs} onPick={(answer) => onSettings({ ...settings, answer })} />
-      <Choice title="Match" options={BEST} mine={settings.bestOf} show={(v) => `Best of ${v}`} onPick={(bestOf) => onSettings({ ...settings, bestOf })} />
+      <Choice
+        title="Match"
+        options={BEST}
+        mine={settings.bestOf}
+        show={(v) => (format === "total" ? `${v} rounds` : format === "firstto" ? `First to ${v}` : `Best of ${v}`)}
+        onPick={(bestOf) => onSettings({ ...settings, bestOf })}
+      />
       {/* The sound check (the owner: know what to expect before it starts; quiet to begin with). */}
       <div className="flex w-full max-w-md flex-col items-center gap-2 rounded-2xl bg-secondary p-4">
         <p className="text-sm font-bold text-ink-soft">Sound check</p>
@@ -877,9 +915,6 @@ function Reveal({
   return (
     <div className="flex flex-col items-center gap-3">
       <section className={`${panel} flex w-full flex-col items-center gap-3 p-5`}>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-bold">
-          <Volume2 aria-hidden className="size-3.5" /> Call sound back on
-        </span>
         {layout === "stack" ? (
           // B (round 6): the three waves, one under the other, each with its Hz and a play button; the scores count
           // up beside the guesses and the +1 pops on the closer one.
@@ -898,17 +933,20 @@ function Reveal({
               held
               colour={NOTE_COLOUR}
               label="The note"
-              className="aspect-[3/1] w-full max-w-md"
+              className="aspect-[4/1] w-full max-w-md"
             />
-            <div className="flex items-center gap-3">
-              <div className="flex flex-col items-center">
-                <span className="text-xs font-bold text-ink-soft">The note</span>
+            <div className="flex flex-col items-center">
+              <span className="text-xs font-bold text-ink-soft">The note</span>
+              <div className="relative flex items-center">
                 <span className="font-mono text-4xl font-black">{hz(r.target)}</span>
+                {/* (Beside the Hz, level with it, without pushing the Hz off centre.) */}
+                <span className="absolute left-full ml-3">
+                  <PlayButton f={r.target} kind={kind} volume={volume} label="Play the note" onPlaying={setPlaying} />
+                </span>
               </div>
-              <PlayButton f={r.target} kind={kind} volume={volume} label="Play the note" onPlaying={setPlaying} />
             </div>
             {/* The dial you tuned with, dimmed, turned to the note: only where everyone landed stands out. */}
-            <div className="w-full max-w-[12rem]">
+            <div className="w-full max-w-[16rem]">
               <DialFace
                 dim
                 look={dialLook}
@@ -941,6 +979,7 @@ function Reveal({
 }
 
 function Won({
+  total = false,
   rounds,
   totals,
   point,
@@ -962,6 +1001,7 @@ function Won({
   wave: WaveStyle;
   dialLook: DialLook;
   labels: Array<[number, string]>;
+  total?: boolean;
 }) {
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
   useEffect(() => {
@@ -975,8 +1015,10 @@ function Won({
       <Trophy aria-hidden className="size-10 text-primary" />
       <h2 className="text-3xl font-extrabold">{outcome === "draw" ? "Draw" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}</h2>
       <p className="text-lg font-bold">
-        <span style={{ color: YOU_COLOUR }}>You {totals.you}</span> –{" "}
-        <span style={{ color: ALEX_COLOUR }}>{totals.alex} {PARTNER}</span>
+        <span style={{ color: YOU_COLOUR }}>You {total ? totals.you.toFixed(1) : totals.you}</span> –{" "}
+        <span style={{ color: ALEX_COLOUR }}>
+          {total ? totals.alex.toFixed(1) : totals.alex} {PARTNER}
+        </span>
       </p>
       <ol className="flex flex-wrap justify-center gap-2">
         {rounds.map((r, i) => {
@@ -1094,7 +1136,8 @@ function SweepingStrings({ playing, style }: { playing: boolean; style: WaveStyl
   return (
     <SoundPicture
       style={style}
-      pos={0.5 + 0.47 * Math.sin((t * 2 * Math.PI) / 1.7)}
+      // (Round 8: just the bars, bouncing as they do: their shape is already nothing like the note's strings.)
+      pos={0.45}
       playing={playing}
       colour={NOTE_COLOUR}
       label="The note"

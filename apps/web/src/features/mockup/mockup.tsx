@@ -26,22 +26,13 @@ export const OPTIONS = {
     ],
     def: "Pitch Perfect",
   },
-  reveal: {
-    label: "The reveal",
+  wave: {
+    label: "Wave look",
     choices: [
-      ["sides", "A. The note and the dimmed dial; your waves under the cameras"],
-      ["stack", "B. All three waves stacked in the middle"],
+      ["strings", "Strings (bars go behind the blur)"],
+      ["bars", "Bars (strings go behind the blur)"],
     ],
-    def: "sides",
-  },
-  behind: {
-    label: "Behind the blur",
-    choices: [
-      ["sweeps", "A. Strings sweeping up and down, again and again"],
-      ["wander", "B. Strings wandering, never settling"],
-      ["bars", "C. Bars bouncing"],
-    ],
-    def: "sweeps",
+    def: "strings",
   },
   recap: {
     label: "Who won's rounds",

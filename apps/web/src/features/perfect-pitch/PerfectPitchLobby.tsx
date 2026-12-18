@@ -10,6 +10,8 @@ import { ThemeToggle } from "@/features/theme/theme";
 import { ChoiceCard } from "@/features/photobooth/PhotoboothLobby";
 import { useMockup } from "@/features/mockup/mockup";
 import { DialFace, type DialLook } from "./PitchDial";
+import { SoundPicture, type WaveStyle } from "./SoundPicture";
+import { score, toHz } from "./tone";
 
 const YOU = "#2f62d6";
 const ALEX = "#e8579c";
@@ -42,72 +44,79 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
 }
 
 /**
- * A round, played through (the owner, round 4): the note plays (gold, its countdown); you turn your dial to your
- * guess (the yellow answer bar draining); then the reveal: the note's needle, where your partner landed, the point.
+ * A round, played through (round 7, the owner: the reveal as the game's): the note plays, blurred (the other look
+ * behind the blur, sweeping, never the note); you turn your dial (your wave, the yellow answer bar draining); then the
+ * reveal: the note's wave, yours and your partner's, each with its Hz, the scores counting up, the +1 to the closer.
  */
 function PlaythroughPicture() {
+  const main = useMockup("wave") as WaveStyle;
+  const behind: WaveStyle = main === "bars" ? "strings" : "bars";
   const dialLook: DialLook = "knob";
-  const t = useLoop(12);
+  const t = useLoop(14);
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
   const target = 0.62;
-  const you = 0.24 + (target + 0.05 - 0.24) * ease((t - 3.2) / 3.4);
+  const youEnd = 0.67;
+  const you = 0.24 + (youEnd - 0.24) * ease((t - 3.2) / 3.4);
   const alex = 0.4;
-  const card = "relative grid place-items-center rounded-[18px] bg-secondary";
-  const needles =
-    phase === "reveal"
-      ? [
-          { pos: alex, colour: ALEX },
-          { pos: you, colour: YOU },
-          { pos: target, colour: "var(--primary)", note: true },
-        ]
-      : [{ pos: you, colour: YOU }];
+  const hzAt = (p: number) => toHz(p, 150, 1200);
+  const scores = { you: score(hzAt(youEnd), hzAt(target)), alex: score(hzAt(alex), hzAt(target)) };
+  const counted = ease((t - 8) / 0.7);
+  const plusOne = t > 8.8;
+  const labels = Array.from({ length: 7 }, (_, k) => [k / 6, String(Math.round((150 * Math.pow(8, k / 6)) / 10) * 10)] as [number, string]);
+  const row = (label: string, pos: number, colour: string, sc?: number, won?: boolean) => (
+    <div className="cs-pop flex items-center gap-3 rounded-[16px] p-2 pr-3" style={{ background: `color-mix(in oklch, ${colour} 12%, var(--card))` }}>
+      <SoundPicture style={main} pos={pos} playing held colour={colour} label="" className="aspect-[5/2] w-28 shrink-0 !rounded-[12px]" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[11px] font-bold" style={{ color: colour === "var(--primary)" ? undefined : colour }}>
+          {label}
+        </span>
+        <span className="font-mono text-base font-black">{Math.round(hzAt(pos))} Hz</span>
+      </div>
+      {sc !== undefined && (
+        <span className="flex items-center gap-1.5 text-xl font-black tabular-nums" style={{ color: colour }}>
+          {(sc * counted).toFixed(1)}
+          {won && plusOne && <span className="cm-pop rounded-full bg-primary px-2 text-xs leading-5 text-primary-foreground">+1</span>}
+        </span>
+      )}
+    </div>
+  );
   return (
-    <div className={`${panel} flex flex-col gap-4 p-6`}>
-      {/* (The note blurred while it plays, as in the game: round 6.) */}
-      <div className={`${card} aspect-[3/1] ${phase === "listen" ? "[&_svg]:blur-[8px]" : ""}`}>
-        <svg viewBox="0 0 400 120" className="w-[88%]">
-          {[1, 0.7, 0.45, 0.25].map((k, i) => (
-            <path
-              key={i}
-              d={wavePath(phase === "listen" ? 2 + (0.5 + 0.45 * Math.sin(t * 3.7)) * 9 : 2 + (phase === "reveal" ? target : you) * 9, -t * 8 + i * 0.35, 40 * k)}
-              fill="none"
-              stroke={phase === "match" ? YOU : "var(--primary)"}
-              strokeOpacity={1 - i * 0.2}
-              strokeWidth={4 - i * 0.7}
-              strokeLinecap="round"
+    <div className={`${panel} flex min-h-[27rem] flex-col gap-4 p-6`}>
+      {phase === "reveal" ? (
+        <div className="flex flex-1 flex-col justify-center gap-2.5">
+          {row("The note", target, "var(--primary)")}
+          {row("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
+          {row("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
+        </div>
+      ) : (
+        <>
+          <div className={`relative ${phase === "listen" ? "[&_svg]:blur-[8px]" : ""}`}>
+            <SoundPicture
+              style={phase === "listen" ? behind : main}
+              pos={phase === "listen" ? 0.5 + 0.47 * Math.sin((t * 2 * Math.PI) / 1.7) : you}
+              playing
+              colour={phase === "listen" ? "var(--primary)" : YOU}
+              label=""
+              className="aspect-[3/1] w-full"
             />
-          ))}
-        </svg>
-        {phase === "listen" && <span className="absolute right-4 bottom-2 text-2xl font-black tabular-nums">{3 - Math.floor(t)}</span>}
-      </div>
-      <div className="mx-auto w-[62%]">
-        {phase === "listen" ? (
-          <div className="grid aspect-square place-items-center">
-            <span className="pp-breathe text-7xl font-black" style={{ color: "var(--primary)" }}>
-              ?
-            </span>
+            {phase === "listen" && <span className="absolute right-4 bottom-2 text-2xl font-black tabular-nums">{3 - Math.floor(t)}</span>}
           </div>
-        ) : (
-          <DialFace
-            look={dialLook}
-            pos={phase === "reveal" ? target : you}
-            marks={needles}
-            labels={Array.from({ length: 7 }, (_, k) => [k / 6, String(Math.round((150 * Math.pow(8, k / 6)) / 10) * 10)] as [number, string])}
-          />
-        )}
-      </div>
-      <div className="flex h-8 items-center justify-center">
-        {phase === "match" && (
+          <div className="mx-auto w-[58%]">
+            {phase === "listen" ? (
+              <div className="grid aspect-square place-items-center">
+                <span className="pp-breathe text-7xl font-black" style={{ color: "var(--primary)" }}>
+                  ?
+                </span>
+              </div>
+            ) : (
+              <DialFace look={dialLook} pos={you} marks={[{ pos: you, colour: YOU }]} labels={labels} />
+            )}
+          </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-            <div className="h-full origin-left bg-primary" style={{ transform: `scaleX(${1 - (t - 3) / 4.5})` }} />
+            {phase === "match" && <div className="h-full origin-left bg-primary" style={{ transform: `scaleX(${1 - (t - 3) / 4.5})` }} />}
           </div>
-        )}
-        {phase === "reveal" && (
-          <span className="cs-pop rounded-full px-4 py-1 text-sm font-black" style={{ background: "color-mix(in oklch, #2f62d6 18%, var(--card))", color: YOU }}>
-            You +1
-          </span>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

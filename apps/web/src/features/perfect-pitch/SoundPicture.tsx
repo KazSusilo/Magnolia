@@ -5,7 +5,7 @@
 // the pitch (0 low, 1 high): higher sounds draw tighter and faster.
 import { useEffect, useId, useState } from "react";
 
-export type WaveStyle = "strings" | "three" | "harp" | "plucked" | "echo";
+export type WaveStyle = "strings" | "bars" | "three" | "harp" | "plucked" | "echo";
 
 const lessMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -80,7 +80,17 @@ export function SoundPicture({
     body = [1, 0.78, 0.56, 0.36, 0.18].map((k, i) => (
       <path key={i} d={path(points(cycles, -t * speed + i * 0.35, amp * k))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.16} strokeWidth={4 - i * 0.6} strokeLinecap="round" />
     ));
-  else if (style === "three")
+  else if (style === "bars") {
+    // Bars (round 7): their heights follow the wave across, so a higher note packs more peaks and bounces faster.
+    const n = 26;
+    body = Array.from({ length: n }, (_, i) => {
+      const x = (i + 0.5) / n;
+      const edge = Math.sin(Math.PI * x);
+      const wave = Math.abs(Math.sin(x * cycles * Math.PI + (playing ? -t * speed * 0.5 : 0.6)));
+      const h = 8 + (amp / 52) * 130 * wave * edge;
+      return <rect key={i} x={i * (W / n) + 3} y={H / 2 - h / 2} width={W / n - 6} height={h} rx={(W / n - 6) / 2} fill={stroke} />;
+    });
+  } else if (style === "three")
     // Three strings, clean: the note and two softer echoes of it.
     body = [1, 0.6, 0.3].map((k, i) => (
       <path key={i} d={path(points(cycles, -t * speed + i * 0.5, amp * k))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.3} strokeWidth={4.5 - i * 1.2} strokeLinecap="round" />

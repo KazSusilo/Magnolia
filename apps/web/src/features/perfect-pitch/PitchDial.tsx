@@ -63,10 +63,10 @@ export function DialFace({
   const rim = "var(--border)";
   const shade = "var(--edge)";
   const markers = (r: number, deg: (m: Mark) => number) =>
-    // (The note's drawn last, on top.)
-    [...marks].sort((a, b) => Number(!!a.note) - Number(!!b.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} />);
+    // (The note's bigger arrow drawn first, behind: a guess on top of it still shows, framed by the note's yellow.)
+    [...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} />);
   return (
-    <svg viewBox="-12 -12 264 264" className={`${size} select-none`} aria-hidden>
+    <svg viewBox="-28 -28 296 296" className={`${size} select-none`} aria-hidden>
       {look === "safe" && (
         <>
           <g style={{ transform: `rotate(${pos * SAFE_TURN}deg)`, transformOrigin: `${C}px ${C}px`, transition: "transform 60ms linear" }}>
@@ -107,7 +107,7 @@ export function DialFace({
             })}
           {look === "knob" &&
             labels.map(([p, text]) => {
-              const [x, y] = at(114, scaleDeg(p));
+              const [x, y] = at(134, scaleDeg(p));
               return (
                 <text key={text} x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--muted-foreground)">
                   {text}

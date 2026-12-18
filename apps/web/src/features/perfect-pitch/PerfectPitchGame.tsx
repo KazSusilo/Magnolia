@@ -117,13 +117,14 @@ export function PerfectPitchGame() {
   const name = useMockup("name");
   // Locked in (round 5): tone 1, the strings, blurred while the note plays, your guess heard until you lock in.
   const kind: ToneKind = "room";
-  const wave: WaveStyle = "strings";
+  const wave = useMockup("wave") as WaveStyle;
   const recap = useMockup("recap");
   // Locked in (round 6): dial B, the knob.
   const dialLook: DialLook = "knob";
   const dialLabels = DIAL_LABELS;
-  const layout = useMockup("reveal");
-  const behind = useMockup("behind");
+  // (Round 7: the reveal stays A; behind the blur, the look you didn't pick.)
+  const layout: string = "sides";
+  const behind: WaveStyle = wave === "bars" ? "strings" : "bars";
   const guessMode = "always";
   const zeroAt = useMockup("score") === "half" ? 600 : 1200;
   const [lo, hi] = useRange();
@@ -1076,11 +1077,8 @@ function RoundRecap({
   );
 }
 
-/**
- * Behind the blur while the note plays (round 6, never the real note): A, the strings sweeping up and down the range
- * again and again; B, the strings wandering about it; C, bars bouncing.
- */
-function SweepingStrings({ playing, style }: { playing: boolean; style: string }) {
+/** Behind the blur while the note plays (round 7): the other look, sweeping up and down the range, never the note. */
+function SweepingStrings({ playing, style }: { playing: boolean; style: WaveStyle }) {
   const [t, setT] = useState(0);
   useEffect(() => {
     if (!playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1093,26 +1091,10 @@ function SweepingStrings({ playing, style }: { playing: boolean; style: string }
     f = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(f);
   }, [playing]);
-  if (style === "bars")
-    return (
-      <div role="img" aria-label="The note" className="pp-appear grid aspect-square w-full place-items-center overflow-hidden rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]" style={{ background: "color-mix(in oklch, var(--primary) 9%, var(--card))" }}>
-        <svg viewBox="0 0 400 200" className="w-[88%]">
-          {Array.from({ length: 24 }, (_, i) => {
-            const h = playing ? 20 + 150 * Math.abs(Math.sin(t * (3 + (i % 5)) + i * 0.7)) * (0.5 + 0.5 * Math.sin(((i + 0.5) / 24) * Math.PI)) : 12;
-            return <rect key={i} x={i * 16.5 + 3} y={100 - h / 2} width="10" height={h} rx="5" fill="var(--primary)" />;
-          })}
-        </svg>
-      </div>
-    );
-  // A: three passes up and down in 5 s; B: two waves mixed, so it never settles.
-  const pos =
-    style === "wander"
-      ? 0.5 + 0.3 * Math.sin(t * 3.1) + 0.17 * Math.sin(t * 7.7 + 1)
-      : 0.5 + 0.47 * Math.sin((t * 2 * Math.PI) / 1.7);
   return (
     <SoundPicture
-      style="strings"
-      pos={Math.min(1, Math.max(0, pos))}
+      style={style}
+      pos={0.5 + 0.47 * Math.sin((t * 2 * Math.PI) / 1.7)}
       playing={playing}
       colour={NOTE_COLOUR}
       label="The note"

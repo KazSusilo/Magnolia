@@ -70,8 +70,9 @@ export function SoundPicture({
   const speed = 6 + pos * 14;
   const amp = playing || held ? 52 : 5;
   // (The note's gold stays gold: a lighter gold, not violet, which made it orange.)
+  // (The note's yellow stays the buttons' yellow all along: round 6.)
   const second = colour.includes("primary")
-    ? "var(--primary-edge)"
+    ? "var(--primary)"
     : `color-mix(in oklch, ${colour} 55%, #8b5cf6)`;
   const stroke = `url(#l${id})`;
   let body: React.ReactNode = null;
@@ -104,7 +105,7 @@ export function SoundPicture({
       <path key={i} d={path(points(cycles, -(t - i * 0.06) * speed, amp * (1 - i * 0.08)))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.2} strokeWidth={i === 0 ? 4 : 2} strokeLinecap="round" />
     ));
   const svg = (
-    <svg viewBox={`0 0 ${W} ${H}`} className={bare ? "size-full" : "w-[92%] overflow-visible"} preserveAspectRatio={bare ? "none" : undefined}>
+    <svg viewBox={`0 0 ${W} ${H}`} className={bare ? "size-full" : "max-h-[86%] w-[92%]"} preserveAspectRatio={bare ? "none" : undefined}>
       <defs>
         <filter id={`g${id}`} x="-20%" y="-60%" width="140%" height="220%">
           <feGaussianBlur stdDeviation="4" result="b" />

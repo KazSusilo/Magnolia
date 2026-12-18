@@ -9,7 +9,8 @@ const EVENT = "mockup-options";
 export const JUMP_EVENT = "mockup-jump";
 
 // Locked in (round 5): the line "Catch the tone, dial it in, closest ear takes the win", tone 1 (a soft room), the
-// strings, the blurred strings while the note plays, your guess heard until you lock in, the home line.
+// strings, the blurred strings while the note plays, your guess heard until you lock in, the home line; dial B
+// (the knob, round 6).
 export const OPTIONS = {
   name: {
     label: "Name",
@@ -25,15 +26,22 @@ export const OPTIONS = {
     ],
     def: "Pitch Perfect",
   },
-  dial: {
-    label: "The dial",
+  reveal: {
+    label: "The reveal",
     choices: [
-      ["safe", "A. A combination-lock dial (turns under an arrow)"],
-      ["knob", "B. A solid knob with a pointer, Hz round it"],
-      ["ring", "C. A solid knob in a ring of lights"],
-      ["jog", "D. A big wheel to spin (finest tuning)"],
+      ["sides", "A. The note and the dimmed dial; your waves under the cameras"],
+      ["stack", "B. All three waves stacked in the middle"],
     ],
-    def: "safe",
+    def: "sides",
+  },
+  behind: {
+    label: "Behind the blur",
+    choices: [
+      ["sweeps", "A. Strings sweeping up and down, again and again"],
+      ["wander", "B. Strings wandering, never settling"],
+      ["bars", "C. Bars bouncing"],
+    ],
+    def: "sweeps",
   },
   recap: {
     label: "Who won's rounds",

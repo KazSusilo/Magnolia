@@ -46,7 +46,7 @@ function wavePath(cycles: number, phase: number, amp: number, w = 400, h = 120) 
  * guess (the yellow answer bar draining); then the reveal: the note's needle, where your partner landed, the point.
  */
 function PlaythroughPicture() {
-  const dialLook = useMockup("dial") as DialLook;
+  const dialLook: DialLook = "knob";
   const t = useLoop(12);
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
   const target = 0.62;
@@ -63,12 +63,13 @@ function PlaythroughPicture() {
       : [{ pos: you, colour: YOU }];
   return (
     <div className={`${panel} flex flex-col gap-4 p-6`}>
-      <div className={`${card} aspect-[3/1]`}>
+      {/* (The note blurred while it plays, as in the game: round 6.) */}
+      <div className={`${card} aspect-[3/1] ${phase === "listen" ? "[&_svg]:blur-[8px]" : ""}`}>
         <svg viewBox="0 0 400 120" className="w-[88%]">
           {[1, 0.7, 0.45, 0.25].map((k, i) => (
             <path
               key={i}
-              d={wavePath(phase === "listen" ? 2 + target * 9 : 2 + (phase === "reveal" ? target : you) * 9, -t * 8 + i * 0.35, 40 * k)}
+              d={wavePath(phase === "listen" ? 2 + (0.5 + 0.45 * Math.sin(t * 3.7)) * 9 : 2 + (phase === "reveal" ? target : you) * 9, -t * 8 + i * 0.35, 40 * k)}
               fill="none"
               stroke={phase === "match" ? YOU : "var(--primary)"}
               strokeOpacity={1 - i * 0.2}
@@ -82,7 +83,7 @@ function PlaythroughPicture() {
       <div className="mx-auto w-[62%]">
         {phase === "listen" ? (
           <div className="grid aspect-square place-items-center">
-            <span className="pp-breathe text-7xl font-black" style={{ color: "var(--primary-edge)" }}>
+            <span className="pp-breathe text-7xl font-black" style={{ color: "var(--primary)" }}>
               ?
             </span>
           </div>
@@ -91,7 +92,7 @@ function PlaythroughPicture() {
             look={dialLook}
             pos={phase === "reveal" ? target : you}
             marks={needles}
-            labels={[150, 200, 300, 400, 600, 800, 1200].map((f) => [Math.log(f / 150) / Math.log(8), String(f)] as [number, string])}
+            labels={Array.from({ length: 7 }, (_, k) => [k / 6, String(Math.round((150 * Math.pow(8, k / 6)) / 10) * 10)] as [number, string])}
           />
         )}
       </div>

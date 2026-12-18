@@ -49,7 +49,9 @@ export function DialFace({
   labels,
   centre,
   size = "w-full",
+  dim = false,
 }: {
+  dim?: boolean;
   look: DialLook;
   pos: number;
   marks: Mark[];
@@ -93,6 +95,8 @@ export function DialFace({
       )}
       {(look === "knob" || look === "ring") && (
         <>
+          {/* (Dimmed at the reveal: only where everyone landed stands out.) */}
+          <g opacity={dim ? 0.4 : 1}>
           {look === "ring" &&
             Array.from({ length: 31 }, (_, i) => {
               const p = i / 30;
@@ -127,6 +131,7 @@ export function DialFace({
               return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={rim} strokeWidth="2" />;
             })}
             <rect x={C - 4} y={C - 72} width="8" height="26" rx="4" fill="var(--foreground)" />
+          </g>
           </g>
           {look === "knob" && markers(100, (m) => scaleDeg(m.pos))}
           {look === "ring" && marks.filter((m) => m.note || marks.length > 1).length > 1 && markers(118, (m) => scaleDeg(m.pos))}

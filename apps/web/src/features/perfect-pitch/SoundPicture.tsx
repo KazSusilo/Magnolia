@@ -1,12 +1,11 @@
 "use client";
 
-// MOCKUP (exp/perfect-pitch-mockups): what's on screen while a tone plays (the owner: "I want the users to feel
-// immersed"). Round 3: the flowing wave kept, and four richer looks (the owner: "the wave looks too simple, it
-// doesn't really look cool"): a ribbon of many fine lines twisting, a glowing neon line, strings, and a filled wave.
-// `pos` is the pitch on the slider (0 low, 1 high): higher sounds draw tighter and faster.
+// MOCKUP (exp/perfect-pitch-mockups): what's on screen while a tone plays. Round 4 (the owner: "I like the Strings
+// wave look… get rid of the other options and show more along this idea"): strings, and four more like it. `pos` is
+// the pitch (0 low, 1 high): higher sounds draw tighter and faster.
 import { useEffect, useId, useState } from "react";
 
-export type WaveStyle = "flow" | "ribbon" | "glow" | "strings" | "filled";
+export type WaveStyle = "strings" | "three" | "harp" | "plucked" | "echo";
 
 const lessMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,12 +29,12 @@ function useTime(on: boolean): number {
 
 const W = 400;
 const H = 160;
-/** The wave's points: `cycles` across, fading flat at both ends so it sits inside its card. */
-function points(cycles: number, phase: number, amp: number, step = 4): Array<[number, number]> {
+/** The wave's points: `cycles` across, fading flat at both ends (where a string is held). */
+function points(cycles: number, phase: number, amp: number, mid = H / 2): Array<[number, number]> {
   const out: Array<[number, number]> = [];
-  for (let x = 0; x <= W; x += step) {
+  for (let x = 0; x <= W; x += 4) {
     const edge = Math.sin((Math.PI * x) / W);
-    out.push([x, H / 2 + Math.sin((x / W) * cycles * 2 * Math.PI + phase) * amp * edge]);
+    out.push([x, mid + Math.sin((x / W) * cycles * 2 * Math.PI + phase) * amp * edge]);
   }
   return out;
 }
@@ -50,16 +49,18 @@ export function SoundPicture({
   colour,
   label,
   className = "",
+  bare = false,
 }: {
   style: WaveStyle;
   pos: number;
   playing: boolean;
   /** Not playing, but showing its shape at full size (locked in, or at the reveal). */
   held?: boolean;
-  /** The wave's colour (the person's, or the ink for the note itself). */
   colour: string;
   label: string;
   className?: string;
+  /** Just the strings (no card behind): for the small recaps. */
+  bare?: boolean;
 }) {
   const id = useId().replace(/:/g, "");
   const moving = playing && !lessMotion();
@@ -68,7 +69,60 @@ export function SoundPicture({
   const cycles = 2 + pos * 9;
   const speed = 6 + pos * 14;
   const amp = playing || held ? 52 : 5;
-  const second = `color-mix(in oklch, ${colour} 55%, #8b5cf6)`;
+  // (The note's gold stays gold: a lighter gold, not violet, which made it orange.)
+  const second = colour.includes("primary")
+    ? "var(--primary)"
+    : `color-mix(in oklch, ${colour} 55%, #8b5cf6)`;
+  const stroke = `url(#l${id})`;
+  let body: React.ReactNode = null;
+  if (style === "strings")
+    body = [1, 0.78, 0.56, 0.36, 0.18].map((k, i) => (
+      <path key={i} d={path(points(cycles, -t * speed + i * 0.35, amp * k))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.16} strokeWidth={4 - i * 0.6} strokeLinecap="round" />
+    ));
+  else if (style === "three")
+    // Three strings, clean: the note and two softer echoes of it.
+    body = [1, 0.6, 0.3].map((k, i) => (
+      <path key={i} d={path(points(cycles, -t * speed + i * 0.5, amp * k))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.3} strokeWidth={4.5 - i * 1.2} strokeLinecap="round" />
+    ));
+  else if (style === "harp")
+    // Six strings side by side, each vibrating a little: a harp.
+    body = Array.from({ length: 6 }, (_, i) => {
+      const mid = 22 + i * 23;
+      return (
+        <path key={i} d={path(points(cycles, -t * speed + i * 0.9, (amp / 52) * 11, mid))} fill="none" stroke={stroke} strokeOpacity={0.55 + 0.45 * Math.sin(((i + 0.5) / 6) * Math.PI)} strokeWidth="2.6" strokeLinecap="round" />
+      );
+    });
+  else if (style === "plucked") {
+    // Plucked: each pluck rings out and fades, then the next (a guitar string, again and again).
+    const ring = playing ? 0.35 + 0.65 * Math.exp(-((t * 1.4) % 1.6) * 2.2) : 1;
+    body = [1, 0.7, 0.4].map((k, i) => (
+      <path key={i} d={path(points(cycles, -t * speed + i * 0.3, amp * k * ring))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.25} strokeWidth={4 - i} strokeLinecap="round" />
+    ));
+  } else if (style === "echo")
+    // Echoes: the string, and fainter copies trailing a moment behind it.
+    body = [0, 1, 2, 3, 4].map((i) => (
+      <path key={i} d={path(points(cycles, -(t - i * 0.06) * speed, amp * (1 - i * 0.08)))} fill="none" stroke={stroke} strokeOpacity={1 - i * 0.2} strokeWidth={i === 0 ? 4 : 2} strokeLinecap="round" />
+    ));
+  const svg = (
+    <svg viewBox={`0 0 ${W} ${H}`} className={bare ? "size-full" : "w-[92%] overflow-visible"} preserveAspectRatio={bare ? "none" : undefined}>
+      <defs>
+        <filter id={`g${id}`} x="-20%" y="-60%" width="140%" height="220%">
+          <feGaussianBlur stdDeviation="4" result="b" />
+          <feMerge>
+            <feMergeNode in="b" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+        <linearGradient id={`l${id}`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor={colour} />
+          <stop offset="0.5" stopColor={second} />
+          <stop offset="1" stopColor={colour} />
+        </linearGradient>
+      </defs>
+      <g filter={bare ? undefined : `url(#g${id})`}>{body}</g>
+    </svg>
+  );
+  if (bare) return svg;
   return (
     <div
       role="img"
@@ -76,90 +130,7 @@ export function SoundPicture({
       className={`relative grid place-items-center overflow-hidden rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${className}`}
       style={{ background: `color-mix(in oklch, ${colour} 9%, var(--card))` }}
     >
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-[92%] overflow-visible">
-        <defs>
-          <filter id={`g${id}`} x="-20%" y="-60%" width="140%" height="220%">
-            <feGaussianBlur stdDeviation="5" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-          <linearGradient id={`l${id}`} x1="0" x2="1" y1="0" y2="0">
-            <stop offset="0" stopColor={colour} />
-            <stop offset="0.5" stopColor={second} />
-            <stop offset="1" stopColor={colour} />
-          </linearGradient>
-          <linearGradient id={`f${id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor={colour} stopOpacity="0.55" />
-            <stop offset="0.5" stopColor={second} stopOpacity="0.15" />
-            <stop offset="1" stopColor={colour} stopOpacity="0.55" />
-          </linearGradient>
-        </defs>
-        {style === "flow" && (
-          <>
-            <path d={path(points(cycles, -t * (speed * 0.7), amp * 0.55))} fill="none" stroke={colour} strokeOpacity={0.35} strokeWidth="4" strokeLinecap="round" />
-            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={colour} strokeWidth="6" strokeLinecap="round" />
-          </>
-        )}
-        {style === "ribbon" && (
-          // Many fine lines, each the wave at a different turn of a twisting ribbon.
-          <g filter={`url(#g${id})`}>
-            {Array.from({ length: 18 }, (_, k) => {
-              const turn = Math.cos(t * 1.6 + (k / 18) * Math.PI);
-              return (
-                <path
-                  key={k}
-                  d={path(points(cycles, -t * speed + k * 0.05, amp * turn))}
-                  fill="none"
-                  stroke={`url(#l${id})`}
-                  strokeOpacity={0.25 + 0.75 * Math.abs(turn)}
-                  strokeWidth="1.3"
-                />
-              );
-            })}
-          </g>
-        )}
-        {style === "glow" && (
-          <g>
-            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={colour} strokeWidth="10" strokeLinecap="round" filter={`url(#g${id})`} opacity={0.7} />
-            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke={`url(#l${id})`} strokeWidth="5" strokeLinecap="round" />
-            <path d={path(points(cycles, -t * speed, amp))} fill="none" stroke="white" strokeOpacity={0.85} strokeWidth="1.6" strokeLinecap="round" />
-          </g>
-        )}
-        {style === "strings" && (
-          <g filter={`url(#g${id})`}>
-            {[1, 0.78, 0.56, 0.36, 0.18].map((k, i) => (
-              <path
-                key={i}
-                d={path(points(cycles, -t * speed + i * 0.35, amp * k))}
-                fill="none"
-                stroke={`url(#l${id})`}
-                strokeOpacity={1 - i * 0.16}
-                strokeWidth={4 - i * 0.6}
-                strokeLinecap="round"
-              />
-            ))}
-          </g>
-        )}
-        {style === "filled" &&
-          (() => {
-            const top = points(cycles, -t * speed, amp);
-            const bottom = top.map(([x, y]) => [x, H - y] as [number, number]);
-            const area = `${path(top)} ${bottom
-              .slice()
-              .reverse()
-              .map(([x, y]) => `L${x},${y.toFixed(1)}`)
-              .join(" ")} Z`;
-            return (
-              <g>
-                <path d={area} fill={`url(#f${id})`} />
-                <path d={path(top)} fill="none" stroke={`url(#l${id})`} strokeWidth="3.5" strokeLinecap="round" />
-                <path d={path(bottom)} fill="none" stroke={`url(#l${id})`} strokeWidth="3.5" strokeLinecap="round" />
-              </g>
-            );
-          })()}
-      </svg>
+      {svg}
     </div>
   );
 }

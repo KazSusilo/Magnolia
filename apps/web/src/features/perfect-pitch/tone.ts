@@ -3,10 +3,9 @@
 // "Pure is close but not perfect"): richer pure tones, each with a soft room around it (a short reverb) and gentle
 // fades, so it sounds like a played note rather than a test beep.
 
-export type ToneKind = "pure" | "room" | "warm" | "glass" | "pad";
+export type ToneKind = "room" | "hall" | "cathedral" | "plate" | "echo" | "shimmer";
 
 let ctx: AudioContext | null = null;
-let room: AudioBuffer | null = null;
 export function audio(): AudioContext {
   ctx ??= new AudioContext();
   return ctx;
@@ -17,99 +16,100 @@ export async function allowSound() {
   await audio().resume();
 }
 
-/** A small room's echo (made, not recorded): a short burst of noise fading out over ~1.4 s. */
-function roomEcho(a: AudioContext): AudioBuffer {
-  if (room) return room;
-  const len = Math.floor(a.sampleRate * 1.4);
-  room = a.createBuffer(2, len, a.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = room.getChannelData(ch);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
-  }
-  return room;
-}
-
-/** Each tone's partials: [multiple of the note, loudness, detune in cents]. Pitch is always the note's. */
-const PARTIALS: Record<ToneKind, Array<[number, number, number]>> = {
-  pure: [[1, 1, 0]],
-  room: [[1, 1, 0]],
-  warm: [
-    [1, 1, 0],
-    [2, 0.12, 0],
-    [3, 0.04, 0],
-  ],
-  glass: [
-    [1, 1, 0],
-    [2, 0.18, 0],
-    [4, 0.06, 0],
-  ],
-  // (Three, a hair apart either side: a soft shimmer, still heard as the one note.)
-  pad: [
-    [1, 0.6, -5],
-    [1, 0.6, 5],
-    [1, 0.5, 0],
-    [2, 0.06, 0],
-  ],
+/**
+ * Each tone (round 4, the owner: tone 1 kept, "a new batch… perhaps with more reverb"): the same pure note, in
+ * different spaces. `seconds` is how long the space rings on, `wet` how much of it you hear, `bright` how much of the
+ * echo's top end is kept, `delay` an echo repeating, `shimmer` a faint octave above, only in the echo.
+ */
+const SPACE: Record<
+  ToneKind,
+  { seconds: number; wet: number; bright: number; attack: number; delay?: number; shimmer?: number }
+> = {
+  room: { seconds: 1.4, wet: 0.28, bright: 5000, attack: 0.07 },
+  hall: { seconds: 2.8, wet: 0.45, bright: 4200, attack: 0.09 },
+  cathedral: { seconds: 4.5, wet: 0.6, bright: 3200, attack: 0.12 },
+  plate: { seconds: 2, wet: 0.42, bright: 9000, attack: 0.05 },
+  echo: { seconds: 1.8, wet: 0.32, bright: 5000, attack: 0.07, delay: 0.28 },
+  shimmer: { seconds: 3.4, wet: 0.5, bright: 7000, attack: 0.1, shimmer: 0.12 },
 };
-const WET: Record<ToneKind, number> = { pure: 0, room: 0.28, warm: 0.3, glass: 0.4, pad: 0.38 };
-const ATTACK: Record<ToneKind, number> = { pure: 0.04, room: 0.07, warm: 0.08, glass: 0.03, pad: 0.18 };
+
+const echoes = new Map<string, AudioBuffer>();
+/** A space's echo (made, not recorded): noise fading out over `seconds`, softened by `bright`. */
+function spaceEcho(a: AudioContext, seconds: number): AudioBuffer {
+  const key = String(seconds);
+  const have = echoes.get(key);
+  if (have) return have;
+  const len = Math.floor(a.sampleRate * seconds);
+  const b = a.createBuffer(2, len, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  }
+  echoes.set(key, b);
+  return b;
+}
 
 export interface Tone {
   setFreq(hz: number): void;
   setVolume(v: number): void;
   stop(): void;
-  analyser: AnalyserNode;
 }
 
-/** A tone at `hz`, at `volume` (0–1 of a comfortable maximum), faded in. */
+/** A tone at `hz`, at `volume` (0–1 of a comfortable maximum), faded in, in its space. */
 export function playTone(kind: ToneKind, hz: number, volume: number): Tone {
   const a = audio();
+  const sp = SPACE[kind] ?? SPACE.room;
   const now = a.currentTime;
+  const osc = a.createOscillator();
+  osc.type = "sine";
+  osc.frequency.value = hz;
   const env = a.createGain();
-  const master = a.createGain();
-  const analyser = a.createAnalyser();
-  analyser.fftSize = 2048;
-  // (A gentle top cut: nothing sharp at the high end.)
-  const soft = a.createBiquadFilter();
-  soft.type = "lowpass";
-  soft.frequency.value = 5000;
-  const partials = PARTIALS[kind];
-  const total = partials.reduce((t, [, l]) => t + l, 0);
-  const oscs = partials.map(([mult, level, detune]) => {
-    const o = a.createOscillator();
-    o.type = "sine";
-    o.frequency.value = hz * mult;
-    o.detune.value = detune;
-    const g = a.createGain();
-    g.gain.value = level / total;
-    o.connect(g).connect(env);
-    o.start();
-    return { o, mult };
-  });
   env.gain.setValueAtTime(0, now);
-  env.gain.linearRampToValueAtTime(1, now + ATTACK[kind]);
-  env.connect(soft);
-  // Dry and the room's echo, mixed.
-  const dry = a.createGain();
-  dry.gain.value = 1 - WET[kind] * 0.5;
-  soft.connect(dry).connect(master);
-  if (WET[kind] > 0) {
-    const verb = a.createConvolver();
-    verb.buffer = roomEcho(a);
-    const wet = a.createGain();
-    wet.gain.value = WET[kind];
-    soft.connect(verb).connect(wet).connect(master);
-  }
-  // (A comfortable maximum: even at full volume, no louder than about a third of what the device can do.)
+  env.gain.linearRampToValueAtTime(1, now + sp.attack);
+  osc.connect(env);
+  const master = a.createGain();
   master.gain.value = Math.max(0, Math.min(1, volume)) * 0.35;
-  master.connect(analyser);
-  analyser.connect(a.destination);
+  // The dry note, and its space.
+  const dry = a.createGain();
+  dry.gain.value = 1 - sp.wet * 0.5;
+  env.connect(dry).connect(master);
+  const verb = a.createConvolver();
+  verb.buffer = spaceEcho(a, sp.seconds);
+  const tone = a.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.frequency.value = sp.bright;
+  const wet = a.createGain();
+  wet.gain.value = sp.wet;
+  env.connect(verb).connect(tone).connect(wet).connect(master);
+  let shimmer: OscillatorNode | null = null;
+  if (sp.shimmer) {
+    // (A faint octave above, heard only in the space's echo: it shines without changing the note.)
+    shimmer = a.createOscillator();
+    shimmer.type = "sine";
+    shimmer.frequency.value = hz * 2;
+    const g = a.createGain();
+    g.gain.value = sp.shimmer;
+    shimmer.connect(g).connect(verb);
+    shimmer.start();
+  }
+  if (sp.delay) {
+    const d = a.createDelay(1);
+    d.delayTime.value = sp.delay;
+    const fb = a.createGain();
+    fb.gain.value = 0.32;
+    env.connect(d);
+    d.connect(fb).connect(d);
+    const out = a.createGain();
+    out.gain.value = 0.35;
+    d.connect(out).connect(master);
+  }
+  master.connect(a.destination);
   let stopped = false;
   return {
-    analyser,
     setFreq(f) {
       if (stopped) return;
-      for (const { o, mult } of oscs) o.frequency.setTargetAtTime(f * mult, a.currentTime, 0.015);
+      osc.frequency.setTargetAtTime(f, a.currentTime, 0.015);
+      shimmer?.frequency.setTargetAtTime(f * 2, a.currentTime, 0.015);
     },
     setVolume(v) {
       if (!stopped)
@@ -121,10 +121,11 @@ export function playTone(kind: ToneKind, hz: number, volume: number): Tone {
       const t = a.currentTime;
       env.gain.cancelScheduledValues(t);
       env.gain.setValueAtTime(env.gain.value, t);
-      // (A soft release, and the room's echo dies away after it.)
       env.gain.setTargetAtTime(0, t, 0.06);
-      for (const { o } of oscs) o.stop(t + 0.5);
-      setTimeout(() => master.disconnect(), 2000);
+      osc.stop(t + 0.5);
+      shimmer?.stop(t + 0.5);
+      // (The space rings on after the note, then it's let go.)
+      setTimeout(() => master.disconnect(), (sp.seconds + 1) * 1000);
     },
   };
 }

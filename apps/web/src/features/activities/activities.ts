@@ -70,7 +70,8 @@ export const ACTIVITIES: readonly Activity[] = [
     // MOCKUP (exp/perfect-pitch-mockups): fourth, Doodle fifth (the owner); its name and line come from the panel.
     id: "perfect-pitch",
     name: "Perfect Pitch",
-    description: "A listening game for two pairs of ears",
+    // (The owner, round 4.)
+    description: "A listening game with all the twists and tunes",
     status: "available",
     href: "/perfect-pitch",
     accent: "blue",

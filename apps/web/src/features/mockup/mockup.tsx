@@ -26,31 +26,15 @@ export const OPTIONS = {
     ],
     def: "Pitch Perfect",
   },
-  format: {
-    label: "The match",
-    choices: [
-      ["bestof", "A. Best of 3 / 5 / 7 (a point a round)"],
-      ["firstto", "B. First to 3 / 5 / 7 (a point a round)"],
-      ["total", "C. 3 / 5 / 7 rounds, every point adds up"],
-    ],
-    def: "bestof",
-  },
   pageReveal: {
-    label: "Its page's reveal",
+    label: "Its page's picture",
     choices: [
-      ["game", "A. As the game: the note's wave, the dial, both guesses"],
-      ["rows", "B. The dial, then the three waves in rows"],
-      ["dial", "C. Mostly the dial, both scores under it"],
+      ["steady", "A2. One frame, same sizes: the note's wave; both guesses below"],
+      ["pills", "A3. One frame: the note's wave; names, Hz and scores below"],
+      ["split", "A4. One frame: all three waves in the box; scores below"],
+      ["game", "A. As round 8 (things resize)"],
     ],
-    def: "game",
-  },
-  recap: {
-    label: "Who won's rounds",
-    choices: [
-      ["dial", "A. A little dial per round"],
-      ["dial-waves", "B. A little dial and the three waves"],
-    ],
-    def: "dial",
+    def: "steady",
   },
   score: {
     label: "Scoring",

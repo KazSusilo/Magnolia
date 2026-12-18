@@ -31,8 +31,8 @@ const SAFE_TURN = 300;
 const JOG_TURN = 1080;
 
 /** A small arrowhead pointing in at the dial, at `deg`, just outside radius `r`. */
-function Arrow({ deg, r, colour, big }: { deg: number; r: number; colour: string; big?: boolean }) {
-  const s = big ? 1.35 : 1;
+function Arrow({ deg, r, colour, big, scale = 1 }: { deg: number; r: number; colour: string; big?: boolean; scale?: number }) {
+  const s = (big ? 1.35 : 1) * scale;
   const [tx, ty] = at(r, deg);
   const [lx, ly] = at(r + 16 * s, deg - 6 * s);
   const [rx, ry] = at(r + 16 * s, deg + 6 * s);
@@ -66,9 +66,9 @@ export function DialFace({
   const shade = "var(--edge)";
   const markers = (r: number, deg: (m: Mark) => number) =>
     // (The note's bigger arrow drawn first, behind: a guess on top of it still shows, framed by the note's yellow.)
-    [...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} />);
+    [...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} scale={labels.length ? 1 : 1.9} />);
   return (
-    <svg viewBox="-28 -28 296 296" className={`${size} select-none`} aria-hidden>
+    <svg viewBox={labels.length ? "-28 -28 296 296" : "-20 -20 280 280"} className={`${size} select-none`} aria-hidden>
       {look === "safe" && (
         <>
           <g style={{ transform: `rotate(${pos * SAFE_TURN}deg)`, transformOrigin: `${C}px ${C}px`, transition: "transform 60ms linear" }}>

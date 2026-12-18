@@ -39,7 +39,8 @@ const DIAL_LABELS: Array<[number, string]> = Array.from({ length: 7 }, (_, k) =>
 ]);
 const HEAR = [1, 3, 5] as const;
 const ANSWER = [10, 20, 30, null] as const;
-const BEST = [3, 5, 7] as const;
+/** First to 3 or first to 5 (round 9: much like best of 5 and best of 7). */
+const BEST = [3, 5] as const;
 type Settings = { hear: number; answer: number | null; bestOf: number };
 type Played = { target: number; you: number | null; alex: number | null; scores: [number, number] };
 type Screen = "settings" | "ready" | "listen" | "match" | "reveal" | "won";
@@ -119,8 +120,9 @@ export function PerfectPitchGame() {
   const kind: ToneKind = "room";
   // Locked in (round 8): the strings; bars behind the blur.
   const wave: WaveStyle = "strings";
-  const format = useMockup("format");
-  const recap = useMockup("recap");
+  // Locked in (round 9): first to 3 or 5.
+  const format: string = "firstto";
+  const recap = "dial";
   // Locked in (round 6): dial B, the knob.
   const dialLook: DialLook = "knob";
   const dialLabels = DIAL_LABELS;
@@ -136,7 +138,7 @@ export function PerfectPitchGame() {
   const [screen, setScreen] = useState<Screen>("settings");
   // (The owner, round 2: 5 s, 30 s, best of 5.)
   // (The owner, round 8: 3 s to hear, 20 s to answer.)
-  const [settings, setSettings] = useState<Settings>({ hear: 3, answer: 20, bestOf: 5 });
+  const [settings, setSettings] = useState<Settings>({ hear: 3, answer: 20, bestOf: 3 });
   const [rounds, setRounds] = useState<Played[]>([]);
   const [target, setTarget] = useState(440);
   const [guessPos, setGuessPos] = useState(0.5);
@@ -290,6 +292,12 @@ export function PerfectPitchGame() {
     if (over) return go(() => setScreen("won"));
     startRound();
   };
+  // The deciding round (round 9): its reveal stays 3 s, then who won, by itself (as Colour Match).
+  useEffect(() => {
+    if (screen !== "reveal" || !over) return;
+    const id = setTimeout(() => go(() => setScreen("won")), 3000);
+    return () => clearTimeout(id);
+  }, [screen, over]);
   // Next round: the pretend partner is ready a moment after you.
   useEffect(() => {
     if (screen !== "reveal" || !ready) return;
@@ -334,7 +342,7 @@ export function PerfectPitchGame() {
           ? [mk(40, 300), mk(-500, 90), mk(20, -260), mk(-60, 700)]
           : [mk(40, 300), mk(-500, 90), mk(1300, 1300), mk(20, -260), mk(-600, 50)],
       );
-      setSettings((s) => ({ ...s, bestOf: to === "won" ? 5 : 5 }));
+      setSettings((s) => ({ ...s, bestOf: 3 }));
       setScreen("won");
     }
   };
@@ -474,7 +482,7 @@ export function PerfectPitchGame() {
               </p>
             </section>
           ) : screen === "reveal" && last ? (
-            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} dialLook={dialLook} labels={dialLabels} layout={layout} />
+            <Reveal r={last} point={point(last)} lo={lo} hi={hi} kind={kind} volume={volume} over={over} ready={ready} onReady={() => setReady((x) => !x)} wave={wave} dialLook={dialLook} labels={dialLabels} layout={layout} endLine={totals.you === totals.alex ? "It's a draw!" : totals.you > totals.alex ? "You win the match!" : `${PARTNER} wins the match!`} />
           ) : screen === "won" ? (
             <Won total={format === "total"} rounds={rounds} totals={totals} point={point} recap={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={dialLabels} onAgain={() => { setRounds([]); go(() => setScreen("settings")); }} />
           ) : null}
@@ -896,7 +904,9 @@ function Reveal({
   dialLook,
   labels,
   layout,
+  endLine,
 }: {
+  endLine: string;
   layout: string;
   wave: WaveStyle;
   dialLook: DialLook;
@@ -966,9 +976,7 @@ function Reveal({
         {point === "both" ? "A tie: a point each" : point === "none" ? "Nobody gets the point" : point === "you" ? "You get the point" : `${PARTNER} gets the point`}
       </h2>
       {over ? (
-        <button type="button" className={button.primary} onClick={onReady}>
-          See who won
-        </button>
+        <p className="h-12 text-sm font-bold text-ink-soft">{endLine}</p>
       ) : (
         <button type="button" className={ready ? button.secondary : button.primary} onClick={onReady}>
           {ready ? "Not ready" : "Next round"}
@@ -1024,9 +1032,9 @@ function Won({
         {rounds.map((r, i) => {
           const p = point(r);
           return (
-            <li key={i} className="pp-rise flex w-[5.5rem] flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms` }}>
+            <li key={i} className="pp-rise flex w-24 flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms` }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
-              <RoundRecap r={r} style={recap} lo={lo} hi={hi} wave={wave} dialLook={dialLook} labels={labels} />
+              <DialChip r={r} lo={lo} hi={hi} look={dialLook} />
               <span className="flex w-full justify-between px-0.5">
                 {(["you", "alex"] as const).map((w, k) => (
                   <span
@@ -1220,3 +1228,26 @@ function WaveRow({
   );
 }
 
+/** Who won's round (round 9): just the knob and the three arrows, then each Hz in its colour (the note's first). */
+function DialChip({ r, lo, hi, look }: { r: Played; lo: number; hi: number; look: DialLook }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-1 rounded-[14px] bg-secondary px-1.5 pt-1.5 pb-2">
+      <DialFace
+        dim
+        look={look}
+        pos={toPos(r.target, lo, hi)}
+        labels={[]}
+        marks={[
+          ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+          ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+          { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+        ]}
+      />
+      <span className="font-mono text-[11px] leading-tight font-black">{hz(r.target)}</span>
+      <span className="flex w-full justify-between px-0.5 font-mono text-[10px] leading-tight font-black">
+        <span style={{ color: YOU_COLOUR }}>{r.you === null ? "—" : Math.round(r.you)}</span>
+        <span style={{ color: ALEX_COLOUR }}>{r.alex === null ? "—" : Math.round(r.alex)}</span>
+      </span>
+    </div>
+  );
+}

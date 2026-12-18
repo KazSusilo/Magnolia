@@ -122,18 +122,34 @@ function PlaythroughPicture() {
       {counter(sc, colour, won)}
     </div>
   );
+  if (style !== "game")
+    return (
+      <SteadyPicture
+        style={style}
+        t={t}
+        phase={phase}
+        you={you}
+        youEnd={youEnd}
+        alex={alex}
+        target={target}
+        scores={scores}
+        counted={counted}
+        plusOne={plusOne}
+        labels={labels}
+      />
+    );
   return (
     <div className={`${panel} flex min-h-[29rem] flex-col gap-4 p-6`}>
       {phase === "reveal" ? (
         // The reveal, as in the game (round 8), three ways to compare (the panel's "Its page's reveal").
-        style === "rows" ? (
+        (style as string) === "rows" ? (
           <div className="flex flex-1 flex-col justify-center gap-2">
             <div className="mx-auto w-[46%]">{dial}</div>
             {row("The note", target, "var(--primary)")}
             {row("You", youEnd, YOU, scores.you, scores.you >= scores.alex)}
             {row("Your partner", alex, ALEX, scores.alex, scores.alex > scores.you)}
           </div>
-        ) : style === "dial" ? (
+        ) : (style as string) === "dial" ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3">
             <div className="flex flex-col items-center">
               <span className="text-[11px] font-bold text-ink-soft">The note</span>
@@ -185,6 +201,151 @@ function PlaythroughPicture() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Round 9 (the owner: "I don't love how things get resized"; Colour Match's and Suit Yourself's pictures keep their
+ * size): one frame for the whole round, the wave's box, a line, the dial, a strip at the bottom, each the same size
+ * throughout; only what's in them fades out and in (0.3 s) as the round moves on.
+ *   steady: at the reveal the box shows the note's wave; the strip, both guesses (a little wave, Hz, score).
+ *   pills : the same, the strip just names, Hz and scores.
+ *   split : the box shows all three waves, one above the other; the strip, the scores.
+ */
+function SteadyPicture({
+  style,
+  t,
+  phase,
+  you,
+  youEnd,
+  alex,
+  target,
+  scores,
+  counted,
+  plusOne,
+  labels,
+}: {
+  style: string;
+  t: number;
+  phase: "listen" | "match" | "reveal";
+  you: number;
+  youEnd: number;
+  alex: number;
+  target: number;
+  scores: { you: number; alex: number };
+  counted: number;
+  plusOne: boolean;
+  labels: Array<[number, string]>;
+}) {
+  // (Fades: out over the 0.3 s before each change, in over the 0.3 s after.)
+  const edge = Math.min(Math.abs(t - 3), Math.abs(t - 7.5), t, 14 - t);
+  const fade = { opacity: Math.min(1, edge / 0.3), transition: "opacity 80ms linear" };
+  const hzAt = (p: number) => Math.round(toHz(p, 150, 1200));
+  const youWon = scores.you >= scores.alex;
+  const box = "relative aspect-[3/1] w-full overflow-hidden rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]";
+  const wave = (pos: number, colour: string, blur = false, style: WaveStyle = "strings") => (
+    <div className={`absolute inset-0 ${blur ? "[&_svg]:blur-[8px]" : ""}`}>
+      <SoundPicture style={style} pos={pos} playing held colour={colour} label="" className="size-full !rounded-none !shadow-none" />
+    </div>
+  );
+  const num = (sc: number, colour: string, won: boolean) => (
+    <span className="flex items-center gap-1 text-lg font-black tabular-nums" style={{ color: colour }}>
+      {(sc * counted).toFixed(1)}
+      {won && plusOne && <span className="cm-pop rounded-full bg-primary px-1.5 text-[11px] leading-5 text-primary-foreground">+1</span>}
+    </span>
+  );
+  const guess = (label: string, pos: number, colour: string, sc: number, won: boolean) => (
+    <div className="flex h-full items-center gap-2 rounded-[14px] px-2.5" style={{ background: `color-mix(in oklch, ${colour} 12%, var(--card))` }}>
+      {style === "steady" && (
+        <div className="h-7 w-14 shrink-0">
+          <SoundPicture bare style="strings" pos={pos} playing={false} held colour={colour} label="" />
+        </div>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="text-[10px] font-bold" style={{ color: colour }}>
+          {label}
+        </span>
+        <span className="font-mono text-xs font-black">{hzAt(pos)} Hz</span>
+      </span>
+      {num(sc, colour, won)}
+    </div>
+  );
+  return (
+    <div className={`${panel} flex flex-col gap-3 p-6`}>
+      <div className={box} style={{ background: "color-mix(in oklch, var(--primary) 8%, var(--card))" }}>
+        <div className="absolute inset-0" style={fade}>
+          {phase === "listen" && wave(0.45, "var(--primary)", true, "bars")}
+          {phase === "match" && wave(you, YOU)}
+          {phase === "reveal" &&
+            (style === "split" ? (
+              <div className="absolute inset-0 grid grid-rows-3 px-3 py-1">
+                {(
+                  [
+                    [target, "var(--primary)"],
+                    [youEnd, YOU],
+                    [alex, ALEX],
+                  ] as const
+                ).map(([p, c], k) => (
+                  <div key={k} className="relative">
+                    <SoundPicture bare style="strings" pos={p} playing held colour={c} label="" />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              wave(target, "var(--primary)")
+            ))}
+        </div>
+        {phase === "listen" && (
+          <span className="absolute right-4 bottom-2 text-2xl font-black tabular-nums" style={fade}>
+            {3 - Math.floor(t)}
+          </span>
+        )}
+      </div>
+      {/* A line, always the same height: the Hz you're on, or the note's. */}
+      <div className="flex h-9 items-center justify-center" style={fade}>
+        {phase === "match" && <span className="font-mono text-xl font-black">{hzAt(you)} Hz</span>}
+        {phase === "reveal" && (
+          <span className="flex items-baseline gap-2">
+            <span className="text-[11px] font-bold text-ink-soft">The note</span>
+            <span className="font-mono text-xl font-black">{hzAt(target)} Hz</span>
+          </span>
+        )}
+      </div>
+      {/* The dial: greyed while the note plays and at the reveal (where everyone landed stands out), live as you tune. */}
+      <div className="mx-auto w-[52%]">
+        <DialFace
+          dim={phase !== "match"}
+          look="knob"
+          pos={phase === "match" ? you : phase === "reveal" ? target : 0.24}
+          labels={labels}
+          marks={
+            phase === "match"
+              ? [{ pos: you, colour: YOU }]
+              : phase === "reveal"
+                ? [
+                    { pos: alex, colour: ALEX },
+                    { pos: youEnd, colour: YOU },
+                    { pos: target, colour: "var(--primary)", note: true },
+                  ]
+                : []
+          }
+        />
+      </div>
+      {/* The strip: the time to answer while you tune; both guesses at the reveal. */}
+      <div className="flex h-14 items-center" style={fade}>
+        {phase === "match" && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
+            <div className="h-full origin-left bg-primary" style={{ transform: `scaleX(${1 - (t - 3) / 4.5})` }} />
+          </div>
+        )}
+        {phase === "reveal" && (
+          <div className="grid h-full w-full grid-cols-2 gap-2">
+            {guess("You", youEnd, YOU, scores.you, youWon)}
+            {guess("Your partner", alex, ALEX, scores.alex, !youWon)}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

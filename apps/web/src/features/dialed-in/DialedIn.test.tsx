@@ -168,6 +168,85 @@ const group = (name: string) => screen.getByRole("group", { name });
 const dial = () => screen.getByRole("slider", { name: "Pitch" });
 const text = () => document.body.textContent ?? "";
 
+// --- The code review (part 2, independent) ---
+
+describe("#65 the code review's bugs", () => {
+  it("H: the test note still playing when the match starts stops (never plays on through the round)", async () => {
+    const ws = await renderRoom(booth());
+    fireEvent.click(screen.getByRole("button", { name: "Play a test note" }));
+    await act(async () => {});
+    expect(sounding()).toHaveLength(1);
+    update(ws, playing());
+    expect(sounding()).toHaveLength(0);
+  });
+
+  it("M: the note stops on the room's clock, not this browser's (the room 2 s behind)", async () => {
+    render(<RoomView code="ABCDEF" connectionDeps={deps()} callDeps={callDeps} />);
+    await act(async () => {});
+    const ws = FakeSocket.latest();
+    act(() => {
+      ws.serverOpen();
+      ws.serverSend({
+        type: "welcome",
+        you: host,
+        peers: [guest],
+        maxParticipants: 2,
+        booth: playing(DEFAULTS, {}, { startedAt: NOW - 2000 }),
+        at: NOW - 2000,
+      });
+    });
+    tick(3000);
+    expect(screen.getByText("Listen closely")).toBeTruthy();
+    expect(sounding()).toHaveLength(1);
+    tick(2800);
+    expect(sounding()).toHaveLength(1);
+    tick(300);
+    expect(sounding()).toHaveLength(0);
+  });
+
+  it("L: two quick taps on a play button never leave a note playing", async () => {
+    await renderRoom(revealing([played("host")]));
+    const play = screen.getByRole("button", { name: "Play the note" });
+    fireEvent.click(play);
+    fireEvent.click(play);
+    await act(async () => {});
+    tick(1600);
+    expect(sounding()).toHaveLength(0);
+  });
+
+  it("L: two quick taps on the sound check never leave a note playing", async () => {
+    await renderRoom(booth());
+    const play = screen.getByRole("button", { name: "Play a test note" });
+    fireEvent.click(play);
+    fireEvent.click(play);
+    await act(async () => {});
+    tick(1600);
+    expect(sounding()).toHaveLength(0);
+  });
+
+  it("Next round is the mockup's own button (no line under it), “Not ready” once pressed; Sam's Ready still said", async () => {
+    const ws = await renderRoom(revealing([played("host")]));
+    expect(screen.queryByRole("status", { name: "Ready" })).toBeNull();
+    update(ws, revealing([played("host")], {}));
+    act(() =>
+      ws.serverSend({
+        type: "booth",
+        booth: { ...revealing([played("host")]), ready: { host: true, guest: false } },
+        by: "host",
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Not ready" })).toBeTruthy();
+    act(() =>
+      ws.serverSend({
+        type: "booth",
+        booth: { ...revealing([played("host")]), ready: { host: false, guest: true } },
+        by: "guest",
+      }),
+    );
+    expect(screen.getByText("Sam is ready")).toBeTruthy();
+  });
+});
+
 // --- P1 on screen: the settings, agreed together ---
 
 describe("#65 P1 on screen: the settings", () => {
@@ -915,7 +994,9 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     expect(screen.getByRole("status", { name: "Random" }).textContent).toBe(
       "Random picked Dialed In for you both",
     );
-    expect(screen.getByRole("radio", { name: /Dialed In/ }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /Dialed In/ }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     expect(
       screen.getAllByText(
         "Hear a note for a moment, then turn the dial to find it, closest gets the point",

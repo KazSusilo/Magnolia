@@ -384,15 +384,24 @@ function Settings({
   );
   const [testing, setTesting] = useState<Tone | null>(null);
   const testTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // (The note now, for stopping it when this screen goes: the match starting mid-test, the code review's H.)
+  const testTone = useRef<Tone | null>(null);
+  const starting = useRef(false);
   const test = () => {
     if (testing) {
       testing.stop();
+      testTone.current = null;
       if (testTimer.current) clearTimeout(testTimer.current);
       return setTesting(null);
     }
+    // (One start at a time: two quick taps can't leave a note nobody can stop.)
+    if (starting.current) return;
+    starting.current = true;
     void allowSound().then(() => {
+      starting.current = false;
       onSoundAllowed();
       const t = playTone(TEST_HZ, volume);
+      testTone.current = t;
       setTesting(t);
       testTimer.current = setTimeout(() => {
         t.stop();
@@ -405,6 +414,7 @@ function Settings({
   }, [testing, volume]);
   useEffect(
     () => () => {
+      testTone.current?.stop();
       if (testTimer.current) clearTimeout(testTimer.current);
     },
     [],
@@ -584,6 +594,7 @@ function PlayRound({
   colours,
   headingRef,
   onLock,
+  clockOffset,
   now,
   paused,
   volume,
@@ -615,14 +626,15 @@ function PlayRound({
   useEffect(() => {
     if (!listening) return;
     player.play(target);
-    const id = setTimeout(player.stop, Math.max(0, times.listenEnds - Date.now()));
+    // (On the room's clock: this browser's plus the offset, the code review's M.)
+    const id = setTimeout(player.stop, Math.max(0, times.listenEnds - (Date.now() + clockOffset)));
     return () => {
       clearTimeout(id);
       player.stop();
     };
     // (The room's clock as when it started: it's the end time that matters, not each tick.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listening, target, times.listenEnds]);
+  }, [listening, target, times.listenEnds, clockOffset]);
 
   // Your dial: somewhere random each round (between 15% and 85% of the way round, chosen here).
   const [pos, setPos] = useState(() => 0.15 + Math.random() * 0.7);
@@ -841,6 +853,7 @@ function PlayButton({
   };
   const tone = useRef<Tone | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const starting = useRef(false);
   const toggle = () => {
     if (tone.current) {
       tone.current.stop();
@@ -848,7 +861,11 @@ function PlayButton({
       if (timer.current) clearTimeout(timer.current);
       return setOn(false);
     }
+    // (One start at a time: two quick taps can't leave a note nobody can stop.)
+    if (starting.current) return;
+    starting.current = true;
     void allowSound().then(() => {
+      starting.current = false;
       tone.current = playTone(f, volume);
       setOn(true);
       timer.current = setTimeout(() => {
@@ -1074,13 +1091,24 @@ function Reveal({
         {pointText(r.point, you, partnerName)}
       </h2>
       {m.screen === "reveal" ? (
-        <ReadyBox
-          you={you}
-          ready={booth.ready}
-          partnerName={partnerName}
-          onReady={onReady}
-          label="Next round"
-        />
+        // The mockup's own Next round ("Not ready" once pressed); your partner's Ready said under it, taking no
+        // room (the mockup's pretend partner had nothing to say).
+        <div className="relative flex flex-col items-center">
+          <button
+            type="button"
+            className={booth.ready[you] ? button.secondary : button.primary}
+            onClick={() => onReady(!booth.ready[you])}
+          >
+            {booth.ready[you] ? "Not ready" : "Next round"}
+          </button>
+          <p className="absolute top-full mt-1.5 text-sm whitespace-nowrap text-ink-soft">
+            {booth.ready[partner]
+              ? `${partnerName || "Your partner"} is ready`
+              : booth.ready[you]
+                ? `Waiting for ${partnerName || "your partner"}`
+                : ""}
+          </p>
+        </div>
       ) : (
         // The deciding round (P6): who won, where Next round would be; then the winner screen.
         <p className="h-12 text-sm font-bold text-ink-soft">{matchLine(m, you, partnerName)}</p>

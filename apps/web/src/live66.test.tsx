@@ -236,6 +236,18 @@ describe("#66 P18: the picture (A2)", () => {
     expect(guess("partner").textContent).toBe("Partner324 Hz77.5+1");
   });
 
+  it("your dial: the knob turns with your arrow as you tune, no glide lagging behind (the owner, trying part 3)", async () => {
+    vi.useFakeTimers();
+    render(<DialedInPage />);
+    await at(4);
+    const grip = within(pic()).getByTestId("dial-grip");
+    expect(phase()).toBe("match");
+    expect(grip.style.transition).toBe("none");
+    const before = grip.style.transform;
+    await at(1);
+    expect(grip.style.transform).not.toBe(before);
+  });
+
   it("silent: it never makes a sound", async () => {
     const made = vi.fn();
     vi.stubGlobal("AudioContext", made);

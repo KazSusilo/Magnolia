@@ -377,6 +377,11 @@ The same three columns as Colour Match (your camera · the game · your partner'
   `no_answers` counts rounds one of you didn't answer (Colour Match counts rounds nobody won, but in Dialed In two
   bad misses win nobody too).
 
+- 2026-12-19, the owner trying part 3: on the page's picture the knob didn't follow the blue arrow, then jumped
+  to it just before time's up. The knob's 450 ms glide restarted on every frame never got anywhere. The picture's
+  knob now turns with its arrow while tuning (it still glides to the note); in the game the same while you drag
+  (a click or an arrow key still glides).
+
 ## Part 3, as built (#66)
 
 The home tile and `perRow` in `apps/web/src/features/activities/` (`activities.ts`, `ActivityGrid.tsx`, P17); its

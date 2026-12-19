@@ -1900,8 +1900,12 @@ in the lobby (Random can land on it), and its stats.
 4. The room takes one Random roll from each person every 3 s and a roll plays for 2.5 s: the new browser test that
    rolls until it lands on Dialed In waits out the gap.
 5. The preview switch comes off the browser tests: every Dialed In test now plays the live game.
+6. The owner, trying it: on the page's picture the knob didn't follow the blue arrow, then jumped to it just before
+   time's up. Its 450 ms glide was restarted on every frame, so it never got anywhere until the arrow stopped. The
+   mockup had it too (its screenshots, taken frozen, couldn't show it). The knob now turns with the arrow while
+   tuning, and in the game while you drag; it still glides for a click, an arrow key, and to the note.
 
-**Numbers:** shared 397, realtime 767, web 1,340 tests (new: 34 web; updated with the spec: 5 shared, 3 room, 6
+**Numbers:** shared 397, realtime 767, web 1,342 tests (new: 36 web; updated with the spec: 5 shared, 3 room, 6
 web, 2 browser); browser tests: the full suite (547 passed, 1 flaky on retry: a photobooth camera-halo test this PR
 doesn't touch), the 4 new ones in 4 browsers ×3 (48/48); mutations: 14 planted, 14 caught (one survived at first,
 above); 1 independent review (no bugs; 4 tests that claimed more than they checked, sharpened: the two lists

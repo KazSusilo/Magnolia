@@ -1138,3 +1138,34 @@ describe("#65 P19: the lobby (with the preview switch until #66; live without it
     expect(choosable).toEqual(rollableActivities(["dialed-in"]));
   });
 });
+
+describe("#66: the knob keeps up with your finger (the owner, trying part 3: it lagged behind its arrow)", () => {
+  it("while you drag it: no glide; let go, and a click or an arrow key glides again", async () => {
+    const { PitchDial } = await import("./PitchDial");
+    const { fireEvent: fire, render: draw } = await import("@testing-library/react");
+    const { getByRole, getByTestId } = draw(
+      <PitchDial
+        pos={0.5}
+        onChange={() => {}}
+        disabled={false}
+        colour="blue"
+        hzText="424 Hz"
+        labels={[]}
+      />,
+    );
+    const dial = getByRole("slider", { name: "Pitch" });
+    Object.assign(dial, {
+      setPointerCapture: () => {},
+      hasPointerCapture: () => true,
+      releasePointerCapture: () => {},
+    });
+    const glide = () => getByTestId("dial-grip").style.transition;
+    expect(glide()).not.toBe("none");
+    fire.pointerDown(dial, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(glide()).toBe("none");
+    fire.pointerMove(dial, { pointerId: 1, clientX: 12, clientY: 10 });
+    expect(glide()).toBe("none");
+    fire.pointerUp(dial, { pointerId: 1 });
+    expect(glide()).not.toBe("none");
+  });
+});

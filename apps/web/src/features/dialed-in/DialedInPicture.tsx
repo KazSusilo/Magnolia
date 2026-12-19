@@ -193,6 +193,8 @@ export function DialedInPicture() {
       <div className="mx-auto w-[52%]">
         <DialFace
           dim={phase !== "match"}
+          // (Turned every frame as you tune: no glide, or it lags behind your arrow; it glides to the note.)
+          glide={phase !== "match"}
           pos={phase === "match" ? you : phase === "reveal" ? target : rest}
           labels={LABELS}
           marks={

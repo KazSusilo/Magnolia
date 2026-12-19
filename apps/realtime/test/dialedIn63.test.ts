@@ -591,7 +591,7 @@ describe("#63 P3: matching it", () => {
 });
 
 describe("#63 P4, P5: scoring and the point, by the room", () => {
-  it("on the note scores 100; a semitone off: 100 × 0.5^((cents − 10) ÷ 300) on the whole Hz kept (#65)", async () => {
+  it("on the note scores 100; a semitone off: 100 × 0.5^(cents ÷ 300) on the whole Hz kept (#65)", async () => {
     const { room } = await playing(NO_LIMIT);
     const b = await playRound(room, 0, (t) => up(t, 100), NO_LIMIT);
     const r = game(b.host).rounds[0]!;
@@ -600,11 +600,11 @@ describe("#63 P4, P5: scoring and the point, by the room", () => {
     const cents = Math.abs(1200 * Math.log2(kept / r.target));
     expect(r.scores).toEqual({
       host: 100,
-      guest: Math.round(1000 * Math.pow(0.5, (cents - 10) / 300)) / 10,
+      guest: Math.round(1000 * Math.pow(0.5, cents / 300)) / 10,
     });
-    // About a semitone off: in the 75-89.9 band (the spec's table: 84 or so).
-    expect(r.scores.guest).toBeGreaterThan(80);
-    expect(r.scores.guest).toBeLessThan(88);
+    // About a semitone off (79.4 exactly; a whole Hz either way moves it a little).
+    expect(r.scores.guest).toBeGreaterThan(76);
+    expect(r.scores.guest).toBeLessThan(83);
     expect(r.point).toBe("host");
   });
 

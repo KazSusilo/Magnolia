@@ -576,16 +576,26 @@ describe("#65 P3, P13: matching it", () => {
     expect(sounding()).toHaveLength(1);
   });
 
-  it("the keyboard: arrows a little, Page Up/Down more", async () => {
+  it("the keyboard: the arrows exactly 1 Hz (so any Hz can be reached, #65), Page Up/Down a lot", async () => {
     await matching();
+    const hzNow = () => Number(dial().getAttribute("aria-valuetext")!.replace(/[^\d]/g, ""));
+    const h = hzNow();
+    fireEvent.keyDown(dial(), { key: "ArrowUp" });
+    expect(hzNow()).toBe(h + 1);
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(dial(), { key: "ArrowRight" });
+    expect(hzNow()).toBe(h + 5);
+    for (let i = 0; i < 7; i++) fireEvent.keyDown(dial(), { key: "ArrowDown" });
+    expect(hzNow()).toBe(h - 2);
+    fireEvent.keyDown(dial(), { key: "ArrowLeft" });
+    expect(hzNow()).toBe(h - 3);
+    for (let i = 0; i < 3; i++) fireEvent.keyDown(dial(), { key: "ArrowUp" });
+    expect(hzNow()).toBe(h);
     const at = () => Number(dial().getAttribute("aria-valuenow"));
     const v = at();
-    for (let i = 0; i < 5; i++) fireEvent.keyDown(dial(), { key: "ArrowUp" });
-    expect(at()).toBe(v + 2);
     fireEvent.keyDown(dial(), { key: "PageDown" });
-    expect(at()).toBe(v - 3);
+    expect(at()).toBe(v - 5);
     fireEvent.keyDown(dial(), { key: "PageUp" });
-    expect(at()).toBe(v + 2);
+    expect(at()).toBe(v);
   });
 
   it("Lock in sends what the dial shows (150-1,200 Hz); then “Locked in ✓”, the dial can't turn, your guess stops", async () => {

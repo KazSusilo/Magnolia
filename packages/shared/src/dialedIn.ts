@@ -31,9 +31,7 @@ export const PITCH_HIGH_HZ = 1200;
 export const NOTE_MARGIN = 0.05;
 /** P2: the 3-2-1 before each note. */
 export const GET_READY_MS = 3000;
-/** P4: within this many cents (a tenth of a semitone) is a full 100. */
-export const SPOT_ON_CENTS = 10;
-/** P4: and this many (an octave) is 0. */
+/** P4 (#65): the score halves for every this many cents off (about 19% of the note). */
 export const HALF_EVERY_CENTS = 300;
 /** P3: a lock-in up to this long after time's up still counts (network delay), as Colour Match. */
 export const DIALED_LOCK_GRACE_MS = 1000;
@@ -59,13 +57,12 @@ export function randomNote(random: () => number): number {
 /** How far off, in cents (100 a semitone, 1,200 an octave): + is high. */
 export const centsOff = (guess: number, target: number) => 1200 * Math.log2(guess / target);
 
-/** P4: out of 100, one decimal: 100 within 10 cents, then halving every 300 cents further (#65). No answer: 0. */
+/** P4: out of 100, one decimal: 100 only on the note, halving every 300 cents off (#65, the owner). No answer: 0. */
 export function pitchScore(target: number, guess: number | null): number {
   if (guess === null) return 0;
   const c = Math.abs(centsOff(guess, target));
-  // (A hair of rounding error at exactly 10 cents still counts as 10.)
-  if (c <= SPOT_ON_CENTS + 1e-9) return 100;
-  const s = 100 * Math.pow(0.5, (c - SPOT_ON_CENTS) / HALF_EVERY_CENTS);
+  // (1 Hz off at the dial's top is 1.4 cents, 99.7: only the note itself rounds to 100.)
+  const s = 100 * Math.pow(0.5, c / HALF_EVERY_CENTS);
   return Math.max(0, Math.round(s * 10) / 10);
 }
 

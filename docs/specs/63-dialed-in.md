@@ -85,28 +85,33 @@ The same three columns as Colour Match (your camera · the game · your partner'
   the note is a whole Hz too (the owner, trying it: "both guessed 243 … yet someone got the point"). The room scores
   each guess out of **100, to one decimal**, by how far off it sounds, in cents (100 cents a semitone, about 6% of
   the note's Hz; 1,200 an octave, double or half):
-  - within **10 cents** (about 0.6% of the note: 1.7 Hz at 300 Hz, so 1 Hz off still scores 100; about the smallest difference people hear): **100**;
-  - beyond that, **exponential**: the score **halves for every 300 cents off** (about 19% of the note): score =
-    100 × 0.5^((cents − 10) ÷ 300). Steepest near the note, where close guesses are, so they read clearly
-    differently; never a cliff at 0 (the owner, after seeing it as a straight line: most guesses scored 75–97).
+  - **100 only exactly on the note** (the same whole Hz): the owner, "100 should be reserved for on the dot", so two
+    100s means you both hit it, and 1 Hz off is already less (98.7 at 300 Hz, 99.6 at 1,000 Hz);
+  - otherwise **exponential**: the score **halves for every 300 cents off** (about 19% of the note): score =
+    100 × 0.5^(cents ÷ 300). Steepest near the note, where close guesses are, so they read clearly differently;
+    never a cliff at 0 (the owner, after seeing it as a straight line: most guesses scored 75–97).
   - In Hz, for a note at 300 Hz (another note scales: twice the Hz off at 600 Hz, the same score):
 
-    | Your guess | Hz off          | Before (a straight line to 0 at an octave) | Now (halves every ~19% off) |
-    | ---------- | --------------- | ------------------------------------------ | --------------------------- |
-    | 301        | 1               | 100                                        | 100                         |
-    | 303        | 3               | 99.4                                       | 98.3                        |
-    | 305        | 5               | 98.4                                       | 95.8                        |
-    | 310        | 10              | 96.1                                       | 89.8                        |
-    | 320        | 20              | 91.5                                       | 79.1                        |
-    | 330        | 30              | 87.0                                       | 69.9                        |
-    | 350        | 50              | 78.4                                       | 55.2                        |
-    | 375        | 75              | 68.4                                       | 41.9                        |
-    | 400        | 100             | 59.0                                       | 32.4                        |
-    | 450        | 150             | 41.9                                       | 20.2                        |
-    | 600        | 300 (an octave) | 0                                          | 6.4                         |
+    | Your guess | Hz off          | First (100 within 10 cents, a straight line to 0 at an octave) | Now (100 only on it, halves every ~19% off) |
+    | ---------- | --------------- | -------------------------------------------------------------- | ------------------------------------------- |
+    | 300        | 0               | 100                                                            | 100                                         |
+    | 301        | 1               | 100                                                            | 98.7                                        |
+    | 302        | 2               | 99.9                                                           | 97.4                                        |
+    | 303        | 3               | 99.4                                                           | 96.1                                        |
+    | 305        | 5               | 98.4                                                           | 93.6                                        |
+    | 310        | 10              | 96.1                                                           | 87.7                                        |
+    | 320        | 20              | 91.5                                                           | 77.2                                        |
+    | 330        | 30              | 87.0                                                           | 68.3                                        |
+    | 350        | 50              | 78.4                                                           | 54.0                                        |
+    | 375        | 75              | 68.4                                                           | 41.0                                        |
+    | 400        | 100             | 59.0                                                           | 31.6                                        |
+    | 450        | 150             | 41.9                                                           | 19.8                                        |
+    | 600        | 300 (an octave) | 0                                                              | 6.3                                         |
 
-  - Below the note counts the same in cents, so it's a little fewer Hz: 290 scores 89.4, 310 scores 89.8 (both "10 Hz
+  - Below the note counts the same in cents, so it's a little fewer Hz: 290 scores 87.3, 310 scores 87.7 (both "10 Hz
     off", but 290 sounds further from 300). Both scores are on screen, so it's visible why.
+  - Every whole Hz can be reached: the arrow keys move the dial exactly 1 Hz (P13). (Dragging alone, as on a phone,
+    moves a few Hz at a time on high notes.)
   - No answer scores 0. The browsers never score.
 - **P5. Who gets the point.** The higher score (as shown, one decimal). **Equal scores** (e.g. two 100s): whoever's
   guess is fewer whole Hz from the note gets it (the owner, round 14: "two 100s aren't a tie if one of you was
@@ -153,18 +158,18 @@ The same three columns as Colour Match (your camera · the game · your partner'
 - **P13. The pictures.** The strings: a few thin glowing lines, tighter for a higher note, moving while it plays and
   still otherwise; in each person's colour, the note's in Magnolia's yellow. The sound bars behind the blur while
   the note plays. The knob: the seven pitches written round it, evenly spaced to the ear (150, 210, 300, 420, 600,
-  850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (arrows a little, Page Up/Down more).
+  850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (the arrows exactly 1 Hz, for the last bit; Page Up/Down a lot).
 - **P14. The lines.** Under each guess at the reveal, one line by its score (the owner, rounds 13–16; the bands moved
   with the exponential score so each still means about as far off as before, slightly tighter):
 
   | Score     | Lines                                                                                                     | How far off (note at 300 Hz) | Before (score → how far off) |
   | --------- | --------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------- |
-  | 100       | "Are you cheating?" · "FBI hearing division?" · "Show-off"                                                | within 1 Hz (0.6%)           | 100 → within 1 Hz (0.6%)     |
-  | 90 – 99.9 | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"                                   | within 10 Hz (3%)            | 95+ → within 12 Hz (4%)      |
-  | 75 – 89.9 | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"                             | within 24 Hz (8%)            | 85+ → within 35 Hz (12%)     |
-  | 55 – 74.9 | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"                                  | within 50 Hz (17%)           | 70+ → within 71 Hz (24%)     |
-  | 35 – 54.9 | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"                                  | within 92 Hz (31%)           | 50+ → within 125 Hz (42%)    |
-  | 15 – 34.9 | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key"                     | within 185 Hz (62%)          | 25+ → within 205 Hz (68%)    |
+  | 100       | "Are you cheating?" · "FBI hearing division?" · "Show-off"                                                | exactly on it                | 100 → within 1 Hz (0.6%)     |
+  | 90 – 99.9 | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"                                   | within 8 Hz (2.7%)           | 95+ → within 12 Hz (4%)      |
+  | 75 – 89.9 | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"                             | within 22 Hz (7.5%)          | 85+ → within 35 Hz (12%)     |
+  | 55 – 74.9 | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"                                  | within 48 Hz (16%)           | 70+ → within 71 Hz (24%)     |
+  | 35 – 54.9 | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"                                  | within 90 Hz (30%)           | 50+ → within 125 Hz (42%)    |
+  | 15 – 34.9 | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key"                     | within 182 Hz (61%)          | 25+ → within 205 Hz (68%)    |
   | 0 – 14.9  | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" | further                      | below 25                     |
 
   (The % is of the note, and holds for any note; the Hz are for 300 Hz. Above the note; below it, slightly fewer Hz.)
@@ -254,7 +259,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
 | Volume                    | In the settings' sound check, quiet by default (the owner)                                                                                                                  |
 | The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                                                                 |
 | Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                                                       |
-| Scoring                   | 100 within 10 cents, then halving every 300 cents off; whole Hz only (the owner, trying part 2; was a straight line to 0 at an octave, round 16)                            |
+| Scoring                   | 100 only on the note, then halving every 300 cents off; whole Hz only (the owner, trying part 2; was a straight line to 0 at an octave, round 16)                           |
 | Equal scores              | Fewer whole Hz off gets the point, the same Hz off a point each (the owner, round 14; whole Hz: trying part 2)                                                              |
 | The lines                 | Three a band, bands 100/90/75/55/35/15/0 (were 100/95/85/70/50/25/0); never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
 | Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                                                                  |
@@ -357,6 +362,10 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 - 2026-12-18, the owner trying part 2: the reveal shows how far off each guess was, beside its Hz ("598 Hz +10"
   for a note of 588; "−10" below; "±0" on it), in a dark gold (related to the note, but quieter than its yellow).
+
+- 2026-12-18, the owner: two 100s where one was on the dot and the other 1 Hz off isn't fair either. 100 is now only
+  exactly on the note (no 10-cent "spot on" range); the arrow keys move exactly 1 Hz so any Hz can be reached. The
+  tables in P4 and P14 show the first scoring and this one.
 
 ## Part 2, as built (#65)
 

@@ -4,6 +4,7 @@
 // dial B, round 5-6, "a solid dial where there's options around it with a lil arrow or indicator of where you're
 // at": a solid knob with a raised pointer, the pitches marked round the outside, the Hz in the middle. The same dial
 // shows where everyone landed at the reveal. (The mockup's three other dials, never picked, are left out.)
+import { dialToHz, PITCH_HIGH_HZ, PITCH_LOW_HZ } from "@magnolia/shared";
 import { useRef } from "react";
 
 export interface Mark {
@@ -188,6 +189,11 @@ export function PitchDial({
   const move = (e: React.PointerEvent) =>
     onChange(clamp((Math.max(-135, Math.min(135, angle(e))) + 135) / 270));
   const step = (by: number) => onChange(clamp(pos + by));
+  // #65: the arrows move exactly 1 Hz (from the whole Hz shown), so any Hz can be reached.
+  const nudge = (dir: 1 | -1) => {
+    const next = Math.min(PITCH_HIGH_HZ, Math.max(PITCH_LOW_HZ, Math.round(dialToHz(pos)) + dir));
+    onChange(clamp(Math.log(next / PITCH_LOW_HZ) / Math.log(PITCH_HIGH_HZ / PITCH_LOW_HZ)));
+  };
   return (
     <div
       ref={el}
@@ -211,19 +217,17 @@ export function PitchDial({
       onWheel={(e) => !disabled && step(e.deltaY > 0 ? -0.005 : 0.005)}
       onKeyDown={(e) => {
         if (disabled) return;
-        const by =
-          e.key === "PageUp"
-            ? 0.05
-            : e.key === "PageDown"
-              ? -0.05
-              : e.key === "ArrowRight" || e.key === "ArrowUp"
-                ? 0.004
-                : e.key === "ArrowLeft" || e.key === "ArrowDown"
-                  ? -0.004
-                  : 0;
-        if (!by) return;
+        const arrow =
+          e.key === "ArrowRight" || e.key === "ArrowUp"
+            ? 1
+            : e.key === "ArrowLeft" || e.key === "ArrowDown"
+              ? -1
+              : 0;
+        const by = e.key === "PageUp" ? 0.05 : e.key === "PageDown" ? -0.05 : 0;
+        if (!arrow && !by) return;
         e.preventDefault();
-        step(by);
+        if (arrow) nudge(arrow);
+        else step(by);
       }}
     >
       <DialFace

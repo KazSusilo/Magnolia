@@ -47,7 +47,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
    by itself.
 6. **Who won:** the trophy and "You win!" / "{Name} wins!" / "Draw" on one line; the totals; a card per round in at
    most two centred rows (three thin rows each: yours, the note's in the middle, your partner's; each a little
-   still wave and its Hz), the two scores under it, the winner's on yellow; Lobby / Again; "How was your date?".
+   wave, always moving, and its Hz), the two scores under it, the winner's on yellow; Lobby / Again; "How was your date?".
 
 ## Promises
 
@@ -147,7 +147,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
   Colour Match).
 - **P16. The animations, the mockup's timings** (all instant or a plain fade with less motion): each screen fades up
   as it comes in (Suit Yourself's way); the 3-2-1's numbers pop; the yellow bars drain smoothly; the guess cards
-  rise in; the scores count up (0.7 s) and +1 pops after; who won's cards rise in one by one (0.11 s apart); the
+  rise in; the scores count up (0.7 s) and +1 pops after; who won's cards rise in one by one (0.11 s apart) and their little waves keep moving (the owner, round 16); the
   knob's grip turns smoothly.
 
 **Live (P17–P20: part 3)**
@@ -272,4 +272,4 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 - 2026-12-18: drafted from 16 rounds of mockups with the owner (2026-12-17/18), with the owner's last two line
   rules (never the same as your partner's; never your own last round's again in the same band); the owner: Random
-  must be able to land on it and the lobby must show its name and icon (P19), tested.
+  must be able to land on it and the lobby must show its name and icon (P19), tested; who won's waves keep moving.

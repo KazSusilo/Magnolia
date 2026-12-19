@@ -84,9 +84,9 @@ const hz = (f: number) => `${Math.round(f).toLocaleString()} Hz`;
 const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 const seat = (r: Role): 0 | 1 => (r === "host" ? 0 : 1);
 const toPos = (f: number) => Math.log(f / PITCH_LOW_HZ) / Math.log(PITCH_HIGH_HZ / PITCH_LOW_HZ);
-/** What the dial shows as a guess the room keeps: two decimals, never past the dial's ends. */
+/** What the dial shows as a guess the room keeps: the whole Hz shown (#65), never past the dial's ends. */
 const guessOf = (pos: number) =>
-  Math.min(PITCH_HIGH_HZ, Math.max(PITCH_LOW_HZ, Math.round(dialToHz(pos) * 100) / 100));
+  Math.min(PITCH_HIGH_HZ, Math.max(PITCH_LOW_HZ, Math.round(dialToHz(pos))));
 
 /** P11: from the 3-2-1 until the reveal, each browser stops playing the other's voice. */
 export function callQuiet(b: BoothState): boolean {
@@ -945,6 +945,22 @@ function Score({ value, won, palette }: { value: number; won: boolean; palette: 
 }
 
 /** Someone's guess under their camera: their strings, Hz, a line, a play button, the score, +1 if theirs. */
+/** How far off, in whole Hz, beside a guess at the reveal (the owner): "+10", "−10", "±0". Gold, quieter than the note. */
+function Off({ guess, note }: { guess: number; note: number }) {
+  const d = Math.round(guess) - Math.round(note);
+  const n = Math.abs(d).toLocaleString();
+  return (
+    <span className="font-mono text-sm font-bold text-[var(--pp-gold-ink)]">
+      <span aria-hidden data-testid="off">
+        {d > 0 ? `+${n}` : d < 0 ? `−${n}` : "±0"}
+      </span>
+      <span className="sr-only">
+        {d === 0 ? "On the note" : `${n} Hz ${d > 0 ? "above" : "below"} the note`}
+      </span>
+    </span>
+  );
+}
+
 function GuessCard({
   m,
   r,
@@ -984,7 +1000,10 @@ function GuessCard({
           {playing && <SoundOn />}
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex flex-col">
-              <span className="font-mono text-lg font-black">{hz(g)}</span>
+              <span className="flex items-baseline gap-2">
+                <span className="font-mono text-lg font-black">{hz(g)}</span>
+                <Off guess={g} note={r.target} />
+              </span>
               <span className="text-xs font-bold text-ink-soft">
                 {dialedLine(r.scores[role], seat(role), m.rounds.length - 1, m.rounds[0]!.target)}
               </span>

@@ -591,22 +591,45 @@ describe("#63 P3: matching it", () => {
 });
 
 describe("#63 P4, P5: scoring and the point, by the room", () => {
-  it("on the note scores 100; a semitone off 92.4; an octave off 0", async () => {
+  it("on the note scores 100; a semitone off: 100 × 0.5^((cents − 10) ÷ 300) on the whole Hz kept (#65)", async () => {
     const { room } = await playing(NO_LIMIT);
     const b = await playRound(room, 0, (t) => up(t, 100), NO_LIMIT);
-    expect(game(b.host).rounds[0]!.scores).toEqual({ host: 100, guest: 92.4 });
-    expect(game(b.host).rounds[0]!.point).toBe("host");
+    const r = game(b.host).rounds[0]!;
+    const kept = r.guesses.guest!;
+    expect(Number.isInteger(kept)).toBe(true);
+    const cents = Math.abs(1200 * Math.log2(kept / r.target));
+    expect(r.scores).toEqual({
+      host: 100,
+      guest: Math.round(1000 * Math.pow(0.5, (cents - 10) / 300)) / 10,
+    });
+    // About a semitone off: in the 75-89.9 band (the spec's table: 84 or so).
+    expect(r.scores.guest).toBeGreaterThan(80);
+    expect(r.scores.guest).toBeLessThan(88);
+    expect(r.point).toBe("host");
   });
 
-  it("two 100s: the one really closer gets the point (the owner, round 14)", async () => {
+  it("equal scores: fewer whole Hz off gets the point (the owner, round 14; #65 whole Hz)", async () => {
     const { room } = await playing(NO_LIMIT);
     const t = game(await roomBooth(room.code)).round!.target;
     toMatching(NO_LIMIT);
-    lock(room.host, 0, up(t, 8));
-    lock(room.guest, 0, up(t, -3));
+    lock(room.host, 0, t + 1);
+    lock(room.guest, 0, t);
     const b = await until(room.host, (x) => game(x).rounds.length === 1);
-    expect(game(b).rounds[0]!.scores).toEqual({ host: 100, guest: 100 });
+    expect(game(b).rounds[0]!.scores.guest).toBe(100);
     expect(game(b).rounds[0]!.point).toBe("guest");
+  });
+
+  it("#65, the owner's 243 and 243: what each browser sends past the whole Hz doesn't count", async () => {
+    const { room } = await playing(NO_LIMIT);
+    const t = game(await roomBooth(room.code)).round!.target;
+    toMatching(NO_LIMIT);
+    lock(room.host, 0, t + 20.4);
+    lock(room.guest, 0, t + 19.6);
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    const r = game(b).rounds[0]!;
+    expect(r.guesses).toEqual({ host: t + 20, guest: t + 20 });
+    expect(r.scores.host).toBe(r.scores.guest);
+    expect(r.point).toBe("both");
   });
 
   it("exactly as close: a point each", async () => {
@@ -619,16 +642,18 @@ describe("#63 P4, P5: scoring and the point, by the room", () => {
     expect(game(b).rounds[0]!.point).toBe("both");
   });
 
-  it("two complete misses (both 0): nobody", async () => {
+  it("two bad misses still score, and the nearer one gets the point (#65: no cliff at 0)", async () => {
     const { room } = await playing(NO_LIMIT);
     const t = game(await roomBooth(room.code)).round!.target;
     toMatching(NO_LIMIT);
-    // (An octave or more off: the dial's far end from the note.)
+    // (The dial's far end from the note, and 7 semitones off.)
     lock(room.host, 0, t < 400 ? 1200 : 150);
-    lock(room.guest, 0, t < 400 ? 1200 : 150);
+    lock(room.guest, 0, far(t));
     const b = await until(room.host, (x) => game(x).rounds.length === 1);
-    expect(game(b).rounds[0]!.scores).toEqual({ host: 0, guest: 0 });
-    expect(game(b).rounds[0]!.point).toBe("none");
+    const r = game(b).rounds[0]!;
+    expect(r.scores.guest).toBeGreaterThan(r.scores.host);
+    expect(r.scores.guest).toBeGreaterThan(0);
+    expect(r.point).toBe("guest");
   });
 
   it("attack: nothing a browser sends sets a score or the note", async () => {
@@ -820,14 +845,14 @@ describe("#63 P8: your partner leaves, or you reload", () => {
   it("a guess you'd locked in stays locked (and you see it again after a reload)", async () => {
     const { room } = await playing(s);
     toMatching(s);
-    lock(room.guest, 0, 333.33);
+    lock(room.guest, 0, 333);
     await until(room.host, (b) => game(b).round!.locked.guest);
     room.guest.ws.close(1001, "reload");
     await room.host.next("peer-left");
     const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
     const welcome = await back.next("welcome");
     expect(game(welcome.booth).round!.locked.guest).toBe(true);
-    expect(game(welcome.booth).round!.guesses.guest).toBe(333.33);
+    expect(game(welcome.booth).round!.guesses.guest).toBe(333);
   });
 
   it("while they're away you can still lock in (and they still can't see it)", async () => {
@@ -960,12 +985,17 @@ describe("#63: cost (the 5 questions)", () => {
     });
   });
 
-  it("guesses are kept to two decimals (a hundredth of a Hz), whatever the browser sends", async () => {
+  it("guesses are kept as the whole Hz the dial shows, whatever the browser sends (#65)", async () => {
     const { room } = await playing(NO_LIMIT);
     toMatching(NO_LIMIT);
-    lock(room.host, 0, 440.123456789);
+    lock(room.host, 0, 440.5);
     const b = await until(room.host, (x) => game(x).round!.locked.host);
-    expect(game(b).round!.guesses.host).toBe(440.12);
+    expect(game(b).round!.guesses.host).toBe(441);
+  });
+
+  it("the note is a whole Hz (#65)", async () => {
+    const { room } = await playing(NO_LIMIT);
+    expect(Number.isInteger(game(await roomBooth(room.code)).round!.target)).toBe(true);
   });
 
   it("no storage writes and no new alarms for a whole round with no limit", async () => {

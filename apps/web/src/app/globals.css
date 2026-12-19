@@ -670,6 +670,11 @@
 :root {
   /* The strings' second colour, mixed into each person's (the mockup's violet). */
   --pp-violet: #8b5cf6;
+  /* #65: how far off a guess was at the reveal (the owner): a dark gold, related to the note's yellow, quieter. */
+  --pp-gold-ink: #8a6400;
+}
+.dark {
+  --pp-gold-ink: #f0c44c;
 }
 /* (A real camera's "Camera off" chip sits where the mockup's badge is: the badge goes just under it.) */
 .di-camera:has([data-camera-off-chip]) .di-sound-badge {

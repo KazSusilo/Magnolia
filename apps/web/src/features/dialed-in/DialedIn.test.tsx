@@ -597,7 +597,8 @@ describe("#65 P3, P13: matching it", () => {
     tick(500);
     const lock = sent(ws, "dialed-lock").at(-1) as { round: number; guess: number };
     expect(lock.round).toBe(0);
-    expect(Math.round(lock.guess)).toBe(shown);
+    // #65: the whole Hz the dial shows, exactly.
+    expect(lock.guess).toBe(shown);
     expect(screen.getByRole("button", { name: "Locked in ✓" })).toBeTruthy();
     expect(sounding()).toHaveLength(0);
     const v = dial().getAttribute("aria-valuenow");
@@ -702,6 +703,26 @@ describe("#65 P14-P15: the reveal", () => {
     expect(screen.getByRole("button", { name: "Play the note" })).toBeTruthy();
   });
 
+  it("beside each guess's Hz, how far off in whole Hz: +12 above the note, −60 below, ±0 on it (the owner)", async () => {
+    const ws = await renderRoom(revealing([played("host")]));
+    // The note 440: 452 is 12 above, 380 is 60 below.
+    expect(within(screen.getByTestId("guess-host")).getByTestId("off").textContent).toBe("+12");
+    expect(within(screen.getByTestId("guess-guest")).getByTestId("off").textContent).toBe("−60");
+    expect(within(screen.getByTestId("guess-host")).getByText("12 Hz above the note")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("guess-guest")).getByText("60 Hz below the note"),
+    ).toBeTruthy();
+    update(ws, revealing([played("both", { host: 440, guest: 440 }, { host: 100, guest: 100 })]));
+    expect(within(screen.getByTestId("guess-host")).getByTestId("off").textContent).toBe("±0");
+  });
+
+  it("no answer: no “off” beside it", async () => {
+    await renderRoom(
+      revealing([played("host", { host: 452, guest: null }, { host: 96.1, guest: 0 })]),
+    );
+    expect(within(screen.getByTestId("guess-guest")).queryByTestId("off")).toBeNull();
+  });
+
   it("each guess under its camera: Hz, its line, a play button, the score; +1 for the closer", async () => {
     await renderRoom(revealing([played("host")]));
     const mine = screen.getByTestId("guess-host");
@@ -714,14 +735,14 @@ describe("#65 P14-P15: the reveal", () => {
     expect(within(theirs).queryByText("+1")).toBeNull();
     expect(within(mine).getByRole("button", { name: "Play your note" })).toBeTruthy();
     expect(within(theirs).getByRole("button", { name: "Play Sam's note" })).toBeTruthy();
-    // The lines from the spec's bands: 96.1 (95-99.9), 79.4 (70-84.9).
+    // The lines from the spec's bands (#65): 96.1 (90-99.9), 79.4 (75-89.9).
     expect(
       ["Smooth operator", "Okay, Mozart", "Your ears went to private school"].some((l) =>
         within(mine).queryByText(l),
       ),
     ).toBe(true);
     expect(
-      ["Respectable. Barely.", "Not bad for a human", "Points for confidence"].some((l) =>
+      ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"].some((l) =>
         within(theirs).queryByText(l),
       ),
     ).toBe(true);

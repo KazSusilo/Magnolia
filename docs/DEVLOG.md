@@ -1865,4 +1865,11 @@ the preview switch (on in the tests and the dev, not in production) until part 3
    when you chose differently (as Suit Yourself's), and a trophy beside First to 3 and 5. CI's iPhone caught the
    new test checking one screen during a 1 s note before the other's: both are checked at once now.
 
+10. The owner, playing it: both guessed "243" and one got the point. The dial kept hundredths of a Hz nobody could
+    see, and they decided. Now only the whole Hz shown counts. Seeing the scoring as numbers (Hz, not semitones),
+    the owner chose an exponential score (halving every 300 cents off) over the straight line, which squeezed most
+    guesses into 75–97; the lines' bands moved with it, both tables written into the spec. The reveal now says how
+    far off each guess was ("+10"). Mutation testing caught one test too loose to notice the tie going back to the
+    hidden cents (note 200, guesses 201 and 199): sharpened.
+
 **Numbers:** Tests: shared 395, realtime 765, web 1,300 (new: 6 shared for the lines, 7 for the sound, 77 for the screens); browser tests 532 passed, 0 failed, 144 skipped (the new 5 in 4 browsers, silent); mutations 34 planted, 33 caught, 1 equivalent; 2 independent fidelity reviews (line by line, screenshots side by side).

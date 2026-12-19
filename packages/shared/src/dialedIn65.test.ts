@@ -7,14 +7,14 @@ import { dialedLine } from "./dialedIn";
  */
 const BANDS: Array<[number, number, string[]]> = [
   [100, 100, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
-  [95, 99.9, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
-  [85, 94.9, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
-  [70, 84.9, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
-  [50, 69.9, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
-  [25, 49.9, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
+  [90, 99.9, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
+  [75, 89.9, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
+  [55, 74.9, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
+  [35, 54.9, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
+  [15, 34.9, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
   [
     0,
-    24.9,
+    14.9,
     [
       "Are you deaf or something?",
       "Different postcode entirely",
@@ -22,7 +22,7 @@ const BANDS: Array<[number, number, string[]]> = [
     ],
   ],
 ];
-const STARTS = [166.4, 200, 244.37, 440, 612.5, 1081.5];
+const STARTS = [166, 200, 244, 440, 612, 1082];
 
 describe("#65 P14: the lines", () => {
   it("each band's lines, at both ends of the band", () => {
@@ -34,14 +34,14 @@ describe("#65 P14: the lines", () => {
               expect(lines).toContain(dialedLine(s, seat, round, start));
   });
 
-  it("just under a band's bottom is the band below (95 → 94.9, 25 → 24.9)", () => {
-    expect(BANDS[2]![2]).toContain(dialedLine(94.9, 0, 0, 440));
-    expect(BANDS[1]![2]).toContain(dialedLine(95, 0, 0, 440));
-    expect(BANDS[6]![2]).toContain(dialedLine(24.9, 0, 0, 440));
+  it("just under a band's bottom is the band below (#65: 90 → 89.9, 15 → 14.9)", () => {
+    expect(BANDS[2]![2]).toContain(dialedLine(89.9, 0, 0, 440));
+    expect(BANDS[1]![2]).toContain(dialedLine(90, 0, 0, 440));
+    expect(BANDS[5]![2]).toContain(dialedLine(15, 0, 0, 440));
+    expect(BANDS[6]![2]).toContain(dialedLine(14.9, 0, 0, 440));
     expect(BANDS[0]![2]).toContain(dialedLine(100, 0, 0, 440));
     expect(BANDS[1]![2]).toContain(dialedLine(99.9, 0, 0, 440));
   });
-
   it("never the same as your partner's in the same band, the same round", () => {
     for (const [s] of BANDS)
       for (const start of STARTS)

@@ -1876,4 +1876,4 @@ the preview switch (on in the tests and the dev, not in production) until part 3
     note. That needed every Hz to be reachable: an arrow press turned the dial 2–8 Hz, so the arrows now move exactly
     1 Hz. (A table slip on the way: Python rounds 6.25 to 6.2, JavaScript to 6.3; the test caught it.)
 
-**Numbers:** Tests: shared 395, realtime 765, web 1,300 (new: 6 shared for the lines, 7 for the sound, 77 for the screens); browser tests 532 passed, 0 failed, 144 skipped (the new 5 in 4 browsers, silent); mutations 34 planted, 33 caught, 1 equivalent; 2 independent fidelity reviews (line by line, screenshots side by side).
+**Numbers:** Tests: shared 397, realtime 767, web 1,306. Browser tests: the full suite in 4 browsers, every failure fixed and the touched tests repeated 3× (123/123); CI runs it all again. Mutations: 48 planted, 47 caught, 1 equivalent (the reconnect stop timer: the screen change stops the note anyway). 2 independent fidelity reviews (line by line, screenshots side by side).

@@ -886,7 +886,7 @@ function GuessCard({
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex flex-col">
               <span className="font-mono text-lg font-black">{hz(hzValue)}</span>
-              <span className="text-xs font-bold text-ink-soft">{offWords(hzValue, target)}</span>
+              <span className="text-xs font-bold text-ink-soft">{offWords(hzValue, target, who === "you" ? 0 : 1)}</span>
             </div>
             <PlayButton f={hzValue} kind={kind} volume={volume} label={`Play ${who === "you" ? "your" : `${PARTNER}'s`} note`} onPlaying={setPlaying} />
           </div>
@@ -1246,7 +1246,7 @@ function WaveRow({
           {label}
         </span>
         <span className="font-mono text-lg font-black">{f !== null ? hz(f) : "—"}</span>
-        {f !== null && target !== undefined && <span className="text-xs font-bold text-ink-soft">{offWords(f, target)}</span>}
+        {f !== null && target !== undefined && <span className="text-xs font-bold text-ink-soft">{offWords(f, target, label === "You" ? 0 : 1)}</span>}
       </div>
       {s !== undefined && <Score value={s} won={won} colour={colour} />}
       {f !== null && <PlayButton f={f} kind={kind} volume={volume} label={`Play ${label === "You" ? "your" : label === "The note" ? "the" : `${label}'s`} note`} onPlaying={setPlaying} />}

@@ -154,8 +154,8 @@ export function score(guess: number, target: number): number {
 /**
  * How far off, with some personality (round 12, the owner: "more creativity, more personality", dialed.gg's cheek:
  * "Your ears filed a restraining order"). Three lines for each score band (round 15, the owner's picks); round 16,
- * the owner: the bands go by score, evenly, not by cents. Which line is picked comes from the two pitches, so the
- * same guess always says the same (and the server and the browser agree).
+ * the owner: the bands go by score, evenly, not by cents. Which line is picked comes from the note and the seat,
+ * so both screens show the same (and the server and the browser agree).
  */
 export const LINES: Array<[number, string[]]> = [
   // Spot on: 100.
@@ -173,8 +173,13 @@ export const LINES: Array<[number, string[]]> = [
   // Lost: under 25.
   [0, ["Are you deaf or something?", "Different postcode entirely", "That's not a note, that's a cry for help"]],
 ];
-export function offWords(guess: number, target: number): string {
+/**
+ * `seat` 0 is the host (on the left), 1 the guest. Round 16, the owner: "never do I wanna see the same message on
+ * each person's guess": the round's note picks a line, and the guest always gets the next one along, so two guesses
+ * in the same band never say the same thing.
+ */
+export function offWords(guess: number, target: number, seat: 0 | 1): string {
   const s = score(guess, target);
   const lines = LINES.find(([min]) => s >= min)![1];
-  return lines[Math.round(guess * 7 + target * 3) % lines.length]!;
+  return lines[(Math.round(target * 3) + seat) % lines.length]!;
 }

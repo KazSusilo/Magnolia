@@ -1,0 +1,267 @@
+# 63: Dialed In (the listening game)
+
+**Status:** Draft 2026-12-18, for the owner's approval · **PRs:** #63 (part 1, the rules), then the screens, then
+live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
+
+## Goal
+
+A fourth thing to do together, a listening game: a note plays for a moment, each of you turns a dial to find it
+again by ear, and whoever is closer gets the point. Quick (about 3 minutes), a little silly (the lines on the
+reveal), and something different from the camera and colour games. Inspired by dialed.gg's sound game, but its
+own: a dial, Magnolia's look, two people at once.
+
+Mockups: `exp/perfect-pitch-mockups` (16 rounds, 2026-12-17/18; it started as "Perfect Pitch"), the game against a
+pretend partner at `/mockup/perfect-pitch`, its page at `/perfect-pitch`, the home tile at `/`. **Parts 2 and 3
+must look, sound and move exactly like that mockup**; anything different is a bug unless it's written down here.
+The code calls the game `dialed-in` (its page `/dialed-in`).
+
+## Sketches
+
+The same three columns as Colour Match (your camera · the game · your partner's), the room's glass bar on top.
+
+```
+ [Magnolia]   (1)(2)(3)  You 0 – 0 Sam            Leave  Room ABC-DEF  ☾      ← a pill per round, the score
+ ┌────────┐  ┌──────────────────────────┐  ┌────────┐
+ │🔇 You  │  │ Settings / 3-2-1 / the   │  │🔇 Sam  │      ← 🔇: the call's sound paused while you listen
+ │ camera │  │ note / the dial / reveal │  │ camera │         and match
+ │        │  │ / who won                │  │        │
+ └────────┘  └──────────────────────────┘  └────────┘
+ [your guess]                               [Sam's guess]                 ← at the reveal, under each camera
+```
+
+1. **Settings:** "Dialed In", "Hear a note for a moment, then turn the dial to find it, closest gets the point";
+   "Hear the note for" 1s · 3s · 5s; "Time to answer" 10s · 20s · 30s · No limit; "Match" First to 3 · First to 5;
+   the sound check (a play button for a test note, the volume slider between a muted and a loud speaker,
+   "Headphones recommended"); Ready.
+2. **Get ready:** a big 3, 2, 1 in a square card; "Get ready to listen" under it.
+3. **Listen:** the note plays; the square shows sound bars bouncing behind a heavy blur (never the note's own
+   picture); the yellow bar drains with the seconds; "Listen closely".
+4. **Match:** your note's picture (the strings, in your colour, moving while it plays); the dial (the knob, the
+   pitches written round it, your arrow, your Hz in the middle); the yellow bar and seconds if there's a limit;
+   Lock in; "{Partner} is matching…" / "{Partner} locked in". Your guess plays all the time you're matching, after
+   a moment of quiet, until you lock in.
+5. **Reveal:** the note's strings (yellow, moving), "The note" and its Hz big with a play button beside it; under
+   it the dial, dimmed, turned to the note, with three arrows (the note's bigger, behind; yours; your partner's);
+   under each camera that person's guess: their strings, Hz, a line from the table below, a play button, their
+   score counting up, +1 for the closer; "You get the point" (or theirs, a tie, nobody); Next round. Nothing plays
+   by itself.
+6. **Who won:** the trophy and "You win!" / "{Name} wins!" / "Draw" on one line; the totals; a card per round in at
+   most two centred rows (three thin rows each: yours, the note's in the middle, your partner's; each a little
+   still wave and its Hz), the two scores under it, the winner's on yellow; Lobby / Again; "How was your date?".
+
+## Promises
+
+**The rules (P1–P8: part 1, the room)**
+
+- **P1. Settings, agreed together.** Each person picks: hear the note for **1, 3 or 5 s** (default 3); time to
+  answer **10, 20 or 30 s or no limit** (default 20); **first to 3 or first to 5** (default 3). As in Colour Match:
+  both people's dots on each choice, a gold ring when you agree, "{Partner} wants {choice}" under a setting where
+  you differ (tap it to pick it), Ready can't be pressed until all three agree ("Pick the same settings to start"),
+  then the photobooth's Ready ("Not ready" once pressed; "Waiting for {partner}" / "{Partner} is ready"). Changing
+  a setting takes back both Readys.
+  - Attack: any other value is refused by the room; it only starts when both seats are ready on the same settings
+    (two tabs, a hacked page, a race).
+- **P2. The note.** The room picks it when you're both ready, random and the same for both, between **166 and
+  1,082 Hz**: the middle 90% of the range (150–1,200 Hz) on the scale the ear hears (so a note is as likely to be
+  low as high, and never right at the dial's ends). Its moments are on the room's clock, so both screens move
+  together: **3 s** of 3-2-1, then the note for the agreed time, then matching.
+  - The note's pitch reaches the browsers only when its 3-2-1 starts (not earlier). (The browser must have it to
+    play it, so a hacked page could read it then: accepted, as Colour Match's colour.)
+- **P3. Matching it.** Guesses are **150 to 1,200 Hz** (the dial's ends). The dial starts somewhere random each
+  round (between 15% and 85% of the way round, chosen in your browser). Lock in sends your guess; you can't change
+  it after.
+  - With a time limit, when time's up **whatever your dial shows is locked in for you**. **No answer:** time ran
+    out and you never moved the dial (its random start can't win by luck), or your browser sent nothing. Pressing
+    Lock in always counts, moved or not.
+  - A lock-in up to **1 s** after time's up still counts (network delay); a stuck tab gets no answer; a silent
+    connection is let go and the round stands still for it (all as Colour Match, #55 P3).
+  - Your partner sees "{You} is matching…" then "{You} locked in", never your guess, until both are in.
+  - Attack: a guess outside 150–1,200 Hz or not a number, a second lock-in, or one outside matching is refused (and
+    the browser is told).
+- **P4. Scoring.** The room scores each guess out of **100, to one decimal**, by how far off it is in cents (100
+  cents a semitone, 1,200 an octave), which is how far apart two notes sound:
+  - within **10 cents** (a tenth of a semitone, about the smallest difference people hear): **100**;
+  - beyond that, down in a straight line to **0 at an octave off** (1,200 cents): score = 100 × (1 − (cents − 10)
+    ÷ 1,190), never below 0. So a semitone off is about 92, a few semitones about 75, half an octave about 50.
+  - No answer scores 0. The browsers never score.
+- **P5. Who gets the point.** The higher score. **Equal scores** (e.g. two 100s): whoever was really closer, in
+  cents to one decimal, gets it (the owner, round 14: "two 100s aren't a tie if one of you was closer"); exactly as
+  close: a point each; both 0 (two complete misses, or nobody answered): nobody (as Colour Match, #59).
+- **P6. Rounds and the end.** First to **3** (or **5**) points wins, the match ending the moment someone gets there;
+  both getting there on the same round (a point each) is a draw. A match is never longer than **5** rounds (first
+  to 3) or **9** (first to 5): after that, more points wins, the same is a draw.
+  - After each reveal both press Next round (the same Ready); the next 3-2-1 starts when you're both ready.
+  - The deciding round's reveal stays **3 s**, then who won, by itself: "You win the match!" / "{Name} wins the
+    match!" / "It's a draw!" where Next round would be.
+- **P7. Who won, Lobby / Again.** You both choose the same one (as everywhere); Again goes back to the settings with
+  the last match's settings picked for both.
+- **P8. Your partner leaves, or you reload.** As Colour Match: the match waits where it is, with the same scores, a
+  locked-in guess kept; "Waiting for {partner} to come back", nothing counting down; Lobby alone goes on its own at
+  30 s.
+
+**The sound (P9–P11: part 2)**
+
+- **P9. The tone.** A pure note (a sine wave) in a soft room (a short 1.4 s echo), fading in over 70 ms and out
+  gently, made in the browser (nothing recorded, nothing sent). The mockup's sound engine, carried over as it is.
+- **P10. Volume.** One volume for every sound in the game, set in the sound check; quiet to begin with (25%); kept
+  in this browser for next time. The test note: 440 Hz for 1.5 s (press again to stop).
+  - If the browser hasn't allowed sound yet (it needs a tap first), the game shows "Turn your sound on" with one
+    button instead of starting the note silently.
+- **P11. The call's sound, paused.** From the 3-2-1 until the reveal, each browser stops playing the other's voice
+  (so neither of you hears the other's guess or hums along), and both cameras show a muted-speaker badge. At the
+  reveal a speaker badge shows for about 1.5 s and fades: the call's sound is back. Cameras stay on.
+  - While matching, **0.9 s of quiet** first (so your note coming in doesn't tell you if you're above or below),
+    then your guess plays the whole time, gliding as you turn, until you lock in (or time's up).
+
+**The screens (P12–P16: part 2, exactly the mockup)**
+
+- **P12. The layout.** The mockup's three columns, the glass bar with a pill per round (the current dark; a played
+  one with its winner's dot, both for a point each), shown as at least N pills and one more each round past N; the
+  score "You 1 – 0 Sam" in each person's colour. Everything fits a 1280 × 800 screen without scrolling at every
+  moment, for 1 to 9 rounds (also checked at 1200 × 800); narrower screens stack like Colour Match. The camera is
+  optional.
+- **P13. The pictures.** The strings: a few thin glowing lines, tighter for a higher note, moving while it plays and
+  still otherwise; in each person's colour, the note's in Magnolia's yellow. The sound bars behind the blur while
+  the note plays. The knob: the seven pitches written round it, evenly spaced to the ear (150, 210, 300, 420, 600,
+  850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (arrows a little, Page Up/Down more).
+- **P14. The lines.** Under each guess at the reveal, one line by its score (the owner, rounds 13–16):
+
+  | Score       | Lines                                                                                 |
+  | ----------- | ------------------------------------------------------------------------------------- |
+  | 100         | "Are you cheating?" · "FBI hearing division?" · "Show-off"                            |
+  | 95 – 99.9   | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"               |
+  | 85 – 94.9   | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"         |
+  | 70 – 84.9   | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"              |
+  | 50 – 69.9   | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"              |
+  | 25 – 49.9   | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key" |
+  | 0 – 24.9    | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" |
+
+  - **Never the same line twice** (the owner, round 16): two guesses in the same band in a round get different
+    lines, and the same person in the same band two rounds running gets a different line from last time. How: the
+    line turns one along each round, and the guest's is one along from the host's (with three a band, neither can
+    repeat). Where the turning starts comes from the match's first note. The same on both screens.
+  - No answer: "No answer" in a dashed card, no line.
+- **P15. Words.** "Get ready to listen", "Listen closely", "Lock in" → "Locked in ✓", "{Name} is matching…",
+  "{Name} locked in", "You get the point" / "{Name} gets the point" / "A tie: a point each" / "Nobody gets the
+  point", "The note", "Headphones recommended", "Sound check"; "You" in sentences, "Partner" with no name (as
+  Colour Match).
+- **P16. The animations, the mockup's timings** (all instant or a plain fade with less motion): each screen fades up
+  as it comes in (Suit Yourself's way); the 3-2-1's numbers pop; the yellow bars drain smoothly; the guess cards
+  rise in; the scores count up (0.7 s) and +1 pops after; who won's cards rise in one by one (0.11 s apart); the
+  knob's grip turns smoothly.
+
+**Live (P17–P20: part 3)**
+
+- **P17. The home page.** Dialed In goes fourth (Photobooth, Colour Match, Suit Yourself, Dialed In), Doodle moves
+  to fifth (Coming soon): "A listening game with all the twists and tunes", the sound-bars icon, blue (Doodle turns
+  pink, so the colours still alternate). At most 4 tiles a row, split evenly (5 → 3 and 2).
+- **P18. Its own page** (`/dialed-in`), like the others: "Dialed In", "Catch the tone, dial it in, closest ear takes
+  the win", Create / Join, and the mockup's picture on a loop (the owner's pick, A2: one fixed-size frame; two
+  rounds in about 28 s, you closer in the first, your partner in the second; the 3-2-1 on the line under the box;
+  the blurred bars, then your dial turning, then the reveal with the note's Hz on a yellow pill and the strip's
+  "You" / "Partner" guesses; the dial resting on the last note; only what's inside fades; silent; a still reveal
+  with less motion; stops drawing off screen). A room made here starts on Dialed In.
+- **P19. The lobby.** In the picker: "Hear a note for a moment, then turn the dial to find it, closest gets the
+  point", about 3 minutes.
+- **P20. Stats.** The activity's started / finished / left / played-again events, and one `dialed_in_done` per
+  match (from the host): `hear` (1, 3, 5), `answer` (10, 20, 30, 0 for no limit), `first_to` (3, 5), `rounds`,
+  `draw`, `no_answers`, and `scores` (each round's two, whole numbers, the host's first), to tune the scoring and
+  the lines on real rounds. No notes, guesses, names or codes.
+
+## The three parts
+
+1. **#63, the rules on the server** (this PR): the shared rules (settings, the note, scoring, the point, rounds, the
+   end), the room refereeing them, the messages. Nothing visible changes. P1–P8.
+2. **The screens and the sound**, built from the mockup's own components, behind the preview switch
+   (`PREVIEW_ACTIVITIES=dialed-in`). P9–P16.
+3. **Live**: the home tile, its page, the lobby, stats; then release 1.3.0. P17–P20.
+
+## Matching the mockup (parts 2 and 3, the owner: "I don't wanna see deviations from it")
+
+- The mockup's components are carried over, not redrawn: the tone engine, the strings and bars, the knob and its
+  arrows, the settings and sound check, the 3-2-1, the listen and match screens, the reveal and guess cards, the
+  score count-up, who won's three-row cards, the camera badges, the page's picture, and their CSS (`pp-*`). Only
+  the pretend partner and the local game are replaced by the room's state. The timings become named constants
+  with the mockup's numbers.
+- **Checked by independent reviewers** (fresh subagents, not the one building it): (1) side-by-side screenshots of
+  the mockup and the real game at the same moments (settings, agreeing and differing, the sound check, the 3-2-1,
+  listen, match before and after lock in, the partner locked in, a reveal for each outcome (you, them, a point
+  each, nobody, a no answer), the deciding reveal, who won for 3, 5 and 9 rounds and a draw; light and dark; 1280
+  × 800 and 1200 × 800), every difference listed; (2) a line-by-line comparison of the carried-over components and
+  CSS with the mockup branch. Every difference is fixed, or written down here with a reason, before the PR asks to
+  merge. The same for part 3's tile and page.
+
+## Not in scope
+
+- Hiding the note from a hacked page (the browser must have it to play it), and from someone with a tuner app.
+- Dialing by humming or singing (no microphone).
+- Who won's sideways dial card (the owner: maybe later); clickable recap cards that replay a round (the cross-game
+  list, for Colour Match too).
+- Three or more players; a running score across matches.
+- The polish list (Colour Match's 3-2-1 before the colour, per-activity feedback wording and the rest).
+
+## Decisions
+
+| Question                     | Answer (and who decided)                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| The name                     | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`  |
+| The sound                    | A pure note in a soft room, made in the browser (the owner, round 4)                        |
+| The range                    | 150–1,200 Hz (the owner, round 3)                                                           |
+| The control                  | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                     |
+| Hearing your guess           | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)            |
+| The note's picture           | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)           |
+| The pictures                 | The strings for every note; the bars behind the blur (the owner, round 8)                   |
+| The call's sound             | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                     |
+| Volume                       | In the settings' sound check, quiet by default (the owner)                                  |
+| The reveal                   | Nothing plays by itself; play buttons; Hz shown (the owner)                                 |
+| Settings and defaults        | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)       |
+| Scoring                      | 100 within 10 cents, 0 at an octave off (the owner, round 16)                               |
+| Equal scores                 | The one really closer gets the point (the owner, round 14)                                  |
+| The lines                    | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
+| Who won's cards              | Three rows, the note's in the middle (the owner, round 15)                                  |
+| Home tile                    | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner) |
+| Its page                     | The line (the owner, round 4); picture A2 (the owner, round 9)                              |
+| **The lobby's line and time** | **"Hear a note for a moment, then turn the dial to find it, closest gets the point", about 3 minutes (proposed: the settings' line; the mockup's lobby still says "slider")** |
+| **The note's range**         | **The middle 90% of the dial (166–1,082 Hz), as the mockup (proposed)**                     |
+| **Stats**                    | **As P20, with the scores to tune the curve and the lines (proposed)**                      |
+| Shipping                     | Three PRs behind the preview switch, one release, 1.3.0 (as before)                         |
+
+## Cost and abuse (the 5 questions)
+
+- **Cost:** as Colour Match (#55): the match lives in the booth's state only while you're in Dialed In; a round is
+  about 6–8 small messages (ready ×2, lock ×2, next ×2, the room's answers), a first to 5 at its longest (9 rounds)
+  about 70. A timed round sets one alarm for time's up (one storage write) and the room sets its usual one again
+  after: at most 2 writes a round, about 18 a match (against 100,000 a day); no limit sets none. The 3-2-1 and the
+  listening need no alarm (the browsers count them from the room's start time). The sound is made in the browser:
+  no files, no requests, nothing to Cloudflare or anyone else. The record at its largest (9 rounds, longest names)
+  is tested to stay well under Cloudflare's 16,384-byte limit.
+  - **Awake time (the one to watch):** each message keeps the room awake up to 10 s (cap: 20 minutes an hour, #40);
+    a round is up to about a minute, so a 9-round match up to about 9 minutes (estimate). Measured with
+    `booth_ended` once real couples play, as for the other games.
+- **Finding things:** nothing new: the game is inside a booth you already got into.
+- **Bothering the partner:** you can't see or hear their guess early (the room holds it; the call's sound is paused
+  in each browser), change it, or score yourself; loudness is each person's own volume; spam is capped by the
+  existing per-seat limits.
+- **Growth:** a logarithm per lock-in; nothing grows with users but messages, already counted.
+- **Many at once:** both locking in at once, both pressing Ready, two tabs (one message at a time; one lock-in per
+  seat a round); a lock-in within 1 s after time's up counts.
+
+## Test plan
+
+| Promise | Tests (part)                                                                                                         |
+| ------- | -------------------------------------------------------------------------------------------------------------------- |
+| P1      | shared (values, defaults, agreement, a change clears both); realtime (refused values, starts only when both ready) (1) |
+| P2      | shared (the range on the ear's scale, randomness); realtime (the same for both, sent only at the 3-2-1, the clock) (1) |
+| P3      | realtime (hidden until both in, one lock-in, 150–1,200, time's up, 1 s grace, untouched = no answer) (1)             |
+| P4      | shared (exactly 10 cents = 100, 10.1 below 100, a semitone, an octave = 0, beyond, both directions, one decimal) (1) |
+| P5      | shared (higher wins; two 100s, the closer; exactly as close; 0–0 nobody; no answer) (1)                              |
+| P6      | shared + realtime (first to 3/5, ends at once, a draw, 5 and 9 rounds at most, Next round needs both) (1)            |
+| P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)  |
+| P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)              |
+| P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)     |
+| P17–P20 | web, e2e and stats tests (3)                                                                                         |
+
+## Changes
+
+- 2026-12-18: drafted from 16 rounds of mockups with the owner (2026-12-17/18), with the owner's last two line
+  rules (never the same as your partner's; never your own last round's again in the same band).

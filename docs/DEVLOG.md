@@ -1791,7 +1791,7 @@ web, 1 browser); e2e: 512 passed, 0 failed, 0 flaky; mutations: 13 planted, 13 c
 
 ## 41. Dialed In, part 1: the rules on the server
 
-**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (a new activity: released when all three parts are in)
+**When:** PR opened 2026-12-18, merged 2026-12-18 · **Version:** 1.3.0 (a new activity: released when all three parts are in)
 
 **What:** the rules of a fourth game, refereed by the room, with nothing visible yet. Dialed In: a note plays for a
 moment, each of you turns a dial to find it again by ear, closest gets the point. The room picks the note, keeps
@@ -1828,3 +1828,36 @@ already worked through the shared list), 2 suggested by the review; updated with
 the activities and a new booth's fields); e2e: 512 passed, 0 failed, 0 flaky; mutations: 28 planted, 28 caught;
 reviews: an independent review (0 high, 0 medium; 2 test gaps and 1 shared clock done, 2 notes written into the
 spec).
+
+## 42. Dialed In, part 2: the screens and the sound
+
+**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (released when all three parts are in)
+
+**What:** the mockup's game for real: the settings and the sound check, the 3-2-1, the note behind the blur, the
+knob, the reveal with its lines, who won with its moving waves, the partner's voice paused while you listen. Behind
+the preview switch (on in the tests and the dev, not in production) until part 3.
+
+**Story beats:**
+
+1. The mockup's components carried over almost line for line (the sound engine, the strings and bars, the knob, every
+   screen), its pretend partner replaced by the room; the options the owner never picked left out.
+2. The lines moved into the shared rules (`dialedLine`), so the room and both screens agree: the guest's one along
+   from the host's, turning each round.
+3. Measuring against the mockup: the settings ran 48 px taller (the partner's "wants" lines, which the pretend
+   partner never needed); they now sit over the mockup's own gaps, 3 px off. Ready is as wide as the mockup's.
+4. The owner heard the notes through their Bluetooth headphones while the browser tests ran: Chrome and Firefox were
+   muted, Safari can't be. Every test page now gets a silent stand-in for the browser's sound, checked in each test.
+5. The code review (line by line against the mockup): a high one, the sound check's note playing on forever if the
+   match started mid-test; the note's end on this browser's clock instead of the room's; a double tap leaving a note
+   playing; Next round taller than the mockup's. All fixed, each with a failing test first.
+6. The screenshot review (side by side, light and dark, 1280 and 1200 wide): the sound badge covering a real camera's
+   "Camera off" chip, and its circle lost on a white tile; fixed. The small coloured numbers on who won are under
+   4.5:1 for some colours, as on Colour Match's: left for the owner to decide.
+7. Mutation testing found three tests that weren't looking closely enough (Page Up's step, time's up while the round
+   stands still, the count-up mid-way); sharpened.
+8. The whole browser suite caught what Dialed In alone couldn't: a fifth game in the lobby made it 20 px too tall for a
+   1280 × 800 laptop (the mockup's lobby too: nobody had looked at it with five). The rows went from 48 to 44 px.
+   And under load the room's one-change-every-250 ms rule ate a quick second settings press in the new test; it now
+   waits, like Colour Match's.
+
+**Numbers:** Tests: shared 395, realtime 765, web 1,300 (new: 6 shared for the lines, 7 for the sound, 77 for the screens); browser tests 532 passed, 0 failed, 144 skipped (the new 5 in 4 browsers, silent); mutations 34 planted, 33 caught, 1 equivalent; 2 independent fidelity reviews (line by line, screenshots side by side).

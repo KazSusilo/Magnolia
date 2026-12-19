@@ -252,7 +252,8 @@ export function ActivityPicker({
         {landed}
       </p>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
-        {/* The list, in the lilac well (the same height as the panel). */}
+        {/* The list, in the lilac well (the same height as the panel). #65: rows 2.75rem (44 px, still a full tap size) so
+            five fit beside the panel and the lobby still fits a 1280 × 800 laptop. */}
         <div
           data-testid="pick-list"
           className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
@@ -261,7 +262,7 @@ export function ActivityPicker({
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid h-full auto-rows-[3rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
+            className={`grid h-full auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;

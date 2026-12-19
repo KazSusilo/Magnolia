@@ -427,6 +427,15 @@ tests pass their own seeded random numbers. Fairness itself is tested on the sha
 1 time in 52 over 26,000 shuffles); the room's own whole-number draw (no modulo bias) is checked by review, not by a
 test (a known gap: its bias would be far too small to measure).
 
+## Silent sound tests (#65)
+
+Dialed In makes sound with the browser's Web Audio. Its browser tests (`apps/web/e2e/dialedIn65.spec.ts`) give every
+page a silent stand-in (`apps/web/e2e/silentAudio.ts`), so nothing reaches the computer's speakers or headphones
+(Chrome and Firefox were already muted by flags; Safari has none). Each test checks both pages are silent. The real
+sound engine is tested in `tone.test.ts` against a pretend Web Audio that records what's built (the sine, the 70 ms
+fade, the 1.4 s room, the volume); the screens' tests replace the engine with a recorder (what plays, when, at what
+pitch, when it stops). Known gap: nobody's ears in CI; the owner listens on the dev.
+
 ## Fixed randomness for Random, and cents (#63)
 
 Random's roll is the room's own random number, so to prove it can land on every live game (the owner, after Suit

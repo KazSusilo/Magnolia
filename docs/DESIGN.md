@@ -582,6 +582,12 @@ A listening game, refereed by the room like Colour Match (`packages/shared/src/d
   of a cent); exactly as close is a point each; both 0, nobody. First to 3 or 5, at most 5 or 9 rounds.
 - **Guesses** are hidden from your partner until both are in, accepted once a round, 150–1,200 Hz, from 0.5 s
   before the note stops to 1 s after time's up; a missing one at that point is no answer (0).
+- **The screens and the sound (#65):** carried over from the mockup (`apps/web/src/features/dialed-in/`): a pure
+  note in a soft room made in the browser (nothing recorded or sent), one volume kept in the browser (25% to begin
+  with), the strings and the blurred bars, the knob, the reveal's lines (three a band, turned one along each round
+  and one along for the guest, so never your partner's nor your own last round's). From the 3-2-1 until the reveal
+  each browser stops playing the other's voice (the video keeps playing), with a badge on both cameras. Each person
+  in their own colour.
 
 ## 7. Hosting and cost
 
@@ -1009,3 +1015,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 216 | Equal scores go to whoever was closer in cents                                                                                    | A point each                                                              | The owner: two 100s aren't a tie if one of you was closer (#63)                                                                                                                            |
 | 217 | Notes from the middle 90% of the dial                                                                                             | The whole dial                                                            | An end of the dial would be a wall for a free 100 (the owner: keep it, #63)                                                                                                                |
 | 218 | First to 3 or 5 (at most 5 or 9 rounds)                                                                                           | Best of N; N rounds, every point counts                                   | The owner's pick in the mockup (#63)                                                                                                                                                       |
+| 219 | Dialed In's partner voice paused in each browser (the video stays)                                                                | Muting at the sender; no pause                                            | Neither of you hears the other's guess or hums along, and it needs nothing from the room (#65 P11)                                                                                         |
+| 220 | The browser tests get a silent stand-in for the browser's sound                                                                   | Mute flags only                                                           | Safari has no mute flag: the owner heard the notes over Bluetooth headphones (#65)                                                                                                         |
+| 221 | Next round is the mockup's own button, the partner's Ready said under it without taking room                                      | The photobooth's Ready box                                                | The owner: no deviations from the mockup; the box was 27 px taller (#65 code review)                                                                                                       |
+| 222 | The lobby's rows 44 px (were 48), so five games fit beside the panel                                                              | Scrolling the list; a smaller panel                                       | The fifth game made the lobby 20 px too tall for a 1280 × 800 laptop, the mockup's too (#65)                                                                                               |

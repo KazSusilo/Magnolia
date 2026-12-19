@@ -1,7 +1,7 @@
 # 63: Dialed In (the listening game)
 
-**Status:** Approved 2026-12-18 · **PRs:** #63 (part 1, the rules), then the screens, then
-live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
+**Status:** Approved 2026-12-18; part 1 in #63, part 2 in #65 · **PRs:** #63 (part 1, the rules), #65 (part 2, the
+screens and the sound), then live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
 
 ## Goal
 
@@ -285,6 +285,43 @@ The same three columns as Colour Match (your camera · the game · your partner'
   Colour Match room alone, and leaving during the 3-2-1 or the note stands it still (both tested); one clock
   (`dialedTimes`) shared by the room and the screens; for part 2, the note plays only what's left of it after a
   reconnect (P11).
+
+- 2026-12-18, building part 2 (#65), written down where the real game has to differ from the mockup (its pretend
+  partner never needed these):
+  - Each person's own colour (their camera's) instead of the mockup's fixed blue and pink; the numbers in the readable
+    shade for pale colours (`.cm-score`, as Colour Match). The real cameras instead of the mockup's placeholders.
+  - The settings show the partner's real picks: their dot, "{Partner} wants …" over the mockup's 8 px gap under each
+    setting (so nothing moves), and the photobooth's Ready box, as wide as the mockup's Ready, with its line ("Pick
+    the same settings to start", "Waiting for {Partner}"). Next round is the mockup's own button; the partner's Ready
+    ("Sam is ready" / "Waiting for Sam") is said under it without taking any room. "Waiting for {Partner} to come
+    back" on the 3-2-1 and listen screens while they're away (P8).
+  - Narrow screens: the game above the cameras (as Colour Match, P12); the mockup put the cameras first.
+  - The sound badge goes just under a real camera's "Camera off" chip (the mockup had none there), with a thin ring
+    so it shows on a white tile (the screenshot review).
+  - "The two lists agree" (P19), exactly: every game the website's lobby shows is the room's, in the room's order, and
+    every game the room lets you play (or Random land on) can be chosen on the website (Word Chain is still a room id
+    the website doesn't show).
+  - The code review: the sound check's note stops if the match starts while it plays; the note stops on the room's
+    clock (not this browser's); two quick taps can't leave a note playing. Accepted: a time's-up lock-in that can't be
+    sent (no connection) isn't sent again; the room's own time-out settles the round.
+  - Open, for the owner: who won's small coloured numbers are the mockup's colours, under 4.5:1 on white for some
+    (pink 3.6:1), as on Colour Match's who won (checked by every accessibility rule but contrast there).
+  - The lobby's rows are 44 px instead of 48 (all of them, kept a full tap size): with a fifth game the list grew 20 px
+    taller than the panel and the lobby no longer fit a 1280 × 800 laptop, in the mockup too (820 px, measured). The
+    tests that count the rows or Random's landings now include Dialed In (the preview switch is on in the tests).
+  - The browser tests are silent (the owner, wearing Bluetooth headphones): every test page gets a silent stand-in for
+    the browser's sound, so nothing reaches the speakers or headphones.
+
+## Part 2, as built (#65)
+
+`apps/web/src/features/dialed-in/`: `tone.ts` (the sound, P9-P10), `SoundPicture.tsx` (the strings and bars, P13),
+`PitchDial.tsx` (the knob), `DialedIn.tsx` (every screen, the bar, P11-P16), carried over from the mockup with its
+unpicked options left out; the lines in `packages/shared/src/dialedIn.ts` (`DIALED_LINES`, `dialedLine`, P14). Tests:
+`dialedIn65.test.ts` (shared, 6: the table, never your partner's, never your own last round's), `tone.test.ts` (7, a
+pretend Web Audio: P9-P10), `DialedIn.test.tsx` (77: P1 and P6-P8 on screen, P9-P16, P19 with the switch, the
+reviews' findings), `apps/web/e2e/dialedIn65.spec.ts` (5 in 4 browsers: the lobby and settings, a whole real match to
+Again, no answer, a reload mid-match, 1200 × 800). The partner's voice: `PartnerTile`'s `silenced`; the wiring in
+`RoomView.tsx` and `connection.ts`.
 
 ## Part 1, as built (#63)
 

@@ -44,15 +44,21 @@ async function inDialed(page: Page, browser: Browser, size?: { width: number; he
 
 /** Both pick the quickest settings (hear 1 s, 10 s to answer) and press Ready: the first 3-2-1. */
 async function start(pages: Page[], answer = "10s") {
+  // (One choice at a time: the room ignores a second change from the same person within 250 ms.)
   for (const p of pages) {
-    await p
+    const hear = p
       .getByRole("group", { name: "Hear the note for" })
-      .getByRole("button", { name: "1s", exact: true })
-      .click();
-    await p
+      .getByRole("button", { name: "1s", exact: true });
+    await hear.click();
+    await expect(hear).toHaveAttribute("aria-pressed", "true");
+  }
+  for (const p of pages) {
+    const time = p
       .getByRole("group", { name: "Time to answer" })
-      .getByRole("button", { name: answer, exact: true })
-      .click();
+      .getByRole("button", { name: answer, exact: true });
+    await p.waitForTimeout(300);
+    await time.click();
+    await expect(time).toHaveAttribute("aria-pressed", "true");
   }
   for (const p of pages) {
     await expect(p.getByText("Pick the same settings to start")).toHaveCount(0);

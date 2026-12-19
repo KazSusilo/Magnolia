@@ -576,6 +576,8 @@ describe("#65 P3, P13: matching it", () => {
     expect(at()).toBe(v + 2);
     fireEvent.keyDown(dial(), { key: "PageDown" });
     expect(at()).toBe(v - 3);
+    fireEvent.keyDown(dial(), { key: "PageUp" });
+    expect(at()).toBe(v + 2);
   });
 
   it("Lock in sends what the dial shows (150-1,200 Hz); then “Locked in ✓”, the dial can't turn, your guess stops", async () => {
@@ -661,6 +663,8 @@ describe("#65 P3, P13: matching it", () => {
     const ws = await renderRoom(playing({ ...DEFAULTS, answer: 10 }), { alone: true });
     tick(6000 + 11_000);
     expect(screen.getByText("Waiting for Sam to come back")).toBeTruthy();
+    // (The room says it stands still; the screen draws again, well past time's up on this browser's clock.)
+    update(ws, playing({ ...DEFAULTS, answer: 10 }, {}, { pausedAt: NOW + 8000 }));
     expect(sent(ws, "dialed-lock")).toHaveLength(0);
   });
 });
@@ -927,7 +931,13 @@ describe("#65 P16: the mockup's animations", () => {
   it("the scores count up from 0 (0.7 s); +1 pops after", async () => {
     await renderRoom(revealing([played("host")]));
     const mine = screen.getByTestId("guess-host");
-    expect(within(mine).queryByText("96.1")).toBeNull();
+    const shown = () => Number(mine.querySelector("p.cm-score")!.firstChild!.textContent);
+    expect(shown()).toBe(0);
+    tick(300);
+    expect(shown()).toBeGreaterThan(0);
+    expect(shown()).toBeLessThan(96.1);
+    tick(600);
+    expect(shown()).toBe(96.1);
     expect(within(mine).getByText("+1").className).toContain("cm-pop");
   });
 

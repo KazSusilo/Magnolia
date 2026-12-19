@@ -103,16 +103,18 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("heading", { name: "Choose layout" })).not.toBeInTheDocument();
   });
 
-  it("P2: the home page's 4, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable) (changed by #32 P2: Doodle, Word Chain, Colour Match)", async () => {
+  it("P2: the home page's 5, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable) (changed by #32 P2: Doodle, Word Chain, Colour Match)", async () => {
     const ws = await renderRoom(lobby());
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
-    // (Changed by #58: Colour Match live, second; by #62: Suit Yourself live, third, in Word Chain's place.)
+    // (Changed by #58: Colour Match live, second; by #62: Suit Yourself live, third, in Word Chain's place; by #66:
+    // Dialed In live, fourth.)
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
       "Colour Match",
       "Suit Yourself",
+      "Dialed In",
       "Doodle, coming soon",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");

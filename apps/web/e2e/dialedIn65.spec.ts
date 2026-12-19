@@ -6,7 +6,7 @@ import { silence } from "./silentAudio";
 /**
  * #65 Dialed In part 2 in real browsers (tests written from docs/specs/63-dialed-in.md P12-P16 and P19 before the
  * code): two people, real servers, the room's own random notes, real play from the lobby to who won. (Switched on
- * for these tests by the preview switch, as Suit Yourself was before it went live.)
+ * for these tests by the preview switch until it went live, #66.)
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 

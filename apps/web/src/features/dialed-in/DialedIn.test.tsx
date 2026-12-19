@@ -1065,7 +1065,7 @@ describe("#65 P16: the mockup's animations", () => {
 
 // --- P19: the lobby ---
 
-describe("#65 P19: the lobby, with the preview switch", () => {
+describe("#65 P19: the lobby (with the preview switch until #66; live without it since)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -1121,8 +1121,8 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("switched off: not in the lobby yet (it's Coming soon until part 3)", async () => {
-    expect((await lobbyList("")).some((a) => a.id === "dialed-in" && a.available)).toBe(false);
+  it("switched off: in the lobby all the same (live since #66; it was Coming soon until part 3)", async () => {
+    expect((await lobbyList("")).some((a) => a.id === "dialed-in" && a.available)).toBe(true);
   });
 
   it("the two lists agree: the website's lobby and the room's, the same games in the same order", async () => {
@@ -1136,5 +1136,36 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     // …and everything the room lets you play (or Random land on) is choosable on the website.
     const choosable = web.filter((a) => a.available).map((a) => a.id);
     expect(choosable).toEqual(rollableActivities(["dialed-in"]));
+  });
+});
+
+describe("#66: the knob keeps up with your finger (the owner, trying part 3: it lagged behind its arrow)", () => {
+  it("while you drag it: no glide; let go, and a click or an arrow key glides again", async () => {
+    const { PitchDial } = await import("./PitchDial");
+    const { fireEvent: fire, render: draw } = await import("@testing-library/react");
+    const { getByRole, getByTestId } = draw(
+      <PitchDial
+        pos={0.5}
+        onChange={() => {}}
+        disabled={false}
+        colour="blue"
+        hzText="424 Hz"
+        labels={[]}
+      />,
+    );
+    const dial = getByRole("slider", { name: "Pitch" });
+    Object.assign(dial, {
+      setPointerCapture: () => {},
+      hasPointerCapture: () => true,
+      releasePointerCapture: () => {},
+    });
+    const glide = () => getByTestId("dial-grip").style.transition;
+    expect(glide()).not.toBe("none");
+    fire.pointerDown(dial, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(glide()).toBe("none");
+    fire.pointerMove(dial, { pointerId: 1, clientX: 12, clientY: 10 });
+    expect(glide()).toBe("none");
+    fire.pointerUp(dial, { pointerId: 1 });
+    expect(glide()).not.toBe("none");
   });
 });

@@ -67,12 +67,29 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    // #66 P17: fourth, Doodle fifth (the owner).
+    id: "dialed-in",
+    name: "Dialed In",
+    description: "A listening game with all the twists and tunes",
+    status: "available",
+    href: "/dialed-in",
+    accent: "blue",
+    // #63 P19: the sound bars (the owner, mockup round 13).
+    icon: AudioLines,
+    // #63 P19 (the owner agreed).
+    about:
+      "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
+    time: "About 3 minutes",
+    group: "play",
+  },
+  {
     id: "draw",
     name: "Doodle",
     description: "Draw on the same page at the same time",
     status: "coming-soon",
     href: "/draw",
-    accent: "blue",
+    // #66 P17: pink now (Dialed In is blue), so the colours still alternate.
+    accent: "pink",
     icon: Brush,
     about: "Draw on the same page at the same time",
     time: "As long as you like",
@@ -86,36 +103,8 @@ export const ACTIVITIES: readonly Activity[] = [
  */
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
-/**
- * #65: Dialed In in the lobby only where the preview switch has it, fourth (where part 3 puts it on the home page:
- * Photobooth, Colour Match, Suit Yourself, Dialed In, Doodle), until part 3 makes it available everywhere.
- */
-const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("dialed-in")
-  ? [
-      {
-        id: "dialed-in",
-        name: "Dialed In",
-        description: "A listening game with all the twists and tunes",
-        status: "coming-soon",
-        href: "/dialed-in",
-        accent: "blue",
-        // #63 P19: the sound-bars icon (the home tile's, part 3).
-        icon: AudioLines,
-        // #63 P19 (the owner agreed).
-        about:
-          "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
-        time: "About 3 minutes",
-        group: "play",
-      },
-    ]
-  : [];
-
 /** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
-export const LOBBY_ACTIVITIES = [
-  ...ACTIVITIES.slice(0, 3),
-  ...IN_LOBBY_ONLY,
-  ...ACTIVITIES.slice(3),
-].map((a) => ({
+export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
   id: a.id,
   name: a.name,
   line:

@@ -1831,7 +1831,7 @@ spec).
 
 ## 42. Dialed In, part 2: the screens and the sound
 
-**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (released when all three parts are in)
+**When:** PR opened 2026-12-18, merged 2026-12-19 · **Version:** 1.3.0 (released when all three parts are in)
 
 **What:** the mockup's game for real: the settings and the sound check, the 3-2-1, the note behind the blur, the
 knob, the reveal with its lines, who won with its moving waves, the partner's voice paused while you listen. Behind
@@ -1877,3 +1877,37 @@ the preview switch (on in the tests and the dev, not in production) until part 3
     1 Hz. (A table slip on the way: Python rounds 6.25 to 6.2, JavaScript to 6.3; the test caught it.)
 
 **Numbers:** Tests: shared 397, realtime 767, web 1,306. Browser tests: the full suite in 4 browsers, every failure fixed and the touched tests repeated 3× (123/123); CI runs it all again. Mutations: 48 planted, 47 caught, 1 equivalent (the reconnect stop timer: the screen change stops the note anyway). 2 independent fidelity reviews (line by line, screenshots side by side).
+
+## 43. Dialed In, part 3: live
+
+**When:** PR opened 2026-12-19 · **Version:** 1.3.0 (the release, merged after this)
+
+**What:** Dialed In for everyone: fourth on the home page ("A listening game with all the twists and tunes", the
+sound bars, blue; Doodle turns pink and moves to fifth), five tiles laid out 3 then 2; its own page (`/dialed-in`:
+"Catch the tone, dial it in, closest ear takes the win", Create / Join, and the mockup's picture A2 on a loop), live
+in the lobby (Random can land on it), and its stats.
+
+**Story beats:**
+
+1. Five games no longer fit four across. The mockup had settled it (round 4): at most 4 a row, as even as they can
+   be, so 5 is 3 + 2, centred. Carried over with the owner's rule written as a test (1 to 9 tiles).
+2. The page's picture was carried over line by line and checked against the mockup's screenshots at the same
+   moments (light and dark): the same pixels, except the two scores. The mockup scored with the first, straight-line
+   rule; the picture now scores as the game does since the owner's change in part 2 (85.7 became 66.3).
+3. Stats: Colour Match counts "no answers" as rounds nobody won, but in Dialed In two bad misses win nobody too, so
+   here it's rounds one of you didn't answer. Mutation testing showed the first test of it couldn't tell the two
+   apart (its example rounds gave the same count either way); sharpened.
+4. The room takes one Random roll from each person every 3 s and a roll plays for 2.5 s: the new browser test that
+   rolls until it lands on Dialed In waits out the gap.
+5. The preview switch comes off the browser tests: every Dialed In test now plays the live game.
+6. The owner, trying it: on the page's picture the knob didn't follow the blue arrow, then jumped to it just before
+   time's up. Its 450 ms glide was restarted on every frame, so it never got anywhere until the arrow stopped. The
+   mockup had it too (its screenshots, taken frozen, couldn't show it). The knob now turns with the arrow while
+   tuning, and in the game while you drag; it still glides for a click, an arrow key, and to the note.
+
+**Numbers:** shared 397, realtime 767, web 1,342 tests (new: 36 web; updated with the spec: 5 shared, 3 room, 6
+web, 2 browser); browser tests: the full suite (547 passed, 1 flaky on retry: a photobooth camera-halo test this PR
+doesn't touch), the 4 new ones in 4 browsers ×3 (48/48); mutations: 14 planted, 14 caught (one survived at first,
+above); 1 independent review (no bugs; 4 tests that claimed more than they checked, sharpened: the two lists
+compared both ways, the picture's exact Hz and scores, a whole still reveal, nothing spilling sideways on a phone).
+The page and home screenshots compared with the mockup's.

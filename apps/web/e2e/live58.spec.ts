@@ -62,8 +62,7 @@ test("P15: Random: the panel keeps the pick until the roll lands", async ({ page
   await expect(title).toContainText("Colour Match");
   await page.getByTestId("pick-panel").getByRole("button", { name: "Random" }).click();
   await page.waitForTimeout(800);
-  // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #65, where the preview
-  // switch has it, as in these tests, Dialed In too, #63 P19.)
+  // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #66, Dialed In too.)
   await expect(title).toContainText("Colour Match");
   await expect(title).toContainText(/Photobooth|Suit Yourself|Dialed In/, { timeout: 4000 });
   await context.close();

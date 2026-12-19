@@ -5,7 +5,7 @@
 // at": a solid knob with a raised pointer, the pitches marked round the outside, the Hz in the middle. The same dial
 // shows where everyone landed at the reveal. (The mockup's three other dials, never picked, are left out.)
 import { dialToHz, PITCH_HIGH_HZ, PITCH_LOW_HZ } from "@magnolia/shared";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 export interface Mark {
   pos: number;
@@ -66,8 +66,14 @@ export function DialFace({
   centre,
   size = "w-full",
   dim = false,
+  glide = true,
 }: {
   dim?: boolean;
+  /**
+   * The knob glides to each new turn (450 ms). Off where the turn changes every frame (the page's picture): a glide
+   * restarted every frame never gets anywhere, so the knob lagged behind its arrow (the owner, #66).
+   */
+  glide?: boolean;
   pos: number;
   marks: Mark[];
   labels: Array<[number, string]>;
@@ -126,7 +132,7 @@ export function DialFace({
           style={{
             transform: `rotate(${scaleDeg(pos)}deg)`,
             transformOrigin: `${C}px ${C}px`,
-            transition: "transform 450ms cubic-bezier(.2,.7,.3,1)",
+            transition: glide ? "transform 450ms cubic-bezier(.2,.7,.3,1)" : "none",
           }}
         >
           {Array.from({ length: 36 }, (_, i) => {
@@ -176,6 +182,8 @@ export function PitchDial({
   labels: Array<[number, string]>;
 }) {
   const el = useRef<HTMLDivElement>(null);
+  // (While you drag, the knob follows your finger exactly: a glide restarted on every move lagged behind, #66.)
+  const [dragging, setDragging] = useState(false);
   const angle = (e: React.PointerEvent) => {
     const r = el.current!.getBoundingClientRect();
     return (
@@ -209,8 +217,12 @@ export function PitchDial({
       onPointerDown={(e) => {
         if (disabled) return;
         el.current!.setPointerCapture?.(e.pointerId);
+        setDragging(true);
         move(e);
       }}
+      onPointerUp={() => setDragging(false)}
+      onPointerCancel={() => setDragging(false)}
+      onLostPointerCapture={() => setDragging(false)}
       onPointerMove={(e) => {
         if (!disabled && el.current!.hasPointerCapture?.(e.pointerId)) move(e);
       }}
@@ -232,6 +244,7 @@ export function PitchDial({
     >
       <DialFace
         pos={pos}
+        glide={!dragging}
         marks={[{ pos, colour }]}
         labels={labels}
         centre={<span className="font-mono text-base font-black text-foreground">{hzText}</span>}

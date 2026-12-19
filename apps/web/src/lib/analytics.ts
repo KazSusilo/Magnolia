@@ -27,13 +27,14 @@ const PAGES = [
   "photobooth",
   "colour-match",
   "suit-yourself",
+  "dialed-in",
   "room",
   "privacy",
   "other",
 ] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
-const activity = oneOf("photobooth", "colour-match", "suit-yourself");
+const activity = oneOf("photobooth", "colour-match", "suit-yourself", "dialed-in");
 const BIG = 10_000_000;
 
 /** P4: exactly these events, each with exactly these properties (and the values each may have). */
@@ -69,7 +70,7 @@ const EVENTS = {
   activity_left: {
     booth,
     activity,
-    // (Suit Yourself's: "game", #62.)
+    // (Suit Yourself's: "game", #62; Dialed In's are Colour Match's four, #66.)
     step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal", "game"),
   },
   played_again: { booth, activity },
@@ -91,6 +92,20 @@ const EVENTS = {
     draw: yesNo,
     no_answers: whole(0, 7),
     scores: matches(/^(\d{1,3}-\d{1,3},){0,6}\d{1,3}-\d{1,3}$/),
+  },
+  /**
+   * #66 (#63 P20): one a match, from the host: the settings, how many rounds, a draw, no answers, and each round's two
+   * scores as whole numbers (0-100, the host's first), to tune the scoring and the lines. No notes or guesses.
+   */
+  dialed_in_done: {
+    booth,
+    hear: (v) => v === 1 || v === 3 || v === 5,
+    answer: (v) => v === 0 || v === 10 || v === 20 || v === 30,
+    first_to: (v) => v === 3 || v === 5,
+    rounds: whole(1, 9),
+    draw: yesNo,
+    no_answers: whole(0, 9),
+    scores: matches(/^((100|\d{1,2})-(100|\d{1,2}),){0,8}(100|\d{1,2})-(100|\d{1,2})$/),
   },
   /** #62 P20: one a game: how long (turns), how often time ran out, and win or draw. Nothing else (the owner). */
   suit_yourself_done: {
@@ -199,6 +214,7 @@ export function pageName(pathname: string): PageName {
   if (p === "/photobooth") return "photobooth";
   if (p === "/colour-match") return "colour-match";
   if (p === "/suit-yourself") return "suit-yourself";
+  if (p === "/dialed-in") return "dialed-in";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

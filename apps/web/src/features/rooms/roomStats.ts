@@ -1,4 +1,4 @@
-import { matchOutcome, type BoothState, type Peer } from "@magnolia/shared";
+import { dialedOutcome, matchOutcome, type BoothState, type Peer } from "@magnolia/shared";
 import { getBooth, setBooth, track } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 
@@ -17,7 +17,7 @@ type Step = BoothState["step"];
  * Where you are, for the stats: the step, Colour Match's screen (#58 P9), or Suit Yourself's game or who won (#62).
  */
 type Where =
-  | Exclude<Step, "colour-match" | "suit-yourself">
+  | Exclude<Step, "colour-match" | "suit-yourself" | "dialed-in">
   | "settings"
   | "round"
   | "reveal"
@@ -31,7 +31,9 @@ const whereIn = (b: BoothState): Where =>
       ? b.suitYourself?.outcome
         ? "end"
         : "game"
-      : b.step;
+      : b.step === "dialed-in"
+        ? (b.dialedIn?.screen ?? "settings")
+        : b.step;
 
 function waitBucket(ms: number) {
   if (ms < 30_000) return "under 30 s";
@@ -115,6 +117,7 @@ export class RoomStats {
     if (from === "lobby" && here !== "lobby") this.start();
     else if (b.step === "colour-match") this.colourMatch(b, from, here);
     else if (b.step === "suit-yourself") this.suitYourself(b, from, here);
+    else if (b.step === "dialed-in") this.dialedIn(b, from, here);
     else if (from === "done" && b.step === "layout") {
       track("played_again", { activity: b.activity });
       this.start();
@@ -159,6 +162,42 @@ export class RoomStats {
       turns: g.turns,
       timeouts: g.timeoutsTotal,
       result: g.outcome === "draw" ? "draw" : "win",
+    });
+  }
+
+  /** #66 (#63 P20): Dialed In: Again; who won (finished, and the match's summary, once, from the host). */
+  private dialedIn(b: BoothState, from: Where, here: Where) {
+    const m = b.dialedIn;
+    if (!m) return;
+    if (from === "end" && here === "settings") {
+      track("played_again", { activity: b.activity });
+      this.start();
+      return;
+    }
+    if (here !== "end") return;
+    track("activity_finished", {
+      activity: b.activity,
+      seconds: this.startedAt
+        ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+        : undefined,
+    });
+    if (this.role !== "host") return;
+    track("dialed_in_done", {
+      hear: m.settings.hear,
+      answer: m.settings.answer ?? 0,
+      first_to: m.settings.firstTo,
+      rounds: m.rounds.length,
+      draw:
+        dialedOutcome(
+          m.rounds.map((r) => r.point),
+          m.settings.firstTo,
+        ) === "draw",
+      // (A round someone didn't answer: two bad misses score nobody too, but they answered.)
+      no_answers: m.rounds.filter((r) => r.guesses.host === null || r.guesses.guest === null)
+        .length,
+      scores: m.rounds
+        .map((r) => `${Math.round(r.scores.host)}-${Math.round(r.scores.guest)}`)
+        .join(","),
     });
   }
 

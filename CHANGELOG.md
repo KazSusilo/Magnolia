@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0](https://github.com/KazSusilo/Magnolia/compare/v1.2.0...v1.3.0) (2026-12-19)
+
+
+### Features
+
+* Dialed In part 1, the rules on the server ([#63](https://github.com/KazSusilo/Magnolia/issues/63)) ([884181a](https://github.com/KazSusilo/Magnolia/commit/884181ab21a073beb0081a9a957a5e331a0a111a))
+* Dialed In part 2, the screens and the sound ([#65](https://github.com/KazSusilo/Magnolia/issues/65)) ([2dbc03b](https://github.com/KazSusilo/Magnolia/commit/2dbc03b2be7883b47121ec377f740bac9af058e1))
+* Dialed In part 3, live ([#66](https://github.com/KazSusilo/Magnolia/issues/66)) ([8b0d69c](https://github.com/KazSusilo/Magnolia/commit/8b0d69cdfec568bea127f285a5ba422ceae12b7f))
+
 ## [1.2.0](https://github.com/KazSusilo/Magnolia/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 

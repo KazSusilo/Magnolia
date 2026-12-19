@@ -1860,4 +1860,9 @@ the preview switch (on in the tests and the dev, not in production) until part 3
    And under load the room's one-change-every-250 ms rule ate a quick second settings press in the new test; it now
    waits, like Colour Match's.
 
+9. The owner tried it on the dev: a new line ("adjust the dial to match the tone"), the strings still moving after
+   Lock in, no empty pills in the glass bar (they read as rounds left), who won saying what your partner chose and
+   when you chose differently (as Suit Yourself's), and a trophy beside First to 3 and 5. CI's iPhone caught the
+   new test checking one screen during a 1 s note before the other's: both are checked at once now.
+
 **Numbers:** Tests: shared 395, realtime 765, web 1,300 (new: 6 shared for the lines, 7 for the sound, 77 for the screens); browser tests 532 passed, 0 failed, 144 skipped (the new 5 in 4 browsers, silent); mutations 34 planted, 33 caught, 1 equivalent; 2 independent fidelity reviews (line by line, screenshots side by side).

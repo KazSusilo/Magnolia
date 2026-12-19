@@ -255,7 +255,7 @@ describe("#65 P1 on screen: the settings", () => {
     expect(screen.getByRole("heading", { name: "Dialed In" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+        "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
       ),
     ).toBeTruthy();
     for (const name of ["1s", "3s", "5s"])
@@ -264,6 +264,14 @@ describe("#65 P1 on screen: the settings", () => {
       expect(within(group("Time to answer")).getByRole("button", { name })).toBeTruthy();
     for (const name of ["First to 3", "First to 5"])
       expect(within(group("Match")).getByRole("button", { name })).toBeTruthy();
+  });
+
+  it("a trophy beside First to 3 and First to 5: what you need to win (the owner)", async () => {
+    await renderRoom(booth());
+    for (const name of ["First to 3", "First to 5"])
+      expect(
+        within(group("Match")).getByRole("button", { name }).querySelector("svg.lucide-trophy"),
+      ).toBeTruthy();
   });
 
   it("the defaults pressed: 3s, 20s, first to 3; both dots where you agree", async () => {
@@ -597,6 +605,21 @@ describe("#65 P3, P13: matching it", () => {
     expect(dial().getAttribute("aria-valuenow")).toBe(v);
   });
 
+  it("after Lock in the sound stops but your strings keep moving (the owner: not frozen)", async () => {
+    motion(true);
+    await matching();
+    tick(950);
+    fireEvent.click(screen.getByRole("button", { name: "Lock in" }));
+    tick(500);
+    expect(screen.getByRole("button", { name: "Locked in ✓" })).toBeTruthy();
+    expect(sounding()).toHaveLength(0);
+    const wave = screen.getByRole("img", { name: "Your note" }).querySelector("path")!;
+    const d = wave.getAttribute("d");
+    tick(300);
+    expect(wave.getAttribute("d")).not.toBe(d);
+    expect(sounding()).toHaveLength(0);
+  });
+
   it("the dial's ends: never outside 150-1,200 Hz (the room would refuse it)", async () => {
     const ws = await matching();
     for (let i = 0; i < 30; i++) fireEvent.keyDown(dial(), { key: "PageUp" });
@@ -865,6 +888,37 @@ describe("#65 P6-P7 on screen: the end", () => {
     expect(wave.getAttribute("d")).not.toBe(d);
   });
 
+  it("before you choose, what your partner chose (as Suit Yourself's who won)", async () => {
+    const ws = await renderRoom(booth({ screen: "end", rounds: won3 }));
+    tick(3100);
+    update(
+      ws,
+      booth(
+        { screen: "end", rounds: won3 },
+        { ready: { host: false, guest: true }, choice: "lobby" },
+      ),
+    );
+    expect(screen.getByText("Sam wants to go back to the lobby")).toBeTruthy();
+    update(
+      ws,
+      booth(
+        { screen: "end", rounds: won3 },
+        { ready: { host: false, guest: true }, choice: "again" },
+      ),
+    );
+    expect(screen.getByText("Sam is ready to go again")).toBeTruthy();
+    expect(screen.queryByText("Waiting for Sam")).toBeNull();
+  });
+
+  it("one Lobby, one Again: “You both need to pick the same one”", async () => {
+    const ws = await renderRoom(booth({ screen: "end", rounds: won3 }));
+    tick(3100);
+    update(ws, booth({ screen: "end", rounds: won3 }, { clash: true }));
+    expect(screen.getByText("You both need to pick the same one")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lobby" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Again" })).toBeTruthy();
+  });
+
   it("Lobby / Again (Again yellow and still yellow “Not yet” once pressed); “How was your date?”", async () => {
     const ws = await renderRoom(booth({ screen: "end", rounds: won3 }));
     tick(3100);
@@ -893,21 +947,31 @@ describe("#65 P12: the layout", () => {
     expect(within(screen.getByRole("banner")).getByText("Dialed In")).toBeTruthy();
     update(ws, revealing([played("host")]));
     const pills = within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem");
-    expect(pills).toHaveLength(3);
+    expect(pills).toHaveLength(1);
     expect(pills[0]!.getAttribute("aria-label")).toBe("Round 1: You");
     expect(pills[0]!.getAttribute("aria-current")).toBe("step");
     expect(screen.getByTestId("score").textContent).toBe("You 1 – 0 Sam");
   });
 
-  it("at least N pills, and one more each round past N", async () => {
-    await renderRoom(
+  it("no empty placeholder pills: the rounds so far and the current one, one more each round (the owner)", async () => {
+    const pills = () =>
+      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem");
+    const ws = await renderRoom(playing());
+    expect(pills()).toHaveLength(1);
+    expect(pills()[0]!.getAttribute("aria-current")).toBe("step");
+    update(ws, playing(DEFAULTS, { rounds: [played("host")] }));
+    expect(pills()).toHaveLength(2);
+    expect(pills()[1]!.getAttribute("aria-current")).toBe("step");
+    update(
+      ws,
       playing(DEFAULTS, {
         rounds: [played("host"), played("guest"), played("both"), played("none")],
       }),
     );
-    expect(
-      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem"),
-    ).toHaveLength(5);
+    expect(pills()).toHaveLength(5);
+    // First to 5: still only the rounds so far and the current one.
+    update(ws, playing({ ...DEFAULTS, firstTo: 5 }, { rounds: [played("host")] }));
+    expect(pills()).toHaveLength(2);
   });
 
   it("you on the left, your partner on the right, as the guest too", async () => {
@@ -985,7 +1049,7 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     const d = (await lobbyList("dialed-in")).find((a) => a.id === "dialed-in")!;
     expect(d).toMatchObject({
       name: "Dialed In",
-      line: "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+      line: "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
       time: "About 3 minutes",
       available: true,
       group: "play",
@@ -1021,7 +1085,7 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     );
     expect(
       screen.getAllByText(
-        "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+        "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
       ).length,
     ).toBeGreaterThan(0);
   });

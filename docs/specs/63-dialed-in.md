@@ -29,8 +29,8 @@ The same three columns as Colour Match (your camera · the game · your partner'
  [your guess]                               [Sam's guess]                 ← at the reveal, under each camera
 ```
 
-1. **Settings:** "Dialed In", "Hear a note for a moment, then turn the dial to find it, closest gets the point";
-   "Hear the note for" 1s · 3s · 5s; "Time to answer" 10s · 20s · 30s · No limit; "Match" First to 3 · First to 5;
+1. **Settings:** "Dialed In", "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point";
+   "Hear the note for" 1s · 3s · 5s; "Time to answer" 10s · 20s · 30s · No limit; "Match" 🏆 First to 3 · 🏆 First to 5 (a trophy: what you need to win);
    the sound check (a play button for a test note, the volume slider between a muted and a loud speaker,
    "Headphones recommended"); Ready.
 2. **Get ready:** a big 3, 2, 1 in a square card; "Get ready to listen" under it.
@@ -39,7 +39,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
 4. **Match:** your note's picture (the strings, in your colour, moving while it plays); the dial (the knob, the
    pitches written round it, your arrow, your Hz in the middle); the yellow bar and seconds if there's a limit;
    Lock in; "{Partner} is matching…" / "{Partner} locked in". Your guess plays all the time you're matching, after
-   a moment of quiet, until you lock in.
+   a moment of quiet, until you lock in; then the sound stops but your strings keep moving (never frozen).
 5. **Reveal:** the note's strings (yellow, moving), "The note" and its Hz big with a play button beside it; under
    it the dial, dimmed, turned to the note, with three arrows (the note's bigger, behind; yours; your partner's);
    under each camera that person's guess: their strings, Hz, a line from the table below, a play button, their
@@ -97,7 +97,9 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - The deciding round's reveal stays **3 s**, then who won, by itself: "You win the match!" / "{Name} wins the
     match!" / "It's a draw!" where Next round would be.
 - **P7. Who won, Lobby / Again.** You both choose the same one (as everywhere); Again goes back to the settings with
-  the last match's settings picked for both.
+  the last match's settings picked for both. As Suit Yourself's who won: before you choose, what your partner chose
+  ("{Partner} wants to go back to the lobby" / "{Partner} is ready to go again"); after, "Waiting for {Partner}"; if
+  you chose differently, "You both need to pick the same one" (in pink).
 - **P8. Your partner leaves, or you reload.** As Colour Match: the match waits where it is, with the same scores, a
   locked-in guess kept; "Waiting for {partner} to come back", nothing counting down; Lobby alone goes on its own at
   30 s.
@@ -121,7 +123,8 @@ The same three columns as Colour Match (your camera · the game · your partner'
 **The screens (P12–P16: part 2, exactly the mockup)**
 
 - **P12. The layout.** The mockup's three columns, the glass bar with a pill per round (the current dark; a played
-  one with its winner's dot, both for a point each), shown as at least N pills and one more each round past N; the
+  one with its winner's dot, both for a point each): only the rounds so far and the one being played, one more each
+  round, never empty placeholders (the owner, trying it: they showed fewer rounds left than there could be); the
   score "You 1 – 0 Sam" in each person's colour. Everything fits a 1280 × 800 screen without scrolling at every
   moment, for 1 to 9 rounds (also checked at 1200 × 800); narrower screens stack like Colour Match. The camera is
   optional.
@@ -167,7 +170,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
   "You" / "Partner" guesses; the dial resting on the last note; only what's inside fades; silent; a still reveal
   with less motion; stops drawing off screen). A room made here starts on Dialed In.
 - **P19. The lobby.** In the picker: "Dialed In" with the sound-bars icon (the same as the home tile), "Hear a note
-  for a moment, then turn the dial to find it, closest gets the point", about 3 minutes.
+  for a moment, then adjust the dial to match the tone, closest gets the point", about 3 minutes.
   - **Random can land on it** (the owner, learning from Suit Yourself: "did we make sure that random actually allows
     us to pick the new game?"): in the room, Random lands on each of the four live games (tested by fixing the
     roll's random number, so each one is landed on for certain), and in the browser the roll lights Dialed In and
@@ -213,29 +216,29 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 ## Decisions
 
-| Question                  | Answer (and who decided)                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| The name                  | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`                                            |
-| The sound                 | A pure note in a soft room, made in the browser (the owner, round 4)                                                                  |
-| The range                 | 150–1,200 Hz (the owner, round 3)                                                                                                     |
-| The control               | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                                                               |
-| Hearing your guess        | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)                                                      |
-| The note's picture        | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)                                                     |
-| The pictures              | The strings for every note; the bars behind the blur (the owner, round 8)                                                             |
-| The call's sound          | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                                                               |
-| Volume                    | In the settings' sound check, quiet by default (the owner)                                                                            |
-| The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                           |
-| Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                 |
-| Scoring                   | 100 within 10 cents, 0 at an octave off (the owner, round 16)                                                                         |
-| Equal scores              | The one really closer gets the point (the owner, round 14)                                                                            |
-| The lines                 | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
-| Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                            |
-| Home tile                 | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner)                                        |
-| Its page                  | The line (the owner, round 4); picture A2 (the owner, round 9)                                                                        |
-| The lobby's line and time | "Hear a note for a moment, then turn the dial to find it, closest gets the point", about 3 minutes (proposed; the owner agreed)       |
-| The note's range          | The middle 90% of the dial (166–1,082 Hz), as the mockup: the dial's ends can't be used as walls for a free 100 (the owner: keep it)  |
-| Stats                     | As P20: the owner's list (settings, rounds, no answers) plus each round's scores to tune the scoring (the owner agreed)               |
-| Shipping                  | Three PRs behind the preview switch, one release, 1.3.0 (as before)                                                                   |
+| Question                  | Answer (and who decided)                                                                                                                 |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`                                               |
+| The sound                 | A pure note in a soft room, made in the browser (the owner, round 4)                                                                     |
+| The range                 | 150–1,200 Hz (the owner, round 3)                                                                                                        |
+| The control               | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                                                                  |
+| Hearing your guess        | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)                                                         |
+| The note's picture        | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)                                                        |
+| The pictures              | The strings for every note; the bars behind the blur (the owner, round 8)                                                                |
+| The call's sound          | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                                                                  |
+| Volume                    | In the settings' sound check, quiet by default (the owner)                                                                               |
+| The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                              |
+| Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                    |
+| Scoring                   | 100 within 10 cents, 0 at an octave off (the owner, round 16)                                                                            |
+| Equal scores              | The one really closer gets the point (the owner, round 14)                                                                               |
+| The lines                 | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16)    |
+| Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                               |
+| Home tile                 | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner)                                           |
+| Its page                  | The line (the owner, round 4); picture A2 (the owner, round 9)                                                                           |
+| The lobby's line and time | "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point", about 3 minutes (proposed; the owner agreed) |
+| The note's range          | The middle 90% of the dial (166–1,082 Hz), as the mockup: the dial's ends can't be used as walls for a free 100 (the owner: keep it)     |
+| Stats                     | As P20: the owner's list (settings, rounds, no answers) plus each round's scores to tune the scoring (the owner agreed)                  |
+| Shipping                  | Three PRs behind the preview switch, one release, 1.3.0 (as before)                                                                      |
 
 ## Cost and abuse (the 5 questions)
 
@@ -311,6 +314,15 @@ The same three columns as Colour Match (your camera · the game · your partner'
     tests that count the rows or Random's landings now include Dialed In (the preview switch is on in the tests).
   - The browser tests are silent (the owner, wearing Bluetooth headphones): every test page gets a silent stand-in for
     the browser's sound, so nothing reaches the speakers or headphones.
+
+- 2026-12-18, the owner trying part 2 on the dev (#65):
+  - The lobby's line (and the settings'): "Hear a note for a moment, then adjust the dial to match the tone, closest
+    gets the point".
+  - After Lock in, the sound stops but your strings keep moving (they froze).
+  - The glass bar: no empty placeholder pills (they read as "rounds left", and showed fewer than there could be);
+    the rounds so far and the current one, growing each round (the owner picked this over counting the fewest left).
+  - Who won says what your partner chose and when you've chosen differently, as Suit Yourself's (it said nothing).
+  - A trophy beside First to 3 and First to 5: what you need to win.
 
 ## Part 2, as built (#65)
 

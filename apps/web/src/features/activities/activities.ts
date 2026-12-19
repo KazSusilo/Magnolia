@@ -102,7 +102,8 @@ const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("dialed-in")
         // #63 P19: the sound-bars icon (the home tile's, part 3).
         icon: AudioLines,
         // #63 P19 (the owner agreed).
-        about: "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+        about:
+          "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
         time: "About 3 minutes",
         group: "play",
       },

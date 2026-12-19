@@ -95,7 +95,7 @@ test.describe("#65 Dialed In, the screens", () => {
     await expect(
       page
         .getByText(
-          "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+          "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
         )
         .first(),
     ).toBeVisible();
@@ -135,10 +135,15 @@ test.describe("#65 Dialed In, the screens", () => {
       await expect(p.getByLabel("Call sound paused")).toHaveCount(2);
       expect(await fits(p)).toBe(true);
     }
-    for (const p of both) {
-      await expect(p.getByText("Listen closely")).toBeVisible({ timeout: 5_000 });
-      expect(await fits(p)).toBe(true);
-    }
+    // (Both at once: the note lasts 1 s, so checking one screen's fit first could miss the other's.)
+    await Promise.all(
+      both.map(async (p) => {
+        await expect(p.getByText("Listen closely")).toBeVisible({ timeout: 5_000 });
+        expect(
+          await p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
+        ).toBe(true);
+      }),
+    );
     let rounds = 0;
     while (rounds < 9) {
       rounds++;

@@ -425,7 +425,7 @@ function Settings({
         Dialed In
       </h1>
       <p className="max-w-sm text-center text-sm text-ink-soft">
-        Hear a note for a moment, then turn the dial to find it, closest gets the point
+        Hear a note for a moment, then adjust the dial to match the tone, closest gets the point
       </p>
       <Choice
         title="Hear the note for"
@@ -560,9 +560,12 @@ function Choice<T extends number | null>({
               <span className="flex items-center gap-1">
                 {label === "No limit" ? (
                   <InfinityIcon aria-hidden className="size-4" />
-                ) : !label.startsWith("First") ? (
+                ) : label.startsWith("First") ? (
+                  // (The owner: a trophy, what you need to win.)
+                  <Trophy aria-hidden className="size-4" />
+                ) : (
                   <Timer aria-hidden className="size-4" />
-                ) : null}
+                )}
                 {label}
               </span>
               {(m || t) && (
@@ -733,7 +736,8 @@ function PlayRound({
       <SoundPicture
         style="strings"
         pos={shownPos}
-        playing={sounding}
+        // (The owner: after Lock in the sound stops, but the strings keep moving.)
+        playing={sounding || locked}
         held={locked}
         colour={colours.mine.colour}
         label="Your note"
@@ -1240,9 +1244,22 @@ function Won({
           );
         })}
       </div>
-      <p className="-my-1 min-h-5 text-sm text-ink-soft">
-        {mineReady && choice ? `Waiting for ${partnerName || "your partner"}` : ""}
-      </p>
+      {/* As Suit Yourself's who won: what your partner chose, and when you've chosen differently. */}
+      {booth.clash ? (
+        <p className="-my-1 min-h-5 text-sm font-semibold text-pink-ink">
+          You both need to pick the same one
+        </p>
+      ) : (
+        <p className="-my-1 min-h-5 text-sm text-ink-soft">
+          {mineReady && choice
+            ? `Waiting for ${partnerName || "your partner"}`
+            : booth.ready[partner] && choice === "lobby"
+              ? `${them} wants to go back to the lobby`
+              : booth.ready[partner] && choice === "again"
+                ? `${them} is ready to go again`
+                : ""}
+        </p>
+      )}
       <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
         <DateFeedback booth={getBooth()} />
       </div>
@@ -1311,8 +1328,8 @@ export function DialedInBar({
     );
   const totals = totalsOf(m);
   const over = m.screen === "end";
-  // At least N pills, and one more each round past N (the mockup's).
-  const shown = Math.max(m.rounds.length + (over ? 0 : 1), m.settings.firstTo);
+  // The rounds so far and the one being played, never empty placeholders (the owner: they read as rounds left).
+  const shown = m.screen === "round" ? m.rounds.length + 1 : m.rounds.length;
   const current =
     m.screen === "round"
       ? m.rounds.length

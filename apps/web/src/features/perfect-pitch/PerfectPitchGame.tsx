@@ -14,6 +14,7 @@ import { SoundPicture, type WaveStyle } from "./SoundPicture";
 import { DialFace, PitchDial, type DialLook } from "./PitchDial";
 import {
   allowSound,
+  centsOff,
   offWords,
   playTone,
   score,
@@ -271,8 +272,15 @@ export function PerfectPitchGame() {
     if (screen === "match" && left === 0 && !locked) setLocked(true);
   }, [screen, left, locked]);
 
-  const point = (r: Played) =>
-    r.scores[0] === r.scores[1] ? (r.scores[0] === 0 ? "none" : "both") : r.scores[0] > r.scores[1] ? "you" : "alex";
+  // (Round 14: two 100s, or any equal scores, aren't a tie when one of you was really closer: the closer gets the
+  // point. Only exactly as close is a point each.)
+  const point = (r: Played) => {
+    if (r.scores[0] !== r.scores[1]) return r.scores[0] > r.scores[1] ? "you" : "alex";
+    if (r.scores[0] === 0) return "none";
+    const off = (f: number | null) => (f === null ? Infinity : Math.abs(centsOff(f, r.target)));
+    const [a, b] = [Math.round(off(r.you) * 10), Math.round(off(r.alex) * 10)];
+    return a === b ? "both" : a < b ? "you" : "alex";
+  };
   const totals = rounds.reduce(
     (t, r) => {
       if (format === "total")
@@ -343,7 +351,7 @@ export function PerfectPitchGame() {
       };
       setRounds(
         to === "won"
-          ? [mk(40, 300), mk(-500, 90), mk(20, -260), mk(-60, 700)]
+          ? [mk(4, 8), mk(-500, 90), mk(20, -260), mk(-60, 700)]
           : [mk(40, 300), mk(-500, 90), mk(1300, 1300), mk(20, -260), mk(-600, 50)],
       );
       setSettings((s) => ({ ...s, bestOf: 3 }));
@@ -1047,7 +1055,7 @@ function Won({
                 const i = from + j;
                 const p = point(r);
                 return (
-            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: chip === "dial" ? (all.length === 1 ? "9rem" : "6.5rem") : all.length === 1 ? "9rem" : "7.5rem" }}>
+            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: chip === "dial" ? `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 2)})` : `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: chip === "dial" ? (all.length === 1 ? "13rem" : "11rem") : all.length === 1 ? "9rem" : "7.5rem" }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
               <DialChip r={r} lo={lo} hi={hi} look={dialLook} style={chip} />
               <span className="flex w-full justify-between px-0.5">
@@ -1272,8 +1280,8 @@ function SoundOn({ note = false }: { note?: boolean }) {
  */
 const NOTE_TEXT = "text-[color-mix(in_oklch,var(--primary-edge)_72%,black)] dark:text-primary";
 function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
-  const n = (f: number | null) => (f === null ? "—" : String(Math.round(f)));
-  const num = "text-[12px] leading-none font-extrabold tabular-nums";
+  const n = (f: number | null) => (f === null ? "—" : `${Math.round(f)} Hz`);
+  const num = "text-[12px] leading-none font-extrabold tabular-nums whitespace-nowrap";
   if (style === "rows")
     return (
       <div className="flex w-full flex-col gap-1 rounded-[14px] bg-card p-1.5 shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
@@ -1294,26 +1302,29 @@ function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: numbe
       </div>
     );
   return (
-    <div className="flex w-full flex-col items-center gap-1">
-      <DialFace
-        dim
-        look={look}
-        pos={toPos(r.target, lo, hi)}
-        labels={[]}
-        marks={[
-          ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
-          ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
-          { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
-        ]}
-      />
-      <span className="grid w-full grid-cols-3 text-center">
-        <span className={num} style={{ color: YOU_COLOUR }}>
-          {n(r.you)}
+    // (Sideways, in a bordered card, round 14: yours on the left, the note's in the knob, your partner's on the right.)
+    <div className="flex w-full items-center gap-1 rounded-[14px] bg-card px-1.5 py-1 shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
+      <span className={`${num} w-[28%] text-center`} style={{ color: YOU_COLOUR }}>
+        {n(r.you)}
+      </span>
+      <span className="relative w-[44%] shrink-0">
+        <DialFace
+          dim
+          look={look}
+          pos={toPos(r.target, lo, hi)}
+          labels={[]}
+          marks={[
+            ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+            ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+            { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+          ]}
+        />
+        <span className={`absolute inset-0 grid place-items-center text-[10px] leading-none font-extrabold whitespace-nowrap ${NOTE_TEXT}`}>
+          {n(r.target)}
         </span>
-        <span className={`${num} ${NOTE_TEXT}`}>{n(r.target)}</span>
-        <span className={num} style={{ color: ALEX_COLOUR }}>
-          {n(r.alex)}
-        </span>
+      </span>
+      <span className={`${num} w-[28%] text-center`} style={{ color: ALEX_COLOUR }}>
+        {n(r.alex)}
       </span>
     </div>
   );

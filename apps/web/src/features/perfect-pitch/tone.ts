@@ -155,19 +155,24 @@ export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200):
  * "Your ears filed a restraining order"). A few lines for each distance; which one is picked from the two pitches, so
  * the same guess always says the same (and the server and the browser agree).
  */
-const LINES: Array<[number, (way: string) => string[]]> = [
-  [SPOT_ON_CENTS, () => ["Spot on!", "Are you cheating?", "FBI, hearing division?", "Pitch perfect, literally", "Nailed it"]],
-  [25, (w) => [`A hair ${w}`, "So close, yet so far…", "Basically perfect", "Your ears are showing off"]],
-  [60, (w) => [`A touch ${w}`, "Your ears deserve a raise", `Just a smidge ${w}`, "Annoyingly close"]],
-  [120, (w) => [`A little ${w}`, "Almost had it", "Respectable. Barely.", "Your ears blinked"]],
-  [300, (w) => [`Too ${w}`, "Right ballpark… sort of", "Off key, but brave", `A fair bit ${w}`]],
-  [700, (w) => [`Way too ${w}`, "Did you mute the tab?", "Not even the same song", "Were you humming something else?"]],
-  [Infinity, () => ["Are you deaf or something?", "Your ears filed a complaint", "Different postcode entirely", "Were you even listening?", "That's not a note, that's a cry for help"]],
+export const LINES: Array<[number, string[]]> = [
+  // Spot on (within 10 cents).
+  [SPOT_ON_CENTS, ["Are you cheating?", "FBI, hearing division?", "Ears of a bat", "Somebody call a choir", "Show-off"]],
+  // Very close (under a quarter of a semitone).
+  [25, ["So close, yet so far…", "Your ears are showing off", "Practically telepathic", "Smooth operator"]],
+  // Close (under half a semitone).
+  [60, ["Your ears deserve a raise", "Annoyingly close", "Respectfully, almost", "Ooh, so nearly"]],
+  // About a semitone.
+  [120, ["Respectable. Barely.", "Your ears blinked", "Not bad for a human", "Points for confidence"]],
+  // A few semitones.
+  [300, ["Off key, but brave", "Ballpark-ish", "Were you humming along?", "The vibes were there"]],
+  // Way off (more than a few semitones).
+  [700, ["Did you mute the tab?", "Not even the same song", "That was a guess, wasn't it?", "Bold. Wrong, but bold."]],
+  // An octave or more.
+  [Infinity, ["Are you deaf or something?", "Your ears filed a complaint", "Different postcode entirely", "Were you even listening?", "That's not a note, that's a cry for help"]],
 ];
 export function offWords(guess: number, target: number): string {
-  const c = centsOff(guess, target);
-  const a = Math.abs(c);
-  const way = c > 0 ? "high" : "low";
-  const lines = LINES.find(([max]) => a <= max)![1](way);
+  const a = Math.abs(centsOff(guess, target));
+  const lines = LINES.find(([max]) => a <= max)![1];
   return lines[Math.round(guess * 7 + target * 3) % lines.length]!;
 }

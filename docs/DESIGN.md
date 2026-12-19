@@ -566,6 +566,23 @@ A card game, refereed by the room like Colour Match (`packages/shared/src/suitYo
   played out with its animations, one at a time; your choices open only when the room will take them (from 1 s
   before its 30 s, not while your partner is away); a reload shows the table as it is now.
 
+### Dialed In (#63)
+
+A listening game, refereed by the room like Colour Match (`packages/shared/src/dialedIn.ts`, the promises in
+`docs/specs/63-dialed-in.md`):
+
+- **The note:** the room picks it when you're both ready: 150 × 8^(0.05 + 0.9 × a random number) Hz, so the middle
+  90% of the 150–1,200 Hz dial on the scale the ear hears (166–1,082 Hz; the ends can't be used as walls for a free
+  100), kept to two decimals. It's sent only as its round starts.
+- **The clock:** the room's start time, then 3 s of 3-2-1, the note for 1, 3 or 5 s, then matching for 10, 20 or
+  30 s or no limit. The browsers count the moments from the start time; the room sets one alarm, for 1 s after
+  time's up. Someone away: the round stands still; back, it carries on.
+- **Scoring:** cents (1,200 × log2 of the two pitches): 100 within 10, then a straight line to 0 at 1,200 (an
+  octave), one decimal. The higher score gets the point; equal scores go to whoever was closer in cents (to a tenth
+  of a cent); exactly as close is a point each; both 0, nobody. First to 3 or 5, at most 5 or 9 rounds.
+- **Guesses** are hidden from your partner until both are in, accepted once a round, 150–1,200 Hz, from 0.5 s
+  before the note stops to 1 s after time's up; a missing one at that point is no answer (0).
+
 ## 7. Hosting and cost
 
 | Service                                    | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
@@ -987,3 +1004,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 211 | A free pass's 30 s start after 2.9 s                                                                                              | 2.4 s                                                                     | The mockup's free pass takes 2.82 s on screen (#61)                                                                                                                                        |
 | 212 | Suit Yourself live: third on the home page in Word Chain's place; Word Chain leaves the home page and the lobby                   | A fifth card; Word Chain stays Coming soon                                | The owner's pick in the mockup; four cards fit the home page and lobby as they are (#62)                                                                                                   |
 | 213 | suit_yourself_done: turns, time-outs and the result only                                                                          | Also shuffles, free passes, a rebuttal                                    | Only what would change a decision (the cost estimate, the 30 s); the owner may revisit (#62)                                                                                               |
+| 214 | Dialed In's rules in their own module and booth field, beside Colour Match's                                                      | Share Colour Match's code with a flag                                     | Colour Match stays untouched; each game's state only while you're in it (#63)                                                                                                              |
+| 215 | Score by cents: 100 within 10, 0 at an octave                                                                                     | By Hz; 0 at half an octave                                                | Cents are how far apart notes sound; the owner tried both in the mockup (#63)                                                                                                              |
+| 216 | Equal scores go to whoever was closer in cents                                                                                    | A point each                                                              | The owner: two 100s aren't a tie if one of you was closer (#63)                                                                                                                            |
+| 217 | Notes from the middle 90% of the dial                                                                                             | The whole dial                                                            | An end of the dial would be a wall for a free 100 (the owner: keep it, #63)                                                                                                                |
+| 218 | First to 3 or 5 (at most 5 or 9 rounds)                                                                                           | Best of N; N rounds, every point counts                                   | The owner's pick in the mockup (#63)                                                                                                                                                       |

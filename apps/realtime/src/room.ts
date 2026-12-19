@@ -35,8 +35,8 @@ import {
   DEFAULT_DIALED_IN,
   DIALED_EARLY_LOCK_MS,
   DIALED_LOCK_GRACE_MS,
-  GET_READY_MS,
   dialedInFor,
+  dialedTimes,
   dialedOutcome,
   keptPitch,
   newDialedIn,
@@ -44,7 +44,6 @@ import {
   pitchScore,
   randomNote,
   sameDialedSettings,
-  type DialedSettings,
   recordSides,
   newSuitGame,
   PICK_MS,
@@ -2147,12 +2146,6 @@ function dialedResume(b: BoothState, now: number): BoothState {
     ...b,
     dialedIn: { ...m, round: { ...r, startedAt: r.startedAt + away, pausedAt: null } },
   };
-}
-
-/** When the note stops (matching starts), and when the round's time is up (null: no limit). */
-function dialedTimes(r: { startedAt: number }, s: DialedSettings) {
-  const listenEnds = r.startedAt + GET_READY_MS + s.hear * 1000;
-  return { listenEnds, endsAt: s.answer === null ? null : listenEnds + s.answer * 1000 };
 }
 
 /**

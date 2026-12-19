@@ -114,8 +114,25 @@ export function dialedOutcome(
 }
 
 /**
- * P2: where a round is, on the room's clock: the 3-2-1, the note playing, or matching (until `endsAt`, null: no
- * limit). While someone is away (P8) it stands still where it was when they left.
+ * P2: a round's moments on the room's clock: the 3-2-1 ends, the note stops, time's up (null: no limit). The room
+ * and the screens both use this, so their clocks can't disagree (the independent review, part 1).
+ */
+export function dialedTimes(
+  round: { startedAt: number },
+  settings: DialedSettings,
+): { readyEnds: number; listenEnds: number; endsAt: number | null } {
+  const readyEnds = round.startedAt + GET_READY_MS;
+  const listenEnds = readyEnds + settings.hear * 1000;
+  return {
+    readyEnds,
+    listenEnds,
+    endsAt: settings.answer === null ? null : listenEnds + settings.answer * 1000,
+  };
+}
+
+/**
+ * P2: where a round is: the 3-2-1, the note playing, or matching (until `endsAt`, null: no limit). While someone is
+ * away (P8) it stands still where it was when they left.
  */
 export function dialedPhase(
   round: { startedAt: number; pausedAt: number | null },
@@ -123,14 +140,10 @@ export function dialedPhase(
   now: number,
 ): { phase: "ready" | "listen" | "match"; endsAt: number | null } {
   const at = round.pausedAt ?? now;
-  const readyEnds = round.startedAt + GET_READY_MS;
-  if (at < readyEnds) return { phase: "ready", endsAt: readyEnds };
-  const listenEnds = readyEnds + settings.hear * 1000;
-  if (at < listenEnds) return { phase: "listen", endsAt: listenEnds };
-  return {
-    phase: "match",
-    endsAt: settings.answer === null ? null : listenEnds + settings.answer * 1000,
-  };
+  const t = dialedTimes(round, settings);
+  if (at < t.readyEnds) return { phase: "ready", endsAt: t.readyEnds };
+  if (at < t.listenEnds) return { phase: "listen", endsAt: t.listenEnds };
+  return { phase: "match", endsAt: t.endsAt };
 }
 
 const perSeat = <T extends z.ZodTypeAny>(t: T) => z.object({ host: t, guest: t });

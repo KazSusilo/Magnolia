@@ -294,11 +294,47 @@ describe("#63 P1: the settings, agreed together", () => {
     expect(game(await roomBooth(room.code)).picks.host).toEqual(DEFAULTS);
   });
 
-  it("attack: not on the photobooth's steps, nor in Colour Match", async () => {
+  it("attack: not on the photobooth's steps", async () => {
     const pb = await roomWithHost({ guest: true });
     setSettings(pb.host, { hear: 1, answer: 10, firstTo: 5 });
     await settle();
     expect(((await roomBooth(pb.code)) as unknown as { dialedIn: unknown }).dialedIn).toBeNull();
+  });
+
+  it("attack (review): Dialed In's messages leave a Colour Match room as it was", async () => {
+    pretendAvailable();
+    const room = await roomWithHost({ guest: true, lobby: true });
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-activity", activity: "colour-match" });
+    await untilBoth(
+      room,
+      (b) => b.picks.host === "colour-match" && b.picks.guest === "colour-match",
+    );
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "colour-match" });
+    await untilBoth(room, (b) => b.step === "colour-match");
+    const before = await roomBooth(room.code);
+    const cm = { see: 5, answer: null, bestOf: 5 };
+    for (const who of [room.host, room.guest]) {
+      setSettings(who, { hear: 1, answer: 10, firstTo: 5 });
+      // (A Ready carrying both kinds of settings, and one for a round only Dialed In has.)
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        colourMatch: cm,
+        dialedIn: DEFAULTS,
+      });
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", round: 8 });
+      lock(who, 0, 440);
+    }
+    await settle();
+    const after = await roomBooth(room.code);
+    expect(after.ready).toEqual({ host: false, guest: false });
+    expect((after as unknown as { colourMatch: unknown }).colourMatch).toEqual(
+      (before as unknown as { colourMatch: unknown }).colourMatch,
+    );
+    expect((after as unknown as { dialedIn: unknown }).dialedIn).toBeNull();
   });
 
   it("attack: a Colour Match Ready doesn't start Dialed In", async () => {
@@ -816,6 +852,50 @@ describe("#63 P8: your partner leaves, or you reload", () => {
     const welcome = await back.next("welcome");
     expect(game(welcome.booth).rounds.map((r) => r.point)).toEqual(["host"]);
     expect(game(welcome.booth).screen).toBe("reveal");
+  });
+
+  it("leaving during the 3-2-1 (review): it stands still there, no lock-in while away, and carries on after", async () => {
+    const st: Settings = { hear: 5, answer: 10, firstTo: 3 };
+    const { room, started } = await playing(st);
+    const startedAt = game(started.host).round!.startedAt;
+    later(2000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const paused = await until(room.host, (b) => game(b).round!.pausedAt !== null);
+    expect(game(paused).round!.pausedAt).toBe(startedAt + 2000);
+    // Long after the note would have ended: still the 3-2-1 for the room, so no lock-in.
+    later(30_000);
+    lock(room.host, 0, 440);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    const g = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    expect(game(g).round!.startedAt).toBe(startedAt + 30_000);
+    // 1 s of 3-2-1 and 5 s of note still to come: not yet at 5 s, yes at 5.5 s (0.5 s early).
+    later(5000);
+    lock(room.host, 0, 440);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    later(500);
+    lock(room.host, 0, 440);
+    await until(room.host, (b) => game(b).round!.locked.host);
+  });
+
+  it("leaving while the note plays: its time stands still too", async () => {
+    const st: Settings = { hear: 5, answer: 10, firstTo: 3 };
+    const { room, started } = await playing(st);
+    const startedAt = game(started.host).round!.startedAt;
+    later(4000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const paused = await until(room.host, (b) => game(b).round!.pausedAt !== null);
+    expect(game(paused).round!.pausedAt).toBe(startedAt + 4000);
+    later(10_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    const g = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    expect(game(g).round!.startedAt).toBe(startedAt + 10_000);
   });
 
   it("a silent partner at time's up: let go (the round stands still for them), not a 0", async () => {

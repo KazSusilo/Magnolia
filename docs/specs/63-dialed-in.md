@@ -73,6 +73,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - With a time limit, when time's up **whatever your dial shows is locked in for you**. **No answer:** time ran
     out and you never moved the dial (its random start can't win by luck), or your browser sent nothing. Pressing
     Lock in always counts, moved or not.
+  - Lock in opens **0.5 s** before the note stops (the two screens' clocks are never quite the same).
   - A lock-in up to **1 s** after time's up still counts (network delay); a stuck tab gets no answer; a silent
     connection is let go and the round stands still for it (all as Colour Match, #55 P3).
   - Your partner sees "{You} is matching…" then "{You} locked in", never your guess, until both are in.
@@ -112,6 +113,8 @@ The same three columns as Colour Match (your camera · the game · your partner'
 - **P11. The call's sound, paused.** From the 3-2-1 until the reveal, each browser stops playing the other's voice
   (so neither of you hears the other's guess or hums along), and both cameras show a muted-speaker badge. At the
   reveal a speaker badge shows for about 1.5 s and fades: the call's sound is back. Cameras stay on.
+  - Back after leaving mid-note: only what's left of the note plays (the room's clock stood still while you were
+    away), never the whole note again, so leaving can't buy extra listening (the independent review, part 1).
   - While matching, **0.9 s of quiet** first (so your note coming in doesn't tell you if you're above or below),
     then your guess plays the whole time, gliding as you turn, until you lock in (or time's up).
 
@@ -277,3 +280,18 @@ The same three columns as Colour Match (your camera · the game · your partner'
   must be able to land on it and the lobby must show its name and icon (P19), tested; who won's waves keep moving.
 - 2026-12-18, the owner's review: approved; the note's margin kept; the stats as P20. The thumbs ("How was your
   date?") record the room, not the game: to fix for every game in the cross-game stats review, not here.
+- 2026-12-18, building part 1 (#63): a guess up to about 10.6 cents off still shows 100.0 at one decimal (P4); Lock
+  in opens 0.5 s before the note stops (P3, as Colour Match); the independent review: Dialed In's messages leave a
+  Colour Match room alone, and leaving during the 3-2-1 or the note stands it still (both tested); one clock
+  (`dialedTimes`) shared by the room and the screens; for part 2, the note plays only what's left of it after a
+  reconnect (P11).
+
+## Part 1, as built (#63)
+
+`packages/shared/src/dialedIn.ts` (the rules), `dialedIn.test.ts` (55: P1 values and defaults, P2 the note's range
+on the ear's scale and its clock, P3 hidden guesses, P4 the cents and the curve, P5 the point, P6 first to 3/5 and
+5/9 rounds, the messages, the booth and the lobby); `apps/realtime/test/dialedIn63.test.ts` (79: Coming soon, Random
+landing on every live game, P1 agreement and attacks, P2 the same note for both and only at the round's start, P3 one
+lock-in, the dial's ends, 0.5 s early, 1 s grace, no answer, the alarm, P4–P5 by the room, P6 the end and 5/9 rounds,
+P7 Again / Lobby, P8 leaving at every moment, the record's size and the writes). The room's code is in
+`apps/realtime/src/room.ts` (search "Dialed In").

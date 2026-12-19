@@ -1788,3 +1788,43 @@ higher or lower, in or out, then the suit", about 5 minutes; Random can land on 
 
 **Numbers:** shared 334, realtime 686, web 1,223 tests (new: 22 web; updated with the spec: 3 shared, 1 room, 5
 web, 1 browser); e2e: 512 passed, 0 failed, 0 flaky; mutations: 13 planted, 13 caught (one survived at first: the page's Create wasn't checked in the web tests, only in the browser; now it is).
+
+## 41. Dialed In, part 1: the rules on the server
+
+**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (a new activity: released when all three parts are in)
+
+**What:** the rules of a fourth game, refereed by the room, with nothing visible yet. Dialed In: a note plays for a
+moment, each of you turns a dial to find it again by ear, closest gets the point. The room picks the note, keeps
+the guesses hidden until both are in, scores them in cents and counts the match (first to 3 or 5).
+
+**Story beats:**
+
+1. The owner's idea, "Perfect Pitch": Colour Match with sound, inspired by dialed.gg's sound game. Sixteen
+   questions came first (one slider or more? does your guess play while you move it? autoplay at the reveal? the
+   call's sound?), then sixteen mockup rounds of a playable game with real sound (`exp/perfect-pitch-mockups`).
+2. The sound: pure tones were "close but not perfect", so each note got a soft room around it. A missing
+   `osc.start()` made one round's batch silent and threw errors.
+3. The control: one slider became a knob, after the owner asked for "a solid dial where there's options around it",
+   with its pitches spaced the way the ear hears them ("200 to 300 seems so much bigger than 300 to 400").
+4. The name went from Perfect Pitch to Tuned In to Dialed In ("Wavelength" is kept for a later game).
+5. The owner saw 244 Hz on 244 Hz score 99.9, so anything within 10 cents (a tenth of a semitone, about the smallest
+   difference people hear) now scores 100. Then two 100s weren't a tie if one of you was closer.
+6. The reveal's lines went comedic ("Are you cheating?", "Different postcode entirely"). Shown by score, the bands
+   were lopsided (three of seven between 90.8 and 100), so they're now even score bands. Then two rules from the
+   owner: never the same line as your partner's, and never your own last round's again in the same band.
+7. "Did we make sure that random actually allows us to pick the new game?" (learning from Suit Yourself, whose
+   tests never checked it): a room test now fixes Random's number and lands on every live game, Dialed In included.
+8. Why the note never sits at the dial's very ends: an end would be a wall, so you could turn all the way and score
+   100 without finding it by ear (the owner: keep the margin).
+9. Writing the tests: a guess 10.2 cents off rounds to 100.0 at one decimal (the mockup does the same), so the
+   test was wrong, not the code: written into the spec.
+10. The independent review found nothing serious. It suggested two tests (Dialed In's messages can't touch a Colour
+    Match room; leaving during the 3-2-1 or the note) and one clock shared by the room and the screens. All three
+    were done.
+
+**Numbers:** shared 389, realtime 765, web 1,223 tests (new: 55 shared and 79 room for Dialed In, all seen
+failing first (the room's 68 by timing out with no game to play; 8 passed at once, rightly: Random and Coming soon
+already worked through the shared list), 2 suggested by the review; updated with the spec: 4 shared tests that list
+the activities and a new booth's fields); e2e: 512 passed, 0 failed, 0 flaky; mutations: 28 planted, 28 caught;
+reviews: an independent review (0 high, 0 medium; 2 test gaps and 1 shared clock done, 2 notes written into the
+spec).

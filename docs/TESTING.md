@@ -427,6 +427,14 @@ tests pass their own seeded random numbers. Fairness itself is tested on the sha
 1 time in 52 over 26,000 shuffles); the room's own whole-number draw (no modulo bias) is checked by review, not by a
 test (a known gap: its bias would be far too small to measure).
 
+## Fixed randomness for Random, and cents (#63)
+
+Random's roll is the room's own random number, so to prove it can land on every live game (the owner, after Suit
+Yourself: "did we make sure that random actually allows us to pick the new game?") the room test fixes that number
+(`rigRandom()` in `apps/realtime/test/dialedIn63.test.ts`) and checks each game is landed on for certain. Dialed In's
+scores are tested at the spec's own cents (10, 10.7, 100, 300, 600, 1,000, 1,200), made into pitches the same way
+in the test (`up()`), never with the code's constants.
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

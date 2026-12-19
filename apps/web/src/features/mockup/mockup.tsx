@@ -10,44 +10,16 @@ export const JUMP_EVENT = "mockup-jump";
 
 // Locked in (round 5): the line "Catch the tone, dial it in, closest ear takes the win", tone 1 (a soft room), the
 // strings, the blurred strings while the note plays, your guess heard until you lock in, the home line; dial B
-// (the knob, round 6); the strings with bars behind the blur (round 8).
+// (the knob, round 6); the strings with bars behind the blur (round 8); the name Dialed In and the sound bars
+// icon (round 13).
 export const OPTIONS = {
-  name: {
-    label: "Name",
-    choices: [
-      ["Pitch Perfect", "Pitch Perfect"],
-      ["Tuned In", "Tuned In"],
-      ["Dialed In", "Dialed In"],
-      ["Dial Tone", "Dial Tone"],
-      ["Dial Up", "Dial Up"],
-      ["Sound Dial", "Sound Dial"],
-      ["Dial Match", "Dial Match"],
-      ["Top Dial", "Top Dial"],
-    ],
-    def: "Pitch Perfect",
-  },
-  icon: {
-    label: "Home page icon",
-    choices: [
-      ["waveform", "A waveform (now)"],
-      ["lines", "Sound bars"],
-      ["gauge", "A gauge (the dial)"],
-      ["radio", "A radio"],
-      ["ear", "An ear"],
-      ["headphones", "Headphones"],
-      ["music", "A music note"],
-      ["disc", "A record"],
-    ],
-    def: "waveform",
-  },
   chip: {
     label: "Who won's rounds",
     choices: [
-      ["cuts", "A. Colour Match's chip: your waves full height, the note in the circle"],
-      ["rows", "B. Three thin rows: each wave and its Hz"],
-      ["scale", "C. The note's Hz, and where you each landed on a line"],
+      ["rows", "B. Three rows, the note's in the middle"],
+      ["dial", "D. A bigger dial on its own, the three Hz under it"],
     ],
-    def: "cuts",
+    def: "rows",
   },
   score: {
     label: "Scoring",

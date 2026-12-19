@@ -66,9 +66,9 @@ export function DialFace({
   const shade = "var(--edge)";
   const markers = (r: number, deg: (m: Mark) => number) =>
     // (The note's bigger arrow drawn first, behind: a guess on top of it still shows, framed by the note's yellow.)
-    [...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} scale={labels.length ? 1 : 1.9} />);
+    [...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, i) => <Arrow key={i} deg={deg(m)} r={r} colour={m.colour} big={m.note} scale={labels.length ? 1 : 1.5} />);
   return (
-    <svg viewBox={labels.length ? "-28 -28 296 296" : "-20 -20 280 280"} className={`${size} select-none`} aria-hidden>
+    <svg viewBox={labels.length ? "-28 -28 296 296" : "-20 -26 280 262"} className={`${size} select-none`} aria-hidden>
       {look === "safe" && (
         <>
           <g style={{ transform: `rotate(${pos * SAFE_TURN}deg)`, transformOrigin: `${C}px ${C}px`, transition: "transform 60ms linear" }}>

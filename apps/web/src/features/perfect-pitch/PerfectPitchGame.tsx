@@ -118,7 +118,8 @@ function useTonePlayer(kind: ToneKind, volume: number) {
 }
 
 export function PerfectPitchGame() {
-  const name = useMockup("name");
+  // Locked in (round 13).
+  const name = "Dialed In";
   // Locked in (round 5): tone 1, the strings, blurred while the note plays, your guess heard until you lock in.
   const kind: ToneKind = "room";
   // Locked in (round 8): the strings; bars behind the blur.
@@ -437,8 +438,8 @@ export function PerfectPitchGame() {
           ) : screen === "ready" ? (
             <div className="flex flex-col items-center gap-3">
               <div className="grid aspect-square w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
-                <span key={left ?? 0} className="cs-pop text-[9rem] leading-none font-black tabular-nums">
-                  {left ?? 3}
+                <span key={Math.min(3, left ?? 3)} className="cs-pop text-[9rem] leading-none font-black tabular-nums">
+                  {Math.min(3, Math.max(1, left ?? 3))}
                 </span>
               </div>
               <h2 className="font-bold">Get ready to listen</h2>
@@ -1046,7 +1047,7 @@ function Won({
                 const i = from + j;
                 const p = point(r);
                 return (
-            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: all.length === 1 ? "9rem" : "7.5rem" }}>
+            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: chip === "dial" ? (all.length === 1 ? "9rem" : "6.5rem") : all.length === 1 ? "9rem" : "7.5rem" }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
               <DialChip r={r} lo={lo} hi={hi} look={dialLook} style={chip} />
               <span className="flex w-full justify-between px-0.5">
@@ -1262,87 +1263,57 @@ function SoundOn({ note = false }: { note?: boolean }) {
 }
 
 /**
- * Who won's round (round 12, rethought, no dial):
- *   cuts : Colour Match's chip: your half and your partner's, each with its wave standing the full height and its Hz;
- *          the round's note in the circle between them (its wave, its Hz in yellow).
- *   rows : three thin rows, the note's on top: each wave and its Hz.
- *   scale: the note's Hz in yellow, and a little line underneath with where each of you landed either side of it.
+ * Who won's round (round 13, two to compare):
+ *   rows: three thin rows, the note's in the middle so yours and your partner's sit either side of it to compare.
+ *   dial: no chip: the knob a little bigger, its three arrows, and the three Hz under it: yours (left), the note's
+ *         (middle), your partner's (right).
+ * The numbers in a plain bold face (not the code face, which read badly small); the note's in a deep yellow in light
+ * mode (Magnolia's yellow on white can't be read) and the bright yellow in dark mode.
  */
-function DialChip({ r, lo, hi, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
+const NOTE_TEXT = "text-[color-mix(in_oklch,var(--primary-edge)_72%,black)] dark:text-primary";
+function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
   const n = (f: number | null) => (f === null ? "—" : String(Math.round(f)));
-  const shell = "w-full overflow-hidden shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]";
-  // The note's Hz: yellow, outlined so it reads on any background (not a pill: those are the scores).
-  const yellow = (text: string, size = "text-xs") => {
-    // (Drawn as SVG text, so the dark outline sits behind the yellow: it reads on any background.)
-    const px = size === "text-sm" ? 14 : size === "text-xs" ? 12 : 10;
-    const w = Math.ceil(text.length * px * 0.62) + 6;
-    return (
-      <svg width={w} height={px + 6} viewBox={`0 0 ${w} ${px + 6}`} aria-label={text} className="overflow-visible">
-        <text x={w / 2} y={px + 1} textAnchor="middle" fontSize={px} fontWeight="900" fontFamily="ui-monospace, monospace" fill="var(--primary)" stroke="var(--foreground)" strokeWidth="2.6" strokeLinejoin="round" paintOrder="stroke fill">
-          {text}
-        </text>
-      </svg>
-    );
-  };
+  const num = "text-[12px] leading-none font-extrabold tabular-nums";
   if (style === "rows")
     return (
-      <div className={`${shell} flex flex-col gap-1 bg-card p-1.5`} style={{ borderRadius: "14px" }}>
+      <div className="flex w-full flex-col gap-1 rounded-[14px] bg-card p-1.5 shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
         {(
           [
-            [r.target, NOTE_COLOUR],
-            [r.you, YOU_COLOUR],
-            [r.alex, ALEX_COLOUR],
+            [r.you, YOU_COLOUR, ""],
+            [r.target, NOTE_COLOUR, NOTE_TEXT],
+            [r.alex, ALEX_COLOUR, ""],
           ] as const
-        ).map(([f, c], k) => (
-          <div key={k} className="flex h-5 items-center gap-1 rounded-md px-1" style={{ background: `color-mix(in oklch, ${c} 14%, var(--card))` }}>
+        ).map(([f, c, cls], k) => (
+          <div key={k} className="flex h-6 items-center gap-1.5 rounded-md px-1.5" style={{ background: `color-mix(in oklch, ${c} ${k === 1 ? 24 : 14}%, var(--card))` }}>
             <span className="h-full flex-1">{f !== null && <SoundPicture bare style="strings" pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />}</span>
-            {k === 0 ? yellow(n(f), "text-[10px]") : <span className="font-mono text-[10px] font-black" style={{ color: c }}>{n(f)}</span>}
+            <span className={`${num} ${cls}`} style={cls ? undefined : { color: c }}>
+              {n(f)}
+            </span>
           </div>
         ))}
       </div>
     );
-  if (style === "scale") {
-    // Where each landed, an octave either side of the note.
-    const at = (f: number | null) => (f === null ? null : `${Math.min(96, Math.max(4, 50 + (1200 * Math.log2(f / r.target)) / 24))}%`);
-    return (
-      <div className={`${shell} flex flex-col items-center gap-2 bg-card px-2 pt-2 pb-2.5`} style={{ borderRadius: "14px" }}>
-        {yellow(`${n(r.target)} Hz`, "text-sm")}
-        <div className="relative h-2 w-full rounded-full bg-secondary">
-          <span className="absolute top-1/2 left-1/2 h-4 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_1.5px_var(--foreground)]" />
-          {r.you !== null && <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: at(r.you)!, background: YOU_COLOUR }} />}
-          {r.alex !== null && <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: at(r.alex)!, background: ALEX_COLOUR }} />}
-        </div>
-        <span className="flex w-full justify-between font-mono text-[10px] font-black">
-          <span style={{ color: YOU_COLOUR }}>{n(r.you)}</span>
-          <span style={{ color: ALEX_COLOUR }}>{n(r.alex)}</span>
-        </span>
-      </div>
-    );
-  }
-  const side = (f: number | null, colour: string, right: boolean) => (
-    <span className="relative h-full" style={{ background: `color-mix(in oklch, ${colour} 20%, var(--card))` }}>
-      {/* The wave stands the whole height, on the outer side (the circle may cut into it). */}
-      <span className={`absolute inset-y-0 ${right ? "right-[14%]" : "left-[14%]"} w-[26%]`}>
-        {f !== null && <StandingWave pos={toPos(f, lo, hi)} colour={colour} />}
-      </span>
-      <span className={`absolute bottom-1 ${right ? "right-1.5" : "left-1.5"} rounded-full bg-card/80 px-1 font-mono text-[11px] leading-4 font-black`} style={{ color: colour }}>
-        {n(f)}
-      </span>
-    </span>
-  );
   return (
-    <div className={`${shell} relative grid aspect-[4/3] grid-cols-2`} style={{ borderRadius: "12.5% / 16.7%" }}>
-      {side(r.you, YOU_COLOUR, false)}
-      {side(r.alex, ALEX_COLOUR, true)}
-      {/* The round's note in the middle, as Colour Match's colour circle: its wave and its Hz. */}
-      <span
-        className="absolute top-1/2 left-1/2 grid aspect-square h-[62%] -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full"
-        style={{ background: "color-mix(in oklch, var(--primary) 22%, var(--card))", boxShadow: "0 0 0 3px var(--card)" }}
-      >
-        <span className="absolute inset-y-0 left-1/2 w-[34%] -translate-x-1/2 opacity-30">
-          <StandingWave pos={toPos(r.target, lo, hi)} colour="var(--primary-edge)" />
+    <div className="flex w-full flex-col items-center gap-1">
+      <DialFace
+        dim
+        look={look}
+        pos={toPos(r.target, lo, hi)}
+        labels={[]}
+        marks={[
+          ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
+          ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
+          { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
+        ]}
+      />
+      <span className="grid w-full grid-cols-3 text-center">
+        <span className={num} style={{ color: YOU_COLOUR }}>
+          {n(r.you)}
         </span>
-        <span className="relative">{yellow(n(r.target), "text-sm")}</span>
+        <span className={`${num} ${NOTE_TEXT}`}>{n(r.target)}</span>
+        <span className={num} style={{ color: ALEX_COLOUR }}>
+          {n(r.alex)}
+        </span>
       </span>
     </div>
   );

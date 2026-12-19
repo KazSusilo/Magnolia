@@ -2,7 +2,7 @@
 
 // MOCKUP (exp/perfect-pitch-mockups): Perfect Pitch's own page, like Colour Match's and Suit Yourself's: the name and
 // line being chosen, Create / Join, and a silent picture on a loop (three to compare).
-import { ArrowLeft, AudioWaveform, Ticket } from "lucide-react";
+import { ArrowLeft, AudioLines, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { panel } from "@/components/ui/styles";
@@ -357,7 +357,7 @@ function SteadyPicture({
 }
 
 export function PerfectPitchLobby() {
-  const name = useMockup("name");
+  const name = "Dialed In";
   // Locked in (round 5).
   const tagline = "Catch the tone, dial it in, closest ear takes the win";
   return (
@@ -380,7 +380,7 @@ export function PerfectPitchLobby() {
           <div className="mx-auto grid max-w-md gap-5 md:mx-0">
             <ChoiceCard
               accent="blue"
-              icon={<AudioWaveform className="size-6" />}
+              icon={<AudioLines className="size-6" />}
               title="Create"
               description="Get a code and share with your partner"
               onClick={() => (location.href = "/mockup/perfect-pitch")}

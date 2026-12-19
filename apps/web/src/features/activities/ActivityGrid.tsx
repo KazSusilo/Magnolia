@@ -27,8 +27,9 @@ export function perRow(n: number): number {
 }
 
 export function ActivityGrid({ activities = ACTIVITIES }: { activities?: readonly Activity[] }) {
-  const name = useMockup("name");
-  const icon = ICONS[useMockup("icon")] ?? AudioWaveform;
+  // Locked in (round 13): Dialed In, the sound bars.
+  const name = "Dialed In";
+  const icon = ICONS.lines ?? AudioWaveform;
   const shown = activities.map((a) => (a.id === "perfect-pitch" ? { ...a, name, icon } : a));
   const across = perRow(shown.length);
   return (

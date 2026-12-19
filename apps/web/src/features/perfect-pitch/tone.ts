@@ -156,10 +156,10 @@ export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200):
  * the same guess always says the same (and the server and the browser agree).
  */
 const LINES: Array<[number, (way: string) => string[]]> = [
-  [SPOT_ON_CENTS, () => ["Spot on!", "Are you a tuning fork?", "Pitch perfect, literally", "Nailed it", "Bang on the note"]],
-  [25, (w) => [`A hair ${w}`, "So close it hurts", "Basically perfect", "Your ears are showing off"]],
-  [60, (w) => [`A touch ${w}`, "Right in the neighbourhood", "Close, no cigar", `Just a smidge ${w}`]],
-  [120, (w) => [`A little ${w}`, "Warm, getting warmer", "Almost had it", `Nudge it ${w === "high" ? "down" : "up"} next time`]],
+  [SPOT_ON_CENTS, () => ["Spot on!", "Are you cheating?", "FBI, hearing division?", "Pitch perfect, literally", "Nailed it"]],
+  [25, (w) => [`A hair ${w}`, "So close, yet so far…", "Basically perfect", "Your ears are showing off"]],
+  [60, (w) => [`A touch ${w}`, "Your ears deserve a raise", `Just a smidge ${w}`, "Annoyingly close"]],
+  [120, (w) => [`A little ${w}`, "Almost had it", "Respectable. Barely.", "Your ears blinked"]],
   [300, (w) => [`Too ${w}`, "Right ballpark… sort of", "Off key, but brave", `A fair bit ${w}`]],
   [700, (w) => [`Way too ${w}`, "Did you mute the tab?", "Not even the same song", "Were you humming something else?"]],
   [Infinity, () => ["Are you deaf or something?", "Your ears filed a complaint", "Different postcode entirely", "Were you even listening?", "That's not a note, that's a cry for help"]],

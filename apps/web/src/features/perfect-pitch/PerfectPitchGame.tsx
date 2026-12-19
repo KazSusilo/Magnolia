@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { button, panel } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
-import { JUMP_EVENT, TEST_EVENT, useMockup } from "@/features/mockup/mockup";
+import { JUMP_EVENT, TEST_EVENT } from "@/features/mockup/mockup";
 import { SoundPicture, type WaveStyle } from "./SoundPicture";
 import { DialFace, PitchDial, type DialLook } from "./PitchDial";
 import {
@@ -135,7 +135,6 @@ export function PerfectPitchGame() {
   const layout: string = "sides";
   const behind: WaveStyle = "bars";
   const guessMode = "always";
-  const zeroAt = useMockup("score") === "half" ? 600 : 1200;
   const [lo, hi] = useRange();
   const [volume, setVolume] = useVolume();
   const player = useTonePlayer(kind, volume);
@@ -244,14 +243,14 @@ export function PerfectPitchGame() {
           target,
           you,
           alex,
-          scores: [you === null ? 0 : score(you, target, zeroAt), score(alex, target, zeroAt)],
+          scores: [you === null ? 0 : score(you, target), score(alex, target)],
         },
       ]);
       setDeadline(null);
       setReady(false);
       go(() => setScreen("reveal"));
     },
-    [alexGuess, target, zeroAt, player],
+    [alexGuess, target, player],
   );
   // Both locked in: the reveal.
   const finishRef = useRef(finishRound);
@@ -340,14 +339,14 @@ export function PerfectPitchGame() {
       const you = t * Math.pow(2, 150 / 1200);
       const alex = t * Math.pow(2, -420 / 1200);
       setTarget(t);
-      setRounds([{ target: t, you, alex, scores: [score(you, t, zeroAt), score(alex, t, zeroAt)] }]);
+      setRounds([{ target: t, you, alex, scores: [score(you, t), score(alex, t)] }]);
       setReady(false);
       setScreen("reveal");
     } else if (to === "won" || to === "draw") {
       const mk = (you: number, alex: number): Played => {
         const t = newTarget();
         const g = (c: number) => t * Math.pow(2, c / 1200);
-        return { target: t, you: g(you), alex: g(alex), scores: [score(g(you), t, zeroAt), score(g(alex), t, zeroAt)] };
+        return { target: t, you: g(you), alex: g(alex), scores: [score(g(you), t), score(g(alex), t)] };
       };
       setRounds(
         to === "won"

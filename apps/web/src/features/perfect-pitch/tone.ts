@@ -140,11 +140,12 @@ export const centsOff = (guess: number, target: number) => 1200 * Math.log2(gues
 
 /**
  * A full 100 within 10 cents (a tenth of a semitone: about the smallest difference people can hear, so "spot on"
- * scores 100; round 8, the owner got 244 Hz on 244 Hz and saw 99.9), then down to 0 at an octave off (or half an
- * octave, the harder option).
+ * scores 100; round 8, the owner got 244 Hz on 244 Hz and saw 99.9), then down to 0 at an octave off (round 16:
+ * locked, the half-an-octave option dropped).
  */
 export const SPOT_ON_CENTS = 10;
-export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200): number {
+export function score(guess: number, target: number): number {
+  const zeroAt = 1200;
   const c = Math.abs(centsOff(guess, target));
   if (c <= SPOT_ON_CENTS) return 100;
   return Math.round(Math.max(0, 100 * (1 - (c - SPOT_ON_CENTS) / (zeroAt - SPOT_ON_CENTS))) * 10) / 10;
@@ -152,28 +153,28 @@ export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200):
 
 /**
  * How far off, with some personality (round 12, the owner: "more creativity, more personality", dialed.gg's cheek:
- * "Your ears filed a restraining order"). A few lines for each distance; which one is picked from the two pitches, so
- * the same guess always says the same (and the server and the browser agree).
+ * "Your ears filed a restraining order"). Three lines for each score band (round 15, the owner's picks); round 16,
+ * the owner: the bands go by score, evenly, not by cents. Which line is picked comes from the two pitches, so the
+ * same guess always says the same (and the server and the browser agree).
  */
-// (Round 15: three good ones each, the owner's picks.)
 export const LINES: Array<[number, string[]]> = [
-  // Spot on (within 10 cents).
-  [SPOT_ON_CENTS, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
-  // Very close (under a quarter of a semitone).
-  [25, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
-  // Close (under half a semitone).
-  [60, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
-  // About a semitone.
-  [120, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
-  // A few semitones.
-  [300, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
-  // Way off (more than a few semitones).
-  [700, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
-  // An octave or more.
-  [Infinity, ["Are you deaf or something?", "Different postcode entirely", "That's not a note, that's a cry for help"]],
+  // Spot on: 100.
+  [100, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
+  // Very close: 95 to 99.9.
+  [95, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
+  // Close: 85 to under 95.
+  [85, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
+  // Decent: 70 to under 85.
+  [70, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
+  // Off: 50 to under 70.
+  [50, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
+  // Way off: 25 to under 50.
+  [25, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
+  // Lost: under 25.
+  [0, ["Are you deaf or something?", "Different postcode entirely", "That's not a note, that's a cry for help"]],
 ];
 export function offWords(guess: number, target: number): string {
-  const a = Math.abs(centsOff(guess, target));
-  const lines = LINES.find(([max]) => a <= max)![1];
+  const s = score(guess, target);
+  const lines = LINES.find(([min]) => s >= min)![1];
   return lines[Math.round(guess * 7 + target * 3) % lines.length]!;
 }

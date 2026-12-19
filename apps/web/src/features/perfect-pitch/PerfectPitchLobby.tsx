@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { panel } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
 import { ChoiceCard } from "@/features/photobooth/PhotoboothLobby";
-import { useMockup } from "@/features/mockup/mockup";
 import { DialFace, type DialLook } from "./PitchDial";
 import { SoundPicture, type WaveStyle } from "./SoundPicture";
 import { score, toHz } from "./tone";

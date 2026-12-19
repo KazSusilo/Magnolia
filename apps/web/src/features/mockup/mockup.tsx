@@ -12,27 +12,20 @@ export const JUMP_EVENT = "mockup-jump";
 // strings, the blurred strings while the note plays, your guess heard until you lock in, the home line; dial B
 // (the knob, round 6); the strings with bars behind the blur (round 8); the name Dialed In and the sound bars
 // icon (round 13).
-export const OPTIONS = {
-  score: {
-    label: "Scoring",
-    choices: [
-      ["octave", "0 points at an octave off (recommended)"],
-      ["half", "0 points at half an octave off (harder)"],
-    ],
-    def: "octave",
-  },
-} as const;
-export type OptionKey = keyof typeof OPTIONS;
+// Round 16: the scoring (0 at an octave off) locked too, so the panel only jumps now.
+export const OPTIONS: Record<string, { label: string; choices: ReadonlyArray<readonly [string, string]>; def: string }> =
+  {};
+export type OptionKey = string;
 
 const read = (k: OptionKey) => {
   try {
     const v = localStorage.getItem(`mockup:pp:${k}`);
     // (A choice from an earlier round that's gone now: the default.)
-    return v !== null && (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).some(([x]) => x === v)
+    return v !== null && (OPTIONS[k]!.choices as ReadonlyArray<readonly [string, string]>).some(([x]) => x === v)
       ? v
-      : OPTIONS[k].def;
+      : OPTIONS[k]!.def;
   } catch {
-    return OPTIONS[k].def;
+    return OPTIONS[k]!.def;
   }
 };
 
@@ -44,7 +37,7 @@ export function useMockup(k: OptionKey): string {
       return () => window.removeEventListener(EVENT, changed);
     },
     () => read(k),
-    () => OPTIONS[k].def,
+    () => OPTIONS[k]!.def,
   );
 }
 
@@ -104,13 +97,13 @@ export function MockupPanel() {
       </div>
       {(Object.keys(OPTIONS) as OptionKey[]).map((k) => (
         <label key={k} className="flex items-center gap-2">
-          <span className="w-28 shrink-0 text-ink-soft">{OPTIONS[k].label}</span>
+          <span className="w-28 shrink-0 text-ink-soft">{OPTIONS[k]!.label}</span>
           <select
             value={values[k]}
             onChange={(e) => choose(k, e.target.value)}
             className="min-w-0 flex-1 truncate rounded-lg bg-secondary px-2 py-1"
           >
-            {OPTIONS[k].choices.map(([v, name]) => (
+            {OPTIONS[k]!.choices.map(([v, name]) => (
               <option key={v} value={v}>
                 {name}
               </option>

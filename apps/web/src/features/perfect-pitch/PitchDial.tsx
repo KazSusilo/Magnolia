@@ -126,7 +126,7 @@ export function DialFace({
           <circle cx={C} cy={C + 5} r="84" fill={shade} opacity="0.6" />
           <circle cx={C} cy={C} r="84" fill={disc} stroke={rim} strokeWidth="4" />
           {/* The knob's grip: little ridges round its edge, turning with it. */}
-          <g style={{ transform: `rotate(${scaleDeg(pos)}deg)`, transformOrigin: `${C}px ${C}px` }}>
+          <g style={{ transform: `rotate(${scaleDeg(pos)}deg)`, transformOrigin: `${C}px ${C}px`, transition: "transform 450ms cubic-bezier(.2,.7,.3,1)" }}>
             {Array.from({ length: 36 }, (_, i) => {
               const [x1, y1] = at(76, i * 10);
               const [x2, y2] = at(83, i * 10);

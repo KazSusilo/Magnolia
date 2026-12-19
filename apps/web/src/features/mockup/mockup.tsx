@@ -31,9 +31,9 @@ export const OPTIONS = {
     choices: [
       ["knob", "A. The knob: arrows, the note's Hz in it, yours under"],
       ["gauge", "B. A gauge (half a dial), flatter"],
-      ["split", "C. Colour Match's chip: your halves, the knob between"],
+      ["split", "C. Colour Match's chip, bigger: your waves and Hz, the note's Hz on the knob"],
     ],
-    def: "knob",
+    def: "split",
   },
   score: {
     label: "Scoring",

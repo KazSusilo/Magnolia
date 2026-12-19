@@ -61,7 +61,9 @@ function PlaythroughPicture() {
   const phase = t < 3 ? "listen" : t < 7.5 ? "match" : "reveal";
   const target = second ? 0.34 : 0.62;
   const youEnd = second ? 0.56 : 0.67;
-  const you = (second ? 0.8 : 0.24) + (youEnd - (second ? 0.8 : 0.24)) * ease((t - 3.2) / 3.4);
+  // (The dial waits where the last round left it, on its note, and you turn it from there: round 11.)
+  const rest = second ? 0.62 : 0.34;
+  const you = rest + (youEnd - rest) * ease((t - 3.2) / 3.4);
   const alex = second ? 0.37 : 0.4;
   const hzAt = (p: number) => toHz(p, 150, 1200);
   const scores = { you: score(hzAt(youEnd), hzAt(target)), alex: score(hzAt(alex), hzAt(target)) };
@@ -140,6 +142,7 @@ function PlaythroughPicture() {
         counted={counted}
         plusOne={plusOne}
         labels={labels}
+        rest={rest}
       />
     );
   return (
@@ -229,7 +232,9 @@ function SteadyPicture({
   counted,
   plusOne,
   labels,
+  rest,
 }: {
+  rest: number;
   style: string;
   t: number;
   phase: "listen" | "match" | "reveal";
@@ -302,19 +307,14 @@ function SteadyPicture({
               wave(target, "var(--primary)")
             ))}
         </div>
-        {phase === "listen" && (
-          <span className="absolute right-4 bottom-2 text-2xl font-black tabular-nums" style={fade}>
-            {3 - Math.floor(t)}
-          </span>
-        )}
       </div>
       {/* A line, always the same height: the Hz you're on, or the note's. */}
       <div className="flex h-9 items-center justify-center" style={fade}>
+        {phase === "listen" && <span className="text-2xl font-black tabular-nums">{3 - Math.floor(t)}</span>}
         {phase === "match" && <span className="font-mono text-xl font-black">{hzAt(you)} Hz</span>}
         {phase === "reveal" && (
-          <span className="flex items-baseline gap-2">
-            <span className="text-[11px] font-bold text-ink-soft">The note</span>
-            <span className="font-mono text-xl font-black">{hzAt(target)} Hz</span>
+          <span className="rounded-full bg-primary px-3 py-0.5 font-mono text-xl font-black text-primary-foreground">
+            {hzAt(target)} Hz
           </span>
         )}
       </div>
@@ -323,7 +323,7 @@ function SteadyPicture({
         <DialFace
           dim={phase !== "match"}
           look="knob"
-          pos={phase === "match" ? you : phase === "reveal" ? target : 0.24}
+          pos={phase === "match" ? you : phase === "reveal" ? target : rest}
           labels={labels}
           marks={
             phase === "match"

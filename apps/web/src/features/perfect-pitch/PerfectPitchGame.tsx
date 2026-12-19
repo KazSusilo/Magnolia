@@ -626,7 +626,7 @@ function SettingsScreen({
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
       <h2 className="text-2xl font-extrabold">{name}</h2>
       <p className="max-w-sm text-center text-sm text-ink-soft">
-        Hear a note for a moment, then find it again with the slider, closest gets the point
+        Hear a note for a moment, then turn the dial to find it, closest gets the point
       </p>
       <Choice title="Hear the note for" options={HEAR} mine={settings.hear} show={secs} onPick={(hear) => onSettings({ ...settings, hear })} />
       <Choice title="Time to answer" options={ANSWER} mine={settings.answer} show={secs} onPick={(answer) => onSettings({ ...settings, answer })} />
@@ -664,7 +664,7 @@ function SettingsScreen({
           <Volume2 aria-hidden className="size-4 text-ink-soft" />
         </div>
         <p className="text-center text-xs text-ink-soft">
-          Headphones help. The call&apos;s sound pauses while you listen and match, so you only hear the notes
+          Headphones recommended
         </p>
       </div>
       <button type="button" className={`${button.primary} w-full max-w-md`} onClick={onReady}>
@@ -708,7 +708,7 @@ function Choice<T extends number | null>({
               className={`press pick-pill relative flex shrink items-center gap-1.5 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold whitespace-nowrap ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"}`}
             >
               <span className="flex items-center gap-1">
-                {show(o) === "No limit" ? <InfinityIcon aria-hidden className="size-4" /> : !show(o).startsWith("Best") ? <Timer aria-hidden className="size-4" /> : null}
+                {show(o) === "No limit" ? <InfinityIcon aria-hidden className="size-4" /> : !show(o).startsWith("Best") && !show(o).startsWith("First") && !show(o).endsWith("rounds") ? <Timer aria-hidden className="size-4" /> : null}
                 {show(o)}
               </span>
               {m && (
@@ -1026,8 +1026,10 @@ function Won({
   const outcome = totals.you === totals.alex ? "draw" : totals.you > totals.alex ? "you" : "alex";
   return (
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
-      <Trophy aria-hidden className="size-10 text-primary" />
-      <h2 className="text-3xl font-extrabold">{outcome === "draw" ? "Draw" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}</h2>
+      <h2 className="flex items-center gap-2 text-3xl font-extrabold">
+        <Trophy aria-hidden className="size-8 text-primary" />
+        {outcome === "draw" ? "Draw" : outcome === "you" ? "You win!" : `${PARTNER} wins!`}
+      </h2>
       <p className="text-lg font-bold">
         <span style={{ color: YOU_COLOUR }}>You {total ? totals.you.toFixed(1) : totals.you}</span> –{" "}
         <span style={{ color: ALEX_COLOUR }}>
@@ -1044,7 +1046,7 @@ function Won({
                 const i = from + j;
                 const p = point(r);
                 return (
-            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: all.length === 1 ? "7rem" : "5.5rem" }}>
+            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: chip === "split" ? (all.length === 1 ? "9rem" : "7.5rem") : all.length === 1 ? "7rem" : "5.5rem" }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
               <DialChip r={r} lo={lo} hi={hi} look={dialLook} style={chip} />
               <span className="flex w-full justify-between px-0.5">
@@ -1293,23 +1295,31 @@ function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: numbe
       </div>
     );
   }
-  if (style === "split")
-    return (
-      <div
-        className={`${shell} relative grid aspect-[4/3] grid-cols-2`}
-        style={{ borderRadius: "12.5% / 16.7%" }}
+  if (style === "split") {
+    const side = (f: number | null, colour: string, right: boolean) => (
+      <span
+        className={`flex h-full flex-col ${right ? "items-end" : "items-start"} justify-between p-1.5`}
+        style={{ background: `color-mix(in oklch, ${colour} 20%, var(--card))` }}
       >
-        <span className="flex items-end justify-start p-1.5 font-mono text-[10px] font-black" style={{ background: "color-mix(in oklch, #2f62d6 22%, var(--card))", color: YOU_COLOUR }}>
-          {n(r.you)}
+        <span className="h-[62%] w-3">{f !== null && <StandingWave pos={toPos(f, lo, hi)} colour={colour} />}</span>
+        <span className="font-mono text-[11px] leading-none font-black" style={{ color: colour }}>
+          {n(f)}
         </span>
-        <span className="flex items-end justify-end p-1.5 font-mono text-[10px] font-black" style={{ background: "color-mix(in oklch, #e8579c 22%, var(--card))", color: ALEX_COLOUR }}>
-          {n(r.alex)}
-        </span>
-        <span className="absolute top-1/2 left-1/2 w-[52%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ boxShadow: "0 0 0 3px var(--card)" }}>
+      </span>
+    );
+    return (
+      <div className={`${shell} relative grid aspect-[4/3] grid-cols-2`} style={{ borderRadius: "12.5% / 16.7%" }}>
+        {side(r.you, YOU_COLOUR, false)}
+        {side(r.alex, ALEX_COLOUR, true)}
+        <span className="absolute top-1/2 left-1/2 w-[56%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ boxShadow: "0 0 0 3px var(--card)" }}>
           <DialFace dim look={look} pos={toPos(r.target, lo, hi)} labels={[]} marks={marks} />
+          <span className="absolute inset-0 grid place-items-center">
+            <span className="rounded-full bg-primary px-1.5 font-mono text-[10px] leading-4 font-black text-primary-foreground">{n(r.target)}</span>
+          </span>
         </span>
       </div>
     );
+  }
   return (
     <div className={`${shell} flex flex-col items-center gap-0.5 bg-card px-1.5 pt-1 pb-1.5`} style={{ borderRadius: "14px" }}>
       <div className="relative w-full">
@@ -1321,5 +1331,26 @@ function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: numbe
         <span style={{ color: ALEX_COLOUR }}>{n(r.alex)}</span>
       </span>
     </div>
+  );
+}
+
+/** A small wave standing up (chip C, round 11): three strings, tighter for a higher note. */
+function StandingWave({ pos, colour }: { pos: number; colour: string }) {
+  const cycles = 2 + pos * 5;
+  const line = (amp: number, phase: number) => {
+    const pts: string[] = [];
+    for (let y = 0; y <= 100; y += 3) {
+      const edge = Math.sin((Math.PI * y) / 100);
+      const x = 10 + Math.sin((y / 100) * cycles * 2 * Math.PI + phase) * amp * edge;
+      pts.push(`${y ? "L" : "M"}${x.toFixed(1)},${y}`);
+    }
+    return pts.join(" ");
+  };
+  return (
+    <svg viewBox="0 0 20 100" preserveAspectRatio="none" className="size-full" aria-hidden>
+      {[1, 0.6, 0.3].map((k, i) => (
+        <path key={i} d={line(8 * k, i * 0.4)} fill="none" stroke={colour} strokeOpacity={1 - i * 0.3} strokeWidth={1.6 - i * 0.4} vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+      ))}
+    </svg>
   );
 }

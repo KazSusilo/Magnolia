@@ -111,7 +111,10 @@ function CameraOffPicture({
         />
       </svg>
       {badge && (
-        <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
+        <span
+          data-camera-off-chip=""
+          className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm"
+        >
           <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
         </span>
       )}

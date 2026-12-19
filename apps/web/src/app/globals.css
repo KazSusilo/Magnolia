@@ -671,6 +671,10 @@
   /* The strings' second colour, mixed into each person's (the mockup's violet). */
   --pp-violet: #8b5cf6;
 }
+/* (A real camera's "Camera off" chip sits where the mockup's badge is: the badge goes just under it.) */
+.di-camera:has([data-camera-off-chip]) .di-sound-badge {
+  top: 3.25rem;
+}
 .pp-volume {
   background: linear-gradient(to right, var(--primary) var(--v), var(--card) var(--v));
 }

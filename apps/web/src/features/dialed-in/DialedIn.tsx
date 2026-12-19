@@ -319,14 +319,14 @@ function Camera({
   children: ReactNode;
 }) {
   return (
-    <div data-testid={testId} className="relative aspect-[3/4] w-full">
+    <div data-testid={testId} className="di-camera relative aspect-[3/4] w-full">
       {children}
       {(muted || soundBack) && (
         <span
           key={muted ? "off" : "on"}
           role="img"
           aria-label={muted ? "Call sound paused" : "Call sound back on"}
-          className={`cs-pop absolute top-3 left-3 z-30 grid size-9 place-items-center rounded-full bg-[var(--on-video)] text-[var(--on-video-foreground)] ${soundBack && !muted ? "pp-fade-away" : ""}`}
+          className={`di-sound-badge cs-pop absolute top-3 left-3 z-30 grid size-9 place-items-center rounded-full bg-[var(--on-video)] text-[var(--on-video-foreground)] shadow-[0_0_0_1.5px_var(--border)] ${soundBack && !muted ? "pp-fade-away" : ""}`}
         >
           {muted ? (
             <VolumeX aria-hidden className="size-4" />

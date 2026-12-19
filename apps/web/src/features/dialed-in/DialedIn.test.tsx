@@ -463,6 +463,18 @@ describe("#65 P11: the call's sound, paused", () => {
     expect(screen.getAllByLabelText("Call sound back on")).toHaveLength(2);
   });
 
+  it("the badge sits under a “Camera off” chip, never on it (the screenshot review)", async () => {
+    await renderRoom(playing());
+    const cam = screen.getByTestId("di-camera-partner");
+    expect(cam.className).toContain("di-camera");
+    expect(cam.querySelector("[data-camera-off-chip]")).toBeTruthy();
+    expect(within(cam).getByLabelText("Call sound paused").className).toContain("di-sound-badge");
+    const css = (await import("node:fs")).readFileSync("src/app/globals.css", "utf8");
+    expect(css).toMatch(
+      /\.di-camera:has\(\[data-camera-off-chip\]\) \.di-sound-badge \{\s*top: 3\.25rem;/,
+    );
+  });
+
   it("not on the settings screen", async () => {
     await renderRoom(booth());
     expect(screen.queryAllByLabelText("Call sound paused")).toHaveLength(0);

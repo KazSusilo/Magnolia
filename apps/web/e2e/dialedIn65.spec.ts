@@ -153,7 +153,7 @@ test.describe("#65 Dialed In, the screens", () => {
       for (const p of both) expect(await fits(p)).toBe(true);
       await guess(sam.page, -3);
       for (const p of both) {
-        await expect(p.getByText("The note")).toBeVisible();
+        await expect(p.getByText("The note", { exact: true })).toBeVisible();
         await expect(p.getByLabel("Call sound paused")).toHaveCount(0);
         await expect(p.getByTestId("guess-host")).toBeVisible();
         await expect(p.getByTestId("guess-guest")).toBeVisible();
@@ -221,7 +221,8 @@ test.describe("#65 Dialed In, the screens", () => {
     await expect(dial(page)).toBeVisible();
     await guess(page, 1);
     await guess(sam.page, -1);
-    for (const p of [page, sam.page]) await expect(p.getByText("The note")).toBeVisible();
+    for (const p of [page, sam.page])
+      await expect(p.getByText("The note", { exact: true })).toBeVisible();
     await sam.context.close();
   });
 
@@ -233,7 +234,7 @@ test.describe("#65 Dialed In, the screens", () => {
     await guess(page, 2);
     await guess(sam.page, -2);
     for (const p of [page, sam.page]) {
-      await expect(p.getByText("The note")).toBeVisible();
+      await expect(p.getByText("The note", { exact: true })).toBeVisible();
       expect(await fits(p)).toBe(true);
     }
     await sam.context.close();

@@ -367,13 +367,14 @@ function Settings({
   const agree =
     mine.hear === theirs.hear && mine.answer === theirs.answer && mine.firstTo === theirs.firstTo;
   const pick = (change: Partial<DialedSettings>) => onSettings({ ...mine, ...change });
+  // (The mockup's 8 px under each setting; "{Partner} wants…" sits over the gap below it, so nothing moves.)
   const wants = (on: boolean, text: string, change: Partial<DialedSettings>) => (
-    <div className="flex h-6 items-center">
+    <div className="relative h-2 w-full">
       {on && present && (
         <button
           type="button"
           onClick={() => pick(change)}
-          className="rounded-full px-2.5 py-0.5 text-xs font-bold hover:underline"
+          className="absolute top-0 left-1/2 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap hover:underline"
           style={{ background: colours.theirs.tint, color: colours.theirs.ink }}
         >
           {who} wants {text}
@@ -491,6 +492,8 @@ function Settings({
           onReady(r);
         }}
         disabled={!agree || !present}
+        // (The mockup's Ready: as wide as the sound check.)
+        buttonClass="w-full max-w-md"
         note={
           !present
             ? `Waiting for ${who} to come back`

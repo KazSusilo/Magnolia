@@ -6,9 +6,10 @@ import { expect, type Page } from "@playwright/test";
  * unlabeled buttons or inputs, broken headings, missing language, and so on.
  * Call it on every new page or pop-up: `await expectAccessible(page)`.
  */
-export async function expectAccessible(page: Page) {
+export async function expectAccessible(page: Page, { skip = [] as string[] } = {}) {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .disableRules(skip)
     .analyze();
 
   const report = violations

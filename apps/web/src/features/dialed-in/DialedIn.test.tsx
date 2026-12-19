@@ -892,6 +892,37 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     expect(d.icon).toBe(AudioLines);
   });
 
+  it("Random lands on it: the roll lights Dialed In, and the panel shows it", async () => {
+    const activities = await lobbyList("dialed-in");
+    const { ActivityPicker } = await import("@/features/lobby/ActivityPicker");
+    render(
+      <ActivityPicker
+        activities={activities}
+        mine="dialed-in"
+        theirs="dialed-in"
+        myColour="#e8579c"
+        partnerColour="#2f62d6"
+        partnerName="Sam"
+        onPick={vi.fn()}
+        ready={{ me: false, partner: false }}
+        onReady={vi.fn()}
+        roll={{ activity: "dialed-in", at: Date.now() }}
+        onRandom={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Random" })).toBeTruthy();
+    tick(2600);
+    expect(screen.getByRole("status", { name: "Random" }).textContent).toBe(
+      "Random picked Dialed In for you both",
+    );
+    expect(screen.getByRole("radio", { name: /Dialed In/ }).getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getAllByText(
+        "Hear a note for a moment, then turn the dial to find it, closest gets the point",
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("switched off: not in the lobby yet (it's Coming soon until part 3)", async () => {
     expect((await lobbyList("")).some((a) => a.id === "dialed-in" && a.available)).toBe(false);
   });

@@ -411,7 +411,10 @@ export function ReadyBox({
   selected,
   note,
   gap = "gap-[11px]",
+  buttonClass = "min-w-32",
 }: {
+  /** The button's width (Dialed In: the mockup's, as wide as its sound check; #65). */
+  buttonClass?: string;
   you: Role;
   ready: BoothState["ready"];
   /** What your partner selected ("Grid"): "Sienna selected Grid" instead of "is ready" (#32 P15). */
@@ -434,11 +437,13 @@ export function ReadyBox({
   const mine = ready[you];
   return (
     // (11 px: the button's 5 px lip plus the same 6 px gap as the lines above, #32 P11.)
-    <div className={`ready-box flex flex-col items-center ${gap}`}>
+    <div
+      className={`ready-box flex flex-col items-center ${gap} ${buttonClass.includes("w-full") ? "w-full" : ""}`}
+    >
       {/* The same size either way ("Ready" / "Not ready"), so it doesn't move when pressed. */}
       <button
         type="button"
-        className={`${mine ? button.secondary : button.primary} h-11 min-w-32 justify-center`}
+        className={`${mine ? button.secondary : button.primary} h-11 ${buttonClass} justify-center`}
         disabled={disabled && !mine}
         onClick={() => onReady(!mine)}
       >

@@ -32,6 +32,19 @@ import {
   sameSettings,
   type ColourSettings,
   type Hsb,
+  DEFAULT_DIALED_IN,
+  DIALED_EARLY_LOCK_MS,
+  DIALED_LOCK_GRACE_MS,
+  GET_READY_MS,
+  dialedInFor,
+  dialedOutcome,
+  keptPitch,
+  newDialedIn,
+  pitchPoint,
+  pitchScore,
+  randomNote,
+  sameDialedSettings,
+  type DialedSettings,
   recordSides,
   newSuitGame,
   PICK_MS,
@@ -630,6 +643,40 @@ export class Room extends DurableObject<Env> {
         if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
         return;
       }
+      case "set-dialed-settings": {
+        // Dialed In (#63 P1): your own settings, only on its settings screen; a change takes back both Readys.
+        const role = roleOf(me);
+        const { hear, answer, firstTo } = msg;
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => {
+            const m = b.dialedIn;
+            if (b.step !== "dialed-in" || !m || m.screen !== "settings") return b;
+            if (sameDialedSettings(m.picks[role], { hear, answer, firstTo })) return b;
+            return {
+              ...b,
+              ready: NOBODY_READY,
+              dialedIn: { ...m, picks: { ...m.picks, [role]: { hear, answer, firstTo } } },
+            };
+          },
+          { gap: role === "host" ? "match-host" : "match-guest" },
+        );
+        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        return;
+      }
+      case "dialed-lock":
+        // Dialed In (#63 P3): your guess, once, while matching this round. No gap: both at once must count.
+        if (
+          (await this.tryChangeBooth(
+            ws,
+            me,
+            (b) => dialedLockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
+            { gap: false },
+          )) === "same"
+        )
+          refuse(ws, "That guess can't be locked in now.");
+        return this.scheduleAlarm();
       case "colour-lock":
         // Colour Match (#55 P3): your guess, once, while matching this round. No gap: both at once must count.
         if (
@@ -687,13 +734,14 @@ export class Room extends DurableObject<Env> {
           me,
           (current) => {
             if (current.step === "colour-match")
-              return this.colourReady(current, me, msg, Date.now());
+              return msg.dialedIn ? current : this.colourReady(current, me, msg, Date.now());
+            if (current.step === "dialed-in") return this.dialedReady(current, me, msg, Date.now());
             if (current.step === "suit-yourself") {
               // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
               const g = current.suitYourself;
               if (!g?.outcome || !(msg.lobby || msg.again) || (msg.lobby && msg.again))
                 return current;
-              if (msg.colourMatch || msg.round !== undefined) return current;
+              if (msg.colourMatch || msg.dialedIn || msg.round !== undefined) return current;
               return this.doneChoice(
                 current,
                 me,
@@ -792,6 +840,17 @@ export class Room extends DurableObject<Env> {
                     randomInt,
                   }),
                 };
+              // Dialed In (#63 P1): its settings screen with the defaults.
+              if (b.picks.host === "dialed-in")
+                return {
+                  ...b,
+                  activity: b.picks.host,
+                  step: "dialed-in",
+                  ready: NOBODY_READY,
+                  clash: false,
+                  colourMatch: null,
+                  dialedIn: DEFAULT_DIALED_IN,
+                };
               return {
                 ...b,
                 activity: b.picks.host,
@@ -826,7 +885,8 @@ export class Room extends DurableObject<Env> {
         if (
           me.partnerDroppedAt !== undefined ||
           me.booth?.step === "colour-match" ||
-          me.booth?.step === "suit-yourself"
+          me.booth?.step === "suit-yourself" ||
+          me.booth?.step === "dialed-in"
         )
           await this.scheduleAlarm();
         return;
@@ -881,6 +941,56 @@ export class Room extends DurableObject<Env> {
           startedAt: now,
           pausedAt: null,
           target: randomColour(randomUnit),
+          locked: { host: false, guest: false },
+          guesses: { host: null, guest: null },
+        },
+      },
+    };
+  }
+
+  /**
+   * Dialed In's Readys (#63): on the settings screen, for the settings you saw, and only once you both picked the same
+   * (P1); Next round after a reveal, for the round you saw (P6); Lobby / Again once it's over (P7). Both of you here
+   * and ready: the next round starts (its 3-2-1), on the room's clock, with a note the room picks.
+   */
+  private dialedReady(
+    b: BoothState,
+    me: Attachment,
+    msg: Extract<ClientMessage, { type: "set-ready" }>,
+    now: number,
+  ): BoothState {
+    const m = b.dialedIn;
+    const role = roleOf(me);
+    if (!m || msg.colourMatch) return b;
+    if (msg.lobby || msg.again) {
+      if (m.screen !== "end" || (msg.lobby && msg.again) || msg.dialedIn || msg.round !== undefined)
+        return b;
+      return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
+    }
+    if (m.screen === "settings") {
+      if (!sameDialedSettings(m.picks[role], msg.dialedIn) || msg.round !== undefined) return b;
+      if (msg.ready && !sameDialedSettings(m.picks.host, m.picks.guest)) return b;
+    } else if (m.screen === "reveal") {
+      if (msg.round !== m.rounds.length - 1 || msg.dialedIn) return b;
+    } else {
+      return b;
+    }
+    const ready = { ...b.ready, [role]: msg.ready };
+    const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+    if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+    const settings = m.screen === "settings" ? m.picks.host : m.settings;
+    return {
+      ...b,
+      ready: NOBODY_READY,
+      dialedIn: {
+        ...m,
+        settings,
+        screen: "round",
+        // P2: the note reaches the browsers only now, as its 3-2-1 starts.
+        round: {
+          startedAt: now,
+          pausedAt: null,
+          target: randomNote(randomUnit),
           locked: { host: false, guest: false },
           guesses: { host: null, guest: null },
         },
@@ -944,6 +1054,9 @@ export class Room extends DurableObject<Env> {
         step: "colour-match",
         colourMatch: newColourMatch(b.colourMatch?.settings),
       };
+    // Dialed In's Again (#63 P7): its settings screen, with the last match's settings picked for both.
+    if (b.step === "dialed-in" && choice === "again")
+      return { ...round, step: "dialed-in", dialedIn: newDialedIn(b.dialedIn?.settings) };
     // Suit Yourself's Again (#59 P5, P9): a new game with a fresh deck; whoever lost starts (a draw: random).
     if (b.step === "suit-yourself" && choice === "again" && b.suitYourself?.outcome)
       return {
@@ -987,8 +1100,10 @@ export class Room extends DurableObject<Env> {
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return {
       ...found,
-      booth: withSuit(
-        withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+      booth: withDialedIn(
+        withSuit(
+          withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+        ),
       ),
     };
   }
@@ -1227,7 +1342,7 @@ export class Room extends DurableObject<Env> {
     // their browser reconnects and gets its time back.
     const due = this.seated()
       .map((w) => attachment(w).booth)
-      .map((b) => (b ? noAnswerAt(b) : null))
+      .map((b) => (b ? (noAnswerAt(b) ?? dialedNoAnswerAt(b)) : null))
       .find((t) => t !== null);
     if (due !== undefined && due !== null && now >= due) {
       for (const ws of this.seated()) {
@@ -1247,7 +1362,7 @@ export class Room extends DurableObject<Env> {
       const a = attachment(anyone);
       const here = (role: Role) =>
         this.seated().some((w) => roleOf(attachment(w)) === role && !this.isStale(w, now));
-      await this.changeBooth(anyone, a, (b) => noAnswers(b, now, here));
+      await this.changeBooth(anyone, a, (b) => dialedNoAnswers(noAnswers(b, now, here), now, here));
     }
 
     // Suit Yourself (#59 P7): the time's up: the room picks at random for whoever's turn it is, if they're here
@@ -1451,7 +1566,7 @@ export class Room extends DurableObject<Env> {
     const partnerAround = others.some(
       (o) => attachment(o).seat !== seat && !this.isStale(o, Date.now()),
     );
-    if (partnerAround) booth = resumeRound(booth, Date.now());
+    if (partnerAround) booth = dialedResume(resumeRound(booth, Date.now()), Date.now());
     // Suit Yourself (#59 P8): the same.
     if (partnerAround && booth.suitYourself)
       booth = { ...booth, suitYourself: suitResume(booth.suitYourself, Date.now()) };
@@ -1657,6 +1772,11 @@ export class Room extends DurableObject<Env> {
         };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (dialedPlaying(current.booth)) {
+        // Dialed In (#63 P8): the round stands still while someone's away (a silent one: from when last heard).
+        const booth = dialedPause(current.booth, silentSince ?? Date.now());
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (playingRound(current.booth)) {
         // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
         const booth = pauseRound(current.booth, silentSince ?? Date.now());
@@ -1762,7 +1882,8 @@ export class Room extends DurableObject<Env> {
     const booth = this.seated()
       .map((w) => attachment(w).booth)
       .find((b) => b !== undefined);
-    const due = booth ? noAnswerAt(booth) : null;
+    // (Dialed In, #63 P3: the same.)
+    const due = booth ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth)) : null;
     if (due !== null && due > Date.now()) deadlines.push(due);
     // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
     const suitDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
@@ -1995,6 +2116,130 @@ function withColourMatch(b: BoothState): BoothState {
   return b.colourMatch === null ? b : { ...b, colourMatch: null };
 }
 
+/** Dialed In's match is there only while you're in it (#63), like Colour Match's. */
+function withDialedIn(b: BoothState): BoothState {
+  if (b.step === "dialed-in") return b.dialedIn ? b : { ...b, dialedIn: DEFAULT_DIALED_IN };
+  return b.dialedIn === null ? b : { ...b, dialedIn: null };
+}
+
+/** A Dialed In round with a guess still to come (#63). */
+function dialedPlaying(b: BoothState): boolean {
+  const r = b.dialedIn?.round;
+  return b.step === "dialed-in" && !!r && !(r.locked.host && r.locked.guest);
+}
+
+/** #63 P8: the round stands still from `at` (someone left). */
+function dialedPause(b: BoothState, at: number): BoothState {
+  const m = b.dialedIn;
+  if (!m || !dialedPlaying(b) || m.round!.pausedAt !== null) return b;
+  // (Never before the round began: silent all round, they get all of it back.)
+  const pausedAt = Math.max(at, m.round!.startedAt);
+  return { ...b, dialedIn: { ...m, round: { ...m.round!, pausedAt } } };
+}
+
+/** #63 P8: …and carries on where it stood (its clock moved on by the time they were away). */
+function dialedResume(b: BoothState, now: number): BoothState {
+  const m = b.dialedIn;
+  const r = m?.round;
+  if (b.step !== "dialed-in" || !m || !r || r.pausedAt === null) return b;
+  const away = Math.max(0, now - r.pausedAt);
+  return {
+    ...b,
+    dialedIn: { ...m, round: { ...r, startedAt: r.startedAt + away, pausedAt: null } },
+  };
+}
+
+/** When the note stops (matching starts), and when the round's time is up (null: no limit). */
+function dialedTimes(r: { startedAt: number }, s: DialedSettings) {
+  const listenEnds = r.startedAt + GET_READY_MS + s.hear * 1000;
+  return { listenEnds, endsAt: s.answer === null ? null : listenEnds + s.answer * 1000 };
+}
+
+/**
+ * #63 P3: your guess (150-1,200 Hz, kept to two decimals; null: no answer), once, for this round, while matching:
+ * from just before the note stops until 1 s after time's up (network delay). Both in: the room scores them.
+ */
+function dialedLockIn(
+  b: BoothState,
+  role: Role,
+  index: number,
+  guess: number | null,
+  now: number,
+): BoothState {
+  const m = b.dialedIn;
+  const r = m?.round;
+  if (b.step !== "dialed-in" || !m || m.screen !== "round" || !r) return b;
+  if (index !== m.rounds.length || r.locked[role]) return b;
+  const at = r.pausedAt ?? now;
+  const { listenEnds, endsAt } = dialedTimes(r, m.settings);
+  if (at < listenEnds - DIALED_EARLY_LOCK_MS) return b;
+  if (endsAt !== null && at > endsAt + DIALED_LOCK_GRACE_MS) return b;
+  return dialedScore({
+    ...b,
+    dialedIn: {
+      ...m,
+      round: {
+        ...r,
+        locked: { ...r.locked, [role]: true },
+        guesses: { ...r.guesses, [role]: guess === null ? null : keptPitch(guess) },
+      },
+    },
+  });
+}
+
+/** When the room must look for missing guesses (#63 P3): 1 s after time's up; null: no limit, or nothing due. */
+function dialedNoAnswerAt(b: BoothState): number | null {
+  const m = b.dialedIn;
+  if (!m || !dialedPlaying(b) || m.round!.pausedAt !== null) return null;
+  const { endsAt } = dialedTimes(m.round!, m.settings);
+  return endsAt === null ? null : endsAt + DIALED_LOCK_GRACE_MS;
+}
+
+/**
+ * #63 P3: 1 s after time's up, a guess missing from someone here (a stuck tab) is no answer; someone away isn't
+ * here to answer, so the round stands still for them instead (P8).
+ */
+function dialedNoAnswers(b: BoothState, now: number, here: (role: Role) => boolean): BoothState {
+  const due = dialedNoAnswerAt(b);
+  if (due === null || now < due) return b;
+  const m = b.dialedIn!;
+  const r = m.round!;
+  const missing = (["host", "guest"] as const).filter((role) => !r.locked[role]);
+  if (missing.some((role) => !here(role)))
+    return dialedPause(b, Math.min(now, due - DIALED_LOCK_GRACE_MS));
+  const locked = { ...r.locked };
+  for (const role of missing) locked[role] = true;
+  return dialedScore({ ...b, dialedIn: { ...m, round: { ...r, locked } } });
+}
+
+/** #63 P4-P6: both in: the room scores them; the round's point; the reveal, or who won. */
+function dialedScore(b: BoothState): BoothState {
+  const m = b.dialedIn;
+  const r = m?.round;
+  if (!m || !r || !(r.locked.host && r.locked.guest)) return b;
+  const rounds = [
+    ...m.rounds,
+    {
+      target: r.target,
+      guesses: r.guesses,
+      scores: {
+        host: pitchScore(r.target, r.guesses.host),
+        guest: pitchScore(r.target, r.guesses.guest),
+      },
+      point: pitchPoint(r.target, r.guesses),
+    },
+  ];
+  const over = dialedOutcome(
+    rounds.map((x) => x.point),
+    m.settings.firstTo,
+  );
+  return {
+    ...b,
+    ready: NOBODY_READY,
+    dialedIn: { ...m, round: null, rounds, screen: over ? "end" : "reveal" },
+  };
+}
+
 /** Suit Yourself's game is there only while you're in it (#59), like Colour Match's. */
 function withSuit(b: BoothState): BoothState {
   if (b.step === "suit-yourself" || b.suitYourself === null) return b;
@@ -2009,6 +2254,7 @@ function boothFor(b: BoothState, role: Role): BoothState {
   let told = b;
   if (b.colourMatch?.round) told = { ...told, colourMatch: colourMatchFor(b.colourMatch, role) };
   if (b.suitYourself) told = { ...told, suitYourself: suitFor(b.suitYourself) };
+  if (b.dialedIn?.round) told = { ...told, dialedIn: dialedInFor(b.dialedIn, role) };
   return told;
 }
 
@@ -2139,6 +2385,7 @@ function atEnd(b: BoothState | undefined): boolean {
   return (
     b?.step === "done" ||
     (b?.step === "colour-match" && b.colourMatch?.screen === "end") ||
-    (b?.step === "suit-yourself" && !!b.suitYourself?.outcome)
+    (b?.step === "suit-yourself" && !!b.suitYourself?.outcome) ||
+    (b?.step === "dialed-in" && b.dialedIn?.screen === "end")
   );
 }

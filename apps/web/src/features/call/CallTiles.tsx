@@ -677,7 +677,15 @@ export function PartnerTile({
 }
 
 type Step =
-  "lobby" | "layout" | "shoot" | "pick" | "style" | "done" | "colour-match" | "suit-yourself";
+  | "lobby"
+  | "layout"
+  | "shoot"
+  | "pick"
+  | "style"
+  | "done"
+  | "colour-match"
+  | "suit-yourself"
+  | "dialed-in";
 
 /**
  * The bars and their note for one tile (#36 P10, P11): the bars in the tag; the note above the tag on hover or

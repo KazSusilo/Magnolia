@@ -39,7 +39,7 @@ spec is the agreement for one PR.
 | #52                     | [Analytics (PostHog, cookieless) and the privacy page](52-analytics.md)                             | Implemented in #52                          |
 | #55                     | [Colour Match](55-colour-match.md)                                                                  | Draft                                       |
 | #59                     | [Suit Yourself (the card game)](59-suit-yourself.md)                                                | Implemented in #59, #61, #62                |
-| #63                     | [Dialed In (the listening game)](63-dialed-in.md)                                                   | Draft, for approval                         |
+| #63                     | [Dialed In (the listening game)](63-dialed-in.md)                                                   | Approved; part 1 in #63                     |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

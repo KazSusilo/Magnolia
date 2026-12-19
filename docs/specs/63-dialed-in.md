@@ -1,6 +1,6 @@
 # 63: Dialed In (the listening game)
 
-**Status:** Draft 2026-12-18, for the owner's approval · **PRs:** #63 (part 1, the rules), then the screens, then
+**Status:** Approved 2026-12-18 · **PRs:** #63 (part 1, the rules), then the screens, then
 live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
 
 ## Goal
@@ -83,6 +83,8 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - within **10 cents** (a tenth of a semitone, about the smallest difference people hear): **100**;
   - beyond that, down in a straight line to **0 at an octave off** (1,200 cents): score = 100 × (1 − (cents − 10)
     ÷ 1,190), never below 0. So a semitone off is about 92, a few semitones about 75, half an octave about 50.
+  - One decimal, rounded, so a guess up to about 10.6 cents off still shows 100.0 (P5 then decides between two
+    100s).
   - No answer scores 0. The browsers never score.
 - **P5. Who gets the point.** The higher score. **Equal scores** (e.g. two 100s): whoever was really closer, in
   cents to one decimal, gets it (the owner, round 14: "two 100s aren't a tie if one of you was closer"); exactly as
@@ -126,21 +128,21 @@ The same three columns as Colour Match (your camera · the game · your partner'
   850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (arrows a little, Page Up/Down more).
 - **P14. The lines.** Under each guess at the reveal, one line by its score (the owner, rounds 13–16):
 
-  | Score       | Lines                                                                                 |
-  | ----------- | ------------------------------------------------------------------------------------- |
-  | 100         | "Are you cheating?" · "FBI hearing division?" · "Show-off"                            |
-  | 95 – 99.9   | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"               |
-  | 85 – 94.9   | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"         |
-  | 70 – 84.9   | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"              |
-  | 50 – 69.9   | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"              |
-  | 25 – 49.9   | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key" |
-  | 0 – 24.9    | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" |
-
+  | Score     | Lines                                                                                                     |
+  | --------- | --------------------------------------------------------------------------------------------------------- |
+  | 100       | "Are you cheating?" · "FBI hearing division?" · "Show-off"                                                |
+  | 95 – 99.9 | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"                                   |
+  | 85 – 94.9 | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"                             |
+  | 70 – 84.9 | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"                                  |
+  | 50 – 69.9 | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"                                  |
+  | 25 – 49.9 | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key"                     |
+  | 0 – 24.9  | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" |
   - **Never the same line twice** (the owner, round 16): two guesses in the same band in a round get different
     lines, and the same person in the same band two rounds running gets a different line from last time. How: the
     line turns one along each round, and the guest's is one along from the host's (with three a band, neither can
     repeat). Where the turning starts comes from the match's first note. The same on both screens.
   - No answer: "No answer" in a dashed card, no line.
+
 - **P15. Words.** "Get ready to listen", "Listen closely", "Lock in" → "Locked in ✓", "{Name} is matching…",
   "{Name} locked in", "You get the point" / "{Name} gets the point" / "A tie: a point each" / "Nobody gets the
   point", "The note", "Headphones recommended", "Sound check"; "You" in sentences, "Partner" with no name (as
@@ -208,29 +210,29 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 ## Decisions
 
-| Question                     | Answer (and who decided)                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| The name                     | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`  |
-| The sound                    | A pure note in a soft room, made in the browser (the owner, round 4)                        |
-| The range                    | 150–1,200 Hz (the owner, round 3)                                                           |
-| The control                  | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                     |
-| Hearing your guess           | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)            |
-| The note's picture           | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)           |
-| The pictures                 | The strings for every note; the bars behind the blur (the owner, round 8)                   |
-| The call's sound             | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                     |
-| Volume                       | In the settings' sound check, quiet by default (the owner)                                  |
-| The reveal                   | Nothing plays by itself; play buttons; Hz shown (the owner)                                 |
-| Settings and defaults        | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)       |
-| Scoring                      | 100 within 10 cents, 0 at an octave off (the owner, round 16)                               |
-| Equal scores                 | The one really closer gets the point (the owner, round 14)                                  |
-| The lines                    | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
-| Who won's cards              | Three rows, the note's in the middle (the owner, round 15)                                  |
-| Home tile                    | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner) |
-| Its page                     | The line (the owner, round 4); picture A2 (the owner, round 9)                              |
-| **The lobby's line and time** | **"Hear a note for a moment, then turn the dial to find it, closest gets the point", about 3 minutes (proposed: the settings' line; the mockup's lobby still says "slider")** |
-| **The note's range**         | **The middle 90% of the dial (166–1,082 Hz), as the mockup (proposed)**                     |
-| **Stats**                    | **As P20, with the scores to tune the curve and the lines (proposed)**                      |
-| Shipping                     | Three PRs behind the preview switch, one release, 1.3.0 (as before)                         |
+| Question                  | Answer (and who decided)                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`                                            |
+| The sound                 | A pure note in a soft room, made in the browser (the owner, round 4)                                                                  |
+| The range                 | 150–1,200 Hz (the owner, round 3)                                                                                                     |
+| The control               | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                                                               |
+| Hearing your guess        | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)                                                      |
+| The note's picture        | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)                                                     |
+| The pictures              | The strings for every note; the bars behind the blur (the owner, round 8)                                                             |
+| The call's sound          | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                                                               |
+| Volume                    | In the settings' sound check, quiet by default (the owner)                                                                            |
+| The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                           |
+| Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                 |
+| Scoring                   | 100 within 10 cents, 0 at an octave off (the owner, round 16)                                                                         |
+| Equal scores              | The one really closer gets the point (the owner, round 14)                                                                            |
+| The lines                 | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
+| Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                            |
+| Home tile                 | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner)                                        |
+| Its page                  | The line (the owner, round 4); picture A2 (the owner, round 9)                                                                        |
+| The lobby's line and time | "Hear a note for a moment, then turn the dial to find it, closest gets the point", about 3 minutes (proposed; the owner agreed)       |
+| The note's range          | The middle 90% of the dial (166–1,082 Hz), as the mockup: the dial's ends can't be used as walls for a free 100 (the owner: keep it)  |
+| Stats                     | As P20: the owner's list (settings, rounds, no answers) plus each round's scores to tune the scoring (the owner agreed)               |
+| Shipping                  | Three PRs behind the preview switch, one release, 1.3.0 (as before)                                                                   |
 
 ## Cost and abuse (the 5 questions)
 
@@ -254,22 +256,24 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 ## Test plan
 
-| Promise | Tests (part)                                                                                                         |
-| ------- | -------------------------------------------------------------------------------------------------------------------- |
-| P1      | shared (values, defaults, agreement, a change clears both); realtime (refused values, starts only when both ready) (1) |
-| P2      | shared (the range on the ear's scale, randomness); realtime (the same for both, sent only at the 3-2-1, the clock) (1) |
-| P3      | realtime (hidden until both in, one lock-in, 150–1,200, time's up, 1 s grace, untouched = no answer) (1)             |
-| P4      | shared (exactly 10 cents = 100, 10.1 below 100, a semitone, an octave = 0, beyond, both directions, one decimal) (1) |
-| P5      | shared (higher wins; two 100s, the closer; exactly as close; 0–0 nobody; no answer) (1)                              |
-| P6      | shared + realtime (first to 3/5, ends at once, a draw, 5 and 9 rounds at most, Next round needs both) (1)            |
-| P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)  |
-| P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)              |
-| P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)     |
+| Promise | Tests (part)                                                                                                                                                                                 |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | shared (values, defaults, agreement, a change clears both); realtime (refused values, starts only when both ready) (1)                                                                       |
+| P2      | shared (the range on the ear's scale, randomness); realtime (the same for both, sent only at the 3-2-1, the clock) (1)                                                                       |
+| P3      | realtime (hidden until both in, one lock-in, 150–1,200, time's up, 1 s grace, untouched = no answer) (1)                                                                                     |
+| P4      | shared (exactly 10 cents = 100, 10.1 below 100, a semitone, an octave = 0, beyond, both directions, one decimal) (1)                                                                         |
+| P5      | shared (higher wins; two 100s, the closer; exactly as close; 0–0 nobody; no answer) (1)                                                                                                      |
+| P6      | shared + realtime (first to 3/5, ends at once, a draw, 5 and 9 rounds at most, Next round needs both) (1)                                                                                    |
+| P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)                                                                          |
+| P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)                                                                                      |
+| P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)                                                  |
 | P19     | shared + realtime (Random lands on each live game, Dialed In included); web (its name, icon and line in the picker; the roll landing on it; the two lists agree) (2 with the switch, 3 live) |
-| P17–P20 | web, e2e and stats tests (3)                                                                                         |
+| P17–P20 | web, e2e and stats tests (3)                                                                                                                                                                 |
 
 ## Changes
 
 - 2026-12-18: drafted from 16 rounds of mockups with the owner (2026-12-17/18), with the owner's last two line
   rules (never the same as your partner's; never your own last round's again in the same band); the owner: Random
   must be able to land on it and the lobby must show its name and icon (P19), tested; who won's waves keep moving.
+- 2026-12-18, the owner's review: approved; the note's margin kept; the stats as P20. The thumbs ("How was your
+  date?") record the room, not the game: to fix for every game in the cross-game stats review, not here.

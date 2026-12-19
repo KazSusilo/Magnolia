@@ -161,8 +161,14 @@ The same three columns as Colour Match (your camera · the game · your partner'
   the blurred bars, then your dial turning, then the reveal with the note's Hz on a yellow pill and the strip's
   "You" / "Partner" guesses; the dial resting on the last note; only what's inside fades; silent; a still reveal
   with less motion; stops drawing off screen). A room made here starts on Dialed In.
-- **P19. The lobby.** In the picker: "Hear a note for a moment, then turn the dial to find it, closest gets the
-  point", about 3 minutes.
+- **P19. The lobby.** In the picker: "Dialed In" with the sound-bars icon (the same as the home tile), "Hear a note
+  for a moment, then turn the dial to find it, closest gets the point", about 3 minutes.
+  - **Random can land on it** (the owner, learning from Suit Yourself: "did we make sure that random actually allows
+    us to pick the new game?"): in the room, Random lands on each of the four live games (tested by fixing the
+    roll's random number, so each one is landed on for certain), and in the browser the roll lights Dialed In and
+    the panel shows it. While it's only switched on early (part 2), Random can land on it too (#61).
+  - **The two lists agree:** the website's list of activities and the room's are the same games in the same order
+    (one test, so a new game can never be in one and missing from the other).
 - **P20. Stats.** The activity's started / finished / left / played-again events, and one `dialed_in_done` per
   match (from the host): `hear` (1, 3, 5), `answer` (10, 20, 30, 0 for no limit), `first_to` (3, 5), `rounds`,
   `draw`, `no_answers`, and `scores` (each round's two, whole numbers, the host's first), to tune the scoring and
@@ -259,9 +265,11 @@ The same three columns as Colour Match (your camera · the game · your partner'
 | P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)  |
 | P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)              |
 | P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)     |
+| P19     | shared + realtime (Random lands on each live game, Dialed In included); web (its name, icon and line in the picker; the roll landing on it; the two lists agree) (2 with the switch, 3 live) |
 | P17–P20 | web, e2e and stats tests (3)                                                                                         |
 
 ## Changes
 
 - 2026-12-18: drafted from 16 rounds of mockups with the owner (2026-12-17/18), with the owner's last two line
-  rules (never the same as your partner's; never your own last round's again in the same band).
+  rules (never the same as your partner's; never your own last round's again in the same band); the owner: Random
+  must be able to land on it and the lobby must show its name and icon (P19), tested.

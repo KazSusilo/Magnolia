@@ -1046,7 +1046,7 @@ function Won({
                 const i = from + j;
                 const p = point(r);
                 return (
-            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: chip === "split" ? (all.length === 1 ? "9rem" : "7.5rem") : all.length === 1 ? "7rem" : "5.5rem" }}>
+            <div key={i} className="pp-rise flex flex-col items-center gap-1" style={{ animationDelay: `${i * 110}ms`, width: `calc((100% - ${widest - 1}rem) / ${Math.max(widest, 3)})`, maxWidth: all.length === 1 ? "9rem" : "7.5rem" }}>
               <span className="text-[11px] font-bold text-ink-soft">Round {i + 1}</span>
               <DialChip r={r} lo={lo} hi={hi} look={dialLook} style={chip} />
               <span className="flex w-full justify-between px-0.5">
@@ -1262,73 +1262,87 @@ function SoundOn({ note = false }: { note?: boolean }) {
 }
 
 /**
- * Who won's round (round 10, three to compare):
- *   knob : the knob greyed, the three arrows, the note's Hz in the knob; your Hz and your partner's under it.
- *   gauge: half a dial (a gauge), flatter like Colour Match's chips, the three arrows on its arc, the note's Hz below.
- *   split: Colour Match's chip: your half and your partner's half (each Hz on it), the little knob in the middle.
+ * Who won's round (round 12, rethought, no dial):
+ *   cuts : Colour Match's chip: your half and your partner's, each with its wave standing the full height and its Hz;
+ *          the round's note in the circle between them (its wave, its Hz in yellow).
+ *   rows : three thin rows, the note's on top: each wave and its Hz.
+ *   scale: the note's Hz in yellow, and a little line underneath with where each of you landed either side of it.
  */
-function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
-  const marks = [
-    ...(r.alex !== null ? [{ pos: toPos(r.alex, lo, hi), colour: ALEX_COLOUR }] : []),
-    ...(r.you !== null ? [{ pos: toPos(r.you, lo, hi), colour: YOU_COLOUR }] : []),
-    { pos: toPos(r.target, lo, hi), colour: NOTE_COLOUR, note: true },
-  ];
+function DialChip({ r, lo, hi, style }: { r: Played; lo: number; hi: number; look: DialLook; style: string }) {
   const n = (f: number | null) => (f === null ? "—" : String(Math.round(f)));
   const shell = "w-full overflow-hidden shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]";
-  if (style === "gauge") {
-    const at = (p: number, rad: number): [number, number] => {
-      const a = Math.PI * (1 - p);
-      return [Math.round((60 + rad * Math.cos(a)) * 10) / 10, Math.round((58 - rad * Math.sin(a)) * 10) / 10];
-    };
+  // The note's Hz: yellow, outlined so it reads on any background (not a pill: those are the scores).
+  const yellow = (text: string, size = "text-xs") => {
+    // (Drawn as SVG text, so the dark outline sits behind the yellow: it reads on any background.)
+    const px = size === "text-sm" ? 14 : size === "text-xs" ? 12 : 10;
+    const w = Math.ceil(text.length * px * 0.62) + 6;
     return (
-      <div className={`${shell} flex flex-col items-center bg-card px-1.5 pt-1.5 pb-1`} style={{ borderRadius: "14px" }}>
-        <svg viewBox="0 0 120 66" className="w-full" aria-hidden>
-          <path d="M14,58 A46,46 0 0 1 106,58" fill="none" stroke="var(--secondary)" strokeWidth="9" strokeLinecap="round" />
-          {[...marks].sort((a, b) => Number(!!b.note) - Number(!!a.note)).map((m, k) => {
-            const [x1, y1] = at(m.pos, 18);
-            const [x2, y2] = at(m.pos, m.note ? 50 : 46);
-            return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke={m.colour} strokeWidth={m.note ? 7 : 4.5} strokeLinecap="round" />;
-          })}
-          <circle cx="60" cy="58" r="7" fill="var(--foreground)" />
-        </svg>
-        <span className="font-mono text-[11px] font-black">{n(r.target)} Hz</span>
+      <svg width={w} height={px + 6} viewBox={`0 0 ${w} ${px + 6}`} aria-label={text} className="overflow-visible">
+        <text x={w / 2} y={px + 1} textAnchor="middle" fontSize={px} fontWeight="900" fontFamily="ui-monospace, monospace" fill="var(--primary)" stroke="var(--foreground)" strokeWidth="2.6" strokeLinejoin="round" paintOrder="stroke fill">
+          {text}
+        </text>
+      </svg>
+    );
+  };
+  if (style === "rows")
+    return (
+      <div className={`${shell} flex flex-col gap-1 bg-card p-1.5`} style={{ borderRadius: "14px" }}>
+        {(
+          [
+            [r.target, NOTE_COLOUR],
+            [r.you, YOU_COLOUR],
+            [r.alex, ALEX_COLOUR],
+          ] as const
+        ).map(([f, c], k) => (
+          <div key={k} className="flex h-5 items-center gap-1 rounded-md px-1" style={{ background: `color-mix(in oklch, ${c} 14%, var(--card))` }}>
+            <span className="h-full flex-1">{f !== null && <SoundPicture bare style="strings" pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />}</span>
+            {k === 0 ? yellow(n(f), "text-[10px]") : <span className="font-mono text-[10px] font-black" style={{ color: c }}>{n(f)}</span>}
+          </div>
+        ))}
+      </div>
+    );
+  if (style === "scale") {
+    // Where each landed, an octave either side of the note.
+    const at = (f: number | null) => (f === null ? null : `${Math.min(96, Math.max(4, 50 + (1200 * Math.log2(f / r.target)) / 24))}%`);
+    return (
+      <div className={`${shell} flex flex-col items-center gap-2 bg-card px-2 pt-2 pb-2.5`} style={{ borderRadius: "14px" }}>
+        {yellow(`${n(r.target)} Hz`, "text-sm")}
+        <div className="relative h-2 w-full rounded-full bg-secondary">
+          <span className="absolute top-1/2 left-1/2 h-4 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_1.5px_var(--foreground)]" />
+          {r.you !== null && <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: at(r.you)!, background: YOU_COLOUR }} />}
+          {r.alex !== null && <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card" style={{ left: at(r.alex)!, background: ALEX_COLOUR }} />}
+        </div>
+        <span className="flex w-full justify-between font-mono text-[10px] font-black">
+          <span style={{ color: YOU_COLOUR }}>{n(r.you)}</span>
+          <span style={{ color: ALEX_COLOUR }}>{n(r.alex)}</span>
+        </span>
       </div>
     );
   }
-  if (style === "split") {
-    const side = (f: number | null, colour: string, right: boolean) => (
-      <span
-        className={`flex h-full flex-col ${right ? "items-end" : "items-start"} justify-between p-1.5`}
-        style={{ background: `color-mix(in oklch, ${colour} 20%, var(--card))` }}
-      >
-        <span className="h-[62%] w-3">{f !== null && <StandingWave pos={toPos(f, lo, hi)} colour={colour} />}</span>
-        <span className="font-mono text-[11px] leading-none font-black" style={{ color: colour }}>
-          {n(f)}
-        </span>
+  const side = (f: number | null, colour: string, right: boolean) => (
+    <span className="relative h-full" style={{ background: `color-mix(in oklch, ${colour} 20%, var(--card))` }}>
+      {/* The wave stands the whole height, on the outer side (the circle may cut into it). */}
+      <span className={`absolute inset-y-0 ${right ? "right-[14%]" : "left-[14%]"} w-[26%]`}>
+        {f !== null && <StandingWave pos={toPos(f, lo, hi)} colour={colour} />}
       </span>
-    );
-    return (
-      <div className={`${shell} relative grid aspect-[4/3] grid-cols-2`} style={{ borderRadius: "12.5% / 16.7%" }}>
-        {side(r.you, YOU_COLOUR, false)}
-        {side(r.alex, ALEX_COLOUR, true)}
-        <span className="absolute top-1/2 left-1/2 w-[56%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-card" style={{ boxShadow: "0 0 0 3px var(--card)" }}>
-          <DialFace dim look={look} pos={toPos(r.target, lo, hi)} labels={[]} marks={marks} />
-          <span className="absolute inset-0 grid place-items-center">
-            <span className="rounded-full bg-primary px-1.5 font-mono text-[10px] leading-4 font-black text-primary-foreground">{n(r.target)}</span>
-          </span>
-        </span>
-      </div>
-    );
-  }
+      <span className={`absolute bottom-1 ${right ? "right-1.5" : "left-1.5"} rounded-full bg-card/80 px-1 font-mono text-[11px] leading-4 font-black`} style={{ color: colour }}>
+        {n(f)}
+      </span>
+    </span>
+  );
   return (
-    <div className={`${shell} flex flex-col items-center gap-0.5 bg-card px-1.5 pt-1 pb-1.5`} style={{ borderRadius: "14px" }}>
-      <div className="relative w-full">
-        <DialFace dim look={look} pos={toPos(r.target, lo, hi)} labels={[]} marks={marks} />
-        <span className="absolute inset-0 grid place-items-center font-mono text-[11px] font-black">{n(r.target)}</span>
-      </div>
-      <span className="flex w-full justify-between px-0.5 font-mono text-[10px] leading-tight font-black">
-        <span style={{ color: YOU_COLOUR }}>{n(r.you)}</span>
-        <span style={{ color: ALEX_COLOUR }}>{n(r.alex)}</span>
+    <div className={`${shell} relative grid aspect-[4/3] grid-cols-2`} style={{ borderRadius: "12.5% / 16.7%" }}>
+      {side(r.you, YOU_COLOUR, false)}
+      {side(r.alex, ALEX_COLOUR, true)}
+      {/* The round's note in the middle, as Colour Match's colour circle: its wave and its Hz. */}
+      <span
+        className="absolute top-1/2 left-1/2 grid aspect-square h-[62%] -translate-x-1/2 -translate-y-1/2 place-items-center overflow-hidden rounded-full"
+        style={{ background: "color-mix(in oklch, var(--primary) 22%, var(--card))", boxShadow: "0 0 0 3px var(--card)" }}
+      >
+        <span className="absolute inset-y-0 left-1/2 w-[34%] -translate-x-1/2 opacity-30">
+          <StandingWave pos={toPos(r.target, lo, hi)} colour="var(--primary-edge)" />
+        </span>
+        <span className="relative">{yellow(n(r.target), "text-sm")}</span>
       </span>
     </div>
   );
@@ -1340,8 +1354,7 @@ function StandingWave({ pos, colour }: { pos: number; colour: string }) {
   const line = (amp: number, phase: number) => {
     const pts: string[] = [];
     for (let y = 0; y <= 100; y += 3) {
-      const edge = Math.sin((Math.PI * y) / 100);
-      const x = 10 + Math.sin((y / 100) * cycles * 2 * Math.PI + phase) * amp * edge;
+      const x = 10 + Math.sin((y / 100) * cycles * 2 * Math.PI + phase) * amp;
       pts.push(`${y ? "L" : "M"}${x.toFixed(1)},${y}`);
     }
     return pts.join(" ");

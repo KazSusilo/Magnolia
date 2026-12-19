@@ -3,9 +3,22 @@
 // MOCKUP (exp/perfect-pitch-mockups), round 4 (the owner): rows of no more than 4, as even as they can be: 5 is
 // 3 + 2, 6 is 3 + 3, 7 is 4 + 3, 8 is 4 + 4, 9 is 3 + 3 + 3. Each row centred. (Two a row on a phone, as now.)
 import type { CSSProperties } from "react";
+import { AudioLines, AudioWaveform, Disc3, Ear, Gauge, Headphones, Music, Radio, type LucideIcon } from "lucide-react";
 import { useMockup } from "@/features/mockup/mockup";
 import { ActivityCard } from "./ActivityCard";
 import { ACTIVITIES, type Activity } from "./activities";
+
+/** Perfect Pitch's icon, to compare (round 12). */
+const ICONS: Record<string, LucideIcon> = {
+  waveform: AudioWaveform,
+  lines: AudioLines,
+  gauge: Gauge,
+  radio: Radio,
+  ear: Ear,
+  headphones: Headphones,
+  music: Music,
+  disc: Disc3,
+};
 
 /** How many a row on a wide screen: the fewest rows of at most 4, then as even as they can be. */
 export function perRow(n: number): number {
@@ -15,7 +28,8 @@ export function perRow(n: number): number {
 
 export function ActivityGrid({ activities = ACTIVITIES }: { activities?: readonly Activity[] }) {
   const name = useMockup("name");
-  const shown = activities.map((a) => (a.id === "perfect-pitch" ? { ...a, name } : a));
+  const icon = ICONS[useMockup("icon")] ?? AudioWaveform;
+  const shown = activities.map((a) => (a.id === "perfect-pitch" ? { ...a, name, icon } : a));
   const across = perRow(shown.length);
   return (
     <ul

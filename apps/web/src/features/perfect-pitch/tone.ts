@@ -150,15 +150,24 @@ export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200):
   return Math.round(Math.max(0, 100 * (1 - (c - SPOT_ON_CENTS) / (zeroAt - SPOT_ON_CENTS))) * 10) / 10;
 }
 
-/** How far off, in plain words. */
+/**
+ * How far off, with some personality (round 12, the owner: "more creativity, more personality", dialed.gg's cheek:
+ * "Your ears filed a restraining order"). A few lines for each distance; which one is picked from the two pitches, so
+ * the same guess always says the same (and the server and the browser agree).
+ */
+const LINES: Array<[number, (way: string) => string[]]> = [
+  [SPOT_ON_CENTS, () => ["Spot on!", "Are you a tuning fork?", "Pitch perfect, literally", "Nailed it", "Bang on the note"]],
+  [25, (w) => [`A hair ${w}`, "So close it hurts", "Basically perfect", "Your ears are showing off"]],
+  [60, (w) => [`A touch ${w}`, "Right in the neighbourhood", "Close, no cigar", `Just a smidge ${w}`]],
+  [120, (w) => [`A little ${w}`, "Warm, getting warmer", "Almost had it", `Nudge it ${w === "high" ? "down" : "up"} next time`]],
+  [300, (w) => [`Too ${w}`, "Right ballpark… sort of", "Off key, but brave", `A fair bit ${w}`]],
+  [700, (w) => [`Way too ${w}`, "Did you mute the tab?", "Not even the same song", "Were you humming something else?"]],
+  [Infinity, () => ["Are you deaf or something?", "Your ears filed a complaint", "Different postcode entirely", "Were you even listening?", "That's not a note, that's a cry for help"]],
+];
 export function offWords(guess: number, target: number): string {
   const c = centsOff(guess, target);
   const a = Math.abs(c);
   const way = c > 0 ? "high" : "low";
-  if (a <= SPOT_ON_CENTS) return "Spot on";
-  if (a < 25) return `A hair ${way}`;
-  if (a < 100) return `A touch ${way}`;
-  if (a < 300) return `A little ${way}`;
-  if (a < 700) return `Too ${way}`;
-  return `Way too ${way}`;
+  const lines = LINES.find(([max]) => a <= max)![1](way);
+  return lines[Math.round(guess * 7 + target * 3) % lines.length]!;
 }

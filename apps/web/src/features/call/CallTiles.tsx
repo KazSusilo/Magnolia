@@ -111,7 +111,10 @@ function CameraOffPicture({
         />
       </svg>
       {badge && (
-        <span className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm">
+        <span
+          data-camera-off-chip=""
+          className="absolute top-2.5 left-2.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-on-video px-2.5 text-xs font-bold text-on-video-foreground sm:h-9 sm:px-3 sm:text-sm"
+        >
           <CameraOff aria-hidden className="size-3.5 sm:size-4" /> Camera off
         </span>
       )}
@@ -294,10 +297,13 @@ function Video({
   stream,
   self,
   hidden,
+  quiet = false,
   testId,
 }: {
   stream: MediaStream;
   self?: boolean;
+  /** Plays without sound for now (#65 P11). */
+  quiet?: boolean;
   /** Keep playing (for sound) but don't show the picture (their camera is off). */
   hidden?: boolean;
   testId: string;
@@ -326,7 +332,7 @@ function Video({
         data-testid={testId}
         autoPlay
         playsInline
-        muted={self}
+        muted={self || quiet}
         className={`absolute inset-0 size-full object-cover -scale-x-100 ${hidden ? "invisible" : ""}`}
       />
       {needsTap && (
@@ -571,7 +577,10 @@ export function PartnerTile({
   step = "lobby",
   signal = null,
   sizeLabel = null,
+  silenced = false,
 }: {
+  /** Dialed In (#65 P11): their voice not played (the video still is), from the 3-2-1 until the reveal. */
+  silenced?: boolean;
   /** Signal bars on their tile, when it's their connection (or not known yet; #36 P10). */
   signal?: Placed | null;
   /** "1080p" / "720p" for 3 s when their picture steps (#38 P6). */
@@ -643,7 +652,14 @@ export function PartnerTile({
       sizeLabel={sizeLabel}
       {...barsUi}
     >
-      {call.remote && <Video stream={call.remote} hidden={!theirCameraOn} testId="partner-video" />}
+      {call.remote && (
+        <Video
+          stream={call.remote}
+          hidden={!theirCameraOn}
+          quiet={silenced}
+          testId="partner-video"
+        />
+      )}
       {call.link === "failed" ? (
         <Message>
           <p role="alert" className={`${NOTE} text-xs text-on-video-alert`}>

@@ -31,10 +31,8 @@ export const PITCH_HIGH_HZ = 1200;
 export const NOTE_MARGIN = 0.05;
 /** P2: the 3-2-1 before each note. */
 export const GET_READY_MS = 3000;
-/** P4: within this many cents (a tenth of a semitone) is a full 100. */
-export const SPOT_ON_CENTS = 10;
-/** P4: and this many (an octave) is 0. */
-export const ZERO_AT_CENTS = 1200;
+/** P4 (#65): the score halves for every this many cents off (about 19% of the note). */
+export const HALF_EVERY_CENTS = 300;
 /** P3: a lock-in up to this long after time's up still counts (network delay), as Colour Match. */
 export const DIALED_LOCK_GRACE_MS = 1000;
 /** P3: a lock-in this close before the note's time is up counts (the two clocks are never quite the same). */
@@ -45,35 +43,34 @@ export const DIALED_MAX_ROUNDS = 9;
 /** A pitch on the dial: 150-1,200 Hz, a real number. */
 export const PitchSchema = z.number().finite().min(PITCH_LOW_HZ).max(PITCH_HIGH_HZ);
 
-/** Two decimals are plenty (a hundredth of a Hz), and keep the booth's record small. */
-const hundredths = (hz: number) => Math.round(hz * 100) / 100;
+/** #65 (the owner): only what's shown counts, a whole Hz. */
+const wholeHz = (hz: number) => Math.round(hz);
 
 /** The dial's position (0-1) as a pitch: spaced the way we hear, so each step sounds the same size. */
 export const dialToHz = (pos: number) => PITCH_LOW_HZ * Math.pow(PITCH_HIGH_HZ / PITCH_LOW_HZ, pos);
 
 /** P2: the room's note, from a random number in [0, 1): the middle 90% of the dial, evenly to the ear. */
 export function randomNote(random: () => number): number {
-  return hundredths(dialToHz(NOTE_MARGIN + random() * (1 - 2 * NOTE_MARGIN)));
+  return wholeHz(dialToHz(NOTE_MARGIN + random() * (1 - 2 * NOTE_MARGIN)));
 }
 
 /** How far off, in cents (100 a semitone, 1,200 an octave): + is high. */
 export const centsOff = (guess: number, target: number) => 1200 * Math.log2(guess / target);
 
-/** P4: out of 100, one decimal: 100 within 10 cents, then a straight line to 0 at an octave. No answer: 0. */
+/** P4: out of 100, one decimal: 100 only on the note, halving every 300 cents off (#65, the owner). No answer: 0. */
 export function pitchScore(target: number, guess: number | null): number {
   if (guess === null) return 0;
   const c = Math.abs(centsOff(guess, target));
-  // (A hair of rounding error at exactly 10 cents still counts as 10.)
-  if (c <= SPOT_ON_CENTS + 1e-9) return 100;
-  const s = 100 * (1 - (c - SPOT_ON_CENTS) / (ZERO_AT_CENTS - SPOT_ON_CENTS));
+  // (1 Hz off at the dial's top is 1.4 cents, 99.7: only the note itself rounds to 100.)
+  const s = 100 * Math.pow(0.5, c / HALF_EVERY_CENTS);
   return Math.max(0, Math.round(s * 10) / 10);
 }
 
 export type PitchPoint = "host" | "guest" | "both" | "none";
 
 /**
- * P5: the higher score gets the point. Equal scores: whoever was really closer, in cents to one decimal; exactly as
- * close: a point each; both 0 (misses, or no answers): nobody.
+ * P5: the higher score gets the point. Equal scores: fewer whole Hz off (#65: only what's shown counts); the same Hz
+ * off: a point each; both 0 (misses, or no answers): nobody.
  */
 export function pitchPoint(
   target: number,
@@ -83,7 +80,7 @@ export function pitchPoint(
   const guest = pitchScore(target, guesses.guest);
   if (host !== guest) return host > guest ? "host" : "guest";
   if (host === 0) return "none";
-  const off = (g: number) => Math.round(Math.abs(centsOff(g, target)) * 10);
+  const off = (g: number) => Math.abs(wholeHz(g) - wholeHz(target));
   const [a, b] = [off(guesses.host!), off(guesses.guest!)];
   return a === b ? "both" : a < b ? "host" : "guest";
 }
@@ -210,5 +207,36 @@ export function sameDialedSettings(a: DialedSettings, b: DialedSettings | undefi
   return !!b && a.hear === b.hear && a.answer === b.answer && a.firstTo === b.firstTo;
 }
 
-/** P3: a guess as the room keeps it (two decimals). */
-export const keptPitch = (hz: number) => hundredths(hz);
+/** P3: a guess as the room keeps it: the whole Hz the dial shows (#65). */
+export const keptPitch = (hz: number) => wholeHz(hz);
+
+/**
+ * P14 (#65): the lines under each guess at the reveal, three a band, by score (the owner, rounds 13-16; the bands moved
+ * with the exponential score): 100; 90 to 99.9; 75 to 89.9; 55 to 74.9; 35 to 54.9; 15 to 34.9; under 15.
+ */
+export const DIALED_LINES: ReadonlyArray<readonly [number, readonly [string, string, string]]> = [
+  [100, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
+  [90, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
+  [75, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
+  [55, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
+  [35, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
+  [15, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
+  [
+    0,
+    [
+      "Are you deaf or something?",
+      "Different postcode entirely",
+      "That's not a note, that's a cry for help",
+    ],
+  ],
+];
+
+/**
+ * P14 (#65): which line a guess gets. `seat` 0 is the host, 1 the guest; `round` counts from 0; `start` is the
+ * match's first note. The line turns one along each round and the guest's is one along from the host's, so (three a
+ * band) you never get your partner's line, nor your own last round's in the same band. The mockup's offWords.
+ */
+export function dialedLine(score: number, seat: 0 | 1, round: number, start: number): string {
+  const lines = DIALED_LINES.find(([min]) => score >= min)![1];
+  return lines[(Math.round(start) + round + seat) % lines.length]!;
+}

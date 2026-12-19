@@ -778,3 +778,27 @@ panel shrinking round by round as things were locked in; the spec next to the ro
 **Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (Decisions, Changes); the
 `exp/perfect-pitch-mockups` branch; the `progress/63-dialed-in-rules` tag when it merges. The raw mockup code and the
 chat history are kept privately, outside the repo.
+
+## Chapter 34: Dialed In, part 2: the screens and the sound (#65)
+
+**Goal:** the mockup's game, played for real by two people, looking and sounding exactly like the mockup the owner
+signed off ("I don't wanna see deviations from it").
+
+**Key moments**
+
+- The mockup's components carried over almost line for line, driven by the room's state instead of a pretend partner;
+  the options never picked left out.
+- Measured against the mockup at 1280 × 800: the settings 3 px taller, the reveal the same height, once each
+  difference was found (the partner's "wants" pills moved over the mockup's gaps).
+- The owner heard the notes through their Bluetooth headphones while the tests ran: Safari can't be muted, so every
+  test page now gets a silent stand-in for the browser's sound.
+- Two independent reviews, one by screenshots side by side, one line by line: the sound check's note could play on
+  forever if the match started mid-test, the note's end was on the wrong clock, the badge covered a "Camera off" chip.
+- The partner's voice paused from the 3-2-1 until the reveal, a badge on both cameras.
+
+**Show on screen:** the mockup and the real game side by side (settings, the 3-2-1, the blur, the knob, the reveal,
+who won's moving waves); `docs/progress/65-dialed-in-screens/`; a real match on two screens.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (Changes, "Part 2, as built"); the
+`exp/perfect-pitch-mockups` branch; the `progress/65-dialed-in-screens` tag when it merges. The raw mockup code, the
+reviewers' screenshots and the chat history are kept privately, outside the repo.

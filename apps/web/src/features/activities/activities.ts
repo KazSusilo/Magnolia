@@ -1,5 +1,5 @@
 import { previewActivities } from "@magnolia/shared";
-import { Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
+import { AudioLines, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
@@ -86,8 +86,36 @@ export const ACTIVITIES: readonly Activity[] = [
  */
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
+/**
+ * #65: Dialed In in the lobby only where the preview switch has it, fourth (where part 3 puts it on the home page:
+ * Photobooth, Colour Match, Suit Yourself, Dialed In, Doodle), until part 3 makes it available everywhere.
+ */
+const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("dialed-in")
+  ? [
+      {
+        id: "dialed-in",
+        name: "Dialed In",
+        description: "A listening game with all the twists and tunes",
+        status: "coming-soon",
+        href: "/dialed-in",
+        accent: "blue",
+        // #63 P19: the sound-bars icon (the home tile's, part 3).
+        icon: AudioLines,
+        // #63 P19 (the owner agreed).
+        about:
+          "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point",
+        time: "About 3 minutes",
+        group: "play",
+      },
+    ]
+  : [];
+
 /** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
-export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
+export const LOBBY_ACTIVITIES = [
+  ...ACTIVITIES.slice(0, 3),
+  ...IN_LOBBY_ONLY,
+  ...ACTIVITIES.slice(3),
+].map((a) => ({
   id: a.id,
   name: a.name,
   line:

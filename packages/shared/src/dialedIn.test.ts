@@ -13,6 +13,7 @@ import {
   dialedOutcome,
   dialedPhase,
   newDialedIn,
+  keptPitch,
   pitchPoint,
   pitchScore,
   randomNote,
@@ -69,12 +70,14 @@ describe("#63 P1: the settings", () => {
 
 describe("#63 P2: the note", () => {
   it("is between 166 and 1,082 Hz (the middle 90% of 150-1,200 on the ear's scale)", () => {
-    expect(randomNote(() => 0)).toBeCloseTo(166.4, 0);
-    expect(randomNote(() => 0.999999)).toBeCloseTo(1081.5, 0);
+    // #65: a whole Hz (only what's shown counts).
+    expect(randomNote(() => 0)).toBe(166);
+    expect(randomNote(() => 0.999999)).toBe(1081);
     for (let i = 0; i < 2000; i++) {
       const n = randomNote(Math.random);
       expect(n).toBeGreaterThanOrEqual(166);
       expect(n).toBeLessThanOrEqual(1082);
+      expect(Number.isInteger(n)).toBe(true);
     }
   });
   it("is spread evenly to the ear: the middle of the range is 150 × 8^0.5 (about 424 Hz), not 675", () => {
@@ -114,36 +117,40 @@ describe("#63 P4: scoring", () => {
     expect(centsOff(220, 440)).toBeCloseTo(-1200, 6);
     expect(centsOff(up(440, 100), 440)).toBeCloseTo(100, 6);
   });
-  it("within 10 cents scores 100 (both directions), exactly at 10 too", () => {
+  // #65 (the owner): 100 only exactly on the note; otherwise halving every 300 cents: 100 × 0.5^(cents ÷ 300).
+  it("100 only exactly on the note: 1 Hz off is less (300 → 301: 98.7; 1,000 → 1,001: 99.6; 200 → 201: 98.0)", () => {
     expect(pitchScore(440, 440)).toBe(100);
-    expect(pitchScore(440, up(440, 9.9))).toBe(100);
-    expect(pitchScore(440, up(440, -9.9))).toBe(100);
-    expect(pitchScore(440, up(440, 10))).toBe(100);
-    expect(pitchScore(440, up(440, -10))).toBe(100);
+    expect(pitchScore(300, 301)).toBe(98.7);
+    expect(pitchScore(300, 299)).toBeLessThan(100);
+    expect(pitchScore(1000, 1001)).toBe(99.6);
+    expect(pitchScore(200, 201)).toBe(98);
   });
-  it("just beyond 10 cents is below 100 once it shows at one decimal (99.9 from about 10.6 cents)", () => {
-    // 10.2 cents: 99.98…, which is 100.0 at one decimal (the mockup's rounding).
-    expect(pitchScore(440, up(440, 10.2))).toBe(100);
-    expect(pitchScore(440, up(440, 10.7))).toBe(99.9);
-    expect(pitchScore(440, up(440, -10.7))).toBe(99.9);
+  it("the spec's table, a note at 300 Hz: 302 97.4, 303 96.1, 305 93.6, 310 87.7, 320 77.2, 330 68.3", () => {
+    expect(pitchScore(300, 302)).toBe(97.4);
+    expect(pitchScore(300, 303)).toBe(96.1);
+    expect(pitchScore(300, 305)).toBe(93.6);
+    expect(pitchScore(300, 310)).toBe(87.7);
+    expect(pitchScore(300, 320)).toBe(77.2);
+    expect(pitchScore(300, 330)).toBe(68.3);
   });
-  it("then a straight line to 0 at an octave: 100 × (1 − (cents − 10) ÷ 1,190), one decimal", () => {
-    // A semitone: 100 × (1 − 90/1190) = 92.44…
-    expect(pitchScore(440, up(440, 100))).toBe(92.4);
-    expect(pitchScore(440, up(440, -100))).toBe(92.4);
-    // A few semitones (300 cents): 75.63…
-    expect(pitchScore(440, up(440, 300))).toBe(75.6);
-    // Half an octave (600 cents): 50.42…
-    expect(pitchScore(440, up(440, 600))).toBe(50.4);
-    expect(pitchScore(440, up(440, -600))).toBe(50.4);
-    // 1,000 cents: 16.81…
-    expect(pitchScore(440, up(440, 1000))).toBe(16.8);
+  it("the spec's table, further: 350 54, 375 41, 400 31.6, 450 19.8, an octave (600) 6.3", () => {
+    expect(pitchScore(300, 350)).toBe(54);
+    expect(pitchScore(300, 375)).toBe(41);
+    expect(pitchScore(300, 400)).toBe(31.6);
+    expect(pitchScore(300, 450)).toBe(19.8);
+    expect(pitchScore(300, 600)).toBe(6.3);
   });
-  it("an octave off, or more, is 0 (never below)", () => {
-    expect(pitchScore(440, 880)).toBe(0);
-    expect(pitchScore(440, 220)).toBe(0);
-    expect(pitchScore(166.4, 1200)).toBe(0);
-    expect(pitchScore(1081.5, 150)).toBe(0);
+  it("halves every 300 cents (300 → 50, 600 → 25, 900 → 12.5), the same below the note; 290 scores 87.3", () => {
+    expect(pitchScore(440, up(440, 300))).toBe(50);
+    expect(pitchScore(440, up(440, -300))).toBe(50);
+    expect(pitchScore(440, up(440, 600))).toBe(25);
+    expect(pitchScore(440, up(440, 900))).toBe(12.5);
+    expect(pitchScore(300, 290)).toBe(87.3);
+  });
+  it("never a cliff: a bad miss and a worse one still differ; never below 0", () => {
+    expect(pitchScore(440, 880)).toBeGreaterThan(pitchScore(440, 1100));
+    expect(pitchScore(440, 1100)).toBeGreaterThan(0);
+    expect(pitchScore(166, 1200)).toBe(0);
   });
   it("one decimal, 0 to 100, everywhere on the dial", () => {
     for (let i = 0; i < 2000; i++) {
@@ -161,33 +168,40 @@ describe("#63 P4: scoring", () => {
 describe("#63 P5: who gets the point", () => {
   const t = 440;
   it("the higher score", () => {
-    expect(pitchPoint(t, { host: up(t, 50), guest: up(t, 300) })).toBe("host");
-    expect(pitchPoint(t, { host: up(t, -400), guest: up(t, 120) })).toBe("guest");
+    expect(pitchPoint(t, { host: 450, guest: 500 })).toBe("host");
+    expect(pitchPoint(t, { host: 350, guest: 470 })).toBe("guest");
   });
-  it("two 100s: whoever was really closer (the owner, round 14)", () => {
-    expect(pitchPoint(t, { host: up(t, 2), guest: up(t, -8) })).toBe("host");
-    expect(pitchPoint(t, { host: up(t, 9), guest: up(t, -3) })).toBe("guest");
+  it("on the dot beats 1 Hz off (the owner): only the exact Hz scores 100", () => {
+    expect(pitchPoint(t, { host: 441, guest: 440 })).toBe("guest");
+    expect(pitchPoint(t, { host: 440, guest: 439 })).toBe("host");
   });
-  it("equal scores to one decimal: the closer in cents (to one decimal) gets it", () => {
-    // 200.00 and 200.03 cents both score 84.0; 200.0 is closer.
-    expect(pitchScore(t, up(t, 200))).toBe(pitchScore(t, up(t, -200.03)));
-    expect(pitchPoint(t, { host: up(t, -200.3), guest: up(t, 200) })).toBe("guest");
-  });
-  it("exactly as close (to a tenth of a cent): a point each, above or below", () => {
-    expect(pitchPoint(t, { host: up(t, 5), guest: up(t, -5) })).toBe("both");
-    expect(pitchPoint(t, { host: up(t, 300), guest: up(t, -300) })).toBe("both");
+  it("the same Hz off with the same score: a point each (the same guess, or one either side)", () => {
+    expect(pitchPoint(t, { host: 441, guest: 439 })).toBe("both");
     expect(pitchPoint(t, { host: t, guest: t })).toBe("both");
+    expect(pitchPoint(300, { host: 243, guest: 243 })).toBe("both");
+    // 201 and 199 for 200: both 98.0, both 1 Hz off (in cents 201 is a hair closer, which no one can see).
+    expect(pitchPoint(200, { host: 201, guest: 199 })).toBe("both");
   });
-  it("both 0 (two complete misses): nobody", () => {
-    expect(pitchPoint(t, { host: 880, guest: 220 })).toBe("none");
-    expect(pitchPoint(t, { host: 1200, guest: 150 })).toBe("none");
+  it("#65, the owner's 243 and 243: hidden decimals don't count, the room keeps whole Hz", () => {
+    expect(keptPitch(243.38)).toBe(243);
+    expect(keptPitch(242.71)).toBe(243);
+    expect(keptPitch(242.5)).toBe(243);
+    expect(keptPitch(242.49)).toBe(242);
+    expect(pitchPoint(300, { host: keptPitch(243.38), guest: keptPitch(242.71) })).toBe("both");
+  });
+  it("10 Hz either side of 300: below sounds further, so the higher score (above) gets it", () => {
+    // 290 and 310 differ in score (87.3, 87.7): the higher wins.
+    expect(pitchPoint(300, { host: 290, guest: 310 })).toBe("guest");
+  });
+  it("both 0 (two complete misses, the far ends): nobody", () => {
+    expect(pitchPoint(166, { host: 1200, guest: 1200 })).toBe("none");
   });
   it("no answer: the other gets it if they scored; nobody answered: nobody", () => {
     expect(pitchPoint(t, { host: null, guest: up(t, 700) })).toBe("guest");
     expect(pitchPoint(t, { host: up(t, 30), guest: null })).toBe("host");
     expect(pitchPoint(t, { host: null, guest: null })).toBe("none");
-    // An answer an octave off (0) against no answer (0): nobody.
-    expect(pitchPoint(t, { host: 880, guest: null })).toBe("none");
+    // An answer that scores 0 against no answer (0): nobody.
+    expect(pitchPoint(166, { host: 1200, guest: null })).toBe("none");
   });
 });
 

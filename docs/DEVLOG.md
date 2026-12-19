@@ -1791,7 +1791,7 @@ web, 1 browser); e2e: 512 passed, 0 failed, 0 flaky; mutations: 13 planted, 13 c
 
 ## 41. Dialed In, part 1: the rules on the server
 
-**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (a new activity: released when all three parts are in)
+**When:** PR opened 2026-12-18, merged 2026-12-18 · **Version:** 1.3.0 (a new activity: released when all three parts are in)
 
 **What:** the rules of a fourth game, refereed by the room, with nothing visible yet. Dialed In: a note plays for a
 moment, each of you turns a dial to find it again by ear, closest gets the point. The room picks the note, keeps
@@ -1828,3 +1828,52 @@ already worked through the shared list), 2 suggested by the review; updated with
 the activities and a new booth's fields); e2e: 512 passed, 0 failed, 0 flaky; mutations: 28 planted, 28 caught;
 reviews: an independent review (0 high, 0 medium; 2 test gaps and 1 shared clock done, 2 notes written into the
 spec).
+
+## 42. Dialed In, part 2: the screens and the sound
+
+**When:** PR opened 2026-12-18 · **Version:** 1.3.0 (released when all three parts are in)
+
+**What:** the mockup's game for real: the settings and the sound check, the 3-2-1, the note behind the blur, the
+knob, the reveal with its lines, who won with its moving waves, the partner's voice paused while you listen. Behind
+the preview switch (on in the tests and the dev, not in production) until part 3.
+
+**Story beats:**
+
+1. The mockup's components carried over almost line for line (the sound engine, the strings and bars, the knob, every
+   screen), its pretend partner replaced by the room; the options the owner never picked left out.
+2. The lines moved into the shared rules (`dialedLine`), so the room and both screens agree: the guest's one along
+   from the host's, turning each round.
+3. Measuring against the mockup: the settings ran 48 px taller (the partner's "wants" lines, which the pretend
+   partner never needed); they now sit over the mockup's own gaps, 3 px off. Ready is as wide as the mockup's.
+4. The owner heard the notes through their Bluetooth headphones while the browser tests ran: Chrome and Firefox were
+   muted, Safari can't be. Every test page now gets a silent stand-in for the browser's sound, checked in each test.
+5. The code review (line by line against the mockup): a high one, the sound check's note playing on forever if the
+   match started mid-test; the note's end on this browser's clock instead of the room's; a double tap leaving a note
+   playing; Next round taller than the mockup's. All fixed, each with a failing test first.
+6. The screenshot review (side by side, light and dark, 1280 and 1200 wide): the sound badge covering a real camera's
+   "Camera off" chip, and its circle lost on a white tile; fixed. The small coloured numbers on who won are under
+   4.5:1 for some colours, as on Colour Match's: left for the owner to decide.
+7. Mutation testing found three tests that weren't looking closely enough (Page Up's step, time's up while the round
+   stands still, the count-up mid-way); sharpened.
+8. The whole browser suite caught what Dialed In alone couldn't: a fifth game in the lobby made it 20 px too tall for a
+   1280 × 800 laptop (the mockup's lobby too: nobody had looked at it with five). The rows went from 48 to 44 px.
+   And under load the room's one-change-every-250 ms rule ate a quick second settings press in the new test; it now
+   waits, like Colour Match's.
+
+9. The owner tried it on the dev: a new line ("adjust the dial to match the tone"), the strings still moving after
+   Lock in, no empty pills in the glass bar (they read as rounds left), who won saying what your partner chose and
+   when you chose differently (as Suit Yourself's), and a trophy beside First to 3 and 5. CI's iPhone caught the
+   new test checking one screen during a 1 s note before the other's: both are checked at once now.
+
+10. The owner, playing it: both guessed "243" and one got the point. The dial kept hundredths of a Hz nobody could
+    see, and they decided. Now only the whole Hz shown counts. Seeing the scoring as numbers (Hz, not semitones),
+    the owner chose an exponential score (halving every 300 cents off) over the straight line, which squeezed most
+    guesses into 75–97; the lines' bands moved with it, both tables written into the spec. The reveal now says how
+    far off each guess was ("+10"). Mutation testing caught one test too loose to notice the tie going back to the
+    hidden cents (note 200, guesses 201 and 199): sharpened.
+
+11. Then the owner: two 100s, one on the dot and one 1 Hz off, isn't fair either. 100 is now only exactly on the
+    note. That needed every Hz to be reachable: an arrow press turned the dial 2–8 Hz, so the arrows now move exactly
+    1 Hz. (A table slip on the way: Python rounds 6.25 to 6.2, JavaScript to 6.3; the test caught it.)
+
+**Numbers:** Tests: shared 397, realtime 767, web 1,306. Browser tests: the full suite in 4 browsers, every failure fixed and the touched tests repeated 3× (123/123); CI runs it all again. Mutations: 48 planted, 47 caught, 1 equivalent (the reconnect stop timer: the screen change stops the note anyway). 2 independent fidelity reviews (line by line, screenshots side by side).

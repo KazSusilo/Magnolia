@@ -1,7 +1,7 @@
 # 63: Dialed In (the listening game)
 
-**Status:** Approved 2026-12-18 · **PRs:** #63 (part 1, the rules), then the screens, then
-live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
+**Status:** Approved 2026-12-18; part 1 in #63, part 2 in #65 · **PRs:** #63 (part 1, the rules), #65 (part 2, the
+screens and the sound), then live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
 
 ## Goal
 
@@ -29,8 +29,8 @@ The same three columns as Colour Match (your camera · the game · your partner'
  [your guess]                               [Sam's guess]                 ← at the reveal, under each camera
 ```
 
-1. **Settings:** "Dialed In", "Hear a note for a moment, then turn the dial to find it, closest gets the point";
-   "Hear the note for" 1s · 3s · 5s; "Time to answer" 10s · 20s · 30s · No limit; "Match" First to 3 · First to 5;
+1. **Settings:** "Dialed In", "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point";
+   "Hear the note for" 1s · 3s · 5s; "Time to answer" 10s · 20s · 30s · No limit; "Match" 🏆 First to 3 · 🏆 First to 5 (a trophy: what you need to win);
    the sound check (a play button for a test note, the volume slider between a muted and a loud speaker,
    "Headphones recommended"); Ready.
 2. **Get ready:** a big 3, 2, 1 in a square card; "Get ready to listen" under it.
@@ -39,10 +39,12 @@ The same three columns as Colour Match (your camera · the game · your partner'
 4. **Match:** your note's picture (the strings, in your colour, moving while it plays); the dial (the knob, the
    pitches written round it, your arrow, your Hz in the middle); the yellow bar and seconds if there's a limit;
    Lock in; "{Partner} is matching…" / "{Partner} locked in". Your guess plays all the time you're matching, after
-   a moment of quiet, until you lock in.
+   a moment of quiet, until you lock in; then the sound stops but your strings keep moving (never frozen).
 5. **Reveal:** the note's strings (yellow, moving), "The note" and its Hz big with a play button beside it; under
    it the dial, dimmed, turned to the note, with three arrows (the note's bigger, behind; yours; your partner's);
-   under each camera that person's guess: their strings, Hz, a line from the table below, a play button, their
+   under each camera that person's guess: their strings, Hz with how far off beside it ("+10" when 10 Hz above the
+   note, "−10" below, "±0" on it; in a dark gold, quieter than the note's yellow: the owner, trying part 2), a line
+   from the table below, a play button, their
    score counting up, +1 for the closer; "You get the point" (or theirs, a tie, nobody); Next round. Nothing plays
    by itself.
 6. **Who won:** the trophy and "You win!" / "{Name} wins!" / "Draw" on one line; the totals; a card per round in at
@@ -79,17 +81,42 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - Your partner sees "{You} is matching…" then "{You} locked in", never your guess, until both are in.
   - Attack: a guess outside 150–1,200 Hz or not a number, a second lock-in, or one outside matching is refused (and
     the browser is told).
-- **P4. Scoring.** The room scores each guess out of **100, to one decimal**, by how far off it is in cents (100
-  cents a semitone, 1,200 an octave), which is how far apart two notes sound:
-  - within **10 cents** (a tenth of a semitone, about the smallest difference people hear): **100**;
-  - beyond that, down in a straight line to **0 at an octave off** (1,200 cents): score = 100 × (1 − (cents − 10)
-    ÷ 1,190), never below 0. So a semitone off is about 92, a few semitones about 75, half an octave about 50.
-  - One decimal, rounded, so a guess up to about 10.6 cents off still shows 100.0 (P5 then decides between two
-    100s).
+- **P4. Scoring.** Only what you see counts: your guess is the **whole Hz** the dial shows (the room rounds it), and
+  the note is a whole Hz too (the owner, trying it: "both guessed 243 … yet someone got the point"). The room scores
+  each guess out of **100, to one decimal**, by how far off it sounds, in cents (100 cents a semitone, about 6% of
+  the note's Hz; 1,200 an octave, double or half):
+  - **100 only exactly on the note** (the same whole Hz): the owner, "100 should be reserved for on the dot", so two
+    100s means you both hit it, and 1 Hz off is already less (98.7 at 300 Hz, 99.6 at 1,000 Hz);
+  - otherwise **exponential**: the score **halves for every 300 cents off** (about 19% of the note): score =
+    100 × 0.5^(cents ÷ 300). Steepest near the note, where close guesses are, so they read clearly differently;
+    never a cliff at 0 (the owner, after seeing it as a straight line: most guesses scored 75–97).
+  - In Hz, for a note at 300 Hz (another note scales: twice the Hz off at 600 Hz, the same score):
+
+    | Your guess | Hz off          | First (100 within 10 cents, a straight line to 0 at an octave) | Now (100 only on it, halves every ~19% off) |
+    | ---------- | --------------- | -------------------------------------------------------------- | ------------------------------------------- |
+    | 300        | 0               | 100                                                            | 100                                         |
+    | 301        | 1               | 100                                                            | 98.7                                        |
+    | 302        | 2               | 99.9                                                           | 97.4                                        |
+    | 303        | 3               | 99.4                                                           | 96.1                                        |
+    | 305        | 5               | 98.4                                                           | 93.6                                        |
+    | 310        | 10              | 96.1                                                           | 87.7                                        |
+    | 320        | 20              | 91.5                                                           | 77.2                                        |
+    | 330        | 30              | 87.0                                                           | 68.3                                        |
+    | 350        | 50              | 78.4                                                           | 54.0                                        |
+    | 375        | 75              | 68.4                                                           | 41.0                                        |
+    | 400        | 100             | 59.0                                                           | 31.6                                        |
+    | 450        | 150             | 41.9                                                           | 19.8                                        |
+    | 600        | 300 (an octave) | 0                                                              | 6.3                                         |
+
+  - Below the note counts the same in cents, so it's a little fewer Hz: 290 scores 87.3, 310 scores 87.7 (both "10 Hz
+    off", but 290 sounds further from 300). Both scores are on screen, so it's visible why.
+  - Every whole Hz can be reached: the arrow keys move the dial exactly 1 Hz (P13). (Dragging alone, as on a phone,
+    moves a few Hz at a time on high notes.)
   - No answer scores 0. The browsers never score.
-- **P5. Who gets the point.** The higher score. **Equal scores** (e.g. two 100s): whoever was really closer, in
-  cents to one decimal, gets it (the owner, round 14: "two 100s aren't a tie if one of you was closer"); exactly as
-  close: a point each; both 0 (two complete misses, or nobody answered): nobody (as Colour Match, #59).
+- **P5. Who gets the point.** The higher score (as shown, one decimal). **Equal scores** (e.g. two 100s): whoever's
+  guess is fewer whole Hz from the note gets it (the owner, round 14: "two 100s aren't a tie if one of you was
+  closer"); the same number of Hz off (the same guess, or one either side): a point each; both 0 (nobody answered):
+  nobody (as Colour Match, #59).
 - **P6. Rounds and the end.** First to **3** (or **5**) points wins, the match ending the moment someone gets there;
   both getting there on the same round (a point each) is a draw. A match is never longer than **5** rounds (first
   to 3) or **9** (first to 5): after that, more points wins, the same is a draw.
@@ -97,7 +124,9 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - The deciding round's reveal stays **3 s**, then who won, by itself: "You win the match!" / "{Name} wins the
     match!" / "It's a draw!" where Next round would be.
 - **P7. Who won, Lobby / Again.** You both choose the same one (as everywhere); Again goes back to the settings with
-  the last match's settings picked for both.
+  the last match's settings picked for both. As Suit Yourself's who won: before you choose, what your partner chose
+  ("{Partner} wants to go back to the lobby" / "{Partner} is ready to go again"); after, "Waiting for {Partner}"; if
+  you chose differently, "You both need to pick the same one" (in pink).
 - **P8. Your partner leaves, or you reload.** As Colour Match: the match waits where it is, with the same scores, a
   locked-in guess kept; "Waiting for {partner} to come back", nothing counting down; Lobby alone goes on its own at
   30 s.
@@ -121,25 +150,29 @@ The same three columns as Colour Match (your camera · the game · your partner'
 **The screens (P12–P16: part 2, exactly the mockup)**
 
 - **P12. The layout.** The mockup's three columns, the glass bar with a pill per round (the current dark; a played
-  one with its winner's dot, both for a point each), shown as at least N pills and one more each round past N; the
+  one with its winner's dot, both for a point each): only the rounds so far and the one being played, one more each
+  round, never empty placeholders (the owner, trying it: they showed fewer rounds left than there could be); the
   score "You 1 – 0 Sam" in each person's colour. Everything fits a 1280 × 800 screen without scrolling at every
   moment, for 1 to 9 rounds (also checked at 1200 × 800); narrower screens stack like Colour Match. The camera is
   optional.
 - **P13. The pictures.** The strings: a few thin glowing lines, tighter for a higher note, moving while it plays and
   still otherwise; in each person's colour, the note's in Magnolia's yellow. The sound bars behind the blur while
   the note plays. The knob: the seven pitches written round it, evenly spaced to the ear (150, 210, 300, 420, 600,
-  850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (arrows a little, Page Up/Down more).
-- **P14. The lines.** Under each guess at the reveal, one line by its score (the owner, rounds 13–16):
+  850, 1200), turned by dragging round it, the scroll wheel, or the keyboard (the arrows exactly 1 Hz, for the last bit; Page Up/Down a lot).
+- **P14. The lines.** Under each guess at the reveal, one line by its score (the owner, rounds 13–16; the bands moved
+  with the exponential score so each still means about as far off as before, slightly tighter):
 
-  | Score     | Lines                                                                                                     |
-  | --------- | --------------------------------------------------------------------------------------------------------- |
-  | 100       | "Are you cheating?" · "FBI hearing division?" · "Show-off"                                                |
-  | 95 – 99.9 | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"                                   |
-  | 85 – 94.9 | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"                             |
-  | 70 – 84.9 | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"                                  |
-  | 50 – 69.9 | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"                                  |
-  | 25 – 49.9 | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key"                     |
-  | 0 – 24.9  | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" |
+  | Score     | Lines                                                                                                     | How far off (note at 300 Hz) | Before (score → how far off) |
+  | --------- | --------------------------------------------------------------------------------------------------------- | ---------------------------- | ---------------------------- |
+  | 100       | "Are you cheating?" · "FBI hearing division?" · "Show-off"                                                | exactly on it                | 100 → within 1 Hz (0.6%)     |
+  | 90 – 99.9 | "Smooth operator" · "Okay, Mozart" · "Your ears went to private school"                                   | within 8 Hz (2.7%)           | 95+ → within 12 Hz (4%)      |
+  | 75 – 89.9 | "Respectfully, almost" · "Close enough for jazz" · "Your ears had a good day"                             | within 22 Hz (7.5%)          | 85+ → within 35 Hz (12%)     |
+  | 55 – 74.9 | "Respectable. Barely." · "Not bad for a human" · "Points for confidence"                                  | within 48 Hz (16%)           | 70+ → within 71 Hz (24%)     |
+  | 35 – 54.9 | "Off key, but brave" · "The vibes were there" · "Karaoke-level accuracy"                                  | within 90 Hz (30%)           | 50+ → within 125 Hz (42%)    |
+  | 15 – 34.9 | "Did you mute the tab?" · "That was a guess, wasn't it?" · "Not even in the same key"                     | within 182 Hz (61%)          | 25+ → within 205 Hz (68%)    |
+  | 0 – 14.9  | "Are you deaf or something?" · "Different postcode entirely" · "That's not a note, that's a cry for help" | further                      | below 25                     |
+
+  (The % is of the note, and holds for any note; the Hz are for 300 Hz. Above the note; below it, slightly fewer Hz.)
   - **Never the same line twice** (the owner, round 16): two guesses in the same band in a round get different
     lines, and the same person in the same band two rounds running gets a different line from last time. How: the
     line turns one along each round, and the guest's is one along from the host's (with three a band, neither can
@@ -167,7 +200,7 @@ The same three columns as Colour Match (your camera · the game · your partner'
   "You" / "Partner" guesses; the dial resting on the last note; only what's inside fades; silent; a still reveal
   with less motion; stops drawing off screen). A room made here starts on Dialed In.
 - **P19. The lobby.** In the picker: "Dialed In" with the sound-bars icon (the same as the home tile), "Hear a note
-  for a moment, then turn the dial to find it, closest gets the point", about 3 minutes.
+  for a moment, then adjust the dial to match the tone, closest gets the point", about 3 minutes.
   - **Random can land on it** (the owner, learning from Suit Yourself: "did we make sure that random actually allows
     us to pick the new game?"): in the room, Random lands on each of the four live games (tested by fixing the
     roll's random number, so each one is landed on for certain), and in the browser the roll lights Dialed In and
@@ -213,29 +246,29 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 ## Decisions
 
-| Question                  | Answer (and who decided)                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| The name                  | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`                                            |
-| The sound                 | A pure note in a soft room, made in the browser (the owner, round 4)                                                                  |
-| The range                 | 150–1,200 Hz (the owner, round 3)                                                                                                     |
-| The control               | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                                                               |
-| Hearing your guess        | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)                                                      |
-| The note's picture        | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)                                                     |
-| The pictures              | The strings for every note; the bars behind the blur (the owner, round 8)                                                             |
-| The call's sound          | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                                                               |
-| Volume                    | In the settings' sound check, quiet by default (the owner)                                                                            |
-| The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                           |
-| Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                 |
-| Scoring                   | 100 within 10 cents, 0 at an octave off (the owner, round 16)                                                                         |
-| Equal scores              | The one really closer gets the point (the owner, round 14)                                                                            |
-| The lines                 | Three a band, even score bands; never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
-| Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                            |
-| Home tile                 | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner)                                        |
-| Its page                  | The line (the owner, round 4); picture A2 (the owner, round 9)                                                                        |
-| The lobby's line and time | "Hear a note for a moment, then turn the dial to find it, closest gets the point", about 3 minutes (proposed; the owner agreed)       |
-| The note's range          | The middle 90% of the dial (166–1,082 Hz), as the mockup: the dial's ends can't be used as walls for a free 100 (the owner: keep it)  |
-| Stats                     | As P20: the owner's list (settings, rounds, no answers) plus each round's scores to tune the scoring (the owner agreed)               |
-| Shipping                  | Three PRs behind the preview switch, one release, 1.3.0 (as before)                                                                   |
+| Question                  | Answer (and who decided)                                                                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The name                  | Dialed In (the owner, round 13; "Wavelength" kept for a later game); the code: `dialed-in`                                                                                  |
+| The sound                 | A pure note in a soft room, made in the browser (the owner, round 4)                                                                                                        |
+| The range                 | 150–1,200 Hz (the owner, round 3)                                                                                                                                           |
+| The control               | A knob (dial B), pitches evenly spaced round it (the owner, rounds 5–6)                                                                                                     |
+| Hearing your guess        | All the time while matching, after 0.9 s of quiet, until you lock in (the owner)                                                                                            |
+| The note's picture        | Hidden while it plays (sound bars behind a blur); shown at the reveal (the owner)                                                                                           |
+| The pictures              | The strings for every note; the bars behind the blur (the owner, round 8)                                                                                                   |
+| The call's sound          | Paused both ways from the 3-2-1 to the reveal, with a badge (the owner)                                                                                                     |
+| Volume                    | In the settings' sound check, quiet by default (the owner)                                                                                                                  |
+| The reveal                | Nothing plays by itself; play buttons; Hz shown (the owner)                                                                                                                 |
+| Settings and defaults     | Hear 1/3/5 s (3), answer 10/20/30 s or no limit (20), first to 3 or 5 (3) (the owner)                                                                                       |
+| Scoring                   | 100 only on the note, then halving every 300 cents off; whole Hz only (the owner, trying part 2; was a straight line to 0 at an octave, round 16)                           |
+| Equal scores              | Fewer whole Hz off gets the point, the same Hz off a point each (the owner, round 14; whole Hz: trying part 2)                                                              |
+| The lines                 | Three a band, bands 100/90/75/55/35/15/0 (were 100/95/85/70/50/25/0); never the same as your partner's, nor as your own last round's in the same band (the owner, round 16) |
+| Who won's cards           | Three rows, the note's in the middle (the owner, round 15)                                                                                                                  |
+| Home tile                 | Fourth, Doodle fifth; "A listening game with all the twists and tunes"; sound bars (the owner)                                                                              |
+| Its page                  | The line (the owner, round 4); picture A2 (the owner, round 9)                                                                                                              |
+| The lobby's line and time | "Hear a note for a moment, then adjust the dial to match the tone, closest gets the point", about 3 minutes (proposed; the owner agreed)                                    |
+| The note's range          | The middle 90% of the dial (166–1,082 Hz), as the mockup: the dial's ends can't be used as walls for a free 100 (the owner: keep it)                                        |
+| Stats                     | As P20: the owner's list (settings, rounds, no answers) plus each round's scores to tune the scoring (the owner agreed)                                                     |
+| Shipping                  | Three PRs behind the preview switch, one release, 1.3.0 (as before)                                                                                                         |
 
 ## Cost and abuse (the 5 questions)
 
@@ -285,6 +318,65 @@ The same three columns as Colour Match (your camera · the game · your partner'
   Colour Match room alone, and leaving during the 3-2-1 or the note stands it still (both tested); one clock
   (`dialedTimes`) shared by the room and the screens; for part 2, the note plays only what's left of it after a
   reconnect (P11).
+
+- 2026-12-18, building part 2 (#65), written down where the real game has to differ from the mockup (its pretend
+  partner never needed these):
+  - Each person's own colour (their camera's) instead of the mockup's fixed blue and pink; the numbers in the readable
+    shade for pale colours (`.cm-score`, as Colour Match). The real cameras instead of the mockup's placeholders.
+  - The settings show the partner's real picks: their dot, "{Partner} wants …" over the mockup's 8 px gap under each
+    setting (so nothing moves), and the photobooth's Ready box, as wide as the mockup's Ready, with its line ("Pick
+    the same settings to start", "Waiting for {Partner}"). Next round is the mockup's own button; the partner's Ready
+    ("Sam is ready" / "Waiting for Sam") is said under it without taking any room. "Waiting for {Partner} to come
+    back" on the 3-2-1 and listen screens while they're away (P8).
+  - Narrow screens: the game above the cameras (as Colour Match, P12); the mockup put the cameras first.
+  - The sound badge goes just under a real camera's "Camera off" chip (the mockup had none there), with a thin ring
+    so it shows on a white tile (the screenshot review).
+  - "The two lists agree" (P19), exactly: every game the website's lobby shows is the room's, in the room's order, and
+    every game the room lets you play (or Random land on) can be chosen on the website (Word Chain is still a room id
+    the website doesn't show).
+  - The code review: the sound check's note stops if the match starts while it plays; the note stops on the room's
+    clock (not this browser's); two quick taps can't leave a note playing. Accepted: a time's-up lock-in that can't be
+    sent (no connection) isn't sent again; the room's own time-out settles the round.
+  - Open, for the owner: who won's small coloured numbers are the mockup's colours, under 4.5:1 on white for some
+    (pink 3.6:1), as on Colour Match's who won (checked by every accessibility rule but contrast there).
+  - The lobby's rows are 44 px instead of 48 (all of them, kept a full tap size): with a fifth game the list grew 20 px
+    taller than the panel and the lobby no longer fit a 1280 × 800 laptop, in the mockup too (820 px, measured). The
+    tests that count the rows or Random's landings now include Dialed In (the preview switch is on in the tests).
+  - The browser tests are silent (the owner, wearing Bluetooth headphones): every test page gets a silent stand-in for
+    the browser's sound, so nothing reaches the speakers or headphones.
+
+- 2026-12-18, the owner trying part 2 on the dev (#65):
+  - The lobby's line (and the settings'): "Hear a note for a moment, then adjust the dial to match the tone, closest
+    gets the point".
+  - After Lock in, the sound stops but your strings keep moving (they froze).
+  - The glass bar: no empty placeholder pills (they read as "rounds left", and showed fewer than there could be);
+    the rounds so far and the current one, growing each round (the owner picked this over counting the fewest left).
+  - Who won says what your partner chose and when you've chosen differently, as Suit Yourself's (it said nothing).
+  - A trophy beside First to 3 and First to 5: what you need to win.
+
+- 2026-12-18, the owner trying part 2, the scoring (P4, P5, P14): both guessed "243" and one got the point (the
+  hidden hundredths of a Hz decided). Now only what's shown counts: whole Hz for the guesses and the note; equal
+  scores go to fewer Hz off, then a point each. And the score is exponential (halving every 300 cents off, was a
+  straight line to 0 at an octave), so close guesses spread out; the lines' bands moved to 100/90/75/55/35/15 to
+  keep about the same meaning (the tables in P4 and P14).
+
+- 2026-12-18, the owner trying part 2: the reveal shows how far off each guess was, beside its Hz ("598 Hz +10"
+  for a note of 588; "−10" below; "±0" on it), in a dark gold (related to the note, but quieter than its yellow).
+
+- 2026-12-18, the owner: two 100s where one was on the dot and the other 1 Hz off isn't fair either. 100 is now only
+  exactly on the note (no 10-cent "spot on" range); the arrow keys move exactly 1 Hz so any Hz can be reached. The
+  tables in P4 and P14 show the first scoring and this one.
+
+## Part 2, as built (#65)
+
+`apps/web/src/features/dialed-in/`: `tone.ts` (the sound, P9-P10), `SoundPicture.tsx` (the strings and bars, P13),
+`PitchDial.tsx` (the knob), `DialedIn.tsx` (every screen, the bar, P11-P16), carried over from the mockup with its
+unpicked options left out; the lines in `packages/shared/src/dialedIn.ts` (`DIALED_LINES`, `dialedLine`, P14). Tests:
+`dialedIn65.test.ts` (shared, 6: the table, never your partner's, never your own last round's), `tone.test.ts` (7, a
+pretend Web Audio: P9-P10), `DialedIn.test.tsx` (77: P1 and P6-P8 on screen, P9-P16, P19 with the switch, the
+reviews' findings), `apps/web/e2e/dialedIn65.spec.ts` (5 in 4 browsers: the lobby and settings, a whole real match to
+Again, no answer, a reload mid-match, 1200 × 800). The partner's voice: `PartnerTile`'s `silenced`; the wiring in
+`RoomView.tsx` and `connection.ts`.
 
 ## Part 1, as built (#63)
 

@@ -20,6 +20,8 @@ const webEnv = {
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
+  // #65: Dialed In switched on early for these tests (as Suit Yourself was, #61); never in production.
+  NEXT_PUBLIC_PREVIEW_ACTIVITIES: "dialed-in",
 };
 
 /**
@@ -35,6 +37,8 @@ const realtimeCommand = [
   "--var IP_HASH_SALT:e2e-not-secret",
   "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
   "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
+  // #65: Dialed In can be chosen in these tests' lobby (the website's preview switch matches).
+  "--var PREVIEW_ACTIVITIES:dialed-in",
   // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
   `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
 ].join(" ");

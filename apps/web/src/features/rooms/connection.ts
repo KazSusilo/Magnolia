@@ -17,6 +17,7 @@ import {
   type ShootSettings,
   type Signal,
   type ColourSettings,
+  type DialedSettings,
   type Guess,
   type Hsb,
 } from "@magnolia/shared";
@@ -552,6 +553,47 @@ export class RoomConnection {
   suitEnd(choice: "again" | "lobby", ready: boolean): void {
     const s = this.state;
     if (s.phase !== "in-room" || s.booth.step !== "suit-yourself") return;
+    this.send({
+      type: "set-ready",
+      ready,
+      layout: s.booth.layout,
+      ...(choice === "again" ? { again: true as const } : { lobby: true as const }),
+    });
+  }
+
+  /** Dialed In (#63 P1, #65): your own settings (both see them; the room starts on them once you agree). */
+  setDialedSettings(settings: DialedSettings): void {
+    const s = this.state;
+    if (s.phase === "in-room" && s.booth.step === "dialed-in")
+      this.send({ type: "set-dialed-settings", ...settings });
+  }
+
+  /**
+   * Dialed In's Ready: on the settings screen, for the settings you see (#63 P1); after a reveal, Next round for the
+   * round you saw (P6).
+   */
+  dialedReady(ready: boolean): void {
+    const s = this.state;
+    const m = s.phase === "in-room" && s.booth.step === "dialed-in" ? s.booth.dialedIn : null;
+    if (s.phase !== "in-room" || !m) return;
+    const layout = s.booth.layout;
+    if (m.screen === "settings")
+      this.send({ type: "set-ready", ready, layout, dialedIn: m.picks[s.you.role] });
+    else if (m.screen === "reveal")
+      this.send({ type: "set-ready", ready, layout, round: m.rounds.length - 1 });
+  }
+
+  /** Dialed In (#63 P3): lock in this round's guess, 150-1,200 Hz (null: no answer). */
+  dialedLock(round: number, guess: number | null): boolean {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "dialed-in") return false;
+    return this.send({ type: "dialed-lock", round, guess });
+  }
+
+  /** Dialed In's who won (#63 P7): Lobby or Again, or take it back (as Colour Match's). */
+  dialedEnd(choice: "again" | "lobby", ready: boolean): void {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "dialed-in") return;
     this.send({
       type: "set-ready",
       ready,

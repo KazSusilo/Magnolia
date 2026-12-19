@@ -174,12 +174,14 @@ export const LINES: Array<[number, string[]]> = [
   [0, ["Are you deaf or something?", "Different postcode entirely", "That's not a note, that's a cry for help"]],
 ];
 /**
- * `seat` 0 is the host (on the left), 1 the guest. Round 16, the owner: "never do I wanna see the same message on
- * each person's guess": the round's note picks a line, and the guest always gets the next one along, so two guesses
- * in the same band never say the same thing.
+ * `seat` 0 is the host (on the left), 1 the guest; `round` counts from 0; `start` is the match's first note.
+ * Round 16, the owner: "never do I wanna see the same message on each person's guess", and "if someone scored
+ * within the same range twice in a row, the second time shouldn't have the same message": the line turns one along
+ * each round, and the guest's is one along from the host's, so (with three a band) neither rule can break. Where the
+ * turning starts comes from the first note, so the first round's lines aren't always the same.
  */
-export function offWords(guess: number, target: number, seat: 0 | 1): string {
+export function offWords(guess: number, target: number, seat: 0 | 1, round: number, start: number): string {
   const s = score(guess, target);
   const lines = LINES.find(([min]) => s >= min)![1];
-  return lines[(Math.round(target * 3) + seat) % lines.length]!;
+  return lines[(Math.round(start * 3) + round + seat) % lines.length]!;
 }

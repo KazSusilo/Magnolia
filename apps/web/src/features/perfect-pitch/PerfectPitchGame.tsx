@@ -413,7 +413,7 @@ export function PerfectPitchGame() {
             <Camera who="you" muted={callPaused} soundBack={soundBack} />
           </div>
           {screen === "reveal" && last && layout !== "stack" && (
-            <GuessCard who="you" hzValue={last.you} target={last.target} score={last.scores[0]} won={["you", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
+            <GuessCard round={rounds.length - 1} start={rounds[0]!.target} who="you" hzValue={last.you} target={last.target} score={last.scores[0]} won={["you", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
           )}
         </div>
 
@@ -504,7 +504,7 @@ export function PerfectPitchGame() {
             <Camera who="alex" muted={callPaused} soundBack={soundBack} />
           </div>
           {screen === "reveal" && last && layout !== "stack" && (
-            <GuessCard who="alex" hzValue={last.alex} target={last.target} score={last.scores[1]} won={["alex", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
+            <GuessCard round={rounds.length - 1} start={rounds[0]!.target} who="alex" hzValue={last.alex} target={last.target} score={last.scores[1]} won={["alex", "both"].includes(point(last))} kind={kind} volume={volume} lo={lo} hi={hi} wave={wave} />
           )}
         </div>
       </main>
@@ -851,7 +851,11 @@ function GuessCard({
   lo,
   hi,
   wave,
+  round,
+  start,
 }: {
+  round: number;
+  start: number;
   who: "you" | "alex";
   hzValue: number | null;
   target: number;
@@ -886,7 +890,7 @@ function GuessCard({
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex flex-col">
               <span className="font-mono text-lg font-black">{hz(hzValue)}</span>
-              <span className="text-xs font-bold text-ink-soft">{offWords(hzValue, target, who === "you" ? 0 : 1)}</span>
+              <span className="text-xs font-bold text-ink-soft">{offWords(hzValue, target, who === "you" ? 0 : 1, round, start)}</span>
             </div>
             <PlayButton f={hzValue} kind={kind} volume={volume} label={`Play ${who === "you" ? "your" : `${PARTNER}'s`} note`} onPlaying={setPlaying} />
           </div>
@@ -1246,7 +1250,7 @@ function WaveRow({
           {label}
         </span>
         <span className="font-mono text-lg font-black">{f !== null ? hz(f) : "—"}</span>
-        {f !== null && target !== undefined && <span className="text-xs font-bold text-ink-soft">{offWords(f, target, label === "You" ? 0 : 1)}</span>}
+        {f !== null && target !== undefined && <span className="text-xs font-bold text-ink-soft">{offWords(f, target, label === "You" ? 0 : 1, 0, target)}</span>}
       </div>
       {s !== undefined && <Score value={s} won={won} colour={colour} />}
       {f !== null && <PlayButton f={f} kind={kind} volume={volume} label={`Play ${label === "You" ? "your" : label === "The note" ? "the" : `${label}'s`} note`} onPlaying={setPlaying} />}

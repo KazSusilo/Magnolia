@@ -9,6 +9,8 @@ export const ROOM_ACTIVITIES = [
   { id: "colour-match", available: true },
   // #59: Suit Yourself (live since #62).
   { id: "suit-yourself", available: true },
+  // #63: Dialed In (Coming soon until part 3).
+  { id: "dialed-in", available: false },
   { id: "draw", available: false },
   { id: "word-chain", available: false },
 ] as const;

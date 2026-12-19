@@ -755,3 +755,26 @@ stats question in the chat.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/59-suit-yourself.md` (P17–P20, Changes); the
 `progress/62-suit-yourself-live` tag when it merges; then the 1.2.0 release.
+
+## Chapter 33: Dialed In, part 1: the rules (#63)
+
+**Goal:** a fourth game, a listening one: hear a note, turn a dial to find it by ear, closest gets the point. Its
+rules refereed by the room before any screen exists.
+
+**Key moments**
+
+- The owner's idea, "Perfect Pitch", inspired by dialed.gg's sound game, and sixteen questions before any mockup.
+- Sixteen mockup rounds of a playable game with real sound: the tone (a pure note in a soft room), the range, the
+  slider becoming a knob, the strings and the blurred sound bars, the call's sound paused while you listen.
+- The name: Perfect Pitch, Tuned In, then Dialed In.
+- The lines on the reveal ("Are you cheating?", "Different postcode entirely"), the even score bands, and the
+  owner's two rules: never the same line as your partner's, nor your own last round's.
+- Two 100s aren't a tie if one of you was closer.
+- "Did we make sure that random actually allows us to pick the new game?": the test that proves it.
+
+**Show on screen:** the mockup played with sound (the 3-2-1, the blur, the dial, the reveal's lines); the control
+panel shrinking round by round as things were locked in; the spec next to the room's tests.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (Decisions, Changes); the
+`exp/perfect-pitch-mockups` branch; the `progress/63-dialed-in-rules` tag when it merges. The raw mockup code and the
+chat history are kept privately, outside the repo.

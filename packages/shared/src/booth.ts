@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
 import { ColourMatchStateSchema } from "./colourMatch";
+import { DialedInStateSchema } from "./dialedIn";
 import { SuitStateSchema } from "./suitYourself";
 import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
@@ -69,7 +70,8 @@ export const LayoutIdSchema = z.enum(LAYOUTS.map((l) => l.id) as [LayoutId, ...L
 /** The steps of the photobooth, in order. */
 export const STEPS = ["layout", "shoot", "pick", "style", "done"] as const;
 /** Where the room is: the lobby (#20), a step of the Photobooth, or Colour Match (#55: one step, its own screens). */
-export type Step = "lobby" | (typeof STEPS)[number] | "colour-match" | "suit-yourself";
+export type Step =
+  "lobby" | (typeof STEPS)[number] | "colour-match" | "suit-yourself" | "dialed-in";
 
 /** Photos taken beyond the layout's, so the Pick step has a choice. */
 export const EXTRA_PHOTOS = 2;
@@ -159,7 +161,7 @@ export const BoothStateSchema = z.object({
   layout: LayoutIdSchema,
   /** Who's on the left on BOTH screens (Swap sides flips it). */
   left: z.enum(["host", "guest"]),
-  step: z.enum(["lobby", ...STEPS, "colour-match", "suit-yourself"]),
+  step: z.enum(["lobby", ...STEPS, "colour-match", "suit-yourself", "dialed-in"]),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
   /**
@@ -196,6 +198,8 @@ export const BoothStateSchema = z.object({
   colourMatch: ColourMatchStateSchema.nullable().default(null),
   /** Suit Yourself (#59): the game (its deck kept by the room); null unless you're in it. */
   suitYourself: SuitStateSchema.nullable().default(null),
+  /** Dialed In (#63): the settings, the round, the scores; null unless you're in it. */
+  dialedIn: DialedInStateSchema.nullable().default(null),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -223,6 +227,7 @@ export const DEFAULT_BOOTH: BoothState = {
   newPerson: { host: false, guest: false },
   colourMatch: null,
   suitYourself: null,
+  dialedIn: null,
 };
 
 export function layoutName(id: LayoutId): string {

@@ -30,6 +30,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
     expect(DEFAULT_BOOTH).toEqual({
       // #59: no Suit Yourself game unless you're in it.
       suitYourself: null,
+      // #63: no Dialed In match unless you're in it.
+      dialedIn: null,
       // #20 P1, P2: a new room starts in the lobby, the Photobooth chosen; no colours or names yet (each
       // person's is set when they arrive, P14).
       activity: "photobooth",
@@ -112,6 +114,8 @@ describe("booth messages", () => {
   const booth = {
     // #59: no Suit Yourself game outside it.
     suitYourself: null,
+    // #63: nor a Dialed In match.
+    dialedIn: null,
     activity: "photobooth",
     picks: { host: "photobooth", guest: "draw" },
     times: { host: 540, guest: null },

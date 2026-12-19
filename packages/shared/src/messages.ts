@@ -6,6 +6,7 @@ import { ColourIdSchema } from "./colours";
 import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
 import { ColourSettingsSchema, HsbSchema, MAX_ROUNDS } from "./colourMatch";
 import { GuessSchema } from "./suitYourself";
+import { DIALED_MAX_ROUNDS, DialedSettingsSchema, PitchSchema } from "./dialedIn";
 import {
   BoothStateSchema,
   CardSchema,
@@ -125,6 +126,12 @@ const RoundIndexSchema = z
   .int()
   .min(0)
   .max(MAX_ROUNDS - 1);
+/** A Dialed In round: 0 = the first; up to 9 rounds (#63 P6). */
+const DialedRoundSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(DIALED_MAX_ROUNDS - 1);
 
 const NameSchema = z.string().max(200); // cleaned and capped on the server; this just bounds the input
 
@@ -181,8 +188,10 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     lobby: z.literal(true).optional(),
     /** Colour Match's settings screen (#55 P1): the settings you saw (a Ready for ones you no longer have doesn't count). */
     colourMatch: ColourSettingsSchema.optional(),
-    /** Colour Match's Next round (#55 P5): the round whose reveal you saw (0 = the first). */
-    round: RoundIndexSchema.optional(),
+    /** Colour Match's Next round (#55 P5), and Dialed In's (#63 P6): the round whose reveal you saw (0 = the first). */
+    round: z.union([RoundIndexSchema, DialedRoundSchema]).optional(),
+    /** Dialed In's settings screen (#63 P1): the settings you saw. */
+    dialedIn: DialedSettingsSchema.optional(),
   }),
   /** Colour Match (#55 P1): your own settings (both see them); the match starts on them once you agree. */
   ColourSettingsSchema.extend({ type: z.literal("set-colour-settings") }),
@@ -203,6 +212,17 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("suit-pick"),
     seq: z.number().int().min(0).max(100_000),
     guess: GuessSchema,
+  }),
+  /** Dialed In (#63 P1): your own settings (both see them); the match starts on them once you agree. */
+  DialedSettingsSchema.extend({ type: z.literal("set-dialed-settings") }),
+  /**
+   * Dialed In (#63 P3): lock in your guess for this round (once; the room scores it), 150-1,200 Hz. null: no
+   * answer (time ran out and the dial was never moved).
+   */
+  z.object({
+    type: z.literal("dialed-lock"),
+    round: DialedRoundSchema,
+    guess: PitchSchema.nullable(),
   }),
   /** Suit Yourself (#59 P7): carry on after the game paused (nobody there). Either of you. */
   z.object({ type: z.literal("suit-continue") }),

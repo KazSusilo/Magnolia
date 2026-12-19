@@ -212,3 +212,34 @@ export function sameDialedSettings(a: DialedSettings, b: DialedSettings | undefi
 
 /** P3: a guess as the room keeps it (two decimals). */
 export const keptPitch = (hz: number) => hundredths(hz);
+
+/**
+ * P14 (#65): the lines under each guess at the reveal, three a band, by score (the owner, rounds 13-16): 100; 95 to
+ * 99.9; 85 to 94.9; 70 to 84.9; 50 to 69.9; 25 to 49.9; under 25.
+ */
+export const DIALED_LINES: ReadonlyArray<readonly [number, readonly [string, string, string]]> = [
+  [100, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
+  [95, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
+  [85, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
+  [70, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
+  [50, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
+  [25, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
+  [
+    0,
+    [
+      "Are you deaf or something?",
+      "Different postcode entirely",
+      "That's not a note, that's a cry for help",
+    ],
+  ],
+];
+
+/**
+ * P14 (#65): which line a guess gets. `seat` 0 is the host, 1 the guest; `round` counts from 0; `start` is the
+ * match's first note. The line turns one along each round and the guest's is one along from the host's, so (three a
+ * band) you never get your partner's line, nor your own last round's in the same band. The mockup's offWords.
+ */
+export function dialedLine(score: number, seat: 0 | 1, round: number, start: number): string {
+  const lines = DIALED_LINES.find(([min]) => score >= min)![1];
+  return lines[(Math.round(start * 3) + round + seat) % lines.length]!;
+}

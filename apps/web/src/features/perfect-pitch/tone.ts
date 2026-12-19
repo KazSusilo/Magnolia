@@ -155,21 +155,22 @@ export function score(guess: number, target: number, zeroAt: 1200 | 600 = 1200):
  * "Your ears filed a restraining order"). A few lines for each distance; which one is picked from the two pitches, so
  * the same guess always says the same (and the server and the browser agree).
  */
+// (Round 15: three good ones each, the owner's picks.)
 export const LINES: Array<[number, string[]]> = [
   // Spot on (within 10 cents).
-  [SPOT_ON_CENTS, ["Are you cheating?", "FBI, hearing division?", "Ears of a bat", "Somebody call a choir", "Show-off"]],
+  [SPOT_ON_CENTS, ["Are you cheating?", "FBI hearing division?", "Show-off"]],
   // Very close (under a quarter of a semitone).
-  [25, ["So close, yet so far…", "Your ears are showing off", "Practically telepathic", "Smooth operator"]],
+  [25, ["Smooth operator", "Okay, Mozart", "Your ears went to private school"]],
   // Close (under half a semitone).
-  [60, ["Your ears deserve a raise", "Annoyingly close", "Respectfully, almost", "Ooh, so nearly"]],
+  [60, ["Respectfully, almost", "Close enough for jazz", "Your ears had a good day"]],
   // About a semitone.
-  [120, ["Respectable. Barely.", "Your ears blinked", "Not bad for a human", "Points for confidence"]],
+  [120, ["Respectable. Barely.", "Not bad for a human", "Points for confidence"]],
   // A few semitones.
-  [300, ["Off key, but brave", "Ballpark-ish", "Were you humming along?", "The vibes were there"]],
+  [300, ["Off key, but brave", "The vibes were there", "Karaoke-level accuracy"]],
   // Way off (more than a few semitones).
-  [700, ["Did you mute the tab?", "Not even the same song", "That was a guess, wasn't it?", "Bold. Wrong, but bold."]],
+  [700, ["Did you mute the tab?", "That was a guess, wasn't it?", "Not even in the same key"]],
   // An octave or more.
-  [Infinity, ["Are you deaf or something?", "Your ears filed a complaint", "Different postcode entirely", "Were you even listening?", "That's not a note, that's a cry for help"]],
+  [Infinity, ["Are you deaf or something?", "Different postcode entirely", "That's not a note, that's a cry for help"]],
 ];
 export function offWords(guess: number, target: number): string {
   const a = Math.abs(centsOff(guess, target));

@@ -13,14 +13,6 @@ export const JUMP_EVENT = "mockup-jump";
 // (the knob, round 6); the strings with bars behind the blur (round 8); the name Dialed In and the sound bars
 // icon (round 13).
 export const OPTIONS = {
-  chip: {
-    label: "Who won's rounds",
-    choices: [
-      ["rows", "B. Three rows, the note's in the middle"],
-      ["dial", "D. A bigger dial on its own, the three Hz under it"],
-    ],
-    def: "rows",
-  },
   score: {
     label: "Scoring",
     choices: [

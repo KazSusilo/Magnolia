@@ -1026,7 +1026,8 @@ function Won({
   total?: boolean;
 }) {
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
-  const chip = useMockup("chip");
+  // Locked in (round 15): the three rows (the dial chip: maybe later).
+  const chip: string = "rows";
   useEffect(() => {
     if (mine !== "again") return;
     const id = setTimeout(onAgain, 1600);

@@ -1029,7 +1029,7 @@ function Won({
   total?: boolean;
 }) {
   const [mine, setMine] = useState<"lobby" | "again" | null>(null);
-  // Locked in (round 15): the three rows (the dial chip: maybe later).
+  // Locked in (round 15): the three rows (the dial chip: maybe later). Round 16, the owner: their waves keep moving.
   const chip: string = "rows";
   useEffect(() => {
     if (mine !== "again") return;
@@ -1297,7 +1297,7 @@ function DialChip({ r, lo, hi, look, style }: { r: Played; lo: number; hi: numbe
           ] as const
         ).map(([f, c, cls], k) => (
           <div key={k} className="flex h-6 items-center gap-1.5 rounded-md px-1.5" style={{ background: `color-mix(in oklch, ${c} ${k === 1 ? 24 : 14}%, var(--card))` }}>
-            <span className="h-full flex-1">{f !== null && <SoundPicture bare style="strings" pos={toPos(f, lo, hi)} playing={false} held colour={c} label="" />}</span>
+            <span className="h-full flex-1">{f !== null && <SoundPicture bare style="strings" pos={toPos(f, lo, hi)} playing held colour={c} label="" />}</span>
             <span className={`${num} ${cls}`} style={cls ? undefined : { color: c }}>
               {n(f)}
             </span>

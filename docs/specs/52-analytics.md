@@ -202,3 +202,8 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
 - 2026-12-16 (#62, Suit Yourself live): `suit_yourself_done`, one a game from the host's browser: `booth`, `turns`
   (1–10,000), `timeouts` (0–10,000), `result` (win, draw). `activity` may be `suit-yourself`, `page` `suit-yourself`,
   and `activity_left`'s `step` `game`. Nothing about the cards (docs/specs/59-suit-yourself.md P20).
+- 2026-12-19 (#66, Dialed In live): `dialed_in_done`, one a match from the host's browser: `booth`, `hear` (1, 3,
+  5), `answer` (0 for no limit, 10, 20, 30), `first_to` (3, 5), `rounds` (1–9), `draw`, `no_answers` (0–9) and
+  `scores` (each round's two, whole numbers 0–100, the host's first, at most 9 rounds). `activity` and `page` may be
+  `dialed-in`; its steps are Colour Match's (`settings`, `round`, `reveal`). No notes or guesses
+  (docs/specs/63-dialed-in.md P20).

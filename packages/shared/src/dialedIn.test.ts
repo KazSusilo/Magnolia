@@ -323,11 +323,11 @@ describe("#63: in the booth and the lobby", () => {
         .success,
     ).toBe(true);
   });
-  it("Coming soon until part 3: listed after Suit Yourself, not startable, and not on Random", () => {
+  it("live (#66 P19; Coming soon until part 3): listed after Suit Yourself, startable, and on Random", () => {
     const ids = ROOM_ACTIVITIES.map((a) => a.id) as string[];
     expect(ids.indexOf("dialed-in")).toBe(ids.indexOf("suit-yourself") + 1);
-    expect(activityAvailable("dialed-in" as never)).toBe(false);
-    expect(rollableActivities()).not.toContain("dialed-in");
+    expect(activityAvailable("dialed-in" as never)).toBe(true);
+    expect(rollableActivities()).toContain("dialed-in");
   });
   it("switched on early (the preview switch): startable and on Random", () => {
     expect(activityAvailable("dialed-in" as never, ["dialed-in" as never])).toBe(true);

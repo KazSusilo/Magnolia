@@ -1065,7 +1065,7 @@ describe("#65 P16: the mockup's animations", () => {
 
 // --- P19: the lobby ---
 
-describe("#65 P19: the lobby, with the preview switch", () => {
+describe("#65 P19: the lobby (with the preview switch until #66; live without it since)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -1121,8 +1121,8 @@ describe("#65 P19: the lobby, with the preview switch", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("switched off: not in the lobby yet (it's Coming soon until part 3)", async () => {
-    expect((await lobbyList("")).some((a) => a.id === "dialed-in" && a.available)).toBe(false);
+  it("switched off: in the lobby all the same (live since #66; it was Coming soon until part 3)", async () => {
+    expect((await lobbyList("")).some((a) => a.id === "dialed-in" && a.available)).toBe(true);
   });
 
   it("the two lists agree: the website's lobby and the room's, the same games in the same order", async () => {

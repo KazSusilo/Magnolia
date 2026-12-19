@@ -1,13 +1,12 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { activityRules } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #63 Dialed In, the room as the referee (tests written from docs/specs/63-dialed-in.md before the code). The clock
- * is faked. The game is Coming soon until part 3, so most tests pretend it's available, as it will be. The numbers
+ * is faked. The game is live (#66), so the tests use the room's real list (they pretended it was available until then). The numbers
  * are the spec's: 3 s of 3-2-1; hear 1/3/5 s; answer 10/20/30 s or no limit; first to 3 or 5 (at most 5 or 9
- * rounds); 150-1,200 Hz; notes 166-1,082 Hz; 100 within 10 cents; 1 s of grace; 0.5 s early.
+ * rounds); 150-1,200 Hz; notes 166-1,081 Hz (whole Hz); 100 only exactly on the note; 1 s of grace; 0.5 s early.
  */
 let now = 0;
 beforeEach(() => {
@@ -47,10 +46,6 @@ type Game = {
   }>;
 };
 const game = (b: Booth) => (b as unknown as { dialedIn: Game | null }).dialedIn!;
-
-const LIVE = ["photobooth", "colour-match", "suit-yourself", "dialed-in"];
-const pretendAvailable = () =>
-  vi.spyOn(activityRules, "availableIds").mockReturnValue(LIVE as never);
 
 async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
   for (;;) {
@@ -93,7 +88,6 @@ const far = (t: number) => onDial(up(t, 700));
 
 /** A pair in the lobby who both pick Dialed In and press Ready: on its settings screen. */
 async function inDialedIn(): Promise<PairRoom> {
-  pretendAvailable();
   const room = await roomWithHost({ guest: true, lobby: true });
   for (const who of [room.host, room.guest])
     who.send({ type: "set-activity", activity: "dialed-in" });
@@ -148,16 +142,14 @@ async function next(room: PairRoom, index: number) {
   await untilBoth(room, (b) => game(b).screen === "round" && game(b).rounds.length === index + 1);
 }
 
-describe("#63: off until it's finished", () => {
-  it("Coming soon: the lobby can't pick Dialed In without the switch", async () => {
+describe("#63: off until it was finished (live since #66)", () => {
+  it("live (#66 P19; was Coming soon until part 3): the lobby can pick Dialed In without the switch", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-activity", activity: "dialed-in" });
-    const err = await room.host.next("error");
-    expect(err.about).toBe("activity");
-    expect((await roomBooth(room.code)).picks.host).toBe("photobooth");
+    await until(room.host, (b) => b.picks.host === "dialed-in");
   });
 
-  it("pretending it's available (as part 3 will): the lobby starts it, on its settings screen", async () => {
+  it("the lobby starts it, on its settings screen (pretended until it went live, #66)", async () => {
     const room = await inDialedIn();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("dialed-in");
@@ -184,8 +176,7 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
     ["photobooth", 0.9, "dialed-in"],
     // (From Colour Match, the first of the others is the Photobooth.)
     ["colour-match", 0.1, "photobooth"],
-  ])("from %s, a roll of %s lands on %s", async (from, u, to) => {
-    pretendAvailable();
+  ])("from %s, a roll of %s lands on %s (#66: live, no switch needed)", async (from, u, to) => {
     const room = await roomWithHost({ guest: true, lobby: true });
     if (from !== "photobooth") {
       room.host.send({ type: "set-activity", activity: from });
@@ -198,12 +189,12 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
     expect(b.picks).toEqual({ host: to, guest: to });
   });
 
-  it("and only switched-on games: without the switch, never on Dialed In", async () => {
+  it("and only live games: never on Doodle or Word Chain (Coming soon), even on the highest roll", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     rigRandom(0.999);
     room.host.send({ type: "roll" });
     const b = await until(room.host, (x) => x.roll !== null);
-    expect(b.roll!.activity).not.toBe("dialed-in");
+    expect(b.roll!.activity).toBe("dialed-in");
   });
 });
 
@@ -302,7 +293,6 @@ describe("#63 P1: the settings, agreed together", () => {
   });
 
   it("attack (review): Dialed In's messages leave a Colour Match room as it was", async () => {
-    pretendAvailable();
     const room = await roomWithHost({ guest: true, lobby: true });
     for (const who of [room.host, room.guest])
       who.send({ type: "set-activity", activity: "colour-match" });

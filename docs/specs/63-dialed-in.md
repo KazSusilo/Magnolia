@@ -1,7 +1,7 @@
 # 63: Dialed In (the listening game)
 
-**Status:** Approved 2026-12-18; part 1 in #63, part 2 in #65 · **PRs:** #63 (part 1, the rules), #65 (part 2, the
-screens and the sound), then live · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
+**Status:** Implemented in #63, #65, #66 · **PRs:** #63 (part 1, the rules), #65 (part 2, the
+screens and the sound), #66 (part 3, live) · **Version:** 1.3.0 (a new activity: a minor version, released when all three parts are in)
 
 ## Goal
 
@@ -208,8 +208,9 @@ The same three columns as Colour Match (your camera · the game · your partner'
   - **The two lists agree:** the website's list of activities and the room's are the same games in the same order
     (one test, so a new game can never be in one and missing from the other).
 - **P20. Stats.** The activity's started / finished / left / played-again events, and one `dialed_in_done` per
-  match (from the host): `hear` (1, 3, 5), `answer` (10, 20, 30, 0 for no limit), `first_to` (3, 5), `rounds`,
-  `draw`, `no_answers`, and `scores` (each round's two, whole numbers, the host's first), to tune the scoring and
+  match (from the host): `hear` (1, 3, 5), `answer` (10, 20, 30, 0 for no limit), `first_to` (3, 5), `rounds`
+  (1–9), `draw`, `no_answers` (rounds one of you didn't answer: two bad misses that score nobody still answered),
+  and `scores` (each round's two, whole numbers, the host's first), to tune the scoring and
   the lines on real rounds. No notes, guesses, names or codes.
 
 ## The three parts
@@ -292,19 +293,22 @@ The same three columns as Colour Match (your camera · the game · your partner'
 
 ## Test plan
 
-| Promise | Tests (part)                                                                                                                                                                                 |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | shared (values, defaults, agreement, a change clears both); realtime (refused values, starts only when both ready) (1)                                                                       |
-| P2      | shared (the range on the ear's scale, randomness); realtime (the same for both, sent only at the 3-2-1, the clock) (1)                                                                       |
-| P3      | realtime (hidden until both in, one lock-in, 150–1,200, time's up, 1 s grace, untouched = no answer) (1)                                                                                     |
-| P4      | shared (exactly 10 cents = 100, 10.1 below 100, a semitone, an octave = 0, beyond, both directions, one decimal) (1)                                                                         |
-| P5      | shared (higher wins; two 100s, the closer; exactly as close; 0–0 nobody; no answer) (1)                                                                                                      |
-| P6      | shared + realtime (first to 3/5, ends at once, a draw, 5 and 9 rounds at most, Next round needs both) (1)                                                                                    |
-| P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)                                                                          |
-| P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)                                                                                      |
-| P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)                                                  |
-| P19     | shared + realtime (Random lands on each live game, Dialed In included); web (its name, icon and line in the picker; the roll landing on it; the two lists agree) (2 with the switch, 3 live) |
-| P17–P20 | web, e2e and stats tests (3)                                                                                                                                                                 |
+| Promise | Tests (part)                                                                                                                                                                                       |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | shared (values, defaults, agreement, a change clears both); realtime (refused values, starts only when both ready) (1)                                                                             |
+| P2      | shared (the range on the ear's scale, randomness); realtime (the same for both, sent only at the 3-2-1, the clock) (1)                                                                             |
+| P3      | realtime (hidden until both in, one lock-in, 150–1,200, time's up, 1 s grace, untouched = no answer) (1)                                                                                           |
+| P4      | shared (exactly 10 cents = 100, 10.1 below 100, a semitone, an octave = 0, beyond, both directions, one decimal) (1)                                                                               |
+| P5      | shared (higher wins; two 100s, the closer; exactly as close; 0–0 nobody; no answer) (1)                                                                                                            |
+| P6      | shared + realtime (first to 3/5, ends at once, a draw, 5 and 9 rounds at most, Next round needs both) (1)                                                                                          |
+| P7, P8  | realtime (Lobby / Again, the settings kept; reload and come back mid-match, nothing counts while away) (1); e2e (2)                                                                                |
+| P9–P11  | web (the volume kept, the sound check, "Turn your sound on", the call muted then back, 0.9 s quiet) (2)                                                                                            |
+| P12–P16 | web (each screen, the lines table, never the same as the partner's or your last round's); e2e at 1280 × 800 and 1200 × 800; the reviews (2)                                                        |
+| P19     | shared + realtime (Random lands on each live game, Dialed In included); web (its name, icon and line in the picker; the roll landing on it; the two lists agree) (2 with the switch, 3 live)       |
+| P17     | web `live66.test.tsx` (the order, the card, the icon, the colours alternating, 4 a row at most); e2e `live66.spec.ts`, `home.spec.ts` (3 then 2, centred) (3)                                      |
+| P18     | web `live66.test.tsx` (the page's words, Create / Join, the room starting on Dialed In; the picture's timings, 3-2-1, reveal, +1, silent, still, off screen); e2e (it fits, a phone, the loop) (3) |
+| P19     | web `live66.test.tsx` (live in the picker, the two lists agree); realtime (picked and rolled with no switch); e2e (Random rolled until it lands on it) (3)                                         |
+| P20     | web `dialedStats66.test.ts` (started, finished, Again, left from each screen, one `dialed_in_done` from the host, its values, the allow-list) (3)                                                  |
 
 ## Changes
 
@@ -366,6 +370,21 @@ The same three columns as Colour Match (your camera · the game · your partner'
 - 2026-12-18, the owner: two 100s where one was on the dot and the other 1 Hz off isn't fair either. 100 is now only
   exactly on the note (no 10-cent "spot on" range); the arrow keys move exactly 1 Hz so any Hz can be reached. The
   tables in P4 and P14 show the first scoring and this one.
+
+- 2026-12-19 (#66, part 3): live as P17–P20 say. Two things the spec didn't settle, decided while building:
+  the page's picture scores its two guesses as the game now does (the mockup's numbers came from the first
+  scoring: 85.7 and 34.3 became 66.3 and 16.1; everything else matches the mockup's screenshots), and
+  `no_answers` counts rounds one of you didn't answer (Colour Match counts rounds nobody won, but in Dialed In two
+  bad misses win nobody too).
+
+## Part 3, as built (#66)
+
+The home tile and `perRow` in `apps/web/src/features/activities/` (`activities.ts`, `ActivityGrid.tsx`, P17); its
+page `apps/web/src/app/dialed-in/page.tsx` with `DialedInLobby.tsx` and `DialedInPicture.tsx` (the mockup's A2,
+carried over line by line; P18); live in `packages/shared/src/lobby.ts` (P19); the stats in
+`apps/web/src/features/rooms/roomStats.ts` and `apps/web/src/lib/analytics.ts` (P20). The preview switch is off in
+the browser tests. Tests: `apps/web/src/live66.test.tsx` (20), `dialedStats66.test.ts` (14), `e2e/live66.spec.ts`
+(4), and the older tests that listed four games or Coming soon, changed with this spec (5 shared, 3 room, 6 web, 2 browser).
 
 ## Part 2, as built (#65)
 

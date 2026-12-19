@@ -5,14 +5,14 @@ import { parseClientMessage, parseServerMessage } from "./messages";
 
 /** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
 describe("#20 the lobby's messages", () => {
-  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth, Coming soon)", () => {
+  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth; #66: live)", () => {
     expect(ROOM_ACTIVITIES).toEqual([
       { id: "photobooth", available: true },
       { id: "colour-match", available: true },
-      // #59: Suit Yourself, Coming soon until its part 3.
+      // #59: Suit Yourself (live since #62).
       { id: "suit-yourself", available: true },
-      // #63: Dialed In, Coming soon until its part 3.
-      { id: "dialed-in", available: false },
+      // #63: Dialed In (live since #66).
+      { id: "dialed-in", available: true },
       { id: "draw", available: false },
       { id: "word-chain", available: false },
     ]);
@@ -97,20 +97,12 @@ describe("#20 review: names count emoji as one character (as the name box does)"
 });
 
 describe("#61: Random includes activities switched on early (the preview switch)", () => {
-  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones (changed by #62: Suit Yourself is live)", async () => {
+  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones (changed by #62: Suit Yourself is live; #66: Dialed In)", async () => {
     const { rollableActivities } = await import("./lobby");
-    expect(rollableActivities(["draw"])).toEqual([
-      "photobooth",
-      "colour-match",
-      "suit-yourself",
-      "draw",
-    ]);
-    expect(rollableActivities([])).toEqual(["photobooth", "colour-match", "suit-yourself"]);
+    const live = ["photobooth", "colour-match", "suit-yourself", "dialed-in"];
+    expect(rollableActivities(["draw"])).toEqual([...live, "draw"]);
+    expect(rollableActivities([])).toEqual(live);
     // (A previewed one that's already released isn't counted twice.)
-    expect(rollableActivities(["colour-match", "suit-yourself"])).toEqual([
-      "photobooth",
-      "colour-match",
-      "suit-yourself",
-    ]);
+    expect(rollableActivities(["colour-match", "dialed-in"])).toEqual(live);
   });
 });

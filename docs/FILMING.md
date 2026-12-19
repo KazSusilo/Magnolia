@@ -802,3 +802,21 @@ who won's moving waves); `docs/progress/65-dialed-in-screens/`; a real match on 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (Changes, "Part 2, as built"); the
 `exp/perfect-pitch-mockups` branch; the `progress/65-dialed-in-screens` tag when it merges. The raw mockup code, the
 reviewers' screenshots and the chat history are kept privately, outside the repo.
+
+## Chapter 35: Dialed In, part 3: live (#66)
+
+**Goal:** the listening game for everyone: on the home page, its own page with the picture the owner picked, the
+lobby (Random included), and its stats.
+
+**Key moments**
+
+- Five games: the home page goes from one row of four to 3 then 2, centred, as the mockup settled.
+- The page's picture (A2) side by side with the mockup at the same moments: the same, except the scores, which now
+  follow the owner's new scoring from part 2.
+- Mutation testing catching a stats test that couldn't tell "no answer" from "nobody won".
+
+**Show on screen:** the home page's five tiles; its page and picture on a loop; a room made there starting on Dialed
+In; Random landing on it; `docs/progress/66-dialed-in-live/`.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (P17–P20, Changes, "Part 3, as built"); the
+`exp/perfect-pitch-mockups` branch; the `progress/66-dialed-in-live` tag when it merges; then the 1.3.0 release.

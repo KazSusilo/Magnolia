@@ -83,7 +83,8 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
-    // MOCKUP (exp/cube-count-mockups): fifth, Doodle sixth; its name comes from the panel.
+    // MOCKUP (exp/cube-count-mockups): fifth, Doodle sixth; Stacked and the boxes icon locked in (round 4); its line
+    // comes from the panel.
     id: "cubes",
     name: "Stacked",
     description: "A counting game of quick looks and tall stacks",

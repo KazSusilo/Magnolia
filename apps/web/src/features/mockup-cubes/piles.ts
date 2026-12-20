@@ -17,6 +17,8 @@ export interface Pile {
   heights: number[][];
   balls: Ball[];
   count: number;
+  /** Where its back corner stands on the 5 × 5 floor. */
+  at: [number, number];
 }
 
 export function rng(seed: number) {
@@ -50,8 +52,11 @@ export type Difficulty = "easy" | "normal" | "hard";
 
 const A = "appear" as const;
 const F = "fly" as const;
+/** Every pile stands somewhere on a 5 × 5 floor (the owner: always the same floor, so a cube is always the same size). */
+export const FLOOR = 5;
+
 export const LEVELS: Record<Difficulty, Round[]> = {
-  // Up to 14 cubes, 3×3 and 4×4 floors, a ball only at the end.
+  // Up to 14 cubes, 3 × 3 and 4 × 4 piles, a ball only at the end.
   easy: [
     { size: 3, show: A, ms: 3000, balls: 0, maxHeight: 1, min: 4, max: 6 },
     { size: 3, show: A, ms: 3000, balls: 0, maxHeight: 2, min: 6, max: 9 },
@@ -64,31 +69,31 @@ export const LEVELS: Record<Difficulty, Round[]> = {
     { size: 4, show: A, ms: 1000, balls: 0, pattern: { layers: 1, gaps: 2 } },
     { size: 4, show: A, ms: 1800, balls: 1, maxHeight: 2, min: 10, max: 14 },
   ],
-  // Up to 24 cubes, up to 5×5, balls from round 7.
+  // (Round 4: a notch easier again.) Up to 18 cubes, balls from round 7.
   normal: [
-    { size: 3, show: A, ms: 2800, balls: 0, maxHeight: 2, min: 6, max: 9 },
-    { size: 3, show: F, ms: 3200, balls: 0, maxHeight: 3, min: 8, max: 12 },
-    { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 2, min: 9, max: 13 },
-    { size: 4, show: F, ms: 2800, balls: 0, maxHeight: 2, min: 10, max: 15 },
-    { size: 4, show: A, ms: 2000, balls: 0, maxHeight: 3, min: 12, max: 17 },
-    { size: 5, show: A, ms: 1000, balls: 0, pattern: { layers: 1, gaps: 3 } },
-    { size: 4, show: F, ms: 2400, balls: 1, maxHeight: 3, min: 13, max: 19 },
-    { size: 4, show: A, ms: 1600, balls: 2, maxHeight: 3, min: 14, max: 20 },
-    { size: 5, show: A, ms: 700, balls: 0, pattern: { layers: 1, gaps: 4 } },
-    { size: 5, show: F, ms: 2200, balls: 2, maxHeight: 3, min: 17, max: 24 },
+    { size: 3, show: A, ms: 3000, balls: 0, maxHeight: 2, min: 6, max: 8 },
+    { size: 3, show: F, ms: 3400, balls: 0, maxHeight: 2, min: 7, max: 10 },
+    { size: 3, show: A, ms: 2600, balls: 0, maxHeight: 2, min: 8, max: 11 },
+    { size: 4, show: F, ms: 3000, balls: 0, maxHeight: 2, min: 9, max: 12 },
+    { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 2, min: 10, max: 14 },
+    { size: 4, show: A, ms: 1200, balls: 0, pattern: { layers: 1, gaps: 3 } },
+    { size: 4, show: F, ms: 2800, balls: 1, maxHeight: 2, min: 11, max: 15 },
+    { size: 4, show: A, ms: 2000, balls: 1, maxHeight: 3, min: 12, max: 16 },
+    { size: 4, show: A, ms: 900, balls: 0, pattern: { layers: 1, gaps: 2 } },
+    { size: 4, show: F, ms: 2600, balls: 2, maxHeight: 3, min: 13, max: 18 },
   ],
-  // Up to 37 cubes (the size of round 1's mockup), taller stacks, balls from round 5, patterns down to half a second.
+  // (Round 4: a notch easier again.) Up to 28 cubes, balls from round 5, flashes down to 0.6 s.
   hard: [
-    { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 2, min: 9, max: 13 },
-    { size: 4, show: F, ms: 2800, balls: 0, maxHeight: 3, min: 12, max: 17 },
-    { size: 4, show: A, ms: 2000, balls: 0, maxHeight: 3, min: 14, max: 19 },
-    { size: 4, show: A, ms: 1000, balls: 0, pattern: { layers: 2, gaps: 3 } },
-    { size: 5, show: F, ms: 2400, balls: 1, maxHeight: 3, min: 18, max: 25 },
-    { size: 5, show: A, ms: 1600, balls: 2, maxHeight: 3, min: 20, max: 27 },
-    { size: 5, show: A, ms: 700, balls: 0, pattern: { layers: 1, gaps: 3 } },
-    { size: 5, show: F, ms: 2000, balls: 3, maxHeight: 4, min: 24, max: 32 },
-    { size: 4, show: A, ms: 500, balls: 0, pattern: { layers: 2, gaps: 4 } },
-    { size: 5, show: A, ms: 1400, balls: 3, maxHeight: 4, min: 26, max: 37 },
+    { size: 3, show: A, ms: 2800, balls: 0, maxHeight: 2, min: 7, max: 10 },
+    { size: 4, show: F, ms: 3000, balls: 0, maxHeight: 2, min: 10, max: 14 },
+    { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 3, min: 12, max: 16 },
+    { size: 5, show: A, ms: 900, balls: 0, pattern: { layers: 1, gaps: 3 } },
+    { size: 4, show: F, ms: 2800, balls: 1, maxHeight: 3, min: 13, max: 18 },
+    { size: 5, show: A, ms: 2000, balls: 1, maxHeight: 3, min: 15, max: 20 },
+    { size: 4, show: A, ms: 800, balls: 0, pattern: { layers: 2, gaps: 4 } },
+    { size: 5, show: F, ms: 2400, balls: 2, maxHeight: 3, min: 17, max: 23 },
+    { size: 5, show: A, ms: 600, balls: 0, pattern: { layers: 1, gaps: 4 } },
+    { size: 5, show: A, ms: 1600, balls: 2, maxHeight: 4, min: 20, max: 28 },
   ],
 };
 
@@ -201,7 +206,9 @@ export function makePile(seed: number, round: Round): Pile {
   const floor = spots.filter((s) => s.z === 0);
   const tops = spots.filter((s) => s.z > 0);
   const balls = [...floor.slice(0, Math.ceil(round.balls / 2)), ...tops].slice(0, round.balls);
-  return { heights, balls, count: total(heights) };
+  const room = FLOOR - n;
+  const at: [number, number] = [Math.floor(r() * (room + 1)), Math.floor(r() * (room + 1))];
+  return { heights, balls, count: total(heights), at };
 }
 
 /** How many cubes you can't see at all (each one held up by one you can, so you can work it out). */

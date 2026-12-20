@@ -1,12 +1,12 @@
 "use client";
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect -- (a mockup: the panel's jumps set state directly) */
 
-// MOCKUP (exp/cube-count-mockups), round 3: the game as you'd have it in a room (Dialed In's frame: the glass bar, your
+// MOCKUP (exp/cube-count-mockups), round 4: Stacked as you'd have it in a room (Dialed In's frame: the glass bar, your
 // camera on the left and your partner's on the right, the game in the middle), against a pretend partner, Alex.
-// Settings (the difficulty, both agree, Ready) → 10 rounds (3, 2, 1; the pile shows; count with −1 / +1, lock in;
-// both locked, the reveal) → who won (more right answers, then the faster in total).
-import { COLOURS } from "@magnolia/shared";
-import { Check, Lock, LogOut, Minus, Plus, Trophy } from "lucide-react";
+// Settings (the difficulty, both agree, Ready) → 10 rounds (3, 2, 1; the pile on its own; then count with −1 / +1
+// and lock in; both locked, the reveal; both press Next) → who won: the lowest total time, 5 s added for each cube
+// off.
+import { Lock, LogOut, Minus, Plus, Trophy } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -17,44 +17,52 @@ import {
   type ReactNode,
 } from "react";
 import { button, panel } from "@/components/ui/styles";
+import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import { ThemeToggle } from "@/features/theme/theme";
-import { CubePile, Kbd, off, partnerAnswer, STYLE, useHold, type Answer } from "./CubeCount";
-import { JUMP_EVENT, useMockup } from "./panel";
+import {
+  BLUE,
+  CountNumber,
+  CubePile,
+  Kbd,
+  LockedMark,
+  lockedFrame,
+  off,
+  partnerAnswer,
+  PENALTY_S,
+  PINK,
+  roundSeconds,
+  STYLE,
+  useHold,
+  type Answer,
+  type Colour,
+  type LockLook,
+  type TickLook,
+} from "./draw";
+import { JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile, type Difficulty, type Pile, type Round } from "./piles";
 
-/** One scale all game: the level's biggest floor and tallest stack. */
-const frameOf = (rounds: Round[]) => ({
-  size: Math.max(...rounds.map((r) => r.size)),
-  height: Math.max(...rounds.map((r) => r.maxHeight ?? r.pattern!.layers)),
-});
-
 const PARTNER = "Alex";
-const BLUE = COLOURS.find((c) => c.id === "blue")!;
-const PINK = COLOURS.find((c) => c.id === "pink")!;
-const READY_MS = 3000;
-const REVEAL_MS = 4000;
 /** The flying pile is 62% of the window wide: fully off the left, to fully off the right (100 / 0.62). */
 const FLY_W = 0.62;
-
-const LEVEL_TEXT: Record<Difficulty, string> = {
-  easy: "Up to 14 cubes, small floors, one ball at the end",
-  normal: "Up to 24 cubes, floors up to 5 × 5, balls from round 7",
-  hard: "Up to 37 cubes, taller stacks, flashes down to half a second",
-};
 const LEVEL_NAME: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
+/** One scale all game: the level's tallest stack (the floor is always 5 × 5). */
+const heightOf = (rounds: Round[]) =>
+  Math.max(...rounds.map((r) => r.maxHeight ?? r.pattern!.layers));
+const secs = (s: number) => `${s.toFixed(1)} s`;
 
 type Screen = "settings" | "ready" | "show" | "count" | "reveal" | "won";
+type Ready = { host: boolean; guest: boolean };
+const NOBODY: Ready = { host: false, guest: false };
 
 export function CubesGame() {
-  const name = useMockup("name");
-  const nextMode = useMockup("next");
-  const startAt = useMockup("start");
-  const scale = useMockup("scale");
+  const lockLook = useMockup("lock") as LockLook;
+  const tickLook = useMockup("tick") as TickLook;
+  const paint = usePaint();
   const [screen, setScreen] = useState<Screen>("settings");
   const [mineLevel, setMineLevel] = useState<Difficulty>("normal");
   const [theirLevel, setTheirLevel] = useState<Difficulty>("normal");
-  const [ready, setReady] = useState({ host: false, guest: false });
+  const [ready, setReady] = useState<Ready>(NOBODY);
   const [seed, setSeed] = useState(4242);
   const [i, setI] = useState(0);
   const [mine, setMine] = useState<Answer[]>([]);
@@ -64,64 +72,67 @@ export function CubesGame() {
   // (A jump can play one chosen round: the Normal round that appears, flies or flashes.)
   const [only, setOnly] = useState<Round | null>(null);
   const cue = useRef(0);
-  const level = mineLevel;
-  const rounds = LEVELS[level];
+  const rounds = LEVELS[mineLevel];
   const round = only ?? rounds[i]!;
+  const height = heightOf(rounds);
   const pile = useMemo(() => makePile(seed + i, round), [seed, i, round]);
   const partner = useMemo(() => partnerAnswer(seed + i, pile.count, i), [seed, i, pile.count]);
   const youIn = mine.length > i;
   const canCount = screen === "count" && !youIn;
-  const startValue = useCallback(
-    (r: Round) => (startAt === "grid" ? r.size * r.size : 0),
-    [startAt],
-  );
+  const last = !!only || i + 1 >= rounds.length;
 
-  // The pretend partner: follows your difficulty after a moment; presses Ready a moment after you.
+  // The pretend partner: follows your difficulty after a moment; presses Ready (or Next) a moment after you.
   useEffect(() => {
     if (screen !== "settings" || mineLevel === theirLevel) return;
     const id = setTimeout(() => setTheirLevel(mineLevel), 1600);
     return () => clearTimeout(id);
   }, [screen, mineLevel, theirLevel]);
   useEffect(() => {
-    if (screen !== "settings" || !ready.host || ready.guest) return;
-    const id = setTimeout(() => setReady((r) => ({ ...r, guest: true })), 900);
+    if ((screen !== "settings" && screen !== "reveal") || !ready.host || ready.guest) return;
+    const id = setTimeout(
+      () => setReady((r) => ({ ...r, guest: true })),
+      screen === "reveal" ? 1200 : 900,
+    );
     return () => clearTimeout(id);
   }, [screen, ready]);
 
-  const begin = useCallback(
-    (at: number) => {
-      setI(at);
-      setPartnerIn(false);
-      setValue(startValue(only ?? rounds[at]!));
-      setLeft(3);
-      setReady({ host: false, guest: false });
-      setScreen("ready");
-    },
-    [only, rounds, startValue],
-  );
-  useEffect(() => {
-    if (screen === "settings" && ready.host && ready.guest) {
-      const id = setTimeout(() => (setMine([]), begin(0)), 500);
-      return () => clearTimeout(id);
-    }
-  }, [screen, ready, begin]);
-
+  const begin = useCallback((at: number) => {
+    setI(at);
+    setPartnerIn(false);
+    setValue(0);
+    setLeft(3);
+    setReady(NOBODY);
+    setScreen("ready");
+  }, []);
   const gone = useCallback(() => {
     cue.current = performance.now();
     setScreen((s) => (s === "show" ? "count" : s));
   }, []);
   const next = useCallback(() => {
+    setReady(NOBODY);
     if (only) return (setOnly(null), setScreen("settings"));
     if (i + 1 >= rounds.length) return setScreen("won");
     begin(i + 1);
   }, [only, i, rounds.length, begin]);
 
   useEffect(() => {
+    if (ready.host && ready.guest) {
+      if (screen === "settings") {
+        const id = setTimeout(() => (setMine([]), begin(0)), 500);
+        return () => clearTimeout(id);
+      }
+      if (screen === "reveal") {
+        const id = setTimeout(next, 400);
+        return () => clearTimeout(id);
+      }
+    }
     if (screen === "ready") {
       if (left === 0) return setScreen("show");
-      const id = setTimeout(() => setLeft((l) => l - 1), READY_MS / 3);
+      const id = setTimeout(() => setLeft((l) => l - 1), 1000);
       return () => clearTimeout(id);
     }
+    // Appear: gone after its time. Fly: gone once it's fully out of the window (its animation's end; this is the
+    // backstop).
     if (screen === "show") {
       const id = setTimeout(gone, round.ms + (round.show === "fly" ? 250 : 0));
       return () => clearTimeout(id);
@@ -135,25 +146,11 @@ export function CubesGame() {
         return () => clearTimeout(id);
       }
       if (youIn) {
-        const id = setTimeout(() => setScreen("reveal"), 700);
+        const id = setTimeout(() => setScreen("reveal"), 800);
         return () => clearTimeout(id);
       }
     }
-    if (screen === "reveal") {
-      if (nextMode === "auto") {
-        const id = setTimeout(next, REVEAL_MS);
-        return () => clearTimeout(id);
-      }
-      if (ready.host && ready.guest) {
-        const id = setTimeout(next, 400);
-        return () => clearTimeout(id);
-      }
-      if (ready.host && !ready.guest) {
-        const id = setTimeout(() => setReady((r) => ({ ...r, guest: true })), 1200);
-        return () => clearTimeout(id);
-      }
-    }
-  }, [screen, left, round, gone, partnerIn, partner.ms, youIn, next, nextMode, ready]);
+  }, [screen, ready, left, round, gone, partnerIn, partner.ms, youIn, next, begin]);
 
   const step = useCallback((d: number) => setValue((v) => Math.max(0, Math.min(99, v + d))), []);
   const lock = useCallback(() => {
@@ -180,32 +177,34 @@ export function CubesGame() {
   const jump = useRef<(to: string) => void>(() => {});
   jump.current = (to) => {
     const normal = LEVELS.normal;
-    const pick = (ok: (r: Round) => boolean) => normal.findIndex(ok);
-    const fake = (you: (c: number, k: number) => number) =>
-      LEVELS[level].map((r, k) => {
-        const c = makePile(seed + k, r).count;
-        return { value: you(c, k), ms: 1800 + ((k * 731) % 2400) };
-      });
     setOnly(null);
-    setReady({ host: false, guest: false });
+    setReady(NOBODY);
     if (to === "settings") return (setMine([]), setScreen("settings"));
     if (to === "won" || to === "lost") {
-      setMine(fake((c, k) => (to === "won" ? c : k % 2 ? c - 1 : k % 3 ? c + 1 : c)));
+      setMine(
+        LEVELS[mineLevel].map((r, k) => {
+          const c = makePile(seed + k, r).count;
+          const v =
+            to === "won" ? (k === 6 ? c + 1 : c) : k % 3 === 1 ? c - 1 : k === 5 ? c + 2 : c;
+          return { value: v, ms: (to === "won" ? 1500 : 4600) + ((k * 731) % 2200) };
+        }),
+      );
       return setScreen("won");
     }
-    const at =
+    const at = normal.findIndex((r) =>
       to === "fly"
-        ? pick((r) => r.show === "fly")
+        ? r.show === "fly"
         : to === "pattern"
-          ? pick((r) => !!r.pattern)
-          : 2;
+          ? !!r.pattern
+          : r.show === "appear" && !r.pattern && r.size === 4,
+    );
     setMineLevel("normal");
     setTheirLevel("normal");
     setOnly(normal[at]!);
     setMine([]);
     setI(0);
     setPartnerIn(false);
-    setValue(startValue(normal[at]!));
+    setValue(0);
     if (to === "ready") return (setLeft(3), setScreen("ready"));
     if (to === "appear" || to === "fly" || to === "pattern") return (setLeft(0), setScreen("show"));
     cue.current = performance.now();
@@ -229,10 +228,11 @@ export function CubesGame() {
 
   const you = mine[i];
   const revealing = screen === "reveal" && !!you;
+  const shownRounds = only ? [round] : rounds;
+  const lockedNow = screen === "count" || screen === "reveal";
   const middle =
     screen === "settings" ? (
       <Settings
-        name={name}
         mine={mineLevel}
         theirs={theirLevel}
         onPick={setMineLevel}
@@ -241,17 +241,29 @@ export function CubesGame() {
       />
     ) : screen === "ready" ? (
       <div className="flex flex-col items-center gap-3">
-        <div className="grid aspect-[4/3] w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
+        <div className="grid aspect-square w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
           <span key={left} className="cs-pop text-[9rem] leading-none font-black tabular-nums">
             {Math.max(1, left)}
           </span>
         </div>
         <h2 className="font-bold">Get ready to count</h2>
       </div>
+    ) : screen === "show" ? (
+      // The pile on its own (the owner): no counting yet, just the window, as big as the countdown's.
+      <Window
+        square
+        height={height}
+        round={round}
+        pile={pile}
+        screen={screen}
+        youIn={youIn}
+        partnerIn={partnerIn}
+        onGone={gone}
+        i={i}
+      />
     ) : screen === "won" ? (
       <Won
-        name={name}
-        rounds={only ? [round] : rounds}
+        rounds={shownRounds}
         seed={seed}
         mine={mine}
         onAgain={() => (setSeed((s) => s + 97), setMine([]), begin(0))}
@@ -259,8 +271,15 @@ export function CubesGame() {
       />
     ) : (
       <section className={`${panel} flex flex-col items-center gap-4 p-5`}>
+        {screen === "reveal" && (
+          // The count on its own, over the window (never on the pile).
+          <p className="cc-pop -mb-1 flex items-baseline gap-2 text-center">
+            <span className="text-4xl font-black tabular-nums">{pile.count}</span>
+            <span className="text-lg font-bold text-ink-soft">cubes</span>
+          </p>
+        )}
         <Window
-          frame={scale === "same" ? frameOf(rounds) : undefined}
+          height={height}
           round={round}
           pile={pile}
           screen={screen}
@@ -270,61 +289,42 @@ export function CubesGame() {
           i={i}
         />
         {screen === "reveal" ? (
-          nextMode === "auto" ? (
-            <button
-              type="button"
-              onClick={next}
-              className="relative h-11 w-full max-w-md overflow-hidden rounded-full bg-secondary text-sm font-black shadow-[0_3px_0_var(--edge)]"
-            >
-              <span
-                className="absolute inset-0 origin-left bg-[color-mix(in_oklch,var(--primary)_45%,transparent)]"
-                style={{ animation: `cc-bar ${REVEAL_MS}ms linear both` }}
-              />
-              <span className="relative">
-                {i + 1 >= rounds.length && !only ? "See who won" : "Next round"}
-              </span>
-            </button>
-          ) : (
-            <ReadyBox
-              you="host"
-              ready={ready}
-              partnerName={PARTNER}
-              label={i + 1 >= rounds.length && !only ? "See who won" : "Next"}
-              pressedLabel="Not yet"
-              onReady={(r) => setReady((x) => ({ ...x, host: r }))}
-              buttonClass="w-full max-w-md"
-            />
-          )
+          <ReadyBox
+            you="host"
+            ready={ready}
+            partnerName={PARTNER}
+            label={last ? "See who won" : "Next"}
+            pressedLabel="Not yet"
+            onReady={(r) => setReady((x) => ({ ...x, host: r }))}
+            buttonClass="w-full max-w-md"
+          />
         ) : (
           <Counter
             value={you ? you.value : value}
             canCount={canCount}
             youIn={youIn}
-            showing={screen === "show"}
             partnerIn={partnerIn}
             minus={minus}
             plus={plus}
             onLock={lock}
+            lockLook={lockLook}
+            tickLook={tickLook}
           />
         )}
       </section>
     );
 
   return (
-    <div className="cc-stone relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-24 sm:px-8">
+    <div
+      className={`${paint} relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-24 sm:px-8`}
+    >
       <style>{STYLE}</style>
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
           Magnolia
         </span>
         <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
-          <Bar
-            name={name}
-            screen={screen}
-            i={only ? 0 : i}
-            total={only ? 1 : rounds.length}
-            rows={rowsOf(only ? [round] : rounds, seed, mine)}
-          />
+          <Bar screen={screen} i={only ? 0 : i} rows={rowsOf(shownRounds, seed, mine)} />
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end">
           <span className="inline-flex h-10 items-center gap-1.5 px-2 text-sm font-bold text-muted-foreground">
@@ -338,22 +338,14 @@ export function CubesGame() {
       </header>
       <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="order-2 flex flex-col gap-3 lg:order-1">
-          <Camera
-            who="You"
-            colour={BLUE.colour}
-            locked={(screen === "count" || screen === "reveal") && youIn}
-          />
+          <Camera who="You" colour={BLUE} locked={lockedNow && youIn} look={lockLook} />
           {revealing && <AnswerCard who="You" colour={BLUE} a={you!} count={pile.count} />}
         </div>
         <div key={`${screen}-${i}`} className="cs-fade order-1 lg:order-2">
           {middle}
         </div>
         <div className="order-3 flex flex-col gap-3">
-          <Camera
-            who={PARTNER}
-            colour={PINK.colour}
-            locked={(screen === "count" || screen === "reveal") && partnerIn}
-          />
+          <Camera who={PARTNER} colour={PINK} locked={lockedNow && partnerIn} look={lockLook} />
           {revealing && <AnswerCard who={PARTNER} colour={PINK} a={partner} count={pile.count} />}
         </div>
       </main>
@@ -368,45 +360,29 @@ function rowsOf(rounds: Round[], seed: number, mine: Answer[]) {
   });
 }
 
-/** The bar's middle: the name at the settings; then a pill per round (all 10: it's a set number), a ✓ dot for each
- * of you who was spot on. */
-function Bar({
-  name,
-  screen,
-  i,
-  total,
-  rows,
-}: {
-  name: string;
-  screen: Screen;
-  i: number;
-  total: number;
-  rows: ReturnType<typeof rowsOf>;
-}) {
+/** The bar's middle: the name at the settings; then a pill per round (all 10: a set number), a dot for whoever was
+ * quicker in it (penalties included). */
+function Bar({ screen, i, rows }: { screen: Screen; i: number; rows: ReturnType<typeof rowsOf> }) {
   if (screen === "settings")
     return (
       <span className="rounded-full bg-foreground px-3 py-1 text-sm font-extrabold text-background">
-        {name}
+        {NAME}
       </span>
     );
   return (
     <ol aria-label="Rounds" className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
-      {Array.from({ length: total }, (_, k) => {
-        const r = rows[k]!;
+      {rows.map((r, k) => {
         const done = !!r.you && (k < i || screen === "reveal" || screen === "won");
         const now = k === i && screen !== "won";
+        const yours = done ? roundSeconds(r.you!, r.pile.count) : 0;
+        const theirs = done ? roundSeconds(r.partner, r.pile.count) : 0;
         return (
           <li
             key={k}
             className={`flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-2 ${now ? "bg-foreground font-extrabold text-background" : "bg-secondary text-muted-foreground"}`}
           >
             <span className={done ? "opacity-60" : ""}>{k + 1}</span>
-            {done && (
-              <span className="flex -space-x-1">
-                {r.you!.value === r.pile.count && <Dot colour={BLUE.colour} />}
-                {r.partner.value === r.pile.count && <Dot colour={PINK.colour} />}
-              </span>
-            )}
+            {done && <Dot colour={yours <= theirs ? BLUE.colour : PINK.colour} />}
           </li>
         );
       })}
@@ -418,30 +394,36 @@ const Dot = ({ colour }: { colour: string }) => (
   <span className="size-3 shrink-0 rounded-full ring-2 ring-card" style={{ background: colour }} />
 );
 
-function Camera({ who, colour, locked }: { who: string; colour: string; locked: boolean }) {
+function Camera({
+  who,
+  colour,
+  locked,
+  look,
+}: {
+  who: string;
+  colour: Colour;
+  locked: boolean;
+  look: LockLook;
+}) {
+  const frame = lockedFrame(look, locked, colour);
   return (
     <figure
-      className="halo relative aspect-[3/4] rounded-[22px] bg-card"
-      style={{ "--person-color": colour } as CSSProperties}
+      className={`halo relative aspect-[3/4] rounded-[22px] bg-card ${frame.className}`}
+      style={{ "--person-color": colour.colour, ...frame.style } as CSSProperties}
     >
       <div
         className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
         style={{
-          background: `linear-gradient(160deg, color-mix(in oklch, ${colour} 30%, var(--muted)), var(--muted))`,
+          background: `linear-gradient(160deg, color-mix(in oklch, ${colour.colour} 30%, var(--muted)), var(--muted))`,
         }}
       >
         <span className="text-6xl font-black text-foreground/25">
           {who === "You" ? "You" : who[0]}
         </span>
       </div>
-      {/* Locked in: pops on the camera, so you see it on your partner's too. */}
-      {locked && (
-        <span className="cc-pop absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-sm font-black text-primary-foreground shadow-[0_3px_0_var(--edge)]">
-          <Lock aria-hidden className="size-4" strokeWidth={3} /> Locked in
-        </span>
-      )}
+      {locked && <LockedMark look={look} colour={colour} />}
       <figcaption className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 py-1 text-sm font-bold text-[var(--on-video-foreground)]">
-        <span className="size-2.5 rounded-full" style={{ background: colour }} />
+        <span className="size-2.5 rounded-full" style={{ background: colour.colour }} />
         {who}
       </figcaption>
     </figure>
@@ -449,27 +431,33 @@ function Camera({ who, colour, locked }: { who: string; colour: string; locked: 
 }
 
 function Settings({
-  name,
   mine,
   theirs,
   onPick,
   ready,
   onReady,
 }: {
-  name: string;
   mine: Difficulty;
   theirs: Difficulty;
   onPick: (d: Difficulty) => void;
-  ready: { host: boolean; guest: boolean };
+  ready: Ready;
   onReady: (r: boolean) => void;
 }) {
+  const about = useLine("about");
   const agree = mine === theirs;
+  const key = (k: string, icon: ReactNode, what: string) => (
+    <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-card px-2 py-3 shadow-[0_0_0_2px_var(--border)]">
+      <span className="flex items-center gap-1.5">
+        <span className="grid size-7 place-items-center rounded-full bg-secondary">{icon}</span>
+        <Kbd big>{k}</Kbd>
+      </span>
+      <span className="text-xs font-bold">{what}</span>
+    </div>
+  );
   return (
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
-      <h1 className="text-2xl font-extrabold">{name}</h1>
-      <p className="max-w-sm text-center text-sm text-ink-soft">
-        See a pile of cubes for a moment, then count them, hidden ones too, most right wins
-      </p>
+      <h1 className="text-2xl font-extrabold">{NAME}</h1>
+      <p className="max-w-sm text-center text-sm text-ink-soft">{about}</p>
       <div role="group" aria-label="Difficulty" className="flex flex-col items-center gap-2">
         <p className="text-sm font-bold text-ink-soft">Difficulty</p>
         <div className="flex gap-1.5">
@@ -510,24 +498,23 @@ function Settings({
           )}
         </div>
       </div>
-      <p className="-mt-1 text-center text-xs text-ink-soft">10 rounds · {LEVEL_TEXT[mine]}</p>
-      {/* How to count (as Dialed In's sound check box). */}
-      <div className="flex w-full max-w-md flex-col items-center gap-2 rounded-2xl bg-secondary p-4">
-        <p className="text-sm font-bold text-ink-soft">How to count</p>
-        <div className="flex items-center gap-3 text-sm font-bold">
-          <span className="flex items-center gap-1">
-            <Minus className="size-4" strokeWidth={3} /> <Kbd>F</Kbd>
-          </span>
-          <span className="flex items-center gap-1">
-            <Plus className="size-4" strokeWidth={3} /> <Kbd>J</Kbd>
-          </span>
-          <span className="flex items-center gap-1">
-            <Lock className="size-4" strokeWidth={3} /> Lock in <Kbd>Space</Kbd>
-          </span>
+      {/* How to play (as Dialed In's sound check box): the keys as three tiles, the rules under them. */}
+      <div className="flex w-full max-w-md flex-col gap-3 rounded-2xl bg-secondary p-4">
+        <p className="text-center text-sm font-bold text-ink-soft">How to play</p>
+        <div className="grid grid-cols-3 gap-2">
+          {key("F", <Minus className="size-4" strokeWidth={3} />, "One fewer")}
+          {key("J", <Plus className="size-4" strokeWidth={3} />, "One more")}
+          {key("Space", <Lock className="size-3.5" strokeWidth={3} />, "Lock in")}
         </div>
-        <p className="text-center text-xs text-ink-soft">
-          Hidden cubes count, the bouncing balls don&apos;t
-        </p>
+        <ul className="flex flex-col gap-1 text-center text-xs text-ink-soft">
+          <li>Count the cubes hiding under others too, not the bouncing balls</li>
+          <li>
+            <span className="font-bold text-foreground">10 rounds</span>, your time for each, plus{" "}
+            <span className="font-bold text-foreground">{PENALTY_S} s</span> for every cube
+            you&apos;re off
+          </li>
+          <li>The lowest total wins</li>
+        </ul>
       </div>
       <ReadyBox
         you="host"
@@ -542,9 +529,10 @@ function Settings({
   );
 }
 
-/** The window: the same size all game; the pile shows only inside it. */
+/** The window the pile shows in; the pile is drawn at one scale all game. */
 function Window({
-  frame,
+  square = false,
+  height,
   round,
   pile,
   screen,
@@ -553,7 +541,8 @@ function Window({
   onGone,
   i,
 }: {
-  frame: { size: number; height: number } | undefined;
+  square?: boolean;
+  height: number;
   round: Round;
   pile: Pile;
   screen: Screen;
@@ -562,13 +551,16 @@ function Window({
   onGone: () => void;
   i: number;
 }) {
+  const paint = useWindowPaint();
   const fly = round.show === "fly";
   return (
-    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[22px] bg-[color-mix(in_oklch,var(--primary)_10%,var(--card))] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
+    <div
+      className={`${paint} relative w-full overflow-hidden rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${square ? "aspect-square" : "aspect-[4/3]"}`}
+    >
       {screen === "show" && (
         <div
           key={i}
-          className={`absolute ${fly ? "inset-y-[8%] left-0" : "inset-[6%]"}`}
+          className={`absolute ${fly ? "inset-y-[6%] left-0" : "inset-[5%]"}`}
           style={{
             ...(fly
               ? { width: `${FLY_W * 100}%`, ["--cc-to" as string]: `${(100 / FLY_W).toFixed(1)}%` }
@@ -577,7 +569,7 @@ function Window({
           }}
           onAnimationEnd={(e) => e.target === e.currentTarget && onGone()}
         >
-          <CubePile pile={pile} frame={frame} />
+          <CubePile pile={pile} height={height} />
         </div>
       )}
       {screen === "count" && (
@@ -586,14 +578,9 @@ function Window({
         </div>
       )}
       {screen === "reveal" && (
-        <>
-          <div className="absolute inset-[6%]">
-            <CubePile pile={pile} frame={frame} />
-          </div>
-          <span className="cc-pop absolute top-4 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-xl font-black whitespace-nowrap text-primary-foreground shadow-[0_3px_0_var(--edge)]">
-            {pile.count} cubes
-          </span>
-        </>
+        <div className="absolute inset-[5%]">
+          <CubePile pile={pile} height={height} />
+        </div>
       )}
     </div>
   );
@@ -603,22 +590,24 @@ function Counter({
   value,
   canCount,
   youIn,
-  showing,
   partnerIn,
   minus,
   plus,
   onLock,
+  lockLook,
+  tickLook,
 }: {
   value: number;
   canCount: boolean;
   youIn: boolean;
-  showing: boolean;
   partnerIn: boolean;
   minus: ReturnType<typeof useHold>;
   plus: ReturnType<typeof useHold>;
   onLock: () => void;
+  lockLook: LockLook;
+  tickLook: TickLook;
 }) {
-  const side = (label: string, hold: ReturnType<typeof useHold>, icon: ReactNode, key: string) => (
+  const side = (label: string, hold: ReturnType<typeof useHold>, icon: ReactNode, k: string) => (
     <button
       type="button"
       aria-label={label}
@@ -627,22 +616,26 @@ function Counter({
       className="press flex h-16 w-20 touch-none flex-col items-center justify-center gap-0.5 rounded-[18px] bg-card shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)] select-none disabled:opacity-45"
     >
       {icon}
-      <Kbd>{key}</Kbd>
+      <Kbd>{k}</Kbd>
     </button>
   );
+  const frame = lockedFrame(lockLook, youIn, BLUE);
   return (
-    <div className="flex w-full max-w-md flex-col items-center gap-3">
+    <div className="cc-rise flex w-full max-w-md flex-col items-center gap-3">
       <div className="flex w-full items-center justify-center gap-4">
         {side("One fewer", minus, <Minus className="size-6" strokeWidth={3} />, "F")}
         <span
-          className={`relative min-w-28 rounded-[18px] bg-secondary px-4 py-2 text-center text-5xl font-black tabular-nums ${showing ? "opacity-45" : ""}`}
+          className={`relative min-w-32 rounded-[18px] bg-secondary px-4 py-2 text-center ${frame.className}`}
+          style={frame.style}
         >
-          {value}
+          <CountNumber value={value} look={tickLook} className="text-5xl font-black tabular-nums" />
           {youIn && (
-            <Lock
-              className="cc-pop absolute -top-2 -right-2 size-7 rounded-full bg-primary p-1.5 text-primary-foreground"
-              strokeWidth={3}
-            />
+            <span
+              className="cc-pop absolute -top-2.5 -right-2.5 grid size-7 place-items-center rounded-full text-white shadow-[0_2px_6px_rgb(0_0_0/0.2)]"
+              style={{ background: BLUE.colour }}
+            >
+              <Lock className="size-3.5" strokeWidth={3} />
+            </span>
           )}
         </span>
         {side("One more", plus, <Plus className="size-6" strokeWidth={3} />, "J")}
@@ -657,11 +650,7 @@ function Counter({
         <Kbd>Space</Kbd>
       </button>
       <p className="h-4 text-sm font-bold text-ink-soft">
-        {showing
-          ? "Count once it's gone"
-          : partnerIn
-            ? `${PARTNER} locked in`
-            : `${PARTNER} is counting…`}
+        {partnerIn ? `${PARTNER} locked in` : `${PARTNER} is counting…`}
       </p>
     </div>
   );
@@ -674,41 +663,41 @@ function AnswerCard({
   count,
 }: {
   who: string;
-  colour: (typeof COLOURS)[number];
+  colour: Colour;
   a: Answer;
   count: number;
 }) {
-  const spot = a.value === count;
+  const miss = Math.abs(a.value - count);
   return (
-    <div
-      className={`cc-pop flex flex-col items-center gap-0.5 rounded-[22px] bg-card p-4 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${spot ? "outline-3 outline-primary-edge" : ""}`}
-    >
+    <div className="cc-pop flex flex-col items-center gap-0.5 rounded-[22px] bg-card p-4 shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
       <span className="text-sm font-bold" style={{ color: colour.ink }}>
         {who}
       </span>
       <span className="text-5xl font-black tabular-nums">{a.value}</span>
       <span
-        className={`flex items-center gap-1 text-base font-black ${spot ? "text-green-700 dark:text-green-400" : "text-ink-soft"}`}
+        className={`text-base font-black ${miss ? "text-ink-soft" : "text-green-700 dark:text-green-400"}`}
       >
-        {spot && <Check className="size-4" strokeWidth={3} />}
         {off(a.value, count)}
       </span>
-      <span className="text-xs font-bold text-ink-soft tabular-nums">
-        {(a.ms / 1000).toFixed(1)} s
+      <span className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums">
+        <span className="text-ink-soft">{secs(a.ms / 1000)}</span>
+        {miss > 0 && (
+          <span className="rounded-full bg-pink-tint px-2 text-pink-ink">
+            +{miss * PENALTY_S} s
+          </span>
+        )}
       </span>
     </div>
   );
 }
 
 function Won({
-  name,
   rounds,
   seed,
   mine,
   onAgain,
   onLobby,
 }: {
-  name: string;
   rounds: Round[];
   seed: number;
   mine: Answer[];
@@ -716,14 +705,15 @@ function Won({
   onLobby: () => void;
 }) {
   const rows = rowsOf(rounds, seed, mine).filter((r) => r.you);
-  const tally = (who: "you" | "partner") => ({
-    right: rows.filter((r) => r[who]!.value === r.pile.count).length,
-    ms: rows.reduce((a, r) => a + r[who]!.ms, 0),
+  const total = (who: "you" | "partner") => ({
+    time: rows.reduce((t, r) => t + r[who]!.ms / 1000, 0),
+    penalty: rows.reduce((t, r) => t + PENALTY_S * Math.abs(r[who]!.value - r.pile.count), 0),
   });
-  const you = tally("you");
-  const alex = tally("partner");
-  const youWin = you.right > alex.right || (you.right === alex.right && you.ms < alex.ms);
-  const card = (who: string, t: typeof you, colour: (typeof COLOURS)[number], won: boolean) => (
+  const you = total("you");
+  const alex = total("partner");
+  const [y, a] = [you.time + you.penalty, alex.time + alex.penalty];
+  const outcome = Math.abs(y - a) < 0.05 ? "draw" : y < a ? "you" : "alex";
+  const card = (who: string, t: typeof you, colour: Colour, won: boolean) => (
     <div
       className={`flex flex-1 flex-col items-center rounded-[20px] p-3 ${won ? "shadow-[0_0_0_3px_var(--primary-edge)]" : ""}`}
       style={{ background: `color-mix(in oklch, ${colour.colour} 12%, var(--card))` }}
@@ -731,56 +721,59 @@ function Won({
       <span className="text-sm font-bold" style={{ color: colour.ink }}>
         {who}
       </span>
-      <span className="text-4xl font-black tabular-nums">
-        {t.right}
-        <span className="text-lg text-ink-soft">/{rows.length}</span>
-      </span>
-      <span className="text-xs font-bold text-ink-soft">
-        spot on · {(t.ms / 1000).toFixed(1)} s in all
+      <span className="text-4xl font-black tabular-nums">{secs(t.time + t.penalty)}</span>
+      <span className="text-xs font-bold text-ink-soft tabular-nums">
+        {secs(t.time)} counting{t.penalty > 0 ? ` + ${t.penalty} s off` : ", nothing off"}
       </span>
     </div>
   );
+  const cell = (r: (typeof rows)[number], w: "you" | "partner", colour: Colour) => {
+    const ans = r[w]!;
+    const miss = Math.abs(ans.value - r.pile.count);
+    return (
+      <span className="flex flex-col items-center leading-tight">
+        <span className="text-sm font-black tabular-nums" style={{ color: colour.ink }}>
+          {ans.value}
+        </span>
+        <span className="text-[10px] font-bold text-ink-soft tabular-nums">
+          {secs(ans.ms / 1000)}
+        </span>
+        {miss > 0 && (
+          <span className="rounded-full bg-pink-tint px-1 text-[10px] font-black text-pink-ink">
+            +{miss * PENALTY_S}
+          </span>
+        )}
+      </span>
+    );
+  };
   return (
     <section className={`${panel} flex flex-col items-center gap-4 p-6`}>
       <h1 className="flex items-center gap-2 text-3xl font-extrabold">
         <Trophy aria-hidden className="size-8 text-primary" />
-        {youWin ? "You win!" : `${PARTNER} wins!`}
+        {outcome === "you" ? "You win!" : outcome === "alex" ? `${PARTNER} wins!` : "Draw"}
       </h1>
       <p className="-mt-2 text-center text-xs text-ink-soft">
-        {name}: more spot on wins; the same, the faster in total
+        The lowest total wins: your time, plus {PENALTY_S} s for every cube off
       </p>
       <div className="flex w-full gap-3">
-        {card("You", you, BLUE, youWin)}
-        {card(PARTNER, alex, PINK, !youWin)}
+        {card("You", you, BLUE, outcome === "you")}
+        {card(PARTNER, alex, PINK, outcome === "alex")}
       </div>
       <ol aria-label="Round by round" className="grid w-full grid-cols-5 gap-2">
         {rows.map((r, k) => (
           <li
             key={k}
-            className="cs-rise flex flex-col items-center gap-0.5 rounded-[14px] bg-card p-1 shadow-[0_0_0_2px_var(--border)]"
+            className="cc-rise flex flex-col items-center gap-0.5 rounded-[14px] bg-card p-1 shadow-[0_0_0_2px_var(--border)]"
+            style={{ animationDelay: `${k * 70}ms` }}
           >
             <span className="text-[10px] font-bold text-ink-soft">Round {k + 1}</span>
             <div className="aspect-square w-full">
               <CubePile pile={r.pile} still />
             </div>
-            <span className="rounded-full bg-primary px-2 text-sm font-black text-primary-foreground tabular-nums">
-              {r.pile.count}
-            </span>
-            <span className="flex w-full justify-around text-sm font-black tabular-nums">
-              {(
-                [
-                  ["you", BLUE],
-                  ["partner", PINK],
-                ] as const
-              ).map(([w, c]) => (
-                <span
-                  key={w}
-                  className={r[w]!.value === r.pile.count ? "" : "line-through opacity-50"}
-                  style={{ color: c.ink }}
-                >
-                  {r[w]!.value}
-                </span>
-              ))}
+            <span className="text-sm font-black tabular-nums">{r.pile.count}</span>
+            <span className="flex w-full justify-around">
+              {cell(r, "you", BLUE)}
+              {cell(r, "partner", PINK)}
             </span>
           </li>
         ))}
@@ -801,6 +794,9 @@ function Won({
         >
           Again
         </button>
+      </div>
+      <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
+        <DateFeedback booth={null} />
       </div>
     </section>
   );

@@ -8,7 +8,8 @@
 // a cube the same size all game; scored on time, 5 s for each cube off. Round 5: lilac stone cubes in both modes on a
 // lilac window; "Partner", never a made-up name. Round 6: the crown line; the plain how-it's-played; the cubes show in
 // the counting window with the controls hidden; counting rolls in with a little bounce. Round 7: just the padlock
-// (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box.
+// (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box. Round 8: the
+// "piles on the pressure" card line; the hint; the cube icon for counts; rounds as 7/10; Next shows Space.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -17,53 +18,68 @@ const GAME = "/mockup/cubes/game";
 export const NAME = "Stacked";
 
 export const OPTIONS = {
-  card: {
-    label: "Home card line",
+  about: {
+    label: "How it's played (lobby and settings)",
     choices: [
-      ["counts", "A counting game where every cube counts"],
-      ["pressure", "A counting game where the pressure stacks up"],
-      ["piles", "A counting game that piles on the pressure"],
-      ["builds", "A counting game where the pressure builds"],
-      ["glances", "A counting game of building blocks and quick glances"],
-      ["blink", "A counting game where you can't blink twice"],
+      [
+        "ignore",
+        "See a stack of cubes for a moment, then count them from memory, ignore the distractions, quickest and closest wins",
+      ],
+      [
+        "mind",
+        "See a stack of cubes for a moment, then count them from memory, never mind the distractions, quickest and closest wins",
+      ],
+      [
+        "dont",
+        "See a stack of cubes for a moment, then count them from memory, don't let anything distract you, quickest and closest wins",
+      ],
+      [
+        "eyes",
+        "See a stack of cubes for a moment, then count them from memory, eyes on the cubes, quickest and closest wins",
+      ],
     ],
-    def: "counts",
+    def: "ignore",
+  },
+  easy: {
+    label: "Easy's line",
+    choices: [
+      ["warm", "A nice warm-up"],
+      ["does", "Easy does it"],
+      ["hang", "Get the hang of it"],
+      ["promise", "No pressure, promise"],
+    ],
+    def: "warm",
+  },
+  normal: {
+    label: "Normal's line",
+    choices: [
+      ["peeled", "Keep your eyes peeled"],
+      ["sharp", "Stay sharp"],
+      ["now", "Now we're counting"],
+      ["proper", "A proper count"],
+    ],
+    def: "peeled",
+  },
+  hard: {
+    label: "Hard's line",
+    choices: [
+      ["guess", "Try not to guess every time"],
+      ["miss", "Blink and you'll miss it"],
+      ["luck", "Good luck, you'll need it"],
+      ["little", "No guessing… well, maybe a little"],
+    ],
+    def: "guess",
   },
   gameLock: {
     label: "Game: where locked in shows",
     choices: [
-      ["name", "A padlock in the name tag on the camera"],
-      ["corner", "The camera's top-right corner (where the time might go)"],
+      ["under", "Under the camera, where the sums go later"],
+      ["edge", "On the camera's bottom edge, in the middle"],
+      ["top", "The camera's top, in the middle"],
+      ["name", "In the name tag, after the bars"],
       ["middle", "Only in the middle, under the counter"],
     ],
-    def: "name",
-  },
-  note: {
-    label: "Settings: a hint",
-    choices: [
-      ["under", "Don't forget the cubes hiding underneath"],
-      ["psst", "Psst: count the ones holding the others up too"],
-      ["cant", "Remember the cubes you can't see"],
-      ["none", "No hint"],
-    ],
     def: "under",
-  },
-  roundLabel: {
-    label: "Who won: each round",
-    choices: [
-      ["fraction", "7/10"],
-      ["word", "Round 7"],
-      ["icon", "A flag icon and 7"],
-    ],
-    def: "fraction",
-  },
-  countLabel: {
-    label: "Who won: the cubes",
-    choices: [
-      ["word", "8 cubes"],
-      ["icon", "8 and a cube icon"],
-    ],
-    def: "icon",
   },
 } as const satisfies Record<
   string,
@@ -92,17 +108,17 @@ export function useMockup(k: OptionKey): string {
 }
 
 /** An option's words (the lines), not its key. */
-export function useLine(k: "card" | "note"): string {
+export function useLine(k: "about" | "easy" | "normal" | "hard"): string {
   const v = useMockup(k);
   return (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).find(
     ([x]) => x === v,
   )![1];
 }
 
-/** Locked in (round 6): its page's line, and how it's played. */
+/** Locked in: its page's line (round 6), the home card's line and the settings' hint (round 8). */
 export const TAGLINE = "Stack it up, count it down, sharpest eye takes the crown";
-export const ABOUT =
-  "See a stack of cubes for a moment, then count them from memory, quickest and closest wins";
+export const CARD_LINE = "A counting game that piles on the pressure";
+export const HINT = "Don't forget the cubes hiding underneath";
 
 function choose(k: OptionKey, v: string) {
   localStorage.setItem(`mockup:cc:${k}`, v);
@@ -213,7 +229,7 @@ export function MockupPanel() {
 
 /** The home card's line: the panel's choice. */
 export function MockCardLine() {
-  return <>{useLine("card")}</>;
+  return <>{CARD_LINE}</>;
 }
 
 /** The cubes' colours (a class for the page round them): lilac stone in both modes (locked in, round 5). */

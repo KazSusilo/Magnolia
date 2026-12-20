@@ -6,7 +6,7 @@
 // Settings (the difficulty, both agree, Ready) → 10 rounds (3, 2, 1; the pile on its own; then count with −1 / +1
 // and lock in; both locked, the reveal; both press Next) → who won: the lowest total time, 5 s added for each cube
 // off.
-import { Box, Flag, Lock, LogOut, Minus, Plus, Trophy } from "lucide-react";
+import { Box, Lock, LogOut, Mic, Minus, Moon, Plus, Trophy, Video } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -41,7 +41,7 @@ import {
   type SumLook,
   type TickLook,
 } from "./draw";
-import { ABOUT, JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
+import { HINT, JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile, type Difficulty, type Pile, type Round } from "./piles";
 
 const PARTNER = "Partner";
@@ -143,7 +143,11 @@ export function CubesGame() {
   useEffect(() => {
     if (ready.host && ready.guest) {
       if (screen === "settings") {
-        const id = setTimeout(() => (setMine([]), begin(0)), 500);
+        // A new game each time: new piles from a new random number (the same number on both screens).
+        const id = setTimeout(
+          () => (setSeed(Math.floor(Math.random() * 1e9)), setMine([]), begin(0)),
+          500,
+        );
         return () => clearTimeout(id);
       }
       if (screen === "reveal") {
@@ -329,7 +333,8 @@ export function CubesGame() {
         rounds={shownRounds}
         seed={seed}
         mine={mine}
-        onAgain={() => (setSeed((s) => s + 97), setMine([]), begin(0))}
+        // Again goes back to the settings (the owner, round 8): pick the difficulty again, both press Ready.
+        onAgain={() => (setMine([]), setReady(NOBODY), setScreen("settings"))}
         onLobby={() => setScreen("settings")}
       />
     ) : (
@@ -376,7 +381,14 @@ export function CubesGame() {
             you="host"
             ready={ready}
             partnerName={PARTNER}
-            label="Next"
+            // Space works here too, and says so (the owner, round 8), as Lock in does.
+            label={
+              (
+                <>
+                  Next <Kbd>Space</Kbd>
+                </>
+              ) as unknown as string
+            }
             pressedLabel="Not yet"
             onReady={(r) => setReady((x) => ({ ...x, host: r }))}
             buttonClass="w-full max-w-md"
@@ -421,7 +433,13 @@ export function CubesGame() {
       </header>
       <main className="mt-6 grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="order-2 flex flex-col gap-3 lg:order-1">
-          <Camera who="You" colour={BLUE} locked={lockedNow && youIn} where={where} />
+          <Camera
+            who="You"
+            colour={BLUE}
+            locked={lockedNow && youIn}
+            where={where}
+            time="9:41 pm"
+          />
           {revealing && (
             <Tally
               who="You"
@@ -444,7 +462,13 @@ export function CubesGame() {
           {middle}
         </div>
         <div className="order-3 flex flex-col gap-3">
-          <Camera who={PARTNER} colour={PINK} locked={lockedNow && partnerIn} where={where} />
+          <Camera
+            who={PARTNER}
+            colour={PINK}
+            locked={lockedNow && partnerIn}
+            where={where}
+            time="2:41 pm"
+          />
           {revealing && (
             <Tally
               who={PARTNER}
@@ -506,40 +530,89 @@ const Dot = ({ colour }: { colour: string }) => (
   <span className="size-3 shrink-0 rounded-full ring-2 ring-card" style={{ background: colour }} />
 );
 
-type LockWhere = "name" | "corner" | "middle";
+type LockWhere = "under" | "edge" | "top" | "name" | "middle";
 
-/** A camera. Locked in shows where the panel says: in the name tag, the top-right corner, or not here at all. */
+/**
+ * A camera, with what the real call tiles already have in their corners (round 8: so the padlock's spots can be judged):
+ * the local time top right, the name tag and its signal bars bottom left, the buttons bottom right. Locked in shows where
+ * the panel says.
+ */
 function Camera({
   who,
   colour,
   locked,
   where,
+  time,
 }: {
   who: string;
   colour: Colour;
   locked: boolean;
   where: LockWhere;
+  time: string;
 }) {
-  return (
-    <figure
-      className="halo relative aspect-[3/4] rounded-[22px] bg-card"
-      style={{ "--person-color": colour.colour } as CSSProperties}
+  const chip = (
+    <span
+      className="cc-pop inline-flex h-8 items-center gap-1.5 rounded-full bg-card px-1 pr-3 text-sm font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
+      style={{ color: colour.ink }}
     >
-      <div
-        className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
-        style={{
-          background: `linear-gradient(160deg, color-mix(in oklch, ${colour.colour} 30%, var(--muted)), var(--muted))`,
-        }}
+      <LockedMark colour={colour} tiny className="" />
+      Locked in
+    </span>
+  );
+  return (
+    <div className="flex flex-col gap-3">
+      <figure
+        className="halo relative aspect-[3/4] rounded-[22px] bg-card"
+        style={{ "--person-color": colour.colour } as CSSProperties}
       >
-        <span className="text-6xl font-black text-foreground/25">{who}</span>
-      </div>
-      {locked && where === "corner" && <LockedMark colour={colour} />}
-      <figcaption className="absolute bottom-3 left-3 inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 text-sm font-bold text-[var(--on-video-foreground)]">
-        <span className="size-2.5 rounded-full" style={{ background: colour.colour }} />
-        {who}
-        {locked && where === "name" && <LockedMark colour={colour} tiny className="-mr-2 ml-0.5" />}
-      </figcaption>
-    </figure>
+        <div
+          className="absolute inset-0 grid place-items-center overflow-hidden rounded-[20px]"
+          style={{
+            background: `linear-gradient(160deg, color-mix(in oklch, ${colour.colour} 30%, var(--muted)), var(--muted))`,
+          }}
+        >
+          <span className="text-6xl font-black text-foreground/25">{who}</span>
+        </div>
+        {/* The real tile's things (placeholders). */}
+        <span className="absolute top-2.5 right-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-black/60 px-3 text-xs font-bold text-white tabular-nums backdrop-blur-md">
+          <Moon aria-hidden className="size-3.5 opacity-80" />
+          {time}
+        </span>
+        <span className="absolute right-2.5 bottom-2.5 flex gap-1.5">
+          {[Mic, Video].map((Icon, k) => (
+            <span
+              key={k}
+              className="grid size-9 place-items-center rounded-full bg-black/60 text-white"
+            >
+              <Icon aria-hidden className="size-4" />
+            </span>
+          ))}
+        </span>
+        {locked && where === "top" && (
+          <span className="absolute top-2.5 left-1/2 -translate-x-1/2">
+            <LockedMark colour={colour} className="" />
+          </span>
+        )}
+        {locked && where === "edge" && (
+          <span className="absolute bottom-0 left-1/2 z-10 -translate-x-1/2 translate-y-1/2">
+            {chip}
+          </span>
+        )}
+        <figcaption className="absolute bottom-2.5 left-2.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--on-video)] px-3 text-sm font-bold text-[var(--on-video-foreground)]">
+          <span className="size-2.5 rounded-full" style={{ background: colour.colour }} />
+          {who}
+          <span aria-hidden className="ml-0.5 flex items-end gap-0.5">
+            {[5, 8, 11].map((hh) => (
+              <span key={hh} className="w-1 rounded-sm bg-current" style={{ height: hh }} />
+            ))}
+          </span>
+          {locked && where === "name" && (
+            <LockedMark colour={colour} tiny className="-mr-2 ml-0.5" />
+          )}
+        </figcaption>
+      </figure>
+      {locked && where === "under" && <div className="flex justify-center">{chip}</div>}
+    </div>
   );
 }
 
@@ -556,9 +629,12 @@ function Settings({
   ready: Ready;
   onReady: (r: boolean) => void;
 }) {
-  const about = ABOUT;
-  const hintLine = useLine("note");
-  const hint = useMockup("note") === "none" ? null : hintLine;
+  const about = useLine("about");
+  const lines: Record<Difficulty, string> = {
+    easy: useLine("easy"),
+    normal: useLine("normal"),
+    hard: useLine("hard"),
+  };
   const agree = mine === theirs;
   const key = (k: string, icon: ReactNode, what: string) => (
     <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-card px-2 py-3 shadow-[0_0_0_2px_var(--border)]">
@@ -600,7 +676,11 @@ function Settings({
             );
           })}
         </div>
-        <div className="relative h-2 w-full">
+        {/* Your pick's line (the owner, round 8: casual, not what changes), then your partner's wish if it differs. */}
+        <p key={mine} className="cc-rise h-4 text-xs font-bold text-ink-soft">
+          {lines[mine]}
+        </p>
+        <div className="relative h-5 w-full">
           {!agree && (
             <button
               type="button"
@@ -621,7 +701,7 @@ function Settings({
           {key("J", <Plus className="size-4" strokeWidth={3} />, "Count up")}
           {key("Space", <Lock className="size-3.5" strokeWidth={3} />, "Lock in")}
         </div>
-        {hint && <p className="text-center text-xs font-bold text-ink-soft">{hint}</p>}
+        <p className="text-center text-xs font-bold text-ink-soft">{HINT}</p>
       </div>
       <ReadyBox
         you="host"
@@ -770,8 +850,6 @@ function Won({
   onLobby: () => void;
 }) {
   const rows = rowsOf(rounds, seed, mine).filter((r) => r.you);
-  const roundLabel = useMockup("roundLabel");
-  const countLabel = useMockup("countLabel");
   const tallest = heightOf(rounds);
   const total = (who: "you" | "partner") => ({
     time: rows.reduce((t, r) => t + r[who]!.ms / 1000, 0),
@@ -845,23 +923,14 @@ function Won({
             className="cc-rise flex flex-col items-center gap-0.5 rounded-[14px] bg-card p-1 shadow-[0_0_0_2px_var(--border)]"
             style={{ animationDelay: `${k * 70}ms` }}
           >
-            {/* Which round and how many cubes (the panel's labels); every tile the same, at one cube size. */}
+            {/* Which round (7/10) and how many cubes (the cube icon): locked in, round 8. Every tile the same, at one cube size. */}
             <span className="flex h-5 w-full items-center justify-between px-1">
               <span className="flex items-center gap-0.5 text-[10px] font-bold text-ink-soft tabular-nums">
-                {roundLabel === "icon" && <Flag aria-hidden className="size-2.5" strokeWidth={3} />}
-                {roundLabel === "fraction"
-                  ? `${k + 1}/${rows.length}`
-                  : roundLabel === "word"
-                    ? `Round ${k + 1}`
-                    : k + 1}
+                {k + 1}/{rows.length}
               </span>
               <span className="flex items-center gap-0.5 text-sm font-black tabular-nums">
                 {r.pile.count}
-                {countLabel === "icon" ? (
-                  <Box aria-label="cubes" className="size-3.5 text-ink-soft" strokeWidth={2.5} />
-                ) : (
-                  <span className="text-[10px] font-bold text-ink-soft">cubes</span>
-                )}
+                <Box aria-label="cubes" className="size-3.5 text-ink-soft" strokeWidth={2.5} />
               </span>
             </span>
             <div className="aspect-[4/3] w-full overflow-hidden">

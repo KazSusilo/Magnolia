@@ -7,7 +7,16 @@ import { useState, type ReactNode } from "react";
 import { ThemeToggle } from "@/features/theme/theme";
 import { CubePile, STYLE } from "./draw";
 import { usePaint, useWindowPaint } from "./panel";
-import { ambiguous, falseWall, LEVELS, looksRight, makePile, picture, type Pile } from "./piles";
+import {
+  ambiguous,
+  apart,
+  falseWall,
+  LEVELS,
+  looksRight,
+  makePile,
+  picture,
+  type Pile,
+} from "./piles";
 
 const pileOf = (heights: number[][]): Pile => ({
   heights,
@@ -31,6 +40,17 @@ const OLD_R9 = [
   [1, 1, 1, 1],
   [1, 1, 1, 0],
   [0, 1, 1, 1],
+];
+const OLD_N3 = [
+  [2, 2, 0],
+  [2, 0, 0],
+  [1, 0, 1],
+];
+const OLD_N8 = [
+  [0, 1, 0, 1],
+  [0, 2, 0, 1],
+  [3, 2, 0, 0],
+  [1, 1, 0, 1],
 ];
 const samePicture = (a: number[][], b: number[][]) => {
   const top = Math.max(...a.flat(), ...b.flat()) + 4;
@@ -70,6 +90,8 @@ export function CubesProof() {
   const [sweep, setSweep] = useState<string | null>(null);
   const r3 = makePile(4242 + 2, LEVELS.easy[2]!);
   const r9 = makePile(4242 + 8, LEVELS.easy[8]!);
+  const n3 = makePile(4242 + 2, LEVELS.normal[2]!);
+  const n8 = makePile(4242 + 7, LEVELS.normal[7]!);
   const run = () => {
     let piles = 0;
     let fooled = 0;
@@ -132,7 +154,25 @@ export function CubesProof() {
         </div>
       </div>
 
-      <h2 className="text-xl font-extrabold">3. The same game now</h2>
+      <h2 className="text-xl font-extrabold">
+        3. Normal rounds 3 and 8: a gap that doesn&apos;t look like one
+      </h2>
+      <div className="grid grid-cols-2 gap-4">
+        <Tile title="Normal round 3, as it was" heights={OLD_N3}>
+          The single cube at the front is on its own, but its corner touches the cubes behind it in
+          the picture, so it all reads as one piece, lifted.
+        </Tile>
+        <Tile title="Normal round 8, as it was" heights={OLD_N8}>
+          The same: separate clumps touching corners, so part of it looks raised.
+        </Tile>
+      </div>
+      <p className="flex flex-col gap-1 text-sm">
+        <Check ok={!apart(OLD_N3) && !apart(OLD_N8)}>
+          The new rule catches both: separate clumps must never touch in the picture
+        </Check>
+      </p>
+
+      <h2 className="text-xl font-extrabold">4. The same game now</h2>
       <div className="grid grid-cols-2 gap-4">
         <Tile title={`Easy round 3: ${r3.count} cubes`} heights={r3.heights}>
           <Check ok={looksRight(r3.heights)}>Can&apos;t be read another way</Check>
@@ -140,9 +180,15 @@ export function CubesProof() {
         <Tile title={`Easy round 9: ${r9.count} cubes`} heights={r9.heights}>
           <Check ok={looksRight(r9.heights)}>Can&apos;t be read another way</Check>
         </Tile>
+        <Tile title={`Normal round 3: ${n3.count} cubes`} heights={n3.heights}>
+          <Check ok={looksRight(n3.heights)}>Can&apos;t be read another way</Check>
+        </Tile>
+        <Tile title={`Normal round 8: ${n8.count} cubes`} heights={n8.heights}>
+          <Check ok={looksRight(n8.heights)}>Can&apos;t be read another way</Check>
+        </Tile>
       </div>
 
-      <h2 className="text-xl font-extrabold">4. Every pile</h2>
+      <h2 className="text-xl font-extrabold">5. Every pile</h2>
       <p className="text-sm text-ink-soft">
         Before this page: 1,800 piles checked (60 games of each level, all 10 rounds): 0 could fool
         you, every count in its range, every pattern with all its gaps.

@@ -465,7 +465,7 @@ export function Tally({
   compact = false,
   collapse = false,
 }: {
-  /** No name: the card's outline and number in their colour say who it is (as Colour Match). */
+  /** No name: the card's outline in their colour says who it is (as Colour Match); the number stays plain. */
   who?: string;
   colour: Colour;
   value: number;
@@ -510,7 +510,7 @@ export function Tally({
           {who}
         </span>
       )}
-      <span style={who ? undefined : { color: colour.ink }}>
+      <span>
         <CountNumber
           value={value}
           look={tick}

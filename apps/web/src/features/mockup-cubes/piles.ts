@@ -251,9 +251,60 @@ export function falseWall(h: number[][]): boolean {
   return false;
 }
 
-/** Fair all round: every stack's top shows, the picture can't be a different pile, and no false walls. */
+/**
+ * Round 8 (the owner, Normal rounds 3 and 8): two separate clumps of cubes whose corners touch in the picture read as
+ * one piece, with part of it floating. Two cubes touch in this view exactly when all three of |dx−dy|, |dx−dz| and
+ * |dy−dz| are 2 or less (the three directions the hexagon's edges face). So: cubes from different clumps (columns
+ * joined side to side) must never touch in the picture; a real gap must look like a gap.
+ */
+export function apart(h: number[][]): boolean {
+  const n = h.length;
+  // Label each column's clump.
+  const comp = h.map((row) => row.map(() => -1));
+  let clumps = 0;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      if (h[y]![x]! === 0 || comp[y]![x]! !== -1) continue;
+      const queue: Array<[number, number]> = [[x, y]];
+      comp[y]![x] = clumps;
+      while (queue.length) {
+        const [cx, cy] = queue.pop()!;
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const) {
+          const [nx, ny] = [cx + dx, cy + dy];
+          if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+          if (h[ny]![nx]! > 0 && comp[ny]![nx]! === -1) {
+            comp[ny]![nx] = clumps;
+            queue.push([nx, ny]);
+          }
+        }
+      }
+      clumps++;
+    }
+  if (clumps <= 1) return true;
+  // Every cube of every column, against every cube of another clump.
+  const cubes: Array<[number, number, number, number]> = [];
+  h.forEach((row, y) =>
+    row.forEach((hh, x) => {
+      for (let z = 0; z < hh; z++) cubes.push([x, y, z, comp[y]![x]!]);
+    }),
+  );
+  for (const [x, y, z, c] of cubes)
+    for (const [x2, y2, z2, c2] of cubes) {
+      if (c2 <= c) continue;
+      const [dx, dy, dz] = [x2 - x, y2 - y, z2 - z];
+      if (Math.abs(dx - dy) <= 2 && Math.abs(dx - dz) <= 2 && Math.abs(dy - dz) <= 2) return false;
+    }
+  return true;
+}
+
+/** Fair all round:/** Fair all round: every stack's top shows, the picture can't be a different pile, no false walls, real gaps show. */
 export function looksRight(h: number[][]): boolean {
-  return unfairStacks(h).length === 0 && !ambiguous(h) && !falseWall(h);
+  return unfairStacks(h).length === 0 && !ambiguous(h) && !falseWall(h) && apart(h);
 }
 
 export function makePile(seed: number, round: Round): Pile {
@@ -284,7 +335,11 @@ export function makePile(seed: number, round: Round): Pile {
   } else {
     // Again until it's fair and its count lands in the round's range (the same seed makes the same tries).
     const fits = (h: number[][]) =>
-      total(h) >= round.min! && total(h) <= round.max! && !ambiguous(h) && !falseWall(h);
+      total(h) >= round.min! &&
+      total(h) <= round.max! &&
+      !ambiguous(h) &&
+      !falseWall(h) &&
+      apart(h);
     heights = makeFair(randomHeights(r, n, round.maxHeight!));
     for (let i = 0; i < 4000 && !fits(heights); i++)
       heights = makeFair(randomHeights(r, n, round.maxHeight!));

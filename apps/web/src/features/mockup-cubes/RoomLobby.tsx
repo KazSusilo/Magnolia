@@ -9,7 +9,7 @@ import { LOBBY_ACTIVITIES } from "@/features/activities/activities";
 import { ActivityPicker } from "@/features/lobby/ActivityPicker";
 import { ThemeToggle } from "@/features/theme/theme";
 import { BLUE, PINK, type Colour } from "./draw";
-import { NAME, useLine } from "./panel";
+import { ABOUT, NAME } from "./panel";
 
 function Camera({ who, colour }: { who: string; colour: Colour }) {
   return (
@@ -36,7 +36,7 @@ function Camera({ who, colour }: { who: string; colour: Colour }) {
 }
 
 export function RoomLobby() {
-  const about = useLine("about");
+  const about = ABOUT;
   const router = useRouter();
   const activities = [...LOBBY_ACTIVITIES];
   activities.splice(4, 0, {

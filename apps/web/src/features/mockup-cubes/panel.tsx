@@ -6,7 +6,8 @@
 //
 // Locked in (round 4): the name Stacked with the boxes icon; both press Next after a reveal; counting starts at 0;
 // a cube the same size all game; scored on time, 5 s for each cube off. Round 5: lilac stone cubes in both modes on a
-// lilac window; "Partner", never a made-up name.
+// lilac window; "Partner", never a made-up name. Round 6: the crown line; the plain how-it's-played; the cubes show in
+// the counting window with the controls hidden; counting rolls in with a little bounce.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -19,70 +20,47 @@ export const OPTIONS = {
     label: "Home card line",
     choices: [
       ["counts", "A counting game where every cube counts"],
-      ["ups", "A counting game with all its ups and downs"],
-      ["stacks", "A counting game that really stacks up"],
-      ["on", "A counting game you can count on"],
-      ["blink", "A counting game, block by block and blink by blink"],
+      ["peeks", "A counting game of quick peeks and hidden blocks"],
+      ["adds", "A counting game where it all adds up"],
+      ["top", "A counting game, take it from the top"],
+      ["pressure", "A counting game where the pressure stacks up"],
+      ["blinks", "A counting game of blocks, blinks, and bold guesses"],
     ],
     def: "counts",
   },
-  tagline: {
-    label: "Its page's line",
+  sum: {
+    label: "The reveal's sum (card size)",
     choices: [
-      ["crown", "Stack it up, count it down, sharpest eye takes the crown"],
-      ["lock", "Count the blocks, beat the clock, quickest eye has it on lock"],
-      ["mile", "Peek the pile, count in style, sharpest eye wins by a mile"],
-      ["bout", "Blink, it's gone, now count it out, sharpest eye wins the bout"],
+      ["fixed", "Cards are full size all round (room saved for the sum)"],
+      ["ticker", "Cards stay small; the sum rolls by in one line"],
     ],
-    def: "crown",
-  },
-  about: {
-    label: "How it's played (lobby and settings)",
-    choices: [
-      [
-        "see",
-        "See a stack of cubes for a moment, then count them from memory, quickest and closest wins",
-      ],
-      [
-        "glimpse",
-        "Catch a glimpse of a pile of cubes, then count how many you saw, quick and close wins",
-      ],
-      [
-        "gone",
-        "A stack of cubes shows up, then it's gone, how many were there? Closest and quickest wins",
-      ],
-      [
-        "build",
-        "Someone's built a stack of cubes, take a quick look, then count them up, closest and fastest wins",
-      ],
-    ],
-    def: "see",
-  },
-  show: {
-    label: "While the cubes show",
-    choices: [
-      ["same", "Same window as counting, controls hidden"],
-      ["big", "A bigger square window on its own (round 4's)"],
-    ],
-    def: "same",
+    def: "fixed",
   },
   lock: {
     label: "Locked in looks",
     choices: [
-      ["click", "A corner padlock that clicks shut"],
+      ["click", "Just the corner padlock (the glow means the round's winner)"],
       ["glow", "The corner padlock, and a glow in your colour"],
     ],
     def: "click",
   },
-  tick: {
-    label: "Counting up or down",
+  note: {
+    label: "Settings: a hint",
     choices: [
-      ["roll", "Rolls like a meter (round 4's)"],
-      ["meter", "Odometer: old number rolls out as the new rolls in"],
-      ["bounce", "Rolls in with a little bounce"],
-      ["reel", "Turns over like a slot reel"],
+      ["under", "Don't forget the cubes hiding underneath"],
+      ["psst", "Psst: count the ones holding the others up too"],
+      ["cant", "Remember the cubes you can't see"],
+      ["none", "No hint"],
     ],
-    def: "roll",
+    def: "under",
+  },
+  roundN: {
+    label: "Get ready: which round",
+    choices: [
+      ["bar", "Only in the glass bar (as the other games)"],
+      ["box", "Also at the top of the countdown box"],
+    ],
+    def: "bar",
   },
 } as const satisfies Record<
   string,
@@ -111,12 +89,17 @@ export function useMockup(k: OptionKey): string {
 }
 
 /** An option's words (the lines), not its key. */
-export function useLine(k: "card" | "tagline" | "about"): string {
+export function useLine(k: "card" | "note"): string {
   const v = useMockup(k);
   return (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).find(
     ([x]) => x === v,
   )![1];
 }
+
+/** Locked in (round 6): its page's line, and how it's played. */
+export const TAGLINE = "Stack it up, count it down, sharpest eye takes the crown";
+export const ABOUT =
+  "See a stack of cubes for a moment, then count them from memory, quickest and closest wins";
 
 function choose(k: OptionKey, v: string) {
   localStorage.setItem(`mockup:cc:${k}`, v);

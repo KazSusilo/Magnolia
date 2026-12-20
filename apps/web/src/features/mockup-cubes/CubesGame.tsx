@@ -27,19 +27,21 @@ import {
   Kbd,
   LockedMark,
   lockedFrame,
+  off,
   partnerAnswer,
   PENALTY_S,
   PINK,
-  RoundTally,
+  Tally,
   roundSeconds,
   STYLE,
   useHold,
   type Answer,
   type Colour,
   type LockLook,
+  type SumLook,
   type TickLook,
 } from "./draw";
-import { JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
+import { ABOUT, JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile, type Difficulty, type Pile, type Round } from "./piles";
 
 const PARTNER = "Partner";
@@ -57,7 +59,9 @@ const NOBODY: Ready = { host: false, guest: false };
 
 export function CubesGame() {
   const lockLook = useMockup("lock") as LockLook;
-  const tickLook = useMockup("tick") as TickLook;
+  const tickLook: TickLook = "bounce"; // (locked in, round 6)
+  const sumLook = useMockup("sum") as SumLook;
+  const roundN = useMockup("roundN");
   const paint = usePaint();
   const [screen, setScreen] = useState<Screen>("settings");
   const [mineLevel, setMineLevel] = useState<Difficulty>("normal");
@@ -75,7 +79,6 @@ export function CubesGame() {
   const [theirs, setTheirs] = useState<Answer | null>(null);
   // Between rounds: what's on screen slides away first (the owner, round 5: "you kind of just cut").
   const [leaving, setLeaving] = useState(false);
-  const showLook = useMockup("show");
   const cue = useRef(0);
   const rounds = LEVELS[mineLevel];
   const round = only ?? rounds[i]!;
@@ -87,7 +90,8 @@ export function CubesGame() {
   );
   const youIn = mine.length > i;
   const canCount = screen === "count" && !youIn;
-  const last = !!only || i + 1 >= rounds.length;
+  // (A jumped-to round is never the last: it has Next, back to the settings.)
+  const last = !only && i + 1 >= rounds.length;
 
   // The pretend partner: follows your difficulty after a moment; presses Ready (or Next) a moment after you.
   useEffect(() => {
@@ -128,6 +132,12 @@ export function CubesGame() {
     }, 320);
   }, [only, i, rounds.length, begin]);
 
+  // The last round's reveal: who won once both sums are done (about 3 s), and a moment to see them.
+  useEffect(() => {
+    if (screen !== "reveal" || !last || leaving) return;
+    const id = setTimeout(next, 6500);
+    return () => clearTimeout(id);
+  }, [screen, last, leaving, next]);
   useEffect(() => {
     if (ready.host && ready.guest) {
       if (screen === "settings") {
@@ -259,7 +269,7 @@ export function CubesGame() {
   const you = mine[i];
   const revealing = screen === "reveal" && !!you;
   const shownRounds = only ? [round] : rounds;
-  const same = showLook === "same";
+  const same = true; // the cubes show in the counting window, controls hidden (locked in, round 6)
   const yourTotal = you ? roundSeconds(you, pile.count) : 0;
   const theirTotal = roundSeconds(partner, pile.count);
   const lockedNow = screen === "count" || screen === "reveal";
@@ -274,13 +284,13 @@ export function CubesGame() {
       />
     ) : screen === "ready" ? (
       <div className="flex flex-col items-center gap-3">
-        {/* Round N slides in, then the countdown (round 5: a moment between rounds, not a cut). */}
-        <p className="cc-slide flex items-baseline gap-2">
-          <span className="text-sm font-bold text-ink-soft">Round</span>
-          <span className="text-3xl font-black tabular-nums">{only ? 1 : i + 1}</span>
-          <span className="text-sm font-bold text-ink-soft">of {only ? 1 : rounds.length}</span>
-        </p>
-        <div className="grid aspect-square w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
+        {/* Which round: the glass bar shows it (as the other games); or also at the top of this box (the panel). */}
+        <div className="relative grid aspect-square w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
+          {roundN === "box" && (
+            <span className="absolute top-5 rounded-full bg-secondary px-3 py-1 text-sm font-bold text-ink-soft tabular-nums">
+              Round {only ? 1 : i + 1} of {only ? 1 : rounds.length}
+            </span>
+          )}
           <span key={left} className="cs-pop text-[9rem] leading-none font-black tabular-nums">
             {Math.max(1, left)}
           </span>
@@ -342,12 +352,17 @@ export function CubesGame() {
               tickLook={tickLook}
             />
           </div>
+        ) : screen === "reveal" && last ? (
+          // The last round (as the other games): no button; who won comes up after the sums.
+          <p className="flex h-12 items-center text-sm font-bold text-ink-soft">
+            That was the last round
+          </p>
         ) : screen === "reveal" ? (
           <ReadyBox
             you="host"
             ready={ready}
             partnerName={PARTNER}
-            label={last ? "See who won" : "Next"}
+            label="Next"
             pressedLabel="Not yet"
             onReady={(r) => setReady((x) => ({ ...x, host: r }))}
             buttonClass="w-full max-w-md"
@@ -394,12 +409,16 @@ export function CubesGame() {
         <div className="order-2 flex flex-col gap-3 lg:order-1">
           <Camera who="You" colour={BLUE} locked={lockedNow && youIn} look={lockLook} />
           {revealing && (
-            <RoundTally
+            <Tally
               who="You"
               colour={BLUE}
-              a={you!}
+              value={you!.value}
+              ms={you!.ms}
               count={pile.count}
+              revealed
               won={yourTotal <= theirTotal}
+              sum={sumLook}
+              tick={tickLook}
               start={500}
             />
           )}
@@ -413,12 +432,16 @@ export function CubesGame() {
         <div className="order-3 flex flex-col gap-3">
           <Camera who={PARTNER} colour={PINK} locked={lockedNow && partnerIn} look={lockLook} />
           {revealing && (
-            <RoundTally
+            <Tally
               who={PARTNER}
               colour={PINK}
-              a={partner}
+              value={partner.value}
+              ms={partner.ms}
               count={pile.count}
+              revealed
               won={theirTotal < yourTotal}
+              sum={sumLook}
+              tick={tickLook}
               start={500}
             />
           )}
@@ -516,7 +539,9 @@ function Settings({
   ready: Ready;
   onReady: (r: boolean) => void;
 }) {
-  const about = useLine("about");
+  const about = ABOUT;
+  const hintLine = useLine("note");
+  const hint = useMockup("note") === "none" ? null : hintLine;
   const agree = mine === theirs;
   const key = (k: string, icon: ReactNode, what: string) => (
     <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-card px-2 py-3 shadow-[0_0_0_2px_var(--border)]">
@@ -579,6 +604,7 @@ function Settings({
           {key("J", <Plus className="size-4" strokeWidth={3} />, "One more")}
           {key("Space", <Lock className="size-3.5" strokeWidth={3} />, "Lock in")}
         </div>
+        {hint && <p className="text-center text-xs font-bold text-ink-soft">{hint}</p>}
       </div>
       <ReadyBox
         you="host"
@@ -745,24 +771,38 @@ function Won({
       </span>
       <span className="text-4xl font-black tabular-nums">{secs(t.time + t.penalty)}</span>
       <span className="text-xs font-bold text-ink-soft tabular-nums">
-        {secs(t.time)} counting{t.penalty > 0 ? ` + ${t.penalty} s off` : ", nothing off"}
+        {secs(t.time)}
+        {t.penalty > 0 && (
+          <>
+            {" + "}
+            <span className="text-pink-ink">{t.penalty} s</span>
+          </>
+        )}
       </span>
     </div>
   );
+  // Each answer: the number with how far off beside it (the owner, round 6), the time, and what it cost.
   const cell = (r: (typeof rows)[number], w: "you" | "partner", colour: Colour) => {
     const ans = r[w]!;
     const miss = Math.abs(ans.value - r.pile.count);
     return (
       <span className="flex flex-col items-center leading-tight">
-        <span className="text-sm font-black tabular-nums" style={{ color: colour.ink }}>
-          {ans.value}
+        <span className="flex items-start">
+          <span className="text-sm font-black tabular-nums" style={{ color: colour.ink }}>
+            {ans.value}
+          </span>
+          {miss > 0 && (
+            <span className="ml-px text-[9px] leading-none font-black text-pink-ink tabular-nums">
+              {off(ans.value, r.pile.count)}
+            </span>
+          )}
         </span>
         <span className="text-[10px] font-bold text-ink-soft tabular-nums">
           {secs(ans.ms / 1000)}
         </span>
         {miss > 0 && (
-          <span className="rounded-full bg-pink-tint px-1 text-[10px] font-black text-pink-ink">
-            +{miss * PENALTY_S}
+          <span className="rounded-full bg-pink-tint px-1 text-[10px] font-black whitespace-nowrap text-pink-ink tabular-nums">
+            +{miss * PENALTY_S} s
           </span>
         )}
       </span>
@@ -774,9 +814,6 @@ function Won({
         <Trophy aria-hidden className="size-8 text-primary" />
         {outcome === "you" ? "You win!" : outcome === "partner" ? `${PARTNER} wins!` : "Draw"}
       </h1>
-      <p className="-mt-2 text-center text-xs text-ink-soft">
-        The lowest total wins: your time, plus {PENALTY_S} s for every cube off
-      </p>
       <div className="flex w-full gap-3">
         {card("You", you, BLUE, outcome === "you")}
         {card(PARTNER, alex, PINK, outcome === "partner")}
@@ -788,11 +825,13 @@ function Won({
             className="cc-rise flex flex-col items-center gap-0.5 rounded-[14px] bg-card p-1 shadow-[0_0_0_2px_var(--border)]"
             style={{ animationDelay: `${k * 70}ms` }}
           >
-            <span className="text-[10px] font-bold text-ink-soft">Round {k + 1}</span>
-            <div className="aspect-square w-full">
+            <span className="flex w-full items-baseline justify-between px-1">
+              <span className="text-[10px] font-bold text-ink-soft">{k + 1}</span>
+              <span className="text-sm font-black tabular-nums">{r.pile.count}</span>
+            </span>
+            <div className="aspect-[4/3] w-full">
               <CubePile pile={r.pile} still />
             </div>
-            <span className="text-sm font-black tabular-nums">{r.pile.count}</span>
             <span className="flex w-full justify-around">
               {cell(r, "you", BLUE)}
               {cell(r, "partner", PINK)}

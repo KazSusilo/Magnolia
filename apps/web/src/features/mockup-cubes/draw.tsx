@@ -440,44 +440,74 @@ export function useCountUp(from: number, to: number, delay: number, ms = 600): n
   return v;
 }
 
+export type SumLook = "fixed" | "ticker";
+
 /**
- * A person's round, added up as you watch (the owner, round 5): their count, how far off (±), their time, then the
- * penalty, 5 s, times how far off, and the round's total counting up. Whoever's lower gets "Takes the round" at the end.
+ * A person's card for a round (round 6: one card, the same size all round). While counting: their number (rolling) and,
+ * once they lock in, the corner padlock. At the reveal, the round adds up as you watch: ± off, their time, + 5 s × off,
+ * then the total; the round's winner glows (no words). Two looks for the sum (the owner: "keep the card the same size"):
+ * - fixed: the card is full size from the start, with room saved for the sum;
+ * - ticker: the card stays small and the sum rolls by in one line, each step replacing the last.
  */
-export function RoundTally({
+export function Tally({
   who,
   colour,
-  a,
+  value,
   count,
-  won,
+  revealed,
+  ms = 0,
+  won = false,
+  locked = false,
+  lock = "click",
+  sum,
+  tick,
   start = 0,
   compact = false,
 }: {
   who: string;
   colour: Colour;
-  a: Answer;
+  value: number;
   count: number;
-  won: boolean;
+  revealed: boolean;
+  ms?: number;
+  won?: boolean;
+  locked?: boolean;
+  lock?: LockLook;
+  sum: SumLook;
+  tick: TickLook;
   start?: number;
   compact?: boolean;
 }) {
-  const miss = Math.abs(a.value - count);
-  const time = a.ms / 1000;
+  const miss = Math.abs(value - count);
+  const time = ms / 1000;
   const at = (k: number) => ({ animationDelay: `${start + k}ms` });
-  // Each step a beat after the last: the count, ±, the time, +5 s, × how far off, = the penalty, then the total.
-  const totalAt = miss ? 2350 : 1100;
+  // Each step a beat after the last: ±, the time, + 5 s, × how far off, = the penalty, then the total.
+  const totalAt = sum === "ticker" ? (miss ? 2400 : 1500) : miss ? 2350 : 1100;
   const doneAt = totalAt + (miss ? 800 : 300);
   const total = useCountUp(time, time + miss * PENALTY_S, start + totalAt, miss ? 700 : 1);
+  const frame = lockedFrame(lock, locked && !revealed, colour);
+  const show = revealed ? "" : "invisible";
+  const chip = (
+    <span
+      className={`cc-pop rounded-full px-2 ${compact ? "text-sm" : "text-base"} font-black tabular-nums ${miss ? "bg-pink-tint text-pink-ink" : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"}`}
+      style={at(300)}
+    >
+      {off(value, count)}
+    </span>
+  );
   return (
     <div
-      className={`cc-rise relative flex flex-col items-center gap-1 rounded-[22px] bg-card ${compact ? "p-2.5" : "p-4"} shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]`}
-      style={at(0)}
+      className={`relative flex flex-col items-center gap-1 rounded-[22px] bg-card ${compact ? "p-2.5" : "p-4"} shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${frame.className}`}
+      style={frame.style}
     >
-      {won && (
+      {revealed && won && (
         <span
           className="cc-glow-in pointer-events-none absolute inset-0 rounded-[22px]"
           style={{ ...at(doneAt), ["--g" as string]: colour.colour }}
         />
+      )}
+      {locked && !revealed && (
+        <LockedMark colour={colour} small className="absolute -top-2 -right-2" />
       )}
       <span
         className={`${compact ? "text-xs" : "text-sm"} font-bold`}
@@ -485,56 +515,142 @@ export function RoundTally({
       >
         {who}
       </span>
-      <span
-        className={`cc-pop ${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
-        style={at(150)}
-      >
-        {a.value}
-      </span>
-      <span
-        className={`cc-pop rounded-full px-2.5 ${compact ? "text-sm" : "text-base"} font-black tabular-nums ${miss ? "bg-pink-tint text-pink-ink" : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"}`}
-        style={at(500)}
-      >
-        {off(a.value, count)}
-      </span>
-      <div
-        className={`mt-0.5 flex flex-wrap items-center justify-center gap-1 ${compact ? "text-xs" : "text-sm"} font-bold tabular-nums`}
-      >
-        <span className="cc-pop text-ink-soft" style={at(850)}>
-          {time.toFixed(1)} s
-        </span>
-        {miss > 0 && (
-          <>
-            <span className="cc-pop text-ink-soft" style={at(1150)}>
-              +
-            </span>
-            <span
-              className="cc-pop rounded-full bg-pink-tint px-1.5 text-pink-ink"
-              style={at(1150)}
-            >
-              {PENALTY_S} s
-            </span>
-            <span className="cc-pop text-pink-ink" style={at(1500)}>
-              × {miss}
-            </span>
-            <span className="cc-pop font-black text-pink-ink" style={at(1850)}>
-              = {miss * PENALTY_S} s
-            </span>
-          </>
-        )}
-      </div>
-      <span
-        className={`cc-pop mt-0.5 w-full border-t-2 border-dashed border-ink-soft/20 pt-1 text-center ${compact ? "text-xl" : "text-2xl"} font-black tabular-nums`}
-        style={at(totalAt)}
-      >
-        {total.toFixed(1)} s
-      </span>
-      <span
-        className={`cc-pop h-5 rounded-full px-2 text-xs leading-5 font-extrabold ${won ? "text-white" : "invisible"}`}
-        style={{ ...at(doneAt), background: colour.colour }}
-      >
-        Takes the round
-      </span>
+      {sum === "fixed" ? (
+        <>
+          <CountNumber
+            value={value}
+            look={tick}
+            className={`${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
+          />
+          <span className={show}>
+            {revealed ? chip : <span className="px-2 text-base">0</span>}
+          </span>
+          <div
+            className={`${show} mt-0.5 flex h-5 flex-nowrap items-center justify-center gap-1 ${compact ? "text-xs" : "text-sm"} font-bold whitespace-nowrap tabular-nums`}
+          >
+            {revealed && (
+              <>
+                <span className="cc-pop text-ink-soft" style={at(700)}>
+                  {time.toFixed(1)} s
+                </span>
+                {miss > 0 && (
+                  <>
+                    <span className="cc-pop text-ink-soft" style={at(1050)}>
+                      +
+                    </span>
+                    <span
+                      className="cc-pop rounded-full bg-pink-tint px-1.5 text-pink-ink"
+                      style={at(1050)}
+                    >
+                      {PENALTY_S} s
+                    </span>
+                    <span className="cc-pop text-pink-ink" style={at(1450)}>
+                      × {miss}
+                    </span>
+                    <span className="cc-pop font-black text-pink-ink" style={at(1850)}>
+                      = {miss * PENALTY_S} s
+                    </span>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          <span
+            className={`${show} mt-0.5 w-full border-t-2 border-dashed border-ink-soft/20 pt-1 text-center ${compact ? "text-xl" : "text-2xl"} font-black tabular-nums`}
+          >
+            {revealed ? (
+              <span className="cc-pop inline-block" style={at(totalAt)}>
+                {total.toFixed(1)} s
+              </span>
+            ) : (
+              "0"
+            )}
+          </span>
+        </>
+      ) : (
+        <>
+          {/* The ± sits beside the number (out of the flow), so the card never grows. */}
+          <span className="relative">
+            <CountNumber
+              value={value}
+              look={tick}
+              className={`${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
+            />
+            {revealed && (
+              <span className="absolute top-1/2 left-full ml-1.5 -translate-y-1/2">{chip}</span>
+            )}
+          </span>
+          <Ticker
+            on={revealed}
+            start={start}
+            compact={compact}
+            steps={[
+              [
+                700,
+                <span key="t" className="text-ink-soft">
+                  {time.toFixed(1)} s
+                </span>,
+              ],
+              ...(miss
+                ? ([
+                    [
+                      1300,
+                      <span key="p" className="text-pink-ink">
+                        + {PENALTY_S} s × {miss}
+                      </span>,
+                    ],
+                    [
+                      1850,
+                      <span key="e" className="text-pink-ink">
+                        + {miss * PENALTY_S} s
+                      </span>,
+                    ],
+                  ] as const)
+                : []),
+              [
+                totalAt,
+                <span key="s" className="font-black">
+                  {total.toFixed(1)} s
+                </span>,
+              ],
+            ]}
+          />
+        </>
+      )}
     </div>
+  );
+}
+
+/** One line that rolls from step to step (the ticker look), the same size whatever it says. */
+function Ticker({
+  on,
+  start,
+  steps,
+  compact,
+}: {
+  on: boolean;
+  start: number;
+  steps: ReadonlyArray<readonly [number, ReactNode]>;
+  compact: boolean;
+}) {
+  const [k, setK] = useState(-1);
+  useEffect(() => {
+    if (!on) return;
+    const ids = steps.map(([ms], n) => setTimeout(() => setK(n), start + ms));
+    return () => ids.forEach(clearTimeout);
+    // (The steps' times, not their nodes: the total's node changes as it counts up.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, start, steps.map(([ms]) => ms).join()]);
+  const step = on && k >= 0 ? steps[Math.min(k, steps.length - 1)]![1] : null;
+  return (
+    <span
+      className={`relative grid h-7 w-full place-items-center overflow-hidden ${compact ? "text-base" : "text-lg"} font-bold whitespace-nowrap tabular-nums`}
+    >
+      {step && (
+        <span key={on ? k : -1} className="cc-bounce-up block">
+          {step}
+        </span>
+      )}
+    </span>
   );
 }

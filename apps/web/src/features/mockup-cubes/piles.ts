@@ -114,6 +114,59 @@ function randomHeights(r: () => number, n: number, maxH: number): number[][] {
 
 const total = (h: number[][]) => h.flat().reduce((a, b) => a + b, 0);
 
+/**
+ * How much of a cube you can see (0 to 1): points spread over its three faces towards you (the top, the right
+ * side, the front side), each followed towards your eye; a point counts if no cube is in the way. Your eye looks
+ * along (1, 1, 1) in grid steps, the way the pile is drawn.
+ */
+export function seen(heights: number[][], x: number, y: number, z: number): number {
+  const n = heights.length;
+  const solid = (i: number, j: number, k: number) =>
+    i >= 0 && j >= 0 && i < n && j < n && k >= 0 && k < heights[j]![i]!;
+  const maxH = Math.max(...heights.flat());
+  const S = [0.1, 0.3, 0.5, 0.7, 0.9];
+  let open = 0;
+  let all = 0;
+  const look = (px: number, py: number, pz: number) => {
+    all++;
+    for (let t = 0.02; px + t < n + 0.01 && py + t < n + 0.01 && pz + t < maxH + 0.01; t += 0.04)
+      if (solid(Math.floor(px + t), Math.floor(py + t), Math.floor(pz + t))) return;
+    open++;
+  };
+  for (const a of S)
+    for (const b of S) {
+      look(x + a, y + b, z + 1); // the top
+      look(x + 1, y + a, z + b); // the right side
+      look(x + a, y + 1, z + b); // the front side
+    }
+  return open / all;
+}
+
+/** A stack's top must show at least this much: you can see it's there (and so everything under it). */
+export const FAIR_SEEN = 0.2;
+
+/**
+ * Fair (the owner): every cube you can't see must be held up by one you can. So the top cube of every stack has
+ * to show; a stack hidden all the way up could just as well not be there.
+ */
+export function unfairStacks(heights: number[][]): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  heights.forEach((row, y) =>
+    row.forEach((h, x) => {
+      if (h > 0 && seen(heights, x, y, h - 1) < FAIR_SEEN) out.push([x, y]);
+    }),
+  );
+  return out;
+}
+
+/** Takes away every stack you couldn't see, until none is left (taking one away can uncover others). */
+function makeFair(heights: number[][]): number[][] {
+  const h = heights.map((row) => [...row]);
+  for (let bad = unfairStacks(h); bad.length; bad = unfairStacks(h))
+    for (const [x, y] of bad) h[y]![x] = 0;
+  return h;
+}
+
 export function makePile(seed: number, round: Round): Pile {
   const r = rng(seed);
   const n = round.size;
@@ -121,16 +174,24 @@ export function makePile(seed: number, round: Round): Pile {
   if (round.pattern) {
     const { layers, gaps } = round.pattern;
     heights = Array.from({ length: n }, () => Array.from({ length: n }, () => layers));
-    const cells = shuffled(
-      Array.from({ length: n * n }, (_, i) => [i % n, Math.floor(i / n)] as const),
+    // One gap at a time, kept only if you could see it (a gap hidden behind the block would be unfair too).
+    let made = 0;
+    for (const i of shuffled(
+      Array.from({ length: n * n }, (_, k) => k),
       r,
-    );
-    for (const [x, y] of cells.slice(0, gaps)) heights[y]![x] = layers - 1;
+    )) {
+      if (made === gaps) break;
+      const [x, y] = [i % n, Math.floor(i / n)];
+      heights[y]![x] = layers - 1;
+      if (unfairStacks(heights).length) heights[y]![x] = layers;
+      else made++;
+    }
   } else {
-    // Try again until the count lands in the round's range (the same seed makes the same tries, so the same pile).
-    heights = randomHeights(r, n, round.maxHeight!);
-    for (let i = 0; i < 400 && (total(heights) < round.min! || total(heights) > round.max!); i++)
-      heights = randomHeights(r, n, round.maxHeight!);
+    // Again until it's fair and its count lands in the round's range (the same seed makes the same tries).
+    const fits = (h: number[][]) => total(h) >= round.min! && total(h) <= round.max!;
+    heights = makeFair(randomHeights(r, n, round.maxHeight!));
+    for (let i = 0; i < 400 && !fits(heights); i++)
+      heights = makeFair(randomHeights(r, n, round.maxHeight!));
   }
   const spots = shuffled(
     heights.flatMap((row, y) => row.map((h, x) => ({ x, y, z: h }))),
@@ -143,19 +204,13 @@ export function makePile(seed: number, round: Round): Pile {
   return { heights, balls, count: total(heights) };
 }
 
-/** How many cubes can't be seen at all from the front (each one counted only by working it out). An estimate. */
+/** How many cubes you can't see at all (each one held up by one you can, so you can work it out). */
 export function hiddenCount(p: Pile): number {
-  const n = p.heights.length;
-  let seen = 0;
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const h = p.heights[y]![x]!;
-      for (let z = 0; z < h; z++) {
-        const top = z === h - 1;
-        const right = x + 1 < n ? p.heights[y]![x + 1]! : 0;
-        const front = y + 1 < n ? p.heights[y + 1]![x]! : 0;
-        if (top || right <= z || front <= z) seen++;
-      }
-    }
-  return p.count - seen;
+  let hidden = 0;
+  p.heights.forEach((row, y) =>
+    row.forEach((h, x) => {
+      for (let z = 0; z < h; z++) if (seen(p.heights, x, y, z) === 0) hidden++;
+    }),
+  );
+  return hidden;
 }

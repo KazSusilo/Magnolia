@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Accent, Activity } from "./activities";
+import { MockName } from "@/features/mockup-cubes/panel";
 
 // Full class names (not built from strings) so Tailwind can find them.
 const ACCENT_STYLES: Record<Accent, { tile: string; hoverShadow: string; cta: string }> = {
@@ -24,7 +25,9 @@ export function ActivityCard({ activity }: { activity: Activity }) {
       <span aria-hidden className={`grid size-12 place-items-center rounded-2xl ${styles.tile}`}>
         <Icon className="size-6" strokeWidth={2} />
       </span>
-      <span className="text-xl leading-tight font-black">{name}</span>
+      <span className="text-xl leading-tight font-black">
+        {activity.id === "cubes" ? <MockName /> : name}
+      </span>
       <span className="text-sm leading-snug text-ink-soft">{description}</span>
     </>
   );

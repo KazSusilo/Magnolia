@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { MockupPanel } from "@/features/mockup-cubes/panel";
 import { Atkinson_Hyperlegible, Caveat, Gaegu, Nunito } from "next/font/google";
 import { SiteStats } from "@/features/stats/SiteStats";
 import { themeScript } from "@/features/theme/theme";
@@ -53,6 +54,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body className="min-h-dvh font-sans text-foreground antialiased">
         {children}
+        {/* MOCKUP: the options to compare (exp/cube-count-mockups only). */}
+        <MockupPanel />
         {/* #52: the stats (off without a project key). */}
         <SiteStats />
       </body>

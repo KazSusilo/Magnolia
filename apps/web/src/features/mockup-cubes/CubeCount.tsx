@@ -9,6 +9,7 @@ import { COLOURS } from "@magnolia/shared";
 import { Check, Lock, Minus, Play, Plus, Shuffle } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { panel } from "@/components/ui/styles";
+import { ThemeToggle } from "@/features/theme/theme";
 import {
   hiddenCount,
   LEVELS,
@@ -33,7 +34,7 @@ type P2 = [number, number];
 const P = (x: number, y: number, z: number): P2 => [(x - y) * W, (x + y) * H - z];
 const poly = (pts: P2[]) => pts.map(([a, b]) => `${a.toFixed(3)},${b.toFixed(3)}`).join(" ");
 
-const STYLE = `
+export const STYLE = `
 .cc-stone { --cc-top: #f7f6f2; --cc-l: #dedbd3; --cc-r: #bfbbb1; --cc-line: #6f6a60; }
 .dark .cc-stone { --cc-top: #dcd9ea; --cc-l: #ada8c4; --cc-r: #8b86a6; --cc-line: #2a2545; }
 .cc-sky { --cc-top: #d9eafc; --cc-l: #acd0f4; --cc-r: #87b5e7; --cc-line: #2f5f99; }
@@ -58,6 +59,7 @@ const STYLE = `
 @media (prefers-reduced-motion: reduce) { .cc-ball, .cc-shade { animation: none } }
 
 /* Flying: from fully off the left of the window to fully off the right (the pile is 42% of the window wide). */
+@keyframes cc-fly-v { from { transform: translateX(-100%) } to { transform: translateX(var(--cc-to)) } }
 @keyframes cc-fly { from { transform: translateX(-100%) } to { transform: translateX(238.1%) } }
 @keyframes cc-flash { 0% { opacity: 0 } 8% { opacity: 1 } 92% { opacity: 1 } 100% { opacity: 0 } }
 @keyframes cc-pop { 0% { transform: scale(.4); opacity: 0 } 60% { transform: scale(1.18); opacity: 1 } 100% { transform: scale(1) } }
@@ -68,7 +70,17 @@ const STYLE = `
 `;
 
 /** A pile, drawn back to front so nearer cubes cover the ones behind, on its floor grid. */
-export function CubePile({ pile, still = false }: { pile: Pile; still?: boolean }) {
+export function CubePile({
+  pile,
+  still = false,
+  frame,
+}: {
+  pile: Pile;
+  still?: boolean;
+  /** Draw at one scale for the whole game (the biggest floor and tallest stack it can have), the pile centred in it,
+   * so a cube is the same size every round. Without it, the pile fills the picture. */
+  frame?: { size: number; height: number };
+}) {
   const gid = useId().replace(/:/g, "");
   const n = pile.heights.length;
   const maxZ = Math.max(...pile.heights.flat(), 1);
@@ -140,7 +152,15 @@ export function CubePile({ pile, still = false }: { pile: Pile; still?: boolean 
   const pad = 0.25;
   // Room above for the balls' bounce (only as much as the highest one needs).
   const top = Math.max(maxZ, ...pile.balls.map((b) => b.z + 2 * BALL_R + BOUNCE + 0.1)) + pad;
-  const vb = [-n * W - pad, -top, 2 * n * W + 2 * pad, top + 2 * n * H + pad];
+  let vb = [-n * W - pad, -top, 2 * n * W + 2 * pad, top + 2 * n * H + pad];
+  let shift = 0;
+  if (frame) {
+    const N = frame.size;
+    const T = frame.height + 2 * BALL_R + BOUNCE + 0.1 + pad;
+    vb = [-N * W - pad, -T, 2 * N * W + 2 * pad, T + 2 * N * H + pad];
+    // (The pile's middle on the frame's middle.)
+    shift = vb[1]! + vb[3]! / 2 - (-top + (top + 2 * n * H + pad) / 2);
+  }
   const grid: React.ReactNode[] = [];
   for (let i = 0; i <= n; i++) {
     const [a, b] = [P(i, 0, 0), P(i, n, 0)];
@@ -159,39 +179,41 @@ export function CubePile({ pile, still = false }: { pile: Pile; still?: boolean 
           <stop offset="1" stopColor={`color-mix(in oklch, ${BALL} 70%, black)`} />
         </radialGradient>
       </defs>
-      <polygon
-        points={poly([P(0, 0, 0), P(n, 0, 0), P(n, n, 0), P(0, n, 0)])}
-        fill="color-mix(in oklch, var(--foreground) 6%, transparent)"
-      />
-      <g
-        stroke="color-mix(in oklch, var(--foreground) 40%, transparent)"
-        strokeWidth={0.03}
-        strokeLinecap="round"
-      >
-        {grid}
+      <g transform={`translate(0 ${shift.toFixed(3)})`}>
+        <polygon
+          points={poly([P(0, 0, 0), P(n, 0, 0), P(n, n, 0), P(0, n, 0)])}
+          fill="color-mix(in oklch, var(--foreground) 6%, transparent)"
+        />
+        <g
+          stroke="color-mix(in oklch, var(--foreground) 40%, transparent)"
+          strokeWidth={0.03}
+          strokeLinecap="round"
+        >
+          {grid}
+        </g>
+        {items}
       </g>
-      {items}
     </svg>
   );
 }
 
-interface Answer {
+export interface Answer {
   value: number;
   ms: number;
 }
 type Phase = "ready" | "show" | "answer" | "reveal" | "end";
 
-function partnerAnswer(seed: number, count: number, round: number): Answer {
+export function partnerAnswer(seed: number, count: number, round: number): Answer {
   const r = rng(seed * 7 + 11);
   const miss = r() < 0.2 + round * 0.05 ? (r() < 0.5 ? -1 : 1) * (1 + Math.floor(r() * 2)) : 0;
   return { value: Math.max(0, count + miss), ms: Math.round(1800 + r() * 3200 + round * 120) };
 }
 
-const off = (a: number, count: number) =>
+export const off = (a: number, count: number) =>
   a === count ? "Spot on" : `${Math.abs(a - count)} ${a < count ? "short" : "over"}`;
 
 /** Hold to keep counting: one step at once, then quicker steps after a moment. */
-function useHold(step: () => void, enabled: boolean) {
+export function useHold(step: () => void, enabled: boolean) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stop = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -212,7 +234,7 @@ function useHold(step: () => void, enabled: boolean) {
   };
 }
 
-function Kbd({ children }: { children: string }) {
+export function Kbd({ children }: { children: string }) {
   return (
     <kbd className="rounded-md bg-secondary px-1.5 font-mono text-[11px] font-bold text-ink-soft shadow-[0_2px_0_var(--edge)]">
       {children}
@@ -580,7 +602,7 @@ function Gallery({ rounds, base }: { rounds: Round[]; base: number }) {
             <span className="text-center text-[10px] leading-tight text-ink-soft">
               {round.pattern
                 ? `pattern: ${round.size}×${round.size}${round.pattern.layers > 1 ? `×${round.pattern.layers}` : ""} less ${round.pattern.gaps}`
-                : `${hiddenCount(pile)} hidden`}{" "}
+                : `${hiddenCount(pile)} out of sight`}{" "}
               · {round.pattern ? "flash" : round.show === "fly" ? "flies" : "appears"}{" "}
               {(round.ms / 1000).toFixed(1)} s
               {pile.balls.length > 0 &&
@@ -624,8 +646,13 @@ export function CubeCount() {
   return (
     <div className={`cc-${paint} mx-auto flex min-h-dvh max-w-5xl flex-col gap-4 px-5 py-6`}>
       <style>{STYLE}</style>
-      <header>
-        <p className="text-xs font-bold text-ink-soft">MOCKUP · not a real page · round 2</p>
+      <header className="relative">
+        <div className="absolute top-0 right-0">
+          <ThemeToggle />
+        </div>
+        <p className="text-xs font-bold text-ink-soft">
+          MOCKUP · the difficulty, every round at once · round 3
+        </p>
         <h1 className="text-4xl font-black tracking-tight">Count the cubes</h1>
         <p className={`mt-2 max-w-2xl text-ink-soft ${view === "play" ? "hidden" : ""}`}>
           Every pile is made from random numbers, on a floor grid. Each cube stands on the floor or

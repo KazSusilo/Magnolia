@@ -1,5 +1,5 @@
 import { previewActivities } from "@magnolia/shared";
-import { AudioLines, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
+import { AudioLines, Boxes, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
@@ -83,13 +83,26 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    // MOCKUP (exp/cube-count-mockups): fifth, Doodle sixth; its name comes from the panel.
+    id: "cubes",
+    name: "Stacked",
+    description: "A counting game of quick looks and tall stacks",
+    status: "available",
+    href: "/cubes",
+    accent: "pink",
+    icon: Boxes,
+    about: "See a pile of cubes for a moment, then count them, hidden ones too, most right wins",
+    time: "About 4 minutes",
+    group: "play",
+  },
+  {
     id: "draw",
     name: "Doodle",
     description: "Draw on the same page at the same time",
     status: "coming-soon",
     href: "/draw",
-    // #66 P17: pink now (Dialed In is blue), so the colours still alternate.
-    accent: "pink",
+    // MOCKUP: blue, so the colours still alternate (the cubes game is pink).
+    accent: "blue",
     icon: Brush,
     about: "Draw on the same page at the same time",
     time: "As long as you like",
@@ -104,7 +117,8 @@ export const ACTIVITIES: readonly Activity[] = [
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
 /** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
-export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
+// (MOCKUP: the cubes game isn't in the room's picker.)
+export const LOBBY_ACTIVITIES = ACTIVITIES.filter((a) => a.id !== "cubes").map((a) => ({
   id: a.id,
   name: a.name,
   line:

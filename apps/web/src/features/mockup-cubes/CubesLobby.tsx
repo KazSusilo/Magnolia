@@ -26,14 +26,17 @@ function CubesPicture() {
     const id = setInterval(() => setT((x) => x + 1), 100);
     return () => clearInterval(id);
   }, []);
-  const LOOP = 150; // 15 s
+  const LOOP = 156; // 15.6 s
   const k = t % LOOP;
   const loop = Math.floor(t / LOOP);
   const pile = makePile(7 + (loop % 5), LEVELS.easy[1]!);
   const c = pile.count;
-  const GO = 21; // after 3, 2, 1
+  // First the last round clears (the counters fold away), then 3, 2, 1 (the owner, round 9: not before).
+  const CLEAR = 6;
+  const GO = CLEAR + 21;
   const GONE = GO + 22;
-  const phase = k < GO ? "ready" : k < GONE ? "show" : k < 81 ? "count" : "reveal";
+  const phase =
+    k < CLEAR ? "clear" : k < GO ? "ready" : k < GONE ? "show" : k < 87 ? "count" : "reveal";
   // Even loops you're perfect and your partner's one short; odd loops you go two over and they're perfect.
   const youWin = loop % 2 === 0;
   const plan = (target: number, from: number, rate: number) => {
@@ -72,13 +75,13 @@ function CubesPicture() {
     >
       <style>{STYLE}</style>
       <div className={`${win} relative min-h-0 flex-1 overflow-hidden rounded-[20px]`}>
-        {phase === "ready" ? (
+        {phase === "clear" ? null : phase === "ready" ? (
           <div className="absolute inset-0 grid place-items-center">
             <span
-              key={Math.floor(k / 7)}
+              key={Math.floor((k - CLEAR) / 7)}
               className="cs-pop text-8xl leading-none font-black tabular-nums"
             >
-              {3 - Math.floor(k / 7)}
+              {3 - Math.floor((k - CLEAR) / 7)}
             </span>
           </div>
         ) : phase !== "count" ? (

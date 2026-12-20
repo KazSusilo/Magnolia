@@ -148,6 +148,8 @@ export function ActivityPicker({
   you = "host",
   clockOffset = 0,
   headingRef,
+  groupNames,
+  tabsFrom,
 }: {
   activities: PickerActivity[];
   mine: string;
@@ -168,9 +170,21 @@ export function ActivityPicker({
   /** The room's clock minus this computer's (ms), so the roll plays on the room's time. */
   clockOffset?: number;
   headingRef?: React.Ref<HTMLHeadingElement>;
+  /** MOCKUP (exp/cube-count-mockups): other names for the tabs (a group with none in it hides), and tabs from fewer. */
+  groupNames?: Partial<Record<PickerActivity["group"], string>>;
+  tabsFrom?: number;
 }) {
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
-  const tabs = activities.length >= TABS_FROM;
+  const tabs = activities.length >= (tabsFrom ?? TABS_FROM);
+  // (In the order the names come in, "All" first.)
+  const groups = groupNames
+    ? [
+        GROUPS[0]!,
+        ...(Object.keys(groupNames) as PickerActivity["group"][])
+          .filter((id) => activities.some((a) => a.group === id))
+          .map((id) => ({ id, name: groupNames[id]! })),
+      ]
+    : GROUPS;
   const random = activities.filter((a) => a.available && !a.preview).length >= RANDOM_FROM;
   // #58 P15: Random in the panel's top-right corner (no row of its own: the lobby still fits 1280 × 800).
   const randomButton = (cls: string) => (
@@ -220,7 +234,7 @@ export function ActivityPicker({
               aria-label="Kinds of activity"
               className="flex min-w-0 gap-2 overflow-x-auto pb-1"
             >
-              {GROUPS.map((g) => {
+              {groups.map((g) => {
                 const on = shownTab === g.id;
                 return (
                   <button

@@ -9,7 +9,7 @@ import { LOBBY_ACTIVITIES } from "@/features/activities/activities";
 import { ActivityPicker } from "@/features/lobby/ActivityPicker";
 import { ThemeToggle } from "@/features/theme/theme";
 import { BLUE, PINK, type Colour } from "./draw";
-import { NAME, useLine } from "./panel";
+import { CATEGORY_NAMES, NAME, useLine, useMockup } from "./panel";
 
 function Camera({ who, colour }: { who: string; colour: Colour }) {
   return (
@@ -37,6 +37,7 @@ function Camera({ who, colour }: { who: string; colour: Colour }) {
 
 export function RoomLobby() {
   const about = useLine("about");
+  const categories = CATEGORY_NAMES[useMockup("categories")]!;
   const router = useRouter();
   const activities = [...LOBBY_ACTIVITIES];
   activities.splice(4, 0, {
@@ -98,6 +99,9 @@ export function RoomLobby() {
             onReady={(r) => setReady((x) => ({ ...x, me: r }))}
             roll={null}
             onRandom={() => {}}
+            // (The mockup shows the tabs now; the real lobby has them from 7 activities, #30 P16.)
+            groupNames={categories}
+            tabsFrom={1}
           />
         </div>
       </main>

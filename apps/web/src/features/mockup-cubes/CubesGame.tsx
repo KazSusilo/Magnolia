@@ -41,7 +41,7 @@ import {
   type SumLook,
   type TickLook,
 } from "./draw";
-import { HINT, JUMP_EVENT, NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
+import { HINT, JUMP_EVENT, LEVEL_LINES, NAME, useLine, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile, type Difficulty, type Pile, type Round } from "./piles";
 
 const PARTNER = "Partner";
@@ -62,7 +62,8 @@ export function CubesGame() {
   const lockLook: LockLook = "click";
   const tickLook: TickLook = "bounce"; // (locked in, round 6)
   const sumLook: SumLook = "fixed";
-  const where = useMockup("gameLock") as LockWhere;
+  // Locked in on the camera's bottom edge (round 9: a pattern to reuse, e.g. for ready).
+  const where: LockWhere = "edge";
   const revealAt = useRef(0);
   const paint = usePaint();
   const [screen, setScreen] = useState<Screen>("settings");
@@ -193,8 +194,9 @@ export function CubesGame() {
       // while Space is still held from locking in, nor in the reveal's first moment.
       if (screen === "reveal" && k === " ") {
         e.preventDefault();
+        // Again takes it back ("Not yet"), as clicking it does: not shown (the owner, round 9).
         if (!e.repeat && !last && performance.now() - revealAt.current > 600)
-          setReady((x) => ({ ...x, host: true }));
+          setReady((x) => ({ ...x, host: !x.host }));
         return;
       }
       if (screen !== "count" && screen !== "show") return;
@@ -630,11 +632,7 @@ function Settings({
   onReady: (r: boolean) => void;
 }) {
   const about = useLine("about");
-  const lines: Record<Difficulty, string> = {
-    easy: useLine("easy"),
-    normal: useLine("normal"),
-    hard: useLine("hard"),
-  };
+  const lines: Record<Difficulty, string> = LEVEL_LINES;
   const agree = mine === theirs;
   const key = (k: string, icon: ReactNode, what: string) => (
     <div className="flex flex-col items-center gap-1.5 rounded-2xl bg-card px-2 py-3 shadow-[0_0_0_2px_var(--border)]">
@@ -676,16 +674,18 @@ function Settings({
             );
           })}
         </div>
-        {/* Your pick's line (the owner, round 8: casual, not what changes), then your partner's wish if it differs. */}
-        <p key={mine} className="cc-rise h-4 text-xs font-bold text-ink-soft">
-          {lines[mine]}
-        </p>
-        <div className="relative h-5 w-full">
-          {!agree && (
+        {/* Your pick's line (the owner, round 8: casual, not what changes); while you differ, your partner's wish
+            in its place (one row, no gap). */}
+        <div className="flex h-6 items-center">
+          {agree ? (
+            <p key={mine} className="cc-rise text-xs font-bold text-ink-soft">
+              {lines[mine]}
+            </p>
+          ) : (
             <button
               type="button"
               onClick={() => onPick(theirs)}
-              className="absolute top-0 left-1/2 -translate-x-1/2 rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap hover:underline"
+              className="cc-pop rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap hover:underline"
               style={{ background: PINK.tint, color: PINK.ink }}
             >
               {PARTNER} wants {LEVEL_NAME[theirs]}

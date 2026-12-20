@@ -9,7 +9,8 @@
 // lilac window; "Partner", never a made-up name. Round 6: the crown line; the plain how-it's-played; the cubes show in
 // the counting window with the controls hidden; counting rolls in with a little bounce. Round 7: just the padlock
 // (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box. Round 8: the
-// "piles on the pressure" card line; the hint; the cube icon for counts; rounds as 7/10; Next shows Space.
+// "piles on the pressure" card line; the hint; the cube icon for counts; rounds as 7/10; Next shows Space. Round 9:
+// each difficulty's line; locked in on the camera's bottom edge.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -40,46 +41,16 @@ export const OPTIONS = {
     ],
     def: "ignore",
   },
-  easy: {
-    label: "Easy's line",
+  categories: {
+    label: "Lobby categories",
     choices: [
-      ["warm", "A nice warm-up"],
-      ["does", "Easy does it"],
-      ["hang", "Get the hang of it"],
-      ["promise", "No pressure, promise"],
+      ["head", "Head to head · Team up"],
+      ["versus", "Versus · Together"],
+      ["face", "Face off · Side by side"],
+      ["compete", "Compete · Create"],
+      ["now", "Today's: Make · Play"],
     ],
-    def: "warm",
-  },
-  normal: {
-    label: "Normal's line",
-    choices: [
-      ["peeled", "Keep your eyes peeled"],
-      ["sharp", "Stay sharp"],
-      ["now", "Now we're counting"],
-      ["proper", "A proper count"],
-    ],
-    def: "peeled",
-  },
-  hard: {
-    label: "Hard's line",
-    choices: [
-      ["guess", "Try not to guess every time"],
-      ["miss", "Blink and you'll miss it"],
-      ["luck", "Good luck, you'll need it"],
-      ["little", "No guessing… well, maybe a little"],
-    ],
-    def: "guess",
-  },
-  gameLock: {
-    label: "Game: where locked in shows",
-    choices: [
-      ["under", "Under the camera, where the sums go later"],
-      ["edge", "On the camera's bottom edge, in the middle"],
-      ["top", "The camera's top, in the middle"],
-      ["name", "In the name tag, after the bars"],
-      ["middle", "Only in the middle, under the counter"],
-    ],
-    def: "under",
+    def: "head",
   },
 } as const satisfies Record<
   string,
@@ -108,7 +79,7 @@ export function useMockup(k: OptionKey): string {
 }
 
 /** An option's words (the lines), not its key. */
-export function useLine(k: "about" | "easy" | "normal" | "hard"): string {
+export function useLine(k: "about"): string {
   const v = useMockup(k);
   return (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).find(
     ([x]) => x === v,
@@ -119,6 +90,20 @@ export function useLine(k: "about" | "easy" | "normal" | "hard"): string {
 export const TAGLINE = "Stack it up, count it down, sharpest eye takes the crown";
 export const CARD_LINE = "A counting game that piles on the pressure";
 export const HINT = "Don't forget the cubes hiding underneath";
+/** Each difficulty's line, under its button (locked in, round 9). */
+export const LEVEL_LINES = {
+  easy: "A nice warm-up",
+  normal: "Careful not to blink",
+  hard: "Good luck, you'll need it",
+} as const;
+/** The lobby's tab names for each set (co-op games are "make", head-to-head "play"). */
+export const CATEGORY_NAMES: Record<string, Partial<Record<"make" | "play" | "time", string>>> = {
+  head: { play: "Head to head", make: "Team up" },
+  versus: { play: "Versus", make: "Together" },
+  face: { play: "Face off", make: "Side by side" },
+  compete: { play: "Compete", make: "Create" },
+  now: { make: "Make", play: "Play", time: "Spend time" },
+};
 
 function choose(k: OptionKey, v: string) {
   localStorage.setItem(`mockup:cc:${k}`, v);

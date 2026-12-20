@@ -1,6 +1,6 @@
 "use client";
 
-// MOCKUP (exp/cube-count-mockups), round 4: Stacked's own page, as Dialed In's: the name, its line, Create / Join, and
+// MOCKUP (exp/cube-count-mockups), round 5: Stacked's own page, as Dialed In's: the name, its line, Create / Join, and
 // a picture of a round playing (the same counting and locked-in looks as the game). Create and Join go to the game
 // mockup here (no real room).
 import { ArrowLeft, Boxes, Ticket } from "lucide-react";
@@ -16,6 +16,7 @@ import {
   LockedMark,
   lockedFrame,
   PINK,
+  RoundTally,
   STYLE,
   type Colour,
   type LockLook,
@@ -24,7 +25,10 @@ import {
 import { NAME, useLine, useMockup, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile } from "./piles";
 
-/** The picture: a round on a loop. The pile shows, it's gone, you both count up, you both lock in, the reveal. */
+/**
+ * The picture: a round on a loop (round 5: small piles, people by their colour, and the winner takes turns). The pile
+ * shows, it's gone, you both count up and lock in, then each round adds up: the count, ± off, the time, + 5 s × off.
+ */
 function CubesPicture() {
   const lock = useMockup("lock") as LockLook;
   const tick = useMockup("tick") as TickLook;
@@ -35,37 +39,45 @@ function CubesPicture() {
     const id = setInterval(() => setT((x) => x + 1), 100);
     return () => clearInterval(id);
   }, []);
-  const LOOP = 100; // 10 s
+  const LOOP = 125; // 12.5 s
   const k = t % LOOP;
   const loop = Math.floor(t / LOOP);
-  const pile = makePile(7 + (loop % 5), LEVELS.normal[3 + (loop % 2)]!);
+  const pile = makePile(7 + (loop % 5), LEVELS.easy[1]!);
+  const c = pile.count;
   const phase = k < 22 ? "show" : k < 62 ? "count" : "reveal";
-  // Each counts up one at a time (as you'd press J), Alex a little slower, stopping one short.
-  const youCount =
-    phase === "show" ? 0 : Math.min(pile.count, Math.floor(Math.max(0, k - 24) / 2.2));
-  const alexCount =
-    phase === "show" ? 0 : Math.min(pile.count - 1, Math.floor(Math.max(0, k - 27) / 2.6));
-  const youIn = phase !== "show" && youCount === pile.count && k >= 24 + pile.count * 2.2 + 4;
-  const alexIn = phase === "reveal" || (phase === "count" && k >= 58);
-  const person = (who: string, c: Colour, v: number, locked: boolean) => {
-    const frame = lockedFrame(lock, locked, c);
+  // Even loops you're perfect and your partner's one short; odd loops you go two over and they're perfect.
+  const youWin = loop % 2 === 0;
+  const plan = (target: number, from: number, rate: number) => {
+    const lockAt = Math.ceil(from + target * rate + 3);
+    return {
+      v: Math.min(target, Math.floor(Math.max(0, k - from) / rate)),
+      locked: k >= lockAt,
+      a: { value: target, ms: (lockAt - 22) * 100 },
+    };
+  };
+  const you = youWin ? plan(c, 25, 2) : plan(c + 2, 25, 1.8);
+  const them = youWin ? plan(c - 1, 27, 2.4) : plan(c, 27, 2.6);
+  const yourTotal = you.a.ms / 1000 + 5 * Math.abs(you.a.value - c);
+  const theirTotal = them.a.ms / 1000 + 5 * Math.abs(them.a.value - c);
+  const person = (who: string, col: Colour, p: typeof you) => {
+    const frame = lockedFrame(lock, p.locked, col);
     return (
       <div
         className={`relative flex flex-1 flex-col items-center rounded-[18px] p-2 ${frame.className}`}
-        style={{ background: `color-mix(in oklch, ${c.colour} 12%, var(--card))`, ...frame.style }}
+        style={{
+          background: `color-mix(in oklch, ${col.colour} 12%, var(--card))`,
+          ...frame.style,
+        }}
       >
-        <span className="text-xs font-bold" style={{ color: c.ink }}>
+        <span className="text-xs font-bold" style={{ color: col.ink }}>
           {who}
         </span>
-        <CountNumber value={v} look={tick} className="text-3xl font-black tabular-nums" />
-        {phase === "reveal" ? (
-          <span className="text-xs font-black text-ink-soft">
-            {v === pile.count ? "Spot on" : `${pile.count - v} short · +${(pile.count - v) * 5} s`}
-          </span>
-        ) : (
-          <span className="text-xs text-transparent">.</span>
-        )}
-        {locked && phase !== "reveal" && <LockedMark look={lock} colour={c} small />}
+        <CountNumber
+          value={phase === "show" ? 0 : p.v}
+          look={tick}
+          className="text-3xl font-black tabular-nums"
+        />
+        {p.locked && <LockedMark colour={col} small className="absolute -top-2 -right-2" />}
       </div>
     );
   };
@@ -77,7 +89,7 @@ function CubesPicture() {
       <div className="flex h-9 items-center justify-center">
         {phase === "reveal" && (
           <p className="cc-pop flex items-baseline gap-1.5">
-            <span className="text-3xl font-black tabular-nums">{pile.count}</span>
+            <span className="text-3xl font-black tabular-nums">{c}</span>
             <span className="font-bold text-ink-soft">cubes</span>
           </p>
         )}
@@ -86,20 +98,43 @@ function CubesPicture() {
         {phase !== "count" ? (
           <div
             key={`${loop}-${phase}`}
-            className={`absolute inset-[5%] ${phase === "show" ? "cc-flash-p" : ""}`}
+            className={`absolute inset-[5%] ${phase === "show" ? "cc-flash-p" : "cc-enter"}`}
           >
             <CubePile pile={pile} height={3} />
           </div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center text-lg font-bold text-ink-soft">
+          <div className="cc-enter absolute inset-0 grid place-items-center text-lg font-bold text-ink-soft">
             How many cubes?
           </div>
         )}
       </div>
-      <div className="flex gap-3">
-        {person("You", BLUE, youCount, youIn || phase === "reveal")}
-        {person("Alex", PINK, phase === "reveal" ? pile.count - 1 : alexCount, alexIn)}
-      </div>
+      {phase === "reveal" ? (
+        <div key={loop} className="grid grid-cols-2 gap-3">
+          <RoundTally
+            compact
+            who="You"
+            colour={BLUE}
+            a={you.a}
+            count={c}
+            won={yourTotal <= theirTotal}
+            start={300}
+          />
+          <RoundTally
+            compact
+            who="Partner"
+            colour={PINK}
+            a={them.a}
+            count={c}
+            won={theirTotal < yourTotal}
+            start={300}
+          />
+        </div>
+      ) : (
+        <div className="flex gap-3">
+          {person("You", BLUE, you)}
+          {person("Partner", PINK, them)}
+        </div>
+      )}
       <style>{`.cc-flash-p { animation: cc-flash 2200ms linear both }`}</style>
     </div>
   );

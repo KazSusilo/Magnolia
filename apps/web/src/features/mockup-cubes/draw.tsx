@@ -93,8 +93,36 @@ export const STYLE = `
 .cc-roll-up { animation: cc-roll-up 150ms ease-out both; }
 .cc-roll-down { animation: cc-roll-down 150ms ease-out both; }
 
+/* Counting, more like a meter (round 5). */
+@keyframes cc-out-up { to { transform: translateY(-80%); opacity: 0 } }
+@keyframes cc-out-down { to { transform: translateY(80%); opacity: 0 } }
+.cc-out-up { animation: cc-out-up 150ms ease-in both; }
+.cc-out-down { animation: cc-out-down 150ms ease-in both; }
+@keyframes cc-bounce-up { 0% { transform: translateY(80%); opacity: 0 } 60% { transform: translateY(-14%); opacity: 1 } 100% { transform: none } }
+@keyframes cc-bounce-down { 0% { transform: translateY(-80%); opacity: 0 } 60% { transform: translateY(14%); opacity: 1 } 100% { transform: none } }
+.cc-bounce-up { animation: cc-bounce-up 220ms cubic-bezier(.3,.7,.4,1) both; }
+.cc-bounce-down { animation: cc-bounce-down 220ms cubic-bezier(.3,.7,.4,1) both; }
+@keyframes cc-reel-in-up { from { transform: rotateX(-85deg) translateY(45%); opacity: .2 } to { transform: none; opacity: 1 } }
+@keyframes cc-reel-in-down { from { transform: rotateX(85deg) translateY(-45%); opacity: .2 } to { transform: none; opacity: 1 } }
+@keyframes cc-reel-out-up { to { transform: rotateX(85deg) translateY(-45%); opacity: 0 } }
+@keyframes cc-reel-out-down { to { transform: rotateX(-85deg) translateY(45%); opacity: 0 } }
+.cc-reel-in-up { animation: cc-reel-in-up 180ms ease-out both; }
+.cc-reel-in-down { animation: cc-reel-in-down 180ms ease-out both; }
+.cc-reel-out-up { animation: cc-reel-out-up 180ms ease-in both; }
+.cc-reel-out-down { animation: cc-reel-out-down 180ms ease-in both; }
+/* The round's winner (round 5): their colour glows round their card. */
+@keyframes cc-glow-in { from { box-shadow: 0 0 0 0 var(--g) } to { box-shadow: 0 0 0 3px var(--g), 0 0 22px 2px color-mix(in oklch, var(--g) 45%, transparent) } }
+.cc-glow-in { animation: cc-glow-in 400ms ease-out both; }
+/* Between rounds (round 5): what's going slides up and away; what's coming rises in. */
+@keyframes cc-leave { to { transform: translateY(-14px) scale(.98); opacity: 0 } }
+.cc-leave { animation: cc-leave 320ms cubic-bezier(.5,0,.75,.3) both; }
+@keyframes cc-enter { from { transform: translateY(18px) scale(.98); opacity: 0 } to { transform: none; opacity: 1 } }
+.cc-enter { animation: cc-enter 420ms cubic-bezier(.2,.8,.3,1) both; }
+@keyframes cc-slide { from { transform: translateX(40px); opacity: 0 } to { transform: none; opacity: 1 } }
+.cc-slide { animation: cc-slide 420ms cubic-bezier(.2,.8,.3,1) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .cc-ball, .cc-shade, .cc-glow, .cc-float, .cc-flip, .cc-roll-up, .cc-roll-down, .cc-stamp, .cc-thud { animation: none }
+  .cc-ball, .cc-shade, .cc-glow, .cc-roll-up, .cc-roll-down, .cc-out-up, .cc-out-down, .cc-bounce-up, .cc-bounce-down, .cc-leave, .cc-enter, .cc-slide { animation: none }
 }
 `;
 
@@ -256,8 +284,9 @@ export function partnerAnswer(seed: number, count: number, round: number): Answe
   return { value: Math.max(0, count + miss), ms: Math.round(1800 + r() * 3200 + round * 120) };
 }
 
+/** How far off (the owner, round 5): "Perfect", or "+2" over, "−1" short. */
 export const off = (a: number, count: number) =>
-  a === count ? "Spot on" : `${Math.abs(a - count)} ${a < count ? "short" : "over"}`;
+  a === count ? "Perfect" : a > count ? `+${a - count}` : `−${count - a}`;
 
 /** Hold to keep counting: one step at once, then quicker steps after a moment. */
 export function useHold(step: () => void, enabled: boolean) {
@@ -291,9 +320,16 @@ export function Kbd({ children, big = false }: { children: string; big?: boolean
   );
 }
 
-export type TickLook = "float" | "flip" | "roll";
+export type TickLook = "roll" | "meter" | "bounce" | "reel";
 
-/** The number you count with, and how it moves as it goes up or down (three looks to compare). */
+/**
+ * The number you count with, and how it moves (the owner, round 5: "rolls like a meter", and more like it): up a
+ * notch when you go up, down when you go down.
+ * - roll: the new number slides in.
+ * - meter: the old one slides out as the new one slides in, like a meter's wheel.
+ * - bounce: slides in and overshoots a touch.
+ * - reel: turns over on a drum, like a slot reel.
+ */
 export function CountNumber({
   value,
   look,
@@ -303,63 +339,52 @@ export function CountNumber({
   look: TickLook;
   className?: string;
 }) {
-  const last = useRef(value);
-  const [ticks, setTicks] = useState<Array<{ id: number; d: number }>>([]);
-  const [dir, setDir] = useState(1);
-  const n = useRef(0);
-  useEffect(() => {
-    const d = value - last.current;
-    last.current = value;
-    if (!d) return;
-    setDir(Math.sign(d));
-    if (look !== "float") return;
-    const id = ++n.current;
-    setTicks((t) => [...t.slice(-3), { id, d }]);
-    const t = setTimeout(() => setTicks((x) => x.filter((k) => k.id !== id)), 700);
-    return () => clearTimeout(t);
-  }, [value, look]);
-  if (look === "flip")
-    return (
-      <span className={`relative inline-grid overflow-hidden [perspective:300px] ${className}`}>
-        <span key={value} className="cc-flip block">
-          {value}
-        </span>
-        {/* The board's split. */}
-        <span
-          aria-hidden
-          className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 bg-[color-mix(in_oklch,var(--foreground)_14%,transparent)]"
-        />
-      </span>
-    );
-  if (look === "roll")
-    return (
-      <span className={`relative inline-grid overflow-hidden ${className}`}>
-        <span key={value} className={`block ${dir > 0 ? "cc-roll-up" : "cc-roll-down"}`}>
-          {value}
-        </span>
-      </span>
-    );
+  const [st, setSt] = useState({ cur: value, prev: null as number | null, dir: 1, id: 0 });
+  // (A new number: keep the old one to roll out, set during render as React suggests.)
+  if (st.cur !== value)
+    setSt({ cur: value, prev: st.cur, dir: Math.sign(value - st.cur) || 1, id: st.id + 1 });
+  const up = st.dir > 0;
+  const inClass =
+    st.id === 0
+      ? ""
+      : look === "reel"
+        ? up
+          ? "cc-reel-in-up"
+          : "cc-reel-in-down"
+        : look === "bounce"
+          ? up
+            ? "cc-bounce-up"
+            : "cc-bounce-down"
+          : up
+            ? "cc-roll-up"
+            : "cc-roll-down";
+  const outClass =
+    look === "reel"
+      ? up
+        ? "cc-reel-out-up"
+        : "cc-reel-out-down"
+      : up
+        ? "cc-out-up"
+        : "cc-out-down";
   return (
-    <span className={`relative inline-grid ${className}`}>
-      <span key={value} className="cc-bump block">
-        {value}
-      </span>
-      {ticks.map((t) => (
-        <span
-          key={t.id}
-          aria-hidden
-          className={`cc-float pointer-events-none absolute -top-1 left-1/2 text-lg font-black whitespace-nowrap ${t.d > 0 ? "text-green-600 dark:text-green-400" : "text-pink-ink"}`}
-        >
-          {t.d > 0 ? "+1" : "−1"}
+    <span
+      className={`relative inline-grid overflow-hidden ${look === "reel" ? "[perspective:220px]" : ""} ${className}`}
+    >
+      {(look === "meter" || look === "reel") && st.prev !== null && (
+        <span key={`p${st.id}`} aria-hidden className={`absolute inset-0 block ${outClass}`}>
+          {st.prev}
         </span>
-      ))}
+      )}
+      <span key={`c${st.id}`} className={`block ${inClass}`}>
+        {st.cur}
+      </span>
     </span>
   );
 }
 
-export type LockLook = "glow" | "stamp" | "shackle";
+export type LockLook = "click" | "glow";
 
-/** The frame round something that's locked in (only the glow look changes the frame itself). */
+/** The frame round something that's locked in: a breathing glow in your colour, if that look is picked. */
 export function lockedFrame(
   look: LockLook,
   locked: boolean,
@@ -367,52 +392,149 @@ export function lockedFrame(
 ): { className: string; style: CSSProperties } {
   return locked && look === "glow"
     ? { className: "cc-glow", style: { ["--g" as string]: colour.colour } }
-    : locked && look === "stamp"
-      ? { className: "cc-thud", style: {} }
-      : { className: "", style: {} };
+    : { className: "", style: {} };
 }
 
-/** "Locked in" on a camera or a card (three looks to compare); no emoji. */
+/**
+ * "Locked in" (the owner, round 5): a small padlock in your colour in the top-right corner that clicks shut,
+ * never over anything else.
+ */
 export function LockedMark({
-  look,
   colour,
   small = false,
+  className = "absolute top-2.5 right-2.5",
 }: {
-  look: LockLook;
   colour: Colour;
   small?: boolean;
+  className?: string;
 }) {
-  if (look === "stamp")
-    return (
-      <span className="pointer-events-none absolute inset-0 grid place-items-center">
-        <span
-          className={`cc-stamp rounded-xl border-[3px] bg-card/80 font-black tracking-wider uppercase ${small ? "px-2 py-0.5 text-xs" : "px-4 py-1.5 text-xl"}`}
-          style={{ borderColor: colour.ink, color: colour.ink }}
-        >
-          Locked in
-        </span>
-      </span>
-    );
-  if (look === "glow")
-    return (
-      <span
-        className={`cc-pop absolute top-2 right-2 grid place-items-center rounded-full text-white shadow-[0_2px_8px_rgb(0_0_0/0.2)] ${small ? "size-6" : "size-9"}`}
-        style={{ background: colour.colour }}
-        aria-label="Locked in"
-      >
-        <Lock className={small ? "size-3.5" : "size-5"} strokeWidth={3} />
-      </span>
-    );
   return (
     <span
-      className={`cc-pop absolute top-2 right-2 inline-flex items-center gap-1.5 rounded-full font-black text-white shadow-[0_2px_8px_rgb(0_0_0/0.2)] ${small ? "px-2 py-0.5 text-[11px]" : "px-3 py-1.5 text-sm"}`}
+      role="img"
+      aria-label="Locked in"
+      className={`cc-pop grid place-items-center rounded-full text-white shadow-[0_0_0_2.5px_var(--card),0_2px_8px_rgb(0_0_0/0.2)] ${small ? "size-7" : "size-9"} ${className}`}
       style={{ background: colour.colour }}
     >
-      <span className={`relative grid ${small ? "size-3.5" : "size-4"}`}>
+      <span className={`relative grid ${small ? "size-3.5" : "size-[18px]"}`}>
         <LockOpen className="cc-open-go absolute inset-0 size-full" strokeWidth={3} />
         <Lock className="cc-shut absolute inset-0 size-full" strokeWidth={3} />
       </span>
-      Locked in
     </span>
+  );
+}
+
+/** Counts a number up from `from` to `to`, starting after `delay` ms (the reveal's sums). */
+export function useCountUp(from: number, to: number, delay: number, ms = 600): number {
+  const [v, setV] = useState(from);
+  useEffect(() => {
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / ms));
+      setV(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [from, to, delay, ms]);
+  return v;
+}
+
+/**
+ * A person's round, added up as you watch (the owner, round 5): their count, how far off (±), their time, then the
+ * penalty, 5 s, times how far off, and the round's total counting up. Whoever's lower gets "Takes the round" at the end.
+ */
+export function RoundTally({
+  who,
+  colour,
+  a,
+  count,
+  won,
+  start = 0,
+  compact = false,
+}: {
+  who: string;
+  colour: Colour;
+  a: Answer;
+  count: number;
+  won: boolean;
+  start?: number;
+  compact?: boolean;
+}) {
+  const miss = Math.abs(a.value - count);
+  const time = a.ms / 1000;
+  const at = (k: number) => ({ animationDelay: `${start + k}ms` });
+  // Each step a beat after the last: the count, ±, the time, +5 s, × how far off, = the penalty, then the total.
+  const totalAt = miss ? 2350 : 1100;
+  const doneAt = totalAt + (miss ? 800 : 300);
+  const total = useCountUp(time, time + miss * PENALTY_S, start + totalAt, miss ? 700 : 1);
+  return (
+    <div
+      className={`cc-rise relative flex flex-col items-center gap-1 rounded-[22px] bg-card ${compact ? "p-2.5" : "p-4"} shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]`}
+      style={at(0)}
+    >
+      {won && (
+        <span
+          className="cc-glow-in pointer-events-none absolute inset-0 rounded-[22px]"
+          style={{ ...at(doneAt), ["--g" as string]: colour.colour }}
+        />
+      )}
+      <span
+        className={`${compact ? "text-xs" : "text-sm"} font-bold`}
+        style={{ color: colour.ink }}
+      >
+        {who}
+      </span>
+      <span
+        className={`cc-pop ${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
+        style={at(150)}
+      >
+        {a.value}
+      </span>
+      <span
+        className={`cc-pop rounded-full px-2.5 ${compact ? "text-sm" : "text-base"} font-black tabular-nums ${miss ? "bg-pink-tint text-pink-ink" : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"}`}
+        style={at(500)}
+      >
+        {off(a.value, count)}
+      </span>
+      <div
+        className={`mt-0.5 flex flex-wrap items-center justify-center gap-1 ${compact ? "text-xs" : "text-sm"} font-bold tabular-nums`}
+      >
+        <span className="cc-pop text-ink-soft" style={at(850)}>
+          {time.toFixed(1)} s
+        </span>
+        {miss > 0 && (
+          <>
+            <span className="cc-pop text-ink-soft" style={at(1150)}>
+              +
+            </span>
+            <span
+              className="cc-pop rounded-full bg-pink-tint px-1.5 text-pink-ink"
+              style={at(1150)}
+            >
+              {PENALTY_S} s
+            </span>
+            <span className="cc-pop text-pink-ink" style={at(1500)}>
+              × {miss}
+            </span>
+            <span className="cc-pop font-black text-pink-ink" style={at(1850)}>
+              = {miss * PENALTY_S} s
+            </span>
+          </>
+        )}
+      </div>
+      <span
+        className={`cc-pop mt-0.5 w-full border-t-2 border-dashed border-ink-soft/20 pt-1 text-center ${compact ? "text-xl" : "text-2xl"} font-black tabular-nums`}
+        style={at(totalAt)}
+      >
+        {total.toFixed(1)} s
+      </span>
+      <span
+        className={`cc-pop h-5 rounded-full px-2 text-xs leading-5 font-extrabold ${won ? "text-white" : "invisible"}`}
+        style={{ ...at(doneAt), background: colour.colour }}
+      >
+        Takes the round
+      </span>
+    </div>
   );
 }

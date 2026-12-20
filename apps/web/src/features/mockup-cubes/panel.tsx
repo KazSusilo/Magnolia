@@ -5,7 +5,8 @@
 // compare (kept in this browser, so a reload keeps them) and the moments to jump to.
 //
 // Locked in (round 4): the name Stacked with the boxes icon; both press Next after a reveal; counting starts at 0;
-// a cube the same size all game; scored on time, 5 s for each cube off.
+// a cube the same size all game; scored on time, 5 s for each cube off. Round 5: lilac stone cubes in both modes on a
+// lilac window; "Partner", never a made-up name.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -18,79 +19,70 @@ export const OPTIONS = {
     label: "Home card line",
     choices: [
       ["counts", "A counting game where every cube counts"],
-      ["highs", "A counting game with all the highs and lows"],
-      ["blink", "A counting game that's here and gone in a blink"],
-      ["stacked", "A counting game stacked with twists and turns"],
+      ["ups", "A counting game with all its ups and downs"],
+      ["stacks", "A counting game that really stacks up"],
+      ["on", "A counting game you can count on"],
+      ["blink", "A counting game, block by block and blink by blink"],
     ],
     def: "counts",
   },
   tagline: {
     label: "Its page's line",
     choices: [
-      ["spot", "Spot the stack, count every block, sharpest eye takes the win"],
-      ["blink", "Blink and it's gone, count it up, quickest mind takes the win"],
-      ["look", "Look fast, count faster, sharpest eye takes the win"],
-      ["peek", "Take a peek, stack it up, every cube counts"],
+      ["crown", "Stack it up, count it down, sharpest eye takes the crown"],
+      ["lock", "Count the blocks, beat the clock, quickest eye has it on lock"],
+      ["mile", "Peek the pile, count in style, sharpest eye wins by a mile"],
+      ["bout", "Blink, it's gone, now count it out, sharpest eye wins the bout"],
     ],
-    def: "spot",
+    def: "crown",
   },
   about: {
     label: "How it's played (lobby and settings)",
     choices: [
       [
         "see",
-        "See a stack for a moment, then count every cube, hidden ones too, 10 rounds, fastest total wins",
+        "See a stack of cubes for a moment, then count them from memory, quickest and closest wins",
       ],
       [
-        "catch",
-        "Catch the stack before it's gone, count every cube, 10 rounds, every second counts",
+        "glimpse",
+        "Catch a glimpse of a pile of cubes, then count how many you saw, quick and close wins",
       ],
       [
-        "vanish",
-        "Count the cubes before they vanish, 10 rounds, quickest and closest takes the win",
+        "gone",
+        "A stack of cubes shows up, then it's gone, how many were there? Closest and quickest wins",
       ],
       [
-        "flash",
-        "A stack flashes up, count every cube, even the ones underneath, 10 rounds, fastest wins",
+        "build",
+        "Someone's built a stack of cubes, take a quick look, then count them up, closest and fastest wins",
       ],
     ],
     def: "see",
   },
-  cubes: {
-    label: "Cubes in light mode",
+  show: {
+    label: "While the cubes show",
     choices: [
-      ["lilac", "Lilac stone (as dark mode)"],
-      ["cool", "Cool grey"],
-      ["warm", "Warm stone (round 3's)"],
+      ["same", "Same window as counting, controls hidden"],
+      ["big", "A bigger square window on its own (round 4's)"],
     ],
-    def: "lilac",
-  },
-  window: {
-    label: "Behind the cubes",
-    choices: [
-      ["lilac", "Lilac"],
-      ["plain", "Plain (the card's white)"],
-      ["yellow", "Yellow tint (round 3's)"],
-    ],
-    def: "lilac",
+    def: "same",
   },
   lock: {
     label: "Locked in looks",
     choices: [
-      ["shackle", "The padlock clicks shut"],
-      ["glow", "A glow in your colour"],
-      ["stamp", "A stamp lands"],
+      ["click", "A corner padlock that clicks shut"],
+      ["glow", "The corner padlock, and a glow in your colour"],
     ],
-    def: "shackle",
+    def: "click",
   },
   tick: {
     label: "Counting up or down",
     choices: [
-      ["float", "+1 floats away"],
-      ["flip", "Flips like a scoreboard"],
-      ["roll", "Rolls like a meter"],
+      ["roll", "Rolls like a meter (round 4's)"],
+      ["meter", "Odometer: old number rolls out as the new rolls in"],
+      ["bounce", "Rolls in with a little bounce"],
+      ["reel", "Turns over like a slot reel"],
     ],
-    def: "float",
+    def: "roll",
   },
 } as const satisfies Record<
   string,
@@ -139,7 +131,8 @@ export const JUMPS = [
   ["pattern", "A round: a pattern flash"],
   ["count", "A round: counting"],
   ["locked", "A round: you're locked in"],
-  ["reveal", "A reveal"],
+  ["reveal", "A reveal: you're closer"],
+  ["reveal2", "A reveal: your partner's closer"],
   ["won", "Who won: you"],
   ["lost", "Who won: your partner"],
 ] as const;
@@ -234,12 +227,12 @@ export function MockCardLine() {
   return <>{useLine("card")}</>;
 }
 
-/** The cubes' colours in light mode (a class for the page round them), from the panel. */
+/** The cubes' colours (a class for the page round them): lilac stone in both modes (locked in, round 5). */
 export function usePaint(): string {
-  return `cc-${useMockup("cubes")}`;
+  return "cc-lilac";
 }
 
-/** The window's background (a class for the window itself), from the panel. */
+/** The window's background (a class for the window itself): lilac (locked in, round 5). */
 export function useWindowPaint(): string {
-  return `cc-win-${useMockup("window")}`;
+  return "cc-win-lilac";
 }

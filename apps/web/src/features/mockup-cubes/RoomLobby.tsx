@@ -82,7 +82,7 @@ export function RoomLobby() {
       <main className="mx-auto mt-6 flex w-full flex-col items-center">
         <div className="flex w-full max-w-[47rem] gap-4">
           <Camera who="You" colour={BLUE} />
-          <Camera who="Alex" colour={PINK} />
+          <Camera who="Partner" colour={PINK} />
         </div>
         <div className="w-full max-w-5xl">
           <ActivityPicker
@@ -91,7 +91,7 @@ export function RoomLobby() {
             theirs="cubes"
             myColour={BLUE.colour}
             partnerColour={PINK.colour}
-            partnerName="Alex"
+            partnerName="Partner"
             onPick={setMine}
             ready={ready}
             clash={ready.me && ready.partner && mine !== "cubes"}

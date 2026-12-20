@@ -106,15 +106,15 @@ function shuffled<T>(items: T[], r: () => number): T[] {
   return out;
 }
 
-function randomHeights(r: () => number, n: number, maxH: number): number[][] {
-  // Taller at the back, so cubes stand behind stacks where you can't see them.
-  return Array.from({ length: n }, (_, y) =>
-    Array.from({ length: n }, (_, x) => {
-      if (r() < 0.3) return 0;
-      const back = 1 - (x + y) / (2 * (n - 1) || 1);
-      return Math.max(1, Math.min(maxH, Math.round(r() * maxH * (0.4 + back * 0.8))));
-    }),
-  );
+/** A staircase from the back corner: each stack as tall as the shorter of the two behind it, or a little less. */
+function staircase(r: () => number, n: number, maxH: number, drop: number): number[][] {
+  const h = Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const cap = Math.min(y ? h[y - 1]![x]! : maxH, x ? h[y]![x - 1]! : maxH);
+      h[y]![x] = Math.max(0, cap - (r() < drop ? 1 : 0) - (r() < drop / 4 ? 1 : 0));
+    }
+  return h;
 }
 
 const total = (h: number[][]) => h.flat().reduce((a, b) => a + b, 0);
@@ -164,14 +164,6 @@ export function unfairStacks(heights: number[][]): Array<[number, number]> {
   return out;
 }
 
-/** Takes away every stack you couldn't see, until none is left (taking one away can uncover others). */
-function makeFair(heights: number[][]): number[][] {
-  const h = heights.map((row) => [...row]);
-  for (let bad = unfairStacks(h); bad.length; bad = unfairStacks(h))
-    for (const [x, y] of bad) h[y]![x] = 0;
-  return h;
-}
-
 /**
  * Round 6 (the owner found two): in this view a cube one step back looks just like a cube one level up, so some piles
  * fool you. Easy round 3 was a stack of 2 at the back whose foot hid behind the front cubes: it looked like a stack of
@@ -180,36 +172,34 @@ function makeFair(heights: number[][]): number[][] {
  *
  * What you'd see: for every little triangle of the iso picture, which face (or the floor) is nearest.
  */
-export function picture(h: number[][], top: number, span: number): string {
+/** Along one line of sight (a little triangle of the picture): which face is nearest, or "f" for the floor. */
+function nearestFace(h: number[][], a: number, b: number, top: number): string {
   const n = h.length;
   const solid = (x: number, y: number, z: number) =>
     x >= 0 && y >= 0 && x < n && y < n && z >= 0 && z < h[y]![x]!;
+  const x0 = (a + b) / 2,
+    y0 = (b - a) / 2;
+  // (Which face: whichever line it crossed to get in; the top if its height, else the right if x, else the left.)
+  let px = Math.floor(x0 + top + 1),
+    pz = top + 1;
+  for (let t = top + 1 - 1 / 6; t > -1 / 6; t -= 1 / 3) {
+    const vx = Math.floor(x0 + t),
+      vy = Math.floor(y0 + t),
+      vz = Math.floor(t);
+    if (vz < 0) break;
+    if (solid(vx, vy, vz)) return vz !== pz ? "t" : vx !== px ? "r" : "l";
+    px = vx;
+    pz = vz;
+  }
+  return "f";
+}
+
+export function picture(h: number[][], top: number, span: number): string {
   let out = "";
   for (let i = -span; i <= span; i++)
     for (let j = -2 * top - 2; j <= 2 * span + 2; j++) {
       if ((((i - j) % 2) + 2) % 2) continue;
-      for (const a of [i + 2 / 3, i + 4 / 3]) {
-        const b = j;
-        const x0 = (a + b) / 2,
-          y0 = (b - a) / 2;
-        let face = "f";
-        // (Which face: whichever line it crossed to get in; the top if its height, else the right if x, else the left.)
-        let px = Math.floor(x0 + top + 1),
-          pz = top + 1;
-        for (let t = top + 1 - 1 / 6; t > -1 / 6; t -= 1 / 3) {
-          const vx = Math.floor(x0 + t),
-            vy = Math.floor(y0 + t),
-            vz = Math.floor(t);
-          if (vz < 0) break;
-          if (solid(vx, vy, vz)) {
-            face = vz !== pz ? "t" : vx !== px ? "r" : "l";
-            break;
-          }
-          px = vx;
-          pz = vz;
-        }
-        out += face;
-      }
+      for (const a of [i + 2 / 3, i + 4 / 3]) out += nearestFace(h, a, j, top);
     }
   return out;
 }
@@ -302,22 +292,74 @@ export function apart(h: number[][]): boolean {
   return true;
 }
 
+/**
+ * Round 9 (the owner, Normal rounds 3, 5 and 8): the picture must prove the count both ways. A cube that's there but
+ * can't be seen was already ruled out; now an empty spot where a cube could hide without changing the picture is too
+ * (behind a wall, or behind a stack two high, so you'd never know whether the row behind it is 4 or 5). So: one more cube
+ * on top of any spot of the 5 × 5 floor must always change the picture.
+ */
+export function unknowable(h: number[][], at: [number, number]): boolean {
+  const F = Array.from({ length: FLOOR }, (_, y) =>
+    Array.from({ length: FLOOR }, (_, x) => h[y - at[1]]?.[x - at[0]] ?? 0),
+  );
+  const top = Math.max(...F.flat()) + 2;
+  for (let y = 0; y < FLOOR; y++)
+    for (let x = 0; x < FLOOR; x++) {
+      // (One more cube can only change the picture where it would be drawn: its own little hexagon.)
+      const z = F[y]![x]!;
+      const a0 = x - y;
+      const b0 = x + y - 2 * z;
+      let same = true;
+      for (let i = a0 - 2; i <= a0 + 1 && same; i++)
+        for (let j = b0 - 3; j <= b0 + 3 && same; j++) {
+          if ((((i - j) % 2) + 2) % 2) continue;
+          for (const a of [i + 2 / 3, i + 4 / 3]) {
+            const before = nearestFace(F, a, j, top);
+            F[y]![x]!++;
+            const after = nearestFace(F, a, j, top);
+            F[y]![x]!--;
+            if (before !== after) {
+              same = false;
+              break;
+            }
+          }
+        }
+      if (same) return true;
+    }
+  return false;
+}
+
 /** Fair all round:/** Fair all round: every stack's top shows, the picture can't be a different pile, no false walls, real gaps show. */
 export function looksRight(h: number[][]): boolean {
   return unfairStacks(h).length === 0 && !ambiguous(h) && !falseWall(h) && apart(h);
 }
 
+/** Every place on the floor this pile could stand where no cube could hide (round 9). */
+function fairPlaces(h: number[][]): Array<[number, number]> {
+  const room = FLOOR - h.length;
+  const out: Array<[number, number]> = [];
+  for (let y = 0; y <= room; y++)
+    for (let x = 0; x <= room; x++) if (!unknowable(h, [x, y])) out.push([x, y]);
+  return out;
+}
+
 export function makePile(seed: number, round: Round): Pile {
   const r = rng(seed);
   const n = round.size;
+  const pick = <T>(xs: T[]) => xs[Math.floor(r() * xs.length)]!;
   let heights: number[][];
+  // Where it stands on the floor matters too (a block two high anywhere but the back corner leaves a spot behind it
+  // where a cube could hide): it stands only where no cube could, chosen at random from those.
+  let at: [number, number] = [0, 0];
   if (round.pattern) {
     const { layers, gaps } = round.pattern;
     // One gap at a time, kept only if the picture still looks right (a gap hidden behind the block would be unfair,
     // and one on the right or front edge makes a false wall); again with a new order if they didn't all fit.
     const full = () => Array.from({ length: n }, () => Array.from({ length: n }, () => layers));
     heights = full();
-    for (let attempt = 0; attempt < 60; attempt++) {
+    const places = fairPlaces(full());
+    for (let attempt = 0; attempt < 60 && places.length; attempt++) {
+      at = pick(places);
       heights = full();
       let made = 0;
       for (const i of shuffled(
@@ -327,22 +369,37 @@ export function makePile(seed: number, round: Round): Pile {
         if (made === gaps) break;
         const [x, y] = [i % n, Math.floor(i / n)];
         heights[y]![x] = layers - 1;
-        if (!looksRight(heights)) heights[y]![x] = layers;
+        if (!looksRight(heights) || unknowable(heights, at)) heights[y]![x] = layers;
         else made++;
       }
       if (made === gaps) break;
     }
   } else {
-    // Again until it's fair and its count lands in the round's range (the same seed makes the same tries).
-    const fits = (h: number[][]) =>
-      total(h) >= round.min! &&
-      total(h) <= round.max! &&
-      !ambiguous(h) &&
-      !falseWall(h) &&
-      apart(h);
-    heights = makeFair(randomHeights(r, n, round.maxHeight!));
-    for (let i = 0; i < 4000 && !fits(heights); i++)
-      heights = makeFair(randomHeights(r, n, round.maxHeight!));
+    // Round 9: built to be fair, not tried until it happens to be (only about 1 random pile in 60 passed every rule).
+    // A staircase first, every stack no taller than the ones behind it (so every top shows, no false walls, no gap
+    // to hide in), then dents knocked into it at random, each kept only if the picture still proves the count.
+    const ok = (h: number[][]) => looksRight(h) && fairPlaces(h).length > 0;
+    const miss = (h: number[][]) => Math.max(0, round.min! - total(h), total(h) - round.max!);
+    let best: number[][] | null = null;
+    heights = staircase(r, n, round.maxHeight!, 0.2);
+    for (let i = 0; i < 2000; i++) {
+      const h = staircase(r, n, round.maxHeight!, 0.1 + r() * 0.35);
+      if (total(h) < round.min! || !ok(h)) continue;
+      const dents = Math.floor(r() * n * n * 0.6);
+      for (let d = 0; d < dents * 3 && total(h) > round.min!; d++) {
+        const [x, y] = [Math.floor(r() * n), Math.floor(r() * n)];
+        if (!h[y]![x]) continue;
+        h[y]![x]!--;
+        if (!ok(h)) h[y]![x]!++;
+        else if (d >= dents) break;
+      }
+      // (If none lands in the range, the fair one closest to it.)
+      if (!best || miss(h) < miss(best)) best = h;
+      if (miss(h) === 0) break;
+    }
+    if (best) heights = best;
+    const places = fairPlaces(heights);
+    if (places.length) at = pick(places);
   }
   const spots = shuffled(
     heights.flatMap((row, y) => row.map((h, x) => ({ x, y, z: h }))),
@@ -352,8 +409,6 @@ export function makePile(seed: number, round: Round): Pile {
   const floor = spots.filter((s) => s.z === 0);
   const tops = spots.filter((s) => s.z > 0);
   const balls = [...floor.slice(0, Math.ceil(round.balls / 2)), ...tops].slice(0, round.balls);
-  const room = FLOOR - n;
-  const at: [number, number] = [Math.floor(r() * (room + 1)), Math.floor(r() * (room + 1))];
   return { heights, balls, count: total(heights), at };
 }
 

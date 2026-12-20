@@ -150,6 +150,9 @@ export function ActivityPicker({
   headingRef,
   groupNames,
   tabsFrom,
+  tabsAt = "row",
+  randomBeside = false,
+  rollInTab = false,
 }: {
   activities: PickerActivity[];
   mine: string;
@@ -166,13 +169,19 @@ export function ActivityPicker({
   you?: "host" | "guest";
   onReady: (ready: boolean) => void;
   roll: { activity: string; at: number } | null;
-  onRandom: () => void;
+  /** (The open tab, for the mockup's Random that stays in it.) */
+  onRandom: (tab: string) => void;
   /** The room's clock minus this computer's (ms), so the roll plays on the room's time. */
   clockOffset?: number;
   headingRef?: React.Ref<HTMLHeadingElement>;
   /** MOCKUP (exp/cube-count-mockups): other names for the tabs (a group with none in it hides), and tabs from fewer. */
   groupNames?: Partial<Record<PickerActivity["group"], string>>;
   tabsFrom?: number;
+  /** MOCKUP: the tabs in a row of their own (as #30) or at the top of the list's box; Random beside them; Random
+   * picking from the open tab and staying in it (round 10). */
+  tabsAt?: "row" | "well";
+  randomBeside?: boolean;
+  rollInTab?: boolean;
 }) {
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
   const tabs = activities.length >= (tabsFrom ?? TABS_FROM);
@@ -191,20 +200,33 @@ export function ActivityPicker({
     <button
       type="button"
       aria-label="Random"
-      onClick={() => !rolling && onRandom()}
+      onClick={() => !rolling && onRandom(shownTab)}
       aria-disabled={rolling || undefined}
       className={cls}
     >
       <Shuffle aria-hidden className="size-4" /> <span>Random</span>
     </button>
   );
-  const order = useMemo(() => activities.map((a) => a.id), [activities]);
+  // (MOCKUP rollInTab: the roll runs through the open tab's list, and the tab stays open.)
+  const order = useMemo(
+    () =>
+      activities
+        .filter((a) => !rollInTab || !tabs || tab === "all" || a.group === tab)
+        .map((a) => a.id),
+    [activities, rollInTab, tabs, tab],
+  );
   // A roll brings both screens to All (and you stay there once it lands).
-  const { lit, landed: landedId, settled } = useRoll(order, roll, clockOffset, () => setTab("all"));
+  const {
+    lit,
+    landed: landedId,
+    settled,
+  } = useRoll(order, roll, clockOffset, () => {
+    if (!rollInTab) setTab("all");
+  });
   const rolling = lit !== null;
   const landedName = landedId ? activities.find((x) => x.id === landedId)?.name : undefined;
   const landed = landedName ? `Random picked ${landedName} for you both` : "";
-  const shownTab = rolling || !tabs ? "all" : tab;
+  const shownTab = (rolling && !rollInTab) || !tabs ? "all" : tab;
   const listRef = useRef<HTMLDivElement>(null);
 
   const byId = (id: string) => activities.find((a) => a.id === id) ?? activities[0]!;
@@ -221,45 +243,50 @@ export function ActivityPicker({
   const groupOf = (id: string) => byId(id).group;
   const list = shownTab === "all" ? activities : activities.filter((x) => x.group === shownTab);
 
+  const tabList = (small: boolean) => (
+    <div
+      role="tablist"
+      aria-label="Kinds of activity"
+      className={`flex min-w-0 gap-2 overflow-x-auto ${small ? "px-3 pt-3 pb-0.5" : "pb-1"}`}
+    >
+      {groups.map((g) => {
+        const on = shownTab === g.id;
+        return (
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => setTab(g.id)}
+            className={`press inline-flex ${small ? "h-9 px-3.5" : "h-10 px-4"} shrink-0 items-center gap-2 rounded-full text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
+          >
+            {g.name}
+            {g.id !== "all" && (
+              <Dots
+                mine={groupOf(mine) === g.id}
+                theirs={!alone && groupOf(theirs!) === g.id}
+                me={myColour}
+                them={partnerColour}
+                size="size-3.5"
+              />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   return (
     <section aria-labelledby="what" className="mt-6 w-full">
       <h2 id="what" ref={headingRef} tabIndex={-1} className="sr-only">
         What shall we do?
       </h2>
-      {tabs && (
+      {tabs && tabsAt === "row" && (
         <div className="mb-3 flex items-center gap-3">
-          {tabs && (
-            <div
-              role="tablist"
-              aria-label="Kinds of activity"
-              className="flex min-w-0 gap-2 overflow-x-auto pb-1"
-            >
-              {groups.map((g) => {
-                const on = shownTab === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => setTab(g.id)}
-                    className={`press inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
-                  >
-                    {g.name}
-                    {g.id !== "all" && (
-                      <Dots
-                        mine={groupOf(mine) === g.id}
-                        theirs={!alone && groupOf(theirs!) === g.id}
-                        me={myColour}
-                        them={partnerColour}
-                        size="size-3.5"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {tabList(false)}
+          {random &&
+            randomBeside &&
+            randomButton(`${button.secondary} ml-auto h-10 shrink-0 px-4 text-sm`)}
         </div>
       )}
       <p role="status" aria-label="Random" className="sr-only">
@@ -270,13 +297,14 @@ export function ActivityPicker({
             five fit beside the panel and the lobby still fits a 1280 × 800 laptop. */}
         <div
           data-testid="pick-list"
-          className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
+          className="relative flex min-h-0 flex-col rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
         >
+          {tabs && tabsAt === "well" && tabList(true)}
           <div
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid h-full auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
+            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
@@ -331,7 +359,9 @@ export function ActivityPicker({
 
         {/* Your pick, always described; then Ready, or Go to their pick. */}
         <div data-testid="pick-panel" className={`relative flex flex-col p-5 ${panel}`}>
-          {random && randomButton(`${button.secondary} absolute top-4 right-4 h-9 px-4 text-sm`)}
+          {random &&
+            !(randomBeside && tabs && tabsAt === "row") &&
+            randomButton(`${button.secondary} absolute top-4 right-4 h-9 px-4 text-sm`)}
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
             <Dots mine theirs={agree} me={myColour} them={partnerColour} size="size-3.5" />
             {agree ? "You both picked" : "You picked"}

@@ -41,7 +41,7 @@ import {
   type SumLook,
   type TickLook,
 } from "./draw";
-import { HINT, JUMP_EVENT, LEVEL_LINES, NAME, useLine, usePaint, useWindowPaint } from "./panel";
+import { ABOUT, HINT, JUMP_EVENT, LEVEL_LINES, NAME, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile, type Difficulty, type Pile, type Round } from "./piles";
 
 const PARTNER = "Partner";
@@ -631,7 +631,7 @@ function Settings({
   ready: Ready;
   onReady: (r: boolean) => void;
 }) {
-  const about = useLine("about");
+  const about = ABOUT;
   const lines: Record<Difficulty, string> = LEVEL_LINES;
   const agree = mine === theirs;
   const key = (k: string, icon: ReactNode, what: string) => (

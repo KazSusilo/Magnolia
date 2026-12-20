@@ -10,7 +10,8 @@
 // the counting window with the controls hidden; counting rolls in with a little bounce. Round 7: just the padlock
 // (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box. Round 8: the
 // "piles on the pressure" card line; the hint; the cube icon for counts; rounds as 7/10; Next shows Space. Round 9:
-// each difficulty's line; locked in on the camera's bottom edge.
+// each difficulty's line; locked in on the camera's bottom edge. Round 10: Versus and Co-op; the how-it's-played
+// line with "ignore the distractions".
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -19,38 +20,14 @@ const GAME = "/mockup/cubes/game";
 export const NAME = "Stacked";
 
 export const OPTIONS = {
-  about: {
-    label: "How it's played (lobby and settings)",
+  tabs: {
+    label: "Lobby tabs",
     choices: [
-      [
-        "ignore",
-        "See a stack of cubes for a moment, then count them from memory, ignore the distractions, quickest and closest wins",
-      ],
-      [
-        "mind",
-        "See a stack of cubes for a moment, then count them from memory, never mind the distractions, quickest and closest wins",
-      ],
-      [
-        "dont",
-        "See a stack of cubes for a moment, then count them from memory, don't let anything distract you, quickest and closest wins",
-      ],
-      [
-        "eyes",
-        "See a stack of cubes for a moment, then count them from memory, eyes on the cubes, quickest and closest wins",
-      ],
+      ["well", "In the list's box (no row of their own)"],
+      ["row", "Their own row, the cameras a little smaller"],
+      ["random", "Their own row with Random, the cameras a little smaller"],
     ],
-    def: "ignore",
-  },
-  categories: {
-    label: "Lobby categories",
-    choices: [
-      ["head", "Head to head · Team up"],
-      ["versus", "Versus · Together"],
-      ["face", "Face off · Side by side"],
-      ["compete", "Compete · Create"],
-      ["now", "Today's: Make · Play"],
-    ],
-    def: "head",
+    def: "well",
   },
 } as const satisfies Record<
   string,
@@ -78,14 +55,6 @@ export function useMockup(k: OptionKey): string {
   );
 }
 
-/** An option's words (the lines), not its key. */
-export function useLine(k: "about"): string {
-  const v = useMockup(k);
-  return (OPTIONS[k].choices as ReadonlyArray<readonly [string, string]>).find(
-    ([x]) => x === v,
-  )![1];
-}
-
 /** Locked in: its page's line (round 6), the home card's line and the settings' hint (round 8). */
 export const TAGLINE = "Stack it up, count it down, sharpest eye takes the crown";
 export const CARD_LINE = "A counting game that piles on the pressure";
@@ -96,14 +65,11 @@ export const LEVEL_LINES = {
   normal: "Careful not to blink",
   hard: "Good luck, you'll need it",
 } as const;
-/** The lobby's tab names for each set (co-op games are "make", head-to-head "play"). */
-export const CATEGORY_NAMES: Record<string, Partial<Record<"make" | "play" | "time", string>>> = {
-  head: { play: "Head to head", make: "Team up" },
-  versus: { play: "Versus", make: "Together" },
-  face: { play: "Face off", make: "Side by side" },
-  compete: { play: "Compete", make: "Create" },
-  now: { make: "Make", play: "Play", time: "Spend time" },
-};
+/** How it's played, in the lobby and on the settings (locked in, round 10). */
+export const ABOUT =
+  "See a stack of cubes for a moment, then count them from memory, ignore the distractions, quickest and closest wins";
+/** The lobby's tab names (locked in, round 10): head-to-head games are "play", co-op ones "make". */
+export const CATEGORY_NAMES = { play: "Versus", make: "Co-op" } as const;
 
 function choose(k: OptionKey, v: string) {
   localStorage.setItem(`mockup:cc:${k}`, v);

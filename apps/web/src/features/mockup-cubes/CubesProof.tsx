@@ -16,6 +16,7 @@ import {
   makePile,
   picture,
   type Pile,
+  unknowable,
 } from "./piles";
 
 const pileOf = (heights: number[][]): Pile => ({
@@ -52,6 +53,16 @@ const OLD_N8 = [
   [3, 2, 0, 0],
   [1, 1, 0, 1],
 ];
+/** Round 10: Normal round 5 as the owner saw it (a stack two high in front of the second row). */
+const OLD_N5 = [
+  [1, 1, 1, 1, 1],
+  [1, 1, 0, 1, 1],
+  [0, 0, 0, 2, 0],
+  [0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0],
+];
+/** The same, with the second row full: the stack's top cube covers exactly where the missing one would be. */
+const FULL_N5 = OLD_N5.map((row, y) => row.map((c, x) => (y === 1 && x === 2 ? 1 : c)));
 const samePicture = (a: number[][], b: number[][]) => {
   const top = Math.max(...a.flat(), ...b.flat()) + 4;
   return picture(a, top, a.length + 4) === picture(b, top, b.length + 4);
@@ -92,6 +103,7 @@ export function CubesProof() {
   const r9 = makePile(4242 + 8, LEVELS.easy[8]!);
   const n3 = makePile(4242 + 2, LEVELS.normal[2]!);
   const n8 = makePile(4242 + 7, LEVELS.normal[7]!);
+  const n5 = makePile(4242 + 4, LEVELS.normal[4]!);
   const run = () => {
     let piles = 0;
     let fooled = 0;
@@ -99,7 +111,8 @@ export function CubesProof() {
       for (let g = 1; g <= 20; g++)
         LEVELS[lv].forEach((r, i) => {
           piles++;
-          if (!looksRight(makePile(g * 977 + i, r).heights)) fooled++;
+          const p = makePile(g * 977 + i, r);
+          if (!looksRight(p.heights) || unknowable(p.heights, p.at)) fooled++;
         });
     setSweep(
       `${piles} new piles made just now (20 games of each level): ${fooled} could fool you.`,
@@ -172,26 +185,58 @@ export function CubesProof() {
         </Check>
       </p>
 
-      <h2 className="text-xl font-extrabold">4. The same game now</h2>
+      <h2 className="text-xl font-extrabold">4. Normal round 5: a cube that could be hiding</h2>
+      <div className="grid grid-cols-2 gap-4">
+        <Tile title="What the game had: 11 cubes" heights={OLD_N5}>
+          The second row has a gap, behind the stack two high.
+        </Tile>
+        <Tile title="What could have been there: 12 cubes" heights={FULL_N5}>
+          The same row, full: the stack&apos;s top cube covers that spot, so nobody could tell.
+        </Tile>
+      </div>
+      <p className="flex flex-col gap-1 text-sm">
+        <Check ok={samePicture(OLD_N5, FULL_N5)}>Exactly the same picture</Check>
+        <Check ok={unknowable(OLD_N5, [0, 0])}>
+          The new rule catches it: one more cube anywhere on the floor must change the picture, so
+          there&apos;s never a spot where a cube could be without you knowing. (Cubes you can prove
+          are there are still fine: under another cube, or under a ball.)
+        </Check>
+      </p>
+
+      <h2 className="text-xl font-extrabold">5. The same game now</h2>
       <div className="grid grid-cols-2 gap-4">
         <Tile title={`Easy round 3: ${r3.count} cubes`} heights={r3.heights}>
-          <Check ok={looksRight(r3.heights)}>Can&apos;t be read another way</Check>
+          <Check ok={looksRight(r3.heights) && !unknowable(r3.heights, r3.at)}>
+            Can&apos;t be read another way, nowhere a cube could hide
+          </Check>
         </Tile>
         <Tile title={`Easy round 9: ${r9.count} cubes`} heights={r9.heights}>
-          <Check ok={looksRight(r9.heights)}>Can&apos;t be read another way</Check>
+          <Check ok={looksRight(r9.heights) && !unknowable(r9.heights, r9.at)}>
+            Can&apos;t be read another way, nowhere a cube could hide
+          </Check>
         </Tile>
         <Tile title={`Normal round 3: ${n3.count} cubes`} heights={n3.heights}>
-          <Check ok={looksRight(n3.heights)}>Can&apos;t be read another way</Check>
+          <Check ok={looksRight(n3.heights) && !unknowable(n3.heights, n3.at)}>
+            Can&apos;t be read another way, nowhere a cube could hide
+          </Check>
+        </Tile>
+        <Tile title={`Normal round 5: ${n5.count} cubes`} heights={n5.heights}>
+          <Check ok={looksRight(n5.heights) && !unknowable(n5.heights, n5.at)}>
+            Can&apos;t be read another way, nowhere a cube could hide
+          </Check>
         </Tile>
         <Tile title={`Normal round 8: ${n8.count} cubes`} heights={n8.heights}>
-          <Check ok={looksRight(n8.heights)}>Can&apos;t be read another way</Check>
+          <Check ok={looksRight(n8.heights) && !unknowable(n8.heights, n8.at)}>
+            Can&apos;t be read another way, nowhere a cube could hide
+          </Check>
         </Tile>
       </div>
 
-      <h2 className="text-xl font-extrabold">5. Every pile</h2>
+      <h2 className="text-xl font-extrabold">6. Every pile</h2>
       <p className="text-sm text-ink-soft">
         Before this page: 1,800 piles checked (60 games of each level, all 10 rounds): 0 could fool
-        you, every count in its range, every pattern with all its gaps.
+        you, 0 with a spot a cube could hide in, every count in its range, every pattern with all
+        its gaps.
       </p>
       <div className="flex items-center gap-3">
         <button

@@ -7,7 +7,8 @@
 // Locked in (round 4): the name Stacked with the boxes icon; both press Next after a reveal; counting starts at 0;
 // a cube the same size all game; scored on time, 5 s for each cube off. Round 5: lilac stone cubes in both modes on a
 // lilac window; "Partner", never a made-up name. Round 6: the crown line; the plain how-it's-played; the cubes show in
-// the counting window with the controls hidden; counting rolls in with a little bounce.
+// the counting window with the controls hidden; counting rolls in with a little bounce. Round 7: just the padlock
+// (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -20,29 +21,22 @@ export const OPTIONS = {
     label: "Home card line",
     choices: [
       ["counts", "A counting game where every cube counts"],
-      ["peeks", "A counting game of quick peeks and hidden blocks"],
-      ["adds", "A counting game where it all adds up"],
-      ["top", "A counting game, take it from the top"],
       ["pressure", "A counting game where the pressure stacks up"],
-      ["blinks", "A counting game of blocks, blinks, and bold guesses"],
+      ["piles", "A counting game that piles on the pressure"],
+      ["builds", "A counting game where the pressure builds"],
+      ["glances", "A counting game of building blocks and quick glances"],
+      ["blink", "A counting game where you can't blink twice"],
     ],
     def: "counts",
   },
-  sum: {
-    label: "The reveal's sum (card size)",
+  gameLock: {
+    label: "Game: where locked in shows",
     choices: [
-      ["fixed", "Cards are full size all round (room saved for the sum)"],
-      ["ticker", "Cards stay small; the sum rolls by in one line"],
+      ["name", "A padlock in the name tag on the camera"],
+      ["corner", "The camera's top-right corner (where the time might go)"],
+      ["middle", "Only in the middle, under the counter"],
     ],
-    def: "fixed",
-  },
-  lock: {
-    label: "Locked in looks",
-    choices: [
-      ["click", "Just the corner padlock (the glow means the round's winner)"],
-      ["glow", "The corner padlock, and a glow in your colour"],
-    ],
-    def: "click",
+    def: "name",
   },
   note: {
     label: "Settings: a hint",
@@ -54,13 +48,22 @@ export const OPTIONS = {
     ],
     def: "under",
   },
-  roundN: {
-    label: "Get ready: which round",
+  roundLabel: {
+    label: "Who won: each round",
     choices: [
-      ["bar", "Only in the glass bar (as the other games)"],
-      ["box", "Also at the top of the countdown box"],
+      ["fraction", "7/10"],
+      ["word", "Round 7"],
+      ["icon", "A flag icon and 7"],
     ],
-    def: "bar",
+    def: "fraction",
+  },
+  countLabel: {
+    label: "Who won: the cubes",
+    choices: [
+      ["word", "8 cubes"],
+      ["icon", "8 and a cube icon"],
+    ],
+    def: "icon",
   },
 } as const satisfies Record<
   string,
@@ -154,6 +157,9 @@ export function MockupPanel() {
         </a>
         <a href="/mockup/cubes" className={link}>
           Difficulty
+        </a>
+        <a href="/mockup/cubes/proof" className={link}>
+          The fix
         </a>
         <button
           type="button"

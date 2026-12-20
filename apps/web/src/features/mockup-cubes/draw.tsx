@@ -402,20 +402,23 @@ export function lockedFrame(
 export function LockedMark({
   colour,
   small = false,
+  tiny = false,
   className = "absolute top-2.5 right-2.5",
 }: {
   colour: Colour;
   small?: boolean;
+  /** For inside a name tag. */
+  tiny?: boolean;
   className?: string;
 }) {
   return (
     <span
       role="img"
       aria-label="Locked in"
-      className={`cc-pop grid place-items-center rounded-full text-white shadow-[0_0_0_2.5px_var(--card),0_2px_8px_rgb(0_0_0/0.2)] ${small ? "size-7" : "size-9"} ${className}`}
+      className={`cc-pop grid place-items-center rounded-full text-white ${tiny ? "" : "shadow-[0_0_0_2.5px_var(--card),0_2px_8px_rgb(0_0_0/0.2)]"} ${tiny ? "size-6" : small ? "size-7" : "size-9"} ${className}`}
       style={{ background: colour.colour }}
     >
-      <span className={`relative grid ${small ? "size-3.5" : "size-[18px]"}`}>
+      <span className={`relative grid ${tiny ? "size-3" : small ? "size-3.5" : "size-[18px]"}`}>
         <LockOpen className="cc-open-go absolute inset-0 size-full" strokeWidth={3} />
         <Lock className="cc-shut absolute inset-0 size-full" strokeWidth={3} />
       </span>
@@ -440,14 +443,13 @@ export function useCountUp(from: number, to: number, delay: number, ms = 600): n
   return v;
 }
 
-export type SumLook = "fixed" | "ticker";
+export type SumLook = "fixed";
 
 /**
- * A person's card for a round (round 6: one card, the same size all round). While counting: their number (rolling) and,
- * once they lock in, the corner padlock. At the reveal, the round adds up as you watch: ± off, their time, + 5 s × off,
- * then the total; the round's winner glows (no words). Two looks for the sum (the owner: "keep the card the same size"):
- * - fixed: the card is full size from the start, with room saved for the sum;
- * - ticker: the card stays small and the sum rolls by in one line, each step replacing the last.
+ * A person's card for a round. While counting: their number (rolling) and, once they lock in, the corner padlock (gone
+ * at the reveal: round 7). At the reveal, the round adds up as you watch: ± off, their time, + 5 s × off, = the
+ * penalty, then the total; the round's winner glows (no words). Full size (the owner's pick, round 7), with room kept
+ * for the sum; or (`collapse`) the sum's rows fold away until the reveal, then open to make room.
  */
 export function Tally({
   who,
@@ -458,13 +460,13 @@ export function Tally({
   ms = 0,
   won = false,
   locked = false,
-  lock = "click",
-  sum,
   tick,
   start = 0,
   compact = false,
+  collapse = false,
 }: {
-  who: string;
+  /** No name: the card's outline and number in their colour say who it is (as Colour Match). */
+  who?: string;
   colour: Colour;
   value: number;
   count: number;
@@ -472,33 +474,24 @@ export function Tally({
   ms?: number;
   won?: boolean;
   locked?: boolean;
-  lock?: LockLook;
-  sum: SumLook;
+  sum?: SumLook;
   tick: TickLook;
   start?: number;
   compact?: boolean;
+  collapse?: boolean;
 }) {
   const miss = Math.abs(value - count);
   const time = ms / 1000;
   const at = (k: number) => ({ animationDelay: `${start + k}ms` });
   // Each step a beat after the last: ±, the time, + 5 s, × how far off, = the penalty, then the total.
-  const totalAt = sum === "ticker" ? (miss ? 2400 : 1500) : miss ? 2350 : 1100;
+  const totalAt = miss ? 2350 : 1100;
   const doneAt = totalAt + (miss ? 800 : 300);
   const total = useCountUp(time, time + miss * PENALTY_S, start + totalAt, miss ? 700 : 1);
-  const frame = lockedFrame(lock, locked && !revealed, colour);
   const show = revealed ? "" : "invisible";
-  const chip = (
-    <span
-      className={`cc-pop rounded-full px-2 ${compact ? "text-sm" : "text-base"} font-black tabular-nums ${miss ? "bg-pink-tint text-pink-ink" : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"}`}
-      style={at(300)}
-    >
-      {off(value, count)}
-    </span>
-  );
   return (
     <div
-      className={`relative flex flex-col items-center gap-1 rounded-[22px] bg-card ${compact ? "p-2.5" : "p-4"} shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)] ${frame.className}`}
-      style={frame.style}
+      className={`relative flex flex-col items-center gap-1 rounded-[22px] bg-card ${compact ? "p-2.5" : "p-4"} ${who ? "shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]" : ""}`}
+      style={who ? undefined : { boxShadow: `0 0 0 2.5px ${colour.colour}, 0 4px 0 var(--edge)` }}
     >
       {revealed && won && (
         <span
@@ -507,23 +500,38 @@ export function Tally({
         />
       )}
       {locked && !revealed && (
-        <LockedMark colour={colour} small className="absolute -top-2 -right-2" />
+        <LockedMark colour={colour} small className="absolute top-1.5 right-1.5" />
       )}
-      <span
-        className={`${compact ? "text-xs" : "text-sm"} font-bold`}
-        style={{ color: colour.ink }}
-      >
-        {who}
+      {who && (
+        <span
+          className={`${compact ? "text-xs" : "text-sm"} font-bold`}
+          style={{ color: colour.ink }}
+        >
+          {who}
+        </span>
+      )}
+      <span style={who ? undefined : { color: colour.ink }}>
+        <CountNumber
+          value={value}
+          look={tick}
+          className={`${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
+        />
       </span>
-      {sum === "fixed" ? (
-        <>
-          <CountNumber
-            value={value}
-            look={tick}
-            className={`${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
-          />
+      <div
+        className={`grid w-full transition-[grid-template-rows] duration-500 ease-out ${!collapse || revealed ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+      >
+        <div className="flex min-h-0 flex-col items-center gap-1 overflow-hidden">
           <span className={show}>
-            {revealed ? chip : <span className="px-2 text-base">0</span>}
+            {revealed ? (
+              <span
+                className={`cc-pop inline-block rounded-full px-2 ${compact ? "text-sm" : "text-base"} font-black tabular-nums ${miss ? "bg-pink-tint text-pink-ink" : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300"}`}
+                style={at(300)}
+              >
+                {off(value, count)}
+              </span>
+            ) : (
+              <span className="px-2 text-base">0</span>
+            )}
           </span>
           <div
             className={`${show} mt-0.5 flex h-5 flex-nowrap items-center justify-center gap-1 ${compact ? "text-xs" : "text-sm"} font-bold whitespace-nowrap tabular-nums`}
@@ -566,91 +574,8 @@ export function Tally({
               "0"
             )}
           </span>
-        </>
-      ) : (
-        <>
-          {/* The ± sits beside the number (out of the flow), so the card never grows. */}
-          <span className="relative">
-            <CountNumber
-              value={value}
-              look={tick}
-              className={`${compact ? "text-3xl" : "text-5xl"} leading-none font-black tabular-nums`}
-            />
-            {revealed && (
-              <span className="absolute top-1/2 left-full ml-1.5 -translate-y-1/2">{chip}</span>
-            )}
-          </span>
-          <Ticker
-            on={revealed}
-            start={start}
-            compact={compact}
-            steps={[
-              [
-                700,
-                <span key="t" className="text-ink-soft">
-                  {time.toFixed(1)} s
-                </span>,
-              ],
-              ...(miss
-                ? ([
-                    [
-                      1300,
-                      <span key="p" className="text-pink-ink">
-                        + {PENALTY_S} s × {miss}
-                      </span>,
-                    ],
-                    [
-                      1850,
-                      <span key="e" className="text-pink-ink">
-                        + {miss * PENALTY_S} s
-                      </span>,
-                    ],
-                  ] as const)
-                : []),
-              [
-                totalAt,
-                <span key="s" className="font-black">
-                  {total.toFixed(1)} s
-                </span>,
-              ],
-            ]}
-          />
-        </>
-      )}
+        </div>
+      </div>
     </div>
-  );
-}
-
-/** One line that rolls from step to step (the ticker look), the same size whatever it says. */
-function Ticker({
-  on,
-  start,
-  steps,
-  compact,
-}: {
-  on: boolean;
-  start: number;
-  steps: ReadonlyArray<readonly [number, ReactNode]>;
-  compact: boolean;
-}) {
-  const [k, setK] = useState(-1);
-  useEffect(() => {
-    if (!on) return;
-    const ids = steps.map(([ms], n) => setTimeout(() => setK(n), start + ms));
-    return () => ids.forEach(clearTimeout);
-    // (The steps' times, not their nodes: the total's node changes as it counts up.)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, start, steps.map(([ms]) => ms).join()]);
-  const step = on && k >= 0 ? steps[Math.min(k, steps.length - 1)]![1] : null;
-  return (
-    <span
-      className={`relative grid h-7 w-full place-items-center overflow-hidden ${compact ? "text-base" : "text-lg"} font-bold whitespace-nowrap tabular-nums`}
-    >
-      {step && (
-        <span key={on ? k : -1} className="cc-bounce-up block">
-          {step}
-        </span>
-      )}
-    </span>
   );
 }

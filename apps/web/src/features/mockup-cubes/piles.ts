@@ -172,30 +172,121 @@ function makeFair(heights: number[][]): number[][] {
   return h;
 }
 
+/**
+ * Round 6 (the owner found two): in this view a cube one step back looks just like a cube one level up, so some piles
+ * fool you. Easy round 3 was a stack of 2 at the back whose foot hid behind the front cubes: it looked like a stack of
+ * 3 on the cube in front (7, not 6). Easy round 9 had a gap that lined two side faces up into a "wall" that looked a
+ * level taller than it was. A pile is only used if neither can happen.
+ *
+ * What you'd see: for every little triangle of the iso picture, which face (or the floor) is nearest.
+ */
+export function picture(h: number[][], top: number, span: number): string {
+  const n = h.length;
+  const solid = (x: number, y: number, z: number) =>
+    x >= 0 && y >= 0 && x < n && y < n && z >= 0 && z < h[y]![x]!;
+  let out = "";
+  for (let i = -span; i <= span; i++)
+    for (let j = -2 * top - 2; j <= 2 * span + 2; j++) {
+      if ((((i - j) % 2) + 2) % 2) continue;
+      for (const a of [i + 2 / 3, i + 4 / 3]) {
+        const b = j;
+        const x0 = (a + b) / 2,
+          y0 = (b - a) / 2;
+        let face = "f";
+        // (Which face: whichever line it crossed to get in; the top if its height, else the right if x, else the left.)
+        let px = Math.floor(x0 + top + 1),
+          pz = top + 1;
+        for (let t = top + 1 - 1 / 6; t > -1 / 6; t -= 1 / 3) {
+          const vx = Math.floor(x0 + t),
+            vy = Math.floor(y0 + t),
+            vz = Math.floor(t);
+          if (vz < 0) break;
+          if (solid(vx, vy, vz)) {
+            face = vz !== pz ? "t" : vx !== px ? "r" : "l";
+            break;
+          }
+          px = vx;
+          pz = vz;
+        }
+        out += face;
+      }
+    }
+  return out;
+}
+/** Could the same picture be a different pile? Slide any stack towards you or away along the way you look. */
+export function ambiguous(h: number[][]): boolean {
+  const n = h.length;
+  const top = Math.max(...h.flat()) + 4;
+  const span = n + 4;
+  const me = picture(h, top, span);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const s = h[y]![x]!;
+      if (!s) continue;
+      for (const k of [-3, -2, -1, 1, 2, 3]) {
+        const X = x + k,
+          Y = y + k,
+          H = s + k;
+        if (X < 0 || Y < 0 || X >= n || Y >= n || H < 1) continue;
+        const alt = h.map((r) => [...r]);
+        alt[y]![x] = 0;
+        alt[Y]![X] = Math.max(alt[Y]![X]!, H);
+        if (picture(alt, top, span) === me) return true;
+      }
+    }
+  return false;
+}
+/** A false wall: a gap whose two side faces line up into what looks like one taller stack. */
+export function falseWall(h: number[][]): boolean {
+  const n = h.length;
+  const H = (x: number, y: number) => (x >= 0 && y >= 0 && x < n && y < n ? h[y]![x]! : 0);
+  const top = Math.max(...h.flat());
+  for (let z = 0; z < top; z++)
+    for (let y = -1; y <= n; y++)
+      for (let x = -1; x <= n; x++) {
+        if (H(x, y) > z || H(x + 1, y + 1) > z) continue;
+        if (H(x, y - 1) > z && H(x + 1, y) > z) return true;
+        if (H(x - 1, y) > z && H(x, y + 1) > z) return true;
+      }
+  return false;
+}
+
+/** Fair all round: every stack's top shows, the picture can't be a different pile, and no false walls. */
+export function looksRight(h: number[][]): boolean {
+  return unfairStacks(h).length === 0 && !ambiguous(h) && !falseWall(h);
+}
+
 export function makePile(seed: number, round: Round): Pile {
   const r = rng(seed);
   const n = round.size;
   let heights: number[][];
   if (round.pattern) {
     const { layers, gaps } = round.pattern;
-    heights = Array.from({ length: n }, () => Array.from({ length: n }, () => layers));
-    // One gap at a time, kept only if you could see it (a gap hidden behind the block would be unfair too).
-    let made = 0;
-    for (const i of shuffled(
-      Array.from({ length: n * n }, (_, k) => k),
-      r,
-    )) {
+    // One gap at a time, kept only if the picture still looks right (a gap hidden behind the block would be unfair,
+    // and one on the right or front edge makes a false wall); again with a new order if they didn't all fit.
+    const full = () => Array.from({ length: n }, () => Array.from({ length: n }, () => layers));
+    heights = full();
+    for (let attempt = 0; attempt < 60; attempt++) {
+      heights = full();
+      let made = 0;
+      for (const i of shuffled(
+        Array.from({ length: n * n }, (_, k) => k),
+        r,
+      )) {
+        if (made === gaps) break;
+        const [x, y] = [i % n, Math.floor(i / n)];
+        heights[y]![x] = layers - 1;
+        if (!looksRight(heights)) heights[y]![x] = layers;
+        else made++;
+      }
       if (made === gaps) break;
-      const [x, y] = [i % n, Math.floor(i / n)];
-      heights[y]![x] = layers - 1;
-      if (unfairStacks(heights).length) heights[y]![x] = layers;
-      else made++;
     }
   } else {
     // Again until it's fair and its count lands in the round's range (the same seed makes the same tries).
-    const fits = (h: number[][]) => total(h) >= round.min! && total(h) <= round.max!;
+    const fits = (h: number[][]) =>
+      total(h) >= round.min! && total(h) <= round.max! && !ambiguous(h) && !falseWall(h);
     heights = makeFair(randomHeights(r, n, round.maxHeight!));
-    for (let i = 0; i < 400 && !fits(heights); i++)
+    for (let i = 0; i < 4000 && !fits(heights); i++)
       heights = makeFair(randomHeights(r, n, round.maxHeight!));
   }
   const spots = shuffled(

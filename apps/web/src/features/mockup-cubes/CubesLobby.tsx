@@ -3,33 +3,22 @@
 // MOCKUP (exp/cube-count-mockups), round 6: Stacked's own page, as Dialed In's: the name, its line, Create / Join, and
 // a picture of a round playing (the same counting and locked-in looks as the game). Create and Join go to the game
 // mockup here (no real room).
-import { ArrowLeft, Boxes, Ticket } from "lucide-react";
+import { ArrowLeft, Box, Boxes, Ticket } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChoiceCard } from "@/features/photobooth/PhotoboothLobby";
 import { ThemeToggle } from "@/features/theme/theme";
-import {
-  BLUE,
-  CubePile,
-  PINK,
-  STYLE,
-  Tally,
-  type Colour,
-  type LockLook,
-  type SumLook,
-} from "./draw";
-import { NAME, TAGLINE, useMockup, usePaint, useWindowPaint } from "./panel";
+import { BLUE, CubePile, PINK, STYLE, Tally, type Colour } from "./draw";
+import { NAME, TAGLINE, usePaint, useWindowPaint } from "./panel";
 import { LEVELS, makePile } from "./piles";
 
 /**
- * The picture: a round on a loop (small piles, people by their colour, the winner takes turns). 3, 2, 1, the pile
- * shows, it's gone, you both count up and lock in, then each card adds up the round (round 6: the same cards all round,
- * so nothing resizes).
+ * The picture: a round on a loop (small piles, the winner takes turns). One box that never changes size, and never has
+ * an empty gap (the owner, round 7): 3, 2, 1 and the pile fill it; then the window eases up for the two counters; at
+ * the reveal the counters open up for the sums. Who's who is their colour (as Colour Match), no names.
  */
 function CubesPicture() {
-  const lock = useMockup("lock") as LockLook;
-  const sum = useMockup("sum") as SumLook;
   const paint = usePaint();
   const win = useWindowPaint();
   const [t, setT] = useState(0);
@@ -60,11 +49,12 @@ function CubesPicture() {
   const them = youWin ? plan(c - 1, GONE + 5, 2.4) : plan(c, GONE + 5, 2.6);
   const total = (p: typeof you) => p.ms / 1000 + 5 * Math.abs(p.target - c);
   const revealed = phase === "reveal";
-  const card = (who: string, col: Colour, p: typeof you, won: boolean) => (
+  const counting = phase === "count" || revealed;
+  const card = (col: Colour, p: typeof you, won: boolean) => (
     <Tally
-      key={`${who}-${loop}`}
+      key={`${col.id}-${loop}`}
       compact
-      who={who}
+      collapse
       colour={col}
       value={p.v}
       ms={p.ms}
@@ -72,26 +62,16 @@ function CubesPicture() {
       revealed={revealed}
       won={won}
       locked={p.locked}
-      lock={lock}
-      sum={sum}
       tick="bounce"
-      start={300}
+      start={600}
     />
   );
   return (
     <div
-      className={`${paint} flex flex-col gap-3 rounded-[28px] bg-card p-4 shadow-[0_0_0_2px_var(--border),0_6px_0_var(--edge)]`}
+      className={`${paint} flex h-[28rem] flex-col rounded-[28px] bg-card p-4 shadow-[0_0_0_2px_var(--border),0_6px_0_var(--edge)]`}
     >
       <style>{STYLE}</style>
-      <div className="flex h-9 items-center justify-center">
-        {revealed && (
-          <p className="cc-pop flex items-baseline gap-1.5">
-            <span className="text-3xl font-black tabular-nums">{c}</span>
-            <span className="font-bold text-ink-soft">cubes</span>
-          </p>
-        )}
-      </div>
-      <div className={`${win} relative aspect-[4/3] overflow-hidden rounded-[20px]`}>
+      <div className={`${win} relative min-h-0 flex-1 overflow-hidden rounded-[20px]`}>
         {phase === "ready" ? (
           <div className="absolute inset-0 grid place-items-center">
             <span
@@ -113,10 +93,24 @@ function CubesPicture() {
             How many cubes?
           </div>
         )}
+        {revealed && (
+          // The count in the window's top-left corner, where the floor's diamond leaves room (never on the pile).
+          <p className="cc-pop absolute top-3 left-3 flex items-center gap-1 rounded-full bg-card px-2.5 py-0.5">
+            <span className="text-xl font-black tabular-nums">{c}</span>
+            <Box aria-label="cubes" className="size-4 text-ink-soft" strokeWidth={2.5} />
+          </p>
+        )}
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        {card("You", BLUE, you, total(you) <= total(them))}
-        {card("Partner", PINK, them, total(them) < total(you))}
+      {/* The counters: folded away while the cubes show, then they open below. */}
+      <div
+        className={`grid transition-[grid-template-rows] duration-500 ease-out ${counting ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="grid grid-cols-2 gap-3 px-1 pt-3 pb-1.5">
+            {card(BLUE, you, total(you) <= total(them))}
+            {card(PINK, them, total(them) < total(you))}
+          </div>
+        </div>
       </div>
       <style>{`.cc-flash-p { animation: cc-flash 2200ms linear both }`}</style>
     </div>

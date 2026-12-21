@@ -35,7 +35,7 @@ of 160/160 at load averages up to 29).
 
 **On the owner's laptop, browser tests run in Chrome and Firefox only** (`pnpm exec playwright test
 --project=chromium --project=firefox`, both muted by `--mute-audio` and the silence helper); CI runs the rest:
-Safari, iPhone and the `@media` lane. Why (#72): Playwright's Safari has no fake camera or mic and no mute, so a
+Safari, iPhone and the `@media` lane. Why (#73): Playwright's Safari has no fake camera or mic and no mute, so a
 test that turns the camera on opens the Mac's real microphone, which switches Bluetooth headphones into call mode
 and silences whatever else is playing. Seen once, during a full local run; CI's clean machines have no headphones.
 
@@ -486,13 +486,13 @@ browser tests (`apps/web/e2e/stacked71.spec.ts`) play whole games in two browser
 page while it shows, and check nothing scrolls at 1280 × 800 and 1200 × 800 at every moment. The fidelity review's
 screenshots come from `apps/web/e2e/screenshots-71.spec.ts` (skipped unless asked; a draw takes 10 rounds of 60 s).
 
-## A picture on a loop, every moment (#72)
+## A picture on a loop, every moment (#73)
 
-Stacked's page picture runs on a 0.1 s clock, so its web tests (`apps/web/src/live72.test.tsx`) fake the clock, the
+Stacked's page picture runs on a 0.1 s clock, so its web tests (`apps/web/src/live73.test.tsx`) fake the clock, the
 animation frames and the stopwatch together and step a tenth of a second at a time (one big jump would let the sums'
 count-up run with stale numbers: React only redraws between steps). Each boundary of the 15.6 s loop is checked on
 both sides (0.55 s and 0.65 s, and so on), each loop's outcome by its words and sums, and "off screen" and "hidden tab"
-by the picture's HTML not changing. The fidelity review's screenshots (`apps/web/e2e/screenshots-72.spec.ts`) take
+by the picture's HTML not changing. The fidelity review's screenshots (`apps/web/e2e/screenshots-73.spec.ts`) take
 the real page and the owner's running mockup at the same moments with Playwright's fake clock.
 
 ## The mockup, side by side (#61)

@@ -14,7 +14,7 @@ import { StackedPicture } from "./StackedPicture";
 type Action = "create" | "join";
 
 /**
- * #72 (#68 P16): Stacked's own page (the mockup's CubesLobby, as Dialed In's): the name, the tagline, Create / Join
+ * #73 (#68 P16): Stacked's own page (the mockup's CubesLobby, as Dialed In's): the name, the tagline, Create / Join
  * and the picture. A room made here starts with Stacked picked for you both. The open pop-up lives in the URL
  * (?action=), as on the other pages, so Back closes it.
  */

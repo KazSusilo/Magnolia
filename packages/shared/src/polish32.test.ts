@@ -6,7 +6,7 @@ import { cardPlan } from "./style";
 /** #32 (tests written from docs/specs/32-polish.md before the code). */
 
 describe("#32 P2: four activities", () => {
-  it("Photobooth, Colour Match and Suit Yourself (available), then Doodle, Word Chain (coming soon); no others (changed by #58, #59; #62: Suit Yourself live; #63: Dialed In fourth; #66: live; #68: Stacked fifth; #72: live)", () => {
+  it("Photobooth, Colour Match and Suit Yourself (available), then Doodle, Word Chain (coming soon); no others (changed by #58, #59; #62: Suit Yourself live; #63: Dialed In fourth; #66: live; #68: Stacked fifth; #73: live)", () => {
     expect(ROOM_ACTIVITIES.map((a) => [a.id, a.available])).toEqual([
       ["photobooth", true],
       ["colour-match", true],
@@ -14,7 +14,7 @@ describe("#32 P2: four activities", () => {
       ["suit-yourself", true],
       // #63: Dialed In fourth; live since #66.
       ["dialed-in", true],
-      // #68: Stacked fifth; live since #72.
+      // #68: Stacked fifth; live since #73.
       ["stacked", true],
       ["draw", false],
       ["word-chain", false],

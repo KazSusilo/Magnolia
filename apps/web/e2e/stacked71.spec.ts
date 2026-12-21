@@ -6,7 +6,7 @@ import { silence } from "./silentAudio";
 /**
  * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
- * these tests by the preview switch until part 3 made it live, #72.)
+ * these tests by the preview switch until part 3 made it live, #73.)
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -200,7 +200,7 @@ test.describe("#71 Stacked, the screens", () => {
     await sam.context.close();
   });
 
-  test("#72 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
+  test("#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
     page,
     browser,
   }) => {

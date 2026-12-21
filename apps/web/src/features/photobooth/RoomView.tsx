@@ -391,7 +391,7 @@ const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
 /**
  * The lobby's cameras (#20 P4): as big as fits under the top bar with the tabs' row, the cards and Ready under them
  * (4:3 each), and no wider than the page. The same alone and together. #67 P2: the tabs' row's height shorter than
- * before, so the lobby still fits 1280 × 800 with no scrolling. #72: 0.75 rem shorter again for Stacked's sixth pill (six
+ * before, so the lobby still fits 1280 × 800 with no scrolling. #73: 0.75 rem shorter again for Stacked's sixth pill (six
  * fill the list's 19 rem cap, 20 px taller than five), as #67's Changes said; about 389 × 292 each at 1280 × 800.
  */
 const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 31.75rem)";

@@ -12,7 +12,7 @@ export const ROOM_ACTIVITIES = [
   { id: "suit-yourself", available: true, group: "play" },
   // #63: Dialed In (live since #66).
   { id: "dialed-in", available: true, group: "play" },
-  // #68: Stacked (live since #72).
+  // #68: Stacked (live since #73).
   { id: "stacked", available: true, group: "play" },
   { id: "draw", available: false, group: "make" },
   { id: "word-chain", available: false, group: "play" },

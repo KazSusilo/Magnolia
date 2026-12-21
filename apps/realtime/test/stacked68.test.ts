@@ -5,7 +5,7 @@ import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #68 Stacked, the room as the referee (tests written from docs/specs/68-stacked.md before the code). The clock is
- * faked. The game is live (#72), so the tests use the room's real list (they pretended it was available until then). The numbers are
+ * faked. The game is live (#73), so the tests use the room's real list (they pretended it was available until then). The numbers are
  * the spec's and the mockup's table: Easy / Normal / Hard (Normal by default); 10 rounds; 3 s of 3-2-1, then the pile
  * for its round's time; counts 0-99; 60 s of counting, then locked in, with 1 s of grace; the browser's time kept
  * unless under 0 or over what the room saw + 1 s; 0.5 s early; 5 s a cube off; ties to one decimal.
@@ -147,7 +147,7 @@ async function playing(level: Level = "normal") {
   const pressed = now;
   ready(room.guest, level);
   const started = await untilBoth(room, (b) => game(b).screen === "round");
-  // (#72, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
+  // (#73, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
   later(500);
   return { room, started, pressed };
 }
@@ -175,14 +175,14 @@ async function next(room: PairRoom, index: number) {
   await untilBoth(room, (b) => game(b).screen === "round" && game(b).rounds.length === index + 1);
 }
 
-describe("#68: Coming soon until part 3 (live since #72)", () => {
-  it("#72 P17: live (was Coming soon until part 3): the lobby can pick Stacked without the switch", async () => {
+describe("#68: Coming soon until part 3 (live since #73)", () => {
+  it("#73 P17: live (was Coming soon until part 3): the lobby can pick Stacked without the switch", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-activity", activity: "stacked" } as never);
     await until(room.host, (b) => b.picks.host === "stacked");
   });
 
-  it("#72 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
+  it("#73 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.9 * 2 ** 32))) as never);
@@ -192,7 +192,7 @@ describe("#68: Coming soon until part 3 (live since #72)", () => {
     expect(b.picks).toEqual({ host: "stacked", guest: "stacked" });
   });
 
-  it("#72 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
+  it("#73 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.999 * 2 ** 32))) as never);
@@ -201,7 +201,7 @@ describe("#68: Coming soon until part 3 (live since #72)", () => {
     expect(b.roll!.activity).toBe("stacked");
   });
 
-  it("the lobby starts it, on its settings screen (pretended until it went live, #72)", async () => {
+  it("the lobby starts it, on its settings screen (pretended until it went live, #73)", async () => {
     const room = await inStacked();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("stacked");
@@ -245,7 +245,7 @@ describe("#68 P1: the settings, agreed together", () => {
   it("once you agree, both Ready starts the first round on that level, on the room's clock", async () => {
     const { started, pressed } = await playing("hard");
     expect(game(started.host).settings).toEqual({ level: "hard" });
-    // (#72, the owner: 0.5 s after the second Ready.)
+    // (#73, the owner: 0.5 s after the second Ready.)
     expect(game(started.host).round!.startedAt).toBe(pressed + 500);
     expect(game(started.guest).round!.startedAt).toBe(pressed + 500);
   });
@@ -445,7 +445,7 @@ describe("#68 P4: a new game every time, the same on both screens", () => {
     expect(atReveal.match(/heights/g)).toHaveLength(1);
     await next(room, 0);
     const b = game(await roomBooth(room.code));
-    // (#72, the owner: 0.72 s after the second Next.)
+    // (#73, the owner: 0.72 s after the second Next.)
     expect(b.round!.startedAt).toBe(now + 720);
     expect(b.round!.pile).toEqual(stackedPile("normal", 1, b.round!.pileId));
   });
@@ -553,7 +553,7 @@ describe("#68 P5: counting", () => {
     const { room } = await playing();
     await playRound(room, 0);
     await next(room, 0);
-    // (#72: its 3-2-1 starts 0.72 s after Next.)
+    // (#73: its 3-2-1 starts 0.72 s after Next.)
     later(720 + 3000 + 3400 - 501);
     lock(room.host, 1, 5, 0);
     await settle();
@@ -847,12 +847,12 @@ describe("#68 P7: rounds and the end", () => {
     expect(game(await roomBooth(room.code)).screen).toBe("reveal");
     nextRound(room.guest, 0);
     const b = await untilBoth(room, (x) => game(x).screen === "round");
-    // (#72, the owner: 0.72 s after the second Next, once the reveal has slid away.)
+    // (#73, the owner: 0.72 s after the second Next, once the reveal has slid away.)
     expect(game(b.host).round!.startedAt).toBe(now + 720);
     expect(game(b.host).rounds).toHaveLength(1);
   });
 
-  describe("#72 (the owner): after Ready and Next, the 3-2-1 starts once the screen before has slid away, so the 3 shows a whole second", () => {
+  describe("#73 (the owner): after Ready and Next, the 3-2-1 starts once the screen before has slid away, so the 3 shows a whole second", () => {
     it("0.72 s after the second Next (the reveal slides out 0.32 s, the round slides in 0.42 s)", async () => {
       const { room } = await playing();
       await playRound(room, 0);

@@ -44,7 +44,7 @@ async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
 }
 const roll = (tab?: unknown) => (tab === undefined ? { type: "roll" } : { type: "roll", tab });
 const pick = (activity: string) => ({ type: "set-activity", activity });
-// (#72: Stacked joins Versus.)
+// (#73: Stacked joins Versus.)
 const VERSUS = ["colour-match", "suit-yourself", "dialed-in", "stacked"];
 type Roll = NonNullable<Booth["roll"]> & { tab?: string };
 
@@ -58,7 +58,7 @@ describe("P4: Random picks from the open tab", () => {
     room.host.send(roll("play"));
     const b = await until(room.host, (b) => b.roll !== null);
     const r = b.roll as Roll;
-    // (#72: Stacked too.)
+    // (#73: Stacked too.)
     expect(["suit-yourself", "dialed-in", "stacked"]).toContain(r.activity);
     expect(r.tab).toBe("play");
     expect(b.picks).toEqual({ host: r.activity, guest: r.activity });

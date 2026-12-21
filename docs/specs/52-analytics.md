@@ -207,7 +207,7 @@ replace PostHog's (`NEXT_PUBLIC_POSTHOG_HOST`, refused by a real build), and onl
   `scores` (each round's two, whole numbers 0–100, the host's first, at most 9 rounds). `activity` and `page` may be
   `dialed-in`; its steps are Colour Match's (`settings`, `round`, `reveal`). No notes or guesses
   (docs/specs/63-dialed-in.md P20).
-- 2026-12-20 (#72, Stacked live): `stacked_done`, one a game from the host's browser: `booth`, `level` (easy, normal,
+- 2026-12-20 (#73, Stacked live): `stacked_done`, one a game from the host's browser: `booth`, `level` (easy, normal,
   hard), `perfects` (the rounds each of you got exactly, "7-5"), `off` (each round's two misses in whole cubes, 0–99,
   no sign), `seconds` (each round's two kept times to one decimal, 0.0–60.0), each exactly 10 rounds, the host's
   first, `draw`, `auto_locked` (0–10: rounds where the 60 s locked someone in). `activity` and `page` may be

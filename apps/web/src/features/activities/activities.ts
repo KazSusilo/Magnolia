@@ -83,7 +83,7 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
-    // #72 (#68 P15): fifth, Doodle sixth (the owner).
+    // #73 (#68 P15): fifth, Doodle sixth (the owner).
     id: "stacked",
     name: "Stacked",
     description: "A counting game that piles on the pressure",
@@ -104,7 +104,7 @@ export const ACTIVITIES: readonly Activity[] = [
     description: "Draw on the same page at the same time",
     status: "coming-soon",
     href: "/draw",
-    // #72 (#68 P15): blue now (Stacked is pink), so the colours still alternate.
+    // #73 (#68 P15): blue now (Stacked is pink), so the colours still alternate.
     accent: "blue",
     icon: Brush,
     about: "Draw on the same page at the same time",

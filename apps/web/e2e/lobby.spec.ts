@@ -56,7 +56,7 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling (changed by #67 P2: the tabs' row's height shorter, about 405 wide; by #72: a sixth game, about 389 wide)", async ({
+  test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling (changed by #67 P2: the tabs' row's height shorter, about 405 wide; by #73: a sixth game, about 389 wide)", async ({
     page,
     browser,
   }) => {

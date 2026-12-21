@@ -211,7 +211,7 @@ export class RoomStats {
     });
   }
 
-  /** #72 (#68 P18): Stacked: Again; who won (finished, and the game's summary, once, from the host). */
+  /** #73 (#68 P18): Stacked: Again; who won (finished, and the game's summary, once, from the host). */
   private stacked(b: BoothState, from: Where, here: Where) {
     const g = b.stacked;
     if (!g) return;

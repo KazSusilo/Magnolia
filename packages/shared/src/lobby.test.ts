@@ -5,7 +5,7 @@ import { parseClientMessage, parseServerMessage } from "./messages";
 
 /** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
 describe("#20 the lobby's messages", () => {
-  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth; #66: live; #67 P5: each with its group; #68: Stacked fifth; #72: live)", () => {
+  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth; #66: live; #67 P5: each with its group; #68: Stacked fifth; #73: live)", () => {
     expect(ROOM_ACTIVITIES).toEqual([
       { id: "photobooth", available: true, group: "make" },
       { id: "colour-match", available: true, group: "play" },
@@ -13,7 +13,7 @@ describe("#20 the lobby's messages", () => {
       { id: "suit-yourself", available: true, group: "play" },
       // #63: Dialed In (live since #66).
       { id: "dialed-in", available: true, group: "play" },
-      // #68: Stacked (live since #72).
+      // #68: Stacked (live since #73).
       { id: "stacked", available: true, group: "play" },
       { id: "draw", available: false, group: "make" },
       { id: "word-chain", available: false, group: "play" },
@@ -99,14 +99,14 @@ describe("#20 review: names count emoji as one character (as the name box does)"
 });
 
 describe("#61: Random includes activities switched on early (the preview switch)", () => {
-  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones (changed by #62: Suit Yourself is live; #66: Dialed In; #72: Stacked)", async () => {
+  it("previewed activities can be landed on, in the lobby's order; without the switch, only the released ones (changed by #62: Suit Yourself is live; #66: Dialed In; #73: Stacked)", async () => {
     const { rollableActivities } = await import("./lobby");
     const live = ["photobooth", "colour-match", "suit-yourself", "dialed-in", "stacked"];
     expect(rollableActivities(["draw"])).toEqual([...live, "draw"]);
     expect(rollableActivities([])).toEqual(live);
     // (A previewed one that's already released isn't counted twice.)
     expect(rollableActivities(["colour-match", "dialed-in"])).toEqual(live);
-    // (#68: Stacked was switched on early; live since #72, it's not counted twice either.)
+    // (#68: Stacked was switched on early; live since #73, it's not counted twice either.)
     expect(rollableActivities(["stacked"])).toEqual(live);
   });
 });

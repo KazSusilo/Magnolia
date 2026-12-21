@@ -3,11 +3,11 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
- * Progress screenshots of #72 (Stacked goes live): the home page, its page at several moments of the picture's loop,
+ * Progress screenshots of #73 (Stacked goes live): the home page, its page at several moments of the picture's loop,
  * the lobby (All, Versus, landed on Stacked); light and dark; 1280 × 800, 1200 × 800 and a phone. With MOCKUP=<url of
  * the owner's running mockup> the same moments of the mockup too (read only), for the fidelity review's side by side.
  * Not a test: skipped unless asked.
- *   SCREENSHOTS=<folder> [MOCKUP=http://127.0.0.1:3001] pnpm exec playwright test screenshots-72 --project=chromium
+ *   SCREENSHOTS=<folder> [MOCKUP=http://127.0.0.1:3001] pnpm exec playwright test screenshots-73 --project=chromium
  */
 const dir = process.env.SCREENSHOTS;
 const mockup = process.env.MOCKUP;

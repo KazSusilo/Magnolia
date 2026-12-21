@@ -109,7 +109,7 @@ describe("#20 P1, P2: the lobby", () => {
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
     // (Changed by #58: Colour Match live, second; by #62: Suit Yourself live, third, in Word Chain's place; by #66:
-    // Dialed In live, fourth; by #72: Stacked live, fifth.)
+    // Dialed In live, fourth; by #73: Stacked live, fifth.)
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
       "Colour Match",

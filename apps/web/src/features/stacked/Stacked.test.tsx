@@ -890,7 +890,7 @@ describe("#71 P7 on screen: Next, and Space", () => {
   });
 });
 
-describe("#72 (the owner): after Ready and Next, the 3 shows a whole second", () => {
+describe("#73 (the owner): after Ready and Next, the 3 shows a whole second", () => {
   it("the room starts the first round 0.5 s after both Ready: the 3 slides in and stays until 1.5 s", async () => {
     const ws = await renderRoom(booth());
     update(ws, playing(0, { startedAt: NOW + 500 }));
@@ -1161,7 +1161,7 @@ describe("#71: behind the preview switch", () => {
     expect(s.icon).toBe(Boxes);
   });
 
-  it("switched off: in the lobby all the same, since it went live (#72; it wasn't, until then)", async () => {
+  it("switched off: in the lobby all the same, since it went live (#73; it wasn't, until then)", async () => {
     expect((await lobbyList("")).find((a) => a.id === "stacked")).toMatchObject({
       available: true,
       preview: false,

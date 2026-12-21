@@ -89,7 +89,7 @@ describe("P1: the tabs, always shown", () => {
     expect(tabNames()).toEqual(["All", "Versus", "Co-op"]);
   });
 
-  it("Versus holds Colour Match, Suit Yourself, Dialed In, Stacked (#72); Co-op holds Photobooth, Doodle", () => {
+  it("Versus holds Colour Match, Suit Yourself, Dialed In, Stacked (#73); Co-op holds Photobooth, Doodle", () => {
     picker();
     fireEvent.click(screen.getByRole("tab", { name: /Versus/ }));
     expect(pills()).toEqual(["Colour Match", "Suit Yourself", "Dialed In", "Stacked"]);
@@ -356,14 +356,14 @@ describe("P5: the two lists agree", () => {
 
   it("the website's and the room's lists: the same games, in the same order, in the same groups", async () => {
     // (Word Chain is the room's only, not on the website yet: Coming back later. Stacked (#68) was on the website
-    // only behind the preview switch until its part 3 put it there for everyone, #72.)
+    // only behind the preview switch until its part 3 put it there for everyone, #73.)
     const site = (await siteList("")).map((a) => [a.id, a.group]);
     expect(site).toEqual(roomList(["word-chain"]));
     const previewed = (await siteList("stacked")).map((a) => [a.id, a.group]);
     expect(previewed).toEqual(roomList(["word-chain"]));
   });
 
-  it("#72 (#68 P17): Stacked is in the room's list, in Versus (play) right after Dialed In, live; on the website without the switch", async () => {
+  it("#73 (#68 P17): Stacked is in the room's list, in Versus (play) right after Dialed In, live; on the website without the switch", async () => {
     const stacked = ROOM_ACTIVITIES.find((a) => a.id === "stacked");
     expect(stacked).toMatchObject({ available: true, group: "play" });
     expect(ROOM_ACTIVITIES.map((a) => a.id).indexOf("stacked")).toBe(

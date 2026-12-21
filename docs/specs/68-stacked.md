@@ -1,6 +1,6 @@
 # 68: Stacked (the counting game)
 
-**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #71, part 3 in #72 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
+**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #71, part 3 in #73 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
 their numbers are set when they open (the 1.3.1 release takes one) · **Version:** 1.4.0 (a new activity: a minor version, released when all of them are in)
 
 ## Goal
@@ -98,7 +98,7 @@ top with a pill per round.
   - **Ties:** equal to one decimal, as shown. A round tie: both glow (the mockup glowed only you: a fix, see
     Decisions). A game tie: "Draw".
 - **P7. Rounds and the end.** After each reveal both press Next (the same Ready); the next 3-2-1 starts when you're
-  both ready (0.5 s after the second Ready, 0.72 s after the second Next, once the screen before has slid away: #72,
+  both ready (0.5 s after the second Ready, 0.72 s after the second Next, once the screen before has slid away: #73,
   the owner). Space presses Next or takes it back ("Not yet") at the reveal, but not in its first 0.6 s, not when
   held down, and never at the last round (it's not written on screen; Next shows the Space key). The 10th round's
   reveal stays **6.5 s**, then who won, by itself ("That was the last round" where Next would be).
@@ -163,7 +163,7 @@ top with a pill per round.
    the messages. Nothing visible changes. P1–P9.
 3. **#71, the screens**, built from the mockup's own components, behind the preview switch
    (`PREVIEW_ACTIVITIES=stacked`). P10–P14.
-4. **#72, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
+4. **#73, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
 
 All four are built at once, each on top of the one before (the owner, 2026-12-20), so the whole game can be tried
 from #71 on; each is reviewed and merged in order, and the ones above are rebased after each merge.
@@ -277,7 +277,7 @@ other at 1200 × 800, no scrolling at every moment, then Again; in every browser
 the next, and a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
 request).
 
-## Part 3, as built (#72)
+## Part 3, as built (#73)
 
 The home card in `apps/web/src/features/activities/activities.ts` (fifth, pink, lucide's Boxes; Doodle sixth and
 blue; `perRow` already lays 6 out 3 and 3, P15); its page `apps/web/src/app/stacked/page.tsx` with
@@ -285,13 +285,13 @@ blue; `perRow` already lays 6 out 3 and 3, P15); its page `apps/web/src/app/stac
 `Tally`, carried over line by line onto part 2's drawing, P16); live in `packages/shared/src/lobby.ts` (in Versus,
 `play`, P17); the stats in `apps/web/src/features/rooms/roomStats.ts` and `apps/web/src/lib/analytics.ts` (P18); the
 lobby's cameras 0.75 rem shorter in `apps/web/src/features/photobooth/RoomView.tsx` so six games fit. The preview
-switch is off in the browser tests. Tests: `apps/web/src/live72.test.tsx` (P15–P17: the order, the card, the colours,
+switch is off in the browser tests. Tests: `apps/web/src/live73.test.tsx` (P15–P17: the order, the card, the colours,
 3 and 3; the page's words; the picture's every moment, each loop's outcome, the padlock, the colours, silent, still,
 off screen and in a hidden tab; a room made there starting on Stacked), `apps/web/src/features/rooms/
-stackedStats72.test.ts` (P18: the four activity events, `stacked_done`'s values, once from the host, the allow-list),
+stackedStats73.test.ts` (P18: the four activity events, `stacked_done`'s values, once from the host, the allow-list),
 `apps/realtime/test/stacked68.test.ts` (P17: picked and rolled with no switch, the roll's random number fixed),
-`apps/web/e2e/live72.spec.ts` (3 and 3; the card to its page to a room that plays; the loop; a phone; the lobby's All
-and Versus, Random in Versus rolled until it lands, the fit), `apps/web/e2e/screenshots-72.spec.ts` (the fidelity
+`apps/web/e2e/live73.spec.ts` (3 and 3; the card to its page to a room that plays; the loop; a phone; the lobby's All
+and Versus, Random in Versus rolled until it lands, the fit), `apps/web/e2e/screenshots-73.spec.ts` (the fidelity
 review's screenshots, the mockup's beside them, on request); and the older tests that listed five games or Stacked as
 Coming soon, changed with this spec.
 
@@ -406,3 +406,5 @@ Coming soon, changed with this spec.
     `apps/realtime/test/stacked68.test.ts` (the start after Ready and after Next, the alarm, a lock-in in the gap),
     `apps/web/src/features/stacked/Stacked.test.tsx` (the 3 until 1.5 s and 1.72 s), `apps/web/e2e/stacked71.spec.ts`
     (the 3's time on screen after each, every frame).
+- 2026-12-20 (part 3, opening its PR): #72 went to a CI PR (more browser-test machines), so part 3 is #73 (its
+  files and notes above changed with it).

@@ -19,7 +19,7 @@ describe("HomePage", () => {
     }
   });
 
-  it("#01 P2: the six activities appear in the agreed order: Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, Doodle (changed by #32 P2; by #58 P11: the live ones first; by #62: Suit Yourself in Word Chain's place; by #66: Dialed In fourth; by #72: Stacked fifth)", () => {
+  it("#01 P2: the six activities appear in the agreed order: Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, Doodle (changed by #32 P2; by #58 P11: the live ones first; by #62: Suit Yourself in Word Chain's place; by #66: Dialed In fourth; by #73: Stacked fifth)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     const agreed = [

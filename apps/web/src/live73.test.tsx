@@ -14,7 +14,7 @@ import { FakeSocket } from "@/test/fakeSocket";
 import { FakeStream, asStream } from "@/test/fakeMedia";
 
 /**
- * #72 Stacked goes live (part 3; tests written from docs/specs/68-stacked.md P15–P17 before the code). The words and
+ * #73 Stacked goes live (part 3; tests written from docs/specs/68-stacked.md P15–P17 before the code). The words and
  * numbers are the spec's (and, for the picture, the mockup's: exp/cube-count-mockups, CubesLobby.tsx), never read
  * from the code.
  */
@@ -101,7 +101,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("#72 P15: on the home page", () => {
+describe("#73 P15: on the home page", () => {
   it("the room lets you start it (live, no preview switch)", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "stacked")?.available).toBe(true);
   });
@@ -141,7 +141,7 @@ describe("#72 P15: on the home page", () => {
   });
 });
 
-describe("#72 P17: in the lobby", () => {
+describe("#73 P17: in the lobby", () => {
   it("live in Versus, with the cubes icon, the how-it's-played line and “About 4 minutes”", () => {
     const a = LOBBY_ACTIVITIES.find((x) => x.id === "stacked")!;
     expect(a.name).toBe("Stacked");
@@ -173,7 +173,7 @@ describe("#72 P17: in the lobby", () => {
   });
 });
 
-describe("#72 P16: its own page", () => {
+describe("#73 P16: its own page", () => {
   it("“Stacked”, “Stack it up, count it down, sharpest eye takes the crown”, Create and Join, back to all activities", () => {
     render(<StackedPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Stacked" })).toBeTruthy();
@@ -195,7 +195,7 @@ describe("#72 P16: its own page", () => {
 });
 
 // (Each test plays up to two loops a tenth of a second at a time.)
-describe("#72 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, () => {
+describe("#73 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, () => {
   const pic = () => screen.getByTestId("stacked-picture");
   const phase = () => pic().getAttribute("data-phase");
   const sum = (who: "you" | "partner") =>
@@ -397,7 +397,7 @@ describe("#72 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, (
   });
 });
 
-describe("#72 P16: a room made from its page starts on Stacked", () => {
+describe("#73 P16: a room made from its page starts on Stacked", () => {
   it("its page's Create: the room it makes is remembered as Stacked's", async () => {
     search = new URLSearchParams("action=create");
     createRoom.mockResolvedValue({ ok: true, code: "ABCDEF", seatKey: "k".repeat(43) });

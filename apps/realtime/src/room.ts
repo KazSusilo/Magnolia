@@ -1113,7 +1113,7 @@ export class Room extends DurableObject<Env> {
         screen: "round",
         rounds: g.screen === "settings" ? [] : g.rounds,
         round: {
-          // #72 (the owner): once the screen before has slid away, so the 3 shows a whole second.
+          // #73 (the owner): once the screen before has slid away, so the 3 shows a whole second.
           startedAt: now + (g.screen === "reveal" ? STACKED_NEXT_START_MS : STACKED_READY_START_MS),
           pausedAt: null,
           pileId,

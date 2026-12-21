@@ -2094,9 +2094,12 @@ lobby's Versus tab and All (Random can land on it), and its stats (`stacked_done
    so a camera test opened the Mac's real microphone and the headphones switched to call mode. Stopped at once;
    from now on the laptop runs Chrome and Firefox only, and CI runs Safari, iPhone and the sound lane.
 
-**Numbers:** shared 513, realtime 858, web 1,463 tests (new: 37 web, 3 room; seen failing first: 33 of 36 web (3
-passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room; updated with
-the spec: 5 shared, 4 room, 14 web, 9 browser); browser tests: the full suite twice (see the PR for the final count),
-the touched ones in 4 browsers ×3 (615/615, then live72's 60/60); mutations: 15 planted, 15 caught (one survived at
-first, sharpened); 2 reviews (an independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for
-the owner), 6 low; a fidelity review: no unintended difference, 1 less-motion fix).
+**Numbers:** shared 513, realtime 862, web 1,464 tests (new: 37 web, 3 room for going live; seen failing first: 33
+of 36 web (3 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room;
+for the 3 after Next: 4 room (2 seen failing; the first round at once and a lock-in in the gap passed rightly), 1 web
+(passed rightly: the screen already followed the room's start) and 1 browser (seen failing: the 3 on screen 0.67 s);
+updated with the spec: 5 shared, 6 room, 14 web, 9 browser); browser tests in Chrome and Firefox (the laptop's rule
+since the headphones): the full suite 294 passed before the 3's fix and 296 after it, Stacked's and this PR's ×3
+(60/60), and earlier in 4 browsers ×3 (615/615); Safari, iPhone and the sound lane on CI; mutations: 17 planted, 17
+caught (one survived at first, sharpened); 2 reviews (an independent code review: 0 high, 3 medium (docs, the
+colours' test, the count-up for the owner), 6 low; a fidelity review: no unintended difference, 1 less-motion fix).

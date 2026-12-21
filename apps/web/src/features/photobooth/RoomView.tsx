@@ -741,7 +741,7 @@ function InRoom({
                 STEP_LABEL[
                   shown.step as Exclude<
                     typeof shown.step,
-                    "lobby" | "colour-match" | "suit-yourself" | "dialed-in"
+                    "lobby" | "colour-match" | "suit-yourself" | "dialed-in" | "stacked"
                   >
                 ]
               }

@@ -20,7 +20,7 @@ const STEPS = ["Layout", "Shoot", "Pick", "Style", "Done"] as const;
 
 /** Each step's name in the steps bar. */
 export const STEP_LABEL: Record<
-  Exclude<Step, "lobby" | "colour-match" | "suit-yourself" | "dialed-in">,
+  Exclude<Step, "lobby" | "colour-match" | "suit-yourself" | "dialed-in" | "stacked">,
   (typeof STEPS)[number]
 > = {
   layout: "Layout",

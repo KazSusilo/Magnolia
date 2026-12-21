@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/KazSusilo/Magnolia/compare/v1.3.0...v1.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* lobby tabs Versus and Co-op, Random in the open tab ([#67](https://github.com/KazSusilo/Magnolia/issues/67)) ([0894318](https://github.com/KazSusilo/Magnolia/commit/08943184441fb122a7febefecc3cf18bb96a7633))
+
 ## [1.3.0](https://github.com/KazSusilo/Magnolia/compare/v1.2.0...v1.3.0) (2026-12-19)
 
 

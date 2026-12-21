@@ -89,22 +89,19 @@ async function fits(p: Page) {
 const dial = (p: Page) => p.getByRole("slider", { name: "Pitch" });
 
 /**
- * #75 P7: what a screen shows once it has stopped changing: each score counts up from 0 over 0.7 s, so two screens
- * are compared on their final numbers, never one mid-count (read until two readings 0.3 s apart agree, up to 2 s).
- * Its page is brought to the front first: Safari doesn't draw a page that's behind the other one (seen on CI's
- * iPhone: the count stood still at 1.0 of 1.4), so its count only finishes once it's in front.
+ * #75 P7: what a guess card says once its score has finished counting up (0.7 s from 0): the card's text with each
+ * counting score as the number it counts up to (`data-final`), so two screens are compared on their final numbers,
+ * never one mid-count. (Reading until two readings agreed wasn't enough: on CI's Safari and iPhone a page behind the
+ * other isn't drawn, and its count stood still partway, 7.5 of 10.7, even brought to the front.)
  */
 async function settled(l: Locator): Promise<string> {
-  await l.page().bringToFront();
-  let last = await l.innerText();
-  await expect(async () => {
-    await l.page().waitForTimeout(300);
-    const now = await l.innerText();
-    const same = now === last;
-    last = now;
-    expect(same, "still changing").toBe(true);
-  }).toPass({ timeout: 2_000 });
-  return last;
+  await expect(l.locator("[data-final]").first()).toBeVisible();
+  return l.evaluate((el) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    for (const n of copy.querySelectorAll("[data-final]"))
+      n.textContent = n.getAttribute("data-final");
+    return copy.textContent ?? "";
+  });
 }
 
 /**
@@ -257,6 +254,11 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
         expect(await settled(page.getByTestId("guess-host"))).toBe(
           await settled(sam.page.getByTestId("guess-host")),
         );
+        // …and each score on screen does count all the way up to it (here, in Chrome, at real speed).
+        const score = page.getByTestId("guess-host").locator("[data-final]");
+        await expect(score).toHaveText((await score.getAttribute("data-final"))!, {
+          timeout: 2_000,
+        });
         if (await page.getByText(/win the match!|wins the match!|It's a draw!/).count()) break;
         for (const p of both) await p.getByRole("button", { name: "Next round" }).click();
         for (const p of both) await expect(p.getByText("Get ready to listen")).toBeVisible();

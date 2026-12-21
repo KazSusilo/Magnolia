@@ -304,4 +304,3 @@ score compared mid-count; the settings check matching the lobby card.
     test each for Suit Yourself's picks and its time-out alarm on the fast clock; the lane check fails on any skip
     inside a game's file. Left at real speed on purpose (test-only, cosmetic): Suit Yourself's turn banner (1.7 s)
     and Stacked's 0.32 s slide.
-

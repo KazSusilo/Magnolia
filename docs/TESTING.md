@@ -91,7 +91,7 @@ A PR is tested enough when **all** of these are true:
 1. Every acceptance criterion in the PR description has a test next to it (the table in the PR template).
 2. Coverage didn't drop below the minimums, and any untested lines are deliberate (CI's coverage summary).
 3. Risky code (input, server, limits, secrets) has "should be blocked" and abuse tests.
-4. E2E passes in all four browsers.
+4. E2E passes in all four browsers (a game's `@game` tests in Chrome, its smoke test in all four: #75).
 5. The accessibility scan passes for any new or changed page.
 6. A human has used the change in the running app.
 
@@ -527,3 +527,33 @@ run takes about as long as its slowest part instead of 6–8 minutes a part. Eve
 each of its browsers (Playwright's `--shard`), and the repo is public, so GitHub's machines are free (up to 20 jobs
 at once; a run now uses 16). The required checks on `main` name each part ("… 1/8"), so changing the split means
 updating the "Protect main" ruleset's required checks too, or merges wait for checks that never come.
+
+## Games in Chrome, a smoke test everywhere, and a fast clock (#75)
+
+**The lanes.** Each live game's file (Colour Match, Suit Yourself, Dialed In, Stacked) has exactly one `@smoke`
+test, run in Chrome, Firefox, Safari and iPhone: two people start the game, play a round (or a turn) to its reveal,
+and reach who won, on both screens. Every other test in those files is `@game` and runs in Chrome only. A lane check
+in `pnpm check` (`apps/web/src/lanes75.test.ts`) reads Playwright's own list of what each browser runs and fails on
+a test in a game's file with neither tag (or both), a `@game` test outside Chrome, a live game with no smoke test (or
+two), or a skip inside a game's file (the list can't see one).
+
+**What only Chrome checks now** (a known, written gap): in the four games, every round after the first, every screen
+size, reloads mid-round, time's up, Again, the fit at each moment, and the accessibility checks of each game screen.
+Everything else (the lobby, rooms, the photobooth, the "goes live" pages, the accessibility of every other page)
+still runs in all four browsers. A browser-only bug in a game's later rounds would show up on a real device first.
+
+**The fast clock.** Tests that pass `test.use({ fastClock: true })` get a room whose game clock runs 8× faster, and
+a website (the tests' own build) that follows it; everything else is real speed. How it fails closed is in
+DESIGN.md §9. On the fast clock, moments that pass in a blink (the 3-2-1, the pile, Dialed In's deciding reveal) are
+not checked; each game's real-speed game in Chrome checks every one, and so do the real-speed timing tests (Stacked's
+3-2-1 frame by frame). Suit Yourself's real-speed play is its opening, a turn, a miss and a reload (its deck is random,
+so its who won is reached by rewriting the room's messages, as since #61). Time's up with a guess moved is tested at
+real speed only: the screens tick every real tenth of a second, 0.8 s of game time at 8×, more than the room's grace.
+
+**The flaky tests, at their causes.** A score is compared on both screens once it has stopped counting up, with each
+screen brought to the front first (Safari doesn't draw a page behind another); the accessibility check holds a fading
+banner at full strength (and fails if there's nothing to hold); "we're in the settings" waits for the settings
+themselves, never the lobby's card of the same name, and Ready is pressed only once the pick shows as picked.
+
+**Build once: not done.** Sharing one `next build` between the shards was measured and dropped: the build is
+15–22 s a shard, and a separate build job would have to finish before any shard starts, making the run slower.

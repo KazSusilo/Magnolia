@@ -940,7 +940,8 @@ function Score({ value, won, palette }: { value: number; won: boolean; palette: 
       className="cm-score flex items-center gap-2 text-2xl leading-none font-black tabular-nums"
       style={scoreColour(palette)}
     >
-      {(moving ? shown : value).toFixed(1)}
+      {/* (data-final: the score it's counting up to, for the browser tests to compare screens: #75 P7.) */}
+      <span data-final={value.toFixed(1)}>{(moving ? shown : value).toFixed(1)}</span>
       {won && (
         <span
           className={`rounded-full bg-primary px-2 text-sm leading-6 text-primary-foreground ${moving ? "cm-pop" : ""}`}

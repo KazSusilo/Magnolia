@@ -911,3 +911,27 @@ reveal); Random in Versus landing on Stacked; `docs/progress/73-stacked-live/`.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` (P15–P18, Changes, "Part 3, as built"); the
 `exp/cube-count-mockups` branch; the `progress/73-stacked-live` tag when it merges; then the 1.4.0 release.
+
+## Chapter 39: Faster, steadier browser tests (#75)
+
+**Goal:** the checks on every PR quicker and green every time, without more machines: whole games in Chrome only, a
+short smoke test of each game in every browser, a test-only fast clock, and the flaky tests fixed at their causes.
+
+**Key moments**
+
+- The numbers first: where the 6–7 minutes went, and the 15 flaky or failed tests in 8 runs, read from the runs'
+  own reports and recordings.
+- Each flaky test had a test-side cause: a time budget too short for a slow phone, a score read while it was still
+  counting up, a contrast check on a banner mid-fade, a "we're in the settings" check that the lobby also passed.
+- The fast clock: the room's games 8× faster for the tests, with two locks the real site never meets (a test-only
+  setting and a server on the same machine), and tests that try to break them.
+- 16× was too fast: the last reveal was gone before anyone could read it.
+- Safari's surprise: a page behind another one isn't drawn, so its score stopped counting halfway.
+- The rename race: your partner kept seeing your old name if your first change was slow on the way; the browser now
+  sends the latest one again once the room's second has passed.
+
+**Show on screen:** a CI run before and after (the slowest machine's time); a fast-clock game next to a real-speed
+one; the lane check failing when a whole-game test is left in Firefox; the rename test with a delayed message.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/75-faster-tests.md` (the measurements, promises and Changes);
+the `progress/75-faster-tests` tag when it merges.

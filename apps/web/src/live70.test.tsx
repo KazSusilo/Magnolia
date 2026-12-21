@@ -357,6 +357,11 @@ describe("#70 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, (
     expect(phase()).toBe("reveal");
     // (A whole reveal: the totals added up.)
     expect(within(sum("partner")).getByTestId("total").textContent).toBe("7.8 s");
+    // (Nothing eases open or pops in as it lands on the reveal either: the fidelity review.)
+    expect(pic().querySelector("[class*='transition-']")).toBeNull();
+    const pops = [...pic().querySelectorAll<HTMLElement>(".cc-pop, .cc-glow-in")];
+    expect(pops.length).toBeGreaterThan(0);
+    for (const el of pops) expect(el.style.animationDelay).toMatch(/^-/);
     const before = pic().innerHTML;
     await at(20);
     expect(pic().innerHTML).toBe(before);

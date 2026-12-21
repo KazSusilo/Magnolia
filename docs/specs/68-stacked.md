@@ -386,3 +386,11 @@ Coming soon, changed with this spec.
     starts when the card appears at the start of each loop, so by the reveal it shows the total at once (the other
     steps still pop in one by one). Easy to change (start it at the reveal) if wanted.
   - **The page** has the "Rejoin" card the other activities' pages have (the mockup had no real rooms).
+- 2026-12-20 (part 3, the reviews): the code review (no high): the picture ticked on in a hidden tab (now it stops
+  there too), `stacked_done` took 1 to 10 rounds and leading zeros (now exactly 10, none), and the colours' test
+  couldn't tell blue from pink (sharpened); each fixed test-first. The fidelity review (pixel diffs of every pair:
+  home, the page at six moments, the lobby; light and dark; 1280, 1200 and a phone; and line by line): no unintended
+  difference; the counting and locked moments differ only by where a 0.2 s bounce was caught. With less motion the
+  still reveal eased its rows open as it landed (fixed: nothing moves). Found in both, for the owner (not changed):
+  the winner's glow is cut at the sum cards' row edge (its `overflow-hidden`, the mockup's), and a page opened with
+  the picture out of view starts its loop when it's scrolled to.

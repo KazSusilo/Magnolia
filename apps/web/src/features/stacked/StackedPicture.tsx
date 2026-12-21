@@ -93,6 +93,8 @@ export function StackedPicture() {
   const them = youWin ? plan(c - 1, GONE + 5, 2.4) : plan(c, GONE + 5, 2.6);
   const total = (p: Plan) => p.ms / 1000 + PENALTY_S * Math.abs(p.target - c);
   const revealed = phase === "reveal";
+  // (Less motion: nothing eases open as it lands on the still reveal; the fidelity review.)
+  const ease = still ? "" : "transition-[grid-template-rows] duration-500 ease-out";
   const counting = phase === "count" || revealed;
   const card = (who: "you" | "partner", col: Palette & { id: string }, p: Plan, won: boolean) => (
     <PictureTally
@@ -143,7 +145,10 @@ export function StackedPicture() {
         )}
         {revealed && (
           // The count in the window's top-left corner, where the floor's diamond leaves room (never on the pile).
-          <p className="cc-pop absolute top-3 left-3 flex items-center gap-1 rounded-full bg-card px-2.5 py-0.5">
+          <p
+            className="cc-pop absolute top-3 left-3 flex items-center gap-1 rounded-full bg-card px-2.5 py-0.5"
+            style={still ? { animationDelay: "-60000ms" } : undefined}
+          >
             <span data-testid="picture-count" className="text-xl font-black tabular-nums">
               {c}
             </span>
@@ -152,9 +157,7 @@ export function StackedPicture() {
         )}
       </div>
       {/* The counters: folded away while the cubes show, then they open below. */}
-      <div
-        className={`grid transition-[grid-template-rows] duration-500 ease-out ${counting ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
-      >
+      <div className={`grid ${ease} ${counting ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
         <div className="min-h-0 overflow-hidden">
           <div className="grid grid-cols-2 gap-3 px-1 pt-3 pb-1.5">
             {card("you", BLUE, you, total(you) <= total(them))}
@@ -228,7 +231,7 @@ function PictureTally({
         <CountNumber value={value} className="text-3xl leading-none font-black tabular-nums" />
       </span>
       <div
-        className={`grid w-full transition-[grid-template-rows] duration-500 ease-out ${revealed ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+        className={`grid w-full ${still ? "" : "transition-[grid-template-rows] duration-500 ease-out"} ${revealed ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
       >
         <div className="flex min-h-0 flex-col items-center gap-1 overflow-hidden">
           <span className={show}>

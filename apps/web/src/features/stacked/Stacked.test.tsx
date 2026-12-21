@@ -732,12 +732,27 @@ describe("#69 P5 on screen: counting", () => {
     ]);
   });
 
-  it("nothing counts while Sam is away (the round stands still: no counting, no 60 s)", async () => {
-    const ws = await renderRoom(playing(0, { startedAt: NOW - 7000, pausedAt: NOW - 1000 }));
-    key("j");
-    expect(count()).toBe(0);
-    tick(120_000);
+  it("Sam away: no 60 s; you can still count and lock in, your time standing still from when they left", async () => {
+    const ws = await renderRoom(playing(0, { startedAt: NOW - 7000, pausedAt: NOW - 500 }));
+    // (Past the 60 s and its 1 s grace.)
+    tick(61_500);
     expect(sent(ws, "stacked-lock")).toHaveLength(0);
+    key("j");
+    expect(count()).toBe(1);
+    key(" ");
+    // The pile was gone at NOW - 1000 (3 s + 3 s after the start); they left at NOW - 500.
+    expect(sent(ws, "stacked-lock")).toEqual([
+      { type: "stacked-lock", round: 0, count: 1, ms: 500 },
+    ]);
+  });
+
+  it("Sam away 1.5 s into counting: your time stops at 1.5 s", async () => {
+    const ws = await renderRoom(playing(0, { startedAt: NOW - 8000, pausedAt: NOW - 500 }));
+    tick(10_000);
+    key(" ");
+    expect(sent(ws, "stacked-lock")).toEqual([
+      { type: "stacked-lock", round: 0, count: 0, ms: 1500 },
+    ]);
   });
 
   it("a locked-in count comes back from the room after a reload", async () => {

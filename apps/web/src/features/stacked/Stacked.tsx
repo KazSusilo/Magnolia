@@ -28,16 +28,7 @@ import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import { getBooth } from "@/lib/analytics";
-import {
-  CountNumber,
-  CubePile,
-  Kbd,
-  LockedMark,
-  PENALTY_S,
-  Tally,
-  off,
-  useHold,
-} from "./draw";
+import { CountNumber, CubePile, Kbd, LockedMark, PENALTY_S, Tally, off, useHold } from "./draw";
 
 /**
  * Stacked (#68 the rules, #69 the screens): carried over from the owner's mockup (exp/cube-count-mockups,
@@ -540,7 +531,8 @@ function PlayRound({
   const round = m.round;
   const pile: StackedPile = (screen === "show" || screen === "count" ? round?.pile : played?.pile)!;
   const lastRound = i + 1 >= STACKED_ROUNDS;
-  const canCount = screen === "count" && !youIn && !paused;
+  // (Your partner away: you can still count and lock in, as Dialed In; your time stands still with the round, P9.)
+  const canCount = screen === "count" && !youIn;
 
   // Your count: from 0 each round (P5), 0-99.
   const [value, setValue] = useState(0);
@@ -557,18 +549,23 @@ function PlayRound({
         ms ??
         Math.min(
           STACKED_AUTO_LOCK_MS,
-          Math.max(0, Math.round(Date.now() + clockOffset - times.goneAt)),
+          Math.max(
+            0,
+            Math.round(
+              Math.min(Date.now() + clockOffset, round?.pausedAt ?? Infinity) - times.goneAt,
+            ),
+          ),
         );
       if (onLock(i, value, took)) onSent();
     },
-    [canCount, times, clockOffset, onLock, i, value, onSent],
+    [canCount, times, clockOffset, round?.pausedAt, onLock, i, value, onSent],
   );
   // P5: after 60 s of counting, what you have is locked in for you, at 60 s. Not while it stands still.
   const lockRef = useRef(lock);
   useEffect(() => {
     lockRef.current = lock;
   });
-  const timeUp = canCount && !!times && now >= times.autoAt;
+  const timeUp = canCount && !paused && !!times && now >= times.autoAt;
   useEffect(() => {
     if (timeUp) lockRef.current(STACKED_AUTO_LOCK_MS);
   }, [timeUp]);

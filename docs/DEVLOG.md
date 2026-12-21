@@ -2102,6 +2102,6 @@ screen already followed the room's start) and 1 browser (seen failing: the 3 on 
 after Ready). Updated with the spec: 5 shared, 7 room, 14 web, 9 browser. Browser tests in Chrome and Firefox only
 (the laptop's rule since the headphones): the full suite 295 passed after the last change (294 and 296 before it),
 Stacked's and this PR's ×3 (57 passed, 3 Chrome-only skips), and earlier in 4 browsers ×3 (615/615); Safari, iPhone
-and the sound lane on CI. Mutations: 18 planted, 18 caught (one survived at first, sharpened). 2 reviews (an
+and the sound lane on CI. Mutations: 20 planted, 20 caught (one survived at first, sharpened; the lobby's fit and Stacked going live among them). 2 reviews (an
 independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for the owner), 6 low; a fidelity
 review: no unintended difference, 1 less-motion fix).

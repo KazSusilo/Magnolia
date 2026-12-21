@@ -231,6 +231,24 @@ describe("P4: Random picks from the open tab and stays in it", () => {
     expect(openTab()).toMatch(/Co-op/);
   });
 
+  it("mid-roll, the tabs' dots stay on the picks from before: nothing gives the landing away early (mockup)", () => {
+    vi.useFakeTimers();
+    const p = picker({ mine: "photobooth", theirs: "photobooth" });
+    expect(dots(/Co-op/)).toEqual([rgb(BLUE), rgb(PINK)]);
+    // (The room has already set both picks to where it lands.)
+    p.rerender({
+      roll: { activity: "dialed-in", at: Date.now(), tab: "all" },
+      mine: "dialed-in",
+      theirs: "dialed-in",
+    });
+    act(() => vi.advanceTimersByTime(1200));
+    expect(dots(/Co-op/)).toEqual([rgb(BLUE), rgb(PINK)]);
+    expect(dots(/Versus/)).toEqual([]);
+    act(() => vi.advanceTimersByTime(1500));
+    expect(dots(/Versus/)).toEqual([rgb(BLUE), rgb(PINK)]);
+    expect(dots(/Co-op/)).toEqual([]);
+  });
+
   it("a roll from All, seen from Versus: the screen goes to All", () => {
     vi.useFakeTimers();
     const p = picker();

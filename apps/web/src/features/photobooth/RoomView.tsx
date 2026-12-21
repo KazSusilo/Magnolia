@@ -130,8 +130,11 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
     <div
       className={
         // Suit Yourself and Dialed In: their mockups' own width and padding (#61, #65; written down in their specs).
+        // The lobby too: its mockup's (#67, written down in its spec's Changes).
         state.phase === "in-room" &&
-        (state.booth.step === "suit-yourself" || state.booth.step === "dialed-in")
+        (state.booth.step === "suit-yourself" ||
+          state.booth.step === "dialed-in" ||
+          state.booth.step === "lobby")
           ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
           : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
       }

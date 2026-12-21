@@ -75,6 +75,12 @@ test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", (
       expect(Math.abs(random.y + random.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThan(4);
       expect(random.y + random.height).toBeLessThanOrEqual(list.y);
       expect(Math.abs(random.x + random.width - (panel.x + panel.width))).toBeLessThan(2);
+      // The mockup's page: up to 90 rem (1,440 px) wide, centred; its top bar 12 px from the top and the sides.
+      const bar = (await page.getByRole("banner").boundingBox())!;
+      const side = Math.max(0, (size.width - 1440) / 2) + 12;
+      expect(Math.abs(bar.x - side)).toBeLessThan(1);
+      expect(Math.abs(bar.width - (Math.min(size.width, 1440) - 24))).toBeLessThan(1);
+      expect(Math.abs(bar.y - 12)).toBeLessThan(1);
       const h = await height(page);
       const room = await spare(page);
       console.log(

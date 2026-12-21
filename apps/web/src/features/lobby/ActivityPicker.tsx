@@ -251,8 +251,9 @@ export function ActivityPicker({
                 {g.name}
                 {g.id !== "all" && (
                   <Dots
-                    mine={groupOf(mine) === g.id}
-                    theirs={!alone && groupOf(theirs!) === g.id}
+                    // (The picks from before while a roll plays: nothing gives the landing away early.)
+                    mine={groupOf(shownPicks.mine) === g.id}
+                    theirs={!alone && groupOf(shownPicks.theirs!) === g.id}
                     me={myColour}
                     them={partnerColour}
                     size="size-3.5"

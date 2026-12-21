@@ -61,9 +61,9 @@ partner, Stacked) is swapped for the real room.
   - Random still only shows once 2 or more activities are available overall (#30 P17); when it's hidden the tabs
     still show.
 - **P3. The cards as wide as the cameras.** The list and the panel together are as wide as the two cameras, and
-  never narrower than today's 1,024 px (or the page, on a smaller screen). So 1280 × 800 and 1440 × 900 look as
-  today; on a bigger screen (the cameras wider than 1,024 px: about 875 px tall or more) the cards line up with
-  the cameras' edges.
+  never narrower than today's 1,024 px (or the page, on a smaller screen). So 1280 × 800 looks as today; on a
+  taller screen (the cameras wider than 1,024 px: about 875 px tall or more, 1440 × 900 included, as the mockup's
+  screenshot shows) the cards line up with the cameras' edges.
   - From **1,536 px wide**, the list takes 2 parts of the width to the panel's 3, and its pills go into **two
     columns** when there are 5 or more in the tab (below 1,536 px: as today, two columns only from 7). Names are
     never cut short at 1280, 1440 or 1920 wide.
@@ -125,3 +125,29 @@ partner, Stacked) is swapped for the real room.
 ## Changes
 
 - 2026-12-20: drafted from mockup rounds 9–11.
+- 2026-12-20 (building it; the owner asked for anything unclear to follow the mockup and be written down here):
+  - **1440 × 900:** P3 said it "looks as today", but there the cameras are about 1,093 px wide (900 px is over the
+    875 px it names), and the mockup's screenshot at 1440 × 900 has the cards lined up with them. Followed the
+    mockup; P3's sentence corrected.
+  - **The cameras, `calc(100dvh - 31rem)`, as the mockup:** measured in the real lobby at 1280 × 800 (Chrome,
+    Firefox, Safari; alone and together; every pick, and while you differ) the page fits with 8 px to spare, the
+    cameras 405 × 304 each. The mockup's page was 12 px too tall only because its list has a sixth pill (Stacked):
+    six fill the list's 19 rem cap, 20 px taller than five. So when Stacked joins the lobby the cameras will need
+    `31.75rem` (about 389 × 292), or the list a lower cap; the fit test here will say so.
+  - **The page's frame:** the lobby now has its mockup's page width and padding (up to 90 rem, the top bar 12 px from
+    the top), as Suit Yourself and Dialed In already do; before, it had the older, narrower frame (the cameras
+    capped at 1,320 px on a big screen instead of the mockup's 1,376, and everything 8 px lower). Found by the side-
+    by-side comparison.
+  - **Mid-roll, the tabs' dots** stay on the picks from before until the roll lands, as the mockup's do (the room
+    has already set both picks, so they had jumped to the landing's tab: found by the side-by-side comparison).
+  - **A tab with none available:** Random there is dimmed (45%) as well as unpressable; the mockup has no such tab
+    to show it.
+  - **While a roll plays** the list stays on its tab (clicking another tab takes effect once it lands); the mockup
+    let the list change under the roll.
+  - **An older page** (still open during a deploy) sends a roll with no tab: the room takes it as All. A saved
+    roll from before #67 is All's too.
+  - **Refusals:** with fewer than 2 available overall, or outside the lobby, the room still says "Nothing to choose
+    between yet." (#30); "Nothing to pick here yet." is for a tab with none available.
+  - **Spend time** stays in the code's list of tabs (hidden while it's empty), and Layout keeps its old camera
+    height (no tabs' row there; out of scope).
+  - **The look's reference pictures** of the lobby (#30 P21) are remade for the new lobby.

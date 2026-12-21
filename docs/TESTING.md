@@ -427,6 +427,16 @@ tests pass their own seeded random numbers. Fairness itself is tested on the sha
 1 time in 52 over 26,000 shuffles); the room's own whole-number draw (no modulo bias) is checked by review, not by a
 test (a known gap: its bias would be far too small to measure).
 
+## Fitting the screen, measured from the bottom (#67)
+
+"The page is no taller than the window" (`scrollHeight <= innerHeight`) proves nothing scrolls, but it can't say how
+much room is left: the page is never shorter than the window. So the lobby's browser test (`e2e/lobby67.spec.ts`)
+also measures the room under the cards (the window's bottom less the cards' bottom and the page's padding below
+them) for every pick and while you differ, and checks it's never negative and under 1 rem: the cameras are as big as
+the rest allows. Widths are checked at 1200, 1280, 1440, 1535, 1536 (and a short 1536 × 864), 1600 and 1920 wide:
+the cards' edges, the 2:3 split and two columns from 1,536 px, and no name cut short (a pill's name wider than its
+box). Known gap: phones keep their old layout and aren't measured here.
+
 ## Silent sound tests (#65)
 
 Dialed In makes sound with the browser's Web Audio. Its browser tests (`apps/web/e2e/dialedIn65.spec.ts`) give every

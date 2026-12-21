@@ -1,6 +1,6 @@
 # 75: Faster, steadier browser tests (games in Chrome, a test-only fast clock, the flaky tests fixed)
 
-**Status:** Implemented in #75 · **PR:** #75 (#74 is the Stacked piles fix, opened first) · **PR title:** `fix: faster, steadier browser tests` · **Version:** 1.4.1
+**Status:** Implemented in #75 (P12's 240 s not met: see the numbers at the end) · **PR:** #75 (#74 is the Stacked piles fix, opened first) · **PR title:** `fix: faster, steadier browser tests` · **Version:** 1.4.1
 (a `fix:`; if this merges before #70, release-please folds it into 1.4.0 instead, so #70 should merge first) ·
 **Tag:** `progress/75-faster-tests`
 
@@ -316,3 +316,25 @@ score compared mid-count; the settings check matching the lobby card.
     test each for Suit Yourself's picks and its time-out alarm on the fast clock; the lane check fails on any skip
     inside a game's file. Left at real speed on purpose (test-only, cosmetic): Suit Yourself's turn banner (1.7 s)
     and Stacked's 0.32 s slide.
+
+## As built: the numbers (P10, P12)
+
+**5 CI runs in a row on the final code** (run 50762349086, attempts 1–5, 2026-12-21; the one-off repeat job already
+removed, so nothing else was running):
+
+| Run    | Slowest browser shard | Slowest camera/sound shard | Whole run            | Retries                                                 |
+| ------ | --------------------- | -------------------------- | -------------------- | ------------------------------------------------------- |
+| 1      | 267 s (5/8)           | 264 s (1/4)                | 280 s                | none                                                    |
+| 2      | 279 s (6/8)           | 251 s (1/4)                | 349 s                | 1: video.spec "camera problems" on Safari (not touched) |
+| 3      | 294 s (8/8)           | 274 s (1/4)                | 305 s                | none                                                    |
+| 4      | 280 s (7/8)           | 257 s (1/4)                | 290 s                | none                                                    |
+| 5      | 261 s (2/8)           | 268 s (1/4)                | 277 s                | none                                                    |
+| Before | 352–424 s             | 246–295 s                  | 313–422 s (unqueued) | 15 in 8 runs                                            |
+
+- **P12:** the slowest browser shard went from 352–424 s to **261–294 s** (−25 to −35%): under the 240 s target
+  **not met**. The whole run is 277–349 s (4.6–5.8 min; 4 of 5 under 5 minutes). The camera and sound shard
+  (251–274 s) is now about as slow as the browser ones. The next lever is balancing shards by time (out of scope).
+- **P10:** none of this PR's tests needed a retry in the 5 runs. One existing camera test (video.spec:462 on Safari)
+  needed one, as it did in 3 earlier runs of this PR. The one-off job ran each game file 10 times (and the rename
+  test 10 times) in Firefox, Safari and iPhone at 4×, no retries: all passed (run 50755883766: 40/40 and 10/10 each).
+- **Decision 3:** 4×. 8× and 16×: see Changes.

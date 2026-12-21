@@ -2136,3 +2136,17 @@ now always ends with your latest name.
 5. The review found two Suit Yourself tests a fast turn could quietly time out under (now real speed), a banner
    check that could check nothing (now it fails), a rename retry that gave up on a slow network, and a room's fast
    clock tested for Colour Match only (room tests for Suit Yourself's picks and time-out added).
+6. Two more causes CI's iPhone showed on the way: Colour Match's best of 7 changed three settings 0.3 s apart, and
+   the room ignores a second change within 250 ms (each now waits for the room); and Stacked set up its counting keys
+   after the screen was drawn, so a key pressed the moment counting opened could be lost (now before).
+
+**Numbers:** 5 CI runs in a row on the final code: slowest browser shard 261–294 s (was 352–424 s; the 240 s target
+not met), camera and sound 251–274 s, whole run 277–349 s (4 of 5 under 5 min). None of this PR's tests needed a
+retry; one existing Safari camera test (video.spec:462) needed one, once. The one-off ×10 job: every game file and
+the rename test 10 times in Firefox, Safari and iPhone, all passed. Tests: shared 531, realtime 892, web 1,498 (new:
+18 shared clock, 28 room fast-clock and 2 Ready-after-a-pick (50 rooms, 12 orders), 15 web clock, 7 lanes, 6
+rename, 2 build checks; browser: 4 smoke tests, P9's settings check, the rename race). Seen failing first: the fast-clock room
+tests and config check, the rename tests (the partner saw "L"), the slow-network rename, the 4× tests. Mutations: 32
+planted, 31 caught (5 survived at first and their tests were sharpened; the one left is Suit Yourself's Again on the
+fast clock, which no fast test plays for real). 2 reviews: a threat review (no gaps) and an independent code review
+(0 high, 5 medium, 6 low: all handled).

@@ -1,6 +1,6 @@
 # 68: Stacked (the counting game)
 
-**Status:** Agreed (the owner, 2026-12-20) · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
+**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
 their numbers are set when they open (the 1.3.1 release takes one) · **Version:** 1.4.0 (a new activity: a minor version, released when all of them are in)
 
 ## Goal

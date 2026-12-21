@@ -4,7 +4,8 @@ import { silence } from "./silentAudio";
 
 /**
  * Progress screenshots of #73 (Stacked goes live): the home page, its page at several moments of the picture's loop,
- * the lobby (All, Versus, landed on Stacked); light and dark; 1280 × 800, 1200 × 800 and a phone. With MOCKUP=<url of
+ * the lobby (All, Versus, landed on Stacked); light and dark; 1280 × 800, 1200 × 800 and a phone (the lobby
+ * at 1,024 × 768 too). With MOCKUP=<url of
  * the owner's running mockup> the same moments of the mockup too (read only), for the fidelity review's side by side.
  * Not a test: skipped unless asked.
  *   SCREENSHOTS=<folder> [MOCKUP=http://127.0.0.1:3001] pnpm exec playwright test screenshots-73 --project=chromium
@@ -18,6 +19,8 @@ const SIZES = {
   "1280": { width: 1280, height: 800 },
   "1200": { width: 1200, height: 800 },
   phone: { width: 390, height: 844 },
+  // (The lobby's smallest laptop: its list never narrower than 1,024 px, #67.)
+  "1024": { width: 1024, height: 768 },
 } as const;
 const THEMES = ["light", "dark"] as const;
 type Size = keyof typeof SIZES;
@@ -36,7 +39,7 @@ const shot = (p: Page, name: string, fullPage = false) =>
   p.screenshot({ path: `${dir}/${name}.png`, fullPage });
 
 for (const theme of THEMES)
-  for (const size of Object.keys(SIZES) as Size[])
+  for (const size of ["1280", "1200", "phone"] as Size[])
     test(`home ${size} ${theme}`, async ({ browser }) => {
       for (const [who, base] of [["real", ""], ...(mockup ? [["mockup", mockup]] : [])] as const) {
         const { context, page } = await open(browser, size, theme);
@@ -83,7 +86,7 @@ for (const theme of THEMES)
 
 /** The real lobby: two people, both cameras on; All, Versus, then Random until it lands on Stacked. */
 for (const theme of THEMES)
-  for (const size of ["1280", "1200"] as Size[])
+  for (const size of ["1280", "1200", "1024", "phone"] as Size[])
     test(`lobby ${size} ${theme}`, async ({ browser }) => {
       const a = await open(browser, size, theme);
       const s = await open(browser, size, theme);

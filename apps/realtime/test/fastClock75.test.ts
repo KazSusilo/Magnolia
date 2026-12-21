@@ -91,6 +91,8 @@ async function colourRound(code: string, hostKey: string, host: { deviceId: stri
   const s = { see: 1, answer: 10, bestOf: 3 };
   for (const who of [a, b]) who.send({ type: "set-colour-settings", ...s });
   for (const who of [a, b]) await until(who, (x) => sameAs(x, s));
+  // (Some real time after the room was made, so game time and real time differ.)
+  later(5_000);
   const realStart = Date.now();
   for (const who of [a, b])
     who.send({ type: "set-ready", ready: true, layout: "4-cut", colourMatch: s });
@@ -217,7 +219,7 @@ describe("#75 P4: production can't be sped up: it fails closed", () => {
 
   it("attack: a crafted header or query that 'says' it's a test is ignored (the server decides from its own settings and address)", async () => {
     const forged = {
-      Host: "127.0.0.1:8788",
+      Host: "localhost",
       "X-Forwarded-Host": "127.0.0.1",
       "X-Magnolia-Test": "1",
       "X-E2E-Fast-Clock": "true",

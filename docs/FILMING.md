@@ -869,3 +869,26 @@ owner's bad piles; the set's file and its test checking all 3,000; the spec next
 **Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` (Decisions, Changes, "Part 1, as built"); the
 `exp/cube-count-mockups` branch; the `progress/68-stacked-rules` tag when it merges. The raw mockup code and the chat
 history are kept privately, outside the repo.
+
+## Chapter 37: Stacked, part 2: the screens (#71)
+
+**Goal:** the mockup's game for real, in a real room with two people: nothing redrawn, every look the owner picked.
+
+**Key moments**
+
+- The mockup's components carried over line by line (the cubes, the window, the counter, the padlock, the sum card,
+  who won's tiles), its pretend partner replaced by the room.
+- Every moment timed from the room's start: both of you see the pile at the same moment, and a reload lands where the
+  game is.
+- The code review: the pile jumping after your partner stepped away mid-look; a reload on who won replaying the last
+  round; the 60 s lock-in lost if the connection dropped that second. Each fixed with a failing test first.
+- The fidelity review, by a reviewer who hadn't built it: the mockup and the real game side by side in both modes at
+  two widths, and line by line. One thing looked off: a darker Next, the mouse left over it by the test.
+- A draw, played for real: 10 rounds of 60 s each, both locked in by the clock.
+
+**Show on screen:** the mockup and the real game side by side; a whole game in two windows; the sum card counting up;
+who won for a win, a loss and a draw; the tests stepping through the clock.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` ("Part 2, as built", Changes);
+`docs/progress/71-stacked-screens/`; the `exp/cube-count-mockups` branch; the `progress/71-stacked-screens` tag when it
+merges.

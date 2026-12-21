@@ -1995,3 +1995,45 @@ searched exhaustively); the set: 3,000 piles, 87 KB of code (55 KB of digits, 14
 medium: the rules' test strength (sharpened) and the fixed pattern answers (for the owner), 5 low done or written
 down). The contract (types, messages, pile format) was pushed first, as `feat(wip): stacked contract`, so the
 screens could start from it; changed since only by adding `round.auto` and allowing a fraction of a ms.
+
+## 46. Stacked, part 2: the screens
+
+**When:** PR opened 2026-12-20 · **Version:** 1.4.0 (a new activity: released when all its parts are in)
+
+**What:** the mockup's game for real, in a room for two: the settings, the 3-2-1, the pile in place or flying, the
+counter on F, J and Space, the padlock and the "Locked in" chip on the camera's edge, the reveal's sums counting up,
+the round pills in the glass bar, the last round, who won with its ten tiles. Behind the preview switch (in the
+lobby only where it's on; never in production) until part 3.
+
+**Story beats:**
+
+1. The mockup's components carried over line by line (the cube drawing, the balls, the window, the counter, the sum
+   card, who won's tiles, their `cc-*` CSS), only the looks the owner picked; its pretend partner replaced by the
+   room, its names and colours by each person's own.
+2. Every moment comes from the room's start time on the room's clock, so both screens show the pile at the same
+   moment and a reload lands where the game is. The browser adds only its own moments: "Both locked in!", the
+   slides, the last round's 6.5 s.
+3. Counting sends nothing: a held + or 60 key presses, then one Lock in. A test says so.
+4. The code review: the pile jumped when your partner stepped away mid-look (its animation restarted from a new
+   point); a second game skipped its first slide; a reload on who won replayed the last round's 6.5 s; the 60 s
+   lock-in was lost if the connection dropped that second; F and J didn't work on other keyboard layouts. All fixed,
+   each with a test seen failing first. Fixing the first one found a second: back from a pause, the screen read the
+   clock a moment late and flashed the 3-2-1 again.
+5. The fidelity review, by a reviewer who hadn't built it: the mockup and the real game side by side (light and dark,
+   1280 and 1200 wide, every moment including a real draw: ten rounds of 60 s), and line by line. No unintended
+   difference; the Next button looked darker in the screenshots because the test left the mouse over it.
+6. A sixth game made the lobby 12 px too tall for a 1280 × 800 laptop. Making it fit is a lobby decision (part 3),
+   so Stacked's browser tests now run on their own copy of the website and room with the switch on, and every
+   other test sees the lobby as it is today.
+
+**Numbers:** shared 513, realtime 857, web 1,426 tests (new: 66 web for Stacked's screens, seen failing first: 56 of
+58 before any screen existed (2 passed rightly: Next never at the last round, and nothing in the lobby with the switch
+off); the 8 added from the review each seen failing; updated: the lobby's two-lists check, with the switch on and
+off); browser tests: the full suite in 4 browsers (606 passed; 2 failed, both the lobby's Random test reading a local
+preview setting, fixed and passing 108/108 with the lobby's tests ×2 in 3 browsers), Stacked's in 4 browsers ×3
+(47/48: once on Safari 10 key presses weren't counted, not seen again in 12 more), then, to make CI quicker, one
+whole game in Chrome only (one of you at each size) and a round in every browser (Chrome and Firefox ×2 locally:
+14/14); mutations: 27 planted, 27 caught
+(one earlier survivor, the 60 s lock-in's time, was equivalent and was replaced by one that tests the moment); 2
+independent reviews (code: 0 high, 2 medium (the pile after a pause, fixed; the 3-2-1's "3" short after Next, written down) and 4 low, fixed; fidelity: no unintended
+difference, 1 screenshot artefact retaken, the tie's two dots for the owner).

@@ -60,6 +60,7 @@ import {
   callQuiet,
   type DialedInProps,
 } from "@/features/dialed-in/DialedIn";
+import { Stacked, StackedBar, type StackedProps } from "@/features/stacked/Stacked";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
@@ -129,11 +130,12 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   return (
     <div
       className={
-        // Suit Yourself and Dialed In: their mockups' own width and padding (#61, #65; written down in their specs).
-        // The lobby too: its mockup's (#67, written down in its spec's Changes).
+        // Suit Yourself, Dialed In and Stacked: their mockups' own width and padding (#61, #65, #71; written down in
+        // their specs). The lobby too: its mockup's (#67, written down in its spec's Changes).
         state.phase === "in-room" &&
         (state.booth.step === "suit-yourself" ||
           state.booth.step === "dialed-in" ||
+          state.booth.step === "stacked" ||
           state.booth.step === "lobby")
           ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
           : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
@@ -172,6 +174,12 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
             onReady: (ready) => connection.dialedReady(ready),
             onLock: (round, guess) => connection.dialedLock(round, guess),
             onEnd: (choice, ready) => connection.dialedEnd(choice, ready),
+          }}
+          stacked={{
+            onSettings: (level) => connection.setStackedSettings(level),
+            onReady: (ready) => connection.stackedReady(ready),
+            onLock: (round, count, ms) => connection.stackedLock(round, count, ms),
+            onEnd: (choice, ready) => connection.stackedEnd(choice, ready),
           }}
           suitYourself={{
             onPick: (seq, guess) => connection.suitPick(seq, guess),
@@ -414,6 +422,7 @@ function InRoom({
   colourMatch,
   suitYourself,
   dialedIn,
+  stacked,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
@@ -441,6 +450,8 @@ function InRoom({
   suitYourself: Pick<SuitYourselfProps, "onPick" | "onContinue" | "onEnd">;
   /** Dialed In (#65). */
   dialedIn: Pick<DialedInProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
+  /** Stacked (#71). */
+  stacked: Pick<StackedProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
   call: CallState;
   callController: CallController | null;
   shootDeps?: ShootDeps;
@@ -526,6 +537,7 @@ function InRoom({
   const inColourMatch = shown.step === "colour-match";
   const inSuit = shown.step === "suit-yourself";
   const inDialed = shown.step === "dialed-in";
+  const inStacked = shown.step === "stacked";
   // Suit Yourself's table as shown (it plays each change out), for the bar's whose turn (#61 P13).
   const [suitTable, setSuitTable] = useState<SuitTable | null>(null);
   // Each person's colour (#20 P15): yours as you just clicked it (until the room answers), else the room's.
@@ -724,6 +736,18 @@ function InRoom({
               colours={{ mine: myPalette, theirs: partnerPalette }}
             />
           </div>
+        ) : inStacked && shown.stacked ? (
+          // Stacked's own bar (#71 P10): a pill per round, a dot for whoever was quicker.
+          <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
+            <StackedBar
+              m={shown.stacked}
+              you={state.you.role}
+              partnerName={partnerName || state.booth.names[partnerRole] || ""}
+              colours={{ mine: myPalette, theirs: partnerPalette }}
+              clockOffset={state.clockOffset}
+              present={!!partner}
+            />
+          </div>
         ) : inSuit ? (
           // Suit Yourself's own bar (#61 P13): whose turn, and their four dots.
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
@@ -798,8 +822,24 @@ function InRoom({
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
           // left, the steps on the right (stacked on a phone).
           <>
-            {!inColourMatch && !inSuit && !inDialed && <h1 className="sr-only">Your photobooth</h1>}
-            {inDialed ? (
+            {!inColourMatch && !inSuit && !inDialed && !inStacked && (
+              <h1 className="sr-only">Your photobooth</h1>
+            )}
+            {inStacked ? (
+              <Stacked
+                booth={shown}
+                you={state.you.role}
+                myName={state.you.name}
+                partnerName={partnerName}
+                present={!!partner}
+                clockOffset={state.clockOffset}
+                colours={{ mine: myPalette, theirs: partnerPalette }}
+                // You on the left, your partner on the right, portrait (as Dialed In).
+                cameras={{ you: selfTile({ fill: true }), partner: partnerTile({ fill: true }) }}
+                headingRef={stepHeading}
+                {...stacked}
+              />
+            ) : inDialed ? (
               <DialedIn
                 booth={shown}
                 you={state.you.role}

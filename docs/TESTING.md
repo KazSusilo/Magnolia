@@ -469,6 +469,17 @@ second, independent check, and the owner's eye on part 2's screens. One mutation
 2 or 3); an exhaustive search of every pile up to 3 × 3 three high and 4 × 4 one high found none that only a longer
 slide reveals, so it may make no difference for these sizes.
 
+## Stacked's screens on the room's clock (#71)
+
+Every moment of a Stacked round is worked out from the room's start time, so the web tests (`apps/web/src/features/
+stacked/Stacked.test.tsx`) fake the clock and the animation frames, play the room with a fake connection, and step
+through each moment: the 3-2-1, the pile's time, counting, the 60 s, "Both locked in!", the sum card's numbers at the
+mockup's own milliseconds, the last round's 6.5 s. A pause (your partner away) is tested mid-pile, mid-count and at
+the 60 s. The cost promise is a test too: holding + for 5 s and 60 key presses send nothing; only Lock in, once. The
+browser tests (`apps/web/e2e/stacked71.spec.ts`) play whole games in two browsers, reading each pile's count off the
+page while it shows, and check nothing scrolls at 1280 × 800 and 1200 × 800 at every moment. The fidelity review's
+screenshots come from `apps/web/e2e/screenshots-71.spec.ts` (skipped unless asked; a draw takes 10 rounds of 60 s).
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

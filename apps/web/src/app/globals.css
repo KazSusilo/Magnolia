@@ -718,3 +718,257 @@
     animation: cm-rise 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 }
+
+/*
+ * Stacked (#71): the mockup's cubes, window and animations (exp/cube-count-mockups, draw.tsx's STYLE: its cc-* rules),
+ * only the looks the owner locked in: lilac stone cubes on a lilac window in both modes, the padlock that clicks shut,
+ * the count that bounces in. With less motion (#68 P14): the balls stand still, the count and the screens don't move,
+ * and everything that pops or rises only fades, at the same moments.
+ */
+.cc-lilac {
+  --cc-top: #e9e6f6;
+  --cc-l: #c4bfdc;
+  --cc-r: #a29cc0;
+  --cc-line: #4a4370;
+}
+.dark .cc-lilac {
+  --cc-top: #dcd9ea;
+  --cc-l: #ada8c4;
+  --cc-r: #8b86a6;
+  --cc-line: #2a2545;
+}
+.cc-win-lilac {
+  background: color-mix(in oklch, var(--edge) 32%, var(--card));
+}
+.dark .cc-win-lilac {
+  background: color-mix(in oklch, var(--secondary) 55%, var(--card));
+}
+/* A ball: squashed flat when it lands, stretched as it leaves and as it falls, round at the top. */
+@keyframes cc-bounce {
+  0% {
+    transform: translateY(0) scale(1.32, 0.68);
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1);
+  }
+  7% {
+    transform: translateY(-0.1px) scale(0.86, 1.16);
+    animation-timing-function: cubic-bezier(0.25, 0.6, 0.45, 1);
+  }
+  50% {
+    transform: translateY(-1.25px) scale(1, 1);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.75, 0.45);
+  }
+  93% {
+    transform: translateY(-0.1px) scale(0.88, 1.14);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(0) scale(1.32, 0.68);
+  }
+}
+@keyframes cc-shadow {
+  0%,
+  100% {
+    transform: scale(1.15);
+    opacity: 0.4;
+    animation-timing-function: ease-out;
+  }
+  50% {
+    transform: scale(0.5);
+    opacity: 0.14;
+    animation-timing-function: ease-in;
+  }
+}
+.cc-ball {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: cc-bounce var(--d) linear var(--delay) infinite both;
+}
+.cc-shade {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cc-shadow var(--d) linear var(--delay) infinite both;
+}
+@keyframes cc-fly-v {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(var(--cc-to));
+  }
+}
+@keyframes cc-flash {
+  0% {
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes cc-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.cc-pop {
+  animation: cc-pop 380ms cubic-bezier(0.3, 0.8, 0.4, 1.2) both;
+}
+@keyframes cc-rise {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.cc-rise {
+  animation: cc-rise 380ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+/* Locked in: the padlock clicks shut. */
+@keyframes cc-open-go {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@keyframes cc-shut {
+  0% {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(1.5px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.cc-open-go {
+  animation: cc-open-go 180ms ease-in both;
+}
+.cc-shut {
+  animation: cc-shut 260ms 160ms cubic-bezier(0.3, 0.8, 0.4, 1.3) both;
+}
+/* Counting: the new number slides in and overshoots a touch (up from below for +, down from above for −). */
+@keyframes cc-bounce-up {
+  0% {
+    transform: translateY(80%);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(-14%);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes cc-bounce-down {
+  0% {
+    transform: translateY(-80%);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(14%);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+.cc-bounce-up {
+  animation: cc-bounce-up 220ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.cc-bounce-down {
+  animation: cc-bounce-down 220ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+/* The round's quicker: their colour glows round their card. */
+@keyframes cc-glow-in {
+  from {
+    box-shadow: 0 0 0 0 var(--g);
+  }
+  to {
+    box-shadow:
+      0 0 0 3px var(--g),
+      0 0 22px 2px color-mix(in oklch, var(--g) 45%, transparent);
+  }
+}
+.cc-glow-in {
+  animation: cc-glow-in 400ms ease-out both;
+}
+/* Between rounds: what's going slides up and away; what's coming rises in. */
+@keyframes cc-leave {
+  to {
+    transform: translateY(-14px) scale(0.98);
+    opacity: 0;
+  }
+}
+.cc-leave {
+  animation: cc-leave 320ms cubic-bezier(0.5, 0, 0.75, 0.3) both;
+}
+@keyframes cc-enter {
+  from {
+    transform: translateY(18px) scale(0.98);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.cc-enter {
+  animation: cc-enter 420ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes cc-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-ball,
+  .cc-shade,
+  .cc-bounce-up,
+  .cc-bounce-down,
+  .cc-leave,
+  .cc-enter {
+    animation: none;
+  }
+  /* (A plain fade at the same moment: the reveal's sum still adds up step by step.) */
+  .cc-pop,
+  .cc-rise,
+  .cc-shut {
+    animation-name: cc-fade;
+    animation-timing-function: ease-out;
+  }
+  .cc-open-go {
+    animation: none;
+    opacity: 0;
+  }
+  .cc-glow-in {
+    animation-name: cc-fade;
+    box-shadow:
+      0 0 0 3px var(--g),
+      0 0 22px 2px color-mix(in oklch, var(--g) 45%, transparent);
+  }
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2](https://github.com/KazSusilo/Magnolia/compare/v1.4.1...v1.4.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* Stacked, a new pile every round ([#74](https://github.com/KazSusilo/Magnolia/issues/74)) ([fbf7007](https://github.com/KazSusilo/Magnolia/commit/fbf70074195695249408429bfb58b72720db46c3))
+
 ## [1.4.1](https://github.com/KazSusilo/Magnolia/compare/v1.4.0...v1.4.1) (2026-12-21)
 
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.0](https://github.com/KazSusilo/Magnolia/compare/v1.3.1...v1.4.0) (2026-12-21)
+
+
+### Features
+
+* Stacked part 1, the rules on the server ([#68](https://github.com/KazSusilo/Magnolia/issues/68)) ([59d8229](https://github.com/KazSusilo/Magnolia/commit/59d8229ccf3895dc5d6c38b557b50150416a8814))
+* Stacked part 2, the screens ([#71](https://github.com/KazSusilo/Magnolia/issues/71)) ([9e6782b](https://github.com/KazSusilo/Magnolia/commit/9e6782bed30dc3b3ca20feb5aa592e6652c20335))
+* Stacked part 3, live ([#73](https://github.com/KazSusilo/Magnolia/issues/73)) ([bc82e20](https://github.com/KazSusilo/Magnolia/commit/bc82e20a0732841b4d66491a2135dfb443f42096))
+
 ## [1.3.1](https://github.com/KazSusilo/Magnolia/compare/v1.3.0...v1.3.1) (2026-12-21)
 
 

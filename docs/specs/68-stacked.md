@@ -412,5 +412,10 @@ Coming soon, changed with this spec.
   the mockup's). Not comparable: the strips under the mockup's own control panel (the bottom right at 1,024, the
   bottom at phone size). Cut off at 390 px, the same as the mockup's (not changed): the tab row's Co-op behind
   Random, and a picked game's line clamped to 2 lines.
+- 2026-12-20 (part 3, CI): the look's phone Layout pictures changed: with a sixth game the phone lobby is taller,
+  so pressing Ready scrolls the page about 100 px and the Layout step opens still scrolled (its glass header over the
+  cameras). Nothing else differs (every other look picture under 0.3% of pixels, within its tolerance). The pictures
+  are remade by the Update screenshots workflow; that a new step keeps the lobby's scroll is older behaviour, for the
+  owner (not changed here).
 - 2026-12-20 (part 3, opening its PR): #72 went to a CI PR (more browser-test machines), so part 3 is #73 (its
   files and notes above changed with it).

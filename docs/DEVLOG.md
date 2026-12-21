@@ -1943,4 +1943,12 @@ tab for the roll. On a big screen the list and the panel are as wide as the came
    through all of them (only the tab's pills are on screen, so it looked the same); sharpened to check a pill is
    lit at every moment.
 
-**Numbers:** NUMBERS_TBD
+**Numbers:** shared 410, realtime 776, web 1,359 tests (new: 13 shared, 9 room, 17 web; updated with the spec: 2 shared,
+5 web, 3 browser); browser tests: 14 new ones in 4 browsers (Chrome, Firefox, Safari, an iPhone-sized Safari skips
+the laptop sizes); the full suite twice (the first: 12 failed, 4 of them #20's camera-size test, which the spec
+changes, and 8 game tests that passed on the next runs on a busy laptop; the second: 592 passed, 0 failed); the
+touched ones ×3 (288/288); mutations: 19 planted, 19 caught (one survived at first, above); 1 independent code
+review (no bugs; 3 test gaps closed: a partner in another tab, the column boundary at 1,535/1,536 px, a short wide
+screen); 1 side-by-side comparison with the mockup (80 screenshots, 2 defects fixed, the rest written in the spec).
+The cameras: `calc(100dvh - 31rem)`; the lobby at 1280 × 800 is 792 px tall (8 px to spare), at 1440 × 900 892 px,
+at 1920 × 1080 962 px.

@@ -1,6 +1,6 @@
 # 67: The lobby: Versus and Co-op, Random in the open tab, cards as wide as the cameras
 
-**Status:** Agreed · **PR:** #67 (the first of four, then Stacked's three parts) · **Version:** 1.3.1, released on its
+**Status:** Implemented in #67 · **PR:** #67 (the first of four, then Stacked's three parts) · **Version:** 1.3.1, released on its
 own before Stacked (1.4.0)
 
 ## Goal

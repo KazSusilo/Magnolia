@@ -137,6 +137,11 @@ test.describe("P3: the cards as wide as the cameras", () => {
     { width: 1200, height: 800 },
     { width: 1280, height: 800 },
     { width: 1440, height: 900 },
+    // (Either side of 1,536 px wide; and wide but short laptops, review: the 2:3 split on the narrowest cards.)
+    { width: 1535, height: 1080 },
+    { width: 1536, height: 1080 },
+    { width: 1536, height: 864 },
+    { width: 1600, height: 900 },
     { width: 1920, height: 1080 },
   ]) {
     test(`${size.width} × ${size.height}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short`, async ({

@@ -177,7 +177,7 @@ describe("P4: Random picks from the open tab and stays in it", () => {
     expect(p.onRandom).toHaveBeenLastCalledWith("make");
   });
 
-  it("you stay in the tab: the roll plays through that tab's list only, and you're still there once it lands", () => {
+  it("pressed in Versus: the roll plays through Versus's own pills only, and you're still in Versus once it lands", () => {
     vi.useFakeTimers();
     const p = picker();
     fireEvent.click(screen.getByRole("tab", { name: /Versus/ }));
@@ -211,6 +211,19 @@ describe("P4: Random picks from the open tab and stays in it", () => {
     // (Their screen is on All; you pressed Random in Co-op.)
     const at = Date.now();
     p.rerender({ roll: { activity: "photobooth", at, tab: "make" } });
+    act(() => vi.advanceTimersByTime(100));
+    expect(openTab()).toMatch(/Co-op/);
+    expect(pills()).toEqual(["Photobooth", "Doodle"]);
+    act(() => vi.advanceTimersByTime(2600));
+    expect(openTab()).toMatch(/Co-op/);
+  });
+
+  it("your partner in Versus when you press it in Co-op: their screen goes to Co-op for the roll, and stays", () => {
+    vi.useFakeTimers();
+    const p = picker();
+    fireEvent.click(screen.getByRole("tab", { name: /Versus/ }));
+    expect(openTab()).toMatch(/Versus/);
+    p.rerender({ roll: { activity: "photobooth", at: Date.now(), tab: "make" } });
     act(() => vi.advanceTimersByTime(100));
     expect(openTab()).toMatch(/Co-op/);
     expect(pills()).toEqual(["Photobooth", "Doodle"]);

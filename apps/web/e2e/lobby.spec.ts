@@ -56,7 +56,7 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling", async ({
+  test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling (changed by #67 P2: the tabs' row's height shorter, about 405 wide)", async ({
     page,
     browser,
   }) => {
@@ -64,7 +64,7 @@ test.describe("#20 the lobby", () => {
     await expect(lobbyHeading(page)).toBeVisible();
     const alone = await tileWidths(page);
     expect(alone).toHaveLength(2);
-    for (const w of alone) expect(w).toBeGreaterThanOrEqual(430);
+    for (const w of alone) expect(w).toBeGreaterThanOrEqual(400);
     expect(await pageScrolls(page)).toBe(false);
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");

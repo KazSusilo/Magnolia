@@ -286,3 +286,15 @@ record's size and the writes). The room's code is in `apps/realtime/src/room.ts`
     stats.
   - **The set is the room's alone**: 87 KB of code (55 KB of digits; 14 KB compressed), imported only by the room
     (`@magnolia/shared/stacked-set`); the website gets each pile in the room's messages and carries none of it.
+- 2026-12-20 (part 1, the independent review):
+  - **`auto` is set where it happens** (it was worked out from a 60 s time, wrong both ways): a lock-in whose
+    browser time is exactly 60,000 ms is your browser's own 60 s lock-in, and the room's backstop marks its own. The
+    round being played carries it too (`round.auto`, defaulting to neither: a small addition to the contract).
+  - **The lock-in's time may have a fraction** (a stopwatch's `performance.now()`): the room rounds it to the ms
+    (it was refused as a bad message).
+  - **For the owner (not changed):** a pattern round's count is the same every game (the block less its gaps):
+    Easy and Normal rounds 6 and 9 are always 13 and 14, Hard rounds 4, 7 and 9 always 22, 28 and 21. A couple who
+    play twice could answer them without counting. Options: a range of gaps per round, or a block of varying size.
+  - **Accepted, said plainly:** the time half of the score is your own browser's word, within the room's bound (a
+    hacked page can claim 0); and while your partner is away you can keep looking at the counter (your time is then
+    the room's, up to when they left).

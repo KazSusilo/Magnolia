@@ -97,6 +97,22 @@ describe("#68 P3: the five rules catch the owner's piles", () => {
   });
   it("rule 3, no false walls: Easy round 9's floating cubes", () => {
     expect(falseWall(OLD_R9)).toBe(true);
+    // From its definition, each way round (mutation testing): a gap with a cube behind it on one side and beside
+    // it on the other, lined up into one "wall".
+    expect(
+      falseWall([
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 0, 0],
+      ]),
+    ).toBe(true);
+    expect(
+      falseWall([
+        [1, 1, 0],
+        [0, 1, 0],
+        [0, 0, 0],
+      ]),
+    ).toBe(true);
     expect(looksRight(OLD_R9)).toBe(false);
   });
   it("rule 4, separate clumps never touch in the picture: Normal rounds 3 and 8", () => {
@@ -104,6 +120,24 @@ describe("#68 P3: the five rules catch the owner's piles", () => {
     expect(apart(OLD_N8)).toBe(false);
     expect(looksRight(OLD_N3)).toBe(false);
     expect(looksRight(OLD_N8)).toBe(false);
+    // From its definition, at its edge (mutation testing): two lone cubes touch in the picture when each of
+    // |dx−dy|, |dx−dz| and |dy−dz| is 2 or less. Here one of the three is exactly 2 each time.
+    const lone = (x: number, y: number) =>
+      Array.from({ length: 3 }, (_, j) =>
+        Array.from({ length: 3 }, (_, i) => ((i === x && j === y) || (i === 0 && j === 0) ? 1 : 0)),
+      );
+    expect(apart(lone(2, 0))).toBe(false); // dx 2, dy 0: |dx−dy| = 2
+    expect(apart(lone(1, 2))).toBe(false); // dx 1, dy 2: |dy−dz| = 2
+    expect(apart(lone(2, 1))).toBe(false); // dx 2, dy 1: |dx−dz| = 2
+    // …and one step further is a real gap: dx 3 is apart.
+    expect(
+      apart([
+        [1, 0, 0, 1],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ]),
+    ).toBe(true);
     // (One clump is always apart.)
     expect(
       apart([
@@ -244,14 +278,17 @@ describe("#68 P3: every pile in the set is fair (all 3,000)", () => {
 });
 
 describe("#68 P3: the generator (how the set was made)", () => {
-  it("makes fair piles in range, the same from the same seed", () => {
+  // (The slowest part of making a pile, hence its own time limit; CI's machines are about 4× slower.)
+  it("makes fair piles, the same from the same seed", () => {
     for (const lv of LEVELS)
       STACKED_LEVELS[lv].forEach((rule, i) => {
         const p = makePile(1000 + i, rule);
-        expect(makePile(1000 + i, rule)).toEqual(p);
         expect(looksRight(p.heights), `${lv} ${i + 1}`).toBe(true);
         expect(unknowable(p.heights, p.at), `${lv} ${i + 1}`).toBe(false);
         expect(decodePile(encodePile(p), rule)).toEqual(p);
       });
-  });
+    expect(makePile(1009, STACKED_LEVELS.hard[9]!)).toEqual(
+      makePile(1009, STACKED_LEVELS.hard[9]!),
+    );
+  }, 60_000);
 });

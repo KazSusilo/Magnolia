@@ -462,7 +462,12 @@ themselves are the mockup's, ported, and are tested against the owner's own know
 page (each one must be caught). Rule 5 (nowhere a cube could hide) is checked a second, slower way for 300 of the
 piles: one more cube on each of the 25 spots must change the whole picture, not just its own hexagon. If the set is
 made again, the same test checks it. Known gap: the rules are the mockup's own code, so a pile that fools the eye in
-a way none of the five rules describes would pass; the owner's eye on part 2's screens is the check for that.
+a way none of the five rules describes would pass, and rules 1–4 are checked by the same code that made the piles (the
+independent review): a rule that's too lenient would pass its own piles. What stands against that: each rule must
+catch the owner's own bad pile, mutation testing made a rule more lenient and the tests caught it, rule 5 has a
+second, independent check, and the owner's eye on part 2's screens. One mutation survives: rule 2 trying only a slide of 1 (not
+2 or 3); an exhaustive search of every pile up to 3 × 3 three high and 4 × 4 one high found none that only a longer
+slide reveals, so it may make no difference for these sizes.
 
 ## The mockup, side by side (#61)
 

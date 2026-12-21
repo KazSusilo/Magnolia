@@ -1955,3 +1955,43 @@ review (no bugs; 3 test gaps closed: a partner in another tab, the column bounda
 screen); 1 side-by-side comparison with the mockup (80 screenshots, 2 defects fixed, the rest written in the spec).
 The cameras: `calc(100dvh - 31rem)`; the lobby at 1280 × 800 is 792 px tall (8 px to spare), at 1440 × 900 892 px,
 at 1920 × 1080 962 px.
+
+## 45. Stacked, part 1: the rules on the server
+
+**When:** PR opened 2026-12-20 · **Version:** 1.4.0 (a new activity: released when all its parts are in)
+
+**What:** the rules of a fifth game, refereed by the room, with nothing visible yet. Stacked: a pile of cubes shows
+for a moment, each of you counts it from memory (the hidden ones too), and the quickest and closest wins over 10
+rounds. The room picks each round's pile from a fixed set of 3,000, keeps the counts hidden until both are in,
+checks your browser's time, locks you in at 60 s, and scores time + 5 s a cube off.
+
+**Story beats:**
+
+1. Eleven mockup rounds (`exp/cube-count-mockups`): the owner found piles that fooled the eye ("it should be 7, it
+   says 6", floating cubes, clumps that look joined, a row that could be 4 or 5), and each became a fairness rule.
+2. Why a fixed set: the room's free plan allows about 10 ms of computer time a message, and the mockup's generator
+   takes about 7 ms a pile with no upper bound. So the generator ran once, ahead of time (90 s for all 3,000), and a
+   test checks every pile against all five rules (about 1.5 s). Picking one in the room costs about 1 µs.
+3. The surprise: Hard round 7 (a 4 × 4 block two high, 4 missing) has only 5 fair piles in the whole world. Trying
+   all 1,820 ways in all 4 places proved it, so the set repeats them; the owner decides whether to change the round.
+4. Who knows your count when the 60 s are up? Only your browser. So it locks you in itself, and the room steps in
+   only for a stuck tab (with 0). Sending every − and + would have been a dozen messages a second while held.
+5. Seen failing first, one test caught a real gap before any Stacked code existed: a Ready naming Stacked's level
+   could start a Dialed In round. Dialed In and Colour Match now ignore Stacked's Readys.
+6. The independent review: no high findings. It found that "locked in by the 60 s" was guessed from the time (wrong
+   both ways), and that a stopwatch's fraction of a ms would have been refused; both fixed test-first. Its point
+   that rules 1–4 are checked by the code that made the piles was borne out by mutation testing: a more lenient rule
+   4 and a one-sided rule 3 passed, until tests written from each rule's definition, at its edge, were added.
+7. For the owner: a pattern round has the same answer every game (Hard round 9 is always 21).
+
+**Numbers:** shared 500, realtime 848, web 1,342 tests (new: 103 shared (55 rules, 48 piles) and 81 room for
+Stacked; seen failing first: 61 shared (40 passed at once, rightly: the table and the schemas were the contract), 71
+of 75 room (64 by timing out with no game to play; 4 passed rightly: Coming soon and refused values); 5 added from the
+review; updated with the spec: 4 tests that list the activities and a new booth's fields, 1 web test of the two
+lists); e2e: 548 passed, 0 failed, 0 flaky; mutations: 20 planted, 19 caught (2 survived at first and were fixed by
+sharper tests; 1 left: rule 2 trying only a slide of 1, which no pile up to 3 × 3 × 3 or 4 × 4 × 1 can tell apart,
+searched exhaustively); the set: 3,000 piles, 87 KB of code (55 KB of digits, 14 KB compressed), loaded in about
+0.6 ms, about 1 µs to pick and read a pile, a whole game's state 3.3 KB; reviews: an independent review (0 high, 2
+medium: the rules' test strength (sharpened) and the fixed pattern answers (for the owner), 5 low done or written
+down). The contract (types, messages, pile format) was pushed first, as `feat(wip): stacked contract`, so the
+screens could start from it; changed since only by adding `round.auto` and allowing a fraction of a ms.

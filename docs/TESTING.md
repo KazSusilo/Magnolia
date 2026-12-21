@@ -495,6 +495,14 @@ both sides (0.55 s and 0.65 s, and so on), each loop's outcome by its words and 
 by the picture's HTML not changing. The fidelity review's screenshots (`apps/web/e2e/screenshots-73.spec.ts`) take
 the real page and the owner's running mockup at the same moments with Playwright's fake clock.
 
+## Timing the 3-2-1 on screen, in Chrome only (#73)
+
+The owner wanted the 3 on screen a whole second. The room's start times (0.5 s after both Ready, 0.72 s after both
+Next) are tested exactly in `apps/realtime/test/stacked68.test.ts`. A browser test (`apps/web/e2e/stacked71.spec.ts`)
+also times the 3 frame by frame on a real screen: about 1.5 s after Ready and 1.4 s after Next, the strict bounds in
+Chrome only, as the other real-speed checks. On CI's busy machines the iPhone's frames came up to 0.4 s late either
+way (1.0 to 1.9 s), so the other browsers only check that the 3, 2 and 1 show in turn.
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

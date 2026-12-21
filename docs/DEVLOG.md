@@ -2095,12 +2095,13 @@ lobby's Versus tab and All (Random can land on it), and its stats (`stacked_done
    so a camera test opened the Mac's real microphone and the headphones switched to call mode. Stopped at once;
    from now on the laptop runs Chrome and Firefox only, and CI runs Safari, iPhone and the sound lane.
 
-**Numbers:** shared 513, realtime 862, web 1,464 tests (new: 37 web, 3 room for going live; seen failing first: 33
-of 36 web (3 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room;
-for the 3 after Next: 4 room (2 seen failing; the first round at once and a lock-in in the gap passed rightly), 1 web
-(passed rightly: the screen already followed the room's start) and 1 browser (seen failing: the 3 on screen 0.67 s);
-updated with the spec: 5 shared, 6 room, 14 web, 9 browser); browser tests in Chrome and Firefox (the laptop's rule
-since the headphones): the full suite 294 passed before the 3's fix and 296 after it, Stacked's and this PR's ×3
-(60/60), and earlier in 4 browsers ×3 (615/615); Safari, iPhone and the sound lane on CI; mutations: 17 planted, 17
-caught (one survived at first, sharpened); 2 reviews (an independent code review: 0 high, 3 medium (docs, the
-colours' test, the count-up for the owner), 6 low; a fidelity review: no unintended difference, 1 less-motion fix).
+**Numbers:** shared 513, realtime 862, web 1,465 tests. New for going live: 37 web and 3 room (seen failing first: 33
+of 36 web (3 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room).
+New for the 3's whole second: 4 room (3 seen failing; a lock-in in the gap passed rightly), 2 web (passed rightly: the
+screen already followed the room's start) and 1 browser (seen failing: the 3 on screen 0.67 s after Next, then 1.0 s
+after Ready). Updated with the spec: 5 shared, 7 room, 14 web, 9 browser. Browser tests in Chrome and Firefox only
+(the laptop's rule since the headphones): the full suite 295 passed after the last change (294 and 296 before it),
+Stacked's and this PR's ×3 (57 passed, 3 Chrome-only skips), and earlier in 4 browsers ×3 (615/615); Safari, iPhone
+and the sound lane on CI. Mutations: 18 planted, 18 caught (one survived at first, sharpened). 2 reviews (an
+independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for the owner), 6 low; a fidelity
+review: no unintended difference, 1 less-motion fix).

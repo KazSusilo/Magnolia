@@ -610,7 +610,9 @@ function PlayRound({
     if (screen === "reveal") revealAt.current = performance.now();
   }, [screen]);
   const mineReady = booth.ready[you];
-  useEffect(() => {
+  // (Set up as the screen changes, before it's drawn, not after: a key pressed the moment counting opens used to reach
+  // the last screen's listener and be lost; on CI's iPhone, whose frames came 1–2 s apart, often enough to see. #75)
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // (Not a shortcut with Ctrl or ⌘, and not while a pop-up such as Leave room is open.)
       if (e.ctrlKey || e.metaKey || e.altKey) return;

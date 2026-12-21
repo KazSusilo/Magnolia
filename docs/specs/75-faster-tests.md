@@ -301,6 +301,13 @@ score compared mid-count; the settings check matching the lobby card.
   - **Colour Match's best of 7** (on the fast clock) flaked once on this PR's CI: it changed three settings 0.3 s
     apart, and the room ignores a second change within 250 ms of the last reaching it, so on a busy machine one was
     lost and Ready stayed off. Each choice now waits until the room has it, as the other settings helpers do.
+  - **Stacked's counting keys on CI's iPhone:** a key pressed the moment counting opened was sometimes lost (the
+    count stayed 0). The game set up its key listener after the screen was drawn, so a key in between reached the
+    last screen's listener; on CI's iPhone, frames came 1–2 s apart. It's now set up before the screen is drawn
+    (`useLayoutEffect`). No unit test can show the gap (the test renderer runs both at once); the evidence is CI's.
+  - **Not fixed here (outside the spec's list):** video.spec's "camera problems" tests on CI's Safari
+    (`NotAllowedError`/`NotReadableError` … Try again) needed a retry in 3 of this PR's runs; nothing here touches
+    the camera.
   - **P10:** the one-off repeat job is `.github/workflows/repeat75.yml`, removed before merging.
   - **After the review** (independent, from the code and this spec): Suit Yourself's "a miss hands over" and "a
     reload mid-game" moved to real speed (a turn of a few seconds could time out under them); Colour Match's Lock-in press follows

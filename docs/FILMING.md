@@ -843,6 +843,7 @@ Random rolling in Versus and landing; Random in Co-op landing on the Photobooth 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/67-lobby-versus-coop.md` (Decisions, Changes); the
 `exp/cube-count-mockups` branch (rounds 9–11); the `progress/67-lobby-versus-coop` tag when it merges. Raw mockup
 code and chat history are kept privately, outside the repo.
+
 ## Chapter 37: Stacked, part 1: the rules (#68)
 
 **Goal:** a fifth game, a quick-eye one: a pile of cubes shows for a moment, you count it from memory (the hidden

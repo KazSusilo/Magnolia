@@ -820,3 +820,26 @@ In; Random landing on it; `docs/progress/66-dialed-in-live/`.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/63-dialed-in.md` (P17–P20, Changes, "Part 3, as built"); the
 `exp/perfect-pitch-mockups` branch; the `progress/66-dialed-in-live` tag when it merges; then the 1.3.0 release.
+
+## Chapter 36: The lobby: Versus and Co-op (#67)
+
+**Goal:** make room in the lobby for more games: tabs that say what kind of game each is, a Random that picks
+within the tab, and cards as wide as the cameras on big screens.
+
+**Key moments**
+
+- Naming the tabs: rounds of mockups with Head to head, Team up and others; the owner picks **Versus** and **Co-op**.
+- Where the tabs and Random go: in the list's box, a row without Random, or a row of their own with Random at the
+  end. The owner picks the last.
+- Random in Co-op can only land on the Photobooth for now, and that's on purpose.
+- A 12 px surprise: the mockup's lobby scrolled at 1280 × 800, the real one didn't. The extra was the next game's
+  pill, a note for later.
+- The side-by-side check catching the page frame and the dots that gave the roll away.
+
+**Show on screen:** the mockup rounds (tab names, placements, widths); the lobby at 1280, 1440 and 1920 wide;
+Random rolling in Versus and landing; Random in Co-op landing on the Photobooth on both screens;
+`docs/progress/67-lobby-versus-coop/`.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/67-lobby-versus-coop.md` (Decisions, Changes); the
+`exp/cube-count-mockups` branch (rounds 9–11); the `progress/67-lobby-versus-coop` tag when it merges. Raw mockup
+code and chat history are kept privately, outside the repo.

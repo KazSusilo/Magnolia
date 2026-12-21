@@ -136,7 +136,7 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
     },
   );
 
-  // (#75 review: these two at real speed: on the fast clock a turn is 3.75 s, so a time-out could hand over the turn
+  // (#75 review: these two at real speed: on the fast clock a turn is 7.5 s, so a time-out could hand over the turn
   // or change the table while they wait, and they'd no longer be testing a miss or a reload.)
   test(
     "P13: a miss hands over: the banner and the bar change on both screens; the other person picks next",
@@ -204,13 +204,8 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       await overOnceAsked(page, () => over);
       const { sam } = await inSuit(page, browser);
       await overOnceAsked(sam.context, () => over);
-      await firstTurn(page, sam.page);
-      // Whoever's turn it is picks. (On the fast clock a turn is 3.75 s: on CI's iPhone the choices were still
-      // rising in when it ran out, and the turn moved on; so it's whoever's turn it is now, until a pick lands.)
-      await expect(async () => {
-        const [now] = await firstTurn(page, sam.page);
-        await choices(now).first().click({ timeout: 2_000 });
-      }).toPass({ timeout: 30_000 });
+      const [me] = await firstTurn(page, sam.page);
+      await choices(me).first().click();
       // The card on both screens: in the run (right) or on the used pile (wrong), the same on both.
       await expect(async () => {
         const [mine, theirs] = [await labels(placeCards(page)), await labels(placeCards(sam.page))];

@@ -216,7 +216,7 @@ test.describe("#57 Colour Match, on the fast clock (#75 P3)", { tag: "@colour-ma
     "#57: nobody answers a best of 7: no points, over after round 7, a draw; the biggest recap fits 1280 × 800",
     { tag: "@game" },
     async ({ page, browser }) => {
-      // (Chrome only, #75 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 1.5 s.)
+      // (Chrome only, #75 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 3 s.)
       test.setTimeout(90_000);
       const { sam } = await inColourMatch(page, browser);
       for (const p of [page, sam.page]) {

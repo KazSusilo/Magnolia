@@ -117,8 +117,8 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset. The tick stays a real tenth: at 8× a
-  // tick is 0.8 s of game time, so a fast-clock test of time's up with a guess moved would miss the room's 1 s grace:
+  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset. The tick stays a real tenth: at 4× a
+  // tick is 0.4 s of game time, so a fast-clock test of time's up with a guess moved could miss the room's 1 s grace:
   // that's tested at real speed.)
   return roomGameNow(clockOffset, tenths * 100);
 }

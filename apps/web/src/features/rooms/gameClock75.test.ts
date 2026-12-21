@@ -17,7 +17,7 @@ import {
  * real build shows real time whatever a room says (and a production build with the setting refuses to build:
  * buildChecks.test.ts).
  */
-const FAST = 8;
+const FAST = 4;
 afterEach(() => {
   followClock(undefined, false);
   delete (window as { __MAGNOLIA_FAST_CLOCK__?: unknown }).__MAGNOLIA_FAST_CLOCK__;
@@ -29,7 +29,7 @@ describe("#75 P4: a real build ignores a room's fast clock", () => {
     expect(FOLLOWS_FAST_CLOCK).toBe(false);
   });
 
-  it("a room saying 8×: a real build shows real time", () => {
+  it("a room saying 4×: a real build shows real time", () => {
     followClock({ speed: FAST, origin: 1_000 });
     expect(gameSpeed()).toBe(1);
     expect(roomGameNow(250, 10_000)).toBe(10_250);
@@ -80,10 +80,10 @@ describe("#75 P4: a real build ignores a room's fast clock", () => {
 });
 
 describe("#75 P3: the tests' own build follows it", () => {
-  it("8×: the room's game time, and the screen's own timers 8× shorter", () => {
+  it("4×: the room's game time, and the screen's own timers 4× shorter", () => {
     followClock({ speed: FAST, origin: 1_000 }, true);
     expect(gameSpeed()).toBe(FAST);
-    // 1 s of the room's clock after its creation is 8 s of game time.
+    // 1 s of the room's clock after its creation is 4 s of game time.
     expect(roomGameNow(0, 2_000)).toBe(1_000 + FAST * 1_000);
     expect(roomGameNow(500, 1_500)).toBe(1_000 + FAST * 1_000);
     expect(realMs(3000)).toBe(3000 / FAST);
@@ -97,7 +97,7 @@ describe("#75 P3: the tests' own build follows it", () => {
     expect(askedClock(true)).toBe(FAST);
   });
 
-  it.each([1000, 4.5, 0, -1, "fast", null])(
+  it.each([1000, 8, 4.5, 0, -1, "fast", null])(
     "boundary: a room saying %j: real speed (only the allowed speeds)",
     (speed) => {
       followClock({ speed, origin: 1_000 }, true);

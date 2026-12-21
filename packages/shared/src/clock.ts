@@ -13,8 +13,11 @@ export interface GameClock {
   origin: number;
 }
 
-/** The speeds a room can run at: real, or the tests' fast clock (measured as the fastest that holds, #75 Decision 3). */
-export const FAST_CLOCK_SPEED = 8;
+/**
+ * The speeds a room can run at: real, or the tests' fast clock: the fastest that holds (#75 Decision 3). 8× didn't: on
+ * CI's iPhone a click waits 1–2 s for the page to draw, and a 30 s turn was 3.75 s.
+ */
+export const FAST_CLOCK_SPEED = 4;
 export const CLOCK_SPEEDS: readonly number[] = [1, FAST_CLOCK_SPEED];
 
 /** Real speed. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { allowedSpeed, checkedClock, gameTime, realTime } from "./clock";
 
-/** #75 P3: the speeds a room can run at (the spec's literal numbers: real, and the tests' 8×). */
-const FAST = 8;
+/** #75 P3: the speeds a room can run at (the spec's literal numbers: real, and the tests' 4×: 8× was too fast for CI's iPhone). */
+const FAST = 4;
 
 describe("#75 P3: the game clock's speed", () => {
   it("only the allowed speeds are taken: real and the fast clock", () => {
@@ -10,7 +10,7 @@ describe("#75 P3: the game clock's speed", () => {
     expect(allowedSpeed(FAST)).toBe(FAST);
   });
 
-  it.each([0, -1, 1000, "fast", 4.5, 2, NaN, Infinity, null, undefined, {}, [FAST], `${FAST}`])(
+  it.each([0, -1, 1000, "fast", 4.5, 2, 8, NaN, Infinity, null, undefined, {}, [FAST], `${FAST}`])(
     "boundary: anything else (%s) is real speed",
     (asked) => {
       expect(allowedSpeed(asked)).toBe(1);

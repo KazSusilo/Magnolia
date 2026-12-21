@@ -14,7 +14,7 @@ import { joined, mockTurnstile, newIp, ORIGIN } from "./helpers";
  * E2E_FAST_CLOCK=true and reached at a loopback address. Anything else is real speed, with nothing said. Timed with
  * the room's own clock (its alarm and the times it sends), on a pretend clock.
  */
-const FAST = 8;
+const FAST = 4;
 const LOOPBACK = "http://127.0.0.1:8788";
 const REAL_SITE = "https://magnolia-realtime.oncf.workers.dev";
 
@@ -110,7 +110,7 @@ const sameAs = (b: Booth, s: object) => {
 
 /**
  * The round's no-answer alarm: 1 s to see + 10 s to answer + 1 s of grace = 12 s of game time after it started.
- * Real speed: 12 s of real time. The fast clock: 12/8 = 1.5 s.
+ * Real speed: 12 s of real time. The fast clock: 12/4 = 3 s.
  */
 async function noAnswerAlarm(code: string) {
   // (Past the joins' own 10 s hello deadlines, which come first at real speed: an alarm that goes off just sets the
@@ -122,7 +122,7 @@ async function noAnswerAlarm(code: string) {
 describe("#75 P3: a test can ask a room to run its game clock faster", () => {
   const TEST_SERVER = { E2E_FAST_CLOCK: "true" };
 
-  it("positive: on a test server on this machine, the room runs 8× faster: its times on the room's game clock", async () => {
+  it("positive: on a test server on this machine, the room runs 4× faster: its times on the room's game clock", async () => {
     const { code, hostKey, host } = await make(LOOPBACK, TEST_SERVER);
     const { welcome, guestWelcome, started, realStart } = await colourRound(code, hostKey, host);
     // Both screens are told the room's clock (so the times on screen match the room's).
@@ -131,14 +131,14 @@ describe("#75 P3: a test can ask a room to run its game clock faster", () => {
     const origin = welcome.clock!.origin;
     // The round started at the room's game time for "now".
     expect(colour(started)!.round!.startedAt).toBe(origin + (realStart - origin) * FAST);
-    // Its time's up, by the real clock, 12 s / 8 later.
+    // Its time's up, by the real clock, 12 s / 4 later.
     expect(await alarmAt(code)).toBeLessThanOrEqual(realStart + 12_000 / FAST);
   });
 
-  it("positive: time's up comes 8× sooner: a round nobody answers is over 1.5 s (real) after it starts", async () => {
+  it("positive: time's up comes 4× sooner: a round nobody answers is over 3 s (real) after it starts", async () => {
     const { code, hostKey, host } = await make(LOOPBACK, TEST_SERVER);
     const { a } = await colourRound(code, hostKey, host);
-    later(1499);
+    later(2999);
     await runDurableObjectAlarm(roomStub(code));
     expect(a.messages.some((m) => m.type === "booth" && colour(m.booth)!.rounds.length === 1)).toBe(
       false,
@@ -157,7 +157,7 @@ describe("#75 P3: a test can ask a room to run its game clock faster", () => {
     expect(await noAnswerAlarm(code)).toBe(realStart + 12_000);
   });
 
-  it.each([0, -1, 1000, "fast", 4.5, 2, null, { speed: FAST }, [FAST]])(
+  it.each([0, -1, 1000, "fast", 4.5, 2, 8, null, { speed: FAST }, [FAST]])(
     "boundary: only the allowed speeds are taken: %j is refused, and the room is real speed",
     async (asked) => {
       const { code, hostKey, host } = await make(LOOPBACK, TEST_SERVER, { clock: asked });
@@ -195,7 +195,7 @@ type Suit = {
 const suit = (b: Booth) => (b as unknown as { suitYourself: Suit | null }).suitYourself;
 
 describe("#75 P3: on the fast clock, every game's moves are timed on the game clock", () => {
-  it("positive: Suit Yourself: a pick 2 s (real) into a turn counts, not a time-out (16 s of the 30 s, game time)", async () => {
+  it("positive: Suit Yourself: a pick 2 s (real) into a turn counts, not a time-out (8 s of the 30 s, game time)", async () => {
     const { code, hostKey, host } = await make(LOOPBACK, { E2E_FAST_CLOCK: "true" });
     const a = await joined(code, host, { seatKey: hostKey, name: "Alex" });
     const { clock } = (await a.next("welcome")) as Welcome;
@@ -211,10 +211,10 @@ describe("#75 P3: on the fast clock, every game's moves are timed on the game cl
     const g = suit(await until(a, (x) => suit(x)?.timer != null))!;
     // The first turn opens after the Ready, on the game clock (after the opening's deal).
     expect(g.timer!.startsAt).toBeGreaterThan(clock!.origin + (realStart - clock!.origin) * FAST);
-    // Its time's up (30 s + 1 s of grace, game time) is set by the room's real clock: 31 s / 8 after the turn opens.
+    // Its time's up (30 s + 1 s of grace, game time) is set by the room's real clock: 31 s / 4 after the turn opens.
     const realOf = (game: number) => Math.ceil(clock!.origin + (game - clock!.origin) / FAST);
     expect(await alarmAt(code)).toBeLessThanOrEqual(realOf(g.timer!.startsAt + 31_000));
-    // The turn opens at a game time; 2 s of real time after that (by the room's own clock) is 16 s of game time.
+    // The turn opens at a game time; 2 s of real time after that (by the room's own clock) is 8 s of game time.
     now = realOf(g.timer!.startsAt) + 2_000;
     (g.turn === "host" ? a : b).send({ type: "suit-pick", seq: 0, guess: "red" });
     const after = suit(await until(a, (x) => suit(x)!.picks === 1))!;

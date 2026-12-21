@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [iphone]
+        project: [firefox, webkit, iphone]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,9 +32,18 @@ jobs:
       - run: node .github/scripts/playwright-image.mjs
       - run: >-
           pnpm --filter @magnolia/web exec playwright test --project=${{ matrix.project }} --repeat-each=10
-          --retries=0 --trace=retain-on-failure -g smoke e2e/suitYourself61.spec.ts e2e/stacked71.spec.ts
+          --retries=0 --trace=retain-on-failure e2e/colourMatch57.spec.ts e2e/dialedIn65.spec.ts
+          e2e/suitYourself61.spec.ts e2e/stacked71.spec.ts
         env:
           HOME: /root
+      # (The rename that raced on CI's iPhone, rooms.spec's "rename yourself from your tag"; its own report.)
+      - if: ${{ !cancelled() }}
+        run: >-
+          pnpm --filter @magnolia/web exec playwright test --project=${{ matrix.project }} --repeat-each=10
+          --retries=0 --output=test-results-rename e2e/rooms.spec.ts -g "rename yourself"
+        env:
+          HOME: /root
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-rename
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
@@ -42,4 +51,6 @@ jobs:
           path: |
             apps/web/playwright-report
             apps/web/test-results
+            apps/web/playwright-report-rename
+            apps/web/test-results-rename
           retention-days: 7

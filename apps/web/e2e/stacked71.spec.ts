@@ -118,7 +118,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     for (const p of both) expect(await fits(p, 0)).toBe(true);
     await count(sam, round);
     // The reveal: the same pile and sums on both screens. (Read first: on the fast clock the last round's reveal is
-    // 6.5 s / 8, gone before both screens' fit checks are done; seen on CI's Safari.)
+    // 6.5 s / 4 (and was / 8), gone before both screens' fit checks are done; seen on CI's Safari.)
     for (const p of both) await expect(p.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
     expect(await page.getByTestId("cubes").innerText()).toBe(
       await sam.getByTestId("cubes").innerText(),

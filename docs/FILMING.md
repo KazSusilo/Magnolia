@@ -923,9 +923,10 @@ short smoke test of each game in every browser, a test-only fast clock, and the 
   own reports and recordings.
 - Each flaky test had a test-side cause: a time budget too short for a slow phone, a score read while it was still
   counting up, a contrast check on a banner mid-fade, a "we're in the settings" check that the lobby also passed.
-- The fast clock: the room's games 8× faster for the tests, with two locks the real site never meets (a test-only
+- The fast clock: the room's games 4× faster for the tests, with two locks the real site never meets (a test-only
   setting and a server on the same machine), and tests that try to break them.
-- 16× was too fast: the last reveal was gone before anyone could read it.
+- How fast? 16× broke the game itself (the last reveal gone before anyone could read it); 8× passed everywhere but CI's
+  iPhone, where each tap waited a second or two for the page to draw and a turn was gone in 3.75 s; so 4×.
 - Safari's surprise: a page behind another one isn't drawn, so its score stopped counting halfway.
 - The rename race: your partner kept seeing your old name if your first change was slow on the way; the browser now
   sends the latest one again once the room's second has passed.

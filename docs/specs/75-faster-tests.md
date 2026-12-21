@@ -132,13 +132,13 @@ In's whole match (74 s on iPhone, 59 s Safari, 35 s Firefox, 30 s Chrome). The g
 
 - **P3. A test can ask a room to run its game clock faster.** With the fast clock on, every game timer in the room
   and on both screens (3-2-1, see/hear time, time to answer, a reveal's pause, Suit Yourself's turn and show times,
-  Stacked's waits) runs **8× faster** (Decision 3: measured, 16× broke). The test asks when it makes the room; tests that don't ask get
+  Stacked's waits) runs **4× faster** (Decision 3: measured; 8× was too fast for CI's iPhone, 16× broke). The test asks when it makes the room; tests that don't ask get
   real speed.
   - Positive: in a fast room, Colour Match's "nobody answers a best of 7" (10 s to answer each round) finishes in
-    about an eighth of its real time; the times on screen match the room's (the 3-2-1 still shows 3, 2, 1).
+    about a quarter of its real time; the times on screen match the room's (the 3-2-1 still shows 3, 2, 1).
   - Negative: a room made without asking runs at real speed, even on the same test servers.
   - Boundary: the speed is fixed for the room's whole life (set when it's made; no message can change it); only the
-    allowed speeds (1× and 8×) are taken; anything else (0, −1, 1000, "fast", 4.5) is refused and the room is real
+    allowed speeds (1× and 4×) are taken; anything else (0, −1, 1000, "fast", 4.5) is refused and the room is real
     speed.
 - **P4. Production can't be sped up: it fails closed.** The fast clock works only when all of these hold, and
   otherwise is real speed with nothing said:
@@ -156,7 +156,7 @@ In's whole match (74 s on iPhone, 59 s Safari, 35 s Firefox, 30 s Chrome). The g
     (a) with the setting on but a real address (`magnolia-realtime.oncf.workers.dev`), (b) on loopback without the
     setting, (c) with neither: each runs at real speed, timed with the room's own clock. A config test fails if
     `E2E_FAST_CLOCK` appears in `wrangler.jsonc` (any environment) or a workflow's deploy step. A website test shows
-    a real build ignoring a room's 8×, and a production build with the fast-clock setting failing.
+    a real build ignoring a room's 4×, and a production build with the fast-clock setting failing.
   - Cost: none in production (it's never on); it can't make the real room wake more often.
 - **P5. The real-speed timing is still tested, in Chrome.** These stay at real speed: Stacked's 3-2-1 timing test
   (stacked71:203: the 3 on screen about 1.5 s, timed frame by frame) and **one whole game at real speed**, Stacked's
@@ -247,8 +247,8 @@ In's whole match (74 s on iPhone, 59 s Safari, 35 s Firefox, 30 s Chrome). The g
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1      | A lane check in `pnpm check` (a vitest in apps/web that runs `playwright test --list` per browser): one `@smoke` per live game per browser, `@game` only in Chrome, no untagged test in a game file, a new live game without a smoke test fails                                       |
 | P2      | Doc review (TESTING.md lists the Chrome-only gaps)                                                                                                                                                                                                                                    |
-| P3      | Realtime tests: a fast room's 3-2-1 / answer / reveal times are an eighth of real; a real room's unchanged; refused speeds. E2E: Colour Match's best of 7 on the fast clock, the screens' times following the room                                                                    |
-| P4      | Realtime: (a) setting on + real address, (b) loopback without the setting, (c) neither: real speed; crafted header/query ignored. Config test: no `E2E_FAST_CLOCK` in `wrangler.jsonc` (any env) or a deploy. Web: a real build ignores 8×; a production build with the setting fails |
+| P3      | Realtime tests: a fast room's 3-2-1 / answer / reveal times are a quarter of real; a real room's unchanged; refused speeds. E2E: Colour Match's best of 7 on the fast clock, the screens' times following the room                                                                    |
+| P4      | Realtime: (a) setting on + real address, (b) loopback without the setting, (c) neither: real speed; crafted header/query ignored. Config test: no `E2E_FAST_CLOCK` in `wrangler.jsonc` (any env) or a deploy. Web: a real build ignores 4×; a production build with the setting fails |
 | P5      | stacked71:203 and :175 unchanged and at real speed (they don't ask); mutation: the 3-2-1 at 2 s is caught                                                                                                                                                                             |
 | P6–P8   | The fixed tests, each first shown failing for its real cause: P6 under a 30 s limit with the slow setup (the trace's numbers); P7 by reading mid-count; P8 by checking mid-fade (Chrome/Firefox locally; Safari/iPhone on CI only)                                                    |
 | P9      | Realtime: pick then Ready with no pause, both at once, 50 times; E2E helper fails within 10 s if the settings don't open                                                                                                                                                              |
@@ -257,7 +257,7 @@ In's whole match (74 s on iPhone, 59 s Safari, 35 s Firefox, 30 s Chrome). The g
 | P12     | The before/after table in the PR, from the 5 runs                                                                                                                                                                                                                                     |
 
 Mutation testing (one planted bug per promise): a `@game` test left in Firefox; a game without a smoke test; the
-fast clock honoured without the loopback rule; honoured from a caller's header; a real build following 8×; the
+fast clock honoured without the loopback rule; honoured from a caller's header; a real build following 4×; the
 score compared mid-count; the settings check matching the lobby card.
 
 ## Changes
@@ -266,9 +266,13 @@ score compared mid-count; the settings check matching the lobby card.
 - 2026-12-21: the owner's answers: one PR; (d) dropped; the speed measured (fastest that holds); a real-speed whole game for each of the 4 games in Chrome; 8 + 4 shards kept; the rename race fixed in the browser here; the smoke test ends at who won; no live-site check.
 - 2026-12-21, while building (#75):
   - **The PR is #75**, not 74 (#74, Stacked's new pile every round, opened first); the files and notes say 75.
-  - **The speed is 8×** (Decision 3). 16× was tried locally and broke real moments, not just tests: Stacked's last
-    reveal (6.5 s, 0.4 s at 16×) passed before it could be read, and Suit Yourself's 30 s turn (1.9 s) ran out
-    before a pick reached the room. 8× passed the full suite locally (Chrome and Firefox) and on CI (below).
+  - **The speed is 4×** (Decision 3), measured: 16× was tried locally and broke real moments, not just tests
+    (Stacked's last reveal, 6.5 s, 0.4 s at 16×, passed before it could be read; Suit Yourself's 30 s turn, 1.9 s,
+    ran out before a pick reached the room). 8× passed the full suite locally (Chrome and Firefox) and in CI's
+    regular runs, but not 10 repeats on CI's iPhone: its traces show each click waiting 1–2 s for the page to be
+    drawn (two frames the same), so Suit Yourself's turn (3.75 s at 8×) ran out, twice, before a tap landed, and
+    the game paused; Stacked's 60 s to count (7.5 s) once ran out the same way. A 2 s click budget with retries,
+    tried on the way, only hid it and was taken out. At 4× (a turn 7.5 s, counting 15 s): see the numbers below.
   - **P9: the room doesn't lose a Ready** (the room test passed before any change: 50 rooms, both at once, and 12
     one after the other). The cause was on the test side: Ready pressed before the room had the pick, so it was a
     Ready for the previous pick. Each game's helper now waits until the pick shows as picked, then presses Ready,
@@ -283,13 +287,11 @@ score compared mid-count; the settings check matching the lobby card.
     the opening and a turn (and, after the review, a miss handing over and a reload mid-game); its smoke test plays
     a turn, then reaches who won by rewriting the room's messages, as its who-won tests already did (#61).
   - **P5:** Stacked's 3-2-1 timing (#73) is Chrome only, as all `@game` tests.
-  - **The fast tests skip moments that pass in a blink** at 8× (the 3-2-1, the pile, Dialed In's deciding reveal):
+  - **The fast tests skip moments that pass in a blink** on the fast clock (the 3-2-1, the pile, Dialed In's deciding reveal):
     the real-speed whole games still check each one.
   - **P8:** the banner is held at the middle of its fade while it's checked (`expectAccessible(…, { still })`), so
     its real colours are measured, and the check fails if there's nothing to hold (after the review).
-  - **The Suit Yourself smoke test on CI's iPhone:** its choices were still rising in when the 3.75 s turn ran out;
-    it now picks for whoever's turn it is, until a pick lands (whether a pick counts on the fast clock is a room test).
-  - **Stacked's smoke test on CI's Safari:** the last round's reveal (6.5 s, 0.8 s at 8×) was gone before it was read;
+  - **Stacked's smoke test on CI's Safari:** the last round's reveal (6.5 s: 0.8 s at 8×, 1.6 s at 4×) was gone before it was read;
     it's read before the fit checks.
   - **P7 on CI's Safari and iPhone:** a page behind the other one isn't drawn, so its score's count-up stood still
     (1.0 of 1.4). Each screen is brought to the front before its score is read.
@@ -298,9 +300,9 @@ score compared mid-count; the settings check matching the lobby card.
     refusal comes back (after the review: a slow network).
   - **P10:** the one-off repeat job is `.github/workflows/repeat75.yml`, removed before merging.
   - **After the review** (independent, from the code and this spec): Suit Yourself's "a miss hands over" and "a
-    reload mid-game" moved to real speed (a 3.75 s turn could time out under them); Colour Match's Lock-in press follows
-    the clock (at 8× the room's 1 s grace is 0.125 s), but the screens' tenth-of-a-second ticks stay real (ticking 8×
-    as often slowed CI's iPhone), so time's up with a guess moved is tested at real speed only; one more room
+    reload mid-game" moved to real speed (a turn of a few seconds could time out under them); Colour Match's Lock-in press follows
+    the clock (at 4× the room's 1 s grace is 0.25 s), but the screens' tenth-of-a-second ticks stay real (ticking 4×
+    as often would load CI's slow iPhone), so time's up with a guess moved is tested at real speed only; one more room
     test each for Suit Yourself's picks and its time-out alarm on the fast clock; the lane check fails on any skip
     inside a game's file. Left at real speed on purpose (test-only, cosmetic): Suit Yourself's turn banner (1.7 s)
     and Stacked's 0.32 s slide.

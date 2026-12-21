@@ -542,13 +542,13 @@ size, reloads mid-round, time's up, Again, the fit at each moment, and the acces
 Everything else (the lobby, rooms, the photobooth, the "goes live" pages, the accessibility of every other page)
 still runs in all four browsers. A browser-only bug in a game's later rounds would show up on a real device first.
 
-**The fast clock.** Tests that pass `test.use({ fastClock: true })` get a room whose game clock runs 8× faster, and
+**The fast clock.** Tests that pass `test.use({ fastClock: true })` get a room whose game clock runs 4× faster, and
 a website (the tests' own build) that follows it; everything else is real speed. How it fails closed is in
 DESIGN.md §9. On the fast clock, moments that pass in a blink (the 3-2-1, the pile, Dialed In's deciding reveal) are
 not checked; each game's real-speed game in Chrome checks every one, and so do the real-speed timing tests (Stacked's
 3-2-1 frame by frame). Suit Yourself's real-speed play is its opening, a turn, a miss and a reload (its deck is random,
 so its who won is reached by rewriting the room's messages, as since #61). Time's up with a guess moved is tested at
-real speed only: the screens tick every real tenth of a second, 0.8 s of game time at 8×, more than the room's grace.
+real speed only: the screens tick every real tenth of a second, 0.4 s of game time at 4×, close to the room's 1 s grace (0.25 s real).
 
 **The flaky tests, at their causes.** A score is compared on both screens once it has stopped counting up, with each
 screen brought to the front first (Safari doesn't draw a page behind another); the accessibility check holds a fading

@@ -1,6 +1,6 @@
 # 68: Stacked (the counting game)
 
-**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
+**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #69 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
 their numbers are set when they open (the 1.3.1 release takes one) · **Version:** 1.4.0 (a new activity: a minor version, released when all of them are in)
 
 ## Goal
@@ -258,6 +258,23 @@ at its round's start, P5 hidden, one lock-in, 0–99, 0.5 s early, the time chec
 the grace, the stuck tab, a silent seat), P6 by the room, P7 Next, P8 Lobby / Again, P9 leaving at every moment, the
 record's size and the writes). The room's code is in `apps/realtime/src/room.ts` (search "Stacked").
 
+## Part 2, as built (#69)
+
+`apps/web/src/features/stacked/draw.tsx` (the mockup's drawing, carried over: the cube pile with its floor and balls,
+the counter's number, the padlock, the keys, the hold-to-repeat, the sum card and its timings), `Stacked.tsx` (the
+screens: settings, the 3-2-1, the window with the pile in place or flying, counting, "Both locked in!", the reveal,
+the last round, who won; the round pills in the glass bar; the moments in between, from the room's start time on the
+room's clock), the `cc-*` CSS at the end of `apps/web/src/app/globals.css` (the locked looks only: lilac stone cubes,
+the lilac window, the click padlock, the bounce count, the fixed sum card, the chip on the camera's edge), wired into
+`RoomView.tsx` and `connection.ts` (four messages: the level, Ready / Next, Lock in, Lobby / Again). In the lobby
+behind the preview switch only (part 3 makes it live). Tests: `apps/web/src/features/stacked/Stacked.test.tsx` (P10
+the layout, names, colours, chip and pills; P11 each kind of pile, its timing and a pause mid-pile; P12 every line;
+P13 the sum's moments and who won; P14 the motion and less motion; P5 and P7 on screen: the stopwatch, the 60 s and
+its retry, Space; a second game; the keys; nothing sent while counting); `apps/web/e2e/stacked69.spec.ts` (two
+browsers: settings agreeing and differing, a whole game at 1280 × 800 and at 1200 × 800 with no scrolling at every
+moment, Again, a reload mid-count); `apps/web/e2e/screenshots-69.spec.ts` (the fidelity review's screenshots, on
+request).
+
 ## Changes
 
 - 2026-12-20: drafted from mockup rounds 1–11.
@@ -298,3 +315,31 @@ record's size and the writes). The room's code is in `apps/realtime/src/room.ts`
   - **Accepted, said plainly:** the time half of the score is your own browser's word, within the room's bound (a
     hacked page can claim 0); and while your partner is away you can keep looking at the counter (your time is then
     the room's, up to when they left).
+- 2026-12-20 (part 2, building the screens; each closest to the mockup, for the owner to check):
+  - **Real names and colours:** the mockup's "You" / "Partner" in fixed blue and pink are each person's name and
+    chosen colour (the settings' dots, the tallies, the pills, who won), your own first.
+  - **Real call tiles:** no local time outside the lobby (#30 P30); the partner's tile has no buttons; the signal bars
+    only when the connection's quality is known. The "Locked in" chip sits on the tile's bottom edge as the mockup's,
+    one layer higher (`z-30`, over the real tile's overlays) and on one line.
+  - **A tied round's pill shows both dots** (the mockup gave a tie only your dot): it follows the approved "both glow"
+    for a round tie. For the owner to confirm (the fidelity review).
+  - **The 3-2-1's "3" is about 0.3 s short after Next:** the room starts the round as both press Next, while the
+    reveal still slides out (0.32 s); the mockup waited for it. A contract change for part 1 would fix it (start the
+    round 0.72 s after the second Next, 0.5 s after Ready); not changed here (part 1's files).
+  - **Your partner away (P9):** "Waiting for {Partner} to come back" on the settings, the 3-2-1 and counting; the
+    pile stops where it is and carries on from there; your stopwatch stands still; no 60 s while away.
+  - **Who won (P8):** Lobby and Again as Dialed In's: the one pressed stays and reads "Not yet"; "{Partner} wants to go
+    back to the lobby" / "{Partner} is ready to go again", and a line when you chose differently.
+  - **Less motion:** the balls, the count's bounce and the slides are off; the padlock, the pop, the tiles' rise and
+    the glow are plain fades at the same moments; the open padlock's flourish is hidden.
+  - **The keys:** F and J also by their place on the keyboard (other layouts); nothing with Ctrl, ⌘ or Alt, nor in a
+    pop-up or a text box; Space let go on a button doesn't press it too.
+  - **A heading for screen readers** in each round ("How many cubes?", not shown).
+  - **A reload:** into the reveal, it shows at once (no "Both locked in!"); onto who won, who won at once (not the
+    last round's 6.5 s again).
+  - **The 60 s lock-in is sent again each second** until it goes (a dropped connection at that moment).
+  - **The page's bottom padding** is the room's (the mockup's left room for its control panel), so it fits 1280 × 800.
+- 2026-12-20 (part 2, the reviews): the code review's pile jumping after a pause, a second game's slide-out, a reload
+  on who won replaying the last round, the 60 s never retried and the keys on other layouts: all fixed, each with a
+  test seen failing. The fidelity review (side by side in both modes at both widths, and line by line): no
+  unintended difference; the Next button looked darker in the first screenshots (the mouse left over it), retaken.

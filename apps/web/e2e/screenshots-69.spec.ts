@@ -7,7 +7,7 @@ import { silence } from "./silentAudio";
  * light and dark, at 1280 × 800 and 1200 × 800. Real play on real servers: the count is read off the pile while it
  * shows, so each outcome is played for. Not a test: skipped unless asked.
  *   SCREENSHOTS=../../docs/progress/69-stacked-screens pnpm exec playwright test screenshots-69 --project=chromium
- * (DRAW=1 also plays a whole game of 60 s rounds for a draw: about 11 minutes each.)
+ * (DRAW=1 plays only a whole game of 60 s rounds, for the draw: about 11 minutes each.)
  */
 const dir = process.env.SCREENSHOTS;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");
@@ -76,6 +76,19 @@ for (const size of SIZES)
       };
       const { alex, sam } = await together(browser, size, theme);
       const both = [alex, sam];
+      if (DRAWING) {
+        // A draw, on its own: both locked in by the 60 s every round (exactly 60 s each) with the same count.
+        for (const p of both) await p.getByRole("button", { name: "Ready" }).click();
+        for (let r = 1; r <= 10; r++) {
+          await expect(alex.getByText(`Round ${r} of 10`)).toBeVisible({ timeout: 15_000 });
+          await expect(alex.getByTestId("tally")).toHaveCount(2, { timeout: 75_000 });
+          if (r < 10) await next(both);
+        }
+        await expect(alex.getByRole("heading", { name: "Draw" })).toBeVisible({ timeout: 15_000 });
+        await alex.waitForTimeout(2500);
+        await shot(alex, "18-who-won-draw");
+        return;
+      }
       await alex.waitForTimeout(600);
       await shot(alex, "01-settings-agree");
       // Differing: Alex wants Hard, on Sam's screen.
@@ -183,20 +196,6 @@ for (const size of SIZES)
       await alex.waitForTimeout(1200);
       await shot(alex, "16-who-won-win");
       await shot(sam, "17-who-won-loss");
-
-      // A draw: both locked in by the 60 s every round (exactly 60 s each) with the same count.
-      if (!DRAWING) return;
-      for (const p of both) await p.getByRole("button", { name: "Again" }).click();
-      for (const p of both) await expect(p.getByRole("heading", { name: "Stacked" })).toBeVisible();
-      for (const p of both) await p.getByRole("button", { name: "Ready" }).click();
-      for (let r = 1; r <= 10; r++) {
-        await expect(alex.getByText(`Round ${r} of 10`)).toBeVisible({ timeout: 15_000 });
-        await expect(alex.getByTestId("tally")).toHaveCount(2, { timeout: 75_000 });
-        if (r < 10) await next(both);
-      }
-      await expect(alex.getByRole("heading", { name: "Draw" })).toBeVisible({ timeout: 15_000 });
-      await alex.waitForTimeout(1200);
-      await shot(alex, "18-who-won-draw");
     });
 
 const DRAWING = !!process.env.DRAW;

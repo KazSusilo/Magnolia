@@ -626,6 +626,11 @@ A counting game, refereed by the room like Dialed In (`packages/shared/src/stack
   at 60 s your browser locks in what you have; a stuck tab is locked in by the room with 0 at 60 s.
 - **Scoring:** your time + 5 s a cube off; the lower total is the round's quicker (equal to a tenth of a second,
   both); the game's 10 totals added up, lowest wins (equal: a draw).
+- **The screens (#69):** carried over from the mockup (`apps/web/src/features/stacked/`): the cube drawing, the
+  window, the counter on F, J and Space, the padlock and the "Locked in" chip on the camera's bottom edge, the sum
+  card, the round pills, who won's tiles, and their `cc-*` CSS; only the looks the owner picked. Every moment comes
+  from the room's start time on the room's clock (the 3-2-1, the pile, the 60 s); the browser adds only its own
+  moments ("Both locked in!" 0.8 s, the slides, the last round's 6.5 s). Counting sends nothing until Lock in.
 
 ## 7. Hosting and cost
 
@@ -1070,3 +1075,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 233 | Stacked's 60 s lock-in: your browser locks in what it shows; the room's backstop for a stuck tab is 0                                 | The browser sends its count as it changes                                 | Only the browser knows your count; updates would be up to a dozen messages a second while held, for a case a working browser never needs (#68)                                             |
 | 234 | Stacked's time is your browser's, checked by the room (0 to what it saw + 1 s, else the room's)                                       | The room's own time                                                       | The network never costs you time (the owner approved, #68); a hacked page can only claim quicker, never under 0                                                                            |
 | 235 | Stacked's ties are judged on the tenth of a second shown; a round tie glows both                                                      | Exact ms; only you glow (the mockup)                                      | Ties are what you see; the owner's fix (#68)                                                                                                                                               |
+| 236 | Stacked's count stays in the browser until Lock in; only Lock in is sent                                                              | Sending each − and +                                                      | A held + would be a dozen messages a second for nothing the partner may see (#69)                                                                                                          |
+| 237 | A tied round's pill shows both dots                                                                                                   | Only your dot (the mockup)                                                | Follows the approved "both glow" for a round tie; for the owner to confirm (#69)                                                                                                           |
+| 238 | Stacked's screens time every moment from the room's start, on the room's clock                                                        | Each browser's own timers from when a message arrives                     | Both see the 3-2-1 and the pile at the same moment; a reload lands where the game is (#69)                                                                                                 |

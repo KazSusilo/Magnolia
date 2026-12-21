@@ -1,4 +1,11 @@
-import { dialedOutcome, matchOutcome, type BoothState, type Peer } from "@magnolia/shared";
+import {
+  dialedOutcome,
+  matchOutcome,
+  stackedOutcome,
+  stackedSeconds,
+  type BoothState,
+  type Peer,
+} from "@magnolia/shared";
 import { getBooth, setBooth, track } from "@/lib/analytics";
 import type { RoomState } from "./connection";
 
@@ -17,7 +24,7 @@ type Step = BoothState["step"];
  * Where you are, for the stats: the step, Colour Match's screen (#58 P9), or Suit Yourself's game or who won (#62).
  */
 type Where =
-  | Exclude<Step, "colour-match" | "suit-yourself" | "dialed-in">
+  | Exclude<Step, "colour-match" | "suit-yourself" | "dialed-in" | "stacked">
   | "settings"
   | "round"
   | "reveal"
@@ -33,7 +40,9 @@ const whereIn = (b: BoothState): Where =>
         : "game"
       : b.step === "dialed-in"
         ? (b.dialedIn?.screen ?? "settings")
-        : b.step;
+        : b.step === "stacked"
+          ? (b.stacked?.screen ?? "settings")
+          : b.step;
 
 function waitBucket(ms: number) {
   if (ms < 30_000) return "under 30 s";
@@ -118,6 +127,7 @@ export class RoomStats {
     else if (b.step === "colour-match") this.colourMatch(b, from, here);
     else if (b.step === "suit-yourself") this.suitYourself(b, from, here);
     else if (b.step === "dialed-in") this.dialedIn(b, from, here);
+    else if (b.step === "stacked") this.stacked(b, from, here);
     else if (from === "done" && b.step === "layout") {
       track("played_again", { activity: b.activity });
       this.start();
@@ -198,6 +208,40 @@ export class RoomStats {
       scores: m.rounds
         .map((r) => `${Math.round(r.scores.host)}-${Math.round(r.scores.guest)}`)
         .join(","),
+    });
+  }
+
+  /** #70 (#68 P18): Stacked: Again; who won (finished, and the game's summary, once, from the host). */
+  private stacked(b: BoothState, from: Where, here: Where) {
+    const g = b.stacked;
+    if (!g) return;
+    if (from === "end" && here === "settings") {
+      track("played_again", { activity: b.activity });
+      this.start();
+      return;
+    }
+    if (here !== "end") return;
+    track("activity_finished", {
+      activity: b.activity,
+      seconds: this.startedAt
+        ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+        : undefined,
+    });
+    if (this.role !== "host") return;
+    const miss = (r: (typeof g.rounds)[number], who: "host" | "guest") =>
+      Math.abs(r.counts[who] - r.count);
+    const perfects = (who: "host" | "guest") => g.rounds.filter((r) => miss(r, who) === 0).length;
+    track("stacked_done", {
+      level: g.settings.level,
+      perfects: `${perfects("host")}-${perfects("guest")}`,
+      off: g.rounds.map((r) => `${miss(r, "host")}-${miss(r, "guest")}`).join(","),
+      seconds: g.rounds
+        .map(
+          (r) => `${stackedSeconds(r.ms.host).toFixed(1)}-${stackedSeconds(r.ms.guest).toFixed(1)}`,
+        )
+        .join(","),
+      draw: stackedOutcome(g.rounds) === "draw",
+      auto_locked: g.rounds.filter((r) => r.auto.host || r.auto.guest).length,
     });
   }
 

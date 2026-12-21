@@ -1131,8 +1131,11 @@ describe("#71: behind the preview switch", () => {
     expect(s.icon).toBe(Boxes);
   });
 
-  it("switched off: not in the lobby", async () => {
-    expect((await lobbyList("")).some((a) => a.id === "stacked")).toBe(false);
+  it("switched off: in the lobby all the same, since it went live (#70; it wasn't, until then)", async () => {
+    expect((await lobbyList("")).find((a) => a.id === "stacked")).toMatchObject({
+      available: true,
+      preview: false,
+    });
   });
 
   it("the two lists agree: the website's lobby and the room's, the same games in the same order", async () => {

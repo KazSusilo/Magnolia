@@ -1,12 +1,11 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { activityRules } from "@magnolia/shared";
 import { stackedPile } from "@magnolia/shared/stacked-set";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #68 Stacked, the room as the referee (tests written from docs/specs/68-stacked.md before the code). The clock is
- * faked. The game is Coming soon until part 3, so most tests pretend it's available, as it will be. The numbers are
+ * faked. The game is live (#70), so the tests use the room's real list (they pretended it was available until then). The numbers are
  * the spec's and the mockup's table: Easy / Normal / Hard (Normal by default); 10 rounds; 3 s of 3-2-1, then the pile
  * for its round's time; counts 0-99; 60 s of counting, then locked in, with 1 s of grace; the browser's time kept
  * unless under 0 or over what the room saw + 1 s; 0.5 s early; 5 s a cube off; ties to one decimal.
@@ -70,10 +69,6 @@ const SHOW_MS: Record<Level, number[]> = {
   hard: [2800, 3000, 2400, 900, 2800, 2000, 800, 2400, 600, 1600],
 };
 
-const LIVE = ["photobooth", "colour-match", "suit-yourself", "dialed-in", "stacked"];
-const pretendAvailable = () =>
-  vi.spyOn(activityRules, "availableIds").mockReturnValue(LIVE as never);
-
 async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
   for (;;) {
     const msg = await who.next("booth");
@@ -124,7 +119,6 @@ const lock = (who: Socket, round: number, count: number, ms: number) =>
 
 /** A pair in the lobby who both pick Stacked and press Ready: on its settings screen. */
 async function inStacked(): Promise<PairRoom> {
-  pretendAvailable();
   const room = await roomWithHost({ guest: true, lobby: true });
   for (const who of [room.host, room.guest])
     who.send({ type: "set-activity", activity: "stacked" } as never);
@@ -178,25 +172,33 @@ async function next(room: PairRoom, index: number) {
   await untilBoth(room, (b) => game(b).screen === "round" && game(b).rounds.length === index + 1);
 }
 
-describe("#68: Coming soon until part 3 (switchable early)", () => {
-  it("Coming soon: the lobby can't pick Stacked without the switch", async () => {
+describe("#68: Coming soon until part 3 (live since #70)", () => {
+  it("#70 P17: live (was Coming soon until part 3): the lobby can pick Stacked without the switch", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-activity", activity: "stacked" } as never);
-    const err = await room.host.next("error");
-    expect(err.about).toBe("activity");
-    expect((await roomBooth(room.code)).picks.host).toBe("photobooth");
+    await until(room.host, (b) => b.picks.host === "stacked");
   });
 
-  it("and Random never lands on it, even on the highest roll", async () => {
+  it("#70 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
+      a.fill(Math.floor(0.9 * 2 ** 32))) as never);
+    room.host.send({ type: "roll" });
+    const b = await until(room.host, (x) => x.roll !== null);
+    expect(b.roll!.activity).toBe("stacked");
+    expect(b.picks).toEqual({ host: "stacked", guest: "stacked" });
+  });
+
+  it("#70 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.999 * 2 ** 32))) as never);
     room.host.send({ type: "roll" });
     const b = await until(room.host, (x) => x.roll !== null);
-    expect(b.roll!.activity).toBe("dialed-in");
+    expect(b.roll!.activity).toBe("stacked");
   });
 
-  it("pretending it's available (as part 3 will): the lobby starts it, on its settings screen", async () => {
+  it("the lobby starts it, on its settings screen (pretended until it went live, #70)", async () => {
     const room = await inStacked();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("stacked");

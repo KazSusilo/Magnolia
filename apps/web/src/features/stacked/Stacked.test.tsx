@@ -698,6 +698,21 @@ describe("#69 P5 on screen: counting", () => {
     expect(sent(ws, "stacked-lock")).toHaveLength(1);
   });
 
+  it("cost: counting sends nothing to the room (holding + for 5 s, 60 key presses): only Lock in, once", async () => {
+    const ws = await renderRoom(playing());
+    toCounting();
+    const before = ws.messages.length;
+    const up = screen.getByRole("button", { name: "Count up" });
+    fireEvent.pointerDown(up);
+    tick(5000);
+    fireEvent.pointerUp(up);
+    for (let k = 0; k < 60; k++) key(k % 2 ? "j" : "f");
+    expect(ws.messages.length).toBe(before);
+    for (let k = 0; k < 5; k++) key(" ");
+    fireEvent.click(screen.getByRole("button", { name: /^Locked in/ }));
+    expect(ws.messages.slice(before).map((m) => m.type)).toEqual(["stacked-lock"]);
+  });
+
   it("Lock in can't be pressed (nor counted) before the pile is gone", async () => {
     const ws = await renderRoom(playing());
     tick(3000 + 2999);

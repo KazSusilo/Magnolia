@@ -42,7 +42,9 @@ async function inStacked(page: Page, browser: Browser, size: Size = { width: 128
 /** Both pick `level` (one at a time: the room ignores a second change within 250 ms) and press Ready. */
 async function start(pages: Page[], level = "Easy") {
   for (const p of pages) {
-    const b = p.getByRole("group", { name: "Difficulty" }).getByRole("button", { name: level });
+    const b = p
+      .getByRole("group", { name: "Difficulty" })
+      .getByRole("button", { name: level, exact: true });
     await p.waitForTimeout(300);
     await b.click();
     await expect(b).toHaveAttribute("aria-pressed", "true");
@@ -144,7 +146,7 @@ test.describe("#69 Stacked, the screens", () => {
     await expectAccessible(page);
     await page
       .getByRole("group", { name: "Difficulty" })
-      .getByRole("button", { name: "Hard" })
+      .getByRole("button", { name: "Hard", exact: true })
       .click();
     await expect(sam.page.getByRole("button", { name: "Alex wants Hard" })).toBeVisible();
     await expect(sam.page.getByText("Pick the same difficulty to start")).toBeVisible();
@@ -169,7 +171,9 @@ test.describe("#69 Stacked, the screens", () => {
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Stacked" })).toBeVisible();
       await expect(
-        p.getByRole("group", { name: "Difficulty" }).getByRole("button", { name: "Easy" }),
+        p
+          .getByRole("group", { name: "Difficulty" })
+          .getByRole("button", { name: "Easy", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
     }
     await sam.context.close();

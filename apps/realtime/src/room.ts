@@ -502,6 +502,9 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     await this.onMessage(ws, message);
+    // #74 P6: Stacked picked, a game started, someone back: the building's next slice, straight away (not every
+    // message reschedules the alarm, and the one set may be seconds away).
+    await this.makerKick();
   }
 
   private async onMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -1311,6 +1314,16 @@ export class Room extends DurableObject<Env> {
     const brake = await brakeFor(this.env, now);
     if (brake > 0) this.makerBrakedUntil = now + Math.min(brake, LIMITS.brakeReadEveryMs);
     return brake === 0;
+  }
+
+  /** #74 P6: after a message, an alarm for straight away if there's building to do and none is due already. */
+  private async makerKick() {
+    const now = Date.now();
+    if (!(await this.makerDue(now))) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (current !== null && current <= now) return;
+    this.writes++;
+    await this.ctx.storage.setAlarm(now);
   }
 
   /**

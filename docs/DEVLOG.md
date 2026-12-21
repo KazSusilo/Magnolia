@@ -2182,14 +2182,13 @@ of time are kept only as a rare fallback (under 1 in 1,000 rounds, tested), coun
    round 1 already shown could come back). Seen failing in 3 tests, fixed: the newest copy now goes with the new
    tab.
 
-**Numbers:** shared 619 (520 + the 99 statistics tests), realtime 887, web 1,465 tests, all passing. Seen failing
+**Numbers:** shared 637 (538 + the 99 statistics tests), realtime 918, web 1,498 tests (after rebasing onto #75), all passing. Seen failing
 first: 10 shared, 16 of the 21 room tests (5 passed rightly: things the old room already didn't do), 3 web; the
 review's fixes another 6 (3 for the reload, the brake's 40 log lines in 40 messages, the bank's memory, a slice
 that really throws). Measured with the shipped code (1,000 per round, the laptop): a Hard game's 9 piles take 22.7
 slices on average, 37 at most; a slice 2.3 ms at the 99.9th percentile, 2.6 ms at the most; the most checks any pile
-took 40 (the give-up is 400). Mutations: 30 planted, 27 caught; of the 3 that survived, 2 showed code that did
-nothing (removed) and 1 can't make a difference today (rule 5 on a one-high block: none hid a cube in 30,651). An
-independent review: 1 high (the reload), 2 medium (two tests missing or too weak), 4 low; all fixed. Browser tests:
-CI (Chrome, Firefox, Safari, iPhone, camera and sound); none run on the laptop this time (the shared lock was
-held). Still to do before merging: the preview deploy's check of the real alarm CPU time and the time between
+took 40 (the give-up is 400). Mutations: 30 planted, 28 caught. Of the survivors, 1 showed a duplicate that did nothing
+(removed); one more at first looked the same (the alarm kick) but was hidden by the test runner, so it is back with a
+test; and 1 can't make a difference today (rule 5 on a one-high block: none hid a cube in 30,651). An
+independent review: 1 high (the reload), 2 medium (two tests missing or too weak), 4 low; all fixed. Browser tests: Stacked's on the laptop in Chrome and Firefox (17 passed: whole games in Chrome, the smoke test in both, #75's lanes), the rest on CI. Still to do before merging: the preview deploy's check of the real alarm CPU time and the time between
 chained alarms (P11).

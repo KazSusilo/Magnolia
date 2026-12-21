@@ -325,8 +325,13 @@ fixed, a rule skipped, a seed reused, a slice of 13 checks, the pile sent a roun
   - The alarm handler now always sets the next alarm (whatever `getAlarm()` says while it runs), so the chain of
     "now" alarms can't stall on that runtime detail; checked on the preview (P11).
   - P9's Lobby wording matched to the code.
-- 2026-12-21, mutation testing (30 planted, 27 caught): the room's separate "kick an alarm after every message"
-  turned out to do nothing the alarm scheduling didn't already do (its mutant survived), so it was removed; so was
-  the second copy of the reload fix (each copy alone passed). One mutant is equivalent: skipping rule 5 in pattern
+- 2026-12-21, mutation testing (30 planted, 28 caught): the second copy of the reload fix did nothing (each copy
+  alone passed), so it was removed. The "kick an alarm after a message" mutant also survived at first, and I removed
+  the kick; that was wrong. The test runner runs an alarm whatever its time, which hid that without the kick the
+  first slice waits for the next deadline (the 10 s hello). The kick is back, and two tests now check that the
+  alarm is set for "now" (caught). One mutant is equivalent: skipping rule 5 in pattern
   rounds, which can't fail on a one-high block (checked on 30,651 such piles); kept for taller patterns. New tests
   from the survivors: the 400-check limit is the default; with nobody here, no alarm is left due for building.
+- 2026-12-21, rebased onto #75 (a test-only fast game clock): building is not a game timer, so its alarms, its
+  hour and the brake stay on the real clock. A test checks this on a 4× room: alarms for real "now", round 1's piles
+  in 6 alarms, a game's in order.

@@ -206,7 +206,8 @@ const inBank = (level: Level, index: number, p: Pile) =>
 describe("#74 P6: ready in time", () => {
   it("round 1's piles for Easy, Normal and Hard are built within 6 alarms of Stacked being picked; round 1 is then live", async () => {
     const room = await pickStacked();
-    expect(await alarmAt(room.code)).not.toBeNull();
+    // Straight away: the alarm is for now, not the next deadline seconds away.
+    expect((await alarmAt(room.code))!).toBeLessThanOrEqual(now);
     await alarms(room.code, 6);
     const m = await maker(room.code);
     expect(Object.keys(m!.first).sort()).toEqual(["easy", "hard", "normal"]);
@@ -232,6 +233,33 @@ describe("#74 P6: ready in time", () => {
     }
     expect(bank).toEqual([]);
   }, 300_000);
+});
+
+describe("#74 P6 on #75's fast game clock (the browser tests' servers)", () => {
+  it("building stays on the real clock: its alarms are for real 'now', round 1's piles in 6 alarms, then a game's in order", async () => {
+    const room = await pickStacked();
+    // (The room's game clock 4× fast, as a room made fast on a browser-test server holds it.)
+    await runInDurableObject(roomStub(room.code), async (instance) => {
+      const r = instance as unknown as {
+        clock: { speed: number; origin: number };
+        clockRead: boolean;
+      };
+      r.clock = { speed: 4, origin: now };
+      r.clockRead = true;
+    });
+    const at = await alarmAt(room.code);
+    expect(at).not.toBeNull();
+    expect(at!).toBeLessThanOrEqual(now);
+    expect(await alarms(room.code, 6)).toBeGreaterThan(0);
+    expect(Object.keys((await maker(room.code))!.first)).toHaveLength(3);
+    await toSettings(room);
+    const b = await start(room, "normal");
+    expect(game(b.host).round!.from).toBe("live");
+    expect((await alarmAt(room.code))!).toBeLessThanOrEqual(now);
+    await buildAll(room.code);
+    const m = (await maker(room.code))!;
+    for (let i = 1; i < 10; i++) expect(m.game!.piles[i]).toBeTruthy();
+  });
 });
 
 describe("#74 P7: the bank, a rare fallback", () => {

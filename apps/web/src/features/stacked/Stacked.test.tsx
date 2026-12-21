@@ -114,7 +114,7 @@ type Played = StackedState["rounds"][number];
 type Round = NonNullable<StackedState["round"]>;
 /** A played round: Alex 10 in 3.4 s (perfect), Sam 12 in 2.6 s (+2: 12.6 s). */
 const played = (o: Partial<Played> = {}): Played => ({
-  pileId: 0,
+  from: "live",
   pile: PILE,
   count: CUBES,
   counts: { host: 10, guest: 12 },
@@ -128,11 +128,11 @@ const played = (o: Partial<Played> = {}): Played => ({
 const playing = (index = 0, round: Partial<Round> = {}, extra: Partial<StackedState> = {}) =>
   booth({
     screen: "round",
-    rounds: Array.from({ length: index }, (_, k) => played({ pileId: k })),
+    rounds: Array.from({ length: index }, () => played()),
     round: {
       startedAt: NOW,
       pausedAt: null,
-      pileId: 7,
+      from: "live",
       pile: PILE,
       locked: { host: false, guest: false },
       counts: { host: null, guest: null },
@@ -148,7 +148,6 @@ const revealing = (rounds: Played[], extra: Partial<StackedState> = {}) =>
 const ten = (o: (k: number) => Partial<Played> = () => ({})) =>
   Array.from({ length: 10 }, (_, k) =>
     played({
-      pileId: k,
       counts: { host: CUBES, guest: k === 6 ? CUBES - 1 : CUBES },
       ms: { host: 2000, guest: 3000 },
       totals: { host: 2000, guest: k === 6 ? 8000 : 3000 },

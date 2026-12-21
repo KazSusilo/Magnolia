@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage --exclude \"src/stackedMaker.*.test.ts\" && vitest run src/stackedMaker.easy.test.ts src/stackedMaker.normal.test.ts src/stackedMaker.hard.test.ts"
   },
   "dependencies": {
     "zod": "^4.3.5"

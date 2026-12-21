@@ -7,6 +7,7 @@ import {
   STACKED_MAX_COUNT,
   STACKED_NEXT_SPACE_MS,
   STACKED_ROUNDS,
+  encodePile,
   pileCount,
   stackedGameTotals,
   stackedOutcome,
@@ -162,10 +163,13 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   }, [holding, revealOf]);
 
   // The last round: its reveal stays 6.5 s, slides away, then who won. One key per finished game.
-  // (Back on who won after a reload: who won at once, as your partner has it; the review's L2.)
+  // (Back on who won after a reload: who won at once, as your partner has it; the review's L2.) (#74: the game's
+  // piles are its key: every game's are new.)
   const watched = playing === revealOf;
   const endKey =
-    m.screen === "end" && !holding && watched ? m.rounds.map((r) => r.pileId).join() : null;
+    m.screen === "end" && !holding && watched
+      ? m.rounds.map((r) => encodePile(r.pile)).join()
+      : null;
   const [endStage, setEndStage] = useState<{ key: string; stage: "leaving" | "won" } | null>(null);
   useEffect(() => {
     if (endKey === null) return;

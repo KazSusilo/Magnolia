@@ -242,6 +242,8 @@ export class RoomStats {
         .join(","),
       draw: stackedOutcome(g.rounds) === "draw",
       auto_locked: g.rounds.filter((r) => r.auto.host || r.auto.guest).length,
+      // #74 P7: rounds whose pile came from the bank (the room's wasn't built in time).
+      banked: g.rounds.filter((r) => r.from === "bank").length,
     });
   }
 

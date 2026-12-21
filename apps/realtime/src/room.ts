@@ -51,6 +51,21 @@ import {
   STACKED_READY_START_MS,
   STACKED_SET_SIZE,
   STACKED_AUTO_LOCK_MS,
+  STACKED_CUT_OFFS,
+  STACKED_LEVELS,
+  STACKED_RECENT,
+  STACKED_REPEATS,
+  STACKED_SLICES_PER_HOUR,
+  decodePile,
+  encodePile,
+  stackedCodeFingerprint,
+  stackedFingerprint,
+  stackedJob,
+  stackedSliceChecks,
+  stackedWork,
+  type StackedDifficulty,
+  type StackedJob,
+  type StackedPile,
   newStacked,
   pileCount,
   sameStackedSettings,
@@ -88,6 +103,7 @@ import {
   type Signal,
 } from "@magnolia/shared";
 import { stackedPile } from "@magnolia/shared/stacked-set";
+import { brakeFor } from "./brake";
 import { limiterFor, limiterName } from "./identity";
 import { VISITOR_HEADER } from "./http";
 import { logLimit, logRoomEnded, type RoomSummary } from "./log";
@@ -123,6 +139,47 @@ interface RoomMeta {
   boothId?: string;
   /** #75 P3: a fast game clock, fixed when the room was made (only ever on the browser tests' servers). */
   clock?: GameClock;
+  /** #74 P9: Stacked's building, saved with the booth when the last person leaves (never sent). */
+  stackedMaker?: Maker;
+}
+
+/**
+ * #74: Stacked's live piles, being built (the room's alone: never in what's sent, P8). Every seated connection holds
+ * the same copy (no storage write per slice; the newest, highest `v`, wins), saved with the booth when the last person
+ * leaves (P9), gone when the room closes (P4).
+ */
+interface Maker {
+  v: number;
+  /** Round 1's pile for each level, built when Stacked is picked and kept until used ("x": given up). */
+  first: Partial<Record<StackedDifficulty, string>>;
+  /** The game being played: its level, and rounds 2-10's piles as they're built (null: not yet; "x": given up). */
+  game: { level: StackedDifficulty; piles: Array<string | null> } | null;
+  /** The pile being built now (P5: picked up where it stopped). */
+  job: StackedJob | null;
+  /** P4: how many times this pile came out as one shown lately. */
+  repeats: number;
+  /** P5: slices started and never finished (cut off) in a row. */
+  inFlight: number;
+  /** P10: slices this hour. */
+  hour: { slices: number; resetAt: number };
+  /** P4: the fingerprints of the last 30 piles shown. */
+  recent: string[];
+  /** P5: the last slice's work, for the tests. */
+  lastSlice: { size: number; checks: number } | null;
+}
+
+function newMaker(): Maker {
+  return {
+    v: 0,
+    first: {},
+    game: null,
+    job: null,
+    repeats: 0,
+    inFlight: 0,
+    hour: { slices: 0, resetAt: 0 },
+    recent: [],
+    lastSlice: null,
+  };
 }
 
 /**
@@ -196,6 +253,8 @@ interface Attachment {
   boothChangedAt?: ChangedAt;
   /** The room's usage, as of this connection's last message (see Usage). */
   usage?: Usage;
+  /** #74: Stacked's building (see Maker). */
+  stackedMaker?: Maker;
   /**
    * When this person's partner's connection dropped (no Leave), until they're back (#42 P13): Back to lobby alone
    * waits `partnerDropWaitMs` from then, so a Wi-Fi blip doesn't wipe their photos.
@@ -279,6 +338,13 @@ export class Room extends DurableObject<Env> {
    */
   private clock: GameClock = REAL_CLOCK;
   private clockRead = false;
+  /** #74: Stacked's building records for a Ready that may start a round (see roundPile), and whether it took one. */
+  private pendingMaker: Maker | null = null;
+  private makerTaken = false;
+  /** #74: inside the alarm handler (its own alarm is no longer pending). */
+  private inAlarm = false;
+  /** #74 P13: the brake was on; not asked again (for building) until then. */
+  private makerBrakedUntil = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -435,6 +501,10 @@ export class Room extends DurableObject<Env> {
   }
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    await this.onMessage(ws, message);
+  }
+
+  private async onMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const me = attachment(ws);
     if (me.state === "closed") return;
     await this.readClock();
@@ -817,6 +887,9 @@ export class Room extends DurableObject<Env> {
         });
       case "set-ready":
         // No half-second gap: two Readys at the same instant must both count.
+        // (#74: Stacked's built piles, for a round that starts now; saved after, if one was taken.)
+        this.pendingMaker = await this.maker();
+        this.makerTaken = false;
         await this.changeBooth(
           ws,
           me,
@@ -983,6 +1056,10 @@ export class Room extends DurableObject<Env> {
           },
           { gap: false },
         );
+        // #74: a round took one of the built piles (or the bank): kept with the building's records.
+        if (this.makerTaken && this.pendingMaker) this.saveMaker(this.pendingMaker, me);
+        this.pendingMaker = null;
+        this.makerTaken = false;
         // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13); Colour Match: a new round's
         // time's up (#55 P3). (Nothing on the photobooth's steps: #18 P10.)
         // (Suit Yourself, #59 P7: its first pick's time's up.)
@@ -1134,9 +1211,10 @@ export class Room extends DurableObject<Env> {
     const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
     if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
     const settings = g.screen === "settings" ? g.picks.host : g.settings;
-    // P4: one of the set's piles for this round, at random; it reaches the browsers only now, as its 3-2-1 starts.
+    // #74 P6, P7: the pile the room built for this round, else (rarely) one from the bank; it reaches the browsers only
+    // now, with its round (P8).
     const index = g.screen === "settings" ? 0 : g.rounds.length;
-    const pileId = randomInt(STACKED_SET_SIZE);
+    const { pile, from } = this.roundPile(settings.level, index);
     return {
       ...b,
       ready: NOBODY_READY,
@@ -1151,8 +1229,8 @@ export class Room extends DurableObject<Env> {
             this.game(now) +
             (g.screen === "reveal" ? STACKED_NEXT_START_MS : STACKED_READY_START_MS),
           pausedAt: null,
-          pileId,
-          pile: stackedPile(settings.level, index, pileId),
+          from,
+          pile,
           locked: { host: false, guest: false },
           counts: { host: null, guest: null },
           ms: { host: null, guest: null },
@@ -1160,6 +1238,120 @@ export class Room extends DurableObject<Env> {
         },
       },
     };
+  }
+
+  /**
+   * #74 P6, P7: a round's pile as it starts: round 1's built for its level, or this game's built for the round; else a
+   * random bank pile the room hasn't shown in its last 3 games (P4). Remembered as shown (P4).
+   */
+  private roundPile(
+    level: StackedDifficulty,
+    index: number,
+  ): { pile: StackedPile; from: "live" | "bank" } {
+    const m = this.pendingMaker ?? newMaker();
+    this.makerTaken = true;
+    const rule = STACKED_LEVELS[level][index]!;
+    let code: string | null = null;
+    if (index === 0) {
+      code = m.first[level] ?? null;
+      delete m.first[level];
+      // A new game: its piles from now on (a job for an old game's round is dropped).
+      m.game = { level, piles: Array<string | null>(10).fill(null) };
+      if (m.job && m.job.index !== 0) m.job = null;
+    } else if (m.game?.level === level) {
+      code = m.game.piles[index] ?? null;
+    }
+    let pile: StackedPile | null = null;
+    if (code && code !== "x") {
+      try {
+        pile = decodePile(code, rule);
+      } catch {
+        pile = null;
+      }
+    }
+    const from = pile ? "live" : "bank";
+    if (!pile) {
+      const fresh = Array.from({ length: STACKED_SET_SIZE }, (_x, id) => id).filter(
+        (id) => !m.recent.includes(stackedFingerprint(stackedPile(level, index, id))),
+      );
+      const id = fresh.length ? fresh[randomInt(fresh.length)]! : randomInt(STACKED_SET_SIZE);
+      pile = stackedPile(level, index, id);
+    }
+    m.recent = [...m.recent, stackedFingerprint(pile)].slice(-STACKED_RECENT);
+    return { pile, from };
+  }
+
+  /** #74: the building's records: the newest copy any connection holds (or `also`), else as saved, else new. */
+  private async maker(...also: Array<Attachment | undefined>): Promise<Maker> {
+    let best = (await this.meta())?.stackedMaker;
+    for (const a of [...this.ctx.getWebSockets().map(attachment), ...also]) {
+      if (a?.stackedMaker && (!best || a.stackedMaker.v > best.v)) best = a.stackedMaker;
+    }
+    return structuredClone(best ?? newMaker());
+  }
+
+  /** #74: gives every seated connection the same (newer) copy of the building's records. No storage write. */
+  private saveMaker(m: Maker, me?: Attachment) {
+    m.v++;
+    if (me) me.stackedMaker = m;
+    for (const ws of this.seated()) ws.serializeAttachment({ ...attachment(ws), stackedMaker: m });
+  }
+
+  /** #74 P6, P10, P13: whether the room has a slice to do now (someone here, under the hour's cap, the brake off). */
+  private async makerDue(now: number): Promise<boolean> {
+    if (this.seated().length === 0) return false;
+    const booth = (await this.currentBooth()).booth;
+    if (!stackedish(booth)) return false;
+    const m = await this.maker();
+    if (m.hour.resetAt > now && m.hour.slices >= STACKED_SLICES_PER_HOUR) return false;
+    if (!makerWant(booth, m)) return false;
+    // (The brake asked at most once every 5 minutes here, so a message while it's on doesn't log it each time:
+    // the review.)
+    if (now < this.makerBrakedUntil) return false;
+    const brake = await brakeFor(this.env, now);
+    if (brake > 0) this.makerBrakedUntil = now + Math.min(brake, LIMITS.brakeReadEveryMs);
+    return brake === 0;
+  }
+
+  /**
+   * #74 P5: one slice of building (an alarm's): at most 12 / 4 / 2 checks (3 × 3 / 4 × 4 / 5 × 5), picked up where
+   * the last one stopped. Noted as started first, so a slice cut off twice gives its pile up (no loop). A pile shown in
+   * the room's last 3 games is built again (with a new seed), at most 3 times, then given up (the bank).
+   */
+  private async makerSlice(now: number) {
+    if (!(await this.makerDue(now))) return;
+    const booth = (await this.currentBooth()).booth;
+    const m = await this.maker();
+    if (m.hour.resetAt <= now) m.hour = { slices: 0, resetAt: now + HOUR_MS };
+    const want = makerWant(booth, m)!;
+    if (!m.job || m.job.level !== want.level || m.job.index !== want.index) {
+      m.job = stackedJob(want.level, want.index, secureSeed());
+      m.repeats = 0;
+      m.inFlight = 0;
+    }
+    if (m.inFlight >= STACKED_CUT_OFFS) {
+      makerRecord(m, want, "x");
+      this.saveMaker(m);
+      return;
+    }
+    m.inFlight++;
+    this.saveMaker(m);
+    const size = STACKED_LEVELS[want.level][want.index]!.size;
+    const job = stackedWork(m.job, stackedSliceChecks(size));
+    m.lastSlice = { size, checks: job.checks - m.job.checks };
+    m.hour.slices++;
+    m.inFlight = 0;
+    if (job.state === "done") {
+      const code = encodePile(job.pile!);
+      const fingerprint = stackedCodeFingerprint(code);
+      if (makerTaken(m).has(fingerprint)) {
+        m.repeats++;
+        if (m.repeats >= STACKED_REPEATS) makerRecord(m, want, "x");
+        else m.job = stackedJob(want.level, want.index, secureSeed());
+      } else makerRecord(m, want, code);
+    } else if (job.state === "failed") makerRecord(m, want, "x");
+    else m.job = job;
+    this.saveMaker(m);
   }
 
   /**
@@ -1493,6 +1685,9 @@ export class Room extends DurableObject<Env> {
       return;
     }
 
+    // #74 P5: Stacked's building, one slice.
+    await this.makerSlice(now);
+
     // Done, alone, Back to lobby pressed, and your partner has been gone 30 s: off to the lobby (#42 P13).
     for (const ws of this.seated()) {
       const a = attachment(ws);
@@ -1597,7 +1792,14 @@ export class Room extends DurableObject<Env> {
       await this.retire("ended", "empty", meta);
       return;
     }
-    await this.scheduleAlarm();
+    // (#74, the review: the alarm running now isn't pending any more, whatever getAlarm() says while it runs, so the
+    // next one, e.g. building's next slice "now", is always set.)
+    this.inAlarm = true;
+    try {
+      await this.scheduleAlarm();
+    } finally {
+      this.inAlarm = false;
+    }
   }
 
   // --- Seats ---
@@ -1819,6 +2021,9 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.put<RoomMeta>("meta", { ...next, usage });
     }
     this.shareUsage(usage, me);
+    // (#74 P9: the newest copy of the building's records goes with you, so it's never only in a closed connection.)
+    const maker = await this.maker(me);
+    if (maker.v > 0) me.stackedMaker = maker;
     ws.serializeAttachment(me);
     await this.scheduleAlarm();
 
@@ -1977,9 +2182,12 @@ export class Room extends DurableObject<Env> {
       // The last one out: keep the booth's layout and sides for when they come back (same write as before). A busy
       // room (#40 P1) counts as empty only from when it opens again, so it's still there to come back to.
       usage.writes += 1;
+      // (#74 P9: Stacked's building too, in the same write.)
+      const maker = await this.maker(me);
       await this.ctx.storage.put<RoomMeta>("meta", {
         ...meta,
         usage,
+        ...(maker.v > 0 ? { stackedMaker: maker } : {}),
         emptySince: Math.max(Date.now(), usage.busyUntil),
         // Never names or local times in storage (#11 P30, #30 P11): they're only kept while someone's here.
         ...(me.booth
@@ -2078,9 +2286,12 @@ export class Room extends DurableObject<Env> {
     const suitGameDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
     const suitDue = suitGameDue === null ? null : Math.ceil(realTime(this.clock, suitGameDue));
     if (suitDue !== null && suitDue > Date.now()) deadlines.push(suitDue);
+    // #74 P6: Stacked's building: the next slice straight away.
+    if (await this.makerDue(Date.now())) deadlines.push(Date.now());
     const at = Math.min(...deadlines);
-    const current = await this.ctx.storage.getAlarm();
-    if (current !== null && current <= at && current > Date.now()) return;
+    const current = this.inAlarm ? null : await this.ctx.storage.getAlarm();
+    // (Already set for then or sooner: kept. One for now that's still to go off counts too, #74.)
+    if (current !== null && current <= at && (current > Date.now() || at <= Date.now())) return;
     this.writes++;
     await this.ctx.storage.setAlarm(at);
   }
@@ -2256,6 +2467,51 @@ function randomInt(n: number): number {
     const x = crypto.getRandomValues(new Uint32Array(1))[0]!;
     if (x < limit) return x % n;
   }
+}
+
+/** #74 P4: a new seed for a pile, from the runtime's secure generator (never derived from another, never sent). */
+function secureSeed(): number {
+  return crypto.getRandomValues(new Uint32Array(1))[0]!;
+}
+
+/** #74 P6: where Stacked's building applies: Stacked picked in the lobby, or in Stacked. */
+function stackedish(b: BoothState): boolean {
+  return b.step === "stacked" || b.picks.host === "stacked" || b.picks.guest === "stacked";
+}
+
+/**
+ * #74 P6: the pile to build next, if any: this game's rounds still to come in order (the next one first), then round
+ * 1's for each level (the one you picked first), kept for the next game.
+ */
+function makerWant(b: BoothState, m: Maker): { level: StackedDifficulty; index: number } | null {
+  if (!stackedish(b)) return null;
+  const g = b.step === "stacked" ? b.stacked : null;
+  if (g && (g.screen === "round" || g.screen === "reveal") && m.game?.level === g.settings.level) {
+    const from = g.screen === "round" ? g.rounds.length + 1 : g.rounds.length;
+    for (let i = Math.max(1, from); i < 10; i++)
+      if (m.game.piles[i] === null) return { level: g.settings.level, index: i };
+  }
+  const order: StackedDifficulty[] = g
+    ? [g.picks.host.level, g.picks.guest.level, "normal", "easy", "hard"]
+    : ["normal", "easy", "hard"];
+  for (const level of order) if (m.first[level] === undefined) return { level, index: 0 };
+  return null;
+}
+
+/** #74: a pile built (or "x", given up) for what was wanted; the job's done. */
+function makerRecord(m: Maker, want: { level: StackedDifficulty; index: number }, code: string) {
+  if (want.index === 0) m.first[want.level] = code;
+  else if (m.game) m.game.piles[want.index] = code;
+  m.job = null;
+  m.repeats = 0;
+}
+
+/** #74 P4: the fingerprints a new pile mustn't have: shown lately, or built and waiting. */
+function makerTaken(m: Maker): Set<string> {
+  const built = [...Object.values(m.first), ...(m.game?.piles ?? [])].filter(
+    (c): c is string => !!c && c !== "x",
+  );
+  return new Set([...m.recent, ...built.map(stackedCodeFingerprint)]);
 }
 
 /** A random number in [0, 1), from the runtime's secure generator (Random can't be predicted). */
@@ -2545,7 +2801,7 @@ function stackedScore(b: BoothState): BoothState {
   const rounds = [
     ...g.rounds,
     {
-      pileId: r.pileId,
+      from: r.from,
       pile: r.pile,
       count,
       counts,

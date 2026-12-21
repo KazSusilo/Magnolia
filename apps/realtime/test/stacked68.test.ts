@@ -1,7 +1,8 @@
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { stackedPile } from "@magnolia/shared/stacked-set";
+import { STACKED_SET } from "@magnolia/shared/stacked-set";
+import { encodePile, stackedRule } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
+import { joined, mockTurnstile, roomWithHost, worstMaker, type PairRoom } from "./helpers";
 
 /**
  * #68 Stacked, the room as the referee (tests written from docs/specs/68-stacked.md before the code). The clock is
@@ -42,14 +43,14 @@ type Game = {
   round: {
     startedAt: number;
     pausedAt: number | null;
-    pileId: number;
+    from: "live" | "bank";
     pile: Pile;
     locked: Seats<boolean>;
     counts: Seats<number | null>;
     ms: Seats<number | null>;
   } | null;
   rounds: Array<{
-    pileId: number;
+    from: "live" | "bank";
     pile: Pile;
     count: number;
     counts: Seats<number>;
@@ -110,6 +111,15 @@ async function roomBooth(code: string): Promise<Booth> {
 }
 const alarmAt = (code: string) =>
   runInDurableObject(roomStub(code), (_i, state) => state.storage.getAlarm());
+/** Runs the room's alarms that are due (#74: building piles chains alarms for "now"), until none is. */
+async function buildAll(code: string, max = 300) {
+  for (let i = 0; i < max; i++) {
+    const at = await alarmAt(code);
+    if (at === null || at > now) return;
+    await runDurableObjectAlarm(roomStub(code));
+  }
+  throw new Error("still building after " + max + " alarms");
+}
 
 /** Makes a seat's connection look silent (nothing heard from it for ages). */
 async function goSilent(code: string, seat: number) {
@@ -426,28 +436,13 @@ describe("#68 P1: the settings, agreed together", () => {
 });
 
 describe("#68 P4: a new game every time, the same on both screens", () => {
-  it("the room picks the round's pile from the set, the same for both", async () => {
+  // (#74: piles are built live, with the 100-a-round set only a fallback. Its own tests are in stackedRandom74.test.ts.)
+  it("the room picks the round's pile, the same for both: built live, or one of the set's 100 for that round", async () => {
     const { started } = await playing("easy");
     const r = game(started.host).round!;
     expect(game(started.guest).round!.pile).toEqual(r.pile);
-    expect(r.pile).toEqual(stackedPile("easy", 0, r.pileId));
-  });
-
-  // (Each in its own test: with every random number fixed, two rooms would get the same code.)
-  it("from the room's random number: the lowest is the set's first pile", async () => {
-    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
-      a.fill(0)) as never);
-    const { started } = await playing();
-    expect(game(started.host).round!.pileId).toBe(0);
-    expect(game(started.host).round!.pile).toEqual(stackedPile("normal", 0, 0));
-  });
-
-  it("…and 99 is its last (100 a round)", async () => {
-    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
-      a.fill(99)) as never);
-    const { started } = await playing();
-    expect(game(started.host).round!.pileId).toBe(99);
-    expect(game(started.host).round!.pile).toEqual(stackedPile("normal", 0, 99));
+    expect(["live", "bank"]).toContain(r.from);
+    if (r.from === "bank") expect(STACKED_SET.easy[0]).toContain(encodePile(r.pile as never));
   });
 
   it("a pile reaches the browsers only when its round's 3-2-1 starts (none on the settings screen or at a reveal)", async () => {
@@ -464,7 +459,7 @@ describe("#68 P4: a new game every time, the same on both screens", () => {
     const b = game(await roomBooth(room.code));
     // (#73, the owner: 0.72 s after the second Next.)
     expect(b.round!.startedAt).toBe(now + 720);
-    expect(b.round!.pile).toEqual(stackedPile("normal", 1, b.round!.pileId));
+    expect(b.round!.pile.heights).toHaveLength(stackedRule("normal", 1).size);
   });
 
   it("each round's pile is its own round's (the table's size for that round)", async () => {
@@ -480,10 +475,10 @@ describe("#68 P4: a new game every time, the same on both screens", () => {
   });
 
   it("random: not always the same pile", async () => {
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     for (let i = 0; i < 6; i++) {
       const { started } = await playing();
-      seen.add(game(started.host).round!.pileId);
+      seen.add(encodePile(game(started.host).round!.pile as never));
     }
     expect(seen.size).toBeGreaterThan(1);
   });
@@ -725,7 +720,7 @@ describe("#68 P5: counting", () => {
       const { room, started } = await playing();
       // (Past the joins' own 10 s hello deadlines, which come first.)
       later(10_000);
-      await runDurableObjectAlarm(roomStub(room.code));
+      await buildAll(room.code);
       expect(await alarmAt(room.code)).toBe(game(started.host).round!.startedAt + 67_000);
     });
 
@@ -902,7 +897,7 @@ describe("#68 P7: rounds and the end", () => {
       await next(room, 0);
       // (Past the joins' own 10 s hello deadlines, which come first.)
       later(10_000);
-      await runDurableObjectAlarm(roomStub(room.code));
+      await buildAll(room.code);
       expect(await alarmAt(room.code)).toBe(pressed + 720 + 3000 + SHOW_MS.normal[1]! + 61_000);
     });
 
@@ -1178,6 +1173,8 @@ describe("#68: cost (the 5 questions)", () => {
       const worst = {
         ...a,
         name: long,
+        // (#74: the building's record rides along, at its largest.)
+        stackedMaker: worstMaker(),
         booth: {
           ...a.booth,
           names: { host: long, guest: long },
@@ -1187,14 +1184,14 @@ describe("#68: cost (the 5 questions)", () => {
             round: {
               startedAt: big,
               pausedAt: big,
-              pileId: 99,
+              from: "live",
               pile,
               locked: { host: true, guest: true },
               counts: { host: 99, guest: 99 },
               ms: { host: 60_000, guest: 60_000 },
             },
             rounds: Array(9).fill({
-              pileId: 99,
+              from: "live",
               pile,
               count: 100,
               counts: { host: 99, guest: 99 },

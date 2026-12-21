@@ -9,7 +9,8 @@ import {
 /**
  * Stacked (#68): a pile of cubes shows for a moment, each of you counts it from memory (the hidden ones included),
  * and the quickest and closest wins over 10 rounds. The room picks the piles (from the fixed set, ./stackedSet.ts),
- * holds the counts and scores them (the browsers never do). These are the shared rules; docs/specs/68-stacked.md has
+ * holds the counts and scores them (the browsers never do). #74: the room builds them live (./stackedMaker.ts), the
+ * set only a rare fallback. These are the shared rules; docs/specs/68-stacked.md has
  * the promises.
  */
 
@@ -29,7 +30,7 @@ export const DEFAULT_STACKED_SETTINGS: StackedSettings = { level: "normal" };
 
 /** P2: ten rounds a game, every level. */
 export const STACKED_ROUNDS = 10;
-/** P3: how many piles the fixed set has for each round of each level (3,000 in all). */
+/** P3, #74 P7: how many piles the bank (the set made ahead of time) has for each round of each level (3,000). */
 export const STACKED_SET_SIZE = 100;
 /** P4: the 3-2-1 before each pile (a second each). */
 export const STACKED_GET_READY_MS = 3000;
@@ -182,12 +183,11 @@ export const StackedPileSchema = z.object({
   balls: z.array(z.object({ x: onFloor, y: onFloor, z: height })).max(2),
 });
 
-/** Which of the set's piles for its round (0-99): for telling the owner about a pile ("Hard round 9, pile 42"). */
-const PileIdSchema = z
-  .number()
-  .int()
-  .min(0)
-  .max(STACKED_SET_SIZE - 1);
+/**
+ * #74 P7: where a round's pile came from: built live by the room, or (rarely) the bank, the set made ahead of time.
+ * (Rounds saved before #74 were all the set's.)
+ */
+const FromSchema = z.enum(["live", "bank"]).default("bank");
 /** P5: a count: a whole number, 0-99. */
 export const StackedCountSchema = z.number().int().min(0).max(STACKED_MAX_COUNT);
 /** P5: a time the room kept (ms): 0-60 s. */
@@ -211,7 +211,7 @@ export const StackedStateSchema = z.object({
       startedAt: z.number(),
       /** Someone is away (P9): the round stands still from then. */
       pausedAt: z.number().nullable(),
-      pileId: PileIdSchema,
+      from: FromSchema,
       /** P4: the pile, sent only from this round's 3-2-1 on. */
       pile: StackedPileSchema,
       locked: perSeat(z.boolean()),
@@ -227,7 +227,7 @@ export const StackedStateSchema = z.object({
   rounds: z
     .array(
       z.object({
-        pileId: PileIdSchema,
+        from: FromSchema,
         pile: StackedPileSchema,
         /** How many cubes it had. */
         count: z.number().int().min(0),

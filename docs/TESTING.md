@@ -480,6 +480,15 @@ browser tests (`apps/web/e2e/stacked71.spec.ts`) play whole games in two browser
 page while it shows, and check nothing scrolls at 1280 × 800 and 1200 × 800 at every moment. The fidelity review's
 screenshots come from `apps/web/e2e/screenshots-71.spec.ts` (skipped unless asked; a draw takes 10 rounds of 60 s).
 
+## A picture on a loop, every moment (#70)
+
+Stacked's page picture runs on a 0.1 s clock, so its web tests (`apps/web/src/live70.test.tsx`) fake the clock, the
+animation frames and the stopwatch together and step a tenth of a second at a time (one big jump would let the sums'
+count-up run with stale numbers: React only redraws between steps). Each boundary of the 15.6 s loop is checked on
+both sides (0.55 s and 0.65 s, and so on), each loop's outcome by its words and sums, and "off screen" and "hidden tab"
+by the picture's HTML not changing. The fidelity review's screenshots (`apps/web/e2e/screenshots-70.spec.ts`) take
+the real page and the owner's running mockup at the same moments with Playwright's fake clock.
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

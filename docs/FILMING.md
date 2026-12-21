@@ -892,3 +892,22 @@ who won for a win, a loss and a draw; the tests stepping through the clock.
 **Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` ("Part 2, as built", Changes);
 `docs/progress/71-stacked-screens/`; the `exp/cube-count-mockups` branch; the `progress/71-stacked-screens` tag when it
 merges.
+
+## Chapter 38: Stacked, part 3: live (#70)
+
+**Goal:** the counting game for everyone: on the home page, its own page with the mockup's picture of a round, the
+lobby's Versus tab (Random included), and its stats.
+
+**Key moments**
+
+- Six games: the home page goes to 3 and 3, the newest pink and Doodle turning blue so the colours still alternate.
+- The lobby with a sixth pill was 12 px too tall at 1280 × 800, exactly as the lobby's PR had predicted; the cameras
+  lost 12 px so it fits again.
+- The page's picture: the mockup's own code and piles, side by side with the mockup at the same moments.
+- The review's catches: the picture kept ticking in a hidden tab, and the stats' allow-list took fewer than 10 rounds.
+
+**Show on screen:** the home page's six tiles; the page and its picture on a loop (the 3-2-1, the pile, counting, the
+reveal); Random in Versus landing on Stacked; `docs/progress/70-stacked-live/`.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` (P15–P18, Changes, "Part 3, as built"); the
+`exp/cube-count-mockups` branch; the `progress/70-stacked-live` tag when it merges; then the 1.4.0 release.

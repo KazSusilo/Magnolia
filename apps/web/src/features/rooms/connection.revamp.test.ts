@@ -72,11 +72,11 @@ describe("#30 P15: your own pick", () => {
 });
 
 describe("#30 P17: Random", () => {
-  it("asks the room (the room chooses)", async () => {
+  it("asks the room (the room chooses; changed by #67 P4: from the open tab, All when not said)", async () => {
     const conn = connect();
     const ws = await inRoom(conn);
     conn.roll();
-    expect(ws.messages.at(-1)).toEqual({ type: "roll" });
+    expect(ws.messages.at(-1)).toEqual({ type: "roll", tab: "all" });
   });
 });
 

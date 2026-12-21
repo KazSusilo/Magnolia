@@ -1880,7 +1880,7 @@ the preview switch (on in the tests and the dev, not in production) until part 3
 
 ## 43. Dialed In, part 3: live
 
-**When:** PR opened 2026-12-19 · **Version:** 1.3.0 (the release, merged after this)
+**When:** PR opened 2026-12-19, merged 2026-12-19 · **Version:** 1.3.0 (the release, merged after this)
 
 **What:** Dialed In for everyone: fourth on the home page ("A listening game with all the twists and tunes", the
 sound bars, blue; Doodle turns pink and moves to fifth), five tiles laid out 3 then 2; its own page (`/dialed-in`:
@@ -1911,3 +1911,47 @@ doesn't touch), the 4 new ones in 4 browsers ×3 (48/48); mutations: 14 planted,
 above); 1 independent review (no bugs; 4 tests that claimed more than they checked, sharpened: the two lists
 compared both ways, the picture's exact Hz and scores, a whole still reveal, nothing spilling sideways on a phone).
 The page and home screenshots compared with the mockup's.
+
+## 44. The lobby: Versus and Co-op, Random in the open tab
+
+**When:** PR opened 2026-12-20 · **Version:** 1.3.1 (a fix release of its own, before Stacked)
+
+**What:** the lobby gets ready for more games. The tabs are always there now, named for what kind of thing each
+game is: All · **Versus** (Colour Match, Suit Yourself, Dialed In) · **Co-op** (Photobooth, Doodle coming soon).
+Random moves to the right end of the tabs' row and picks only from the tab you're in, and both screens go to that
+tab for the roll. On a big screen the list and the panel are as wide as the cameras.
+
+**Story beats:**
+
+1. The mockups came first, in the next game's mockup branch (rounds 9–11): names for the tabs (Versus and Co-op
+   beat Head to head, Team up and others), three places for the tabs and Random, and two widths for the cards. The
+   owner locked in the tabs on a row of their own with Random at its end, Random staying in its tab, and the cards
+   as wide as the cameras.
+2. Co-op has only one game you can play today, so Random there always lands on the Photobooth: the owner's call
+   ("until Doodle comes out, perhaps it only lands on Photobooth"). The room needed a new rule for that (one
+   available in the tab: that one, even if you're both on it), and a refusal for a tab with none.
+3. The room now keeps each game's group, and a test checks its list against the website's, so Random can never
+   land outside the tab you see.
+4. Fitting 1280 × 800: the mockup's page was 12 px too tall. Measured in the real lobby, the same camera size fits
+   with room to spare: the mockup's extra was its sixth pill (Stacked) filling the list to its cap. Written down for
+   Stacked's lobby part. The old "no taller than the window" check can't say how much room is left (a page is
+   never shorter than the window), so the new test measures the room under the cards for every pick.
+5. The side-by-side comparison with the mockup (a reviewer who hadn't built it, 80 screenshots) found two things:
+   the lobby still had the older, narrower page frame (8 px lower, the cameras smaller on a big screen), and
+   mid-roll the tabs' dots jumped to where the roll would land, giving it away. Both fixed to match the mockup.
+6. CI caught what the independent review had guessed: on a wide but short laptop (1536 × 864) the mockup's 2 : 3
+   split left Linux's fonts no room, and three names were cut short (a Mac's narrower fonts hid it). The split now
+   also waits for the cards to be wider than their minimum (spec Changes).
+7. Mutation testing found a test that couldn't tell a roll running through the open tab's list from one running
+   through all of them (only the tab's pills are on screen, so it looked the same); sharpened to check a pill is
+   lit at every moment.
+
+**Numbers:** shared 410, realtime 776, web 1,359 tests (new: 13 shared, 9 room, 17 web; updated with the spec: 2 shared,
+5 web, 3 browser); browser tests: 14 new ones in 4 browsers (Chrome, Firefox, Safari, an iPhone-sized Safari skips
+the laptop sizes); the full suite twice (the first: 12 failed, 4 of them #20's camera-size test, which the spec
+changes, and 8 game tests that passed on the next runs on a busy laptop; the second: 592 passed, 0 failed); the
+touched ones ×3 (288/288); mutations: 20 planted, 20 caught (one survived at first, above); 1 independent code
+review (no bugs; 3 test gaps closed: a partner in another tab, the column boundary at 1,535/1,536 px, a short wide
+screen); 1 side-by-side comparison with the mockup (80 screenshots, 2 defects fixed, the rest written in the spec).
+The cameras: `calc(100dvh - 31rem)`; the lobby at 1280 × 800 is 792 px tall (8 px to spare), at 1440 × 900 892 px,
+at 1920 × 1080 962 px.

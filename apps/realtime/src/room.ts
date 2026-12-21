@@ -486,33 +486,38 @@ export class Room extends DurableObject<Env> {
       }
       case "roll": {
         // Random (#30 P17): the room chooses (never the browser), only in the lobby, only with 2+ available; both
-        // picks go to it and both Readys clear. One per room every 3 s.
-        let refused = false;
+        // picks go to it and both Readys clear. One per room every 3 s. #67 P4: from the tab it was pressed in (one
+        // available there: that one; none: refused), and the roll keeps the tab so both screens go to it.
+        let refused: string | null = null;
         await this.changeBooth(
           ws,
           me,
           (b) => {
+            // (Activities switched on early too, #61: what you can pick, Random can land on.)
+            const available = rollableActivities(this.preview());
             const landed =
               b.step === "lobby"
-                ? // (Activities switched on early too, #61: what you can pick, Random can land on.)
-                  rollActivity(rollableActivities(this.preview()), b.picks[roleOf(me)], randomUnit)
+                ? rollActivity(available, b.picks[roleOf(me)], randomUnit, msg.tab)
                 : null;
             if (!landed) {
-              refused = true;
+              refused =
+                b.step === "lobby" && available.length >= 2
+                  ? "Nothing to pick here yet."
+                  : "Nothing to choose between yet.";
               return b;
             }
             return {
               ...b,
               picks: { host: landed, guest: landed },
               ready: NOBODY_READY,
-              roll: { activity: landed, at: Date.now() },
+              roll: { activity: landed, at: Date.now(), tab: msg.tab },
               // (You both land on the same one: nothing to clash about, review.)
               clash: false,
             };
           },
           { gap: "roll" },
         );
-        if (refused) refuse(ws, "Nothing to choose between yet.", "activity");
+        if (refused) refuse(ws, refused, "activity");
         return;
       }
       case "signal":

@@ -14,6 +14,7 @@ import {
   type Role,
   type ShootSettings,
   secondsPerPhoto,
+  type RollTab,
 } from "@magnolia/shared";
 import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
@@ -129,8 +130,11 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
     <div
       className={
         // Suit Yourself and Dialed In: their mockups' own width and padding (#61, #65; written down in their specs).
+        // The lobby too: its mockup's (#67, written down in its spec's Changes).
         state.phase === "in-room" &&
-        (state.booth.step === "suit-yourself" || state.booth.step === "dialed-in")
+        (state.booth.step === "suit-yourself" ||
+          state.booth.step === "dialed-in" ||
+          state.booth.step === "lobby")
           ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
           : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
       }
@@ -148,7 +152,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           onRename={(next) => connection.setName(saveDisplayName(next))}
           onColour={(colour) => connection.setColour(colour)}
           onActivity={(activity) => connection.setActivity(activity)}
-          onRandom={() => connection.roll()}
+          onRandom={(tab) => connection.roll(tab)}
           onShowTime={(on) => {
             rememberShowTime(on);
             connection.setTime(on ? deviceOffset() : null);
@@ -377,10 +381,15 @@ const GET_READY_CAMERAS_HEIGHT = "52vh";
 // (#30 P41: the same as Get ready, so nothing jumps when you both press Ready.)
 const SHOOT_CAMERAS_HEIGHT = GET_READY_CAMERAS_HEIGHT;
 /**
- * The lobby's cameras (#20 P4): as big as fits under the top bar with the cards and Ready under them (4:3 each),
- * and no wider than the page. The same alone and together.
+ * The lobby's cameras (#20 P4): as big as fits under the top bar with the tabs' row, the cards and Ready under them
+ * (4:3 each), and no wider than the page. The same alone and together. #67 P2: the tabs' row's height shorter than
+ * before, so the lobby still fits 1280 × 800 with no scrolling.
  */
-const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 27.5rem)";
+const LOBBY_CAMERAS_HEIGHT = "calc(100dvh - 31rem)";
+/** The lobby's cameras' width (#20 P4): never smaller than today's on a short screen (review). */
+const LOBBY_CAMERAS_WIDTH = `max(calc(${LOBBY_CAMERAS_HEIGHT} * 8 / 3 + 1rem), 47rem)`;
+/** Layout's cameras (#30 P24): as the lobby's were before #67 (Layout has no tabs' row). */
+const LAYOUT_CAMERAS_HEIGHT = "calc(100dvh - 27.5rem)";
 
 function InRoom({
   code,
@@ -412,7 +421,7 @@ function InRoom({
   onColour: (colour: ColourId) => void;
   onActivity: (activity: ActivityId) => void;
   /** Random (#30 P17). */
-  onRandom: () => void;
+  onRandom: (tab: RollTab) => void;
   /** "Show my local time" (#30 P11). */
   onShowTime: (on: boolean) => void;
   onChooseLayout: (layout: LayoutId) => void;
@@ -765,7 +774,6 @@ function InRoom({
         {inLobby ? (
           <Lobby
             booth={booth}
-            camerasHeight={LOBBY_CAMERAS_HEIGHT}
             picker={
               <ActivityPicker
                 activities={LOBBY_ACTIVITIES}
@@ -968,7 +976,7 @@ function InRoom({
                 <div
                   data-testid="layout-cameras"
                   className="w-full"
-                  style={{ maxWidth: `max(calc(${LOBBY_CAMERAS_HEIGHT} * 8 / 3 + 1rem), 47rem)` }}
+                  style={{ maxWidth: `max(calc(${LAYOUT_CAMERAS_HEIGHT} * 8 / 3 + 1rem), 47rem)` }}
                 >
                   {booth}
                 </div>
@@ -1037,27 +1045,17 @@ function InRoom({
  * The lobby (#20 P1, P4; #30 P13–P17): your cameras, big; under them the picker (the activities on the left, your
  * pick and Ready on the right).
  */
-function Lobby({
-  booth,
-  camerasHeight,
-  picker,
-}: {
-  booth: ReactNode;
-  camerasHeight: string;
-  picker: ReactNode;
-}) {
+function Lobby({ booth, picker }: { booth: ReactNode; picker: ReactNode }) {
   return (
     <div className="mx-auto mt-6 flex w-full flex-col items-center">
       <h1 className="sr-only">Your room</h1>
-      <div
-        data-testid="lobby-cameras"
-        className="w-full"
-        // (Never smaller than today's cameras on a short screen: review.)
-        style={{ maxWidth: `max(calc(${camerasHeight} * 8 / 3 + 1rem), 47rem)` }}
-      >
+      <div data-testid="lobby-cameras" className="w-full" style={{ maxWidth: LOBBY_CAMERAS_WIDTH }}>
         {booth}
       </div>
-      <div className="w-full max-w-5xl">{picker}</div>
+      {/* #67 P3: the cards as wide as the cameras, never narrower than before (64rem: 1,024 px). */}
+      <div className="w-full" style={{ maxWidth: `max(${LOBBY_CAMERAS_WIDTH}, 64rem)` }}>
+        {picker}
+      </div>
     </div>
   );
 }

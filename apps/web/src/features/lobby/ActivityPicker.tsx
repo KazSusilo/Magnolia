@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLL_MS } from "@magnolia/shared";
+import { ROLL_MS, type ActivityGroup, type RollTab } from "@magnolia/shared";
 import { Clock, Shuffle, Users, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { button, panel } from "@/components/ui/styles";
@@ -16,19 +16,21 @@ export interface PickerActivity {
   available: boolean;
   /** Switched on early for trying it locally (#57): not counted for Random (the lobby's layout is part 3's). */
   preview?: boolean;
-  group: "make" | "play" | "time";
+  group: ActivityGroup;
   icon?: LucideIcon;
 }
 
-/** The group tabs appear once there are this many activities (#30 P16). */
-export const TABS_FROM = 7;
 /** Random appears once this many are available (#30 P17). */
 export const RANDOM_FROM = 2;
 
-const GROUPS: Array<{ id: "all" | PickerActivity["group"]; name: string }> = [
+/**
+ * The tabs (#67 P1), always shown, in this order: All, Versus (`play`), Co-op (`make`). A group with nothing in it
+ * has no tab (Spend time, today).
+ */
+const GROUPS: Array<{ id: RollTab; name: string }> = [
   { id: "all", name: "All" },
-  { id: "make", name: "Make" },
-  { id: "play", name: "Play" },
+  { id: "play", name: "Versus" },
+  { id: "make", name: "Co-op" },
   { id: "time", name: "Spend time" },
 ];
 
@@ -130,7 +132,7 @@ function useRoll(
 /**
  * The lobby's picker (#30 P13–P17): the activities as pills in a well on the left, your pick described on the right
  * with Ready (when you both picked the same) or "Go to Sam's pick" (when you didn't). Each of you has a dot on your
- * own pick. The group tabs and Random only appear once they're useful.
+ * own pick. Above them, the tabs (All, Versus, Co-op) and Random (#67 P1, P2); Random only once it's useful.
  */
 export function ActivityPicker({
   activities,
@@ -163,34 +165,50 @@ export function ActivityPicker({
   /** Your seat: which half of a pick's ring is yours (#32 round 4). */
   you?: "host" | "guest";
   onReady: (ready: boolean) => void;
-  roll: { activity: string; at: number } | null;
-  onRandom: () => void;
+  /** #67 P4: with the tab it was pressed in (both screens go to it; All when not said). */
+  roll: { activity: string; at: number; tab?: RollTab } | null;
+  /** #67 P4: Random, from the tab you're in. */
+  onRandom: (tab: RollTab) => void;
   /** The room's clock minus this computer's (ms), so the roll plays on the room's time. */
   clockOffset?: number;
   headingRef?: React.Ref<HTMLHeadingElement>;
 }) {
-  const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
-  const tabs = activities.length >= TABS_FROM;
+  const [tab, setTab] = useState<RollTab>("all");
+  // #67 P1: the tabs always show (no more "from 7 activities"); a group with none in it has no tab.
+  const groups = GROUPS.filter((g) => g.id === "all" || activities.some((a) => a.group === g.id));
   const random = activities.filter((a) => a.available && !a.preview).length >= RANDOM_FROM;
-  // #58 P15: Random in the panel's top-right corner (no row of its own: the lobby still fits 1280 × 800).
+  // #67 P4: the roll plays through the tab it was pressed in, and both screens go to it (and stay once it lands).
+  const rollTab: RollTab = groups.some((g) => g.id === roll?.tab) ? roll!.tab! : "all";
+  const order = useMemo(
+    () => activities.filter((a) => rollTab === "all" || a.group === rollTab).map((a) => a.id),
+    [activities, rollTab],
+  );
+  const {
+    lit,
+    landed: landedId,
+    settled,
+  } = useRoll(order, roll, clockOffset, () => setTab(rollTab));
+  const rolling = lit !== null;
+  const landedName = landedId ? activities.find((x) => x.id === landedId)?.name : undefined;
+  const landed = landedName ? `Random picked ${landedName} for you both` : "";
+  const shownTab: RollTab = rolling ? rollTab : groups.some((g) => g.id === tab) ? tab : "all";
+  // #67 P4: a tab with none available: Random shows, but can't be pressed there (the room would refuse it).
+  const noneHere = !activities.some(
+    (a) => a.available && (shownTab === "all" || a.group === shownTab),
+  );
+  // #67 P2: Random at the right end of the tabs' row (as #30 first had it), no longer in the panel's corner.
   const randomButton = (cls: string) => (
     <button
       type="button"
       aria-label="Random"
-      onClick={() => !rolling && onRandom()}
-      aria-disabled={rolling || undefined}
-      className={cls}
+      onClick={() => !rolling && !noneHere && onRandom(shownTab)}
+      aria-disabled={rolling || noneHere || undefined}
+      // (Dimmed where it can't be pressed: the mockup has no such tab yet, #67 Changes.)
+      className={`${cls} ${noneHere ? "opacity-45" : ""}`}
     >
       <Shuffle aria-hidden className="size-4" /> <span>Random</span>
     </button>
   );
-  const order = useMemo(() => activities.map((a) => a.id), [activities]);
-  // A roll brings both screens to All (and you stay there once it lands).
-  const { lit, landed: landedId, settled } = useRoll(order, roll, clockOffset, () => setTab("all"));
-  const rolling = lit !== null;
-  const landedName = landedId ? activities.find((x) => x.id === landedId)?.name : undefined;
-  const landed = landedName ? `Random picked ${landedName} for you both` : "";
-  const shownTab = rolling || !tabs ? "all" : tab;
   const listRef = useRef<HTMLDivElement>(null);
 
   const byId = (id: string) => activities.find((a) => a.id === id) ?? activities[0]!;
@@ -208,61 +226,63 @@ export function ActivityPicker({
   const list = shownTab === "all" ? activities : activities.filter((x) => x.group === shownTab);
 
   return (
-    <section aria-labelledby="what" className="mt-6 w-full">
+    <section aria-labelledby="what" className="@container mt-6 w-full">
       <h2 id="what" ref={headingRef} tabIndex={-1} className="sr-only">
         What shall we do?
       </h2>
-      {tabs && (
-        <div className="mb-3 flex items-center gap-3">
-          {tabs && (
-            <div
-              role="tablist"
-              aria-label="Kinds of activity"
-              className="flex min-w-0 gap-2 overflow-x-auto pb-1"
-            >
-              {GROUPS.map((g) => {
-                const on = shownTab === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={on}
-                    onClick={() => setTab(g.id)}
-                    className={`press inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
-                  >
-                    {g.name}
-                    {g.id !== "all" && (
-                      <Dots
-                        mine={groupOf(mine) === g.id}
-                        theirs={!alone && groupOf(theirs!) === g.id}
-                        me={myColour}
-                        them={partnerColour}
-                        size="size-3.5"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      {/* #67 P2: the tabs on the left of their own row, Random at its right end (mockup round 11). */}
+      <div className="mb-3 flex items-center gap-3">
+        <div
+          role="tablist"
+          aria-label="Kinds of activity"
+          className="flex min-w-0 gap-2 overflow-x-auto pb-1"
+        >
+          {groups.map((g) => {
+            const on = shownTab === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setTab(g.id)}
+                className={`press inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "bg-foreground text-background shadow-none" : "bg-secondary text-secondary-foreground"}`}
+              >
+                {g.name}
+                {g.id !== "all" && (
+                  <Dots
+                    // (The picks from before while a roll plays: nothing gives the landing away early.)
+                    mine={groupOf(shownPicks.mine) === g.id}
+                    theirs={!alone && groupOf(shownPicks.theirs!) === g.id}
+                    me={myColour}
+                    them={partnerColour}
+                    size="size-3.5"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
-      )}
+        {random && randomButton(`${button.secondary} ml-auto h-10 shrink-0 px-4 text-sm`)}
+      </div>
       <p role="status" aria-label="Random" className="sr-only">
         {landed}
       </p>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
+      {/* #67 P3: from 1,536 px wide (2xl), with the cards wider than the minimum (68 rem: no name cut short on a wide,
+          short laptop), the list takes 2 parts of the width to the panel's 3. */}
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6 2xl:@min-[68rem]:grid-cols-[minmax(18rem,2fr)_minmax(0,3fr)]">
         {/* The list, in the lilac well (the same height as the panel). #65: rows 2.75rem (44 px, still a full tap size) so
             five fit beside the panel and the lobby still fits a 1280 × 800 laptop. */}
         <div
           data-testid="pick-list"
-          className="relative min-h-0 rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
+          className="relative flex min-h-0 flex-col rounded-[24px] bg-muted shadow-[inset_0_2px_6px_rgb(0_0_0/0.06)] sm:max-h-[19rem]"
         >
           <div
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid h-full auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
+            // #67 P3: two columns from 7 pills; from 1,536 px wide, from 5.
+            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : list.length > 4 ? "2xl:@min-[68rem]:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;
@@ -317,7 +337,6 @@ export function ActivityPicker({
 
         {/* Your pick, always described; then Ready, or Go to their pick. */}
         <div data-testid="pick-panel" className={`relative flex flex-col p-5 ${panel}`}>
-          {random && randomButton(`${button.secondary} absolute top-4 right-4 h-9 px-4 text-sm`)}
           <p className="flex items-center gap-2 text-xs font-extrabold text-muted-foreground">
             <Dots mine theirs={agree} me={myColour} them={partnerColour} size="size-3.5" />
             {agree ? "You both picked" : "You picked"}

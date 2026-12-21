@@ -115,7 +115,8 @@ test("P19: in the lobby, Random can land on it (rolled until it does)", async ({
   for (let i = 0; i < 40; i++) {
     const before = (await title.textContent())!;
     if (before.includes("Dialed In")) break;
-    await panel.getByRole("button", { name: "Random" }).click();
+    // (Changed by #67 P2: Random on the tabs' row.)
+    await page.getByRole("button", { name: "Random" }).click();
     await expect(title).not.toHaveText(before, { timeout: 6000 });
     // (The room takes one roll from each of you every 3 s: the roll itself plays for 2.5 s.)
     await page.waitForTimeout(700);

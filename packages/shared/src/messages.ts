@@ -3,7 +3,7 @@ import { MAX_NAME_LENGTH } from "./names";
 import { LIMITS } from "./limits";
 import { CardDateSchema, FrameSchema } from "./frames";
 import { ColourIdSchema } from "./colours";
-import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
+import { ActivityIdSchema, RollTabSchema, TimeOffsetSchema } from "./lobby";
 import { ColourSettingsSchema, HsbSchema, MAX_ROUNDS } from "./colourMatch";
 import { GuessSchema } from "./suitYourself";
 import { DIALED_MAX_ROUNDS, DialedSettingsSchema, PitchSchema } from "./dialedIn";
@@ -149,8 +149,11 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
   }),
   /** Your local time (#30 P11): any time, your own only. */
   z.object({ type: z.literal("set-time"), offset: TimeOffsetSchema.nullable() }),
-  /** Random (#30 P17): the room chooses for you both (nothing else is read from this message). */
-  z.object({ type: z.literal("roll") }),
+  /**
+   * Random (#30 P17): the room chooses for you both. #67 P4: from the tab it was pressed in (All when not said, as an
+   * older page sends it); nothing else is read from this message.
+   */
+  z.object({ type: z.literal("roll"), tab: RollTabSchema.default("all") }),
   /** Your name (#20 P10: only in the lobby). */
   z.object({ type: z.literal("set-name"), name: NameSchema }),
   /** Your colour (#20 P12: only your own, only in the lobby, never your partner's). */

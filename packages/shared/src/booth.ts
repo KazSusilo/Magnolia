@@ -4,7 +4,7 @@ import { ColourIdSchema } from "./colours";
 import { ColourMatchStateSchema } from "./colourMatch";
 import { DialedInStateSchema } from "./dialedIn";
 import { SuitStateSchema } from "./suitYourself";
-import { ActivityIdSchema, TimeOffsetSchema } from "./lobby";
+import { ActivityIdSchema, RollTabSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
 
 /**
@@ -152,8 +152,14 @@ export const BoothStateSchema = z.object({
   picks: perSeat(ActivityIdSchema).default({ host: "photobooth", guest: "photobooth" }),
   /** Each person's local time as a UTC offset in minutes (#30 P11); null: not shown. */
   times: perSeat(TimeOffsetSchema.nullable()).default({ host: null, guest: null }),
-  /** Random's last roll (#30 P17): where it lands and when it started (both screens play it). */
-  roll: z.object({ activity: ActivityIdSchema, at: z.number() }).nullable().default(null),
+  /**
+   * Random's last roll (#30 P17): where it lands and when it started (both screens play it). #67 P4: and the tab it
+   * was pressed in, so both screens go to it (an older saved roll: All).
+   */
+  roll: z
+    .object({ activity: ActivityIdSchema, at: z.number(), tab: RollTabSchema.default("all") })
+    .nullable()
+    .default(null),
   /** Each person's colour (#20 P13): null until they first arrive. */
   colours: perSeat(ColourIdSchema.nullable()).default({ host: null, guest: null }),
   /** Each person's name as the room keeps it (#20 P10: a reconnect in an activity keeps it); null until they arrive. */

@@ -20,6 +20,7 @@ import {
   type DialedSettings,
   type Guess,
   type Hsb,
+  type RollTab,
 } from "@magnolia/shared";
 import { RoomStats } from "./roomStats";
 import { config } from "@/lib/config";
@@ -438,9 +439,12 @@ export class RoomConnection {
     this.send(msg);
   }
 
-  /** Random (#30 P17): the room chooses for you both, and both screens play the roll. */
-  roll(): void {
-    if (this.state.phase === "in-room") this.send({ type: "roll" });
+  /**
+   * Random (#30 P17): the room chooses for you both, and both screens play the roll. #67 P4: from the tab you're in
+   * (All when not said).
+   */
+  roll(tab: RollTab = "all"): void {
+    if (this.state.phase === "in-room") this.send({ type: "roll", tab });
   }
 
   /** Your local time (#30 P11): your offset, or null to stop showing it (on both screens). */

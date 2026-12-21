@@ -283,7 +283,7 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
   });
 });
 
-describe("#58 P15: Random in the panel's corner", () => {
+describe("#58 P15: Random (changed by #67 P2: on the tabs' row)", () => {
   const props = (p: Partial<React.ComponentProps<typeof ActivityPicker>> = {}) =>
     ({
       activities: LOBBY_ACTIVITIES,
@@ -300,11 +300,14 @@ describe("#58 P15: Random in the panel's corner", () => {
       ...p,
     }) as React.ComponentProps<typeof ActivityPicker>;
 
-  it("with two live activities it's in the panel (no row of its own above it)", () => {
+  it("with two live activities it shows (changed by #67 P2: on the tabs' row, no longer in the panel)", () => {
     render(<ActivityPicker {...props()} />);
+    expect(screen.getByRole("tablist").parentElement).toContainElement(
+      screen.getByRole("button", { name: "Random" }),
+    );
     expect(
-      within(screen.getByTestId("pick-panel")).getByRole("button", { name: "Random" }),
-    ).toBeTruthy();
+      within(screen.getByTestId("pick-panel")).queryByRole("button", { name: "Random" }),
+    ).toBeNull();
   });
 
   it("while it rolls, the panel keeps the pick from before; once it lands, the new one", () => {

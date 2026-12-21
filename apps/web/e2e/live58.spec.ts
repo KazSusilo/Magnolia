@@ -33,10 +33,8 @@ test("P11–P14: from the home page's card to Colour Match's page; the room star
   await joinBooth(sam, code, "Sam");
   await expect(pick(sam)).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
-  // P15: Random in the panel's corner; the lobby still fits.
-  await expect(
-    page.getByTestId("pick-panel").getByRole("button", { name: "Random" }),
-  ).toBeVisible();
+  // P15: Random shows (changed by #67 P2: on the tabs' row, not in the panel's corner); the lobby still fits.
+  await expect(page.getByRole("button", { name: "Random" })).toBeVisible();
   expect(await fits(page)).toBe(true);
   // P14: Leave goes home.
   await sam.getByRole("button", { name: "Leave room" }).click();
@@ -60,7 +58,8 @@ test("P15: Random: the panel keeps the pick until the roll lands", async ({ page
   await joinBooth(sam, code, "Sam");
   const title = page.getByTestId("pick-panel").getByRole("heading");
   await expect(title).toContainText("Colour Match");
-  await page.getByTestId("pick-panel").getByRole("button", { name: "Random" }).click();
+  // (Changed by #67 P2: Random on the tabs' row.)
+  await page.getByRole("button", { name: "Random" }).click();
   await page.waitForTimeout(800);
   // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #66, Dialed In too.)
   await expect(title).toContainText("Colour Match");

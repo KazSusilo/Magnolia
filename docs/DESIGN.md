@@ -464,10 +464,27 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   activity to start". Ready names your own pick; the room starts it only when both picks are the same available
   activity. Changing your pick clears both Readys. "What shall we do?" is a heading for screen readers only.
 - **Built, hidden until useful:** the group tabs (All, Make, Play, Spend time) appear at 7 activities
-  (`TABS_FROM`); **Random** at 2 available (`RANDOM_FROM`). Random is chosen by the room (`roll`, secure random,
+  (`TABS_FROM`; since #67: always, see below); **Random** at 2 available (`RANDOM_FROM`). Random is chosen by the room (`roll`, secure random,
   never the one you're both on when there's another, once per room every 3 s), sets both picks and clears the
   Readys; both screens play the same roll (a highlight running through the list, slowing down, about 2.5 s), and
   picks and Ready wait for it. It never starts anything.
+
+### The lobby, since #67 (Versus and Co-op)
+
+- **The tabs, always:** All · Versus (`play`: Colour Match, Suit Yourself, Dialed In) · Co-op (`make`: Photobooth,
+  Doodle), on a row of their own above the list and the panel, with **Random** at the row's right end (no longer in
+  the panel's corner). A group with nothing in it has no tab (Spend time, today). Each tab keeps your dot and your
+  partner's.
+- **Random from the open tab:** the `roll` message says the tab (`all` or a group; anything else is a bad message;
+  none, from an older page, is All). The room picks from the available ones in that tab (one: that one, even if
+  you're both on it; none: refused, "Nothing to pick here yet."), and the roll keeps the tab, so both screens go to
+  it, play the roll through its list, and stay there. Still one roll per room every 3 s. The room's list of
+  activities has each one's group, and a test checks it against the website's.
+- **Sizes:** the cameras are 3.5 rem (the tabs' row) shorter than before, `calc(100dvh - 31rem)`, so the lobby still
+  fits 1280 × 800 (measured: nothing to spare, every pick). The list and the panel are as wide as the cameras,
+  never narrower than 64 rem (1,024 px); from 1,536 px wide, with the cards at least 68 rem wide (a container
+  query: no names cut on a wide, short laptop), the list takes 2 parts to the panel's 3 and its pills go into two
+  columns from 5. Layout keeps the old camera height (it has no tabs' row).
 
 ### The website side
 
@@ -1027,3 +1044,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 228 | Dialed In's page picture scores as the game does                                                                                      | The mockup's numbers (the first, straight-line scoring)                   | The picture shows the game as it plays (#66)                                                                                                                                               |
 | 229 | Dialed In's `no_answers`: rounds one of you didn't answer                                                                             | Rounds nobody won (Colour Match's)                                        | Two bad misses win nobody too, but they answered (#66)                                                                                                                                     |
 | 230 | Dialed In's knob turns exactly with its arrow while it's moved every frame (dragging; the page's picture tuning); it glides otherwise | The 450 ms glide always                                                   | A glide restarted every frame lags behind, then jumps (the owner, #66)                                                                                                                     |
+| 231 | The lobby's tabs always (All, Versus, Co-op), Random at their row's end, from the open tab; cards as wide as the cameras              | Tabs from 7; Random in the panel, from all; cards 1,024 px                | The owner, mockup rounds 9–11 (#67): the kinds of game shown now, room for more games, the cards lined up with the cameras                                                                 |

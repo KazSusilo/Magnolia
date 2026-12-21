@@ -42,6 +42,7 @@ spec is the agreement for one PR.
 | #63                     | [Dialed In (the listening game)](63-dialed-in.md)                                                                     | Implemented in #63, #65, #66                |
 | #67                     | [The lobby: Versus and Co-op, Random in the open tab, cards as wide as the cameras](67-lobby-versus-coop.md)          | Implemented in #67                          |
 | #68                     | [Stacked (the counting game)](68-stacked.md)                                                                          | Implemented in #68, #71, #73                |
+| #74                     | [Stacked, a new pile every round](74-stacked-random.md)                                                               | Implemented in #74                          |
 | #75                     | [Faster, steadier browser tests (games in Chrome, a test-only fast clock, the flaky tests fixed)](75-faster-tests.md) | Implemented in #75                          |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)

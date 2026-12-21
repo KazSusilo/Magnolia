@@ -72,7 +72,7 @@ describe("#68 P1: the settings", () => {
   });
 });
 
-describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
+describe("#68 P2: ten rounds per level, the mockup's table exactly (#74 P2: the pattern rounds' missing cubes from a range; Hard 7 a 5 × 5 one high)", () => {
   const A = "appear";
   const F = "fly";
   it("Easy", () => {
@@ -82,10 +82,10 @@ describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
       { size: 3, show: F, ms: 3400, balls: 0, maxHeight: 2, min: 6, max: 9 },
       { size: 3, show: A, ms: 2600, balls: 0, maxHeight: 2, min: 7, max: 10 },
       { size: 4, show: F, ms: 3200, balls: 0, maxHeight: 2, min: 8, max: 12 },
-      { size: 4, show: A, ms: 1500, balls: 0, pattern: { layers: 1, gaps: 3 } },
+      { size: 4, show: A, ms: 1500, balls: 0, pattern: { layers: 1, minGaps: 2, maxGaps: 4 } },
       { size: 4, show: A, ms: 2200, balls: 0, maxHeight: 2, min: 9, max: 13 },
       { size: 4, show: F, ms: 2800, balls: 1, maxHeight: 2, min: 9, max: 14 },
-      { size: 4, show: A, ms: 1000, balls: 0, pattern: { layers: 1, gaps: 2 } },
+      { size: 4, show: A, ms: 1000, balls: 0, pattern: { layers: 1, minGaps: 2, maxGaps: 5 } },
       { size: 4, show: A, ms: 1800, balls: 1, maxHeight: 2, min: 10, max: 14 },
     ]);
   });
@@ -96,10 +96,10 @@ describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
       { size: 3, show: A, ms: 2600, balls: 0, maxHeight: 2, min: 8, max: 11 },
       { size: 4, show: F, ms: 3000, balls: 0, maxHeight: 2, min: 9, max: 12 },
       { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 2, min: 10, max: 14 },
-      { size: 4, show: A, ms: 1200, balls: 0, pattern: { layers: 1, gaps: 3 } },
+      { size: 4, show: A, ms: 1200, balls: 0, pattern: { layers: 1, minGaps: 2, maxGaps: 5 } },
       { size: 4, show: F, ms: 2800, balls: 1, maxHeight: 2, min: 11, max: 15 },
       { size: 4, show: A, ms: 2000, balls: 1, maxHeight: 3, min: 12, max: 16 },
-      { size: 4, show: A, ms: 900, balls: 0, pattern: { layers: 1, gaps: 2 } },
+      { size: 4, show: A, ms: 900, balls: 0, pattern: { layers: 1, minGaps: 2, maxGaps: 5 } },
       { size: 4, show: F, ms: 2600, balls: 2, maxHeight: 3, min: 13, max: 18 },
     ]);
   });
@@ -108,12 +108,12 @@ describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
       { size: 3, show: A, ms: 2800, balls: 0, maxHeight: 2, min: 7, max: 10 },
       { size: 4, show: F, ms: 3000, balls: 0, maxHeight: 2, min: 10, max: 14 },
       { size: 4, show: A, ms: 2400, balls: 0, maxHeight: 3, min: 12, max: 16 },
-      { size: 5, show: A, ms: 900, balls: 0, pattern: { layers: 1, gaps: 3 } },
+      { size: 5, show: A, ms: 900, balls: 0, pattern: { layers: 1, minGaps: 2, maxGaps: 5 } },
       { size: 4, show: F, ms: 2800, balls: 1, maxHeight: 3, min: 13, max: 18 },
       { size: 5, show: A, ms: 2000, balls: 1, maxHeight: 3, min: 15, max: 20 },
-      { size: 4, show: A, ms: 800, balls: 0, pattern: { layers: 2, gaps: 4 } },
+      { size: 5, show: A, ms: 800, balls: 0, pattern: { layers: 1, minGaps: 3, maxGaps: 5 } },
       { size: 5, show: F, ms: 2400, balls: 2, maxHeight: 3, min: 17, max: 23 },
-      { size: 5, show: A, ms: 600, balls: 0, pattern: { layers: 1, gaps: 4 } },
+      { size: 5, show: A, ms: 600, balls: 0, pattern: { layers: 1, minGaps: 3, maxGaps: 5 } },
       { size: 5, show: A, ms: 1600, balls: 2, maxHeight: 4, min: 20, max: 28 },
     ]);
   });
@@ -121,7 +121,7 @@ describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
     const most = (lv: "easy" | "normal" | "hard") =>
       Math.max(
         ...STACKED_LEVELS[lv].map((r) =>
-          r.pattern ? r.size * r.size * r.pattern.layers - r.pattern.gaps : r.max!,
+          r.pattern ? r.size * r.size * r.pattern.layers - r.pattern.minGaps : r.max!,
         ),
       );
     expect([most("easy"), most("normal"), most("hard")]).toEqual([14, 18, 28]);
@@ -135,7 +135,7 @@ describe("#68 P2: ten rounds per level, the mockup's table exactly", () => {
       show: "appear",
       ms: 600,
       balls: 0,
-      pattern: { layers: 1, gaps: 4 },
+      pattern: { layers: 1, minGaps: 3, maxGaps: 5 },
     });
     expect(() => stackedRule("easy", 10)).toThrow();
     expect(() => stackedRule("easy", -1)).toThrow();
@@ -260,7 +260,7 @@ describe("#68 P5: counts stay hidden", () => {
     round: {
       startedAt: 0,
       pausedAt: null,
-      pileId: 7,
+      from: "live" as const,
       pile,
       locked: { host: counts.host !== null, guest: counts.guest !== null },
       counts,

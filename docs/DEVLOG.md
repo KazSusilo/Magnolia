@@ -2150,3 +2150,45 @@ tests and config check, the rename tests (the partner saw "L"), the slow-network
 planted, 31 caught (5 survived at first and their tests were sharpened; the one left is Suit Yourself's Again on the
 fast clock, which no fast test plays for real). 2 reviews: a threat review (no gaps) and an independent code review
 (0 high, 5 medium, 6 low: all handled).
+
+## 50. Stacked, a new pile every round
+
+**When:** PR opened 2026-12-21 · **Version:** 1.4.2 (a fix)
+
+**What:** the owner's ask: "nothing to be repeatable". Every Stacked pile is now built live by the room, a new one
+every round from a new secure seed, with its count as likely as any other in its round's range; pattern rounds pick
+how many cubes are missing from a range too. The levels still get harder round by round. The 3,000 piles made ahead
+of time are kept only as a rare fallback (under 1 in 1,000 rounds, tested), counted in the stats as `banked`.
+
+**Story beats:**
+
+1. The finding: the old generator stopped denting at its round's smallest count, so random rounds landed there
+   40-58% of the time (Easy round 1 was 4 cubes 55% of the time), and every pattern round always had the same
+   answer. Now Easy round 1 is 4, 5 and 6 cubes about a third each.
+2. The problem: a whole pile could take 719 ms, and the free plan gives a wake-up about 10 ms, with a clock that
+   stands still while code runs. The answer: the generator stops after a fixed number of checks (12, 4 or 2 by
+   size) and picks up where it stopped on the next alarm, chained "now".
+3. The owner's question, "How can we guarantee that the map will be ready?": the fastest possible round is 3.8 s,
+   and 7 slices in that time is enough (measured on 1,000 games per level at that pace: none late); in practice the
+   9 piles are built in about a second.
+4. Starting each try near its count makes a Hard game 23 slices instead of 140. The owner's condition was that it
+   stays genuinely random, so the spec's P12 table shows both columns honestly: the count just as even, up to a
+   fifth fewer shapes on the small piles.
+5. The room remembers the last 30 piles it showed (3 games) and never shows one again; forgotten when the room
+   closes. It builds at most 1,000 slices an hour, and nothing while the brake is on.
+6. CI: the statistics tests build 30,000 piles and took 10 minutes under coverage; they now run straight after the
+   coverage run, without it, in about 30 s.
+7. The independent review's high: a reload in a new tab lost the building's records (or rolled them back, so a
+   round 1 already shown could come back). Seen failing in 3 tests, fixed: the newest copy now goes with the new
+   tab.
+
+**Numbers:** shared 637 (538 + the 99 statistics tests), realtime 918, web 1,498 tests (after rebasing onto #75), all passing. Seen failing
+first: 10 shared, 16 of the 21 room tests (5 passed rightly: things the old room already didn't do), 3 web; the
+review's fixes another 6 (3 for the reload, the brake's 40 log lines in 40 messages, the bank's memory, a slice
+that really throws). Measured with the shipped code (1,000 per round, the laptop): a Hard game's 9 piles take 22.7
+slices on average, 37 at most; a slice 2.3 ms at the 99.9th percentile, 2.6 ms at the most; the most checks any pile
+took 40 (the give-up is 400). Mutations: 30 planted, 28 caught. Of the survivors, 1 showed a duplicate that did nothing
+(removed); one more at first looked the same (the alarm kick) but was hidden by the test runner, so it is back with a
+test; and 1 can't make a difference today (rule 5 on a one-high block: none hid a cube in 30,651). An
+independent review: 1 high (the reload), 2 medium (two tests missing or too weak), 4 low; all fixed. Browser tests: Stacked's on the laptop in Chrome and Firefox (17 passed: whole games in Chrome, the smoke test in both, #75's lanes), the rest on CI. Still to do before merging: the preview deploy's check of the real alarm CPU time and the time between
+chained alarms (P11).

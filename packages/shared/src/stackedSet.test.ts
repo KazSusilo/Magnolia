@@ -192,11 +192,14 @@ describe("#68 P3: the pile set's format", () => {
   });
 });
 
-describe("#68 P3: every pile in the set is fair (all 3,000)", () => {
-  it("100 piles for each round of each level", () => {
+describe("#68 P3: every pile in the set is fair (all 3,000; #74 P7: the bank, remade for the new table)", () => {
+  it("100 piles for each round of each level, all different within a round (#74 P7)", () => {
     for (const lv of LEVELS) {
       expect(STACKED_SET[lv]).toHaveLength(10);
-      for (const round of STACKED_SET[lv]) expect(round).toHaveLength(100);
+      for (const round of STACKED_SET[lv]) {
+        expect(round).toHaveLength(100);
+        expect(new Set(round).size).toBe(100);
+      }
     }
   });
 
@@ -223,9 +226,11 @@ describe("#68 P3: every pile in the set is fair (all 3,000)", () => {
           if (unknowable(h, p.at)) say("a cube could hide (rule 5)");
           // Its range, or its pattern with all its gaps.
           if (rule.pattern) {
-            const { layers, gaps } = rule.pattern;
+            // (#74 P2: how many are missing comes from the round's range.)
+            const { layers, minGaps, maxGaps } = rule.pattern;
             const flat = h.flat();
-            if (flat.filter((x) => x === layers - 1).length !== gaps) say("not all its gaps");
+            const gaps = flat.filter((x) => x === layers - 1).length;
+            if (gaps < minGaps || gaps > maxGaps) say(`${gaps} missing, out of its range`);
             if (flat.some((x) => x !== layers && x !== layers - 1)) say("not its pattern");
             if (count !== rule.size * rule.size * layers - gaps) say("the pattern's count");
           } else {
@@ -277,18 +282,17 @@ describe("#68 P3: every pile in the set is fair (all 3,000)", () => {
   );
 });
 
-describe("#68 P3: the generator (how the set was made)", () => {
-  // (The slowest part of making a pile, hence its own time limit; CI's machines are about 4× slower.)
-  it("makes fair piles, the same from the same seed", () => {
-    for (const lv of LEVELS)
-      STACKED_LEVELS[lv].forEach((rule, i) => {
-        const p = makePile(1000 + i, rule);
-        expect(looksRight(p.heights), `${lv} ${i + 1}`).toBe(true);
-        expect(unknowable(p.heights, p.at), `${lv} ${i + 1}`).toBe(false);
-        expect(decodePile(encodePile(p), rule)).toEqual(p);
-      });
-    expect(makePile(1009, STACKED_LEVELS.hard[9]!)).toEqual(
-      makePile(1009, STACKED_LEVELS.hard[9]!),
-    );
-  }, 60_000);
+describe("#68's generator, kept for the page's picture (#73)", () => {
+  // (#74: the room and the bank use the new generator, ./stackedMaker.ts, tested in stackedMaker*.test.ts. The page's
+  // picture still draws the mockup's own piles: Easy round 2's rule, seeds 7 to 11.)
+  it("makes fair piles for Easy round 2, the same from the same seed", () => {
+    const rule = STACKED_LEVELS.easy[1]!;
+    for (let seed = 7; seed <= 11; seed++) {
+      const p = makePile(seed, rule);
+      expect(looksRight(p.heights)).toBe(true);
+      expect(unknowable(p.heights, p.at)).toBe(false);
+      expect(decodePile(encodePile(p), rule)).toEqual(p);
+      expect(makePile(seed, rule)).toEqual(p);
+    }
+  });
 });

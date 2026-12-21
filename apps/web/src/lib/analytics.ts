@@ -111,7 +111,8 @@ const EVENTS = {
   /**
    * #73 (#68 P18): one a game, from the host, to tune the levels: the level; how many rounds each of you got exactly
    * ("7-4"); each round's two misses in whole cubes, no sign ("0-1,2-0"); each round's two times to one decimal (0-60 s,
-   * "2.4-2.8"); a draw; how many rounds the 60 s locked someone in. The host's first. No counts, piles, names or codes.
+   * "2.4-2.8"); a draw; how many rounds the 60 s locked someone in; #74: how many rounds took a bank pile. The host's
+   * first. No counts, piles, names or codes.
    */
   stacked_done: {
     booth,
@@ -124,6 +125,8 @@ const EVENTS = {
     ),
     draw: yesNo,
     auto_locked: whole(0, 10),
+    /** #74 P7: how many of the 10 rounds took a bank pile. */
+    banked: whole(0, 10),
   },
   /** #62 P20: one a game: how long (turns), how often time ran out, and win or draw. Nothing else (the owner). */
   suit_yourself_done: {

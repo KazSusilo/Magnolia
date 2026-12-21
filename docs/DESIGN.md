@@ -611,13 +611,24 @@ A listening game, refereed by the room like Colour Match (`packages/shared/src/d
 A counting game, refereed by the room like Dialed In (`packages/shared/src/stacked.ts`, the promises in
 `docs/specs/68-stacked.md`):
 
-- **The piles:** a fixed set made ahead of time (`packages/shared/src/stackedSet.ts`, by
-  `packages/shared/scripts/make-stacked-piles.ts`): 100 for each of the 10 rounds of each level, each checked by the
-  tests against the five fairness rules the owner found in the mockup (every stack's top shows; it can't be read as a
-  different pile; no false walls; separate clumps never touch in the picture; nowhere a cube could hide). The room
-  picks one at random as each round's 3-2-1 starts and sends it then; it never makes piles (the free plan allows
-  about 10 ms of computer time a message, and making one takes about 7 ms with no upper bound). Only the room
-  imports the set (87 KB of code); the website gets each pile in a message.
+- **The piles (since #74, `docs/specs/74-stacked-random.md`):** built live by the room, a new one every round
+  (`packages/shared/src/stackedMaker.ts`). Each pile picks its count evenly from its round's range (pattern rounds:
+  how many are missing), then builds a pile with exactly that many cubes that passes the five fairness rules the
+  owner found in the mockup (every stack's top shows; it can't be read as a different pile; no false walls; separate
+  clumps never touch in the picture; nowhere a cube could hide). The generator works in **slices** (at most 12 checks
+  on a 3 × 3 pile, 4 on a 4 × 4, 2 on a 5 × 5, about 2-3 ms) and picks up where it stopped, one slice per alarm,
+  alarms chained "now": the free plan allows about 10 ms of computer time a wake-up, and inside it the clock stands
+  still, so the work is counted in checks, not timed. Round 1's pile for each level is built when Stacked is picked;
+  rounds 2-10 from the game's start (a Hard game: 23 slices on average, at most 37 in 1,000). The room remembers the
+  last 30 piles it showed (3 games, a short fingerprint each, forgotten when the room closes) and never shows one
+  again. Built piles and seeds stay in the connections' records; a pile reaches the browsers only as its round's 3-2-1
+  starts.
+- **The bank, a rare fallback:** the fixed set of #68 (`packages/shared/src/stackedSet.ts`, by
+  `packages/shared/scripts/make-stacked-piles.ts`, remade with the new generator: 100 different piles for each of the
+  10 rounds of each level, each checked by the tests against the five rules). A round takes a random bank pile (not
+  one of the last 3 games') only if its pile isn't built in time (under 1 in 1,000 rounds, tested), a pile gives up
+  (400 checks, or a slice cut off twice), the room hit its 1,000 slices an hour, or the brake (#40) is on. Each round
+  says where its pile came from, and `stacked_done` counts `banked`. Only the room imports the set (87 KB of code).
 - **The clock:** the room's start time, then 3 s of 3-2-1, the pile for its round's time (0.6–3.4 s), then counting
   for up to 60 s. The browsers count the moments from the start time; the room sets one alarm, for 1 s after the
   60 s. Someone away: the round stands still; back, it carries on.
@@ -1111,3 +1122,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 244 | A test-only fast game clock (4×), on only with `E2E_FAST_CLOCK=true` and a loopback address; the test build only on the website       | Shorter settings for tests; faking time in the browser                    | Real rooms and screens, just quicker; two locks production never meets; 8× was too fast for CI's iPhone, 16× broke real moments (#75)                                                      |
 | 245 | After "Changing names too quickly", the browser sends your latest name again 1.1 s later, up to 3 times a change                      | A shorter room limit; waiting for your next change                        | The latest name always wins, with the room's 1 s limit unchanged and no endless messages (#75)                                                                                             |
 | 246 | Build the site once a shard, not once a run                                                                                           | One build job shared by all shards                                        | Measured: the build is 15–22 s; a separate job would make the run slower (#75)                                                                                                             |
+| 247 | Stacked builds its piles live in the room, in slices of a fixed number of checks, one an alarm; the 3,000-pile set only a fallback    | The set only (#68); a pile built whole in one message                     | The owner: "nothing to be repeatable". The clock stands still while code runs, so only counted work is sure to fit 10 ms; a whole pile took up to 719 ms (#74)                             |
+| 248 | Each try starts within 3 cubes of its count (a staircase near the target)                                                             | Start anywhere and dent down                                              | Up to a fifth fewer shapes on small piles, the count as even; a Hard game 23 slices on average against 140, the most checks a pile took 40 against 742 (#74, the owner's condition: P12)   |
+| 249 | No pile from the room's last 3 games (30 fingerprints, in the connections' records, forgotten when the room closes)                   | Remember forever; per player                                              | The owner; no storage write, nothing about people kept                                                                                                                                     |
+| 250 | A room builds at most 1,000 slices an hour, and none while the brake is on                                                            | No cap                                                                    | Nothing a person does can make a room build more; the cost of a game has a ceiling (a Hard game at most 50 alarms)                                                                         |

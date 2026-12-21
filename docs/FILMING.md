@@ -936,3 +936,25 @@ one; the lane check failing when a whole-game test is left in Firefox; the renam
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/75-faster-tests.md` (the measurements, promises and Changes);
 the `progress/75-faster-tests` tag when it merges.
+
+## Chapter 40: Stacked, a new pile every round (#74)
+
+**Goal:** the owner's ask, "nothing to be repeatable": every round a new pile, built live by the room, its count as
+likely as any other, still getting harder round by round.
+
+**Key moments**
+
+- The finding: the old piles landed on their round's smallest count 40-58% of the time (Easy round 1: 4 cubes 55% of
+  the time), and two rounds always had the same answer.
+- The problem: a whole pile could take 719 ms, and the free plan gives a wake-up about 10 ms, with a clock that stands
+  still. The answer: build in slices of counted checks, one an alarm, picking up where it stopped.
+- "How can we guarantee that the map will be ready?": 7 slices per fastest-possible round is enough; measured on
+  1,000 games per level, then the bank as a rare fallback (under 1 in 1,000, tested).
+- The owner's condition: starting near the count must stay genuinely random. The honest table: up to a fifth fewer
+  shapes on small piles, the count just as even, and 6× less work.
+
+**Show on screen:** two games side by side, different piles every round; the spec's P12 table (with and without the
+shortcut); the statistics tests running; `docs/specs/74-stacked-random.md`.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/74-stacked-random.md`; the `progress/74-stacked-random` tag
+when it merges.

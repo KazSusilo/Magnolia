@@ -75,13 +75,14 @@ const played = (
   counts: [number, number],
   ms: [number, number],
   auto: [boolean, boolean] = [false, false],
+  from: "live" | "bank" = "live",
 ): Played => {
   const totals = {
     host: ms[0] + 5000 * Math.abs(counts[0] - 5),
     guest: ms[1] + 5000 * Math.abs(counts[1] - 5),
   };
   return {
-    pileId: 42,
+    from,
     pile: PILE,
     count: 5,
     counts: { host: counts[0], guest: counts[1] },
@@ -98,7 +99,7 @@ const playing = room({
   round: {
     startedAt: 0,
     pausedAt: null,
-    pileId: 3,
+    from: "live",
     pile: PILE,
     locked: { host: false, guest: false },
     counts: { host: null, guest: null },
@@ -107,14 +108,15 @@ const playing = room({
   },
 });
 const reveal = room({ screen: "reveal", rounds: [played([5, 4], [2400, 2800])] });
-// (Ten rounds: the host perfect 7 times, the guest 5; 60 s locked someone in on rounds 4 and 9.)
+// (Ten rounds: the host perfect 7 times, the guest 5; 60 s locked someone in on rounds 4 and 9; #74: rounds 2 and 6
+// took a bank pile.)
 const ROUNDS: Played[] = [
   played([5, 4], [2400, 2800]),
-  played([5, 5], [3150, 1949]),
+  played([5, 5], [3150, 1949], [false, false], "bank"),
   played([7, 5], [2100, 2400]),
   played([5, 0], [12_345, 60_000], [false, true]),
   played([5, 6], [1000, 999]),
-  played([5, 5], [4000, 4000]),
+  played([5, 5], [4000, 4000], [false, false], "bank"),
   played([4, 5], [2000, 3000]),
   played([5, 3], [2500, 2500]),
   played([0, 5], [60_000, 60_000], [true, true]),
@@ -196,6 +198,7 @@ describe("#73 (#68 P18): stacked_done, once a game", () => {
           "2.4-2.8,3.2-1.9,2.1-2.4,12.3-60.0,1.0-1.0,4.0-4.0,2.0-3.0,2.5-2.5,60.0-60.0,1.2-5.7",
         draw: false,
         auto_locked: 2,
+        banked: 2,
         lang: expect.any(String),
       },
     ]);
@@ -206,7 +209,13 @@ describe("#73 (#68 P18): stacked_done, once a game", () => {
     play(lobby, settings, room({ screen: "end", rounds: same, settings: { level: "easy" } }));
     await flush();
     expect(events("stacked_done")).toEqual([
-      expect.objectContaining({ level: "easy", draw: true, perfects: "10-10", auto_locked: 0 }),
+      expect.objectContaining({
+        level: "easy",
+        draw: true,
+        perfects: "10-10",
+        auto_locked: 0,
+        banked: 0,
+      }),
     ]);
   });
 
@@ -246,6 +255,7 @@ describe("#73 (#68 P18): stacked_done, once a game", () => {
       seconds: ten("60.0-0.0"),
       draw: false,
       auto_locked: 10,
+      banked: 10,
     };
     const kept = (props: Record<string, unknown>) =>
       cleanEvent({ event: "stacked_done", properties: props })?.properties ?? {};
@@ -261,6 +271,12 @@ describe("#73 (#68 P18): stacked_done, once a game", () => {
     expect(kept({ ...ok, perfects: 7 })).not.toHaveProperty("perfects");
     expect(kept({ ...ok, auto_locked: 11 })).not.toHaveProperty("auto_locked");
     expect(kept({ ...ok, auto_locked: -1 })).not.toHaveProperty("auto_locked");
+    // (#74 P7: how many rounds took a bank pile, 0-10, a whole number.)
+    expect(kept({ ...ok, banked: 0 })).toMatchObject({ banked: 0 });
+    expect(kept({ ...ok, banked: 11 })).not.toHaveProperty("banked");
+    expect(kept({ ...ok, banked: -1 })).not.toHaveProperty("banked");
+    expect(kept({ ...ok, banked: 2.5 })).not.toHaveProperty("banked");
+    expect(kept({ ...ok, banked: "2" })).not.toHaveProperty("banked");
     expect(kept({ ...ok, draw: "no" })).not.toHaveProperty("draw");
     // (Misses are whole numbers 0-99; no sign, no counts.)
     expect(kept({ ...ok, off: "0-100" })).not.toHaveProperty("off");

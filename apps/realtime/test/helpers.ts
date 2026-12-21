@@ -4,6 +4,8 @@ import { hashIdentity, ipBucket } from "../src/identity";
 import { generateDeviceId, parseServerMessage, type ServerMessage } from "@magnolia/shared";
 import { expect, vi } from "vitest";
 import { SITEVERIFY_URL } from "../src/turnstile";
+import { stackedJob, stackedWork, type StackedDifficulty } from "@magnolia/shared";
+import { STACKED_SET } from "@magnolia/shared/stacked-set";
 
 export const BASE = "http://realtime.test";
 export const ORIGIN = "http://127.0.0.1:3000"; // allowed in vitest.config.ts
@@ -374,4 +376,23 @@ export async function startPhotobooth(room: Pick<PairRoom, "host" | "guest">) {
   for (const who of [room.host, room.guest]) {
     for (;;) if ((await who.next("booth")).booth.step === "layout") break;
   }
+}
+
+/** The building's record at its largest (P11): every field full, and a 5 × 5 pile half built. */
+export function worstMaker() {
+  const longest = (l: StackedDifficulty) =>
+    STACKED_SET[l].flat().reduce((x, y) => (y.length > x.length ? y : x), "");
+  let job = stackedJob("hard", 9, 0xffffffff);
+  for (let i = 0; i < 6 && job.state === "building"; i++) job = stackedWork(job, 1);
+  return {
+    v: Number.MAX_SAFE_INTEGER,
+    first: { easy: longest("easy"), normal: longest("normal"), hard: longest("hard") },
+    game: { level: "hard", piles: Array(10).fill(longest("hard")) },
+    job,
+    repeats: 3,
+    inFlight: 2,
+    hour: { slices: 1000, resetAt: Number.MAX_SAFE_INTEGER },
+    recent: Array(30).fill("zzzzzzz"),
+    lastSlice: { checks: 12, size: 5 },
+  };
 }

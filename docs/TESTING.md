@@ -557,3 +557,19 @@ themselves, never the lobby's card of the same name, and Ready is pressed only o
 
 **Build once: not done.** Sharing one `next build` between the shards was measured and dropped: the build is
 15–22 s a shard, and a separate build job would have to finish before any shard starts, making the run slower.
+
+## Random, tested with statistics (#74)
+
+Stacked's piles are now built live, so the tests can't check every pile the room will ever show. Instead they build
+1,000 piles for every round of every level (30,000), exactly as the room does (in slices, each saved as JSON and read
+back), from fixed seeds, so the statistics never flake: the same seeds give the same piles on every machine. Each pile
+is checked against all five rules, its round's range or pattern, and its balls. The counts are checked with a
+chi-square test (how far the counts are from an even split; each round's value must be under its 99.9% line, the
+literal numbers from the spec) and each count's share within half to one and a half times an even share. Variety is
+a floor of different piles per 1,000 for each round, 90% of what was measured. The three files (one a level,
+`packages/shared/src/stackedMaker.<level>.test.ts`) run side by side in about 30 s, without coverage (under coverage
+they took 10 minutes); the same command runs them right after the coverage run. The room's side (alarms, the bank,
+the caps, the brake) runs in Cloudflare's own runtime (`apps/realtime/test/stackedRandom74.test.ts`) with the clock a
+year ahead, so the test runner's real alarms never go off by themselves and every alarm is run and counted by the
+test. Known gap: the CPU time of a slice on Cloudflare can't be measured in tests (the clock stands still); it's
+counted in checks, measured on the laptop (2.6 ms at the most), and checked on the preview deploy.

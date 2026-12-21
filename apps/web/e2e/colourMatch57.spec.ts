@@ -219,22 +219,22 @@ test.describe("#57 Colour Match, on the fast clock (#75 P3)", { tag: "@colour-ma
       // (Chrome only, #75 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 3 s.)
       test.setTimeout(90_000);
       const { sam } = await inColourMatch(page, browser);
-      for (const p of [page, sam.page]) {
-        await p
-          .getByRole("group", { name: "See the colour for" })
-          .getByRole("button", { name: "1s", exact: true })
-          .click();
-        await p.waitForTimeout(300);
-        await p
-          .getByRole("group", { name: "Time to answer" })
-          .getByRole("button", { name: "10s", exact: true })
-          .click();
-        await p.waitForTimeout(300);
-        await p
-          .getByRole("group", { name: "Match" })
-          .getByRole("button", { name: "Best of 7", exact: true })
-          .click();
-      }
+      // (One choice at a time, each once the room has the last: it ignores a second change from the same person within
+      // 250 ms of the last one reaching it, and on CI's busy machines two clicks 0.3 s apart arrived closer than that:
+      // a choice lost, the settings different, Ready never enabled. Seen once on this PR's CI.)
+      for (const p of [page, sam.page])
+        for (const [group, name] of [
+          ["See the colour for", "1s"],
+          ["Time to answer", "10s"],
+          ["Match", "Best of 7"],
+        ]) {
+          const choice = p
+            .getByRole("group", { name: group })
+            .getByRole("button", { name, exact: true });
+          await p.waitForTimeout(300);
+          await choice.click();
+          await expect(choice).toHaveAttribute("aria-pressed", "true");
+        }
       for (const p of [page, sam.page]) {
         await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
         await p.getByRole("button", { name: "Ready" }).click();

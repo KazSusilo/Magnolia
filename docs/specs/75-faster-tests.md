@@ -298,6 +298,9 @@ score compared mid-count; the settings check matching the lobby card.
   - **Decision 6:** after a "too quickly" refusal the browser sends your latest name again 1.1 s later if the room
     still has another, up to 3 times a change (a room that keeps refusing: no endless messages); however late the
     refusal comes back (after the review: a slow network).
+  - **Colour Match's best of 7** (on the fast clock) flaked once on this PR's CI: it changed three settings 0.3 s
+    apart, and the room ignores a second change within 250 ms of the last reaching it, so on a busy machine one was
+    lost and Ready stayed off. Each choice now waits until the room has it, as the other settings helpers do.
   - **P10:** the one-off repeat job is `.github/workflows/repeat75.yml`, removed before merging.
   - **After the review** (independent, from the code and this spec): Suit Yourself's "a miss hands over" and "a
     reload mid-game" moved to real speed (a turn of a few seconds could time out under them); Colour Match's Lock-in press follows

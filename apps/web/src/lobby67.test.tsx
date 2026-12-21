@@ -349,7 +349,7 @@ describe("P5: the two lists agree", () => {
 
   it("the website's and the room's lists: the same games, in the same order, in the same groups", async () => {
     // (Word Chain is the room's only, not on the website yet: Coming back later. Stacked (#68) is on the website
-    // only behind the preview switch until its part 3, #69 the screens.)
+    // only behind the preview switch until its part 3, #71 the screens.)
     const site = (await siteList("")).map((a) => [a.id, a.group]);
     expect(site).toEqual(roomList(["word-chain", "stacked"]));
     const previewed = (await siteList("stacked")).map((a) => [a.id, a.group]);

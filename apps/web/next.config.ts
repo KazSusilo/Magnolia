@@ -28,7 +28,7 @@ export default function config(phase: string): NextConfig {
     // End-to-end tests export into their own folder. (Next's build cache still lives in .next, so don't run the
     // browser tests while `pnpm dev` is running: #44 review.)
     // A real build writes the site to out/ (what wrangler.jsonc serves); the static export puts it in distDir.
-    // (#69: a second test build, with a preview switch on, goes in its own folder.)
+    // (#71: a second test build, with a preview switch on, goes in its own folder.)
     distDir:
       process.env.MAGNOLIA_E2E === "1"
         ? (process.env.E2E_DIST_DIR ?? ".next-e2e")

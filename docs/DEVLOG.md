@@ -2026,4 +2026,12 @@ lobby only where it's on; never in production) until part 3.
    so Stacked's browser tests now run on their own copy of the website and room with the switch on, and every
    other test sees the lobby as it is today.
 
-**Numbers:** see the PR (filled in below once the last runs finish).
+**Numbers:** shared 513, realtime 857, web 1,426 tests (new: 66 web for Stacked's screens, seen failing first: 56 of
+58 before any screen existed (2 passed rightly: Next never at the last round, and nothing in the lobby with the switch
+off); the 8 added from the review each seen failing; updated: the lobby's two-lists check, with the switch on and
+off); browser tests: the full suite in 4 browsers (606 passed; 2 failed, both the lobby's Random test reading a local
+preview setting, fixed and passing 108/108 with the lobby's tests ×2 in 3 browsers), Stacked's 4 in 4 browsers ×3
+(47/48: once on Safari 10 key presses weren't counted, not seen again in 12 more); mutations: 27 planted, 27 caught
+(one earlier survivor, the 60 s lock-in's time, was equivalent and was replaced by one that tests the moment); 2
+independent reviews (code: 0 high, 2 medium (the pile after a pause, fixed; the 3-2-1's "3" short after Next, written down) and 4 low, fixed; fidelity: no unintended
+difference, 1 screenshot artefact retaken, the tie's two dots for the owner).

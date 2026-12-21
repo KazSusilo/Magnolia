@@ -3,10 +3,10 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
- * Progress screenshots of #69 (Stacked's screens), at the moments the fidelity review compares with the mockup, in
+ * Progress screenshots of #71 (Stacked's screens), at the moments the fidelity review compares with the mockup, in
  * light and dark, at 1280 × 800 and 1200 × 800. Real play on real servers: the count is read off the pile while it
  * shows, so each outcome is played for. Not a test: skipped unless asked.
- *   SCREENSHOTS=../../docs/progress/69-stacked-screens pnpm exec playwright test screenshots-69 --project=chromium
+ *   SCREENSHOTS=../../docs/progress/71-stacked-screens pnpm exec playwright test screenshots-71 --project=chromium
  * (DRAW=1 plays only a whole game of 60 s rounds, for the draw: about 11 minutes each.)
  */
 const dir = process.env.SCREENSHOTS;

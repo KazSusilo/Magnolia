@@ -7,7 +7,7 @@ const REALTIME_PORT = 8788;
 const REALTIME_URL = `http://127.0.0.1:${REALTIME_PORT}`;
 /** The local stand-in for Cloudflare's Turnstile script (e2e/fake-turnstile-server.mjs). */
 const FAKE_TURNSTILE_PORT = 3199;
-/** #69: a second copy of the website with Stacked's preview switch on, for its own tests only (`stacked69`). */
+/** #71: a second copy of the website with Stacked's preview switch on, for its own tests only (`stacked71`). */
 const PREVIEW_PORT = 3102;
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
 const PREVIEW_REALTIME_PORT = 8791;
@@ -25,10 +25,10 @@ const webEnv = {
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
-  // No preview switch here, whatever .env.local says (#69: the preview copy below has its own).
+  // No preview switch here, whatever .env.local says (#71: the preview copy below has its own).
   NEXT_PUBLIC_PREVIEW_ACTIVITIES: "",
 };
-// #69: the same, with Stacked switched on early (never in production), built into its own folder. The other tests
+// #71: the same, with Stacked switched on early (never in production), built into its own folder. The other tests
 // see the lobby as it is today (Stacked not in it yet: part 3 puts it there, and makes the lobby fit with it).
 const PREVIEW_BUILD = [
   `NEXT_PUBLIC_PREVIEW_ACTIVITIES=stacked NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
@@ -49,13 +49,13 @@ const realtime = (port: number, origin: string, state: string, preview: string) 
     "--var IP_HASH_SALT:e2e-not-secret",
     "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
     "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
-    // (#69: the room's preview switch matches its website's, whatever a local .dev.vars says.)
+    // (#71: the room's preview switch matches its website's, whatever a local .dev.vars says.)
     `--var PREVIEW_ACTIVITIES:${preview}`,
     // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
     `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
   ].join(" ");
 const realtimeCommand = realtime(REALTIME_PORT, BASE_URL, "e2e", "");
-// #69: the preview copy's own room server, with the same switch on (so neither Random nor the lists disagree).
+// #71: the preview copy's own room server, with the same switch on (so neither Random nor the lists disagree).
 const previewRealtimeCommand = realtime(
   PREVIEW_REALTIME_PORT,
   PREVIEW_URL,
@@ -186,7 +186,7 @@ export default defineConfig({
       // out/, through Cloudflare's own local server (wrangler dev), with the real site's address rules (_redirects)
       // and security headers (_headers). (The dev server built each page the first time it was opened, over a
       // minute on a busy laptop: every mass Safari failure happened on it.)
-      // (#69: then the preview copy's build, one after the other: they share Next's build cache.)
+      // (#71: then the preview copy's build, one after the other: they share Next's build cache.)
       command: `rm -rf .next-e2e-preview && pnpm exec next build && ${PREVIEW_BUILD} && pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e --ip 127.0.0.1 --port ${PORT}`,
       url: BASE_URL,
       env: webEnv,
@@ -194,7 +194,7 @@ export default defineConfig({
       timeout: 360_000,
     },
     {
-      // #69: the preview copy, served once its build (above) is done.
+      // #71: the preview copy, served once its build (above) is done.
       command: `until [ -f .next-e2e-preview/.built ]; do sleep 1; done; pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e-preview --ip 127.0.0.1 --port ${PREVIEW_PORT}`,
       url: PREVIEW_URL,
       reuseExistingServer: false,

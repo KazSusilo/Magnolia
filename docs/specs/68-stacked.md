@@ -1,6 +1,6 @@
 # 68: Stacked (the counting game)
 
-**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #69 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
+**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #71 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
 their numbers are set when they open (the 1.3.1 release takes one) · **Version:** 1.4.0 (a new activity: a minor version, released when all of them are in)
 
 ## Goal
@@ -160,12 +160,12 @@ top with a pill per round.
 1. **#67, the lobby** (its own spec): Versus / Co-op, Random in the open tab, cards as wide as the cameras.
 2. **#68, the rules on the server**: the shared rules (levels, piles, scoring, rounds), the room refereeing them,
    the messages. Nothing visible changes. P1–P9.
-3. **#69, the screens**, built from the mockup's own components, behind the preview switch
+3. **#71, the screens**, built from the mockup's own components, behind the preview switch
    (`PREVIEW_ACTIVITIES=stacked`). P10–P14.
-4. **#70, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
+4. **#72, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
 
 All four are built at once, each on top of the one before (the owner, 2026-12-20), so the whole game can be tried
-from #69 on; each is reviewed and merged in order, and the ones above are rebased after each merge.
+from #71 on; each is reviewed and merged in order, and the ones above are rebased after each merge.
 
 ## Matching the mockup (parts 2 and 3, the owner: "I don't wanna see deviations from it")
 
@@ -258,7 +258,7 @@ at its round's start, P5 hidden, one lock-in, 0–99, 0.5 s early, the time chec
 the grace, the stuck tab, a silent seat), P6 by the room, P7 Next, P8 Lobby / Again, P9 leaving at every moment, the
 record's size and the writes). The room's code is in `apps/realtime/src/room.ts` (search "Stacked").
 
-## Part 2, as built (#69)
+## Part 2, as built (#71)
 
 `apps/web/src/features/stacked/draw.tsx` (the mockup's drawing, carried over: the cube pile with its floor and balls,
 the counter's number, the padlock, the keys, the hold-to-repeat, the sum card and its timings), `Stacked.tsx` (the
@@ -270,9 +270,9 @@ the lilac window, the click padlock, the bounce count, the fixed sum card, the c
 behind the preview switch only (part 3 makes it live). Tests: `apps/web/src/features/stacked/Stacked.test.tsx` (P10
 the layout, names, colours, chip and pills; P11 each kind of pile, its timing and a pause mid-pile; P12 every line;
 P13 the sum's moments and who won; P14 the motion and less motion; P5 and P7 on screen: the stopwatch, the 60 s and
-its retry, Space; a second game; the keys; nothing sent while counting); `apps/web/e2e/stacked69.spec.ts` (two
+its retry, Space; a second game; the keys; nothing sent while counting); `apps/web/e2e/stacked71.spec.ts` (two
 browsers: settings agreeing and differing, a whole game at 1280 × 800 and at 1200 × 800 with no scrolling at every
-moment, Again, a reload mid-count); `apps/web/e2e/screenshots-69.spec.ts` (the fidelity review's screenshots, on
+moment, Again, a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
 request).
 
 ## Changes
@@ -343,3 +343,5 @@ request).
   on who won replaying the last round, the 60 s never retried and the keys on other layouts: all fixed, each with a
   test seen failing. The fidelity review (side by side in both modes at both widths, and line by line): no
   unintended difference; the Next button looked darker in the first screenshots (the mouse left over it), retaken.
+- 2026-12-20 (part 2, opening its PR): #69 and #70 went to the 1.3.1 and 1.4.0 release PRs, so part 2 is #71 and
+  part 3 #72 (the numbers above changed with them).

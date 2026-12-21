@@ -18,7 +18,7 @@ import { FakeStream, asStream } from "@/test/fakeMedia";
 import { RoomView } from "@/features/photobooth/RoomView";
 
 /**
- * #69 Stacked part 2: the screens (tests written from docs/specs/68-stacked.md, P10-P14, and the screens' side of
+ * #71 Stacked part 2: the screens (tests written from docs/specs/68-stacked.md, P10-P14, and the screens' side of
  * P1 and P5-P9, before the code). The room is a pretend server and the clock is faked. The numbers and words are the
  * spec's (and the mockup's), never read from the code's own constants.
  */
@@ -198,7 +198,7 @@ async function toLastReveal() {
 
 // --- P10: the layout ---
 
-describe("#69 P10: the layout", () => {
+describe("#71 P10: the layout", () => {
   it("the mockup's three columns at 1280 and up (you · the game · your partner), the game first on a narrow screen", async () => {
     await renderRoom(booth());
     const main = screen.getByTestId("stacked");
@@ -288,7 +288,7 @@ describe("#69 P10: the layout", () => {
 
 // --- P11: the pictures ---
 
-describe("#69 P11: the pictures", () => {
+describe("#71 P11: the pictures", () => {
   it("the cubes: every cube drawn (the hidden ones are under others), lilac stone, outlined; the dotted 5 × 5 floor", async () => {
     await renderRoom(revealing([played()]));
     const pile = within(screen.getByTestId("cc-window")).getByTestId("cube-pile");
@@ -400,7 +400,7 @@ describe("#69 P11: the pictures", () => {
 
 // --- P12: the words ---
 
-describe("#69 P12: the words, exactly the mockup's", () => {
+describe("#71 P12: the words, exactly the mockup's", () => {
   it("the settings: the name, the line, Difficulty and its three levels, How to play, the keys, the hint", async () => {
     await renderRoom(booth());
     expect(screen.getByRole("heading", { name: "Stacked" })).toBeTruthy();
@@ -665,7 +665,7 @@ describe("#69 P12: the words, exactly the mockup's", () => {
 
 // --- The screens' side of P5 and P7: counting, the keys, the clock ---
 
-describe("#69 P5 on screen: counting", () => {
+describe("#71 P5 on screen: counting", () => {
   it("your count starts at 0; − / + (F / J) step it; never under 0 nor over 99", async () => {
     await renderRoom(playing());
     toCounting();
@@ -827,7 +827,7 @@ describe("#69 P5 on screen: counting", () => {
   });
 });
 
-describe("#69 P7 on screen: Next, and Space", () => {
+describe("#71 P7 on screen: Next, and Space", () => {
   it("Next sends your Ready for the round you saw", async () => {
     const ws = await renderRoom(revealing([played(), played()]));
     fireEvent.click(screen.getByRole("button", { name: /^Next/ }));
@@ -890,7 +890,7 @@ describe("#69 P7 on screen: Next, and Space", () => {
   });
 });
 
-describe("#69: a second game (Again)", () => {
+describe("#71: a second game (Again)", () => {
   it("its rounds play out as the first's: “Both locked in!” for 0.8 s, the reveal slides away", async () => {
     const ws = await renderRoom(playing());
     toCounting();
@@ -911,7 +911,7 @@ describe("#69: a second game (Again)", () => {
   });
 });
 
-describe("#69: the keys, only where they belong", () => {
+describe("#71: the keys, only where they belong", () => {
   it("not with Ctrl or ⌘ (Ctrl+F finds in the page), nor in the Leave room pop-up", async () => {
     await renderRoom(playing());
     toCounting();
@@ -941,7 +941,7 @@ describe("#69: the keys, only where they belong", () => {
 
 // --- P13: the reveal's sum, the mockup's timings ---
 
-describe("#69 P13: the reveal's sum, the mockup's timings", () => {
+describe("#71 P13: the reveal's sum, the mockup's timings", () => {
   const delay = (el: Element) => (el as HTMLElement).style.animationDelay;
 
   it("off: “+2” at 0.8 s, the time at 1.2 s, “+ 5 s” at 1.55 s, “× 2” at 1.95 s, “= 10 s” at 2.35 s, the total at 2.85 s", async () => {
@@ -1029,7 +1029,7 @@ describe("#69 P13: the reveal's sum, the mockup's timings", () => {
 
 // --- P14: the animations ---
 
-describe("#69 P14: the animations", () => {
+describe("#71 P14: the animations", () => {
   it("the 3-2-1's numbers pop", async () => {
     await renderRoom(playing());
     expect(screen.getByTestId("get-ready").className).toContain("cs-pop");
@@ -1105,7 +1105,7 @@ describe("#69 P14: the animations", () => {
 
 // --- Behind the preview switch (as Dialed In's screens were, #65) ---
 
-describe("#69: behind the preview switch", () => {
+describe("#71: behind the preview switch", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();

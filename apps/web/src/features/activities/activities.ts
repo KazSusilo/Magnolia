@@ -104,7 +104,7 @@ export const ACTIVITIES: readonly Activity[] = [
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
 /**
- * #69: Stacked in the lobby only where the preview switch has it, fifth (where part 3 puts it on the home page:
+ * #71: Stacked in the lobby only where the preview switch has it, fifth (where part 3 puts it on the home page:
  * Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, Doodle), so the game can be tried from its screens on
  * (as Dialed In's were, #65); part 3 makes it available everywhere.
  */

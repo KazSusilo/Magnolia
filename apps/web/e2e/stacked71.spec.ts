@@ -4,7 +4,7 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
- * #69 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
+ * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
  * these tests by the preview switch until part 3 makes it live.)
  */
@@ -131,7 +131,7 @@ async function wholeGame(page: Page, sam: Page) {
   );
 }
 
-test.describe("#69 Stacked, the screens", () => {
+test.describe("#71 Stacked, the screens", () => {
   test.describe.configure({ timeout: 240_000 });
 
   test("P10, P12: the settings, agreeing and differing, with real names; fits 1280 × 800", async ({

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Stacked (#68, the screens #69): what its screens share, carried over from the owner's mockup
+ * Stacked (#68, the screens #71): what its screens share, carried over from the owner's mockup
  * (exp/cube-count-mockups, draw.tsx) with only the looks the owner locked in: the pile on its dotted 5 × 5 floor, the
  * number you count with (it bounces in), the padlock that clicks shut, and the reveal's sum card. Their CSS is the
  * mockup's cc-* rules, in globals.css.

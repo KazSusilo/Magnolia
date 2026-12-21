@@ -39,7 +39,7 @@ import { getBooth } from "@/lib/analytics";
 import { CountNumber, CubePile, Kbd, LockedMark, PENALTY_S, Tally, off, useHold } from "./draw";
 
 /**
- * Stacked (#68 the rules, #69 the screens): carried over from the owner's mockup (exp/cube-count-mockups,
+ * Stacked (#68 the rules, #71 the screens): carried over from the owner's mockup (exp/cube-count-mockups,
  * CubesGame.tsx), its pretend partner, panel and local game replaced by the room's state. The room referees
  * everything (picks the piles, holds the counts, scores them); this shows the room's state and sends what you do. The
  * mockup's three columns: you · the game · your partner.

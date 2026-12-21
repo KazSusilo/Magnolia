@@ -607,7 +607,7 @@ export class RoomConnection {
     });
   }
 
-  /** Stacked (#68 P1, #69): your own level (both see it; the room starts on it once you agree). */
+  /** Stacked (#68 P1, #71): your own level (both see it; the room starts on it once you agree). */
   setStackedSettings(level: StackedDifficulty): void {
     const s = this.state;
     if (s.phase === "in-room" && s.booth.step === "stacked")

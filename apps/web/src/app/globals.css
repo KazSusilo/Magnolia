@@ -720,7 +720,7 @@
 }
 
 /*
- * Stacked (#69): the mockup's cubes, window and animations (exp/cube-count-mockups, draw.tsx's STYLE: its cc-* rules),
+ * Stacked (#71): the mockup's cubes, window and animations (exp/cube-count-mockups, draw.tsx's STYLE: its cc-* rules),
  * only the looks the owner locked in: lilac stone cubes on a lilac window in both modes, the padlock that clicks shut,
  * the count that bounces in. With less motion (#68 P14): the balls stand still, the count and the screens don't move,
  * and everything that pops or rises only fades, at the same moments.

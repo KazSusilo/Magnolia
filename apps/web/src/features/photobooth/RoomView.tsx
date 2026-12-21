@@ -130,7 +130,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   return (
     <div
       className={
-        // Suit Yourself, Dialed In and Stacked: their mockups' own width and padding (#61, #65, #69; written down in
+        // Suit Yourself, Dialed In and Stacked: their mockups' own width and padding (#61, #65, #71; written down in
         // their specs). The lobby too: its mockup's (#67, written down in its spec's Changes).
         state.phase === "in-room" &&
         (state.booth.step === "suit-yourself" ||
@@ -450,7 +450,7 @@ function InRoom({
   suitYourself: Pick<SuitYourselfProps, "onPick" | "onContinue" | "onEnd">;
   /** Dialed In (#65). */
   dialedIn: Pick<DialedInProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
-  /** Stacked (#69). */
+  /** Stacked (#71). */
   stacked: Pick<StackedProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
   call: CallState;
   callController: CallController | null;
@@ -737,7 +737,7 @@ function InRoom({
             />
           </div>
         ) : inStacked && shown.stacked ? (
-          // Stacked's own bar (#69 P10): a pill per round, a dot for whoever was quicker.
+          // Stacked's own bar (#71 P10): a pill per round, a dot for whoever was quicker.
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StackedBar
               m={shown.stacked}

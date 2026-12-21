@@ -870,7 +870,7 @@ owner's bad piles; the set's file and its test checking all 3,000; the spec next
 `exp/cube-count-mockups` branch; the `progress/68-stacked-rules` tag when it merges. The raw mockup code and the chat
 history are kept privately, outside the repo.
 
-## Chapter 37: Stacked, part 2: the screens (#69)
+## Chapter 37: Stacked, part 2: the screens (#71)
 
 **Goal:** the mockup's game for real, in a real room with two people: nothing redrawn, every look the owner picked.
 
@@ -890,5 +890,5 @@ history are kept privately, outside the repo.
 who won for a win, a loss and a draw; the tests stepping through the clock.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` ("Part 2, as built", Changes);
-`docs/progress/69-stacked-screens/`; the `exp/cube-count-mockups` branch; the `progress/69-stacked-screens` tag when it
+`docs/progress/71-stacked-screens/`; the `exp/cube-count-mockups` branch; the `progress/71-stacked-screens` tag when it
 merges.

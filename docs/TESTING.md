@@ -5,14 +5,14 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 
 ## When tests run
 
-| When                  | Who / what                                 | What runs                                                                                                                                                                 |
-| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                        |
-| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                          |
-| Every PR push         | GitHub Actions                             | The same, on clean machines, in 4 browsers, plus CodeQL (the browser tests split over 4 machines side by side: 3 for the everyday tests, 1 for the camera and sound lane) |
-| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                                                                                                     |
-| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                  |
-| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                       |
+| When                  | Who / what                                 | What runs                                                                                                                                                                  |
+| --------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                         |
+| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                           |
+| Every PR push         | GitHub Actions                             | The same, on clean machines, in 4 browsers, plus CodeQL (the browser tests split over 12 machines side by side: 8 for the everyday tests, 4 for the camera and sound lane) |
+| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                                                                                                      |
+| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                   |
+| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                        |
 
 ## Kinds of tests
 
@@ -488,3 +488,11 @@ the real game at the same 28 moments (light and dark, 1280 and 1200 wide). The r
 in a real room, with one browser then told chosen states (the room's deck is random); the scripts aren't kept in the
 repo. The browser test for who won does the same (it can't be played to on purpose); every other browser test is
 real play. The web tests fake the clock and step each animation through.
+
+## More machines for the browser tests (#72)
+
+CI splits the everyday browser tests over 8 machines (was 4) and the camera and sound lane over 4 (was 3), so a
+run takes about as long as its slowest part instead of 6–8 minutes a part. Every test still runs exactly once in
+each of its browsers (Playwright's `--shard`), and the repo is public, so GitHub's machines are free (up to 20 jobs
+at once; a run now uses 16). The required checks on `main` name each part ("… 1/8"), so changing the split means
+updating the "Protect main" ruleset's required checks too, or merges wait for checks that never come.

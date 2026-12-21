@@ -55,7 +55,7 @@ jobs:
   # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
   # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/4
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/8
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -81,7 +81,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node .github/scripts/playwright-image.mjs
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/4
+          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/8
           --project=chromium --project=firefox --project=webkit --project=iphone
         # (Firefox refuses to start when $HOME belongs to another user, as GitHub's does inside a container.)
         env:
@@ -142,9 +142,9 @@ jobs:
 
   # The camera and sound tests (@media): their own machines, one test at a time on each on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # Split in 3 (#34 P2), in Playwright's image like the others (#34 P1).
+  # Split in 4 (#34 P2 made it 3), in Playwright's image like the others (#34 P1).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -178,7 +178,7 @@ jobs:
         env:
           HOME: /root
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/3
+          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/4
           --project=chromium-media --project=firefox-media
         env:
           HOME: /root

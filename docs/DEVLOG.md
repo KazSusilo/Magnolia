@@ -2037,3 +2037,21 @@ whole game in Chrome only (one of you at each size) and a round in every browser
 (one earlier survivor, the 60 s lock-in's time, was equivalent and was replaced by one that tests the moment); 2
 independent reviews (code: 0 high, 2 medium (the pile after a pause, fixed; the 3-2-1's "3" short after Next, written down) and 4 low, fixed; fidelity: no unintended
 difference, 1 screenshot artefact retaken, the tie's two dots for the owner).
+
+## 47. More machines for the browser tests
+
+**When:** PR opened 2026-12-20 · **Version:** none (CI only, nothing on the site changes)
+
+**What:** CI's browser tests split over 8 machines instead of 4, and the camera and sound tests over 4 instead of
+3, so a PR's checks finish in about 5 minutes instead of 7–14. $0: the repo is public, so GitHub's machines are
+free, up to 20 jobs at once (a run now uses 16: lint 1, look 1, browser 8, camera and sound 4, CodeQL 2).
+
+**Story beats:**
+
+1. Why now: on `main` the slowest part took 7.7 minutes (each of the 4 took 6–8), and Stacked part 2's PR took
+   up to 14. Waiting on CI was the slowest step of every PR.
+2. The catch: `main`'s required checks name each part ("… 1/4", "… 1/3"). Renamed parts would leave those
+   checks waiting forever, so the owner updates the "Protect main" ruleset with this PR.
+
+**Numbers:** see the PR (each part's time on this PR's own run, against `main`'s 6.1–7.7 min browser parts and
+2.7–6.2 min camera and sound parts); tests unchanged.

@@ -394,7 +394,7 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   may never come.
 - **CI:** the browser tests run in Playwright's own image (pinned by its sha256; a step checks its version matches
   `@playwright/test`), so nothing is installed from Ubuntu's package servers except the sound lane's small
-  `pulseaudio`. The camera-and-sound lane is split across 3 machines and the main lane across 4. The look job stays on GitHub's machine (its
+  `pulseaudio`. The camera-and-sound lane is split across 4 machines and the main lane across 8 (#72; was 3 and 4). The look job stays on GitHub's machine (its
   pictures depend on that machine's fonts).
 
 ### Since #32 (polish)

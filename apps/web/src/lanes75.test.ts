@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOM_ACTIVITIES } from "@magnolia/shared";
 import { describe, expect, it } from "vitest";
@@ -106,6 +107,21 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
     const rest = tests.filter((t) => !t.tags.some((tag) => LIVE_GAMES.includes(tag as never)));
     for (const project of BROWSERS)
       expect(rest.filter((t) => t.project === project).length).toBeGreaterThan(100);
+  }, 60_000);
+
+  it("negative: no skip inside a game's file (Playwright's list can't see one in a test's body, so a smoke test could quietly run in Chrome only)", () => {
+    const files = [
+      ...new Set(
+        listed()
+          .filter((t) => t.tags.some((tag) => LIVE_GAMES.includes(tag as never)))
+          .map((t) => t.file),
+      ),
+    ];
+    expect(files.length).toBe(LIVE_GAMES.length);
+    for (const file of files) {
+      const text = readFileSync(join(__dirname, "..", "e2e", file.replace(/^.*e2e\//, "")), "utf8");
+      expect(text, file).not.toMatch(/\btest\.(skip|fixme)\(|browserName/);
+    }
   }, 60_000);
 });
 

@@ -390,14 +390,16 @@ export class RoomConnection {
   }
 
   /**
-   * #75 Decision 6: the room said a change came too quickly. If it was your name (one left lately, and the room still
-   * has another for you), your latest name goes again 1.1 s from now: the room's second, counted from its last name
+   * #75 Decision 6: the room said a change came too quickly. If it was your name (you've sent one, and the room still
+   * has another for you when the retry is due), your latest name goes again 1.1 s from now: the room's second, counted from its last name
    * (which reached it before this answer left it), has surely passed by then. The room's limit stays as it is.
    */
   private retryRefusedName() {
     const s = this.state;
     if (s.phase !== "in-room" || this.nameRetries >= NAME_RETRIES) return;
-    if (this.deps.now() - this.nameSentAt > 2 * NAME_GAP_MS) return; // (not about a name of yours)
+    // (No name of yours sent: not about one. However late the answer comes, e.g. on a slow network, what decides is
+    // whether the room has your latest name when the retry is due: #75 review M5.)
+    if (this.nameSentAt === -Infinity) return;
     if (this.nameTimer !== null || this.nameQueued) return; // (a newer one is on its way anyway)
     this.nameRetries++;
     this.nameTimer = this.deps.setTimer(() => {

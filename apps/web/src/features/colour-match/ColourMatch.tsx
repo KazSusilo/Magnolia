@@ -71,18 +71,18 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
   const subscribe = useCallback(
     (changed: () => void) => {
       if (!ticking) return () => {};
-      const t = setInterval(changed, 100);
+      const t = setInterval(changed, realMs(100));
       return () => clearInterval(t);
     },
     [ticking],
   );
   const tenths = useSyncExternalStore(
     subscribe,
-    () => Math.floor(Date.now() / 100),
+    () => Math.floor(Date.now() / realMs(100)),
     () => 0,
   );
-  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
-  return roomGameNow(clockOffset, tenths * 100);
+  // (#75 P3: on the room's game clock, a tenth of game time a tick; at real speed, this browser's tenth plus the offset.)
+  return roomGameNow(clockOffset, tenths * realMs(100));
 }
 
 /**
@@ -466,7 +466,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   useEffect(() => {
     lockRef.current = lock;
   });
-  // P8b: Lock in's little press (0.45 s), then it's sent; time's up plays it too (within the room's 1 s grace).
+  // P8b: Lock in's little press (0.45 s of game time: #75 review M3), then it's sent; time's up plays it too (within the room's 1 s grace).
   const press = (g: Hsb | null) => {
     if (locked || pressing) return;
     if (!moving) return lock(g);
@@ -474,7 +474,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
     setTimeout(() => {
       setPressing(false);
       lockRef.current(g);
-    }, 450);
+    }, realMs(450));
   };
   const pressRef = useRef(press);
   useEffect(() => {

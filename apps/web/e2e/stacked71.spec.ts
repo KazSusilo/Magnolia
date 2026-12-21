@@ -117,14 +117,13 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
     for (const p of both) expect(await fits(p, 0)).toBe(true);
     await count(sam, round);
-    // The reveal: the same pile and sums on both screens.
-    for (const p of both) {
-      await expect(p.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
-      expect(await fits(p)).toBe(true);
-    }
+    // The reveal: the same pile and sums on both screens. (Read first: on the fast clock the last round's reveal is
+    // 6.5 s / 8, gone before both screens' fit checks are done; seen on CI's Safari.)
+    for (const p of both) await expect(p.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
     expect(await page.getByTestId("cubes").innerText()).toBe(
       await sam.getByTestId("cubes").innerText(),
     );
+    if (!(fast && round === 10)) for (const p of both) expect(await fits(p)).toBe(true);
     if (round === 10) break;
     // Next: Alex with Space (after the reveal's first 0.6 s), Sam with the button.
     await page.waitForTimeout(700);

@@ -91,8 +91,11 @@ const dial = (p: Page) => p.getByRole("slider", { name: "Pitch" });
 /**
  * #75 P7: what a screen shows once it has stopped changing: each score counts up from 0 over 0.7 s, so two screens
  * are compared on their final numbers, never one mid-count (read until two readings 0.3 s apart agree, up to 2 s).
+ * Its page is brought to the front first: Safari doesn't draw a page that's behind the other one (seen on CI's
+ * iPhone: the count stood still at 1.0 of 1.4), so its count only finishes once it's in front.
  */
 async function settled(l: Locator): Promise<string> {
+  await l.page().bringToFront();
   let last = await l.innerText();
   await expect(async () => {
     await l.page().waitForTimeout(300);

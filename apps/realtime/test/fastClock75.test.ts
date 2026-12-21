@@ -211,8 +211,11 @@ describe("#75 P3: on the fast clock, every game's moves are timed on the game cl
     const g = suit(await until(a, (x) => suit(x)?.timer != null))!;
     // The first turn opens after the Ready, on the game clock (after the opening's deal).
     expect(g.timer!.startsAt).toBeGreaterThan(clock!.origin + (realStart - clock!.origin) * FAST);
+    // Its time's up (30 s + 1 s of grace, game time) is set by the room's real clock: 31 s / 8 after the turn opens.
+    const realOf = (game: number) => Math.ceil(clock!.origin + (game - clock!.origin) / FAST);
+    expect(await alarmAt(code)).toBeLessThanOrEqual(realOf(g.timer!.startsAt + 31_000));
     // The turn opens at a game time; 2 s of real time after that (by the room's own clock) is 16 s of game time.
-    now = Math.ceil(clock!.origin + (g.timer!.startsAt - clock!.origin) / FAST) + 2_000;
+    now = realOf(g.timer!.startsAt) + 2_000;
     (g.turn === "host" ? a : b).send({ type: "suit-pick", seq: 0, guess: "red" });
     const after = suit(await until(a, (x) => suit(x)!.picks === 1))!;
     expect(after.last!.timedOut).toBe(false);

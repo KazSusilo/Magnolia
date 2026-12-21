@@ -107,18 +107,18 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
   const subscribe = useCallback(
     (changed: () => void) => {
       if (!ticking) return () => {};
-      const t = setInterval(changed, 100);
+      const t = setInterval(changed, realMs(100));
       return () => clearInterval(t);
     },
     [ticking],
   );
   const tenths = useSyncExternalStore(
     subscribe,
-    () => Math.floor(Date.now() / 100),
+    () => Math.floor(Date.now() / realMs(100)),
     () => 0,
   );
-  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
-  return roomGameNow(clockOffset, tenths * 100);
+  // (#75 P3: on the room's game clock, a tenth of game time a tick; at real speed, this browser's tenth plus the offset.)
+  return roomGameNow(clockOffset, tenths * realMs(100));
 }
 
 function useMotion(): boolean {

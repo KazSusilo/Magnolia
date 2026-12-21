@@ -104,6 +104,9 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
         expect(await fits(p)).toBe(true);
       }
       const [me, them] = await firstTurn(page, sam.page);
+      // (#75 P8: the turn banner, fading in and out over 1.7 s, is checked fully shown: its real colours. First,
+      // while it's still there.)
+      await expectAccessible(me, { still: ".cs-banner" });
       const theirName = me === page ? "Alex" : "Sam";
       await expect(me.getByText("Red or black?")).toBeVisible();
       await expect(them.getByText(`${theirName} is choosing…`)).toBeVisible();
@@ -112,8 +115,6 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
       await expect(them.getByTestId("sy-camera-partner")).toHaveAttribute("data-turn", "true");
       await expect(me.getByTestId("sy-timer")).toBeVisible();
       for (const p of [me, them]) expect(await fits(p)).toBe(true);
-      // (#75 P8: the turn banner, fading in and out over 1.7 s, is checked fully shown: its real colours.)
-      await expectAccessible(me, { still: ".cs-banner" });
 
       await me.getByRole("button", { name: /Red$/ }).click();
       // Their screen: the pick as the gold ring, then the card.
@@ -134,42 +135,9 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
       await sam.context.close();
     },
   );
-});
 
-test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-yourself" }, () => {
-  test.describe.configure({ timeout: 120_000 });
-  test.use({ fastClock: true });
-
-  test(
-    "#75 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens",
-    { tag: "@smoke" },
-    async ({ page, browser }) => {
-      let over = false;
-      await overOnceAsked(page, () => over);
-      const { sam } = await inSuit(page, browser);
-      await overOnceAsked(sam.context, () => over);
-      const [me, them] = await firstTurn(page, sam.page);
-      await choices(me).first().click();
-      // The card on both screens: in the run (right) or on the used pile (wrong), the same on both.
-      await expect(async () => {
-        const [mine, theirs] = [await labels(placeCards(me)), await labels(placeCards(them))];
-        const [mineUsed, theirsUsed] = [await labels(usedTop(me)), await labels(usedTop(them))];
-        expect(mine.length + mineUsed.length).toBeGreaterThan(0);
-        expect(mine).toEqual(theirs);
-        expect(mineUsed).toEqual(theirsUsed);
-      }).toPass({ timeout: 8_000 });
-      over = true;
-      for (const p of [page, sam.page]) await p.reload();
-      await expect(page.getByRole("heading", { name: "You win!" })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expect(sam.page.getByRole("heading", { name: "Alex wins!" })).toBeVisible({
-        timeout: 15_000,
-      });
-      await sam.context.close();
-    },
-  );
-
+  // (#75 review: these two at real speed: on the fast clock a turn is 3.75 s, so a time-out could hand over the turn
+  // or change the table while they wait, and they'd no longer be testing a miss or a reload.)
   test(
     "P13: a miss hands over: the banner and the bar change on both screens; the other person picks next",
     { tag: "@game" },
@@ -219,6 +187,41 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       expect(await labels(usedTop(page))).toEqual(before.used);
       await expect(bar(page)).toHaveText(before.bar!);
       await expect(page.getByTestId("sy-deck")).toHaveText(before.left!);
+      await sam.context.close();
+    },
+  );
+});
+
+test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-yourself" }, () => {
+  test.describe.configure({ timeout: 120_000 });
+  test.use({ fastClock: true });
+
+  test(
+    "#75 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens",
+    { tag: "@smoke" },
+    async ({ page, browser }) => {
+      let over = false;
+      await overOnceAsked(page, () => over);
+      const { sam } = await inSuit(page, browser);
+      await overOnceAsked(sam.context, () => over);
+      const [me, them] = await firstTurn(page, sam.page);
+      await choices(me).first().click();
+      // The card on both screens: in the run (right) or on the used pile (wrong), the same on both.
+      await expect(async () => {
+        const [mine, theirs] = [await labels(placeCards(me)), await labels(placeCards(them))];
+        const [mineUsed, theirsUsed] = [await labels(usedTop(me)), await labels(usedTop(them))];
+        expect(mine.length + mineUsed.length).toBeGreaterThan(0);
+        expect(mine).toEqual(theirs);
+        expect(mineUsed).toEqual(theirsUsed);
+      }).toPass({ timeout: 8_000 });
+      over = true;
+      for (const p of [page, sam.page]) await p.reload();
+      await expect(page.getByRole("heading", { name: "You win!" })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(sam.page.getByRole("heading", { name: "Alex wins!" })).toBeVisible({
+        timeout: 15_000,
+      });
       await sam.context.close();
     },
   );

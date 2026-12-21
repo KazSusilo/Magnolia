@@ -1141,6 +1141,19 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(conn.getState()).toMatchObject({ you: { name: "Lex" } });
   });
 
+  it("#75 review: a slow network: the refusal comes back 3 s after the name left: still sent again, the latest wins", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("L");
+    roomHas(ws, "L");
+    advance(100);
+    conn.setName("Lex");
+    advance(1000);
+    advance(3000); // (the answer took 3 s to come back)
+    refusedTooQuick(ws);
+    advance(1100);
+    expect(names()).toEqual(["L", "Lex", "Lex"]);
+  });
+
   it("#75: negative: the room took your latest name after all: nothing is sent again", async () => {
     const { conn, ws, names, advance } = await setup();
     conn.setName("Lex");

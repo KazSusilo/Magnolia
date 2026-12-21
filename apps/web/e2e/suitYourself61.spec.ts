@@ -204,12 +204,20 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       await overOnceAsked(page, () => over);
       const { sam } = await inSuit(page, browser);
       await overOnceAsked(sam.context, () => over);
-      const [me, them] = await firstTurn(page, sam.page);
-      await choices(me).first().click();
+      await firstTurn(page, sam.page);
+      // Whoever's turn it is picks. (On the fast clock a turn is 3.75 s: on CI's iPhone the choices were still
+      // rising in when it ran out, and the turn moved on; so it's whoever's turn it is now, until a pick lands.)
+      await expect(async () => {
+        const [now] = await firstTurn(page, sam.page);
+        await choices(now).first().click({ timeout: 2_000 });
+      }).toPass({ timeout: 30_000 });
       // The card on both screens: in the run (right) or on the used pile (wrong), the same on both.
       await expect(async () => {
-        const [mine, theirs] = [await labels(placeCards(me)), await labels(placeCards(them))];
-        const [mineUsed, theirsUsed] = [await labels(usedTop(me)), await labels(usedTop(them))];
+        const [mine, theirs] = [await labels(placeCards(page)), await labels(placeCards(sam.page))];
+        const [mineUsed, theirsUsed] = [
+          await labels(usedTop(page)),
+          await labels(usedTop(sam.page)),
+        ];
         expect(mine.length + mineUsed.length).toBeGreaterThan(0);
         expect(mine).toEqual(theirs);
         expect(mineUsed).toEqual(theirsUsed);

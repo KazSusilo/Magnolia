@@ -162,16 +162,16 @@ function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms: number = 
 /** The room's clock, ticking 5 times a second (the timer, and when your choices open). */
 function useRoomNow(clockOffset: number): number {
   const subscribe = useCallback((changed: () => void) => {
-    const t = setInterval(changed, realMs(200));
+    const t = setInterval(changed, 200);
     return () => clearInterval(t);
   }, []);
   const fifths = useSyncExternalStore(
     subscribe,
-    () => Math.floor(Date.now() / realMs(200)),
+    () => Math.floor(Date.now() / 200),
     () => 0,
   );
   // (#75 P3: on the room's game clock; at real speed, this browser's fifth plus the offset.)
-  return roomGameNow(clockOffset, fifths * realMs(200));
+  return roomGameNow(clockOffset, fifths * 200);
 }
 
 export interface SuitYourselfProps {

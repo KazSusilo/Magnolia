@@ -137,6 +137,7 @@ const playing = (index = 0, round: Partial<Round> = {}, extra: Partial<StackedSt
       locked: { host: false, guest: false },
       counts: { host: null, guest: null },
       ms: { host: null, guest: null },
+      auto: { host: false, guest: false },
       ...round,
     },
     ...extra,

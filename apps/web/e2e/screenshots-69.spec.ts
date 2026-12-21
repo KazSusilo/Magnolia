@@ -69,7 +69,11 @@ for (const size of SIZES)
       test.skip(browserName !== "chromium", "Chrome only");
       test.setTimeout(DRAWING ? 1_200_000 : 400_000);
       const tag = `${theme}-${size.width}`;
-      const shot = (p: Page, n: string) => p.screenshot({ path: `${dir}/${tag}-${n}.png` });
+      // (The mouse moved off first: a click left it over where Next appears, darkening it.)
+      const shot = async (p: Page, n: string) => {
+        await p.mouse.move(1, 1);
+        await p.screenshot({ path: `${dir}/${tag}-${n}.png` });
+      };
       const { alex, sam } = await together(browser, size, theme);
       const both = [alex, sam];
       await alex.waitForTimeout(600);

@@ -13,10 +13,10 @@ import { ThemeToggle } from "@/features/theme/theme";
 import { BLUE, PINK, type Colour } from "./draw";
 import { ABOUT, CATEGORY_NAMES, NAME, useMockup } from "./panel";
 
-/** The real lobby's cameras (RoomView's LOBBY_CAMERAS_HEIGHT), less the tabs' row when they have one. */
+/** The real lobby's cameras (RoomView's LOBBY_CAMERAS_HEIGHT, 27.5rem), less the tabs' row (3.5rem). */
 const now = () => Date.now();
 const random = () => Math.random();
-const CAMERAS_HEIGHT = { well: "calc(100dvh - 27.5rem)", row: "calc(100dvh - 31rem)" };
+const CAMERAS_HEIGHT = { row: "calc(100dvh - 31rem)" };
 
 function Camera({ who, colour }: { who: string; colour: Colour }) {
   return (
@@ -43,8 +43,10 @@ function Camera({ who, colour }: { who: string; colour: Colour }) {
 }
 
 export function RoomLobby() {
-  const tabsAt = useMockup("tabs");
-  const height = CAMERAS_HEIGHT[tabsAt === "well" ? "well" : "row"];
+  // Locked in (round 11): the tabs in a row of their own, Random at its end.
+  const height = CAMERAS_HEIGHT.row;
+  const camerasWidth = `max(calc(${height} * 8 / 3 + 1rem), 47rem)`;
+  const wide = useMockup("width") === "match";
   const router = useRouter();
   const activities = [...LOBBY_ACTIVITIES];
   activities.splice(4, 0, {
@@ -103,14 +105,14 @@ export function RoomLobby() {
         </div>
       </header>
       <main className="mx-auto mt-6 flex w-full flex-col items-center">
-        <div
-          className="flex w-full gap-4"
-          style={{ maxWidth: `max(calc(${height} * 8 / 3 + 1rem), 47rem)` }}
-        >
+        <div className="flex w-full gap-4" style={{ maxWidth: camerasWidth }}>
           <Camera who="You" colour={BLUE} />
           <Camera who="Partner" colour={PINK} />
         </div>
-        <div className="w-full max-w-5xl">
+        <div
+          className={`w-full ${wide ? "" : "max-w-5xl"}`}
+          style={wide ? { maxWidth: `max(${camerasWidth}, 64rem)` } : undefined}
+        >
           <ActivityPicker
             activities={activities}
             mine={mine}
@@ -127,8 +129,8 @@ export function RoomLobby() {
             // (The mockup shows the tabs now; the real lobby has them from 7 activities, #30 P16.)
             groupNames={CATEGORY_NAMES}
             tabsFrom={1}
-            tabsAt={tabsAt === "well" ? "well" : "row"}
-            randomBeside={tabsAt === "random"}
+            randomBeside
+            wide={wide}
             rollInTab
           />
         </div>

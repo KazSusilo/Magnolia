@@ -153,6 +153,7 @@ export function ActivityPicker({
   tabsAt = "row",
   randomBeside = false,
   rollInTab = false,
+  wide = false,
 }: {
   activities: PickerActivity[];
   mine: string;
@@ -182,6 +183,8 @@ export function ActivityPicker({
   tabsAt?: "row" | "well";
   randomBeside?: boolean;
   rollInTab?: boolean;
+  /** MOCKUP: the cards as wide as the cameras (round 11), the list getting its share of the room. */
+  wide?: boolean;
 }) {
   const [tab, setTab] = useState<(typeof GROUPS)[number]["id"]>("all");
   const tabs = activities.length >= (tabsFrom ?? TABS_FROM);
@@ -292,7 +295,9 @@ export function ActivityPicker({
       <p role="status" aria-label="Random" className="sr-only">
         {landed}
       </p>
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6">
+      <div
+        className={`grid gap-4 sm:gap-6 ${wide ? "sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(18rem,2fr)_minmax(0,3fr)]" : "sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]"}`}
+      >
         {/* The list, in the lilac well (the same height as the panel). #65: rows 2.75rem (44 px, still a full tap size) so
             five fit beside the panel and the lobby still fits a 1280 × 800 laptop. */}
         <div
@@ -304,7 +309,7 @@ export function ActivityPicker({
             ref={listRef}
             role="radiogroup"
             aria-labelledby="what"
-            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : ""}`}
+            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : wide && list.length > 4 ? "2xl:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;

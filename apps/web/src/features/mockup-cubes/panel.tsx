@@ -11,7 +11,7 @@
 // (no glow), gone at the reveal; the full-size cards; which round at the top of the countdown box. Round 8: the
 // "piles on the pressure" card line; the hint; the cube icon for counts; rounds as 7/10; Next shows Space. Round 9:
 // each difficulty's line; locked in on the camera's bottom edge. Round 10: Versus and Co-op; the how-it's-played
-// line with "ignore the distractions".
+// line with "ignore the distractions". Round 11: the tabs in a row of their own with Random at its end.
 import { useState, useSyncExternalStore } from "react";
 
 const EVENT = "cc-mockup-options";
@@ -20,14 +20,13 @@ const GAME = "/mockup/cubes/game";
 export const NAME = "Stacked";
 
 export const OPTIONS = {
-  tabs: {
-    label: "Lobby tabs",
+  width: {
+    label: "Lobby cards' width",
     choices: [
-      ["well", "In the list's box (no row of their own)"],
-      ["row", "Their own row, the cameras a little smaller"],
-      ["random", "Their own row with Random, the cameras a little smaller"],
+      ["today", "As today (up to 1,024 px)"],
+      ["match", "As wide as the cameras"],
     ],
-    def: "well",
+    def: "today",
   },
 } as const satisfies Record<
   string,

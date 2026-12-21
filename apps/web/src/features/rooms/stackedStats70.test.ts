@@ -276,6 +276,12 @@ describe("#70 (#68 P18): stacked_done, once a game", () => {
     expect(kept({ ...ok, seconds: "1.0-1.0" })).not.toHaveProperty("seconds");
     // (No leading zeros: review.)
     expect(kept({ ...ok, off: ten("00-07") })).not.toHaveProperty("off");
+    // (A leading zero in any one place: the host's or the guest's, an early round or the last.)
+    const nine = (pair: string) => Array(9).fill(pair).join(",");
+    expect(kept({ ...ok, off: `${nine("07-0")},0-0` })).not.toHaveProperty("off");
+    expect(kept({ ...ok, off: `${nine("0-07")},0-0` })).not.toHaveProperty("off");
+    expect(kept({ ...ok, off: `${nine("0-0")},07-0` })).not.toHaveProperty("off");
+    expect(kept({ ...ok, off: `${nine("0-0")},0-07` })).not.toHaveProperty("off");
     expect(kept({ ...ok, seconds: ten("02.0-1.0") })).not.toHaveProperty("seconds");
     expect(kept({ ...ok, off: `${ten("0-0")},1-1` })).not.toHaveProperty("off");
     expect(kept({ ...ok, seconds: `${ten("1.0-1.0")},1.0-1.0` })).not.toHaveProperty("seconds");

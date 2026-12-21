@@ -342,14 +342,14 @@ describe("#68: in the booth and the lobby", () => {
         .success,
     ).toBe(true);
   });
-  it("live since #70 (#68 P17; Coming soon until part 3): listed after Dialed In, startable and on Random", () => {
+  it("live since #72 (#68 P17; Coming soon until part 3): listed after Dialed In, startable and on Random", () => {
     const ids = ROOM_ACTIVITIES.map((a) => a.id as string);
     expect(ids.indexOf("stacked")).toBe(ids.indexOf("dialed-in") + 1);
     expect(ROOM_ACTIVITIES.find((a) => a.id === "stacked")!.available).toBe(true);
     expect(activityAvailable("stacked")).toBe(true);
     expect(rollableActivities()).toContain("stacked");
   });
-  it("switched on early (PREVIEW_ACTIVITIES=stacked, before #70): still startable and on Random", () => {
+  it("switched on early (PREVIEW_ACTIVITIES=stacked, before #72): still startable and on Random", () => {
     const preview = previewActivities("stacked");
     expect(preview).toEqual(["stacked"]);
     expect(activityAvailable("stacked", preview)).toBe(true);

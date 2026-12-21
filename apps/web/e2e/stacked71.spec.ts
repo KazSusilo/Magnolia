@@ -6,7 +6,7 @@ import { silence } from "./silentAudio";
 /**
  * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
- * these tests by the preview switch until part 3 made it live, #70.)
+ * these tests by the preview switch until part 3 made it live, #72.)
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 

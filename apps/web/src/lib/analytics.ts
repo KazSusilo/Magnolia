@@ -71,7 +71,7 @@ const EVENTS = {
   activity_left: {
     booth,
     activity,
-    // (Suit Yourself's: "game", #62; Dialed In's and Stacked's are Colour Match's four, #66, #70.)
+    // (Suit Yourself's: "game", #62; Dialed In's and Stacked's are Colour Match's four, #66, #72.)
     step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal", "game"),
   },
   played_again: { booth, activity },
@@ -109,7 +109,7 @@ const EVENTS = {
     scores: matches(/^((100|\d{1,2})-(100|\d{1,2}),){0,8}(100|\d{1,2})-(100|\d{1,2})$/),
   },
   /**
-   * #70 (#68 P18): one a game, from the host, to tune the levels: the level; how many rounds each of you got exactly
+   * #72 (#68 P18): one a game, from the host, to tune the levels: the level; how many rounds each of you got exactly
    * ("7-4"); each round's two misses in whole cubes, no sign ("0-1,2-0"); each round's two times to one decimal (0-60 s,
    * "2.4-2.8"); a draw; how many rounds the 60 s locked someone in. The host's first. No counts, piles, names or codes.
    */

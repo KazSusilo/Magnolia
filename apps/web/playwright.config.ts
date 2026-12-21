@@ -20,7 +20,7 @@ const webEnv = {
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
-  // No preview switch here, whatever .env.local says (#71; #70: Stacked is live, so no preview copy either).
+  // No preview switch here, whatever .env.local says (#71; #72: Stacked is live, so no preview copy either).
   NEXT_PUBLIC_PREVIEW_ACTIVITIES: "",
 };
 

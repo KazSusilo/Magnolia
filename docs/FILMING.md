@@ -893,7 +893,7 @@ who won for a win, a loss and a draw; the tests stepping through the clock.
 `docs/progress/71-stacked-screens/`; the `exp/cube-count-mockups` branch; the `progress/71-stacked-screens` tag when it
 merges.
 
-## Chapter 38: Stacked, part 3: live (#70)
+## Chapter 38: Stacked, part 3: live (#72)
 
 **Goal:** the counting game for everyone: on the home page, its own page with the mockup's picture of a round, the
 lobby's Versus tab (Random included), and its stats.
@@ -907,7 +907,7 @@ lobby's Versus tab (Random included), and its stats.
 - The review's catches: the picture kept ticking in a hidden tab, and the stats' allow-list took fewer than 10 rounds.
 
 **Show on screen:** the home page's six tiles; the page and its picture on a loop (the 3-2-1, the pile, counting, the
-reveal); Random in Versus landing on Stacked; `docs/progress/70-stacked-live/`.
+reveal); Random in Versus landing on Stacked; `docs/progress/72-stacked-live/`.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` (P15–P18, Changes, "Part 3, as built"); the
-`exp/cube-count-mockups` branch; the `progress/70-stacked-live` tag when it merges; then the 1.4.0 release.
+`exp/cube-count-mockups` branch; the `progress/72-stacked-live` tag when it merges; then the 1.4.0 release.

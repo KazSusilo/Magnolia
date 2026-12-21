@@ -114,7 +114,7 @@ test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", (
       ["Colour Match", "Colour Match"],
       ["Suit Yourself", "Suit Yourself"],
       ["Dialed In", "Dialed In"],
-      // (#70: Stacked, sixth in the list.)
+      // (#72: Stacked, sixth in the list.)
       ["Stacked", "Stacked"],
       ["Suit Yourself", "Dialed In"],
     ] as const) {
@@ -175,7 +175,7 @@ test.describe("P3: the cards as wide as the cameras", () => {
         expect(Math.abs(left + width / 2 - (cams.x + cams.width / 2))).toBeLessThan(2);
       }
       expect(width).toBeGreaterThanOrEqual(Math.min(1024, page_ - 64) - 1);
-      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (6 in All since #70); below, one.
+      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (6 in All since #72); below, one.
       const pills = page.getByTestId("pick-list").getByRole("radio");
       await expect(pills).toHaveCount(6);
       const xs = new Set<number>();

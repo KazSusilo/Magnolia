@@ -76,7 +76,7 @@ describe("#62 P17: on the home page", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "suit-yourself")?.available).toBe(true);
   });
 
-  it("third, in Word Chain's place: Photobooth, Colour Match, Suit Yourself (then Dialed In, #66, and Stacked, #70), then Doodle (Word Chain gone)", () => {
+  it("third, in Word Chain's place: Photobooth, Colour Match, Suit Yourself (then Dialed In, #66, and Stacked, #72), then Doodle (Word Chain gone)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Stacked", "Doodle"];
@@ -108,7 +108,7 @@ describe("#62 P19: in the lobby", () => {
       "photobooth",
       "colour-match",
       "suit-yourself",
-      // (#66: Dialed In, fourth; #70: Stacked, fifth.)
+      // (#66: Dialed In, fourth; #72: Stacked, fifth.)
       "dialed-in",
       "stacked",
       "draw",

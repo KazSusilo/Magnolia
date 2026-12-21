@@ -13,7 +13,7 @@ test.beforeEach(async ({ context }) => silence(context));
 const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 
-test("P17: the home page: at most 4 a row, split evenly (changed by #70: six cards, 3 and 3; Dialed In fourth)", async ({
+test("P17: the home page: at most 4 a row, split evenly (changed by #72: six cards, 3 and 3; Dialed In fourth)", async ({
   page,
 }) => {
   await page.goto("/");

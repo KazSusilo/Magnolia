@@ -11,7 +11,7 @@ import type { RoomState } from "./connection";
 import { resetRoomStats, RoomStats } from "./roomStats";
 
 /**
- * #70 (#68 P18): Stacked's stats (tests written from docs/specs/68-stacked.md before the code): the activity's events
+ * #72 (#68 P18): Stacked's stats (tests written from docs/specs/68-stacked.md before the code): the activity's events
  * (started, finished, left, played again), and one stacked_done a game (from the host) with the level, the rounds
  * each of you got exactly, each round's two misses, each round's two times to one decimal, a draw and the rounds the
  * 60 s locked someone in. No counts you typed beyond those, no names or codes.
@@ -132,7 +132,7 @@ function play(...states: RoomState[]) {
   return s;
 }
 
-describe("#70 (#68 P18): Stacked's activity events", () => {
+describe("#72 (#68 P18): Stacked's activity events", () => {
   it("started, from the lobby", async () => {
     play(lobby, settings);
     await flush();
@@ -182,7 +182,7 @@ describe("#70 (#68 P18): Stacked's activity events", () => {
   });
 });
 
-describe("#70 (#68 P18): stacked_done, once a game", () => {
+describe("#72 (#68 P18): stacked_done, once a game", () => {
   it("the level, perfects, each round's two misses, each round's two times to one decimal, draw, auto_locked (host first)", async () => {
     play(lobby, settings, playing, end);
     await flush();

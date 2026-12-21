@@ -1,6 +1,6 @@
 "use client";
 
-// #70 (#68 P16): Stacked's page picture, carried over from the owner's mockup (exp/cube-count-mockups, CubesLobby.tsx's
+// #72 (#68 P16): Stacked's page picture, carried over from the owner's mockup (exp/cube-count-mockups, CubesLobby.tsx's
 // CubesPicture, rounds 6-9) with part 2's drawing (draw.tsx). One box that never changes size and never has an empty
 // gap: 3, 2, 1 and the pile fill it; then the window eases up for the two counters; at the reveal the counters open up
 // for the sums. Who's who is their colour (as Colour Match), no names. Silent; off screen it stops drawing; with less

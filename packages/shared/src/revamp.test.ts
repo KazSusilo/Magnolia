@@ -111,7 +111,7 @@ describe("#30 P17: Random", () => {
 });
 
 describe("#30 P17: what's available (Random's choices; today only the Photobooth)", () => {
-  it("the Photobooth, Colour Match, Suit Yourself, Dialed In and Stacked can be started today (changed by #58, #62, #66, #70)", () => {
+  it("the Photobooth, Colour Match, Suit Yourself, Dialed In and Stacked can be started today (changed by #58, #62, #66, #72)", () => {
     expect(activityRules.availableIds()).toEqual([
       "photobooth",
       "colour-match",

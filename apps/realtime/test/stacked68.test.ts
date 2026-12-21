@@ -5,7 +5,7 @@ import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #68 Stacked, the room as the referee (tests written from docs/specs/68-stacked.md before the code). The clock is
- * faked. The game is live (#70), so the tests use the room's real list (they pretended it was available until then). The numbers are
+ * faked. The game is live (#72), so the tests use the room's real list (they pretended it was available until then). The numbers are
  * the spec's and the mockup's table: Easy / Normal / Hard (Normal by default); 10 rounds; 3 s of 3-2-1, then the pile
  * for its round's time; counts 0-99; 60 s of counting, then locked in, with 1 s of grace; the browser's time kept
  * unless under 0 or over what the room saw + 1 s; 0.5 s early; 5 s a cube off; ties to one decimal.
@@ -172,14 +172,14 @@ async function next(room: PairRoom, index: number) {
   await untilBoth(room, (b) => game(b).screen === "round" && game(b).rounds.length === index + 1);
 }
 
-describe("#68: Coming soon until part 3 (live since #70)", () => {
-  it("#70 P17: live (was Coming soon until part 3): the lobby can pick Stacked without the switch", async () => {
+describe("#68: Coming soon until part 3 (live since #72)", () => {
+  it("#72 P17: live (was Coming soon until part 3): the lobby can pick Stacked without the switch", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send({ type: "set-activity", activity: "stacked" } as never);
     await until(room.host, (b) => b.picks.host === "stacked");
   });
 
-  it("#70 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
+  it("#72 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.9 * 2 ** 32))) as never);
@@ -189,7 +189,7 @@ describe("#68: Coming soon until part 3 (live since #70)", () => {
     expect(b.picks).toEqual({ host: "stacked", guest: "stacked" });
   });
 
-  it("#70 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
+  it("#72 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.999 * 2 ** 32))) as never);
@@ -198,7 +198,7 @@ describe("#68: Coming soon until part 3 (live since #70)", () => {
     expect(b.roll!.activity).toBe("stacked");
   });
 
-  it("the lobby starts it, on its settings screen (pretended until it went live, #70)", async () => {
+  it("the lobby starts it, on its settings screen (pretended until it went live, #72)", async () => {
     const room = await inStacked();
     const b = await roomBooth(room.code);
     expect(b.step).toBe("stacked");

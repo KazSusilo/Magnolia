@@ -2059,7 +2059,7 @@ of GitHub's 20 at once. Tests unchanged, all passed.
 
 ## 48. Stacked, part 3: live
 
-**When:** PR opened 2026-12-21 · **Version:** 1.4.0 (the release, after this)
+**When:** PR opened 2026-12-20 · **Version:** 1.4.0 (the release, after this)
 
 **What:** Stacked for everyone: fifth on the home page ("A counting game that piles on the pressure", the cubes,
 pink; Doodle turns blue and moves to sixth), six tiles laid out 3 and 3; its own page (`/stacked`: "Stack it up, count
@@ -2091,6 +2091,6 @@ lobby's Versus tab and All (Random can land on it), and its stats (`stacked_done
 **Numbers:** shared 513, realtime 858, web 1,463 tests (new: 37 web, 3 room; seen failing first: 33 of 36 web (3
 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room; updated with
 the spec: 5 shared, 4 room, 14 web, 9 browser); browser tests: the full suite twice (see the PR for the final count),
-the touched ones in 4 browsers ×3 (615/615, then live70's 60/60); mutations: 15 planted, 15 caught (one survived at
+the touched ones in 4 browsers ×3 (615/615, then live72's 60/60); mutations: 15 planted, 15 caught (one survived at
 first, sharpened); 2 reviews (an independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for
 the owner), 6 low; a fidelity review: no unintended difference, 1 less-motion fix).

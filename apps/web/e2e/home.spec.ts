@@ -44,7 +44,7 @@ test.describe("home page", () => {
     expect(third!.y).toBeGreaterThan(first!.y); // wraps to a new row
   });
 
-  test("#01 P5: lays out at most 4 a row on a wide screen (1280px), split evenly (changed by #66 P17: five cards, 3 then 2; by #70: six, 3 and 3)", async ({
+  test("#01 P5: lays out at most 4 a row on a wide screen (1280px), split evenly (changed by #66 P17: five cards, 3 then 2; by #72: six, 3 and 3)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });

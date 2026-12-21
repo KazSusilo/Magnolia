@@ -4,7 +4,7 @@ import { expect, joinBooth, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
- * #70 Stacked goes live, in real browsers (tests written from docs/specs/68-stacked.md P15–P17 before the code): two
+ * #72 Stacked goes live, in real browsers (tests written from docs/specs/68-stacked.md P15–P17 before the code): two
  * people, real servers, no preview switch, no seeded state.
  */
 test.use({ viewport: { width: 1280, height: 800 } });

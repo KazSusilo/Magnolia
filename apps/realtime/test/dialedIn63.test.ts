@@ -170,7 +170,7 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
       .mockImplementation(((a: Uint32Array) => a.fill(Math.floor(u * 2 ** 32))) as never);
 
   it.each([
-    // (From the Photobooth, Random chooses among the other four, in the lobby's order: #70 added Stacked.)
+    // (From the Photobooth, Random chooses among the other four, in the lobby's order: #72 added Stacked.)
     ["photobooth", 0.1, "colour-match"],
     ["photobooth", 0.4, "suit-yourself"],
     ["photobooth", 0.7, "dialed-in"],
@@ -194,7 +194,7 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
     rigRandom(0.999);
     room.host.send({ type: "roll" });
     const b = await until(room.host, (x) => x.roll !== null);
-    // (#70: the last live one is Stacked now.)
+    // (#72: the last live one is Stacked now.)
     expect(b.roll!.activity).toBe("stacked");
   });
 });

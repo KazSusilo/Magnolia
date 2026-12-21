@@ -276,7 +276,7 @@ other at 1200 × 800, no scrolling at every moment, then Again; in every browser
 the next, and a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
 request).
 
-## Part 3, as built (#70)
+## Part 3, as built (#72)
 
 The home card in `apps/web/src/features/activities/activities.ts` (fifth, pink, lucide's Boxes; Doodle sixth and
 blue; `perRow` already lays 6 out 3 and 3, P15); its page `apps/web/src/app/stacked/page.tsx` with
@@ -284,13 +284,13 @@ blue; `perRow` already lays 6 out 3 and 3, P15); its page `apps/web/src/app/stac
 `Tally`, carried over line by line onto part 2's drawing, P16); live in `packages/shared/src/lobby.ts` (in Versus,
 `play`, P17); the stats in `apps/web/src/features/rooms/roomStats.ts` and `apps/web/src/lib/analytics.ts` (P18); the
 lobby's cameras 0.75 rem shorter in `apps/web/src/features/photobooth/RoomView.tsx` so six games fit. The preview
-switch is off in the browser tests. Tests: `apps/web/src/live70.test.tsx` (P15–P17: the order, the card, the colours,
+switch is off in the browser tests. Tests: `apps/web/src/live72.test.tsx` (P15–P17: the order, the card, the colours,
 3 and 3; the page's words; the picture's every moment, each loop's outcome, the padlock, the colours, silent, still,
 off screen and in a hidden tab; a room made there starting on Stacked), `apps/web/src/features/rooms/
-stackedStats70.test.ts` (P18: the four activity events, `stacked_done`'s values, once from the host, the allow-list),
+stackedStats72.test.ts` (P18: the four activity events, `stacked_done`'s values, once from the host, the allow-list),
 `apps/realtime/test/stacked68.test.ts` (P17: picked and rolled with no switch, the roll's random number fixed),
-`apps/web/e2e/live70.spec.ts` (3 and 3; the card to its page to a room that plays; the loop; a phone; the lobby's All
-and Versus, Random in Versus rolled until it lands, the fit), `apps/web/e2e/screenshots-70.spec.ts` (the fidelity
+`apps/web/e2e/live72.spec.ts` (3 and 3; the card to its page to a room that plays; the loop; a phone; the lobby's All
+and Versus, Random in Versus rolled until it lands, the fit), `apps/web/e2e/screenshots-72.spec.ts` (the fidelity
 review's screenshots, the mockup's beside them, on request); and the older tests that listed five games or Stacked as
 Coming soon, changed with this spec.
 

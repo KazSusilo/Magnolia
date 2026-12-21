@@ -58,7 +58,8 @@ describe("P4: Random picks from the open tab", () => {
     room.host.send(roll("play"));
     const b = await until(room.host, (b) => b.roll !== null);
     const r = b.roll as Roll;
-    expect(["suit-yourself", "dialed-in"]).toContain(r.activity);
+    // (#72: Stacked too.)
+    expect(["suit-yourself", "dialed-in", "stacked"]).toContain(r.activity);
     expect(r.tab).toBe("play");
     expect(b.picks).toEqual({ host: r.activity, guest: r.activity });
     expect(b.ready).toEqual({ host: false, guest: false });

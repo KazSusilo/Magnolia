@@ -2087,6 +2087,12 @@ lobby's Versus tab and All (Random can land on it), and its stats (`stacked_done
 6. While it was built, the PRs below it moved twice (part 1 onto the merged lobby, part 2 onto part 1, then part 2's
    preview copy of the servers for its own tests); this one was moved with them, and with Stacked live the preview
    copy goes again.
+7. The owner's calls on part 2's notes: the tied round's two dots stay; the "3" after Next gets its whole second.
+   The room starts the next round 0.72 s after the second Next, once the reveal has slid away. Measured every frame
+   in Chrome, the 3 was on screen 0.67 s; now about 1.4 s, a second of it fully in.
+8. A full browser run made the owner's Bluetooth headphones go quiet: Playwright's Safari has no fake mic or mute,
+   so a camera test opened the Mac's real microphone and the headphones switched to call mode. Stopped at once;
+   from now on the laptop runs Chrome and Firefox only, and CI runs Safari, iPhone and the sound lane.
 
 **Numbers:** shared 513, realtime 858, web 1,463 tests (new: 37 web, 3 room; seen failing first: 33 of 36 web (3
 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room; updated with

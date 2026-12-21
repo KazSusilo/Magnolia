@@ -441,7 +441,8 @@ describe("#68 P4: a new game every time, the same on both screens", () => {
     expect(atReveal.match(/heights/g)).toHaveLength(1);
     await next(room, 0);
     const b = game(await roomBooth(room.code));
-    expect(b.round!.startedAt).toBe(now);
+    // (#72, the owner: 0.72 s after the second Next.)
+    expect(b.round!.startedAt).toBe(now + 720);
     expect(b.round!.pile).toEqual(stackedPile("normal", 1, b.round!.pileId));
   });
 
@@ -548,7 +549,8 @@ describe("#68 P5: counting", () => {
     const { room } = await playing();
     await playRound(room, 0);
     await next(room, 0);
-    later(3000 + 3400 - 501);
+    // (#72: its 3-2-1 starts 0.72 s after Next.)
+    later(720 + 3000 + 3400 - 501);
     lock(room.host, 1, 5, 0);
     await settle();
     expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
@@ -841,8 +843,52 @@ describe("#68 P7: rounds and the end", () => {
     expect(game(await roomBooth(room.code)).screen).toBe("reveal");
     nextRound(room.guest, 0);
     const b = await untilBoth(room, (x) => game(x).screen === "round");
-    expect(game(b.host).round!.startedAt).toBe(now);
+    // (#72, the owner: 0.72 s after the second Next, once the reveal has slid away.)
+    expect(game(b.host).round!.startedAt).toBe(now + 720);
     expect(game(b.host).rounds).toHaveLength(1);
+  });
+
+  describe("#72 (the owner): after Next, the 3-2-1 starts once the reveal has slid away, so the 3 shows a whole second", () => {
+    it("0.72 s after the second Next (the reveal slides out 0.32 s, the round slides in 0.42 s)", async () => {
+      const { room } = await playing();
+      await playRound(room, 0);
+      later(2000);
+      nextRound(room.host, 0);
+      await until(room.guest, (b) => b.ready.host);
+      later(1500);
+      const pressed = now;
+      nextRound(room.guest, 0);
+      const b = await untilBoth(room, (x) => game(x).screen === "round");
+      expect(game(b.host).round!.startedAt).toBe(pressed + 720);
+      expect(game(b.guest).round!.startedAt).toBe(pressed + 720);
+    });
+
+    it("not the first round: Ready on the settings starts it at once, as before", async () => {
+      const { started } = await playing();
+      expect(game(started.host).round!.startedAt).toBe(now);
+    });
+
+    it("the pile, the 60 s and the alarm all count from the later start (0.72 s + 3 s + its pile + 60 s + 1 s)", async () => {
+      const { room } = await playing();
+      await playRound(room, 0);
+      later(2000);
+      const pressed = now;
+      await next(room, 0);
+      // (Past the joins' own 10 s hello deadlines, which come first.)
+      later(10_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      expect(await alarmAt(room.code)).toBe(pressed + 720 + 3000 + SHOW_MS.normal[1]! + 61_000);
+    });
+
+    it("attack: a lock-in in the 0.72 s before the 3-2-1 doesn't count", async () => {
+      const { room } = await playing();
+      await playRound(room, 0);
+      await next(room, 0);
+      later(500);
+      lock(room.host, 1, 5, 100);
+      expect((await room.host.next("error")).code).toBe("not-allowed");
+      expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    });
   });
 
   it("Not yet: taking Next back", async () => {

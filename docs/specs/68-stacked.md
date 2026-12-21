@@ -98,7 +98,7 @@ top with a pill per round.
   - **Ties:** equal to one decimal, as shown. A round tie: both glow (the mockup glowed only you: a fix, see
     Decisions). A game tie: "Draw".
 - **P7. Rounds and the end.** After each reveal both press Next (the same Ready); the next 3-2-1 starts when you're
-  both ready. Space presses Next or takes it back ("Not yet") at the reveal, but not in its first 0.6 s, not when
+  both ready (0.72 s after the second Next, once the reveal has slid away: #72, the owner). Space presses Next or takes it back ("Not yet") at the reveal, but not in its first 0.6 s, not when
   held down, and never at the last round (it's not written on screen; Next shows the Space key). The 10th round's
   reveal stays **6.5 s**, then who won, by itself ("That was the last round" where Next would be).
 - **P8. Who won, Lobby / Again.** As Dialed In (#63 P7): you both choose the same one; Again goes back to the
@@ -394,3 +394,13 @@ Coming soon, changed with this spec.
   still reveal eased its rows open as it landed (fixed: nothing moves). Found in both, for the owner (not changed):
   the winner's glow is cut at the sum cards' row edge (its `overflow-hidden`, the mockup's), and a page opened with
   the picture out of view starts its loop when it's scrolled to.
+- 2026-12-20 (part 3, the owner's decisions on part 2's notes):
+  - **A tied round's pill shows both dots:** kept, as part 2 built it.
+  - **The 3-2-1's "3" a whole second after Next:** the room now starts the next round 0.72 s after the second Next
+    (`STACKED_NEXT_START_MS`: the reveal slides out 0.32 s and the round slides in 0.42 s), so the 3 is on screen about
+    1.4 s, a whole second of it once it has slid in (measured in Chrome: 0.67 s before). The first round still starts
+    as both press Ready. The pile reaches the browsers with the round, so 0.72 s before its 3-2-1 (still never at the
+    settings or a reveal); the pile, the 60 s and the room's alarm all count from the later start. Tests:
+    `apps/realtime/test/stacked68.test.ts` (the start after Next, the first round at once, the alarm, a lock-in in
+    the gap), `apps/web/src/features/stacked/Stacked.test.tsx` (the 3 until 1.72 s), `apps/web/e2e/stacked71.spec.ts`
+    (the 3's time on screen, every frame).

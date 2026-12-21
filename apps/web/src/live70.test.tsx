@@ -1,4 +1,10 @@
-import { DEFAULT_BOOTH, ROOM_ACTIVITIES, type BoothState, type Peer } from "@magnolia/shared";
+import {
+  COLOURS,
+  DEFAULT_BOOTH,
+  ROOM_ACTIVITIES,
+  type BoothState,
+  type Peer,
+} from "@magnolia/shared";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PeerLinkOptions } from "@/features/call/peer";
@@ -293,8 +299,9 @@ describe("#70 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, (
     render(<StackedPage />);
     await at(6);
     // (Magnolia's Blue and Pink, the cameras' colours.)
-    expect(sum("you").style.boxShadow).toMatch(/2\.5px/);
-    expect(sum("you").style.boxShadow).not.toBe(sum("partner").style.boxShadow);
+    const colour = (id: string) => COLOURS.find((c) => c.id === id)!.colour;
+    expect(sum("you").style.boxShadow).toContain(`0 0 0 2.5px ${colour("blue")}`);
+    expect(sum("partner").style.boxShadow).toContain(`0 0 0 2.5px ${colour("pink")}`);
   });
 
   it("even loops: you perfect, your partner one short; you glow", async () => {
@@ -353,6 +360,21 @@ describe("#70 P16: the picture on a loop (the mockup's)", { timeout: 30_000 }, (
     const before = pic().innerHTML;
     await at(20);
     expect(pic().innerHTML).toBe(before);
+  });
+
+  it("a hidden tab stops drawing too; shown again it carries on (review)", async () => {
+    fakeClock();
+    render(<StackedPage />);
+    await at(1);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    const before = pic().innerHTML;
+    await at(6);
+    expect(pic().innerHTML).toBe(before);
+    hidden.mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await at(9);
+    expect(phase()).not.toBe("ready");
   });
 
   it("off screen it stops drawing; back on screen it carries on", async () => {

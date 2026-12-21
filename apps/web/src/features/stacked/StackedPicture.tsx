@@ -52,11 +52,18 @@ function useTicks(el: React.RefObject<HTMLElement | null>): { t: number; still: 
     watch.observe(el.current);
     return () => watch.disconnect();
   }, [el]);
+  // (A hidden tab is off screen too: review.)
+  const [tabShown, setTabShown] = useState(true);
   useEffect(() => {
-    if (still || !shown) return;
+    const seen = () => setTabShown(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
+  useEffect(() => {
+    if (still || !shown || !tabShown) return;
     const id = setInterval(() => setT((x) => x + 1), TICK_MS);
     return () => clearInterval(id);
-  }, [still, shown]);
+  }, [still, shown, tabShown]);
   return still ? { t: STILL_AT, still } : { t, still };
 }
 

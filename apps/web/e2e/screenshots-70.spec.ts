@@ -12,7 +12,7 @@ import { silence } from "./silentAudio";
 const dir = process.env.SCREENSHOTS;
 const mockup = process.env.MOCKUP;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");
-test.setTimeout(180_000);
+test.setTimeout(600_000);
 
 const SIZES = {
   "1280": { width: 1280, height: 800 },
@@ -76,7 +76,6 @@ for (const theme of THEMES)
           await page.clock.runFor(Math.max(0, ms - 4000));
           await page.clock.resume();
           await page.waitForTimeout(Math.min(ms, 4000));
-          await page.clock.pauseAt(Date.now());
           await shot(page, `page-${name}-${size}-${theme}-${who}`, size === "phone");
           await context.close();
         }

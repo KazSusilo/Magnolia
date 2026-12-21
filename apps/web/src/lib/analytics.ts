@@ -117,9 +117,10 @@ const EVENTS = {
     booth,
     level: oneOf("easy", "normal", "hard"),
     perfects: matches(/^(10|\d)-(10|\d)$/),
-    off: matches(/^(\d{1,2}-\d{1,2},){0,9}\d{1,2}-\d{1,2}$/),
+    // (Exactly the 10 rounds of a whole game; no leading zeros.)
+    off: matches(/^(([1-9]?\d)-([1-9]?\d),){9}([1-9]?\d)-([1-9]?\d)$/),
     seconds: matches(
-      /^((60\.0|[1-5]?\d\.\d)-(60\.0|[1-5]?\d\.\d),){0,9}(60\.0|[1-5]?\d\.\d)-(60\.0|[1-5]?\d\.\d)$/,
+      /^((60\.0|[1-5]?\d\.\d)-(60\.0|[1-5]?\d\.\d),){9}(60\.0|[1-5]?\d\.\d)-(60\.0|[1-5]?\d\.\d)$/,
     ),
     draw: yesNo,
     auto_locked: whole(0, 10),

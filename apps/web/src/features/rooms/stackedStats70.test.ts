@@ -271,10 +271,15 @@ describe("#70 (#68 P18): stacked_done, once a game", () => {
     expect(kept({ ...ok, seconds: "2-1.0" })).not.toHaveProperty("seconds");
     expect(kept({ ...ok, seconds: "60.1-1.0" })).not.toHaveProperty("seconds");
     expect(kept({ ...ok, seconds: "61.0-1.0" })).not.toHaveProperty("seconds");
-    // (Up to 10 rounds, no more.)
+    // (Exactly 10 rounds, a whole game: no fewer, no more; review.)
+    expect(kept({ ...ok, off: "3-0" })).not.toHaveProperty("off");
+    expect(kept({ ...ok, seconds: "1.0-1.0" })).not.toHaveProperty("seconds");
+    // (No leading zeros: review.)
+    expect(kept({ ...ok, off: ten("00-07") })).not.toHaveProperty("off");
+    expect(kept({ ...ok, seconds: ten("02.0-1.0") })).not.toHaveProperty("seconds");
     expect(kept({ ...ok, off: `${ten("0-0")},1-1` })).not.toHaveProperty("off");
     expect(kept({ ...ok, seconds: `${ten("1.0-1.0")},1.0-1.0` })).not.toHaveProperty("seconds");
-    expect(kept({ ...ok, off: "3-0" })).toHaveProperty("off", "3-0");
+    expect(kept({ ...ok, off: ten("3-10") })).toHaveProperty("off", ten("3-10"));
   });
 
   it("the activity can be named in the activity events (it's on the list)", () => {

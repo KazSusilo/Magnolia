@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/KazSusilo/Magnolia/compare/v1.4.0...v1.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* faster, steadier browser tests ([#75](https://github.com/KazSusilo/Magnolia/issues/75)) ([d3a5e63](https://github.com/KazSusilo/Magnolia/commit/d3a5e639a1ed4224220ee2d6dcb89a86fedab596))
+
 ## [1.4.0](https://github.com/KazSusilo/Magnolia/compare/v1.3.1...v1.4.0) (2026-12-21)
 
 

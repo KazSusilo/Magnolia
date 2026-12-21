@@ -25,10 +25,22 @@ export async function newPerson(
   return { context, page: await context.newPage() };
 }
 
-export const test = base.extend<{ realTurnstile: boolean }>({
+/**
+ * #74 P3: the game clock's speed the tests' rooms run at, when a test asks (`test.use({ fastClock: true })`): the
+ * fastest that held (#74 Decision 3). The realtime test server honours it (E2E_FAST_CLOCK, 127.0.0.1 only).
+ */
+export const FAST_CLOCK = 8;
+
+export const test = base.extend<{ realTurnstile: boolean; fastClock: boolean }>({
   realTurnstile: [false, { option: true }],
-  context: async ({ context, realTurnstile }, provide) => {
+  fastClock: [false, { option: true }],
+  context: async ({ context, realTurnstile, fastClock }, provide) => {
     if (realTurnstile) await routeToRealTurnstile(context);
+    // (The rooms this browser makes ask for the fast clock; the room tells your partner's screen its speed.)
+    if (fastClock)
+      await context.addInitScript((speed) => {
+        (window as { __MAGNOLIA_FAST_CLOCK__?: number }).__MAGNOLIA_FAST_CLOCK__ = speed;
+      }, FAST_CLOCK);
     await provide(context);
   },
 });

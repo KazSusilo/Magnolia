@@ -22,6 +22,8 @@ const webEnv = {
   MAGNOLIA_E2E: "1",
   // No preview switch here, whatever .env.local says (#71; #73: Stacked is live, so no preview copy either).
   NEXT_PUBLIC_PREVIEW_ACTIVITIES: "",
+  // #74 P3: this build follows a fast room's game clock (a real build never does, and refuses this: buildChecks.ts).
+  NEXT_PUBLIC_FAST_CLOCK: "true",
 };
 
 /**
@@ -39,6 +41,8 @@ const realtimeCommand = [
   "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
   // (#71: the room's preview switch off, whatever a local .dev.vars says.)
   "--var PREVIEW_ACTIVITIES:",
+  // #74 P3, P4: a test may ask for a fast game clock (honoured only here: this setting, on 127.0.0.1; see clock.ts).
+  "--var E2E_FAST_CLOCK:true",
   // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
   `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
 ].join(" ");
@@ -94,6 +98,11 @@ const MEDIA = /@media/;
 /** #30 P21: the screenshot comparisons (e2e/look.spec.ts): their own lane, Chrome only, Linux reference pictures. */
 const LOOK = /@look/;
 const NOT_MEDIA_OR_LOOK = /@media|@look/;
+/**
+ * #74 P1: the games' long tests (whole matches, reloads, time's up, every screen size), tagged @game, run in Chrome
+ * only; each game's one @smoke test (start, a round, who won) runs in every browser. (e2e/lanes74.test.ts checks it.)
+ */
+const NOT_MEDIA_LOOK_OR_GAME = /@media|@look|@game/;
 
 /**
  * End-to-end tests run real browsers against the app: Chrome, Firefox, Safari (WebKit) and an iPhone-sized
@@ -118,9 +127,9 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", grepInvert: NOT_MEDIA_OR_LOOK, use: chrome },
-    { name: "firefox", grepInvert: NOT_MEDIA_OR_LOOK, use: firefox },
-    { name: "webkit", grepInvert: NOT_MEDIA_OR_LOOK, use: { ...devices["Desktop Safari"] } },
-    { name: "iphone", grepInvert: NOT_MEDIA_OR_LOOK, use: { ...devices["iPhone 15"] } },
+    { name: "firefox", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: firefox },
+    { name: "webkit", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["Desktop Safari"] } },
+    { name: "iphone", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["iPhone 15"] } },
     // The look (see LOOK above): one at a time, so nothing else competes for the screen.
     { name: "look", grep: LOOK, use: chrome, workers: 1 },
     // The media lanes (see MEDIA above). Safari has no fake camera, so it has none yet.

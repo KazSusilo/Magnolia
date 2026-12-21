@@ -468,3 +468,39 @@ test.describe("#25 P5, P6: room links", () => {
     }
   });
 });
+
+test.describe("#74 Decision 6: a rename held up on the way", () => {
+  test("your first change reaches the room late (0.4 s): your partner still ends up with your latest name", async ({
+    page,
+    browser,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== "chromium",
+      "the delay is the same in every browser: once, in Chrome",
+    );
+    // (Only this test: Alex's first name change waits 0.4 s on its way to the room, as on a busy machine or phone.)
+    let held = false;
+    await page.routeWebSocket(/\/rooms\/.*\/ws/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => {
+        if (!held && typeof m === "string" && m.includes('"set-name"')) {
+          held = true;
+          setTimeout(() => server.send(m), 400);
+        } else server.send(m);
+      });
+      server.onMessage((m) => ws.send(m));
+    });
+    const code = await createBooth(page, "Alex");
+    const sam = await newPerson(browser);
+    await joinBooth(sam.page, code, "Sam");
+    const samSeesAlex = sam.page.getByTestId("partner-tile");
+    await expect(samSeesAlex).toContainText("Alex");
+    await ownTag(page, "host").click();
+    await page.keyboard.type("Lex");
+    await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
+    expect(held).toBe(true);
+    await expect(samSeesAlex).toContainText("Lex", { timeout: 6_000 });
+    await sam.context.close();
+  });
+});

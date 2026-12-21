@@ -27,6 +27,7 @@ import { RoomStats } from "./roomStats";
 import { config } from "@/lib/config";
 import { checkRoom, takeJoinPass, type CheckResult, type Failure } from "./api";
 import { rememberColour, rememberedColour } from "./colourMemory";
+import { followClock } from "./gameClock";
 import { myOffset } from "./timeMemory";
 import {
   dismissRecentRoom,
@@ -176,6 +177,11 @@ const PACE_PER_SECOND = LIMITS.messagesPerSecond * 0.8;
  * (two changes can arrive closer together than they left), counted from when the last change really left.
  */
 const NAME_GAP_MS = LIMITS.nameChangeIntervalMs + 100;
+/**
+ * #74 Decision 6: a name the room refused as too quick (the change before it was held up on the way, so they arrived
+ * within its second) is sent again once that second has surely passed: at most this many times in a row.
+ */
+const NAME_RETRIES = 3;
 
 export class RoomConnection {
   private state: RoomState = { phase: "checking" };
@@ -203,6 +209,7 @@ export class RoomConnection {
   private nameSentAt = -Infinity;
   private pendingName: string | null = null;
   private nameTimer: unknown = null;
+  private nameRetries = 0;
   /** Colour changes (#20 P21): when the last one left, the one waiting for its turn, and its timer. */
   private colourSentAt = -Infinity;
   private pendingColour: ColourId | null = null;
@@ -312,6 +319,7 @@ export class RoomConnection {
     const s = this.state;
     if (s.phase === "in-room" && s.you.name !== name) this.set({ ...s, you: { ...s.you, name } });
     this.pendingName = name;
+    this.nameRetries = 0;
     // Already waiting (for the gap, or for the last change to leave): the latest name goes then.
     if (this.nameTimer !== null || this.nameQueued) return;
     const wait = this.nameSentAt + NAME_GAP_MS - this.deps.now();
@@ -379,6 +387,30 @@ export class RoomConnection {
     this.set({ ...s, colourWish: null });
     const mine = s.booth.colours[s.you.role];
     if (mine) this.deps.saveColour(mine);
+  }
+
+  /**
+   * #74 Decision 6: the room said a change came too quickly. If it was your name (one left lately, and the room still
+   * has another for you), your latest name goes again 1.1 s from now: the room's second, counted from its last name
+   * (which reached it before this answer left it), has surely passed by then. The room's limit stays as it is.
+   */
+  private retryRefusedName() {
+    const s = this.state;
+    if (s.phase !== "in-room" || this.nameRetries >= NAME_RETRIES) return;
+    if (this.deps.now() - this.nameSentAt > 2 * NAME_GAP_MS) return; // (not about a name of yours)
+    if (this.nameTimer !== null || this.nameQueued) return; // (a newer one is on its way anyway)
+    this.nameRetries++;
+    this.nameTimer = this.deps.setTimer(() => {
+      this.nameTimer = null;
+      const now = this.state;
+      if (now.phase !== "in-room") return;
+      const latest = this.pendingName ?? this.roomName;
+      // (The room has it after all, e.g. it was another change it refused: nothing to send.)
+      if (latest === null || now.booth.names?.[now.you.role] === latest) return;
+      this.roomName = null;
+      this.pendingName = latest;
+      this.sendPendingName();
+    }, NAME_GAP_MS);
   }
 
   /** The room refused your name (#20 P10): show the one it has for you; nothing more is sent. */
@@ -798,6 +830,8 @@ export class RoomConnection {
         this.attempt = 0;
         this.roomName = msg.you.name; // the name the room has for you
         this.stats.welcome(msg);
+        // #74 P3: a fast room's game clock (followed only by the browser tests' own build).
+        followClock(msg.clock);
         this.welcomeName = msg.you.name;
         this.set({
           phase: "in-room",
@@ -879,6 +913,7 @@ export class RoomConnection {
         // (#20 P14). A name it refused (the activity started first): back to the room's name (P10).
         if (msg.about === "colour" && this.pendingColour === null) this.dropColourWish();
         if (msg.about === "name") this.dropRefusedName();
+        else if (msg.code === "rate-limited" && msg.about === undefined) this.retryRefusedName();
         if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
         return;
     }

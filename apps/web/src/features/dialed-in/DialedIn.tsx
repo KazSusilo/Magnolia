@@ -40,6 +40,7 @@ import {
 import { button, panel } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import { getBooth } from "@/lib/analytics";
 import { DialFace, PitchDial } from "./PitchDial";
@@ -116,7 +117,8 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  return tenths * 100 + clockOffset;
+  // (#74 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
+  return roomGameNow(clockOffset, tenths * 100);
 }
 
 function useMotion(): boolean {
@@ -196,7 +198,7 @@ function useWinnerShown(m: Match | null): boolean {
   const [shownFor, setShownFor] = useState<string | null>(null);
   useEffect(() => {
     if (endKey === null) return;
-    const t = setTimeout(() => setShownFor(endKey), DECIDING_MS);
+    const t = setTimeout(() => setShownFor(endKey), realMs(DECIDING_MS));
     return () => clearTimeout(t);
   }, [endKey]);
   return endKey !== null && shownFor === endKey;
@@ -630,7 +632,11 @@ function PlayRound({
     if (!listening) return;
     player.play(target);
     // (On the room's clock: this browser's plus the offset, the code review's M.)
-    const id = setTimeout(player.stop, Math.max(0, times.listenEnds - (Date.now() + clockOffset)));
+    // (#74 P3: game time left, as real time.)
+    const id = setTimeout(
+      player.stop,
+      realMs(Math.max(0, times.listenEnds - roomGameNow(clockOffset))),
+    );
     return () => {
       clearTimeout(id);
       player.stop();
@@ -822,13 +828,14 @@ function Drain({
   pausedAt: number | null;
 }) {
   // (Worked out once, when it starts or stops: the browser draws the rest.)
-  const [elapsed] = useState(() => Math.max(0, ((pausedAt ?? now) - from) / 1000));
+  // (#74 P3: game seconds, drawn in real ones.)
+  const [elapsed] = useState(() => realMs(Math.max(0, ((pausedAt ?? now) - from) / 1000)));
   return (
     <div
       data-testid="countdown-bar"
       className="countdown-drain h-full origin-left bg-primary"
       style={{
-        animationDuration: `${total}s`,
+        animationDuration: `${realMs(total)}s`,
         animationDelay: `-${elapsed}s`,
         animationPlayState: pausedAt !== null ? "paused" : "running",
       }}

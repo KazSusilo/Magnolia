@@ -34,6 +34,13 @@ export function checkBuildEnv(
       `NEXT_PUBLIC_POSTHOG_HOST is set to ${stats}: that's for the browser tests only. Remove it from this deploy's settings.`,
     );
   }
+  // #74 P4: the fast game clock is for the browser tests' own build only: a real build never follows one.
+  if (env.NEXT_PUBLIC_FAST_CLOCK) {
+    throw new Error(
+      `NEXT_PUBLIC_FAST_CLOCK is set: that's for the browser tests only (their fast game clock). ` +
+        "Remove it from this deploy's settings.",
+    );
+  }
   const url = env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL;
   if (url && !url.startsWith(`${CLOUDFLARE_TURNSTILE}?`) && url !== CLOUDFLARE_TURNSTILE) {
     throw new Error(

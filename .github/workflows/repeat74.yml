@@ -1,0 +1,51 @@
+# One-off for #74 P10 (removed before merging): the touched game tests, 10 times each, in the browsers that only run
+# their smoke tests now (Firefox, Safari, iPhone), with no retries. Never on the owner's Mac (WebKit opens its mic).
+name: Repeat the game tests ×10 (#74, one-off)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repeat:
+    name: Game tests ×10 (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [firefox, webkit, iphone]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .github/scripts/playwright-image.mjs
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test --project=${{ matrix.project }} --repeat-each=10
+          --retries=0 e2e/colourMatch57.spec.ts e2e/dialedIn65.spec.ts e2e/suitYourself61.spec.ts
+          e2e/stacked71.spec.ts
+        env:
+          HOME: /root
+      # (The rename that raced on CI's iPhone, rooms.spec's "rename yourself from your tag".)
+      - if: ${{ !cancelled() }}
+        run: >-
+          pnpm --filter @magnolia/web exec playwright test --project=${{ matrix.project }} --repeat-each=10
+          --retries=0 e2e/rooms.spec.ts -g "rename yourself"
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: repeat-report-${{ matrix.project }}
+          path: apps/web/playwright-report
+          retention-days: 7

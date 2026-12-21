@@ -89,3 +89,25 @@ describe("#44 P8: a real deploy can't carry test values", () => {
     expect(() => checkBuildEnv(local, false)).not.toThrow();
   });
 });
+
+describe("#74 P4: a real build can't follow a fast game clock", () => {
+  it.each(["true", "1", "false"])(
+    "a production build with NEXT_PUBLIC_FAST_CLOCK=%s fails, saying why",
+    (value) => {
+      expect(() => checkBuildEnv({ ...REAL, NEXT_PUBLIC_FAST_CLOCK: value }, true)).toThrow(
+        /NEXT_PUBLIC_FAST_CLOCK/,
+      );
+    },
+  );
+
+  it("the browser tests' own build may set it", () => {
+    expect(() =>
+      checkBuildEnv({ NEXT_PUBLIC_FAST_CLOCK: "true", MAGNOLIA_E2E: "1" }, true),
+    ).not.toThrow();
+  });
+
+  it("a real build without it is fine; development isn't checked", () => {
+    expect(() => checkBuildEnv(REAL, true)).not.toThrow();
+    expect(() => checkBuildEnv({ NEXT_PUBLIC_FAST_CLOCK: "true" }, false)).not.toThrow();
+  });
+});

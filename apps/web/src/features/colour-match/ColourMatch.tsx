@@ -35,6 +35,7 @@ import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import type { Palette } from "@/features/call/CallTiles";
 import { getBooth } from "@/lib/analytics";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 
 /**
  * Colour Match (#55, the screens: #57): settings agreed together, the colour for a moment, three bars to make it
@@ -80,7 +81,8 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  return tenths * 100 + clockOffset;
+  // (#74 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
+  return roomGameNow(clockOffset, tenths * 100);
 }
 
 /**
@@ -183,7 +185,8 @@ function useWinnerShown(m: Match | null, glides: boolean): boolean {
   useEffect(() => {
     if (endKey === null) return;
     const show = () => setShownFor(endKey);
-    const t = setTimeout(() => (glides ? go(show) : show()), 3000);
+    // (#74 P3: 3 s of game time.)
+    const t = setTimeout(() => (glides ? go(show) : show()), realMs(3000));
     return () => clearTimeout(t);
   }, [endKey, glides]);
   return endKey !== null && shownFor === endKey;
@@ -618,13 +621,14 @@ function Drain({
   pausedAt: number | null;
 }) {
   // (Worked out once, when it starts or stops: the browser draws the rest.)
-  const [elapsed] = useState(() => Math.max(0, ((pausedAt ?? now) - from) / 1000));
+  // (#74 P3: game seconds, drawn in real ones.)
+  const [elapsed] = useState(() => realMs(Math.max(0, ((pausedAt ?? now) - from) / 1000)));
   return (
     <div
       data-testid="countdown-bar"
       className="countdown-drain h-full origin-left bg-primary"
       style={{
-        animationDuration: `${total}s`,
+        animationDuration: `${realMs(total)}s`,
         animationDelay: `-${elapsed}s`,
         animationPlayState: pausedAt !== null ? "paused" : "running",
       }}

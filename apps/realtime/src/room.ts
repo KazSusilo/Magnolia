@@ -75,6 +75,11 @@ import {
   startRun,
   stopShoot,
   parseClientMessage,
+  checkedClock,
+  gameTime,
+  realTime,
+  REAL_CLOCK,
+  type GameClock,
   type ClientMessage,
   type ColourId,
   type Peer,
@@ -116,6 +121,8 @@ interface RoomMeta {
   usage?: Usage;
   /** #52 P5: the booth's random ID for the stats (never the code). */
   boothId?: string;
+  /** #74 P3: a fast game clock, fixed when the room was made (only ever on the browser tests' servers). */
+  clock?: GameClock;
 }
 
 /**
@@ -265,6 +272,13 @@ const DAY_MS = 24 * HOUR_MS;
 export class Room extends DurableObject<Env> {
   /** Storage writes since the usage was last saved (for the summary line; approximate if the room is unloaded). */
   private writes = 0;
+  /**
+   * #74 P3: the room's game clock (real speed unless the room was made fast on a test server), read once from its
+   * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it; the
+   * rest (limits, seats, the photobooth's shoot, the 8 hours) stays on the real clock.
+   */
+  private clock: GameClock = REAL_CLOCK;
+  private clockRead = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -277,12 +291,27 @@ export class Room extends DurableObject<Env> {
     return previewActivities(this.env.PREVIEW_ACTIVITIES);
   }
 
+  /** #74 P3: reads the room's game clock (once: it's fixed when the room is made). */
+  private async readClock(): Promise<void> {
+    if (this.clockRead) return;
+    const meta = await this.meta();
+    if (!meta) return;
+    this.clock = meta.clock ? checkedClock(meta.clock) : REAL_CLOCK;
+    this.clockRead = true;
+  }
+
+  /** #74 P3: the game time at real time `now` (real speed: the same). */
+  private game(now = Date.now()): number {
+    return gameTime(this.clock, now);
+  }
+
   /** Creates the room with the host's seat key. Returns false if a room with this code already exists. */
   async create(
     maxParticipants: number,
     hostKeyHash: string,
     code?: string,
     boothId: string = newBoothId(),
+    clock: GameClock = REAL_CLOCK,
   ): Promise<boolean> {
     if (await this.meta()) return false;
     // A retired code isn't handed to anyone new while old links to it may still be around.
@@ -301,7 +330,10 @@ export class Room extends DurableObject<Env> {
       hostArrived: false,
       usage: { ...newUsage(), writes: code ? 2 : 1 },
       boothId,
+      ...(clock.speed !== 1 ? { clock } : {}),
     });
+    this.clock = clock.speed !== 1 ? clock : REAL_CLOCK;
+    this.clockRead = true;
     await this.scheduleAlarm();
     return true;
   }
@@ -405,6 +437,7 @@ export class Room extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const me = attachment(ws);
     if (me.state === "closed") return;
+    await this.readClock();
     // The room's awake time (#40 P1): every message, from anyone, counts the time since the room's previous one
     // (at most 10 s). Past 20 minutes an hour or 60 a day, everyone is closed out until the window ends.
     const usage = await this.usage(me);
@@ -714,7 +747,7 @@ export class Room extends DurableObject<Env> {
           (await this.tryChangeBooth(
             ws,
             me,
-            (b) => stackedLockIn(b, roleOf(me), msg.round, msg.count, msg.ms, Date.now()),
+            (b) => stackedLockIn(b, roleOf(me), msg.round, msg.count, msg.ms, this.game()),
             { gap: false },
           )) === "same"
         )
@@ -726,7 +759,7 @@ export class Room extends DurableObject<Env> {
           (await this.tryChangeBooth(
             ws,
             me,
-            (b) => dialedLockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
+            (b) => dialedLockIn(b, roleOf(me), msg.round, msg.guess, this.game()),
             { gap: false },
           )) === "same"
         )
@@ -738,7 +771,7 @@ export class Room extends DurableObject<Env> {
           (await this.tryChangeBooth(
             ws,
             me,
-            (b) => lockIn(b, roleOf(me), msg.round, msg.guess, Date.now()),
+            (b) => lockIn(b, roleOf(me), msg.round, msg.guess, this.game()),
             { gap: false },
           )) === "same"
         )
@@ -753,7 +786,7 @@ export class Room extends DurableObject<Env> {
           me,
           (b) => {
             if (b.step !== "suit-yourself" || !b.suitYourself) return b;
-            const next = suitPick(b.suitYourself, role, msg.seq, msg.guess, Date.now(), randomInt);
+            const next = suitPick(b.suitYourself, role, msg.seq, msg.guess, this.game(), randomInt);
             return next ? { ...b, suitYourself: next } : b;
           },
           { gap: false },
@@ -771,7 +804,7 @@ export class Room extends DurableObject<Env> {
           me,
           (b) =>
             b.step === "suit-yourself" && b.suitYourself
-              ? { ...b, suitYourself: suitContinue(b.suitYourself, now, partnerAway) }
+              ? { ...b, suitYourself: suitContinue(b.suitYourself, this.game(now), partnerAway) }
               : b,
           { gap: false },
         );
@@ -896,7 +929,7 @@ export class Room extends DurableObject<Env> {
                   suitYourself: newSuitGame({
                     starter: randomInt(2) === 0 ? "host" : "guest",
                     game: 1,
-                    now,
+                    now: this.game(now),
                     randomInt,
                   }),
                 };
@@ -1010,7 +1043,7 @@ export class Room extends DurableObject<Env> {
         screen: "round",
         // P2: the colour reaches the browsers only now, as it starts showing.
         round: {
-          startedAt: now,
+          startedAt: this.game(now),
           pausedAt: null,
           target: randomColour(randomUnit),
           locked: { host: false, guest: false },
@@ -1060,7 +1093,7 @@ export class Room extends DurableObject<Env> {
         screen: "round",
         // P2: the note reaches the browsers only now, as its 3-2-1 starts.
         round: {
-          startedAt: now,
+          startedAt: this.game(now),
           pausedAt: null,
           target: randomNote(randomUnit),
           locked: { host: false, guest: false },
@@ -1114,7 +1147,9 @@ export class Room extends DurableObject<Env> {
         rounds: g.screen === "settings" ? [] : g.rounds,
         round: {
           // #73 (the owner): once the screen before has slid away, so the 3 shows a whole second.
-          startedAt: now + (g.screen === "reveal" ? STACKED_NEXT_START_MS : STACKED_READY_START_MS),
+          startedAt:
+            this.game(now) +
+            (g.screen === "reveal" ? STACKED_NEXT_START_MS : STACKED_READY_START_MS),
           pausedAt: null,
           pileId,
           pile: stackedPile(settings.level, index, pileId),
@@ -1197,7 +1232,7 @@ export class Room extends DurableObject<Env> {
         suitYourself: newSuitGame({
           starter: suitStarter(b.suitYourself.outcome, randomInt),
           game: b.suitYourself.game + 1,
-          now,
+          now: this.game(now),
           randomInt,
         }),
       };
@@ -1447,7 +1482,10 @@ export class Room extends DurableObject<Env> {
   /** Handles every deadline: hello timeouts, the empty-room timeout, the 8-hour cap. */
   override async alarm(): Promise<void> {
     const meta = await this.meta();
+    await this.readClock();
     const now = Date.now();
+    // (#74 P3: the games' deadlines are on the game clock.)
+    const at = this.game(now);
     if (!meta) {
       // A retired code's note has expired: forget it completely.
       const retired = await this.retired();
@@ -1478,7 +1516,7 @@ export class Room extends DurableObject<Env> {
       .map((w) => attachment(w).booth)
       .map((b) => (b ? (noAnswerAt(b) ?? dialedNoAnswerAt(b) ?? stackedAutoLockAt(b)) : null))
       .find((t) => t !== null);
-    if (due !== undefined && due !== null && now >= due) {
+    if (due !== undefined && due !== null && at >= due) {
       for (const ws of this.seated()) {
         if (!this.isStale(ws, now)) continue;
         const a = attachment(ws);
@@ -1497,7 +1535,7 @@ export class Room extends DurableObject<Env> {
       const here = (role: Role) =>
         this.seated().some((w) => roleOf(attachment(w)) === role && !this.isStale(w, now));
       await this.changeBooth(anyone, a, (b) =>
-        stackedAutoLocks(dialedNoAnswers(noAnswers(b, now, here), now, here), now, here),
+        stackedAutoLocks(dialedNoAnswers(noAnswers(b, at, here), at, here), at, here),
       );
     }
 
@@ -1507,7 +1545,7 @@ export class Room extends DurableObject<Env> {
       .map((w) => attachment(w).booth?.suitYourself)
       .find((g) => g);
     const suitDue = suit ? suitDueAt(suit) : null;
-    if (suitDue !== null && now >= suitDue) {
+    if (suitDue !== null && at >= suitDue) {
       for (const ws of this.seated()) {
         if (!this.isStale(ws, now)) continue;
         const a = attachment(ws);
@@ -1527,10 +1565,10 @@ export class Room extends DurableObject<Env> {
             ? {
                 ...b,
                 suitYourself: bothHere
-                  ? suitTimeOut(b.suitYourself, now, randomInt)
+                  ? suitTimeOut(b.suitYourself, at, randomInt)
                   : suitPause(
                       b.suitYourself,
-                      Math.min(now, b.suitYourself.timer!.startsAt + PICK_MS),
+                      Math.min(at, b.suitYourself.timer!.startsAt + PICK_MS),
                     ),
               }
             : b,
@@ -1702,11 +1740,11 @@ export class Room extends DurableObject<Env> {
     const partnerAround = others.some(
       (o) => attachment(o).seat !== seat && !this.isStale(o, Date.now()),
     );
-    if (partnerAround)
-      booth = stackedResume(dialedResume(resumeRound(booth, Date.now()), Date.now()), Date.now());
+    const at = this.game();
+    if (partnerAround) booth = stackedResume(dialedResume(resumeRound(booth, at), at), at);
     // Suit Yourself (#59 P8): the same.
     if (partnerAround && booth.suitYourself)
-      booth = { ...booth, suitYourself: suitResume(booth.suitYourself, Date.now()) };
+      booth = { ...booth, suitYourself: suitResume(booth.suitYourself, at) };
     // Your name and colour (#20 P10, P14, P16). Back with your own key in an activity: the room's stand (a
     // different name or colour in this browser doesn't change them). Otherwise (the lobby, a first arrival, or
     // someone new in the seat): the name you came with, and your colour as you arrive: the one this browser
@@ -1793,6 +1831,8 @@ export class Room extends DurableObject<Env> {
       booth: boothFor(me.booth!, roleOf(me)),
       at: Date.now(),
       ...(meta.boothId ? { boothId: meta.boothId, openedAt: meta.createdAt } : {}),
+      // #74 P3: a fast room tells both screens its game clock (a real room says nothing).
+      ...(this.clock.speed !== 1 ? { clock: this.clock } : {}),
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -1867,6 +1907,7 @@ export class Room extends DurableObject<Env> {
 
   /** Someone left (closed, dropped, or was disconnected): tell the others; start the empty timer if needed. */
   private async left(ws: WebSocket, me: Attachment, silentSince?: number, deliberate = false) {
+    await this.readClock();
     // Keep the seat's budget for whoever takes the seat next (one storage write per departure, and none when it
     // hasn't changed: #40 P3).
     if (me.state === "seated" && me.budget) {
@@ -1905,23 +1946,23 @@ export class Room extends DurableObject<Env> {
         // Suit Yourself (#59 P8): the clock stands still while someone's away (a silent one: from when last heard).
         const booth = {
           ...current.booth,
-          suitYourself: suitPause(current.booth.suitYourself, silentSince ?? Date.now()),
+          suitYourself: suitPause(current.booth.suitYourself, this.game(silentSince ?? Date.now())),
         };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (stackedPlaying(current.booth)) {
         // Stacked (#68 P9): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = stackedPause(current.booth, silentSince ?? Date.now());
+        const booth = stackedPause(current.booth, this.game(silentSince ?? Date.now()));
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (dialedPlaying(current.booth)) {
         // Dialed In (#63 P8): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = dialedPause(current.booth, silentSince ?? Date.now());
+        const booth = dialedPause(current.booth, this.game(silentSince ?? Date.now()));
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (playingRound(current.booth)) {
         // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = pauseRound(current.booth, silentSince ?? Date.now());
+        const booth = pauseRound(current.booth, this.game(silentSince ?? Date.now()));
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (current.booth.ready.host || current.booth.ready.guest || current.booth.clash) {
@@ -2000,6 +2041,7 @@ export class Room extends DurableObject<Env> {
   private async scheduleAlarm() {
     const meta = await this.meta();
     if (!meta) return;
+    await this.readClock();
     const deadlines = [meta.createdAt + LIMITS.maxSessionMs];
     if (meta.emptySince !== null) deadlines.push(meta.emptySince + LIMITS.emptyRoomTtlMs);
     for (const ws of this.open()) {
@@ -2026,12 +2068,15 @@ export class Room extends DurableObject<Env> {
       .find((b) => b !== undefined);
     // (Dialed In, #63 P3: the same.)
     // (Stacked, #68 P5: 1 s after the 60 s of counting.)
-    const due = booth
+    // (#74 P3: on the game clock; the alarm is on the real one.)
+    const gameDue = booth
       ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth) ?? stackedAutoLockAt(booth))
       : null;
+    const due = gameDue === null ? null : Math.ceil(realTime(this.clock, gameDue));
     if (due !== null && due > Date.now()) deadlines.push(due);
     // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
-    const suitDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
+    const suitGameDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
+    const suitDue = suitGameDue === null ? null : Math.ceil(realTime(this.clock, suitGameDue));
     if (suitDue !== null && suitDue > Date.now()) deadlines.push(suitDue);
     const at = Math.min(...deadlines);
     const current = await this.ctx.storage.getAlarm();

@@ -9,6 +9,7 @@ import {
 } from "@magnolia/shared";
 import { newBoothId } from "./stats";
 import { brakeFor } from "./brake";
+import { clockFor } from "./clock";
 import { configured, localTestKeys } from "./config";
 import {
   allowedOrigins,
@@ -238,7 +239,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   const parsed = CreateRoomRequestSchema.safeParse(await readJson(request));
   if (!parsed.success || !isValidDeviceId(parsed.data.deviceId))
     return apiError("bad-request", origin);
-  const { deviceId, turnstileToken } = parsed.data;
+  const { deviceId, turnstileToken, clock: askedClock } = parsed.data;
   const brake = await braked(env, origin);
   if (brake) return brake;
 
@@ -302,7 +303,9 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const boothId = newBoothId();
-    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code, boothId)) {
+    // (#74 P4: real speed unless this is a test server on this machine; see clock.ts.)
+    const clock = clockFor(request, env, askedClock, Date.now());
+    if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code, boothId, clock)) {
       // The creator just passed the human check: let their first connection in without another one.
       await device.grantJoinPass(code, LIMITS.joinPassMs);
       return json({ code, seatKey, boothId }, 201, origin);

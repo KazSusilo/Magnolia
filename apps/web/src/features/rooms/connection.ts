@@ -18,6 +18,7 @@ import {
   type Signal,
   type ColourSettings,
   type DialedSettings,
+  type StackedDifficulty,
   type Guess,
   type Hsb,
   type RollTab,
@@ -598,6 +599,47 @@ export class RoomConnection {
   dialedEnd(choice: "again" | "lobby", ready: boolean): void {
     const s = this.state;
     if (s.phase !== "in-room" || s.booth.step !== "dialed-in") return;
+    this.send({
+      type: "set-ready",
+      ready,
+      layout: s.booth.layout,
+      ...(choice === "again" ? { again: true as const } : { lobby: true as const }),
+    });
+  }
+
+  /** Stacked (#68 P1, #69): your own level (both see it; the room starts on it once you agree). */
+  setStackedSettings(level: StackedDifficulty): void {
+    const s = this.state;
+    if (s.phase === "in-room" && s.booth.step === "stacked")
+      this.send({ type: "set-stacked-settings", level });
+  }
+
+  /**
+   * Stacked's Ready: on the settings screen, for the level you see (#68 P1); after a reveal, Next for the round you
+   * saw (P7).
+   */
+  stackedReady(ready: boolean): void {
+    const s = this.state;
+    const m = s.phase === "in-room" && s.booth.step === "stacked" ? s.booth.stacked : null;
+    if (s.phase !== "in-room" || !m) return;
+    const layout = s.booth.layout;
+    if (m.screen === "settings")
+      this.send({ type: "set-ready", ready, layout, stacked: m.picks[s.you.role] });
+    else if (m.screen === "reveal" && m.rounds.length > 0)
+      this.send({ type: "set-ready", ready, layout, round: m.rounds.length - 1 });
+  }
+
+  /** Stacked (#68 P5): lock in this round's count (0-99) with the time your browser measured (ms). */
+  stackedLock(round: number, count: number, ms: number): boolean {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "stacked") return false;
+    return this.send({ type: "stacked-lock", round, count, ms });
+  }
+
+  /** Stacked's who won (#68 P8): Lobby or Again, or take it back (as Dialed In's). */
+  stackedEnd(choice: "again" | "lobby", ready: boolean): void {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.booth.step !== "stacked") return;
     this.send({
       type: "set-ready",
       ready,

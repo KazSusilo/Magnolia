@@ -1,5 +1,5 @@
 import { previewActivities, type ActivityGroup } from "@magnolia/shared";
-import { AudioLines, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
+import { AudioLines, Boxes, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
 const PREVIEW_LINES: Record<string, string> = {
@@ -103,8 +103,37 @@ export const ACTIVITIES: readonly Activity[] = [
  */
 const PREVIEW = previewActivities(process.env.NEXT_PUBLIC_PREVIEW_ACTIVITIES) as readonly string[];
 
+/**
+ * #69: Stacked in the lobby only where the preview switch has it, fifth (where part 3 puts it on the home page:
+ * Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, Doodle), so the game can be tried from its screens on
+ * (as Dialed In's were, #65); part 3 makes it available everywhere.
+ */
+const IN_LOBBY_ONLY: readonly Activity[] = PREVIEW.includes("stacked")
+  ? [
+      {
+        id: "stacked",
+        name: "Stacked",
+        description: "A counting game that piles on the pressure",
+        status: "coming-soon",
+        href: "/stacked",
+        accent: "pink",
+        // #68 P15: lucide's Boxes.
+        icon: Boxes,
+        // #68 P17.
+        about:
+          "See a stack of cubes for a moment, then count them from memory, ignore the distractions, quickest and closest wins",
+        time: "About 4 minutes",
+        group: "play",
+      },
+    ]
+  : [];
+
 /** The activities as the lobby's picker shows them (#30 P14–P17), in the room's order. */
-export const LOBBY_ACTIVITIES = ACTIVITIES.map((a) => ({
+export const LOBBY_ACTIVITIES = [
+  ...ACTIVITIES.slice(0, 4),
+  ...IN_LOBBY_ONLY,
+  ...ACTIVITIES.slice(4),
+].map((a) => ({
   id: a.id,
   name: a.name,
   line:

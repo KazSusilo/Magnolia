@@ -74,7 +74,7 @@ function failure(json: unknown): Failure {
 
 /** Asks the realtime server for a new room. Needs a fresh Turnstile token (each token works once). */
 export async function createRoom(turnstileToken: string): Promise<CreateResult> {
-  // (#74 P3: the browser tests' ask for a fast room; only ever from their own build.)
+  // (#75 P3: the browser tests' ask for a fast room; only ever from their own build.)
   const clock = askedClock();
   const body: CreateRoomRequest = {
     deviceId: getDeviceId(),

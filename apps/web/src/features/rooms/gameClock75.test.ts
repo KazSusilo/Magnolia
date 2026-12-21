@@ -13,7 +13,7 @@ import {
 } from "./gameClock";
 
 /**
- * #74 P3, P4: the fast game clock on the website. Only the browser tests' own build follows a room's fast clock; a
+ * #75 P3, P4: the fast game clock on the website. Only the browser tests' own build follows a room's fast clock; a
  * real build shows real time whatever a room says (and a production build with the setting refuses to build:
  * buildChecks.test.ts).
  */
@@ -24,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("#74 P4: a real build ignores a room's fast clock", () => {
+describe("#75 P4: a real build ignores a room's fast clock", () => {
   it("this (unit-test) build isn't the browser tests' own: it doesn't follow one", () => {
     expect(FOLLOWS_FAST_CLOCK).toBe(false);
   });
@@ -79,7 +79,7 @@ describe("#74 P4: a real build ignores a room's fast clock", () => {
   });
 });
 
-describe("#74 P3: the tests' own build follows it", () => {
+describe("#75 P3: the tests' own build follows it", () => {
   it("8×: the room's game time, and the screen's own timers 8× shorter", () => {
     followClock({ speed: FAST, origin: 1_000 }, true);
     expect(gameSpeed()).toBe(FAST);

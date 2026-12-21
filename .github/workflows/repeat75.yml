@@ -1,6 +1,6 @@
-# One-off for #74 P10 (removed before merging): the touched game tests, 10 times each, in the browsers that only run
+# One-off for #75 P10 (removed before merging): the touched game tests, 10 times each, in the browsers that only run
 # their smoke tests now (Firefox, Safari, iPhone), with no retries. Never on the owner's Mac (WebKit opens its mic).
-name: Repeat the game tests ×10 (#74, one-off)
+name: Repeat the game tests ×10 (#75, one-off)
 
 on:
   pull_request:

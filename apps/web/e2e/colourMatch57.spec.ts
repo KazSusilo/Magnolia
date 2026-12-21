@@ -5,8 +5,8 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
  * #57 Colour Match in real browsers (tests written from docs/specs/55-colour-match.md before the code): two people,
  * real servers, no seeded state. (Live since #58.)
  *
- * #74 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
- * only. The whole match (P2–P6) is played at real speed; the others on the test-only fast clock (#74 P3).
+ * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
+ * only. The whole match (P2–P6) is played at real speed; the others on the test-only fast clock (#75 P3).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -24,13 +24,13 @@ async function inColourMatch(page: Page, browser: Browser) {
   const t = await together(page, browser);
   const pick = (p: Page) => p.getByRole("radio", { name: /^Colour Match/ });
   for (const p of [page, t.sam.page]) await pick(p).click();
-  // (#74 P9: Ready once the room has your pick, so it's a Ready for Colour Match, not for what was picked before.)
+  // (#75 P9: Ready once the room has your pick, so it's a Ready for Colour Match, not for what was picked before.)
   for (const p of [page, t.sam.page]) await expect(pick(p)).toBeChecked();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
   }
-  // #74 P9: the settings screen itself (its settings), not the lobby's Colour Match card: a Ready that didn't count
+  // #75 P9: the settings screen itself (its settings), not the lobby's Colour Match card: a Ready that didn't count
   // fails here in seconds.
   for (const p of [page, t.sam.page])
     await expect(p.getByRole("group", { name: "See the colour for" })).toBeVisible({
@@ -71,7 +71,7 @@ const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 
 /**
- * On the fast clock (#74 P3): plays the rounds to who won, both locking in each round. The first round's reveal is
+ * On the fast clock (#75 P3): plays the rounds to who won, both locking in each round. The first round's reveal is
  * checked on both screens (it never decides a best of 3); after that, the deciding reveal's 3 s pass in a moment, so
  * each round waits for Next round or who won.
  */
@@ -119,7 +119,7 @@ test.describe("#57 Colour Match", { tag: "@colour-match" }, () => {
     },
   );
 
-  // (#74 Decision 4: Colour Match's one whole match at real speed, in Chrome.)
+  // (#75 Decision 4: Colour Match's one whole match at real speed, in Chrome.)
   test(
     "P2–P6: a whole match: the same colour for both, guesses hidden until both are in, the reveal, who won",
     { tag: "@game" },
@@ -179,11 +179,11 @@ test.describe("#57 Colour Match", { tag: "@colour-match" }, () => {
   );
 });
 
-test.describe("#57 Colour Match, on the fast clock (#74 P3)", { tag: "@colour-match" }, () => {
+test.describe("#57 Colour Match, on the fast clock (#75 P3)", { tag: "@colour-match" }, () => {
   test.use({ fastClock: true });
 
   test(
-    "#74 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
+    "#75 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
       test.setTimeout(90_000);
@@ -198,7 +198,7 @@ test.describe("#57 Colour Match, on the fast clock (#74 P3)", { tag: "@colour-ma
     "P7: Sam reloads mid-round: the same round, Alex's lock-in kept, then it carries on",
     { tag: "@game" },
     async ({ page, browser }) => {
-      // (#74 P6: as long as its whole-match neighbour: the setup alone took 22 s of a 30 s limit on a busy CI iPhone.)
+      // (#75 P6: as long as its whole-match neighbour: the setup alone took 22 s of a 30 s limit on a busy CI iPhone.)
       test.setTimeout(90_000);
       const { sam } = await started(page, browser);
       await expect(page.getByRole("button", { name: "Lock in" })).toBeVisible();
@@ -216,7 +216,7 @@ test.describe("#57 Colour Match, on the fast clock (#74 P3)", { tag: "@colour-ma
     "#57: nobody answers a best of 7: no points, over after round 7, a draw; the biggest recap fits 1280 × 800",
     { tag: "@game" },
     async ({ page, browser }) => {
-      // (Chrome only, #74 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 1.5 s.)
+      // (Chrome only, #75 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 1.5 s.)
       test.setTimeout(90_000);
       const { sam } = await inColourMatch(page, browser);
       for (const p of [page, sam.page]) {

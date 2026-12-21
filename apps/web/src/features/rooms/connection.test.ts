@@ -1109,7 +1109,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
   });
 
   /**
-   * #74 Decision 6 (rooms.spec:199 on CI's iPhone): the first change was held up on the way, so the second arrived
+   * #75 Decision 6 (rooms.spec:199 on CI's iPhone): the first change was held up on the way, so the second arrived
    * within the room's 1 s of it and the room refused it ("Changing names too quickly."): your partner kept the old
    * name. The room's 1 s stays; the website sends your latest name again once that 1 s has surely passed.
    */
@@ -1122,7 +1122,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
       booth: { ...DEFAULT_BOOTH, names: { host: name, guest: null } } as never,
     });
 
-  it("#74: the room refused your latest name as too quick (a delay on the way): it's sent again after the room's 1 s, so the latest wins", async () => {
+  it("#75: the room refused your latest name as too quick (a delay on the way): it's sent again after the room's 1 s, so the latest wins", async () => {
     const { conn, ws, names, advance } = await setup();
     conn.setName("L");
     roomHas(ws, "L");
@@ -1141,7 +1141,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(conn.getState()).toMatchObject({ you: { name: "Lex" } });
   });
 
-  it("#74: negative: the room took your latest name after all: nothing is sent again", async () => {
+  it("#75: negative: the room took your latest name after all: nothing is sent again", async () => {
     const { conn, ws, names, advance } = await setup();
     conn.setName("Lex");
     advance(50);
@@ -1151,7 +1151,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(names()).toEqual(["Lex"]);
   });
 
-  it("#74: negative: a refusal with no name sent lately sends nothing (it wasn't about your name)", async () => {
+  it("#75: negative: a refusal with no name sent lately sends nothing (it wasn't about your name)", async () => {
     const { ws, names, advance } = await setup();
     advance(60_000);
     refusedTooQuick(ws);
@@ -1159,7 +1159,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(names()).toEqual([]);
   });
 
-  it("#74: a newer name while the retry waits: only the newest is sent", async () => {
+  it("#75: a newer name while the retry waits: only the newest is sent", async () => {
     const { conn, ws, names, advance } = await setup();
     conn.setName("L");
     roomHas(ws, "L");
@@ -1174,7 +1174,7 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     expect(names().filter((n) => n === "Lexi")).toHaveLength(1);
   });
 
-  it("#74 cost: a room that keeps refusing: at most 3 more tries, then nothing (no endless messages)", async () => {
+  it("#75 cost: a room that keeps refusing: at most 3 more tries, then nothing (no endless messages)", async () => {
     const { conn, ws, names, advance } = await setup();
     conn.setName("L");
     roomHas(ws, "L");

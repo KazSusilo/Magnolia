@@ -8,9 +8,9 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
  * as Colour Match was before it went live.) Only the who-won check rewrites what one browser is told (the room's
  * deck is random, so a finished game can't be played to on purpose); everything else is real play.
  *
- * #74 P1: the one @smoke test (start, a turn, who won) runs in every browser; the rest (@game) in Chrome only. The
+ * #75 P1: the one @smoke test (start, a turn, who won) runs in every browser; the rest (@game) in Chrome only. The
  * opening and a turn are played at real speed (a whole game can't be played to on purpose); the others on the
- * test-only fast clock (#74 P3).
+ * test-only fast clock (#75 P3).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -29,13 +29,13 @@ async function inSuit(page: Page, browser: Browser, size?: { width: number; heig
   const t = await together(page, browser, size);
   const pick = (p: Page) => p.getByRole("radio", { name: /^Suit Yourself/ });
   for (const p of [page, t.sam.page]) await pick(p).click();
-  // (#74 P9: Ready once the room has your pick, so it's a Ready for Suit Yourself, not for what was picked before.)
+  // (#75 P9: Ready once the room has your pick, so it's a Ready for Suit Yourself, not for what was picked before.)
   for (const p of [page, t.sam.page]) await expect(pick(p)).toBeChecked();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
   }
-  // #74 P9: the game's own table (it has no settings screen): a Ready that didn't count fails here in seconds.
+  // #75 P9: the game's own table (it has no settings screen): a Ready that didn't count fails here in seconds.
   for (const p of [page, t.sam.page]) await expect(bar(p)).toBeVisible({ timeout: 10_000 });
   return t;
 }
@@ -92,7 +92,7 @@ async function overOnceAsked(target: Page | BrowserContext, over: () => boolean)
 test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () => {
   // (A game takes time: the 5.5 s opening, then each pick's animation.)
   test.describe.configure({ timeout: 120_000 });
-  // (#74 Decision 4: Suit Yourself's real-speed play, in Chrome: its opening and a turn.)
+  // (#75 Decision 4: Suit Yourself's real-speed play, in Chrome: its opening and a turn.)
   test(
     "P12–P15: the opening, then one person's turn; their pick's card shows on both screens; fits 1280 × 800",
     { tag: "@game" },
@@ -112,7 +112,7 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
       await expect(them.getByTestId("sy-camera-partner")).toHaveAttribute("data-turn", "true");
       await expect(me.getByTestId("sy-timer")).toBeVisible();
       for (const p of [me, them]) expect(await fits(p)).toBe(true);
-      // (#74 P8: the turn banner, fading in and out over 1.7 s, is checked fully shown: its real colours.)
+      // (#75 P8: the turn banner, fading in and out over 1.7 s, is checked fully shown: its real colours.)
       await expectAccessible(me, { still: ".cs-banner" });
 
       await me.getByRole("button", { name: /Red$/ }).click();
@@ -136,12 +136,12 @@ test.describe("#61 Suit Yourself, the screens", { tag: "@suit-yourself" }, () =>
   );
 });
 
-test.describe("#61 Suit Yourself, on the fast clock (#74 P3)", { tag: "@suit-yourself" }, () => {
+test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-yourself" }, () => {
   test.describe.configure({ timeout: 120_000 });
   test.use({ fastClock: true });
 
   test(
-    "#74 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens",
+    "#75 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
       let over = false;

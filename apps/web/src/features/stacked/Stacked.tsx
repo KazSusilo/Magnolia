@@ -82,7 +82,7 @@ const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 /** The room's clock (this browser's plus the offset), re-read exactly at each of `at` (the 3-2-1's seconds, the pile
  * gone, the 60 s up) so a screen changes on the millisecond, never a tick late. Stands still while `running` is off. */
 function useRoomNow(clockOffset: number, at: readonly number[], running: boolean): number {
-  // (#74 P3: on the room's game clock; its moments' timers in real time.)
+  // (#75 P3: on the room's game clock; its moments' timers in real time.)
   const [now, setNow] = useState(() => roomGameNow(clockOffset));
   const key = at.join();
   useLayoutEffect(() => {
@@ -169,7 +169,7 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   const [endStage, setEndStage] = useState<{ key: string; stage: "leaving" | "won" } | null>(null);
   useEffect(() => {
     if (endKey === null) return;
-    // (#74 P3: the reveal's 6.5 s are game time; the slide is the screen's own.)
+    // (#75 P3: the reveal's 6.5 s are game time; the slide is the screen's own.)
     const a = setTimeout(
       () => setEndStage({ key: endKey, stage: "leaving" }),
       realMs(STACKED_LAST_REVEAL_MS),
@@ -834,7 +834,7 @@ function Showing({
         ...(fly
           ? { width: `${FLY_W * 100}%`, ["--cc-to" as string]: `${(100 / FLY_W).toFixed(1)}%` }
           : {}),
-        // (#74 P3: its game time, drawn in real time.)
+        // (#75 P3: its game time, drawn in real time.)
         animation: `${fly ? "cc-fly-v" : "cc-flash"} ${realMs(ms)}ms linear both`,
         animationDelay: `-${realMs(Math.min(into, ms))}ms`,
         animationPlayState: paused ? "paused" : "running",

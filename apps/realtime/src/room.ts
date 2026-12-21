@@ -121,7 +121,7 @@ interface RoomMeta {
   usage?: Usage;
   /** #52 P5: the booth's random ID for the stats (never the code). */
   boothId?: string;
-  /** #74 P3: a fast game clock, fixed when the room was made (only ever on the browser tests' servers). */
+  /** #75 P3: a fast game clock, fixed when the room was made (only ever on the browser tests' servers). */
   clock?: GameClock;
 }
 
@@ -273,7 +273,7 @@ export class Room extends DurableObject<Env> {
   /** Storage writes since the usage was last saved (for the summary line; approximate if the room is unloaded). */
   private writes = 0;
   /**
-   * #74 P3: the room's game clock (real speed unless the room was made fast on a test server), read once from its
+   * #75 P3: the room's game clock (real speed unless the room was made fast on a test server), read once from its
    * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it; the
    * rest (limits, seats, the photobooth's shoot, the 8 hours) stays on the real clock.
    */
@@ -291,7 +291,7 @@ export class Room extends DurableObject<Env> {
     return previewActivities(this.env.PREVIEW_ACTIVITIES);
   }
 
-  /** #74 P3: reads the room's game clock (once: it's fixed when the room is made). */
+  /** #75 P3: reads the room's game clock (once: it's fixed when the room is made). */
   private async readClock(): Promise<void> {
     if (this.clockRead) return;
     const meta = await this.meta();
@@ -300,7 +300,7 @@ export class Room extends DurableObject<Env> {
     this.clockRead = true;
   }
 
-  /** #74 P3: the game time at real time `now` (real speed: the same). */
+  /** #75 P3: the game time at real time `now` (real speed: the same). */
   private game(now = Date.now()): number {
     return gameTime(this.clock, now);
   }
@@ -1484,7 +1484,7 @@ export class Room extends DurableObject<Env> {
     const meta = await this.meta();
     await this.readClock();
     const now = Date.now();
-    // (#74 P3: the games' deadlines are on the game clock.)
+    // (#75 P3: the games' deadlines are on the game clock.)
     const at = this.game(now);
     if (!meta) {
       // A retired code's note has expired: forget it completely.
@@ -1831,7 +1831,7 @@ export class Room extends DurableObject<Env> {
       booth: boothFor(me.booth!, roleOf(me)),
       at: Date.now(),
       ...(meta.boothId ? { boothId: meta.boothId, openedAt: meta.createdAt } : {}),
-      // #74 P3: a fast room tells both screens its game clock (a real room says nothing).
+      // #75 P3: a fast room tells both screens its game clock (a real room says nothing).
       ...(this.clock.speed !== 1 ? { clock: this.clock } : {}),
     });
     for (const o of others) {
@@ -2068,7 +2068,7 @@ export class Room extends DurableObject<Env> {
       .find((b) => b !== undefined);
     // (Dialed In, #63 P3: the same.)
     // (Stacked, #68 P5: 1 s after the 60 s of counting.)
-    // (#74 P3: on the game clock; the alarm is on the real one.)
+    // (#75 P3: on the game clock; the alarm is on the real one.)
     const gameDue = booth
       ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth) ?? stackedAutoLockAt(booth))
       : null;

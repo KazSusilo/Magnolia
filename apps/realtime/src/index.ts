@@ -303,7 +303,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const boothId = newBoothId();
-    // (#74 P4: real speed unless this is a test server on this machine; see clock.ts.)
+    // (#75 P4: real speed unless this is a test server on this machine; see clock.ts.)
     const clock = clockFor(request, env, askedClock, Date.now());
     if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code, boothId, clock)) {
       // The creator just passed the human check: let their first connection in without another one.

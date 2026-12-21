@@ -13,7 +13,7 @@ export const CreateRoomRequestSchema = z.object({
   deviceId: z.string(),
   turnstileToken: z.string().max(4096),
   /**
-   * #74 P3: the browser tests asking for a fast game clock (a speed). Taken as anything and checked by the server, which
+   * #75 P3: the browser tests asking for a fast game clock (a speed). Taken as anything and checked by the server, which
    * honours it only on a test server on this machine; anywhere else, or anything but an allowed speed: real speed.
    */
   clock: z.unknown().optional(),

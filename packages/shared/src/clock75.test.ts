@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { allowedSpeed, checkedClock, gameTime, realTime } from "./clock";
 
-/** #74 P3: the speeds a room can run at (the spec's literal numbers: real, and the tests' 8×). */
+/** #75 P3: the speeds a room can run at (the spec's literal numbers: real, and the tests' 8×). */
 const FAST = 8;
 
-describe("#74 P3: the game clock's speed", () => {
+describe("#75 P3: the game clock's speed", () => {
   it("only the allowed speeds are taken: real and the fast clock", () => {
     expect(allowedSpeed(1)).toBe(1);
     expect(allowedSpeed(FAST)).toBe(FAST);
@@ -28,7 +28,7 @@ describe("#74 P3: the game clock's speed", () => {
   });
 });
 
-describe("#74 P3: game time and real time", () => {
+describe("#75 P3: game time and real time", () => {
   it("real speed: game time is real time", () => {
     expect(gameTime({ speed: 1, origin: 5 }, 12_345)).toBe(12_345);
     expect(realTime({ speed: 1, origin: 5 }, 12_345)).toBe(12_345);

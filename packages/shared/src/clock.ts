@@ -1,5 +1,5 @@
 /**
- * #74 P3, P4: the game clock. A real room's game clock is the real clock. Only the browser tests can ask for a fast
+ * #75 P3, P4: the game clock. A real room's game clock is the real clock. Only the browser tests can ask for a fast
  * one, and the realtime server honours that only when it's a test server on this machine (E2E_FAST_CLOCK=true, reached
  * at a loopback address: see apps/realtime/src/clock.ts); production never runs one.
  *
@@ -13,7 +13,7 @@ export interface GameClock {
   origin: number;
 }
 
-/** The speeds a room can run at: real, or the tests' fast clock (measured as the fastest that holds, #74 Decision 3). */
+/** The speeds a room can run at: real, or the tests' fast clock (measured as the fastest that holds, #75 Decision 3). */
 export const FAST_CLOCK_SPEED = 8;
 export const CLOCK_SPEEDS: readonly number[] = [1, FAST_CLOCK_SPEED];
 

@@ -469,7 +469,7 @@ test.describe("#25 P5, P6: room links", () => {
   });
 });
 
-test.describe("#74 Decision 6: a rename held up on the way", () => {
+test.describe("#75 Decision 6: a rename held up on the way", () => {
   test("your first change reaches the room late (0.4 s): your partner still ends up with your latest name", async ({
     page,
     browser,

@@ -127,7 +127,7 @@ const fromRoom = (s: SuitState): Table => ({
 const freshGame = (s: SuitState, roomNow: number) =>
   s.picks === 0 && !!s.timer && s.timer.pausedAt === null && s.timer.startsAt - roomNow > 4000;
 
-// (#74 P3: the table's moves fit inside the room's show times, so they keep to its game clock.)
+// (#75 P3: the table's moves fit inside the room's show times, so they keep to its game clock.)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, realMs(ms)));
 const lessMotion = () =>
   typeof window !== "undefined" &&
@@ -170,7 +170,7 @@ function useRoomNow(clockOffset: number): number {
     () => Math.floor(Date.now() / 200),
     () => 0,
   );
-  // (#74 P3: on the room's game clock; at real speed, this browser's fifth plus the offset.)
+  // (#75 P3: on the room's game clock; at real speed, this browser's fifth plus the offset.)
   return roomGameNow(clockOffset, fifths * 200);
 }
 
@@ -1079,7 +1079,7 @@ function TimerBar({ timer, roomNow }: { timer: NonNullable<SuitState["timer"]>; 
   const leftMs = timer.startsAt + PICK_MS - at;
   const left = Math.max(0, Math.min(PICK_MS / 1000, Math.ceil(leftMs / 1000)));
   // How far in it already is (or how long until it starts): the drain starts from there.
-  // (#74 P3: game seconds, drawn in real ones.)
+  // (#75 P3: game seconds, drawn in real ones.)
   const [delay] = useState(() => realMs((leftMs - PICK_MS) / 1000));
   const low = left <= 5;
   return (

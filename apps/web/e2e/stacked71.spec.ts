@@ -8,8 +8,8 @@ import { silence } from "./silentAudio";
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
  * these tests by the preview switch until part 3 made it live, #73.)
  *
- * #74 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
- * only. The whole game and the 3-2-1's timing are at real speed; the others on the test-only fast clock (#74 P3).
+ * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
+ * only. The whole game and the 3-2-1's timing are at real speed; the others on the test-only fast clock (#75 P3).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -39,13 +39,13 @@ async function inStacked(
   const t = await together(page, browser, size, samSize);
   const pick = (p: Page) => p.getByRole("radio", { name: /^Stacked/ });
   for (const p of [page, t.sam.page]) await pick(p).click();
-  // (#74 P9: Ready once the room has your pick, so it's a Ready for Stacked, not for what was picked before.)
+  // (#75 P9: Ready once the room has your pick, so it's a Ready for Stacked, not for what was picked before.)
   for (const p of [page, t.sam.page]) await expect(pick(p)).toBeChecked();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
   }
-  // #74 P9: the settings screen itself (its settings), not the lobby's Stacked card: a Ready that didn't count fails
+  // #75 P9: the settings screen itself (its settings), not the lobby's Stacked card: a Ready that didn't count fails
   // here in seconds.
   for (const p of [page, t.sam.page])
     await expect(p.getByRole("group", { name: "Difficulty" })).toBeVisible({ timeout: 10_000 });
@@ -85,7 +85,7 @@ async function count(p: Page, n: number) {
 
 /**
  * Plays an Easy game (`rounds` of it: all 10 by default), checking each moment on both screens, and that each fits.
- * `fast` (#74 P3, on the fast clock): the 3-2-1 and the pile pass in a moment, so only the moments that wait for you
+ * `fast` (#75 P3, on the fast clock): the 3-2-1 and the pile pass in a moment, so only the moments that wait for you
  * (counting, the reveal, who won) are checked; the real-speed game checks every one.
  */
 async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
@@ -189,7 +189,7 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
   );
 
   // (A whole game is 10 real rounds, about 2 minutes: played once, in Chrome, with Alex at 1280 × 800 and Sam at
-  // 1200 × 800 so both sizes are checked at every moment. #74: Stacked's one whole game at real speed (Decision 4);
+  // 1200 × 800 so both sizes are checked at every moment. #75: Stacked's one whole game at real speed (Decision 4);
   // the other browsers play the smoke test's game on the fast clock.)
   test(
     "P10-P14: a whole game on both screens, 3-2-1 to who won, fitting 1280 × 800 and 1200 × 800 at every moment; Again",
@@ -222,7 +222,7 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
     "#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)",
     { tag: "@game" },
     async ({ page, browser }, info) => {
-      // (Timed frame by frame in Chrome only, at real speed (#74 P5), as the other real-speed checks: on CI's busy
+      // (Timed frame by frame in Chrome only, at real speed (#75 P5), as the other real-speed checks: on CI's busy
       // machines the iPhone's frames came up to 0.4 s late either way (1.0 to 1.9 s). The room's start times are tested
       // exactly in apps/realtime/test/stacked68.)
       const timed = info.project.name === "chromium";
@@ -296,12 +296,12 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
   );
 });
 
-test.describe("#71 Stacked, on the fast clock (#74 P3)", { tag: "@stacked" }, () => {
+test.describe("#71 Stacked, on the fast clock (#75 P3)", { tag: "@stacked" }, () => {
   test.describe.configure({ timeout: 150_000 });
   test.use({ fastClock: true });
 
   test(
-    "#74 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
+    "#75 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
       const { sam } = await inStacked(page, browser);

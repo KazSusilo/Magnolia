@@ -100,7 +100,7 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     boothId: z.string().optional(),
     openedAt: z.number().optional(),
     /**
-     * #74 P3: a fast room's game clock (only ever on the browser tests' own servers): game time runs `speed` times
+     * #75 P3: a fast room's game clock (only ever on the browser tests' own servers): game time runs `speed` times
      * faster than the room's clock from `origin`. Absent: real speed.
      */
     clock: z.object({ speed: z.number(), origin: z.number() }).optional(),

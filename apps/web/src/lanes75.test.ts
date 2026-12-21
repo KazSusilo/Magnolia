@@ -4,7 +4,7 @@ import { ROOM_ACTIVITIES } from "@magnolia/shared";
 import { describe, expect, it } from "vitest";
 
 /**
- * #74 P1: the lane check. Every game is played in every browser; the long versions only in Chrome. Each live game has
+ * #75 P1: the lane check. Every game is played in every browser; the long versions only in Chrome. Each live game has
  * exactly one @smoke test per browser (Chrome, Firefox, Safari, iPhone); every other test in a game's file is @game
  * and runs in Chrome only; a test in a game's file with neither tag (or both) fails, so a new test can't silently run
  * nowhere or everywhere; and a game that goes live later fails until it has its own smoke test. Read from Playwright's
@@ -90,7 +90,7 @@ const LIVE_GAMES = ROOM_ACTIVITIES.filter((a) => a.available && a.id !== "photob
   (a) => a.id,
 );
 
-describe("#74 P1: the lanes, as Playwright runs them", () => {
+describe("#75 P1: the lanes, as Playwright runs them", () => {
   it("positive: each live game's one smoke test in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {
     const tests = listed();
     expect(LIVE_GAMES).toEqual(["colour-match", "suit-yourself", "dialed-in", "stacked"]);
@@ -109,7 +109,7 @@ describe("#74 P1: the lanes, as Playwright runs them", () => {
   }, 60_000);
 });
 
-describe("#74 P1: the lane check itself", () => {
+describe("#75 P1: the lane check itself", () => {
   const t = (file: string, tags: string[], project: string, title = "a test"): Listed => ({
     file,
     title,

@@ -81,7 +81,7 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  // (#74 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
+  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
   return roomGameNow(clockOffset, tenths * 100);
 }
 
@@ -185,7 +185,7 @@ function useWinnerShown(m: Match | null, glides: boolean): boolean {
   useEffect(() => {
     if (endKey === null) return;
     const show = () => setShownFor(endKey);
-    // (#74 P3: 3 s of game time.)
+    // (#75 P3: 3 s of game time.)
     const t = setTimeout(() => (glides ? go(show) : show()), realMs(3000));
     return () => clearTimeout(t);
   }, [endKey, glides]);
@@ -621,7 +621,7 @@ function Drain({
   pausedAt: number | null;
 }) {
   // (Worked out once, when it starts or stops: the browser draws the rest.)
-  // (#74 P3: game seconds, drawn in real ones.)
+  // (#75 P3: game seconds, drawn in real ones.)
   const [elapsed] = useState(() => realMs(Math.max(0, ((pausedAt ?? now) - from) / 1000)));
   return (
     <div

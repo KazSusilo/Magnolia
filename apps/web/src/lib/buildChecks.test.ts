@@ -90,7 +90,7 @@ describe("#44 P8: a real deploy can't carry test values", () => {
   });
 });
 
-describe("#74 P4: a real build can't follow a fast game clock", () => {
+describe("#75 P4: a real build can't follow a fast game clock", () => {
   it.each(["true", "1", "false"])(
     "a production build with NEXT_PUBLIC_FAST_CLOCK=%s fails, saying why",
     (value) => {

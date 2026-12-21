@@ -117,7 +117,7 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  // (#74 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
+  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset.)
   return roomGameNow(clockOffset, tenths * 100);
 }
 
@@ -632,7 +632,7 @@ function PlayRound({
     if (!listening) return;
     player.play(target);
     // (On the room's clock: this browser's plus the offset, the code review's M.)
-    // (#74 P3: game time left, as real time.)
+    // (#75 P3: game time left, as real time.)
     const id = setTimeout(
       player.stop,
       realMs(Math.max(0, times.listenEnds - roomGameNow(clockOffset))),
@@ -828,7 +828,7 @@ function Drain({
   pausedAt: number | null;
 }) {
   // (Worked out once, when it starts or stops: the browser draws the rest.)
-  // (#74 P3: game seconds, drawn in real ones.)
+  // (#75 P3: game seconds, drawn in real ones.)
   const [elapsed] = useState(() => realMs(Math.max(0, ((pausedAt ?? now) - from) / 1000)));
   return (
     <div

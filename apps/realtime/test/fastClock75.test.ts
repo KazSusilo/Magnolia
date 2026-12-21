@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joined, mockTurnstile, newIp, ORIGIN } from "./helpers";
 
 /**
- * #74 P3, P4: the test-only fast clock (tests written from docs/specs/74-faster-tests.md before the code). A room
+ * #75 P3, P4: the test-only fast clock (tests written from docs/specs/75-faster-tests.md before the code). A room
  * runs its game clock faster only when the browser tests ask for it AND the server is a test server on this machine:
  * E2E_FAST_CLOCK=true and reached at a loopback address. Anything else is real speed, with nothing said. Timed with
  * the room's own clock (its alarm and the times it sends), on a pretend clock.
@@ -117,7 +117,7 @@ async function noAnswerAlarm(code: string) {
   return alarmAt(code);
 }
 
-describe("#74 P3: a test can ask a room to run its game clock faster", () => {
+describe("#75 P3: a test can ask a room to run its game clock faster", () => {
   const TEST_SERVER = { E2E_FAST_CLOCK: "true" };
 
   it("positive: on a test server on this machine, the room runs 8× faster: its times on the room's game clock", async () => {
@@ -184,7 +184,7 @@ describe("#74 P3: a test can ask a room to run its game clock faster", () => {
   });
 });
 
-describe("#74 P4: production can't be sped up: it fails closed", () => {
+describe("#75 P4: production can't be sped up: it fails closed", () => {
   it("attack: (a) the setting on, but the real address: real speed", async () => {
     const { code, hostKey, host } = await make(REAL_SITE, { E2E_FAST_CLOCK: "true" });
     const { welcome, realStart } = await colourRound(code, hostKey, host);
@@ -256,7 +256,7 @@ describe("#74 P4: production can't be sped up: it fails closed", () => {
   });
 });
 
-describe("#74 P4: the setting is never in a deploy", () => {
+describe("#75 P4: the setting is never in a deploy", () => {
   const workflows = import.meta.glob("../../../.github/workflows/*.yml", {
     query: "?raw",
     import: "default",

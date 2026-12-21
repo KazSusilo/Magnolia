@@ -178,7 +178,7 @@ const PACE_PER_SECOND = LIMITS.messagesPerSecond * 0.8;
  */
 const NAME_GAP_MS = LIMITS.nameChangeIntervalMs + 100;
 /**
- * #74 Decision 6: a name the room refused as too quick (the change before it was held up on the way, so they arrived
+ * #75 Decision 6: a name the room refused as too quick (the change before it was held up on the way, so they arrived
  * within its second) is sent again once that second has surely passed: at most this many times in a row.
  */
 const NAME_RETRIES = 3;
@@ -390,7 +390,7 @@ export class RoomConnection {
   }
 
   /**
-   * #74 Decision 6: the room said a change came too quickly. If it was your name (one left lately, and the room still
+   * #75 Decision 6: the room said a change came too quickly. If it was your name (one left lately, and the room still
    * has another for you), your latest name goes again 1.1 s from now: the room's second, counted from its last name
    * (which reached it before this answer left it), has surely passed by then. The room's limit stays as it is.
    */
@@ -830,7 +830,7 @@ export class RoomConnection {
         this.attempt = 0;
         this.roomName = msg.you.name; // the name the room has for you
         this.stats.welcome(msg);
-        // #74 P3: a fast room's game clock (followed only by the browser tests' own build).
+        // #75 P3: a fast room's game clock (followed only by the browser tests' own build).
         followClock(msg.clock);
         this.welcomeName = msg.you.name;
         this.set({

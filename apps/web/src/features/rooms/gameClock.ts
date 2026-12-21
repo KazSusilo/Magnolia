@@ -1,7 +1,7 @@
 import { checkedClock, gameTime, REAL_CLOCK, type GameClock } from "@magnolia/shared";
 
 /**
- * #74 P3, P4: the browser tests' fast game clock, on this side. Only the tests' own build follows a room's fast clock:
+ * #75 P3, P4: the browser tests' fast game clock, on this side. Only the tests' own build follows a room's fast clock:
  * `NEXT_PUBLIC_FAST_CLOCK` is inlined when the site is built, set only by playwright.config.ts, and a production build
  * with it set refuses to build (buildChecks.ts). A real build shows real time whatever a room says.
  */

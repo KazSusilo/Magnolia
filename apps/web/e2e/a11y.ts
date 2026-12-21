@@ -10,7 +10,7 @@ export async function expectAccessible(
   page: Page,
   { skip = [] as string[], still }: { skip?: string[]; still?: string } = {},
 ) {
-  // #74 P8: something fading in and out (e.g. Suit Yourself's turn banner, `still: ".cs-banner"`) is held at the
+  // #75 P8: something fading in and out (e.g. Suit Yourself's turn banner, `still: ".cs-banner"`) is held at the
   // middle of its animation, fully shown, while it's checked: its real colours, never a blend with what's behind.
   if (still)
     await page.evaluate((selector) => {

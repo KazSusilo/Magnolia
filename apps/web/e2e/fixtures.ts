@@ -26,8 +26,8 @@ export async function newPerson(
 }
 
 /**
- * #74 P3: the game clock's speed the tests' rooms run at, when a test asks (`test.use({ fastClock: true })`): the
- * fastest that held (#74 Decision 3). The realtime test server honours it (E2E_FAST_CLOCK, 127.0.0.1 only).
+ * #75 P3: the game clock's speed the tests' rooms run at, when a test asks (`test.use({ fastClock: true })`): the
+ * fastest that held (#75 Decision 3). The realtime test server honours it (E2E_FAST_CLOCK, 127.0.0.1 only).
  */
 export const FAST_CLOCK = 8;
 

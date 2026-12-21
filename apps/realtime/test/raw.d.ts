@@ -4,7 +4,7 @@ declare module "*?raw" {
   export default text;
 }
 
-// #74: several files' text at once (Vite's import.meta.glob), e.g. every workflow.
+// #75: several files' text at once (Vite's import.meta.glob), e.g. every workflow.
 interface ImportMeta {
   glob(
     pattern: string,

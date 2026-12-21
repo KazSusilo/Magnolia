@@ -8,8 +8,8 @@ import { silence } from "./silentAudio";
  * code): two people, real servers, the room's own random notes, real play from the lobby to who won. (Switched on
  * for these tests by the preview switch until it went live, #66.)
  *
- * #74 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
- * only. The whole match is played at real speed; the others on the test-only fast clock (#74 P3).
+ * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
+ * only. The whole match is played at real speed; the others on the test-only fast clock (#75 P3).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -33,7 +33,7 @@ async function together(page: Page, browser: Browser, size = { width: 1280, heig
 }
 
 /**
- * #74 P9: on Dialed In's settings screen: something only it has (its settings), not the lobby's Dialed In card (its
+ * #75 P9: on Dialed In's settings screen: something only it has (its settings), not the lobby's Dialed In card (its
  * heading has the same name), so a Ready that didn't count fails here in seconds, not 150 s later.
  */
 async function inSettings(p: Page) {
@@ -47,7 +47,7 @@ async function inDialed(page: Page, browser: Browser, size?: { width: number; he
   const t = await together(page, browser, size);
   const pick = (p: Page) => p.getByRole("radio", { name: /^Dialed In/ });
   for (const p of [page, t.sam.page]) await pick(p).click();
-  // (#74 P9: Ready once the room has your pick, so it's a Ready for Dialed In, not for what was picked before.)
+  // (#75 P9: Ready once the room has your pick, so it's a Ready for Dialed In, not for what was picked before.)
   for (const p of [page, t.sam.page]) await expect(pick(p)).toBeChecked();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
@@ -89,7 +89,7 @@ async function fits(p: Page) {
 const dial = (p: Page) => p.getByRole("slider", { name: "Pitch" });
 
 /**
- * #74 P7: what a screen shows once it has stopped changing: each score counts up from 0 over 0.7 s, so two screens
+ * #75 P7: what a screen shows once it has stopped changing: each score counts up from 0 over 0.7 s, so two screens
  * are compared on their final numbers, never one mid-count (read until two readings 0.3 s apart agree, up to 2 s).
  */
 async function settled(l: Locator): Promise<string> {
@@ -105,7 +105,7 @@ async function settled(l: Locator): Promise<string> {
 }
 
 /**
- * On the fast clock (#74 P3): plays rounds (Alex up, Sam down) until who won, on both screens; returns how many
+ * On the fast clock (#75 P3): plays rounds (Alex up, Sam down) until who won, on both screens; returns how many
  * rounds it took. The first round's reveal is checked on both screens (it never decides a match); after that, the
  * deciding reveal's 3 s pass in a moment, so each round waits for Next round or who won.
  */
@@ -165,7 +165,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
       ).toBeVisible();
       await expect(page.getByText("About 3 minutes").first()).toBeVisible();
       await t.sam.page.getByRole("radio", { name: /^Dialed In/ }).click();
-      // (#74 P9: as inDialed.)
+      // (#75 P9: as inDialed.)
       for (const p of [page, t.sam.page])
         await expect(p.getByRole("radio", { name: /^Dialed In/ })).toBeChecked();
       for (const p of [page, t.sam.page]) await p.getByRole("button", { name: "Ready" }).click();
@@ -194,7 +194,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
   );
 
   test(
-    "#74 P9: the settings check fails within 10 s when a Ready didn't count (the lobby's card can't fool it)",
+    "#75 P9: the settings check fails within 10 s when a Ready didn't count (the lobby's card can't fool it)",
     { tag: "@game" },
     async ({ page, browser }) => {
       const t = await together(page, browser);
@@ -212,7 +212,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
     },
   );
 
-  // (#74 Decision 4: Dialed In's one whole match at real speed, in Chrome.)
+  // (#75 Decision 4: Dialed In's one whole match at real speed, in Chrome.)
   test(
     "P2-P6, P11-P14: a whole match: 3-2-1, the note, matching, the reveal, who won, on both screens; fits at every moment",
     { tag: "@game" },
@@ -250,7 +250,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
           await expect(p.getByTestId("guess-guest")).toBeVisible();
           expect(await fits(p)).toBe(true);
         }
-        // The same note, lines and scores on both screens (#74 P7: once each has finished counting up).
+        // The same note, lines and scores on both screens (#75 P7: once each has finished counting up).
         expect(await settled(page.getByTestId("guess-host"))).toBe(
           await settled(sam.page.getByTestId("guess-host")),
         );
@@ -285,12 +285,12 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
   );
 });
 
-test.describe("#65 Dialed In, on the fast clock (#74 P3)", { tag: "@dialed-in" }, () => {
+test.describe("#65 Dialed In, on the fast clock (#75 P3)", { tag: "@dialed-in" }, () => {
   test.describe.configure({ timeout: 120_000 });
   test.use({ fastClock: true });
 
   test(
-    "#74 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
+    "#75 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
       const { sam } = await inDialed(page, browser);

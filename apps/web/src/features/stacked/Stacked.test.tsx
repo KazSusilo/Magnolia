@@ -226,13 +226,13 @@ describe("#69 P10: the layout", () => {
 
   it("a played pill fades, with a dot in the quicker's colour; a tie: both dots", async () => {
     await renderRoom(
-      playing(3, {}, {
-        rounds: [
-          played({ won: "host" }),
-          played({ won: "guest" }),
-          played({ won: "both" }),
-        ],
-      }),
+      playing(
+        3,
+        {},
+        {
+          rounds: [played({ won: "host" }), played({ won: "guest" }), played({ won: "both" })],
+        },
+      ),
     );
     const pills = within(document.querySelector("header")!)
       .getByRole("list", { name: "Rounds" })
@@ -337,7 +337,10 @@ describe("#69 P11: the pictures", () => {
     await renderRoom(playing(0));
     tick(3000);
     const showing = screen.getByTestId("cc-showing");
-    expect(showing.style.animation).toBe("cc-flash 3000ms linear both");
+    expect(showing.style.animationName).toBe("cc-flash");
+    expect(showing.style.animationDuration).toBe("3000ms");
+    expect(showing.style.animationTimingFunction).toBe("linear");
+    expect(showing.style.animationFillMode).toBe("both");
     expect(within(showing).getByTestId("cube-pile")).toBeTruthy();
   });
 
@@ -345,7 +348,9 @@ describe("#69 P11: the pictures", () => {
     await renderRoom(playing(1));
     tick(3000);
     const showing = screen.getByTestId("cc-showing");
-    expect(showing.style.animation).toBe("cc-fly-v 3400ms linear both");
+    expect(showing.style.animationName).toBe("cc-fly-v");
+    expect(showing.style.animationDuration).toBe("3400ms");
+    expect(showing.style.animationTimingFunction).toBe("linear");
     expect(showing.style.width).toBe("62%");
     expect(showing.style.getPropertyValue("--cc-to")).toBe("161.3%");
     const css = readFileSync("src/app/globals.css", "utf8");
@@ -390,7 +395,8 @@ describe("#69 P12: the words, exactly the mockup's", () => {
     expect(screen.getByText("Careful not to blink")).toBeTruthy();
     expect(screen.getByText("How to play")).toBeTruthy();
     for (const w of ["Count down", "Count up", "Lock in"]) expect(screen.getByText(w)).toBeTruthy();
-    for (const k of ["F", "J", "Space"]) expect(screen.getByText(k, { selector: "kbd" })).toBeTruthy();
+    for (const k of ["F", "J", "Space"])
+      expect(screen.getByText(k, { selector: "kbd" })).toBeTruthy();
     expect(screen.getByText("Don't forget the cubes hiding underneath")).toBeTruthy();
     expect(text()).not.toMatch(/\d+ × \d+|up to \d+/);
   });
@@ -467,7 +473,14 @@ describe("#69 P12: the words, exactly the mockup's", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Lock in/ }));
     expect(screen.getByRole("button", { name: /^Locked in/ })).toBeTruthy();
     expect(within(screen.getByTestId("cc-window")).getByText("Waiting for Sam…")).toBeTruthy();
-    update(ws, playing(0, { locked: { host: true, guest: false }, counts: { host: 0, guest: null }, ms: { host: 5, guest: null } }));
+    update(
+      ws,
+      playing(0, {
+        locked: { host: true, guest: false },
+        counts: { host: 0, guest: null },
+        ms: { host: 5, guest: null },
+      }),
+    );
     update(ws, revealing([played()]));
     expect(within(screen.getByTestId("cc-window")).getByText("Both locked in!")).toBeTruthy();
   });
@@ -511,7 +524,11 @@ describe("#69 P12: the words, exactly the mockup's", () => {
   it("a time as shown, to one decimal: 12,350 ms is “12.4 s”", async () => {
     await renderRoom(
       revealing([
-        played({ ms: { host: 12_350, guest: 12_345 }, counts: { host: 10, guest: 10 }, totals: { host: 12_350, guest: 12_345 } }),
+        played({
+          ms: { host: 12_350, guest: 12_345 },
+          counts: { host: 10, guest: 10 },
+          totals: { host: 12_350, guest: 12_345 },
+        }),
       ]),
     );
     tick(4000);
@@ -544,13 +561,19 @@ describe("#69 P12: the words, exactly the mockup's", () => {
 
   it("who won: “Sam wins!” and “Draw”", async () => {
     const ws = await renderRoom(
-      booth({ screen: "end", rounds: ten(() => ({ totals: { host: 9000, guest: 3000 }, won: "guest" })) }),
+      booth({
+        screen: "end",
+        rounds: ten(() => ({ totals: { host: 9000, guest: 3000 }, won: "guest" })),
+      }),
     );
     tick(6500 + 320);
     expect(screen.getByRole("heading", { name: "Sam wins!" })).toBeTruthy();
     update(
       ws,
-      booth({ screen: "end", rounds: ten(() => ({ totals: { host: 3000, guest: 3000 }, won: "both" })) }),
+      booth({
+        screen: "end",
+        rounds: ten(() => ({ totals: { host: 3000, guest: 3000 }, won: "both" })),
+      }),
     );
     tick(6500 + 320);
     expect(screen.getByRole("heading", { name: "Draw" })).toBeTruthy();
@@ -571,11 +594,29 @@ describe("#69 P12: the words, exactly the mockup's", () => {
   it("who won: as Dialed In, what Sam chose (“Sam wants to go back to the lobby”, “Sam is ready to go again”), “Waiting for Sam”, the clash in pink", async () => {
     const ws = await renderRoom(booth({ screen: "end", rounds: ten() }));
     tick(6500 + 320);
-    update(ws, booth({ screen: "end", rounds: ten() }, { ready: { host: false, guest: true }, choice: "lobby" }));
+    update(
+      ws,
+      booth(
+        { screen: "end", rounds: ten() },
+        { ready: { host: false, guest: true }, choice: "lobby" },
+      ),
+    );
     expect(screen.getByText("Sam wants to go back to the lobby")).toBeTruthy();
-    update(ws, booth({ screen: "end", rounds: ten() }, { ready: { host: false, guest: true }, choice: "again" }));
+    update(
+      ws,
+      booth(
+        { screen: "end", rounds: ten() },
+        { ready: { host: false, guest: true }, choice: "again" },
+      ),
+    );
     expect(screen.getByText("Sam is ready to go again")).toBeTruthy();
-    update(ws, booth({ screen: "end", rounds: ten() }, { ready: { host: true, guest: false }, choice: "again" }));
+    update(
+      ws,
+      booth(
+        { screen: "end", rounds: ten() },
+        { ready: { host: true, guest: false }, choice: "again" },
+      ),
+    );
     expect(screen.getByText("Waiting for Sam")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Not yet" })).toBeTruthy();
     update(ws, booth({ screen: "end", rounds: ten() }, { clash: true }));
@@ -591,8 +632,8 @@ describe("#69 P12: the words, exactly the mockup's", () => {
   it("Sam away: “Waiting for Sam to come back”, at the settings and mid-round", async () => {
     const ws = await renderRoom(booth(), { alone: true });
     expect(screen.getByText("Waiting for Sam to come back")).toBeTruthy();
-    update(ws, playing());
-    toCounting();
+    // (Away: the round stands still where it is, here counting.)
+    update(ws, playing(0, { startedAt: NOW - 7000 }));
     expect(screen.getByTestId("cc-status").textContent).toBe("Waiting for Sam to come back");
   });
 });
@@ -667,9 +708,7 @@ describe("#69 P5 on screen: counting", () => {
     const lock = screen.getByRole("button", { name: /^Lock in/ }) as HTMLButtonElement;
     expect(lock.disabled).toBe(false);
     fireEvent.click(lock);
-    expect(sent(ws, "stacked-lock")).toEqual([
-      { type: "stacked-lock", round: 0, count: 0, ms: 0 },
-    ]);
+    expect(sent(ws, "stacked-lock")).toEqual([{ type: "stacked-lock", round: 0, count: 0, ms: 0 }]);
   });
 
   it("a flying pile is gone once it's out of the window (Normal round 2: 3.4 s)", async () => {
@@ -678,7 +717,7 @@ describe("#69 P5 on screen: counting", () => {
     expect(screen.getByTestId("cc-showing")).toBeTruthy();
     tick(1);
     expect(screen.queryByTestId("cc-showing")).toBeNull();
-    expect(screen.getByText("How many cubes?")).toBeTruthy();
+    expect(within(screen.getByTestId("cc-window")).getByText("How many cubes?")).toBeTruthy();
   });
 
   it("after 60 s of counting, what you have is locked in for you, at 60 s", async () => {
@@ -703,7 +742,12 @@ describe("#69 P5 on screen: counting", () => {
 
   it("a locked-in count comes back from the room after a reload", async () => {
     await renderRoom(
-      playing(0, { startedAt: NOW - 8000, locked: { host: true, guest: false }, counts: { host: 7, guest: null }, ms: { host: 1500, guest: null } }),
+      playing(0, {
+        startedAt: NOW - 8000,
+        locked: { host: true, guest: false },
+        counts: { host: 7, guest: null },
+        ms: { host: 1500, guest: null },
+      }),
     );
     expect(count()).toBe(7);
     expect(screen.getByRole("button", { name: /^Locked in/ })).toBeTruthy();
@@ -797,7 +841,12 @@ describe("#69 P13: the reveal's sum, the mockup's timings", () => {
 
   it("the total counts up over 0.7 s", async () => {
     await renderRoom(revealing([played()]));
-    const total = () => Number(within(screen.getAllByTestId("tally")[1]!).getByTestId("total").textContent!.replace(" s", ""));
+    const total = () =>
+      Number(
+        within(screen.getAllByTestId("tally")[1]!)
+          .getByTestId("total")
+          .textContent!.replace(" s", ""),
+      );
     tick(2850);
     expect(total()).toBe(2.6);
     tick(350);
@@ -809,7 +858,14 @@ describe("#69 P13: the reveal's sum, the mockup's timings", () => {
 
   it("a round tie: both glow", async () => {
     await renderRoom(
-      revealing([played({ counts: { host: 10, guest: 10 }, ms: { host: 3000, guest: 3040 }, totals: { host: 3000, guest: 3040 }, won: "both" })]),
+      revealing([
+        played({
+          counts: { host: 10, guest: 10 },
+          ms: { host: 3000, guest: 3040 },
+          totals: { host: 3000, guest: 3040 },
+          won: "both",
+        }),
+      ]),
     );
     const [mine, theirs] = screen.getAllByTestId("tally");
     expect(within(mine!).getByTestId("glow")).toBeTruthy();
@@ -835,7 +891,8 @@ describe("#69 P13: the reveal's sum, the mockup's timings", () => {
 
   it("the pile in the window keeps one cube size all game (the level's tallest stack), whatever the pile", async () => {
     const ws = await renderRoom(revealing([played()]));
-    const box = () => within(screen.getByTestId("cc-window")).getByTestId("cube-pile").getAttribute("viewBox");
+    const box = () =>
+      within(screen.getByTestId("cc-window")).getByTestId("cube-pile").getAttribute("viewBox");
     const first = box();
     update(ws, revealing([played(), played({ pile: BALLS, count: 14 })]));
     expect(box()).toBe(first);
@@ -897,7 +954,14 @@ describe("#69 P14: the animations", () => {
   it("less motion: the balls stand still, the count and screens don't move, the rest only fades", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     const reduced = css.slice(css.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
-    for (const c of ["cc-ball", "cc-shade", "cc-bounce-up", "cc-bounce-down", "cc-leave", "cc-enter"])
+    for (const c of [
+      "cc-ball",
+      "cc-shade",
+      "cc-bounce-up",
+      "cc-bounce-down",
+      "cc-leave",
+      "cc-enter",
+    ])
       expect(reduced).toMatch(new RegExp(`\\.${c}[,\\s][\\s\\S]*?animation: none`));
     for (const c of ["cc-pop", "cc-rise", "cc-shut", "cc-glow-in"])
       expect(reduced).toMatch(new RegExp(`\\.${c}[,\\s][\\s\\S]*?animation-name: cc-fade`));

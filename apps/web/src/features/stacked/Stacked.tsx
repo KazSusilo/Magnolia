@@ -37,7 +37,6 @@ import {
   Tally,
   off,
   useHold,
-  useMotion,
 } from "./draw";
 
 /**
@@ -88,14 +87,17 @@ function useRoomNow(clockOffset: number, at: readonly number[], running: boolean
   useEffect(() => {
     if (!running) return;
     const t = Date.now() + clockOffset;
-    const next = at.find((b) => b > t);
-    // (A new round, or back after a pause: catch up at once; then at the next moment.)
-    const wait = Math.abs(t - now) > 50 ? 0 : next === undefined ? null : next - t;
-    if (wait === null) return;
-    const id = setTimeout(() => setNow(Date.now() + clockOffset), wait);
-    return () => clearTimeout(id);
+    // (Never before the moment itself: a timer can fire a hair early.)
+    const read = (b = 0) => setNow(Math.max(b, Date.now() + clockOffset));
+    // (A new round, or back after a pause: catch up at once; then a timer for each moment still to come.)
+    const ids = [
+      ...(Math.abs(t - now) > 50 ? [setTimeout(read, 0)] : []),
+      ...at.filter((b) => b > t).map((b) => setTimeout(() => read(b), b - t)),
+    ];
+    return () => ids.forEach(clearTimeout);
+    // (Only when the moments change, or it stops or starts: not on each reading.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [now, key, running, clockOffset]);
+  }, [key, running, clockOffset]);
   return now;
 }
 
@@ -135,7 +137,13 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   const now = useRoomNow(
     clockOffset,
     times
-      ? [times.readyEnds - 2000, times.readyEnds - 1000, times.readyEnds, times.goneAt, times.autoAt]
+      ? [
+          times.readyEnds - 2000,
+          times.readyEnds - 1000,
+          times.readyEnds,
+          times.goneAt,
+          times.autoAt,
+        ]
       : [],
     m.screen === "round" && !paused,
   );
@@ -158,7 +166,10 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   const [endStage, setEndStage] = useState<{ key: string; stage: "leaving" | "won" } | null>(null);
   useEffect(() => {
     if (endKey === null) return;
-    const a = setTimeout(() => setEndStage({ key: endKey, stage: "leaving" }), STACKED_LAST_REVEAL_MS);
+    const a = setTimeout(
+      () => setEndStage({ key: endKey, stage: "leaving" }),
+      STACKED_LAST_REVEAL_MS,
+    );
     const b = setTimeout(
       () => setEndStage({ key: endKey, stage: "won" }),
       STACKED_LAST_REVEAL_MS + LEAVE_MS,
@@ -633,7 +644,9 @@ function PlayRound({
         partnerIn={partnerIn}
         who={who}
         // (Back mid-pile, or a tick late: it carries on from where the room's clock has it.)
-        into={screen === "show" && times ? Math.max(0, (round!.pausedAt ?? now) - times.readyEnds) : 0}
+        into={
+          screen === "show" && times ? Math.max(0, (round!.pausedAt ?? now) - times.readyEnds) : 0
+        }
         paused={paused}
         i={i}
       />
@@ -996,10 +1009,7 @@ export function StackedBar({
     );
   const them = partnerName || "Your partner";
   return (
-    <ol
-      aria-label="Rounds"
-      className="flex flex-wrap items-center justify-center gap-1.5 text-sm"
-    >
+    <ol aria-label="Rounds" className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
       {Array.from({ length: STACKED_ROUNDS }, (_, k) => {
         const r = m.rounds[k];
         const done = !!r && (k < i || screen === "reveal" || screen === "won");
@@ -1025,4 +1035,3 @@ export function StackedBar({
     </ol>
   );
 }
-

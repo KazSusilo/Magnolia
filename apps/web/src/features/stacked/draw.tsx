@@ -7,6 +7,7 @@
  * mockup's cc-* rules, in globals.css.
  */
 import {
+  COLOURS,
   STACKED_FLOOR,
   STACKED_HOLD_DELAY_MS,
   STACKED_HOLD_EVERY_MS,
@@ -28,7 +29,7 @@ import {
 import type { Palette } from "@/features/call/CallTiles";
 
 /** The balls' orange (the mockup's: Magnolia's Orange). */
-const BALL = "#f97316";
+const BALL = COLOURS.find((c) => c.id === "orange")!.colour;
 const BALL_R = 0.36;
 /** How high a ball bounces, in cubes (matches cc-bounce's top). */
 const BOUNCE = 1.25;

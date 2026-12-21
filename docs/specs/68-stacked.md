@@ -406,5 +406,11 @@ Coming soon, changed with this spec.
     `apps/realtime/test/stacked68.test.ts` (the start after Ready and after Next, the alarm, a lock-in in the gap),
     `apps/web/src/features/stacked/Stacked.test.tsx` (the 3 until 1.5 s and 1.72 s), `apps/web/e2e/stacked71.spec.ts`
     (the 3's time on screen after each, every frame).
+- 2026-12-20 (part 3, the fidelity review at the smallest sizes, by a fresh reviewer): the phone (390 × 844) and the
+  lobby's smallest laptop (1,024 × 768), light and dark, every pair diffed: no unintended difference (the counting
+  numbers and the padlock caught at a different point of their bounce and pop; the lobby's pick is the room's, not
+  the mockup's). Not comparable: the strips under the mockup's own control panel (the bottom right at 1,024, the
+  bottom at phone size). Cut off at 390 px, the same as the mockup's (not changed): the tab row's Co-op behind
+  Random, and a picked game's line clamped to 2 lines.
 - 2026-12-20 (part 3, opening its PR): #72 went to a CI PR (more browser-test machines), so part 3 is #73 (its
   files and notes above changed with it).

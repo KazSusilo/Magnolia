@@ -105,6 +105,51 @@ describe("#75 P3: the tests' own build follows it", () => {
     },
   );
 
+  it("…through a real room connection's welcome (the tests' build), and real speed again in the next room", async () => {
+    vi.stubEnv("NEXT_PUBLIC_FAST_CLOCK", "true");
+    vi.resetModules();
+    try {
+      const { RoomConnection: Conn } = await import("./connection");
+      const clock = await import("./gameClock");
+      const { FakeSocket: Fake } = await import("@/test/fakeSocket");
+      expect(clock.FOLLOWS_FAST_CLOCK).toBe(true);
+      const welcomed = async (said: object) => {
+        const conn = new Conn("ABCDEF", {
+          check: async () => ({ ok: true }),
+          takeJoinPass: () => false,
+          createSocket: (url) => new Fake(url) as unknown as WebSocket,
+          getName: () => "Alex",
+          setTimer: () => 0,
+          clearTimer: () => {},
+          random: () => 0.5,
+          isOnline: () => true,
+          watchNetwork: () => () => {},
+        });
+        conn.start();
+        await new Promise((r) => setTimeout(r, 0));
+        const ws = Fake.latest();
+        ws.serverOpen();
+        ws.serverSend({
+          type: "welcome",
+          you: { role: "host", name: "Alex" },
+          peers: [],
+          maxParticipants: 2,
+          booth: DEFAULT_BOOTH,
+          ...said,
+        });
+        expect(conn.getState().phase).toBe("in-room");
+        conn.destroy();
+      };
+      await welcomed({ clock: { speed: FAST, origin: 1_000 } });
+      expect(clock.gameSpeed()).toBe(FAST);
+      await welcomed({});
+      expect(clock.gameSpeed()).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("a room saying nothing (a real room): real speed", () => {
     followClock(undefined, true);
     expect(gameSpeed()).toBe(1);

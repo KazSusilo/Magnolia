@@ -186,6 +186,39 @@ describe("#75 P3: a test can ask a room to run its game clock faster", () => {
   });
 });
 
+type Suit = {
+  turn: "host" | "guest";
+  picks: number;
+  timer: { startsAt: number } | null;
+  last: { timedOut: boolean } | null;
+};
+const suit = (b: Booth) => (b as unknown as { suitYourself: Suit | null }).suitYourself;
+
+describe("#75 P3: on the fast clock, every game's moves are timed on the game clock", () => {
+  it("positive: Suit Yourself: a pick 2 s (real) into a turn counts, not a time-out (16 s of the 30 s, game time)", async () => {
+    const { code, hostKey, host } = await make(LOOPBACK, { E2E_FAST_CLOCK: "true" });
+    const a = await joined(code, host, { seatKey: hostKey, name: "Alex" });
+    const { clock } = (await a.next("welcome")) as Welcome;
+    const b = await joined(code, { deviceId: generateDeviceId(), ip: newIp() }, { name: "Sam" });
+    await b.next("welcome");
+    for (const who of [a, b]) who.send({ type: "set-activity", activity: "suit-yourself" });
+    for (const who of [a, b]) await until(who, (x) => x.picks.guest === "suit-yourself");
+    // (Some real time after the room was made, so game time and real time differ.)
+    later(5_000);
+    const realStart = Date.now();
+    for (const who of [a, b])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "suit-yourself" });
+    const g = suit(await until(a, (x) => suit(x)?.timer != null))!;
+    // The first turn opens after the Ready, on the game clock (after the opening's deal).
+    expect(g.timer!.startsAt).toBeGreaterThan(clock!.origin + (realStart - clock!.origin) * FAST);
+    // The turn opens at a game time; 2 s of real time after that (by the room's own clock) is 16 s of game time.
+    now = Math.ceil(clock!.origin + (g.timer!.startsAt - clock!.origin) / FAST) + 2_000;
+    (g.turn === "host" ? a : b).send({ type: "suit-pick", seq: 0, guess: "red" });
+    const after = suit(await until(a, (x) => suit(x)!.picks === 1))!;
+    expect(after.last!.timedOut).toBe(false);
+  });
+});
+
 describe("#75 P4: production can't be sped up: it fails closed", () => {
   it("attack: (a) the setting on, but the real address: real speed", async () => {
     const { code, hostKey, host } = await make(REAL_SITE, { E2E_FAST_CLOCK: "true" });

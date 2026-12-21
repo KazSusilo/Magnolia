@@ -12,6 +12,8 @@ export const ROOM_ACTIVITIES = [
   { id: "suit-yourself", available: true, group: "play" },
   // #63: Dialed In (live since #66).
   { id: "dialed-in", available: true, group: "play" },
+  // #68: Stacked (Coming soon until its part 3; PREVIEW_ACTIVITIES=stacked switches it on early).
+  { id: "stacked", available: false, group: "play" },
   { id: "draw", available: false, group: "make" },
   { id: "word-chain", available: false, group: "play" },
 ] as const;

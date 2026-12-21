@@ -7,6 +7,7 @@ import { ActivityIdSchema, RollTabSchema, TimeOffsetSchema } from "./lobby";
 import { ColourSettingsSchema, HsbSchema, MAX_ROUNDS } from "./colourMatch";
 import { GuessSchema } from "./suitYourself";
 import { DIALED_MAX_ROUNDS, DialedSettingsSchema, PitchSchema } from "./dialedIn";
+import { STACKED_ROUNDS, StackedCountSchema, StackedSettingsSchema } from "./stacked";
 import {
   BoothStateSchema,
   CardSchema,
@@ -132,6 +133,12 @@ const DialedRoundSchema = z
   .int()
   .min(0)
   .max(DIALED_MAX_ROUNDS - 1);
+/** A Stacked round: 0 = the first; 10 rounds (#68 P2). */
+const StackedRoundSchema = z
+  .number()
+  .int()
+  .min(0)
+  .max(STACKED_ROUNDS - 1);
 
 const NameSchema = z.string().max(200); // cleaned and capped on the server; this just bounds the input
 
@@ -192,9 +199,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     /** Colour Match's settings screen (#55 P1): the settings you saw (a Ready for ones you no longer have doesn't count). */
     colourMatch: ColourSettingsSchema.optional(),
     /** Colour Match's Next round (#55 P5), and Dialed In's (#63 P6): the round whose reveal you saw (0 = the first). */
-    round: z.union([RoundIndexSchema, DialedRoundSchema]).optional(),
+    // (Stacked's Next too, #68 P7.)
+    round: z.union([RoundIndexSchema, DialedRoundSchema, StackedRoundSchema]).optional(),
     /** Dialed In's settings screen (#63 P1): the settings you saw. */
     dialedIn: DialedSettingsSchema.optional(),
+    /** Stacked's settings screen (#68 P1): the level you saw. */
+    stacked: StackedSettingsSchema.optional(),
   }),
   /** Colour Match (#55 P1): your own settings (both see them); the match starts on them once you agree. */
   ColourSettingsSchema.extend({ type: z.literal("set-colour-settings") }),
@@ -226,6 +236,20 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("dialed-lock"),
     round: DialedRoundSchema,
     guess: PitchSchema.nullable(),
+  }),
+  /** Stacked (#68 P1): your own level (both see it); the game starts on it once you agree. */
+  StackedSettingsSchema.extend({ type: z.literal("set-stacked-settings") }),
+  /**
+   * Stacked (#68 P5): lock in your count for this round (once; the room scores it), a whole number 0-99, with the time
+   * your browser measured from the pile being gone to your Lock in (ms; the room checks it, see `stackedKeptMs`). At
+   * 60 s your browser locks in what you have itself (ms 60,000).
+   */
+  z.object({
+    type: z.literal("stacked-lock"),
+    round: StackedRoundSchema,
+    count: StackedCountSchema,
+    // (Any finite number: the room checks it and rounds it to the ms, so a stopwatch's fractions are fine.)
+    ms: z.number().finite(),
   }),
   /** Suit Yourself (#59 P7): carry on after the game paused (nobody there). Either of you. */
   z.object({ type: z.literal("suit-continue") }),

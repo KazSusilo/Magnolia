@@ -13,4 +13,6 @@ export * from "./limits";
 export * from "./messages";
 export * from "./names";
 export * from "./roomCode";
+export * from "./stacked";
+export * from "./stackedPiles";
 export * from "./suitYourself";

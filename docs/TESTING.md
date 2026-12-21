@@ -454,6 +454,21 @@ Yourself: "did we make sure that random actually allows us to pick the new game?
 scores are tested at the spec's own cents (10, 10.7, 100, 300, 600, 1,000, 1,200), made into pitches the same way
 in the test (`up()`), never with the code's constants.
 
+## Every pile, checked (#68)
+
+Stacked's piles come from a fixed set, so its test checks all 3,000 of them (`packages/shared/src/stackedSet.test.ts`,
+about 1.5 s): the five fairness rules, the round's range or pattern (every gap), the floor, and the balls. The rules
+themselves are the mockup's, ported, and are tested against the owner's own known-bad piles from the mockup's proof
+page (each one must be caught). Rule 5 (nowhere a cube could hide) is checked a second, slower way for 300 of the
+piles: one more cube on each of the 25 spots must change the whole picture, not just its own hexagon. If the set is
+made again, the same test checks it. Known gap: the rules are the mockup's own code, so a pile that fools the eye in
+a way none of the five rules describes would pass, and rules 1–4 are checked by the same code that made the piles (the
+independent review): a rule that's too lenient would pass its own piles. What stands against that: each rule must
+catch the owner's own bad pile, mutation testing made a rule more lenient and the tests caught it, rule 5 has a
+second, independent check, and the owner's eye on part 2's screens. One mutation survives: rule 2 trying only a slide of 1 (not
+2 or 3); an exhaustive search of every pile up to 3 × 3 three high and 4 × 4 one high found none that only a longer
+slide reveals, so it may make no difference for these sizes.
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

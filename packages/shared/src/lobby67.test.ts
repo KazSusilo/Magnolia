@@ -18,7 +18,7 @@ const LIVE = ["photobooth", "colour-match", "suit-yourself", "dialed-in"] as con
 const SAMPLES = [0, 0.1, 0.34, 0.5, 0.67, 0.9, 0.999];
 
 describe("P5: the room's list gains each activity's group", () => {
-  it("Versus (play): Colour Match, Suit Yourself, Dialed In; Co-op (make): Photobooth, Doodle (draw)", () => {
+  it("Versus (play): Colour Match, Suit Yourself, Dialed In, Stacked; Co-op (make): Photobooth, Doodle (draw)", () => {
     const group = Object.fromEntries(
       ROOM_ACTIVITIES.map((a) => [a.id, (a as { group?: string }).group]),
     );
@@ -27,6 +27,7 @@ describe("P5: the room's list gains each activity's group", () => {
       "colour-match": "play",
       "suit-yourself": "play",
       "dialed-in": "play",
+      stacked: "play",
       draw: "make",
     });
   });

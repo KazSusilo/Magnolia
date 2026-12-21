@@ -333,11 +333,22 @@ describe("P4: the room hears which tab", () => {
 describe("P5: the two lists agree", () => {
   it("the website's and the room's lists: the same games, in the same order, in the same groups", () => {
     const site = LOBBY_ACTIVITIES.map((a) => [a.id, a.group]);
-    // (Word Chain is the room's only, not on the website yet: Coming back later.)
-    const room = ROOM_ACTIVITIES.filter((a) => a.id !== "word-chain").map((a) => [
+    // (Word Chain is the room's only, not on the website yet: Coming back later. Stacked (#68) is the room's
+    // only until its screens are in: part 1 is the rules on the server.)
+    const roomOnly = ["word-chain", "stacked"];
+    const room = ROOM_ACTIVITIES.filter((a) => !roomOnly.includes(a.id)).map((a) => [
       a.id,
       (a as { group?: string }).group,
     ]);
     expect(site).toEqual(room);
+  });
+
+  it("#68: Stacked is in the room's list, in Versus (play), still Coming soon, and not on the website yet", () => {
+    const stacked = ROOM_ACTIVITIES.find((a) => a.id === "stacked");
+    expect(stacked).toMatchObject({ available: false, group: "play" });
+    expect(ROOM_ACTIVITIES.map((a) => a.id).indexOf("stacked")).toBe(
+      ROOM_ACTIVITIES.map((a) => a.id).indexOf("dialed-in") + 1,
+    );
+    expect(LOBBY_ACTIVITIES.map((a) => a.id)).not.toContain("stacked");
   });
 });

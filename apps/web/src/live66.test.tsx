@@ -153,8 +153,9 @@ describe("#66 P19: in the lobby", () => {
   it("the two lists agree: the website's and the room's, the same games in the same order, the same ones live", () => {
     const room = ROOM_ACTIVITIES.map((a) => a.id as string);
     const site = LOBBY_ACTIVITIES.map((a) => a.id);
-    // (Both ways, in the same order: only Word Chain is the room's alone, waiting to come back, #62.)
-    expect(site).toEqual(room.filter((id) => id !== "word-chain"));
+    // (Both ways, in the same order: only Word Chain is the room's alone, waiting to come back, #62; and Stacked
+    // until its part 3 puts it on the website, #68.)
+    expect(site).toEqual(room.filter((id) => id !== "word-chain" && id !== "stacked"));
     expect(LOBBY_ACTIVITIES.filter((a) => a.available).map((a) => a.id)).toEqual(
       ROOM_ACTIVITIES.filter((a) => a.available).map((a) => a.id),
     );

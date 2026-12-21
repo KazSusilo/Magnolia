@@ -606,6 +606,27 @@ A listening game, refereed by the room like Colour Match (`packages/shared/src/d
   each browser stops playing the other's voice (the video keeps playing), with a badge on both cameras. Each person
   in their own colour.
 
+### Stacked (#68)
+
+A counting game, refereed by the room like Dialed In (`packages/shared/src/stacked.ts`, the promises in
+`docs/specs/68-stacked.md`):
+
+- **The piles:** a fixed set made ahead of time (`packages/shared/src/stackedSet.ts`, by
+  `packages/shared/scripts/make-stacked-piles.ts`): 100 for each of the 10 rounds of each level, each checked by the
+  tests against the five fairness rules the owner found in the mockup (every stack's top shows; it can't be read as a
+  different pile; no false walls; separate clumps never touch in the picture; nowhere a cube could hide). The room
+  picks one at random as each round's 3-2-1 starts and sends it then; it never makes piles (the free plan allows
+  about 10 ms of computer time a message, and making one takes about 7 ms with no upper bound). Only the room
+  imports the set (87 KB of code); the website gets each pile in a message.
+- **The clock:** the room's start time, then 3 s of 3-2-1, the pile for its round's time (0.6–3.4 s), then counting
+  for up to 60 s. The browsers count the moments from the start time; the room sets one alarm, for 1 s after the
+  60 s. Someone away: the round stands still; back, it carries on.
+- **Counting:** 0–99, once a round, from 0.5 s before the pile is gone to 1 s after the 60 s. Your time is your
+  browser's (from the pile being gone to your Lock in), kept if it's 0 to what the room saw + 1 s, else the room's;
+  at 60 s your browser locks in what you have; a stuck tab is locked in by the room with 0 at 60 s.
+- **Scoring:** your time + 5 s a cube off; the lower total is the round's quicker (equal to a tenth of a second,
+  both); the game's 10 totals added up, lowest wins (equal: a draw).
+
 ## 7. Hosting and cost
 
 | Service                                    | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
@@ -1045,3 +1066,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 229 | Dialed In's `no_answers`: rounds one of you didn't answer                                                                             | Rounds nobody won (Colour Match's)                                        | Two bad misses win nobody too, but they answered (#66)                                                                                                                                     |
 | 230 | Dialed In's knob turns exactly with its arrow while it's moved every frame (dragging; the page's picture tuning); it glides otherwise | The 450 ms glide always                                                   | A glide restarted every frame lags behind, then jumps (the owner, #66)                                                                                                                     |
 | 231 | The lobby's tabs always (All, Versus, Co-op), Random at their row's end, from the open tab; cards as wide as the cameras              | Tabs from 7; Random in the panel, from all; cards 1,024 px                | The owner, mockup rounds 9–11 (#67): the kinds of game shown now, room for more games, the cards lined up with the cameras                                                                 |
+| 232 | Stacked's piles from a fixed set of 3,000 made and checked ahead of time                                                              | The room makes them live from a seed (the mockup)                         | The room's 10 ms a message can't fit a generator with no upper bound; each pile proven fair by a test (the owner approved, #68)                                                            |
+| 233 | Stacked's 60 s lock-in: your browser locks in what it shows; the room's backstop for a stuck tab is 0                                 | The browser sends its count as it changes                                 | Only the browser knows your count; updates would be up to a dozen messages a second while held, for a case a working browser never needs (#68)                                             |
+| 234 | Stacked's time is your browser's, checked by the room (0 to what it saw + 1 s, else the room's)                                       | The room's own time                                                       | The network never costs you time (the owner approved, #68); a hacked page can only claim quicker, never under 0                                                                            |
+| 235 | Stacked's ties are judged on the tenth of a second shown; a round tie glows both                                                      | Exact ms; only you glow (the mockup)                                      | Ties are what you see; the owner's fix (#68)                                                                                                                                               |

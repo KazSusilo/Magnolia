@@ -5,7 +5,7 @@ import { parseClientMessage, parseServerMessage } from "./messages";
 
 /** #20 the lobby's messages (tests written from docs/specs/20-lobby.md before the code). */
 describe("#20 the lobby's messages", () => {
-  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth; #66: live; #67 P5: each with its group)", () => {
+  it("P2: the room's activities, in the home page's order (changed by #58: Colour Match live, second; #59: Suit Yourself third, Coming soon; #63: Dialed In fourth; #66: live; #67 P5: each with its group; #68: Stacked fifth, Coming soon)", () => {
     expect(ROOM_ACTIVITIES).toEqual([
       { id: "photobooth", available: true, group: "make" },
       { id: "colour-match", available: true, group: "play" },
@@ -13,6 +13,8 @@ describe("#20 the lobby's messages", () => {
       { id: "suit-yourself", available: true, group: "play" },
       // #63: Dialed In (live since #66).
       { id: "dialed-in", available: true, group: "play" },
+      // #68: Stacked, Coming soon until its part 3.
+      { id: "stacked", available: false, group: "play" },
       { id: "draw", available: false, group: "make" },
       { id: "word-chain", available: false, group: "play" },
     ]);
@@ -104,5 +106,7 @@ describe("#61: Random includes activities switched on early (the preview switch)
     expect(rollableActivities([])).toEqual(live);
     // (A previewed one that's already released isn't counted twice.)
     expect(rollableActivities(["colour-match", "dialed-in"])).toEqual(live);
+    // (#68: Stacked switched on early lands after Dialed In, in the lobby's order.)
+    expect(rollableActivities(["stacked"])).toEqual([...live, "stacked"]);
   });
 });

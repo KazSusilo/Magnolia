@@ -8,7 +8,8 @@ import { silence } from "./silentAudio";
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
  * these tests by the preview switch until part 3 makes it live.)
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+// (On the website's preview copy, with Stacked switched on: see playwright.config.ts.)
+test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

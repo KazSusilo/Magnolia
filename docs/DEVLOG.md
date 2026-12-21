@@ -2053,5 +2053,6 @@ free, up to 20 jobs at once (a run now uses 16: lint 1, look 1, browser 8, camer
 2. The catch: `main`'s required checks name each part ("… 1/4", "… 1/3"). Renamed parts would leave those
    checks waiting forever, so the owner updates the "Protect main" ruleset with this PR.
 
-**Numbers:** see the PR (each part's time on this PR's own run, against `main`'s 6.1–7.7 min browser parts and
-2.7–6.2 min camera and sound parts); tests unchanged.
+**Numbers:** this PR's own run took 5.6 min (`main`'s last: 7.8 min). Browser parts 3.2–5.2 min (`main`: 6.1–7.7
+min), camera and sound parts 2.6–4.5 min (`main`: 2.7–6.2 min); lint 3.9 min, look 1.2 min. Jobs a run: 16 (was 11),
+of GitHub's 20 at once. Tests unchanged, all passed.

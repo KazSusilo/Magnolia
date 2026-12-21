@@ -16,10 +16,10 @@ test.beforeEach(async ({ context }) => silence(context));
 
 type Size = { width: number; height: number };
 
-async function together(page: Page, browser: Browser, size: Size) {
+async function together(page: Page, browser: Browser, size: Size, samSize: Size = size) {
   await page.setViewportSize(size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: size });
+  const context = await browser.newContext({ viewport: samSize });
   await silence(context);
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
@@ -28,8 +28,13 @@ async function together(page: Page, browser: Browser, size: Size) {
 }
 
 /** Both pick Stacked in the lobby and press Ready: its settings screen. */
-async function inStacked(page: Page, browser: Browser, size: Size = { width: 1280, height: 800 }) {
-  const t = await together(page, browser, size);
+async function inStacked(
+  page: Page,
+  browser: Browser,
+  size: Size = { width: 1280, height: 800 },
+  samSize: Size = size,
+) {
+  const t = await together(page, browser, size, samSize);
   for (const p of [page, t.sam.page]) await p.getByRole("radio", { name: /^Stacked/ }).click();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
@@ -71,11 +76,11 @@ async function count(p: Page, n: number) {
   await p.keyboard.press(" ");
 }
 
-/** Plays a whole Easy game, checking each moment on both screens; `size` for the fit checks. */
-async function wholeGame(page: Page, sam: Page) {
+/** Plays an Easy game (`rounds` of it: all 10 by default), checking each moment on both screens, and that each fits. */
+async function wholeGame(page: Page, sam: Page, rounds = 10) {
   const both = [page, sam];
   await start(both);
-  for (let round = 1; round <= 10; round++) {
+  for (let round = 1; round <= rounds; round++) {
     // The 3-2-1: "Round 3 of 10" on both screens at once.
     await Promise.all(
       both.map(async (p) => {
@@ -113,6 +118,12 @@ async function wholeGame(page: Page, sam: Page) {
     await page.keyboard.press(" ");
     await expect(page.getByRole("button", { name: "Not yet" })).toBeVisible();
     await sam.getByRole("button", { name: /^Next/ }).click();
+  }
+  if (rounds < 10) {
+    // (Part of a game: the next round's 3-2-1 on both screens.)
+    for (const p of both)
+      await expect(p.getByText(`Round ${rounds + 1} of 10`)).toBeVisible({ timeout: 10_000 });
+    return;
   }
   for (const p of both) await expect(p.getByText("That was the last round")).toBeVisible();
   // Who won, by itself after 6.5 s.
@@ -159,11 +170,21 @@ test.describe("#71 Stacked, the screens", () => {
     await sam.context.close();
   });
 
-  test("P10-P14: a whole game on both screens, 3-2-1 to who won, fitting 1280 × 800 at every moment; Again", async ({
+  // (A whole game is 10 real rounds, about 2 minutes: played once, in Chrome, with Alex at 1280 × 800 and Sam at
+  // 1200 × 800 so both sizes are checked at every moment. The other browsers play a round to its reveal and on into
+  // the next; who won's screens are in the web tests.)
+  test("P10-P14: a whole game on both screens, 3-2-1 to who won, fitting 1280 × 800 and 1200 × 800 at every moment; Again", async ({
     page,
     browser,
-  }) => {
-    const { sam } = await inStacked(page, browser);
+    browserName,
+  }, info) => {
+    test.skip(browserName !== "chromium" || info.project.name !== "chromium", "once, in Chrome");
+    const { sam } = await inStacked(
+      page,
+      browser,
+      { width: 1280, height: 800 },
+      { width: 1200, height: 800 },
+    );
     await wholeGame(page, sam.page);
     await page.waitForTimeout(800);
     // (Known gap, as Dialed In's who won: the small coloured numbers are the mockup's colours.)
@@ -180,11 +201,12 @@ test.describe("#71 Stacked, the screens", () => {
     await sam.context.close();
   });
 
-  test("P10: a whole game fits 1200 × 800 at every moment too", async ({ page, browser }) => {
-    const size = { width: 1200, height: 800 };
-    const { sam } = await inStacked(page, browser, size);
-    expect(await fits(page)).toBe(true);
-    await wholeGame(page, sam.page);
+  test("P10-P14: a round on both screens, 3-2-1 to its reveal, then Next into the next one; fits", async ({
+    page,
+    browser,
+  }) => {
+    const { sam } = await inStacked(page, browser);
+    await wholeGame(page, sam.page, 1);
     await sam.context.close();
   });
 

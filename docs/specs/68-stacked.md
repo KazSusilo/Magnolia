@@ -271,8 +271,9 @@ behind the preview switch only (part 3 makes it live). Tests: `apps/web/src/feat
 the layout, names, colours, chip and pills; P11 each kind of pile, its timing and a pause mid-pile; P12 every line;
 P13 the sum's moments and who won; P14 the motion and less motion; P5 and P7 on screen: the stopwatch, the 60 s and
 its retry, Space; a second game; the keys; nothing sent while counting); `apps/web/e2e/stacked71.spec.ts` (two
-browsers: settings agreeing and differing, a whole game at 1280 × 800 and at 1200 × 800 with no scrolling at every
-moment, Again, a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
+browsers: settings agreeing and differing; one whole game, in Chrome only, with one of you at 1280 × 800 and the
+other at 1200 × 800, no scrolling at every moment, then Again; in every browser a round to its reveal and on into
+the next, and a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
 request).
 
 ## Changes

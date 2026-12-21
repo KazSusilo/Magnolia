@@ -239,7 +239,7 @@ test.describe("P4: Random picks from the open tab and stays in it", () => {
     await page.getByRole("button", { name: "Random" }).click();
     for (const p of [page, sam]) {
       await expect(p.getByRole("status", { name: "Random" })).toHaveText(
-        /^Random picked (Colour Match|Suit Yourself|Dialed In) for you both$/,
+        /^Random picked (Colour Match|Suit Yourself|Dialed In|Stacked) for you both$/,
         { timeout: 6000 },
       );
       await expect(openTab(p)).toHaveText(/Versus/);

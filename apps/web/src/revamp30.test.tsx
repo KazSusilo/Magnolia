@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallState } from "@/features/call/call";
 import { PartnerTile, SelfTile, localTime } from "@/features/call/CallTiles";
-import { ActivityPicker, TABS_FROM, type PickerActivity } from "@/features/lobby/ActivityPicker";
+import { ActivityPicker, type PickerActivity } from "@/features/lobby/ActivityPicker";
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { readTheme, THEME_KEY, ThemeToggle, themeScript } from "@/features/theme/theme";
 import { doneHeading, styleHeading } from "@/features/photobooth/StyleStep";
@@ -444,19 +444,16 @@ describe("P14, P15: the list and the panel", () => {
   });
 });
 
-describe("P16: group tabs, once there are 7 or more", () => {
-  it("the rule is 7", () => {
-    expect(TABS_FROM).toBe(7);
-  });
-
-  it("boundary: 6 activities: no tabs; 7: tabs, All first and open", () => {
+describe("P16: group tabs (changed by #67 P1: always shown, Versus and Co-op, an empty group hidden)", () => {
+  it("6 activities: the tabs, All first and open; 7: the same", () => {
     picker({ activities: more(6) });
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    let tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Versus", "Co-op", "Spend time"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     document.body.innerHTML = "";
     picker({ activities: more(7) });
-    const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Make", "Play", "Spend time"]);
-    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["All", "Versus", "Co-op", "Spend time"]);
   });
 
   it("a tab shows only its group", () => {
@@ -569,11 +566,11 @@ describe("#30 review: the roll and the picker", () => {
     expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent("");
   });
 
-  it("P17: a roll brings you to All, and you stay there after it lands", () => {
+  it("P17: a roll from All brings you to All, and you stay there after it lands (changed by #67 P4: a roll goes to its own tab)", () => {
     vi.useFakeTimers();
     const seven = more(7).map((a, i) => (i < 2 ? { ...a, available: true } : a));
     const p = picker({ activities: seven });
-    fireEvent.click(screen.getByRole("tab", { name: /Play/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Versus/ }));
     p.rerender({ roll: { activity: "draw", at: Date.now() }, mine: "draw", theirs: "draw" });
     act(() => vi.advanceTimersByTime(2600));
     expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");

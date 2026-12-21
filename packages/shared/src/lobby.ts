@@ -2,18 +2,26 @@ import { z } from "zod";
 
 /**
  * The activities you can choose in the lobby (#20 P2), in the home page's order. Only available ones can be
- * chosen (the room refuses the rest); the website shows the others as "Coming soon".
+ * chosen (the room refuses the rest); the website shows the others as "Coming soon". Each has its group, the
+ * lobby's tab (#67 P5): `play` is shown as Versus, `make` as Co-op, `time` (Spend time) has none yet.
  */
 export const ROOM_ACTIVITIES = [
-  { id: "photobooth", available: true },
-  { id: "colour-match", available: true },
+  { id: "photobooth", available: true, group: "make" },
+  { id: "colour-match", available: true, group: "play" },
   // #59: Suit Yourself (live since #62).
-  { id: "suit-yourself", available: true },
+  { id: "suit-yourself", available: true, group: "play" },
   // #63: Dialed In (live since #66).
-  { id: "dialed-in", available: true },
-  { id: "draw", available: false },
-  { id: "word-chain", available: false },
+  { id: "dialed-in", available: true, group: "play" },
+  { id: "draw", available: false, group: "make" },
+  { id: "word-chain", available: false, group: "play" },
 ] as const;
+
+/** The lobby's groups (#30 P16, #67 P1). */
+export const ACTIVITY_GROUPS = ["make", "play", "time"] as const;
+export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
+/** The tab Random was pressed in (#67 P4): All, or one of the groups. */
+export const RollTabSchema = z.enum(["all", ...ACTIVITY_GROUPS]);
+export type RollTab = z.infer<typeof RollTabSchema>;
 
 export type ActivityId = (typeof ROOM_ACTIVITIES)[number]["id"];
 export const ActivityIdSchema = z.enum(
@@ -57,17 +65,28 @@ export const ROLL_MS = 2500;
 
 /**
  * Random (#30 P17): one of the available activities, not `current` when there's another; null with fewer than 2
- * (nothing to choose between). `random` gives a number in [0, 1).
+ * available (nothing to choose between). `random` gives a number in [0, 1).
+ *
+ * #67 P4: from the open tab only (`tab`, All when not said): one available in it, that one (even if it's
+ * `current`); none, null.
  */
 export function rollActivity(
   available: readonly ActivityId[],
   current: ActivityId,
   random: () => number,
+  tab: RollTab = "all",
 ): ActivityId | null {
   if (available.length < 2) return null;
-  const options = available.filter((id) => id !== current);
-  const from = options.length > 0 ? options : available;
+  const inTab = tab === "all" ? available : available.filter((id) => activityGroup(id) === tab);
+  if (inTab.length === 0) return null;
+  const options = inTab.filter((id) => id !== current);
+  const from = options.length > 0 ? options : inTab;
   return from[Math.min(from.length - 1, Math.floor(random() * from.length))]!;
+}
+
+/** An activity's group (#67 P5). */
+export function activityGroup(id: ActivityId): ActivityGroup {
+  return ROOM_ACTIVITIES.find((a) => a.id === id)!.group;
 }
 
 /**

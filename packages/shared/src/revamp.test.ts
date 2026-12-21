@@ -62,9 +62,9 @@ describe("#30 P17: Random", () => {
     return () => xs[i++ % xs.length]!;
   };
 
-  it("a roll message has nothing else in it (the room chooses, not the browser)", () => {
+  it("a roll message has nothing else in it but the open tab (the room chooses, not the browser; changed by #67 P4)", () => {
     expect(msg({ type: "roll" })).not.toBeNull();
-    expect(msg({ type: "roll", activity: "draw" })).toEqual({ type: "roll" });
+    expect(msg({ type: "roll", activity: "draw" })).toEqual({ type: "roll", tab: "all" });
   });
 
   it("lands only on an available activity", () => {

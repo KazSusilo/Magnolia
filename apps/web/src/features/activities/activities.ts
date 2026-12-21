@@ -1,4 +1,4 @@
-import { previewActivities } from "@magnolia/shared";
+import { previewActivities, type ActivityGroup } from "@magnolia/shared";
 import { AudioLines, Brush, Camera, Palette, Spade, type LucideIcon } from "lucide-react";
 
 /** What the lobby says about an activity being tried out early (#57). */
@@ -21,8 +21,8 @@ export interface Activity {
   /** The lobby's panel (#30 P14): two lines at most, and how long it takes. */
   about: string;
   time: string;
-  /** The lobby's group tab (#30 P16). */
-  group: "make" | "play" | "time";
+  /** The lobby's tab (#30 P16): `play` shows as Versus, `make` as Co-op (#67 P1); the room's list has the same. */
+  group: ActivityGroup;
 }
 
 /** Every activity shown on the home page, in display order. Add new ones here. */

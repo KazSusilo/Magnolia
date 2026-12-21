@@ -1,0 +1,235 @@
+import type { Browser, Page } from "@playwright/test";
+import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { silence } from "./silentAudio";
+
+/**
+ * #67 the lobby: Versus and Co-op, Random in the open tab, the cards as wide as the cameras, in real browsers
+ * (tests written from docs/specs/67-lobby-versus-coop.md P2–P4 before the code): two people, real servers, no
+ * seeded state. The spec's numbers: fits 1280 × 800, never narrower than 1,024 px, two columns from 1,536 px wide.
+ */
+test.use({ viewport: { width: 1280, height: 800 } });
+// Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
+test.beforeEach(async ({ context }) => silence(context));
+
+async function together(page: Page, browser: Browser, size = { width: 1280, height: 800 }) {
+  await page.setViewportSize(size);
+  const code = await createBooth(page, "Alex");
+  const context = await browser.newContext({ viewport: size });
+  await silence(context);
+  const sam = await context.newPage();
+  await joinBooth(sam, code, "Sam");
+  for (const p of [page, sam])
+    await expect(p.getByTestId("pick-panel")).toContainText("You both picked");
+  return { sam, context };
+}
+const height = (p: Page) =>
+  p.evaluate(() => ({ page: document.documentElement.scrollHeight, window: window.innerHeight }));
+const box = async (p: Page, id: string) => (await p.getByTestId(id).boundingBox())!;
+const openTab = (p: Page) => p.getByRole("tab", { selected: true });
+/**
+ * The room left under the cards (the page is never shorter than the window, so its height can't say): the window's
+ * bottom less the cards' bottom and the page's own padding and margins below them. Negative: it scrolls.
+ */
+async function spare(p: Page): Promise<number> {
+  return p.evaluate(() => {
+    const panel = document.querySelector<HTMLElement>('[data-testid="pick-panel"]')!;
+    const list = document.querySelector<HTMLElement>('[data-testid="pick-list"]')!;
+    const bottom = Math.max(
+      panel.getBoundingClientRect().bottom,
+      list.getBoundingClientRect().bottom,
+    );
+    let below = 0;
+    for (let el = panel.parentElement; el; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      below +=
+        parseFloat(cs.paddingBottom) +
+        parseFloat(cs.marginBottom) +
+        parseFloat(cs.borderBottomWidth);
+    }
+    return window.innerHeight - bottom - below;
+  });
+}
+
+test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", () => {
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(`${size.width} × ${size.height}, together: the tabs and Random on their row; the page no taller than the window`, async ({
+      page,
+      browser,
+    }, info) => {
+      test.skip(info.project.name === "iphone", "a laptop's sizes");
+      const { context } = await together(page, browser, size);
+      await expect(page.getByRole("tablist")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Random" })).toBeVisible();
+      await expect(
+        page.getByTestId("pick-panel").getByRole("button", { name: "Random" }),
+      ).toHaveCount(0);
+      // (Random on the same row as the tabs, at its right end, above the list and the panel.)
+      const tabs = (await page.getByRole("tablist").boundingBox())!;
+      const random = (await page.getByRole("button", { name: "Random" }).boundingBox())!;
+      const list = await box(page, "pick-list");
+      const panel = await box(page, "pick-panel");
+      expect(Math.abs(random.y + random.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThan(4);
+      expect(random.y + random.height).toBeLessThanOrEqual(list.y);
+      expect(Math.abs(random.x + random.width - (panel.x + panel.width))).toBeLessThan(2);
+      const h = await height(page);
+      const room = await spare(page);
+      console.log(
+        `#67 at ${size.width} × ${size.height}: page ${h.page} of ${h.window}; the lobby ${h.window - room} tall`,
+      );
+      expect(h.page).toBeLessThanOrEqual(h.window);
+      expect(room).toBeGreaterThanOrEqual(0);
+      await context.close();
+    });
+  }
+
+  test("1280 × 800: the cameras as big as the rest allows (under 1 rem to spare); alone it fits too", async ({
+    page,
+    browser,
+  }, info) => {
+    test.skip(info.project.name === "iphone", "a laptop's size");
+    await createBooth(page, "Alex");
+    await expect(page.getByRole("tablist")).toBeVisible();
+    const alone = await height(page);
+    expect(alone.page).toBeLessThanOrEqual(alone.window);
+    expect(await spare(page)).toBeGreaterThanOrEqual(0);
+    await page.close();
+    const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await silence(mine);
+    const p2 = await mine.newPage();
+    const { context, sam } = await together(p2, browser);
+    // Every pick (the panel's words differ in length) and while you differ ("Sam is looking at …"): it fits.
+    let least = Infinity;
+    for (const [mine, theirs] of [
+      ["Photobooth", "Photobooth"],
+      ["Colour Match", "Colour Match"],
+      ["Suit Yourself", "Suit Yourself"],
+      ["Dialed In", "Dialed In"],
+      ["Suit Yourself", "Dialed In"],
+    ] as const) {
+      await p2.getByRole("radio", { name: new RegExp(`^${mine}`) }).click();
+      await sam.getByRole("radio", { name: new RegExp(`^${theirs}`) }).click();
+      await expect(p2.getByRole("radio", { name: new RegExp(`^${theirs}`) })).toHaveAttribute(
+        theirs === mine ? "aria-checked" : "aria-label",
+        theirs === mine ? "true" : /Sam's pick/,
+      );
+      const s = await spare(p2);
+      console.log(`#67 spare at 1280 × 800 (${mine} / ${theirs}): ${s} px`);
+      expect(s).toBeGreaterThanOrEqual(0);
+      least = Math.min(least, s);
+    }
+    // As big as the rest allows: under 1 rem to spare in the tallest of them.
+    expect(least).toBeLessThan(16);
+    const cams = await box(p2, "lobby-cameras");
+    console.log(`#67 cameras at 1280 × 800: ${cams.width} × ${cams.height}`);
+    // (About 405 × 304 each: two 4:3 cameras and the 1 rem between them.)
+    expect(cams.width).toBeGreaterThan(2 * 380 + 16);
+    await context.close();
+    await mine.close();
+  });
+});
+
+test.describe("P3: the cards as wide as the cameras", () => {
+  for (const size of [
+    { width: 1200, height: 800 },
+    { width: 1280, height: 800 },
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(`${size.width} × ${size.height}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short`, async ({
+      page,
+      browser,
+    }, info) => {
+      test.skip(info.project.name === "iphone", "a laptop's sizes");
+      const { context } = await together(page, browser, size);
+      const cams = await box(page, "lobby-cameras");
+      const list = await box(page, "pick-list");
+      const panel = await box(page, "pick-panel");
+      const left = list.x;
+      const right = panel.x + panel.width;
+      const width = right - left;
+      const page_ = await page.evaluate(() => document.documentElement.clientWidth);
+      console.log(`#67 at ${size.width}: cameras ${cams.width}, cards ${width}`);
+      if (cams.width >= 1024) {
+        expect(Math.abs(left - cams.x)).toBeLessThan(2);
+        expect(Math.abs(right - (cams.x + cams.width))).toBeLessThan(2);
+      } else {
+        expect(Math.abs(width - Math.min(1024, page_ - 64))).toBeLessThan(2);
+        // (Centred under the cameras.)
+        expect(Math.abs(left + width / 2 - (cams.x + cams.width / 2))).toBeLessThan(2);
+      }
+      expect(width).toBeGreaterThanOrEqual(Math.min(1024, page_ - 64) - 1);
+      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (5 in All); below, one.
+      const pills = page.getByTestId("pick-list").getByRole("radio");
+      await expect(pills).toHaveCount(5);
+      const xs = new Set<number>();
+      for (let i = 0; i < 5; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
+      if (size.width >= 1536) {
+        expect(xs.size).toBe(2);
+        expect(Math.abs(list.width / panel.width - 2 / 3)).toBeLessThan(0.02);
+      } else {
+        expect(xs.size).toBe(1);
+      }
+      // Names never cut short.
+      const cut = await page
+        .getByTestId("pick-list")
+        .locator('[role="radio"] span.truncate')
+        .evaluateAll((spans) =>
+          spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+        );
+      expect(cut).toEqual([]);
+      await context.close();
+    });
+  }
+});
+
+test.describe("P4: Random picks from the open tab and stays in it", () => {
+  test("Random in Co-op lands on Photobooth for you both; your partner's screen goes to Co-op too, and stays", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const { sam, context } = await together(page, browser);
+    // (You both move to Dialed In first, so the landing shows.)
+    for (const p of [page, sam]) await p.getByRole("radio", { name: /^Dialed In/ }).click();
+    await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
+    await page.getByRole("tab", { name: /Co-op/ }).click();
+    await expect(sam.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+    await page.waitForTimeout(3100);
+    await page.getByRole("button", { name: "Random" }).click();
+    await expect(openTab(sam)).toHaveText(/Co-op/);
+    for (const p of [page, sam]) {
+      await expect(p.getByRole("status", { name: "Random" })).toHaveText(
+        "Random picked Photobooth for you both",
+        { timeout: 6000 },
+      );
+      await expect(p.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(openTab(p)).toHaveText(/Co-op/);
+    }
+    await context.close();
+  });
+
+  test("Random in Versus lands on a Versus one, and you stay in Versus", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const { sam, context } = await together(page, browser);
+    await page.getByRole("tab", { name: /Versus/ }).click();
+    await page.getByRole("button", { name: "Random" }).click();
+    for (const p of [page, sam]) {
+      await expect(p.getByRole("status", { name: "Random" })).toHaveText(
+        /^Random picked (Colour Match|Suit Yourself|Dialed In) for you both$/,
+        { timeout: 6000 },
+      );
+      await expect(openTab(p)).toHaveText(/Versus/);
+    }
+    await context.close();
+  });
+});

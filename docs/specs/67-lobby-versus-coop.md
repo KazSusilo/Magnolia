@@ -1,0 +1,127 @@
+# 67: The lobby: Versus and Co-op, Random in the open tab, cards as wide as the cameras
+
+**Status:** Agreed · **PR:** #67 (the first of four, then Stacked's three parts) · **Version:** 1.3.1, released on its
+own before Stacked (1.4.0)
+
+## Goal
+
+Make room in the lobby for more games: tabs that say what kind of thing each one is (**Versus**: you against each
+other; **Co-op**: you make something together), a Random that picks within the tab you're in, and the cards under
+the cameras as wide as the cameras on big screens. Mockups: `exp/cube-count-mockups`, rounds 9–11 (2026-12-20),
+`/mockup/cubes/lobby`. **It must look exactly like that mockup**; anything different is a bug unless it's written
+down here.
+
+## Sketches
+
+Before (#30, #58): no tabs (they only appear from 7 activities), Random in the panel's corner.
+
+```
+ [  your camera  ] [ partner's camera ]
+ ┌ list ─────────┐ ┌ panel ─────────────────── [Random] ┐
+ │ Photobooth    │ │ You both picked                     │
+ │ Colour Match  │ │ Dialed In  ...                      │
+```
+
+After: the tabs on their own row with Random at its right end; the cameras a little shorter to make room.
+
+```
+ [  your camera  ] [ partner's camera ]
+ (All) (Versus ●●) (Co-op)                      [⤮ Random]
+ ┌ list ─────────┐ ┌ panel ──────────────────────────────┐
+ │ Colour Match  │ │ You both picked                     │
+ │ ...           │ │ Dialed In  ...      [   Ready   ]   │
+```
+
+On a big screen (from 1,536 px wide) the cards line up with the cameras' edges and the list has two columns.
+
+## Matching the mockup
+
+The mockup is the spec for anything visible: branch `exp/cube-count-mockups`, page `/mockup/cubes/lobby` (rounds
+9–11), with the choices locked in round 11: the tabs in a row of their own (`tabsAt` "row"), Random at its end
+(`randomBeside`), Random staying in the open tab (`rollInTab`) and the cards as wide as the cameras (`wide`, the
+panel's "Lobby cards' width" = match). The lobby's picker (`ActivityPicker.tsx`) carries that branch's classes over;
+the room's lobby (`RoomLobby.tsx` there) gives the cameras' and the cards' widths. Only the pretend data (the pretend
+partner, Stacked) is swapped for the real room.
+
+## Promises
+
+- **P1. The tabs, always shown.** All · Versus · Co-op, in that order, All open when you arrive. The rule "only from
+  7 activities" (#30 P16) goes: the owner wants the kinds shown now.
+  - **Versus:** Colour Match, Suit Yourself, Dialed In (Stacked joins in its part 3). **Co-op:** Photobooth, Doodle
+    (Coming soon).
+  - "Make" becomes "Co-op" and "Play" becomes "Versus" (the activity list's groups `make` / `play`, unchanged in the
+    code). "Spend time" (`time`) has nothing in it yet, so it's hidden: **a tab with nothing in it is never shown**.
+  - Each tab keeps its dots: your colour's on the tab holding your pick, your partner's on theirs.
+  - Boundary: a group with one activity (even only Coming soon ones) shows its tab; a group with none doesn't.
+- **P2. The tabs' row, Random at its end.** The tabs on the left of their own row above the list and the panel,
+  Random on the right end of the same row (as #30 first had it); Random is no longer in the panel's corner.
+  - The cameras are the row's height shorter, so **the whole lobby still fits 1280 × 800 with no scrolling**
+    (measured: the page is no taller than the window), with the cameras as big as the rest allows (about 405 × 304
+    each at 1280 × 800).
+  - Random still only shows once 2 or more activities are available overall (#30 P17); when it's hidden the tabs
+    still show.
+- **P3. The cards as wide as the cameras.** The list and the panel together are as wide as the two cameras, and
+  never narrower than today's 1,024 px (or the page, on a smaller screen). So 1280 × 800 and 1440 × 900 look as
+  today; on a bigger screen (the cameras wider than 1,024 px: about 875 px tall or more) the cards line up with
+  the cameras' edges.
+  - From **1,536 px wide**, the list takes 2 parts of the width to the panel's 3, and its pills go into **two
+    columns** when there are 5 or more in the tab (below 1,536 px: as today, two columns only from 7). Names are
+    never cut short at 1280, 1440 or 1920 wide.
+- **P4. Random picks from the open tab and stays in it.** Pressing Random in a tab: the room picks from the
+  **available** activities **in that tab** (All: from all of them, as today), sets both picks to it, clears both
+  Readys, and **both screens go to that tab** (not All) and play the roll through that tab's list. You stay in the
+  tab once it lands.
+  - **Not the one you're both on**, when the tab has another available. **Only one available in the tab** (Co-op
+    today: Photobooth): Random lands on it (the roll plays, and it's picked for you both); the owner, "until Doodle
+    comes out, perhaps it only lands on Photobooth".
+  - **None available in the tab** (none today; e.g. a tab of only Coming soon ones): Random is shown but can't be
+    pressed there, and the room refuses it ("Nothing to pick here yet.").
+  - Your partner on a different tab when you press it: their screen goes to your tab for the roll.
+  - Attack: the room chooses, never the browser; a tab that isn't one of the groups, or a roll outside the lobby, is
+    refused; still one roll per room every 3 s (#30 P17).
+- **P5. The two lists agree.** The room's list of activities gains each one's group; one test checks the website's
+  and the room's lists are the same games, in the same order, **in the same groups** (so Random can never pick from
+  a different tab than you see).
+
+## Not in scope
+
+- Stacked itself (its own spec, three PRs); more tabs or new names for "Spend time".
+- Changing the cameras or the cards anywhere but the lobby.
+- Phones: the lobby's phone layout stays as today (the tabs' row scrolls sideways if it must, as #30).
+
+## Decisions
+
+| Question                     | Answer (and who decided)                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| The tabs' names              | Versus and Co-op (the owner, round 10; Head to head, Team up and the others shown in round 9)              |
+| When the tabs show           | Always, not from 7 activities (proposed: the owner asked for them now)                                     |
+| Where the tabs and Random go | Their own row, Random at its end (the owner, round 11; in the list's box and the row without Random shown) |
+| Random                       | Picks only from the open tab, stays there (the owner, round 10)                                            |
+| A tab with one available     | Random lands on it (the owner, round 10)                                                                   |
+| The cards' width             | As wide as the cameras, never narrower than today (the owner, round 11)                                    |
+| Cameras                      | Shorter by the tabs' row so it all still fits 1280 × 800 (round 11)                                        |
+
+## Cost and abuse (the 5 questions)
+
+- **Cost:** nothing new: the `roll` message gains one short field (the tab's name); the same one roll per room
+  every 3 s, the same wake-ups.
+- **Finding things:** nothing new: inside a room you already got into.
+- **Bothering the partner:** Random already changes both picks (#30 P17); now it also moves their screen to your tab
+  for the roll. Spam is capped as today (3 s a roll).
+- **Growth:** nothing grows with users.
+- **Many at once:** both press Random at once in different tabs: one roll wins (the 3 s gap), the other is ignored,
+  both screens show the winner's tab; a pick while a roll plays waits for it (as today).
+
+## Test plan
+
+| Promise | Tests                                                                                                                                                                                                                                                                                                       |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | web (the tabs with 6 activities, their names and order, an empty group hidden, a group of only Coming soon shown, the dots)                                                                                                                                                                                 |
+| P2      | web (Random on the tabs' row, not in the panel; hidden with fewer than 2 available, the tabs still there); e2e (fits 1280 × 800)                                                                                                                                                                            |
+| P3      | e2e (widths at 1280 × 800, 1440 × 900, 1920 × 1080: the cards' edges, never under 1,024 px, two columns from 1,536 px, no name cut)                                                                                                                                                                         |
+| P4      | shared (a roll within a group; not the current; one in the group; none → null); realtime (the tab sent and kept, a bad tab refused, outside the lobby refused, the 3 s gap); web (stays in the tab, the partner moved to it, can't press it with none available); e2e (Random in Co-op lands on Photobooth) |
+| P5      | shared + web (the two lists agree, groups included)                                                                                                                                                                                                                                                         |
+
+## Changes
+
+- 2026-12-20: drafted from mockup rounds 9–11.

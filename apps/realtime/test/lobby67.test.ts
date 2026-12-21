@@ -44,7 +44,8 @@ async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
 }
 const roll = (tab?: unknown) => (tab === undefined ? { type: "roll" } : { type: "roll", tab });
 const pick = (activity: string) => ({ type: "set-activity", activity });
-const VERSUS = ["colour-match", "suit-yourself", "dialed-in"];
+// (#70: Stacked joins Versus.)
+const VERSUS = ["colour-match", "suit-yourself", "dialed-in", "stacked"];
 type Roll = NonNullable<Booth["roll"]> & { tab?: string };
 
 describe("P4: Random picks from the open tab", () => {

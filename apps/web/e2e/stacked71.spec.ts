@@ -6,10 +6,9 @@ import { silence } from "./silentAudio";
 /**
  * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
- * these tests by the preview switch until part 3 makes it live.)
+ * these tests by the preview switch until part 3 made it live, #70.)
  */
-// (On the website's preview copy, with Stacked switched on: see playwright.config.ts.)
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

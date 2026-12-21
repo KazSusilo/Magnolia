@@ -44,19 +44,19 @@ test.describe("home page", () => {
     expect(third!.y).toBeGreaterThan(first!.y); // wraps to a new row
   });
 
-  test("#01 P5: lays out at most 4 a row on a wide screen (1280px), split evenly (changed by #66 P17: five cards, 3 then 2)", async ({
+  test("#01 P5: lays out at most 4 a row on a wide screen (1280px), split evenly (changed by #66 P17: five cards, 3 then 2; by #70: six, 3 and 3)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/");
     const cards = page.getByRole("main").getByRole("listitem");
-    await expect(cards).toHaveCount(5);
-    const boxes = await Promise.all([0, 1, 2, 3, 4].map((i) => cards.nth(i).boundingBox()));
+    await expect(cards).toHaveCount(6);
+    const boxes = await Promise.all([0, 1, 2, 3, 4, 5].map((i) => cards.nth(i).boundingBox()));
     for (const box of boxes) expect(box).toBeTruthy();
     for (const box of boxes.slice(1, 3)) expect(box!.y).toBeCloseTo(boxes[0]!.y, 0); // the first row: 3
-    expect(boxes[4]!.y).toBeCloseTo(boxes[3]!.y, 0); // the second: 2
+    for (const box of boxes.slice(4)) expect(box!.y).toBeCloseTo(boxes[3]!.y, 0); // the second: 3
     expect(boxes[3]!.y).toBeGreaterThan(boxes[0]!.y);
-    for (const i of [1, 2, 4]) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x); // side by side, in order
+    for (const i of [1, 2, 4, 5]) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x); // side by side, in order
   });
 
   test("#01 P7: opening the home page sends no requests to any other host (e.g. Google Fonts)", async ({

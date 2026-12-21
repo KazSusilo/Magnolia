@@ -89,14 +89,21 @@ describe("P1: the tabs, always shown", () => {
     expect(tabNames()).toEqual(["All", "Versus", "Co-op"]);
   });
 
-  it("Versus holds Colour Match, Suit Yourself, Dialed In; Co-op holds Photobooth, Doodle", () => {
+  it("Versus holds Colour Match, Suit Yourself, Dialed In, Stacked (#70); Co-op holds Photobooth, Doodle", () => {
     picker();
     fireEvent.click(screen.getByRole("tab", { name: /Versus/ }));
-    expect(pills()).toEqual(["Colour Match", "Suit Yourself", "Dialed In"]);
+    expect(pills()).toEqual(["Colour Match", "Suit Yourself", "Dialed In", "Stacked"]);
     fireEvent.click(screen.getByRole("tab", { name: /Co-op/ }));
     expect(pills()).toEqual(["Photobooth", "Doodle"]);
     fireEvent.click(screen.getByRole("tab", { name: /All/ }));
-    expect(pills()).toEqual(["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Doodle"]);
+    expect(pills()).toEqual([
+      "Photobooth",
+      "Colour Match",
+      "Suit Yourself",
+      "Dialed In",
+      "Stacked",
+      "Doodle",
+    ]);
   });
 
   it("a tab with nothing in it is never shown (Spend time); a group of only Coming soon ones is", () => {
@@ -196,13 +203,13 @@ describe("P4: Random picks from the open tab and stays in it", () => {
       litNames.add(lit[0]!.getAttribute("aria-label")!.split(",")[0]!);
       expect(openTab()).toMatch(/Versus/);
     }
-    expect([...litNames].sort()).toEqual(["Colour Match", "Dialed In", "Suit Yourself"]);
+    expect([...litNames].sort()).toEqual(["Colour Match", "Dialed In", "Stacked", "Suit Yourself"]);
     act(() => vi.advanceTimersByTime(200));
     expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent(
       "Random picked Dialed In for you both",
     );
     expect(openTab()).toMatch(/Versus/);
-    expect(pills()).toEqual(["Colour Match", "Suit Yourself", "Dialed In"]);
+    expect(pills()).toEqual(["Colour Match", "Suit Yourself", "Dialed In", "Stacked"]);
   });
 
   it("your partner on another tab: their screen goes to your tab for the roll (not All), and stays", () => {
@@ -348,20 +355,24 @@ describe("P5: the two lists agree", () => {
     ]);
 
   it("the website's and the room's lists: the same games, in the same order, in the same groups", async () => {
-    // (Word Chain is the room's only, not on the website yet: Coming back later. Stacked (#68) is on the website
-    // only behind the preview switch until its part 3, #71 the screens.)
+    // (Word Chain is the room's only, not on the website yet: Coming back later. Stacked (#68) was on the website
+    // only behind the preview switch until its part 3 put it there for everyone, #70.)
     const site = (await siteList("")).map((a) => [a.id, a.group]);
-    expect(site).toEqual(roomList(["word-chain", "stacked"]));
+    expect(site).toEqual(roomList(["word-chain"]));
     const previewed = (await siteList("stacked")).map((a) => [a.id, a.group]);
     expect(previewed).toEqual(roomList(["word-chain"]));
   });
 
-  it("#68: Stacked is in the room's list, in Versus (play), still Coming soon; on the website only behind the switch", async () => {
+  it("#70 (#68 P17): Stacked is in the room's list, in Versus (play) right after Dialed In, live; on the website without the switch", async () => {
     const stacked = ROOM_ACTIVITIES.find((a) => a.id === "stacked");
-    expect(stacked).toMatchObject({ available: false, group: "play" });
+    expect(stacked).toMatchObject({ available: true, group: "play" });
     expect(ROOM_ACTIVITIES.map((a) => a.id).indexOf("stacked")).toBe(
       ROOM_ACTIVITIES.map((a) => a.id).indexOf("dialed-in") + 1,
     );
-    expect((await siteList("")).map((a) => a.id)).not.toContain("stacked");
+    expect((await siteList("")).find((a) => a.id === "stacked")).toMatchObject({
+      available: true,
+      preview: false,
+      group: "play",
+    });
   });
 });

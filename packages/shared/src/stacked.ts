@@ -55,6 +55,8 @@ export const STACKED_NEXT_SPACE_MS = 600;
  * (0.32 s) and the round slid in (0.42 s), so its 3 shows a whole second, as the mockup's.
  */
 export const STACKED_NEXT_START_MS = 720;
+/** #72 (the owner): the first round's, after both press Ready on the settings (the round slides in over 0.42 s). */
+export const STACKED_READY_START_MS = 500;
 /** P7 (the screens): the 10th round's reveal stays 6.5 s, then who won, by itself. */
 export const STACKED_LAST_REVEAL_MS = 6500;
 

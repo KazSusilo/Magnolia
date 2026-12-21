@@ -890,7 +890,17 @@ describe("#71 P7 on screen: Next, and Space", () => {
   });
 });
 
-describe("#72 (the owner): after Next, the 3 shows a whole second", () => {
+describe("#72 (the owner): after Ready and Next, the 3 shows a whole second", () => {
+  it("the room starts the first round 0.5 s after both Ready: the 3 slides in and stays until 1.5 s", async () => {
+    const ws = await renderRoom(booth());
+    update(ws, playing(0, { startedAt: NOW + 500 }));
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    tick(1499);
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    tick(1);
+    expect(screen.getByTestId("get-ready").textContent).toBe("2");
+  });
+
   it("the room starts the round 0.72 s after both Next: the reveal slides out (0.32 s), the 3 slides in and stays until 1.72 s", async () => {
     const ws = await renderRoom(revealing([played()]));
     update(ws, playing(1, { startedAt: NOW + 720 }, { rounds: [played()] }));

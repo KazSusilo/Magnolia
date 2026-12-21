@@ -200,36 +200,45 @@ test.describe("#71 Stacked, the screens", () => {
     await sam.context.close();
   });
 
-  test("#72 (the owner): after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
+  test("#72 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
     page,
     browser,
   }) => {
     const { sam } = await inStacked(page, browser);
+    // Watch the 3 on Alex's screen, every frame: from when it's there to when it turns 2.
+    const watch = () =>
+      page.evaluate(() => {
+        const w = window as unknown as { threeFor?: number };
+        let from: number | null = null;
+        const look = () => {
+          const n = document.querySelector("[data-testid='get-ready']")?.textContent;
+          if (n === "3" && from === null) from = performance.now();
+          if (n === "2" && from !== null) return void (w.threeFor = performance.now() - from);
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+    const threeFor = async () => {
+      await page.waitForFunction(() => (window as unknown as { threeFor?: number }).threeFor);
+      return page.evaluate(() => (window as unknown as { threeFor: number }).threeFor);
+    };
+    // The first round: 0.5 s after both Ready + 1 s = 1.5 s (it was 1 s, the 3 still sliding in).
+    await watch();
     await start([page, sam.page]);
+    const first = await threeFor();
+    expect(first).toBeGreaterThan(1350);
+    expect(first).toBeLessThan(1700);
     await count(page, 1);
     await count(sam.page, 2);
     await expect(page.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
-    // Watch the 3 on Alex's screen, every frame: from when it's there to when it turns 2.
-    await page.evaluate(() => {
-      const w = window as unknown as { threeFor?: number };
-      let from: number | null = null;
-      const look = () => {
-        const n = document.querySelector("[data-testid='get-ready']")?.textContent;
-        if (n === "3" && from === null) from = performance.now();
-        if (n === "2" && from !== null) return void (w.threeFor = performance.now() - from);
-        requestAnimationFrame(look);
-      };
-      requestAnimationFrame(look);
-    });
+    await page.evaluate(() => delete (window as unknown as { threeFor?: number }).threeFor);
+    await watch();
     await page.getByRole("button", { name: /^Next/ }).click();
     await sam.page.getByRole("button", { name: /^Next/ }).click();
-    await page.waitForFunction(() => (window as unknown as { threeFor?: number }).threeFor);
-    const threeFor = await page.evaluate(
-      () => (window as unknown as { threeFor: number }).threeFor,
-    );
+    const afterNext = await threeFor();
     // 0.72 s - 0.32 s + 1 s = 1.4 s (it was 0.68 s, the reveal still sliding away as the 3-2-1 began).
-    expect(threeFor).toBeGreaterThan(1250);
-    expect(threeFor).toBeLessThan(1600);
+    expect(afterNext).toBeGreaterThan(1250);
+    expect(afterNext).toBeLessThan(1600);
     await sam.context.close();
   });
 

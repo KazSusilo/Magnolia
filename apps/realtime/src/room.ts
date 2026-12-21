@@ -48,6 +48,7 @@ import {
   STACKED_EARLY_LOCK_MS,
   STACKED_LOCK_GRACE_MS,
   STACKED_NEXT_START_MS,
+  STACKED_READY_START_MS,
   STACKED_SET_SIZE,
   STACKED_AUTO_LOCK_MS,
   newStacked,
@@ -1112,8 +1113,8 @@ export class Room extends DurableObject<Env> {
         screen: "round",
         rounds: g.screen === "settings" ? [] : g.rounds,
         round: {
-          // #72 (the owner): after Next, once the reveal has slid away; the first round at once.
-          startedAt: g.screen === "reveal" ? now + STACKED_NEXT_START_MS : now,
+          // #72 (the owner): once the screen before has slid away, so the 3 shows a whole second.
+          startedAt: now + (g.screen === "reveal" ? STACKED_NEXT_START_MS : STACKED_READY_START_MS),
           pausedAt: null,
           pileId,
           pile: stackedPile(settings.level, index, pileId),

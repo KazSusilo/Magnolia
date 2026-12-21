@@ -144,9 +144,12 @@ async function playing(level: Level = "normal") {
     );
   }
   ready(room.host, level);
+  const pressed = now;
   ready(room.guest, level);
   const started = await untilBoth(room, (b) => game(b).screen === "round");
-  return { room, started };
+  // (#72, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
+  later(500);
+  return { room, started, pressed };
 }
 
 /** Moves past round `index`'s 3-2-1 (3 s) and its pile: counting has just started. */
@@ -240,10 +243,11 @@ describe("#68 P1: the settings, agreed together", () => {
   });
 
   it("once you agree, both Ready starts the first round on that level, on the room's clock", async () => {
-    const { started } = await playing("hard");
+    const { started, pressed } = await playing("hard");
     expect(game(started.host).settings).toEqual({ level: "hard" });
-    expect(game(started.host).round!.startedAt).toBe(now);
-    expect(game(started.guest).round!.startedAt).toBe(now);
+    // (#72, the owner: 0.5 s after the second Ready.)
+    expect(game(started.host).round!.startedAt).toBe(pressed + 500);
+    expect(game(started.guest).round!.startedAt).toBe(pressed + 500);
   });
 
   it("one Ready alone doesn't start it", async () => {
@@ -390,7 +394,7 @@ describe("#68 P1: the settings, agreed together", () => {
     await settle();
     const g = game(await roomBooth(room.code));
     expect(g.rounds).toEqual([]);
-    expect(g.round!.startedAt).toBe(now);
+    expect(g.round!.startedAt).toBe(now + 500);
   });
 
   it("needs both of you here: a partner who pressed Ready and went silent doesn't count", async () => {
@@ -848,7 +852,7 @@ describe("#68 P7: rounds and the end", () => {
     expect(game(b.host).rounds).toHaveLength(1);
   });
 
-  describe("#72 (the owner): after Next, the 3-2-1 starts once the reveal has slid away, so the 3 shows a whole second", () => {
+  describe("#72 (the owner): after Ready and Next, the 3-2-1 starts once the screen before has slid away, so the 3 shows a whole second", () => {
     it("0.72 s after the second Next (the reveal slides out 0.32 s, the round slides in 0.42 s)", async () => {
       const { room } = await playing();
       await playRound(room, 0);
@@ -863,9 +867,10 @@ describe("#68 P7: rounds and the end", () => {
       expect(game(b.guest).round!.startedAt).toBe(pressed + 720);
     });
 
-    it("not the first round: Ready on the settings starts it at once, as before", async () => {
-      const { started } = await playing();
-      expect(game(started.host).round!.startedAt).toBe(now);
+    it("the first round: 0.5 s after both Ready (the settings slide away, the round slides in over 0.42 s)", async () => {
+      const { started, pressed } = await playing();
+      expect(game(started.host).round!.startedAt).toBe(pressed + 500);
+      expect(game(started.guest).round!.startedAt).toBe(pressed + 500);
     });
 
     it("the pile, the 60 s and the alarm all count from the later start (0.72 s + 3 s + its pile + 60 s + 1 s)", async () => {

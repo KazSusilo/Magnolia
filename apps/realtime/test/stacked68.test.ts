@@ -261,6 +261,42 @@ describe("#68 P1: the settings, agreed together", () => {
     expect(b.ready).toEqual({ host: false, guest: false });
   });
 
+  it("Not ready: taking your Ready back (review)", async () => {
+    const room = await inStacked();
+    ready(room.host, "normal");
+    await until(room.guest, (b) => b.ready.host);
+    ready(room.host, "normal", false);
+    await until(room.guest, (b) => !b.ready.host);
+    ready(room.guest, "normal");
+    await until(room.host, (b) => b.ready.guest);
+    expect(game(await roomBooth(room.code)).screen).toBe("settings");
+  });
+
+  it("attack (review): a Ready naming Stacked's level doesn't start a Colour Match round", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-activity", activity: "colour-match" });
+    await untilBoth(
+      room,
+      (b) => b.picks.host === "colour-match" && b.picks.guest === "colour-match",
+    );
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "colour-match" });
+    await untilBoth(room, (b) => b.step === "colour-match");
+    for (const who of [room.host, room.guest])
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        colourMatch: { see: 3, answer: 20, bestOf: 5 },
+        stacked: { level: "normal" },
+      } as never);
+    await settle();
+    const after = await roomBooth(room.code);
+    expect(after.ready).toEqual({ host: false, guest: false });
+    expect((after as unknown as { colourMatch: { round: unknown } }).colourMatch.round).toBeNull();
+  });
+
   it("attack: a Ready for a level you no longer have doesn't count", async () => {
     const room = await inStacked();
     ready(room.host, "hard");
@@ -523,7 +559,7 @@ describe("#68 P5: counting", () => {
     const { room } = await playing();
     toCounting(0);
     lock(room.host, 1, 5, 0);
-    await settle();
+    expect((await room.host.next("error")).code).toBe("not-allowed");
     expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
   });
 
@@ -537,8 +573,9 @@ describe("#68 P5: counting", () => {
     await untilBoth(room, (b) => game(b).screen === "round");
     await playRound(room, 0);
     lock(room.host, 1, 5, 0);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
     lock(room.host, 0, 5, 0);
-    await settle();
+    expect((await room.host.next("error")).code).toBe("not-allowed");
     expect(game(await roomBooth(room.code)).rounds).toHaveLength(1);
     expect(game(await roomBooth(room.code)).round).toBeNull();
     const pb = await roomWithHost({ guest: true });
@@ -601,6 +638,49 @@ describe("#68 P5: counting", () => {
       lock(room.host, 0, 6, 60_900);
       const b = await until(room.host, (x) => game(x).round!.locked.host);
       expect(game(b).round!.ms.host).toBe(60_000);
+    });
+
+    it("review: a lock-in pressed in the grace second isn't counted as the 60 s's, though its time is 60 s", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(60_500);
+      // (A time out of bounds: the room's own, 60.5 s, kept as 60 s.)
+      lock(room.host, 0, 6, 99_999);
+      lock(room.guest, 0, 6, 60_000);
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      const r = game(b).rounds[0]!;
+      expect(r.ms).toEqual({ host: 60_000, guest: 60_000 });
+      expect(r.auto).toEqual({ host: false, guest: true });
+    });
+
+    it("review: your browser's own 60 s lock-in after your partner was away counts as the 60 s's, though the room keeps less", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(30_000);
+      room.guest.ws.close(1001, "wifi");
+      await room.host.next("peer-left");
+      later(30_000);
+      // (The browser's stopwatch ran on through the time away; the room saw 30 s.)
+      lock(room.host, 0, 6, 60_000);
+      const b = await until(room.host, (x) => game(x).round!.locked.host);
+      expect(game(b).round!.ms.host).toBe(30_000);
+      const back = await joined(room.code, room.guestPerson, {
+        seatKey: room.guestKey,
+        name: "Sam",
+      });
+      await back.next("welcome");
+      lock(back, 0, 6, 1000);
+      const done = await until(room.host, (x) => game(x).rounds.length === 1);
+      expect(game(done).rounds[0]!.auto).toEqual({ host: true, guest: false });
+    });
+
+    it("your browser's time with a fraction of a ms (review): rounded, not refused", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(3000);
+      lock(room.host, 0, 6, 2345.6);
+      const b = await until(room.host, (x) => game(x).round!.locked.host);
+      expect(game(b).round!.ms.host).toBe(2346);
     });
 
     it("boundary: one later than that doesn't", async () => {
@@ -894,7 +974,11 @@ describe("#68 P9: your partner leaves, or you reload", () => {
     later(20_000);
     const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
     await back.next("welcome");
-    await until(room.host, (b) => game(b).round!.pausedAt === null);
+    const resumed = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    // (Review: an alarm is set for no later than the moved-on 60 s: the join's own 10 s hello deadline may come first.)
+    const alarm = await alarmAt(room.code);
+    expect(alarm).not.toBeNull();
+    expect(alarm!).toBeLessThanOrEqual(game(resumed).round!.startedAt + 67_000);
     later(55_999);
     await runDurableObjectAlarm(roomStub(room.code));
     await settle();

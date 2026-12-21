@@ -212,6 +212,8 @@ export const StackedStateSchema = z.object({
       counts: perSeat(StackedCountSchema.nullable()),
       /** The time the room kept for each (ms). Hidden like the counts. */
       ms: perSeat(KeptMsSchema.nullable()),
+      /** Locked in by the 60 s (your browser's own at 60 s, or the room's for a stuck tab), for the stats (#68 review). */
+      auto: perSeat(z.boolean()).default({ host: false, guest: false }),
     })
     .nullable(),
   /** The rounds played. */

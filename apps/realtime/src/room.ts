@@ -1118,6 +1118,7 @@ export class Room extends DurableObject<Env> {
           locked: { host: false, guest: false },
           counts: { host: null, guest: null },
           ms: { host: null, guest: null },
+          auto: { host: false, guest: false },
         },
       },
     };
@@ -2437,6 +2438,8 @@ function stackedLockIn(
         locked: { ...r.locked, [role]: true },
         counts: { ...r.counts, [role]: count },
         ms: { ...r.ms, [role]: stackedKeptMs(sent, at - goneAt) },
+        // (Your browser's own 60 s lock-in says 60,000 ms, whatever time the room keeps for it: the review.)
+        auto: { ...r.auto, [role]: sent === STACKED_AUTO_LOCK_MS },
       },
     },
   });
@@ -2459,11 +2462,20 @@ function stackedAutoLocks(b: BoothState, now: number, here: (role: Role) => bool
   const g = b.stacked!;
   const r = g.round!;
   const missing = (["host", "guest"] as const).filter((role) => !r.locked[role]);
+  // (Someone away: it stands still for them. A seat that went silent is let go first, so this is for one closed
+  // between the alarm being set and it firing; kept as Dialed In's.)
   if (missing.some((role) => !here(role)))
     return stackedPause(b, Math.min(now, due - STACKED_LOCK_GRACE_MS));
-  const round = { ...r, locked: { ...r.locked }, counts: { ...r.counts }, ms: { ...r.ms } };
+  const round = {
+    ...r,
+    locked: { ...r.locked },
+    counts: { ...r.counts },
+    ms: { ...r.ms },
+    auto: { ...r.auto },
+  };
   for (const role of missing) {
     round.locked[role] = true;
+    round.auto[role] = true;
     round.counts[role] = 0;
     round.ms[role] = STACKED_AUTO_LOCK_MS;
   }
@@ -2490,8 +2502,7 @@ function stackedScore(b: BoothState): BoothState {
       count,
       counts,
       ms,
-      // (Locked in by the 60 s: the browser's own at 60 s, or the room's for a stuck tab.)
-      auto: { host: ms.host === STACKED_AUTO_LOCK_MS, guest: ms.guest === STACKED_AUTO_LOCK_MS },
+      auto: r.auto,
       totals,
       won: stackedRoundWon(totals),
     },

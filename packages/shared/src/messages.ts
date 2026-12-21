@@ -248,7 +248,8 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("stacked-lock"),
     round: StackedRoundSchema,
     count: StackedCountSchema,
-    ms: z.number().int(),
+    // (Any finite number: the room checks it and rounds it to the ms, so a stopwatch's fractions are fine.)
+    ms: z.number().finite(),
   }),
   /** Suit Yourself (#59 P7): carry on after the game paused (nobody there). Either of you. */
   z.object({ type: z.literal("suit-continue") }),

@@ -265,6 +265,7 @@ describe("#68 P5: counts stay hidden", () => {
       locked: { host: counts.host !== null, guest: counts.guest !== null },
       counts,
       ms: { host: counts.host === null ? null : 2100, guest: counts.guest === null ? null : 3300 },
+      auto: { host: false, guest: false },
     },
   });
   it("you're told your own count and time, never your partner's, until the round is scored", () => {
@@ -309,8 +310,9 @@ describe("#68: the messages", () => {
   it("P5: a lock-in: the round (0-9), a whole count 0-99, the browser's time (whole ms)", () => {
     expect(ok({ type: "stacked-lock", round: 0, count: 0, ms: 2500 })).toBe(true);
     expect(ok({ type: "stacked-lock", round: 9, count: 99, ms: 60_000 })).toBe(true);
-    // (Any whole time reaches the room, which checks it: P5.)
+    // (Any time reaches the room, which checks it and rounds it: P5; the review, a stopwatch's fractions.)
     expect(ok({ type: "stacked-lock", round: 9, count: 99, ms: -5 })).toBe(true);
+    expect(ok({ type: "stacked-lock", round: 9, count: 99, ms: 2345.6 })).toBe(true);
   });
   it.each([
     { round: 0, count: -1, ms: 1 },
@@ -321,8 +323,8 @@ describe("#68: the messages", () => {
     { round: 0, ms: 1 },
     { round: 10, count: 3, ms: 1 },
     { round: -1, count: 3, ms: 1 },
-    { round: 0, count: 3, ms: 1.5 },
     { round: 0, count: 3, ms: "1" },
+    { round: 0, count: 3, ms: null },
     { round: 0, count: 3 },
   ])("attack: refuses a bad lock-in: %j", (m) => {
     expect(ok({ type: "stacked-lock", ...m })).toBe(false);

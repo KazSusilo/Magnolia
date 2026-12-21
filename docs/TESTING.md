@@ -503,6 +503,14 @@ also times the 3 frame by frame on a real screen: about 1.5 s after Ready and 1.
 Chrome only, as the other real-speed checks. On CI's busy machines the iPhone's frames came up to 0.4 s late either
 way (1.0 to 1.9 s), so the other browsers only check that the 3, 2 and 1 show in turn.
 
+## Hidden numbers, checked exactly (#73, fixed flakiness)
+
+Two room tests checked that your partner never sees your hidden answer by looking for its digits in the whole
+message: Dialed In's guess (500) and Stacked's time (2345). Once in a while a timestamp held the same digits
+(`"startedAt":1797830500334`) and the Dialed In one failed. Both now pick a value that's nowhere in the room's booth
+yet, then check every number in the partner's booth, exactly, as well as the answer's own field. Mutation-checked: the
+answer leaked into another number field (the room's code changed for the check, then put back) fails both.
+
 ## The mockup, side by side (#61)
 
 Suit Yourself's screens had to match the mockup "to a tee", so besides their own tests they were checked twice by

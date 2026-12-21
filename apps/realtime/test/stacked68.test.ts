@@ -80,6 +80,23 @@ async function untilBoth(room: PairRoom, ok: (b: Booth) => boolean) {
 }
 
 /** The room's own booth (with what it keeps hidden): the newest copy any connection holds. */
+/**
+ * Every number anywhere in a booth, with where it is ("dialedIn.round.target"): to check a hidden value appears
+ * nowhere, exactly (a raw string check failed when a timestamp happened to contain the same digits).
+ */
+function numbersIn(x: unknown, at = ""): Array<[string, number]> {
+  if (typeof x === "number") return [[at, x]];
+  if (!x || typeof x !== "object") return [];
+  return Object.entries(x).flatMap(([k, v]) => numbersIn(v, at ? `${at}.${k}` : k));
+}
+/** A whole number from `from` up that's nowhere in the booth yet, so a leak of it can't be a coincidence. */
+const unused = (b: unknown, from: number) => {
+  const taken = new Set(numbersIn(b).map(([, n]) => n));
+  let n = from;
+  while (taken.has(n)) n++;
+  return n;
+};
+
 async function roomBooth(code: string): Promise<Booth> {
   return runInDurableObject(roomStub(code), async (_i, state) => {
     let best: { v: number; b: Booth } | null = null;
@@ -477,15 +494,19 @@ describe("#68 P5: counting", () => {
     const { room } = await playing();
     toCounting(0);
     later(3000);
-    lock(room.host, 0, 37, 2345);
+    // (A count and a time that are nowhere in the room's booth yet: checked exactly, below.)
+    const before = await roomBooth(room.code);
+    const count = unused(before, 37);
+    const ms = unused(before, 2345);
+    lock(room.host, 0, count, ms);
     const b = await until(room.guest, (x) => game(x).round!.locked.host);
     expect(game(b).round!.counts.host).toBeNull();
     expect(game(b).round!.ms.host).toBeNull();
-    expect(JSON.stringify(b)).not.toContain("2345");
+    expect(numbersIn(b).filter(([, n]) => n === count || n === ms)).toEqual([]);
     // …but you see your own.
     const mine = game(await until(room.host, (x) => game(x).round!.locked.host)).round!;
-    expect(mine.counts.host).toBe(37);
-    expect(mine.ms.host).toBe(2345);
+    expect(mine.counts.host).toBe(count);
+    expect(mine.ms.host).toBe(ms);
   });
 
   it("both in: both counts, times and totals reach both, and the reveal", async () => {

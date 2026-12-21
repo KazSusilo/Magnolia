@@ -58,6 +58,23 @@ async function untilBoth(room: PairRoom, ok: (b: Booth) => boolean) {
 }
 
 /** The room's own booth (with what it keeps hidden): the newest copy any connection holds. */
+/**
+ * Every number anywhere in a booth, with where it is ("dialedIn.round.target"): to check a hidden value appears
+ * nowhere, exactly (a raw string check failed when a timestamp happened to contain the same digits).
+ */
+function numbersIn(x: unknown, at = ""): Array<[string, number]> {
+  if (typeof x === "number") return [[at, x]];
+  if (!x || typeof x !== "object") return [];
+  return Object.entries(x).flatMap(([k, v]) => numbersIn(v, at ? `${at}.${k}` : k));
+}
+/** A whole number from `from` up that's nowhere in the booth yet, so a leak of it can't be a coincidence. */
+const unused = (b: unknown, from: number) => {
+  const taken = new Set(numbersIn(b).map(([, n]) => n));
+  let n = from;
+  while (taken.has(n)) n++;
+  return n;
+};
+
 async function roomBooth(code: string): Promise<Booth> {
   return runInDurableObject(roomStub(code), async (_i, state) => {
     let best: { v: number; b: Booth } | null = null;
@@ -413,14 +430,16 @@ describe("#63 P3: matching it", () => {
   it("your partner sees that you locked in, never your guess, until you've both locked in", async () => {
     const { room } = await playing();
     toMatching();
-    lock(room.host, 0, 500);
+    // (A guess that's nowhere in the room's booth yet, not the note either: checked exactly, below.)
+    const guess = unused(await roomBooth(room.code), 500);
+    lock(room.host, 0, guess);
     const b = await until(room.guest, (x) => game(x).round!.locked.host);
     expect(game(b).round!.guesses.host).toBeNull();
-    expect(JSON.stringify(b)).not.toContain("500");
+    expect(numbersIn(b).filter(([, n]) => n === guess)).toEqual([]);
     // …but you see your own.
     expect(
       game(await until(room.host, (x) => game(x).round!.locked.host)).round!.guesses.host,
-    ).toBe(500);
+    ).toBe(guess);
   });
 
   it("both in: both guesses and both scores reach both", async () => {

@@ -50,6 +50,13 @@ export const STACKED_HOLD_DELAY_MS = 380;
 export const STACKED_HOLD_EVERY_MS = 85;
 /** P7 (the screens): Space doesn't press Next in the reveal's first 0.6 s. */
 export const STACKED_NEXT_SPACE_MS = 600;
+/**
+ * #73 (the owner): after both press Next, the next round's 3-2-1 starts this much later: once the reveal has slid out
+ * (0.32 s) and the round slid in (0.42 s), so its 3 shows a whole second, as the mockup's.
+ */
+export const STACKED_NEXT_START_MS = 720;
+/** #73 (the owner): the first round's, after both press Ready on the settings (the round slides in over 0.42 s). */
+export const STACKED_READY_START_MS = 500;
 /** P7 (the screens): the 10th round's reveal stays 6.5 s, then who won, by itself. */
 export const STACKED_LAST_REVEAL_MS = 6500;
 

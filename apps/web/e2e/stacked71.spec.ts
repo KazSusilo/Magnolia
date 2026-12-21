@@ -6,10 +6,9 @@ import { silence } from "./silentAudio";
 /**
  * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
- * these tests by the preview switch until part 3 makes it live.)
+ * these tests by the preview switch until part 3 made it live, #73.)
  */
-// (On the website's preview copy, with Stacked switched on: see playwright.config.ts.)
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -197,6 +196,72 @@ test.describe("#71 Stacked, the screens", () => {
           .getByRole("group", { name: "Difficulty" })
           .getByRole("button", { name: "Easy", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
+    }
+    await sam.context.close();
+  });
+
+  test("#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
+    page,
+    browser,
+  }, info) => {
+    // (Timed frame by frame in Chrome only, as the other real-speed checks: on CI's busy machines the iPhone's frames
+    // came up to 0.4 s late either way (1.0 to 1.9 s). The other browsers check the 3, 2, 1 show in turn; the room's
+    // start times are tested exactly in apps/realtime/test/stacked68.)
+    const timed = info.project.name === "chromium";
+    const { sam } = await inStacked(page, browser);
+    // Watch the 3-2-1 on Alex's screen, every frame: each number in turn, and how long the 3 was there.
+    const watch = () =>
+      page.evaluate(() => {
+        const w = window as unknown as { threeFor?: number; seen?: string[] };
+        w.seen = [];
+        delete w.threeFor;
+        let from: number | null = null;
+        const look = () => {
+          const n = document.querySelector("[data-testid='get-ready']")?.textContent;
+          if (n && w.seen!.at(-1) !== n) w.seen!.push(n);
+          if (n === "3" && from === null) from = performance.now();
+          if (n === "2" && from !== null && w.threeFor === undefined)
+            w.threeFor = performance.now() - from;
+          if (w.seen!.includes("1") && !n) return;
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+    const watched = async () => {
+      await page.waitForFunction(
+        () => {
+          const w = window as unknown as { seen?: string[] };
+          return w.seen!.includes("1");
+        },
+        undefined,
+        { timeout: 15_000 },
+      );
+      return page.evaluate(() => {
+        const w = window as unknown as { threeFor: number; seen: string[] };
+        return { threeFor: w.threeFor, seen: w.seen };
+      });
+    };
+    // The first round: 0.5 s after both Ready + 1 s = 1.5 s (it was 1 s, the 3 still sliding in).
+    await watch();
+    await start([page, sam.page]);
+    const first = await watched();
+    expect(first.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
+    if (timed) {
+      expect(first.threeFor).toBeGreaterThan(1350);
+      expect(first.threeFor).toBeLessThan(1700);
+    }
+    await count(page, 1);
+    await count(sam.page, 2);
+    await expect(page.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
+    await watch();
+    await page.getByRole("button", { name: /^Next/ }).click();
+    await sam.page.getByRole("button", { name: /^Next/ }).click();
+    const afterNext = await watched();
+    expect(afterNext.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
+    // 0.72 s - 0.32 s + 1 s = 1.4 s (it was 0.68 s, the reveal still sliding away as the 3-2-1 began).
+    if (timed) {
+      expect(afterNext.threeFor).toBeGreaterThan(1250);
+      expect(afterNext.threeFor).toBeLessThan(1600);
     }
     await sam.context.close();
   });

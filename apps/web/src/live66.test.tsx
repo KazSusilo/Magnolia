@@ -96,15 +96,16 @@ describe("#66 P17: on the home page", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "dialed-in")?.available).toBe(true);
   });
 
-  it("fourth: Photobooth, Colour Match, Suit Yourself, Dialed In, then Doodle (Coming soon)", () => {
+  it("fourth: Photobooth, Colour Match, Suit Yourself, Dialed In, then Stacked (#73), then Doodle (Coming soon)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Doodle"];
+    // (#73: Stacked fifth, Doodle sixth.)
+    const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Stacked", "Doodle"];
     expect(order.map((n) => items.findIndex((i) => within(i).queryByText(n)))).toEqual([
-      0, 1, 2, 3, 4,
+      0, 1, 2, 3, 4, 5,
     ]);
-    expect(items).toHaveLength(5);
-    expect(within(items[4]!).getByText("Coming soon")).toBeTruthy();
+    expect(items).toHaveLength(6);
+    expect(within(items[5]!).getByText("Coming soon")).toBeTruthy();
   });
 
   it("its card: “A listening game with all the twists and tunes”, the sound bars, linking to its own page", () => {
@@ -146,6 +147,8 @@ describe("#66 P19: in the lobby", () => {
       "colour-match",
       "suit-yourself",
       "dialed-in",
+      // (#73: Stacked fifth.)
+      "stacked",
       "draw",
     ]);
   });
@@ -153,9 +156,9 @@ describe("#66 P19: in the lobby", () => {
   it("the two lists agree: the website's and the room's, the same games in the same order, the same ones live", () => {
     const room = ROOM_ACTIVITIES.map((a) => a.id as string);
     const site = LOBBY_ACTIVITIES.map((a) => a.id);
-    // (Both ways, in the same order: only Word Chain is the room's alone, waiting to come back, #62; and Stacked
-    // until its part 3 puts it on the website, #68.)
-    expect(site).toEqual(room.filter((id) => id !== "word-chain" && id !== "stacked"));
+    // (Both ways, in the same order: only Word Chain is the room's alone, waiting to come back, #62; Stacked was too
+    // until its part 3 put it on the website, #73.)
+    expect(site).toEqual(room.filter((id) => id !== "word-chain"));
     expect(LOBBY_ACTIVITIES.filter((a) => a.available).map((a) => a.id)).toEqual(
       ROOM_ACTIVITIES.filter((a) => a.available).map((a) => a.id),
     );

@@ -111,17 +111,19 @@ describe("#30 P17: Random", () => {
 });
 
 describe("#30 P17: what's available (Random's choices; today only the Photobooth)", () => {
-  it("the Photobooth, Colour Match and Suit Yourself and Dialed In can be started today (changed by #58, #62, #66)", () => {
+  it("the Photobooth, Colour Match, Suit Yourself, Dialed In and Stacked can be started today (changed by #58, #62, #66, #73)", () => {
     expect(activityRules.availableIds()).toEqual([
       "photobooth",
       "colour-match",
       "suit-yourself",
       "dialed-in",
+      "stacked",
     ]);
     expect(activityAvailable("photobooth")).toBe(true);
     expect(activityAvailable("colour-match")).toBe(true);
     expect(activityAvailable("suit-yourself")).toBe(true);
     expect(activityAvailable("dialed-in")).toBe(true);
+    expect(activityAvailable("stacked")).toBe(true);
     for (const id of ["draw", "word-chain"] as const) expect(activityAvailable(id)).toBe(false);
   });
 });

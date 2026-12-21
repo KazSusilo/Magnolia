@@ -2056,3 +2056,52 @@ free, up to 20 jobs at once (a run now uses 16: lint 1, look 1, browser 8, camer
 **Numbers:** this PR's own run took 5.6 min (`main`'s last: 7.8 min). Browser parts 3.2–5.2 min (`main`: 6.1–7.7
 min), camera and sound parts 2.6–4.5 min (`main`: 2.7–6.2 min); lint 3.9 min, look 1.2 min. Jobs a run: 16 (was 11),
 of GitHub's 20 at once. Tests unchanged, all passed.
+
+## 48. Stacked, part 3: live
+
+**When:** PR opened 2026-12-20 · **Version:** 1.4.0 (the release, after this)
+
+**What:** Stacked for everyone: fifth on the home page ("A counting game that piles on the pressure", the cubes,
+pink; Doodle turns blue and moves to sixth), six tiles laid out 3 and 3; its own page (`/stacked`: "Stack it up, count
+it down, sharpest eye takes the crown", Create / Join, and the mockup's picture of a round on a loop), live in the
+lobby's Versus tab and All (Random can land on it), and its stats (`stacked_done`).
+
+**Story beats:**
+
+1. The lobby's PR had predicted it: with a sixth pill the lobby scrolls 12 px at 1280 × 800. Seen failing first (812
+   of 800), then fixed the way #67's notes said: the cameras 0.75 rem shorter (389 × 292 each), the page exactly 800
+   tall at every pick. The other way (a lower cap on the list) would have cut the sixth pill, and the mockup shows
+   all six whole.
+2. The page's picture is the mockup's own code, piles and timings: part 1's generator makes the same five piles from
+   the same seeds (checked pile by pile against the mockup's). Its sum card is the mockup's small one, kept in the
+   picture's file: part 2's is the game's.
+3. A test-only surprise: jumping the fake clock 14 s in one go left the sums' count-up running with stale numbers
+   (47.4 s for a 2.4 s total): React only redraws between steps. Stepping a tenth of a second at a time (the
+   picture's own tick) fixed the test, not the picture.
+4. Stats: `stacked_done` names the level, how many rounds each of you got exactly, each round's two misses and times,
+   a draw and the 60 s lock-ins; no counts, piles, names or codes. The review tightened its allow-list (exactly 10
+   rounds, no leading zeros); mutation testing then showed a leading-zero test that couldn't fail, sharpened.
+5. The reviews: the code review (no high) found the picture ticking on in a hidden tab; the fidelity review diffed
+   every screenshot pair against the mockup pixel by pixel and found no unintended difference, only that the still
+   reveal (less motion) eased its rows open as it landed. Both fixed test-first.
+6. While it was built, the PRs below it moved twice (part 1 onto the merged lobby, part 2 onto part 1, then part 2's
+   preview copy of the servers for its own tests); this one was moved with them, and with Stacked live the preview
+   copy goes again.
+7. The owner's calls on part 2's notes: the tied round's two dots stay; the "3" gets its whole second. The room
+   starts the next round 0.72 s after the second Next, once the reveal has slid away, and the first 0.5 s after the
+   second Ready. Measured every frame in Chrome, the 3 was on screen 0.67 s after Next and 1.0 s after Ready; now
+   about 1.4 s and 1.5 s, a second of each fully in.
+8. A full browser run made the owner's Bluetooth headphones go quiet: Playwright's Safari has no fake mic or mute,
+   so a camera test opened the Mac's real microphone and the headphones switched to call mode. Stopped at once;
+   from now on the laptop runs Chrome and Firefox only, and CI runs Safari, iPhone and the sound lane.
+
+**Numbers:** shared 513, realtime 862, web 1,465 tests. New for going live: 37 web and 3 room (seen failing first: 33
+of 36 web (3 passed rightly: 6 tiles were already 3 and 3, and Create from any page remembers its game), all 3 room).
+New for the 3's whole second: 4 room (3 seen failing; a lock-in in the gap passed rightly), 2 web (passed rightly: the
+screen already followed the room's start) and 1 browser (seen failing: the 3 on screen 0.67 s after Next, then 1.0 s
+after Ready). Updated with the spec: 5 shared, 7 room, 14 web, 9 browser. Browser tests in Chrome and Firefox only
+(the laptop's rule since the headphones): the full suite 295 passed after the last change (294 and 296 before it),
+Stacked's and this PR's ×3 (57 passed, 3 Chrome-only skips), and earlier in 4 browsers ×3 (615/615); Safari, iPhone
+and the sound lane on CI. Mutations: 20 planted, 20 caught (one survived at first, sharpened; the lobby's fit and Stacked going live among them). 2 reviews (an
+independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for the owner), 6 low; a fidelity
+review: no unintended difference, 1 less-motion fix).

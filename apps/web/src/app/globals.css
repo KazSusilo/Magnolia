@@ -972,3 +972,8 @@
       0 0 22px 2px color-mix(in oklch, var(--g) 45%, transparent);
   }
 }
+
+/* #73 (#68 P16): the page picture's pile fades in and out over its 2.2 s (the mockup's CubesLobby). */
+.cc-flash-p {
+  animation: cc-flash 2200ms linear both;
+}

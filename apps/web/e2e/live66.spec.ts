@@ -13,25 +13,21 @@ test.beforeEach(async ({ context }) => silence(context));
 const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 
-test("P17: the home page: five cards, at most 4 a row, split evenly (3, then 2 centred)", async ({
+test("P17: the home page: at most 4 a row, split evenly (changed by #73: six cards, 3 and 3; Dialed In fourth)", async ({
   page,
 }) => {
   await page.goto("/");
   const cards = page.getByRole("list").first().getByRole("listitem");
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveCount(6);
   const boxes = await Promise.all(
-    [0, 1, 2, 3, 4].map(async (i) => (await cards.nth(i).boundingBox())!),
+    [0, 1, 2, 3, 4, 5].map(async (i) => (await cards.nth(i).boundingBox())!),
   );
   const top = (i: number) => Math.round(boxes[i]!.y);
   expect([top(0), top(1), top(2)].every((y) => y === top(0))).toBe(true);
-  expect(top(3)).toBe(top(4));
+  expect([top(4), top(5)].every((y) => y === top(3))).toBe(true);
   expect(top(3)).toBeGreaterThan(top(0));
-  // (The second row is centred under the first.)
-  const mid = (i: number) => boxes[i]!.x + boxes[i]!.width / 2;
-  const left = (mid(3) + mid(4)) / 2;
-  expect(Math.abs(left - mid(1))).toBeLessThan(2);
   await expect(cards.nth(3)).toContainText("Dialed In");
-  await expect(cards.nth(4)).toContainText("Coming soon");
+  await expect(cards.nth(5)).toContainText("Coming soon");
 });
 
 test("P17–P19: from the home page's card to its page; a room made there starts on Dialed In for both, and plays", async ({

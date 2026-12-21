@@ -35,8 +35,9 @@ test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; 
   await expect(page.getByText("Sienna selected Photobooth")).toBeVisible();
   const items = page.getByRole("radiogroup").getByRole("radio");
   const n = await items.count();
-  // Five since #65: Photobooth, Colour Match, Suit Yourself, Dialed In (the tests' preview switch, #63 P19), Doodle.
-  expect(n).toBe(5);
+  // Five since #65: Photobooth, Colour Match, Suit Yourself, Dialed In (the tests' preview switch, #63 P19), Doodle;
+  // six since #73 (Stacked, live).
+  expect(n).toBe(6);
   const shapes = await items.evaluateAll((els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();

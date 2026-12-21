@@ -76,14 +76,14 @@ describe("#62 P17: on the home page", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "suit-yourself")?.available).toBe(true);
   });
 
-  it("third, in Word Chain's place: Photobooth, Colour Match, Suit Yourself (then Dialed In, #66), then Doodle (Word Chain gone)", () => {
+  it("third, in Word Chain's place: Photobooth, Colour Match, Suit Yourself (then Dialed In, #66, and Stacked, #73), then Doodle (Word Chain gone)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
-    const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Doodle"];
+    const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Stacked", "Doodle"];
     expect(order.map((n) => items.findIndex((i) => within(i).queryByText(n)))).toEqual([
-      0, 1, 2, 3, 4,
+      0, 1, 2, 3, 4, 5,
     ]);
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     expect(screen.queryByText("Word Chain")).toBeNull();
   });
 
@@ -108,8 +108,9 @@ describe("#62 P19: in the lobby", () => {
       "photobooth",
       "colour-match",
       "suit-yourself",
-      // (#66: Dialed In, fourth.)
+      // (#66: Dialed In, fourth; #73: Stacked, fifth.)
       "dialed-in",
+      "stacked",
       "draw",
     ]);
   });

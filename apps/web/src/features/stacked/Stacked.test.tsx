@@ -890,6 +890,36 @@ describe("#71 P7 on screen: Next, and Space", () => {
   });
 });
 
+describe("#73 (the owner): after Ready and Next, the 3 shows a whole second", () => {
+  it("the room starts the first round 0.5 s after both Ready: the 3 slides in and stays until 1.5 s", async () => {
+    const ws = await renderRoom(booth());
+    update(ws, playing(0, { startedAt: NOW + 500 }));
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    tick(1499);
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    tick(1);
+    expect(screen.getByTestId("get-ready").textContent).toBe("2");
+  });
+
+  it("the room starts the round 0.72 s after both Next: the reveal slides out (0.32 s), the 3 slides in and stays until 1.72 s", async () => {
+    const ws = await renderRoom(revealing([played()]));
+    update(ws, playing(1, { startedAt: NOW + 720 }, { rounds: [played()] }));
+    expect(middle().className).toContain("cc-leave");
+    tick(320);
+    expect(middle().className).toContain("cc-enter");
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    // In by 0.74 s (0.32 + 0.42), then a whole second less a fiftieth.
+    tick(1399);
+    expect(screen.getByTestId("get-ready").textContent).toBe("3");
+    tick(1);
+    expect(screen.getByTestId("get-ready").textContent).toBe("2");
+    tick(1000);
+    expect(screen.getByTestId("get-ready").textContent).toBe("1");
+    tick(1000);
+    expect(screen.queryByTestId("get-ready")).toBeNull();
+  });
+});
+
 describe("#71: a second game (Again)", () => {
   it("its rounds play out as the first's: “Both locked in!” for 0.8 s, the reveal slides away", async () => {
     const ws = await renderRoom(playing());
@@ -1131,8 +1161,11 @@ describe("#71: behind the preview switch", () => {
     expect(s.icon).toBe(Boxes);
   });
 
-  it("switched off: not in the lobby", async () => {
-    expect((await lobbyList("")).some((a) => a.id === "stacked")).toBe(false);
+  it("switched off: in the lobby all the same, since it went live (#73; it wasn't, until then)", async () => {
+    expect((await lobbyList("")).find((a) => a.id === "stacked")).toMatchObject({
+      available: true,
+      preview: false,
+    });
   });
 
   it("the two lists agree: the website's lobby and the room's, the same games in the same order", async () => {

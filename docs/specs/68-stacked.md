@@ -1,6 +1,6 @@
 # 68: Stacked (the counting game)
 
-**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #71 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
+**Status:** Agreed (the owner, 2026-12-20); part 1 implemented in #68, part 2 in #71, part 3 in #73 · **PRs:** part 1 (the rules on the server), part 2 (the screens), part 3 (live), on top of #67 (the lobby);
 their numbers are set when they open (the 1.3.1 release takes one) · **Version:** 1.4.0 (a new activity: a minor version, released when all of them are in)
 
 ## Goal
@@ -98,7 +98,8 @@ top with a pill per round.
   - **Ties:** equal to one decimal, as shown. A round tie: both glow (the mockup glowed only you: a fix, see
     Decisions). A game tie: "Draw".
 - **P7. Rounds and the end.** After each reveal both press Next (the same Ready); the next 3-2-1 starts when you're
-  both ready. Space presses Next or takes it back ("Not yet") at the reveal, but not in its first 0.6 s, not when
+  both ready (0.5 s after the second Ready, 0.72 s after the second Next, once the screen before has slid away: #73,
+  the owner). Space presses Next or takes it back ("Not yet") at the reveal, but not in its first 0.6 s, not when
   held down, and never at the last round (it's not written on screen; Next shows the Space key). The 10th round's
   reveal stays **6.5 s**, then who won, by itself ("That was the last round" where Next would be).
 - **P8. Who won, Lobby / Again.** As Dialed In (#63 P7): you both choose the same one; Again goes back to the
@@ -162,7 +163,7 @@ top with a pill per round.
    the messages. Nothing visible changes. P1–P9.
 3. **#71, the screens**, built from the mockup's own components, behind the preview switch
    (`PREVIEW_ACTIVITIES=stacked`). P10–P14.
-4. **#72, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
+4. **#73, live**: the home card, its page, the lobby, stats; then release 1.4.0. P15–P18.
 
 All four are built at once, each on top of the one before (the owner, 2026-12-20), so the whole game can be tried
 from #71 on; each is reviewed and merged in order, and the ones above are rebased after each merge.
@@ -276,6 +277,24 @@ other at 1200 × 800, no scrolling at every moment, then Again; in every browser
 the next, and a reload mid-count); `apps/web/e2e/screenshots-71.spec.ts` (the fidelity review's screenshots, on
 request).
 
+## Part 3, as built (#73)
+
+The home card in `apps/web/src/features/activities/activities.ts` (fifth, pink, lucide's Boxes; Doodle sixth and
+blue; `perRow` already lays 6 out 3 and 3, P15); its page `apps/web/src/app/stacked/page.tsx` with
+`apps/web/src/features/stacked/StackedLobby.tsx` and `StackedPicture.tsx` (the mockup's `CubesPicture` and its compact
+`Tally`, carried over line by line onto part 2's drawing, P16); live in `packages/shared/src/lobby.ts` (in Versus,
+`play`, P17); the stats in `apps/web/src/features/rooms/roomStats.ts` and `apps/web/src/lib/analytics.ts` (P18); the
+lobby's cameras 0.75 rem shorter in `apps/web/src/features/photobooth/RoomView.tsx` so six games fit. The preview
+switch is off in the browser tests. Tests: `apps/web/src/live73.test.tsx` (P15–P17: the order, the card, the colours,
+3 and 3; the page's words; the picture's every moment, each loop's outcome, the padlock, the colours, silent, still,
+off screen and in a hidden tab; a room made there starting on Stacked), `apps/web/src/features/rooms/
+stackedStats73.test.ts` (P18: the four activity events, `stacked_done`'s values, once from the host, the allow-list),
+`apps/realtime/test/stacked68.test.ts` (P17: picked and rolled with no switch, the roll's random number fixed),
+`apps/web/e2e/live73.spec.ts` (3 and 3; the card to its page to a room that plays; the loop; a phone; the lobby's All
+and Versus, Random in Versus rolled until it lands, the fit), `apps/web/e2e/screenshots-73.spec.ts` (the fidelity
+review's screenshots, the mockup's beside them, on request); and the older tests that listed five games or Stacked as
+Coming soon, changed with this spec.
+
 ## Changes
 
 - 2026-12-20: drafted from mockup rounds 1–11.
@@ -346,3 +365,57 @@ request).
   unintended difference; the Next button looked darker in the first screenshots (the mouse left over it), retaken.
 - 2026-12-20 (part 2, opening its PR): #69 and #70 went to the 1.3.1 and 1.4.0 release PRs, so part 2 is #71 and
   part 3 #72 (the numbers above changed with them).
+- 2026-12-20 (part 3, going live; each closest to the mockup, for the owner to check):
+  - **The lobby's fit (#67's Changes):** with Stacked the list has six pills, 20 px taller than five, and the lobby
+    scrolled by 12 px at 1280 × 800 (measured: 812 of 800). The cameras are `calc(100dvh - 31.75rem)` now (0.75 rem
+    shorter), measured at 1280 × 800: the page 800 of 800 at every pick and while you differ, the cameras 389 × 292
+    each (were 405 × 304). Chosen over a lower list cap because the mockup's list shows all six pills whole; its own
+    page was the 12 px too tall.
+  - **`stacked_done`'s values:** `perfects` is "host-guest" ("7-5"); `off` each round's two misses in whole cubes,
+    without which way ("0-1,2-0", host first): enough to tune a level, and the fewer numbers the better; `seconds`
+    each round's two kept times to one decimal as shown ("2.4-2.8"); `auto_locked` the rounds in which the 60 s locked
+    either of you in. Exactly 10 rounds each, no leading zeros (the review). A game's misses with the public table
+    give the pile's size within its range; a 60 s lock-in's miss (count 0) is the pile's size: accepted (no pile, no
+    count typed, no name or code is sent).
+  - **The page's picture** is the mockup's own, carried over: the piles are the mockup's (Easy round 2's rule, seeds 7
+    to 11 in turn: 9, 6, 6, 6, 6 cubes, made by part 1's generator, the same piles as the mockup's; the website imports
+    the generator, never the set). Its sum card is the mockup's compact Tally (no names, outlined in each colour, its
+    rows folded until the reveal), kept in the picture's own file: part 2's sum card is the game's (names, full size).
+    Its clock ticks every 0.1 s, as the mockup's; it stops off screen and in a hidden tab (the review) and carries on
+    from where it was. With less motion: the first loop's reveal at 15.0 s, all added up, nothing moving.
+  - **For the owner (not changed, the mockup's):** the picture's total doesn't count up at the reveal: its count-up
+    starts when the card appears at the start of each loop, so by the reveal it shows the total at once (the other
+    steps still pop in one by one). Easy to change (start it at the reveal) if wanted.
+  - **The page** has the "Rejoin" card the other activities' pages have (the mockup had no real rooms).
+- 2026-12-20 (part 3, the reviews): the code review (no high): the picture ticked on in a hidden tab (now it stops
+  there too), `stacked_done` took 1 to 10 rounds and leading zeros (now exactly 10, none), and the colours' test
+  couldn't tell blue from pink (sharpened); each fixed test-first. The fidelity review (pixel diffs of every pair:
+  home, the page at six moments, the lobby; light and dark; 1280, 1200 and a phone; and line by line): no unintended
+  difference; the counting and locked moments differ only by where a 0.2 s bounce was caught. With less motion the
+  still reveal eased its rows open as it landed (fixed: nothing moves). Found in both, for the owner (not changed):
+  the winner's glow is cut at the sum cards' row edge (its `overflow-hidden`, the mockup's), and a page opened with
+  the picture out of view starts its loop when it's scrolled to.
+- 2026-12-20 (part 3, the owner's decisions on part 2's notes):
+  - **A tied round's pill shows both dots:** kept, as part 2 built it.
+  - **The 3-2-1's "3" a whole second:** the room now starts the next round 0.72 s after the second Next
+    (`STACKED_NEXT_START_MS`: the reveal slides out 0.32 s and the round slides in 0.42 s), so the 3 is on screen about
+    1.4 s, a whole second of it once it has slid in (measured in Chrome: 0.67 s before); and the first round 0.5 s
+    after the second Ready (`STACKED_READY_START_MS`; the round slides in over 0.42 s): the 3 about 1.5 s (1.0 s
+    before). The pile reaches the browsers with the round, so that much before its 3-2-1 (still never at the settings
+    or a reveal); the pile, the 60 s and the room's alarm all count from the later start. Tests:
+    `apps/realtime/test/stacked68.test.ts` (the start after Ready and after Next, the alarm, a lock-in in the gap),
+    `apps/web/src/features/stacked/Stacked.test.tsx` (the 3 until 1.5 s and 1.72 s), `apps/web/e2e/stacked71.spec.ts`
+    (the 3's time on screen after each, every frame).
+- 2026-12-20 (part 3, the fidelity review at the smallest sizes, by a fresh reviewer): the phone (390 × 844) and the
+  lobby's smallest laptop (1,024 × 768), light and dark, every pair diffed: no unintended difference (the counting
+  numbers and the padlock caught at a different point of their bounce and pop; the lobby's pick is the room's, not
+  the mockup's). Not comparable: the strips under the mockup's own control panel (the bottom right at 1,024, the
+  bottom at phone size). Cut off at 390 px, the same as the mockup's (not changed): the tab row's Co-op behind
+  Random, and a picked game's line clamped to 2 lines.
+- 2026-12-20 (part 3, CI): the look's phone Layout pictures changed: with a sixth game the phone lobby is taller,
+  so pressing Ready scrolls the page about 100 px and the Layout step opens still scrolled (its glass header over the
+  cameras). Nothing else differs (every other look picture under 0.3% of pixels, within its tolerance). The pictures
+  are remade by the Update screenshots workflow; that a new step keeps the lobby's scroll is older behaviour, for the
+  owner (not changed here).
+- 2026-12-20 (part 3, opening its PR): #72 went to a CI PR (more browser-test machines), so part 3 is #73 (its
+  files and notes above changed with it).

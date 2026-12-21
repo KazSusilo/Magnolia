@@ -114,6 +114,8 @@ test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", (
       ["Colour Match", "Colour Match"],
       ["Suit Yourself", "Suit Yourself"],
       ["Dialed In", "Dialed In"],
+      // (#73: Stacked, sixth in the list.)
+      ["Stacked", "Stacked"],
       ["Suit Yourself", "Dialed In"],
     ] as const) {
       await p2.getByRole("radio", { name: new RegExp(`^${mine}`) }).click();
@@ -173,11 +175,11 @@ test.describe("P3: the cards as wide as the cameras", () => {
         expect(Math.abs(left + width / 2 - (cams.x + cams.width / 2))).toBeLessThan(2);
       }
       expect(width).toBeGreaterThanOrEqual(Math.min(1024, page_ - 64) - 1);
-      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (5 in All); below, one.
+      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (6 in All since #73); below, one.
       const pills = page.getByTestId("pick-list").getByRole("radio");
-      await expect(pills).toHaveCount(5);
+      await expect(pills).toHaveCount(6);
       const xs = new Set<number>();
-      for (let i = 0; i < 5; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
+      for (let i = 0; i < 6; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
       // (Only when the cards are wider than the minimum too: 68 rem, 1,088 px; spec Changes.)
       if (size.width >= 1536 && width >= 1088) {
         expect(xs.size).toBe(2);
@@ -237,7 +239,7 @@ test.describe("P4: Random picks from the open tab and stays in it", () => {
     await page.getByRole("button", { name: "Random" }).click();
     for (const p of [page, sam]) {
       await expect(p.getByRole("status", { name: "Random" })).toHaveText(
-        /^Random picked (Colour Match|Suit Yourself|Dialed In) for you both$/,
+        /^Random picked (Colour Match|Suit Yourself|Dialed In|Stacked) for you both$/,
         { timeout: 6000 },
       );
       await expect(openTab(p)).toHaveText(/Versus/);

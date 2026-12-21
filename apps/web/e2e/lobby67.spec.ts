@@ -178,7 +178,8 @@ test.describe("P3: the cards as wide as the cameras", () => {
       await expect(pills).toHaveCount(5);
       const xs = new Set<number>();
       for (let i = 0; i < 5; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
-      if (size.width >= 1536) {
+      // (Only when the cards are wider than the minimum too: 68 rem, 1,088 px; spec Changes.)
+      if (size.width >= 1536 && width >= 1088) {
         expect(xs.size).toBe(2);
         expect(Math.abs(list.width / panel.width - 2 / 3)).toBeLessThan(0.02);
       } else {

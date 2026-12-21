@@ -482,8 +482,9 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   activities has each one's group, and a test checks it against the website's.
 - **Sizes:** the cameras are 3.5 rem (the tabs' row) shorter than before, `calc(100dvh - 31rem)`, so the lobby still
   fits 1280 × 800 (measured: nothing to spare, every pick). The list and the panel are as wide as the cameras,
-  never narrower than 64 rem (1,024 px); from 1,536 px wide the list takes 2 parts to the panel's 3 and its pills go
-  into two columns from 5. Layout keeps the old camera height (it has no tabs' row).
+  never narrower than 64 rem (1,024 px); from 1,536 px wide, with the cards at least 68 rem wide (a container
+  query: no names cut on a wide, short laptop), the list takes 2 parts to the panel's 3 and its pills go into two
+  columns from 5. Layout keeps the old camera height (it has no tabs' row).
 
 ### The website side
 

@@ -226,7 +226,7 @@ export function ActivityPicker({
   const list = shownTab === "all" ? activities : activities.filter((x) => x.group === shownTab);
 
   return (
-    <section aria-labelledby="what" className="mt-6 w-full">
+    <section aria-labelledby="what" className="@container mt-6 w-full">
       <h2 id="what" ref={headingRef} tabIndex={-1} className="sr-only">
         What shall we do?
       </h2>
@@ -268,8 +268,9 @@ export function ActivityPicker({
       <p role="status" aria-label="Random" className="sr-only">
         {landed}
       </p>
-      {/* #67 P3: from 1,536 px wide (2xl) the list takes 2 parts of the width to the panel's 3. */}
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6 2xl:grid-cols-[minmax(18rem,2fr)_minmax(0,3fr)]">
+      {/* #67 P3: from 1,536 px wide (2xl), with the cards wider than the minimum (68 rem: no name cut short on a wide,
+          short laptop), the list takes 2 parts of the width to the panel's 3. */}
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] sm:gap-6 2xl:@min-[68rem]:grid-cols-[minmax(18rem,2fr)_minmax(0,3fr)]">
         {/* The list, in the lilac well (the same height as the panel). #65: rows 2.75rem (44 px, still a full tap size) so
             five fit beside the panel and the lobby still fits a 1280 × 800 laptop. */}
         <div
@@ -281,7 +282,7 @@ export function ActivityPicker({
             role="radiogroup"
             aria-labelledby="what"
             // #67 P3: two columns from 7 pills; from 1,536 px wide, from 5.
-            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : list.length > 4 ? "2xl:grid-cols-2" : ""}`}
+            className={`grid min-h-0 flex-1 auto-rows-[2.75rem] grid-cols-1 content-start gap-2.5 overflow-y-auto p-3 ${list.length > 6 ? "sm:grid-cols-2" : list.length > 4 ? "2xl:@min-[68rem]:grid-cols-2" : ""}`}
           >
             {list.map((x, index) => {
               const isMine = !rolling && mine === x.id;

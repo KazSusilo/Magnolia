@@ -64,9 +64,10 @@ partner, Stacked) is swapped for the real room.
   never narrower than today's 1,024 px (or the page, on a smaller screen). So 1280 × 800 looks as today; on a
   taller screen (the cameras wider than 1,024 px: about 875 px tall or more, 1440 × 900 included, as the mockup's
   screenshot shows) the cards line up with the cameras' edges.
-  - From **1,536 px wide**, the list takes 2 parts of the width to the panel's 3, and its pills go into **two
-    columns** when there are 5 or more in the tab (below 1,536 px: as today, two columns only from 7). Names are
-    never cut short at 1280, 1440 or 1920 wide.
+  - From **1,536 px wide**, when the cards are wider than the 1,024 px minimum (68 rem, 1,088 px, or more), the list
+    takes 2 parts of the width to the panel's 3, and its pills go into **two columns** when there are 5 or more in
+    the tab (otherwise as today: two columns only from 7). Names are never cut short at 1280, 1440 or 1920 wide, nor
+    on a wide but short laptop (1536 × 864).
 - **P4. Random picks from the open tab and stays in it.** Pressing Random in a tab: the room picks from the
   **available** activities **in that tab** (All: from all of them, as today), sets both picks to it, clears both
   Readys, and **both screens go to that tab** (not All) and play the roll through that tab's list. You stay in the
@@ -150,4 +151,9 @@ partner, Stacked) is swapped for the real room.
     between yet." (#30); "Nothing to pick here yet." is for a tab with none available.
   - **Spend time** stays in the code's list of tabs (hidden while it's empty), and Layout keeps its old camera
     height (no tabs' row there; out of scope).
+  - **A wide, short laptop (1536 × 864, a 1920 screen at 125%):** there the cameras are under 1,024 px wide, so the
+    cards stay at 1,024; the mockup's 2 : 3 split from 1,536 px wide then gave each pill column about 183 px, and on
+    CI's Linux fonts three names were cut short (found by the independent review, proven by CI). So the split and
+    the two columns from 5 also need the cards to be at least 68 rem (1,088 px) wide; everywhere the mockup was shown
+    (1280, 1440, 1920) it looks the same.
   - **The look's reference pictures** of the lobby (#30 P21) are remade for the new lobby.

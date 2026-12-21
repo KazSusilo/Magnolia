@@ -1939,7 +1939,10 @@ tab for the roll. On a big screen the list and the panel are as wide as the came
 5. The side-by-side comparison with the mockup (a reviewer who hadn't built it, 80 screenshots) found two things:
    the lobby still had the older, narrower page frame (8 px lower, the cameras smaller on a big screen), and
    mid-roll the tabs' dots jumped to where the roll would land, giving it away. Both fixed to match the mockup.
-6. Mutation testing found a test that couldn't tell a roll running through the open tab's list from one running
+6. CI caught what the independent review had guessed: on a wide but short laptop (1536 × 864) the mockup's 2 : 3
+   split left Linux's fonts no room, and three names were cut short (a Mac's narrower fonts hid it). The split now
+   also waits for the cards to be wider than their minimum (spec Changes).
+7. Mutation testing found a test that couldn't tell a roll running through the open tab's list from one running
    through all of them (only the tab's pills are on screen, so it looked the same); sharpened to check a pill is
    lit at every moment.
 
@@ -1947,7 +1950,7 @@ tab for the roll. On a big screen the list and the panel are as wide as the came
 5 web, 3 browser); browser tests: 14 new ones in 4 browsers (Chrome, Firefox, Safari, an iPhone-sized Safari skips
 the laptop sizes); the full suite twice (the first: 12 failed, 4 of them #20's camera-size test, which the spec
 changes, and 8 game tests that passed on the next runs on a busy laptop; the second: 592 passed, 0 failed); the
-touched ones ×3 (288/288); mutations: 19 planted, 19 caught (one survived at first, above); 1 independent code
+touched ones ×3 (288/288); mutations: 20 planted, 20 caught (one survived at first, above); 1 independent code
 review (no bugs; 3 test gaps closed: a partner in another tab, the column boundary at 1,535/1,536 px, a short wide
 screen); 1 side-by-side comparison with the mockup (80 screenshots, 2 defects fixed, the rest written in the spec).
 The cameras: `calc(100dvh - 31rem)`; the lobby at 1280 × 800 is 792 px tall (8 px to spare), at 1440 × 900 892 px,

@@ -123,9 +123,9 @@ async function wholeGame(page: Page, sam: Page) {
   // The same result on both screens, each from their own side.
   const alexSaw = await page.getByRole("heading", { name: /win!|wins!|Draw/ }).innerText();
   const samSaw = await sam.getByRole("heading", { name: /win!|wins!|Draw/ }).innerText();
-  expect(
-    { "You win!": "Alex wins!", "Sam wins!": "You win!", Draw: "Draw" }[alexSaw.trim()],
-  ).toBe(samSaw.trim());
+  expect({ "You win!": "Alex wins!", "Sam wins!": "You win!", Draw: "Draw" }[alexSaw.trim()]).toBe(
+    samSaw.trim(),
+  );
 }
 
 test.describe("#69 Stacked, the screens", () => {

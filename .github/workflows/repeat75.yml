@@ -35,13 +35,6 @@ jobs:
           --retries=0 --trace=retain-on-failure -g smoke e2e/suitYourself61.spec.ts e2e/stacked71.spec.ts
         env:
           HOME: /root
-      # (The rename that raced on CI's iPhone, rooms.spec's "rename yourself from your tag".)
-      - if: ${{ !cancelled() }}
-        run: >-
-          pnpm --filter @magnolia/web exec playwright test --project=${{ matrix.project }} --repeat-each=10
-          --retries=0 e2e/rooms.spec.ts -g "rename yourself"
-        env:
-          HOME: /root
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:

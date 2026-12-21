@@ -843,3 +843,28 @@ Random rolling in Versus and landing; Random in Co-op landing on the Photobooth 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/67-lobby-versus-coop.md` (Decisions, Changes); the
 `exp/cube-count-mockups` branch (rounds 9–11); the `progress/67-lobby-versus-coop` tag when it merges. Raw mockup
 code and chat history are kept privately, outside the repo.
+## Chapter 37: Stacked, part 1: the rules (#68)
+
+**Goal:** a fifth game, a quick-eye one: a pile of cubes shows for a moment, you count it from memory (the hidden
+ones too), quickest and closest wins. Its rules refereed by the room before any screen exists.
+
+**Key moments**
+
+- Eleven mockup rounds of a playable game against a pretend partner: the lilac cubes, the dotted floor, the balls,
+  piles in place and flying, the counter on F, J and Space.
+- The owner catching piles that fooled the eye ("it should be 7, it says 6", floating cubes, clumps that look
+  joined, a row that could be 4 or 5), and the five fairness rules that came from them, with a proof page.
+- Why the piles are made ahead of time: the room's free plan allows about 10 ms of computer time a message, and a
+  fair pile takes about 7 ms to make with no upper bound. So 3,000 piles were made once and every one is checked by
+  a test.
+- A surprise: one round of Hard (a block two high with 4 missing) has only 5 fair piles in the whole world; trying
+  every one of the 1,820 ways proved it.
+- Who knows your count when the 60 s are up? Only your browser: so it locks you in itself, and the room only steps in
+  for a stuck tab.
+
+**Show on screen:** the mockup played (the 3-2-1, a pile flying, counting, the reveal's sums); the proof page with the
+owner's bad piles; the set's file and its test checking all 3,000; the spec next to the room's tests.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/68-stacked.md` (Decisions, Changes, "Part 1, as built"); the
+`exp/cube-count-mockups` branch; the `progress/68-stacked-rules` tag when it merges. The raw mockup code and the chat
+history are kept privately, outside the repo.

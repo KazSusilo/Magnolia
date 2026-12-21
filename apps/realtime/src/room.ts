@@ -44,6 +44,20 @@ import {
   pitchScore,
   randomNote,
   sameDialedSettings,
+  DEFAULT_STACKED,
+  STACKED_EARLY_LOCK_MS,
+  STACKED_LOCK_GRACE_MS,
+  STACKED_SET_SIZE,
+  STACKED_AUTO_LOCK_MS,
+  newStacked,
+  pileCount,
+  sameStackedSettings,
+  stackedFor,
+  stackedKeptMs,
+  stackedOutcome,
+  stackedRoundWon,
+  stackedTimes,
+  stackedTotalMs,
   recordSides,
   newSuitGame,
   PICK_MS,
@@ -66,6 +80,7 @@ import {
   type ServerMessage,
   type Signal,
 } from "@magnolia/shared";
+import { stackedPile } from "@magnolia/shared/stacked-set";
 import { limiterFor, limiterName } from "./identity";
 import { VISITOR_HEADER } from "./http";
 import { logLimit, logRoomEnded, type RoomSummary } from "./log";
@@ -669,6 +684,40 @@ export class Room extends DurableObject<Env> {
         if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
         return;
       }
+      case "set-stacked-settings": {
+        // Stacked (#68 P1): your own level, only on its settings screen; a change takes back both Readys.
+        const role = roleOf(me);
+        const { level } = msg;
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => {
+            const g = b.stacked;
+            if (b.step !== "stacked" || !g || g.screen !== "settings") return b;
+            if (sameStackedSettings(g.picks[role], { level })) return b;
+            return {
+              ...b,
+              ready: NOBODY_READY,
+              stacked: { ...g, picks: { ...g.picks, [role]: { level } } },
+            };
+          },
+          { gap: role === "host" ? "match-host" : "match-guest" },
+        );
+        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        return;
+      }
+      case "stacked-lock":
+        // Stacked (#68 P5): your count, once, while counting this round. No gap: both at once must count.
+        if (
+          (await this.tryChangeBooth(
+            ws,
+            me,
+            (b) => stackedLockIn(b, roleOf(me), msg.round, msg.count, msg.ms, Date.now()),
+            { gap: false },
+          )) === "same"
+        )
+          refuse(ws, "That count can't be locked in now.");
+        return this.scheduleAlarm();
       case "dialed-lock":
         // Dialed In (#63 P3): your guess, once, while matching this round. No gap: both at once must count.
         if (
@@ -738,14 +787,19 @@ export class Room extends DurableObject<Env> {
           me,
           (current) => {
             if (current.step === "colour-match")
-              return msg.dialedIn ? current : this.colourReady(current, me, msg, Date.now());
-            if (current.step === "dialed-in") return this.dialedReady(current, me, msg, Date.now());
+              return msg.dialedIn || msg.stacked
+                ? current
+                : this.colourReady(current, me, msg, Date.now());
+            if (current.step === "dialed-in")
+              return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
+            if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
             if (current.step === "suit-yourself") {
               // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
               const g = current.suitYourself;
               if (!g?.outcome || !(msg.lobby || msg.again) || (msg.lobby && msg.again))
                 return current;
-              if (msg.colourMatch || msg.dialedIn || msg.round !== undefined) return current;
+              if (msg.colourMatch || msg.dialedIn || msg.stacked || msg.round !== undefined)
+                return current;
               return this.doneChoice(
                 current,
                 me,
@@ -855,6 +909,17 @@ export class Room extends DurableObject<Env> {
                   colourMatch: null,
                   dialedIn: DEFAULT_DIALED_IN,
                 };
+              // Stacked (#68 P1): its settings screen with Normal.
+              if (b.picks.host === "stacked")
+                return {
+                  ...b,
+                  activity: b.picks.host,
+                  step: "stacked",
+                  ready: NOBODY_READY,
+                  clash: false,
+                  colourMatch: null,
+                  stacked: DEFAULT_STACKED,
+                };
               return {
                 ...b,
                 activity: b.picks.host,
@@ -890,7 +955,8 @@ export class Room extends DurableObject<Env> {
           me.partnerDroppedAt !== undefined ||
           me.booth?.step === "colour-match" ||
           me.booth?.step === "suit-yourself" ||
-          me.booth?.step === "dialed-in"
+          me.booth?.step === "dialed-in" ||
+          me.booth?.step === "stacked"
         )
           await this.scheduleAlarm();
         return;
@@ -1003,6 +1069,61 @@ export class Room extends DurableObject<Env> {
   }
 
   /**
+   * Stacked's Readys (#68): on the settings screen, for the level you saw, and only once you both picked the same (P1);
+   * Next after a reveal, for the round you saw (P7); Lobby / Again once it's over (P8). Both of you here and ready: the
+   * next round starts (its 3-2-1), on the room's clock, with a pile the room picks from the set (P4).
+   */
+  private stackedReady(
+    b: BoothState,
+    me: Attachment,
+    msg: Extract<ClientMessage, { type: "set-ready" }>,
+    now: number,
+  ): BoothState {
+    const g = b.stacked;
+    const role = roleOf(me);
+    if (!g || msg.colourMatch || msg.dialedIn) return b;
+    if (msg.lobby || msg.again) {
+      if (g.screen !== "end" || (msg.lobby && msg.again) || msg.stacked || msg.round !== undefined)
+        return b;
+      return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
+    }
+    if (g.screen === "settings") {
+      if (!sameStackedSettings(g.picks[role], msg.stacked) || msg.round !== undefined) return b;
+      if (msg.ready && !sameStackedSettings(g.picks.host, g.picks.guest)) return b;
+    } else if (g.screen === "reveal") {
+      if (msg.round !== g.rounds.length - 1 || msg.stacked) return b;
+    } else {
+      return b;
+    }
+    const ready = { ...b.ready, [role]: msg.ready };
+    const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+    if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+    const settings = g.screen === "settings" ? g.picks.host : g.settings;
+    // P4: one of the set's piles for this round, at random; it reaches the browsers only now, as its 3-2-1 starts.
+    const index = g.screen === "settings" ? 0 : g.rounds.length;
+    const pileId = randomInt(STACKED_SET_SIZE);
+    return {
+      ...b,
+      ready: NOBODY_READY,
+      stacked: {
+        ...g,
+        settings,
+        screen: "round",
+        rounds: g.screen === "settings" ? [] : g.rounds,
+        round: {
+          startedAt: now,
+          pausedAt: null,
+          pileId,
+          pile: stackedPile(settings.level, index, pileId),
+          locked: { host: false, guest: false },
+          counts: { host: null, guest: null },
+          ms: { host: null, guest: null },
+        },
+      },
+    };
+  }
+
+  /**
    * The Done screen's two choices (#25 P1-P3): Go again (#19 P10) or Back to lobby, each needing both of you.
    * Choosing one clears a Ready for the other; taking back a choice that isn't on the table changes nothing.
    * Alone (nobody else in the room, not even a silent connection), Back to lobby works on your own; Go again waits.
@@ -1061,6 +1182,9 @@ export class Room extends DurableObject<Env> {
     // Dialed In's Again (#63 P7): its settings screen, with the last match's settings picked for both.
     if (b.step === "dialed-in" && choice === "again")
       return { ...round, step: "dialed-in", dialedIn: newDialedIn(b.dialedIn?.settings) };
+    // Stacked's Again (#68 P8): its settings screen, with the last level picked for both.
+    if (b.step === "stacked" && choice === "again")
+      return { ...round, step: "stacked", stacked: newStacked(b.stacked?.settings) };
     // Suit Yourself's Again (#59 P5, P9): a new game with a fresh deck; whoever lost starts (a draw: random).
     if (b.step === "suit-yourself" && choice === "again" && b.suitYourself?.outcome)
       return {
@@ -1104,9 +1228,11 @@ export class Room extends DurableObject<Env> {
     // A shoot whose last photo is over is done: worked out now, so the room needs no timer (#17 P24).
     return {
       ...found,
-      booth: withDialedIn(
-        withSuit(
-          withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+      booth: withStacked(
+        withDialedIn(
+          withSuit(
+            withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+          ),
         ),
       ),
     };
@@ -1346,7 +1472,7 @@ export class Room extends DurableObject<Env> {
     // their browser reconnects and gets its time back.
     const due = this.seated()
       .map((w) => attachment(w).booth)
-      .map((b) => (b ? (noAnswerAt(b) ?? dialedNoAnswerAt(b)) : null))
+      .map((b) => (b ? (noAnswerAt(b) ?? dialedNoAnswerAt(b) ?? stackedAutoLockAt(b)) : null))
       .find((t) => t !== null);
     if (due !== undefined && due !== null && now >= due) {
       for (const ws of this.seated()) {
@@ -1366,7 +1492,9 @@ export class Room extends DurableObject<Env> {
       const a = attachment(anyone);
       const here = (role: Role) =>
         this.seated().some((w) => roleOf(attachment(w)) === role && !this.isStale(w, now));
-      await this.changeBooth(anyone, a, (b) => dialedNoAnswers(noAnswers(b, now, here), now, here));
+      await this.changeBooth(anyone, a, (b) =>
+        stackedAutoLocks(dialedNoAnswers(noAnswers(b, now, here), now, here), now, here),
+      );
     }
 
     // Suit Yourself (#59 P7): the time's up: the room picks at random for whoever's turn it is, if they're here
@@ -1570,7 +1698,8 @@ export class Room extends DurableObject<Env> {
     const partnerAround = others.some(
       (o) => attachment(o).seat !== seat && !this.isStale(o, Date.now()),
     );
-    if (partnerAround) booth = dialedResume(resumeRound(booth, Date.now()), Date.now());
+    if (partnerAround)
+      booth = stackedResume(dialedResume(resumeRound(booth, Date.now()), Date.now()), Date.now());
     // Suit Yourself (#59 P8): the same.
     if (partnerAround && booth.suitYourself)
       booth = { ...booth, suitYourself: suitResume(booth.suitYourself, Date.now()) };
@@ -1776,6 +1905,11 @@ export class Room extends DurableObject<Env> {
         };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (stackedPlaying(current.booth)) {
+        // Stacked (#68 P9): the round stands still while someone's away (a silent one: from when last heard).
+        const booth = stackedPause(current.booth, silentSince ?? Date.now());
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (dialedPlaying(current.booth)) {
         // Dialed In (#63 P8): the round stands still while someone's away (a silent one: from when last heard).
         const booth = dialedPause(current.booth, silentSince ?? Date.now());
@@ -1887,7 +2021,10 @@ export class Room extends DurableObject<Env> {
       .map((w) => attachment(w).booth)
       .find((b) => b !== undefined);
     // (Dialed In, #63 P3: the same.)
-    const due = booth ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth)) : null;
+    // (Stacked, #68 P5: 1 s after the 60 s of counting.)
+    const due = booth
+      ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth) ?? stackedAutoLockAt(booth))
+      : null;
     if (due !== null && due > Date.now()) deadlines.push(due);
     // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
     const suitDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
@@ -2238,6 +2375,134 @@ function dialedScore(b: BoothState): BoothState {
   };
 }
 
+/** Stacked's game is there only while you're in it (#68), like Colour Match's. */
+function withStacked(b: BoothState): BoothState {
+  if (b.step === "stacked") return b.stacked ? b : { ...b, stacked: DEFAULT_STACKED };
+  return b.stacked === null ? b : { ...b, stacked: null };
+}
+
+/** A Stacked round with a count still to come (#68). */
+function stackedPlaying(b: BoothState): boolean {
+  const r = b.stacked?.round;
+  return b.step === "stacked" && !!r && !(r.locked.host && r.locked.guest);
+}
+
+/** #68 P9: the round stands still from `at` (someone left). */
+function stackedPause(b: BoothState, at: number): BoothState {
+  const g = b.stacked;
+  if (!g || !stackedPlaying(b) || g.round!.pausedAt !== null) return b;
+  // (Never before the round began: silent all round, they get all of it back.)
+  const pausedAt = Math.max(at, g.round!.startedAt);
+  return { ...b, stacked: { ...g, round: { ...g.round!, pausedAt } } };
+}
+
+/** #68 P9: …and carries on where it stood (its clock moved on by the time they were away). */
+function stackedResume(b: BoothState, now: number): BoothState {
+  const g = b.stacked;
+  const r = g?.round;
+  if (b.step !== "stacked" || !g || !r || r.pausedAt === null) return b;
+  const away = Math.max(0, now - r.pausedAt);
+  return {
+    ...b,
+    stacked: { ...g, round: { ...r, startedAt: r.startedAt + away, pausedAt: null } },
+  };
+}
+
+/**
+ * #68 P5: your count (0-99), once, for this round, while counting: from just before the pile is gone until 1 s after
+ * the 60 s (network delay). Your browser's time is kept if it's 0 to what the room saw + 1 s, else the room's; never
+ * more than 60 s. Both in: the room scores them.
+ */
+function stackedLockIn(
+  b: BoothState,
+  role: Role,
+  index: number,
+  count: number,
+  sent: number,
+  now: number,
+): BoothState {
+  const g = b.stacked;
+  const r = g?.round;
+  if (b.step !== "stacked" || !g || g.screen !== "round" || !r) return b;
+  if (index !== g.rounds.length || r.locked[role]) return b;
+  const at = r.pausedAt ?? now;
+  const { goneAt, autoAt } = stackedTimes(r, g.settings.level, index);
+  if (at < goneAt - STACKED_EARLY_LOCK_MS || at > autoAt + STACKED_LOCK_GRACE_MS) return b;
+  return stackedScore({
+    ...b,
+    stacked: {
+      ...g,
+      round: {
+        ...r,
+        locked: { ...r.locked, [role]: true },
+        counts: { ...r.counts, [role]: count },
+        ms: { ...r.ms, [role]: stackedKeptMs(sent, at - goneAt) },
+      },
+    },
+  });
+}
+
+/** When the room must lock in whoever hasn't (#68 P5): 1 s after the 60 s; null: nothing due, or it stands still. */
+function stackedAutoLockAt(b: BoothState): number | null {
+  const g = b.stacked;
+  if (!g || !stackedPlaying(b) || g.round!.pausedAt !== null) return null;
+  return stackedTimes(g.round!, g.settings.level, g.rounds.length).autoAt + STACKED_LOCK_GRACE_MS;
+}
+
+/**
+ * #68 P5: 1 s after the 60 s, someone here who never locked in (a stuck tab: only their browser knows their count)
+ * is locked in with 0 at 60 s; someone away isn't here to count, so the round stands still for them instead (P9).
+ */
+function stackedAutoLocks(b: BoothState, now: number, here: (role: Role) => boolean): BoothState {
+  const due = stackedAutoLockAt(b);
+  if (due === null || now < due) return b;
+  const g = b.stacked!;
+  const r = g.round!;
+  const missing = (["host", "guest"] as const).filter((role) => !r.locked[role]);
+  if (missing.some((role) => !here(role)))
+    return stackedPause(b, Math.min(now, due - STACKED_LOCK_GRACE_MS));
+  const round = { ...r, locked: { ...r.locked }, counts: { ...r.counts }, ms: { ...r.ms } };
+  for (const role of missing) {
+    round.locked[role] = true;
+    round.counts[role] = 0;
+    round.ms[role] = STACKED_AUTO_LOCK_MS;
+  }
+  return stackedScore({ ...b, stacked: { ...g, round } });
+}
+
+/** #68 P6, P7: both in: the room scores them; the round's quicker; the reveal, or who won after the 10th. */
+function stackedScore(b: BoothState): BoothState {
+  const g = b.stacked;
+  const r = g?.round;
+  if (!g || !r || !(r.locked.host && r.locked.guest)) return b;
+  const count = pileCount(r.pile);
+  const counts = { host: r.counts.host ?? 0, guest: r.counts.guest ?? 0 };
+  const ms = { host: r.ms.host ?? STACKED_AUTO_LOCK_MS, guest: r.ms.guest ?? STACKED_AUTO_LOCK_MS };
+  const totals = {
+    host: stackedTotalMs(counts.host, count, ms.host),
+    guest: stackedTotalMs(counts.guest, count, ms.guest),
+  };
+  const rounds = [
+    ...g.rounds,
+    {
+      pileId: r.pileId,
+      pile: r.pile,
+      count,
+      counts,
+      ms,
+      // (Locked in by the 60 s: the browser's own at 60 s, or the room's for a stuck tab.)
+      auto: { host: ms.host === STACKED_AUTO_LOCK_MS, guest: ms.guest === STACKED_AUTO_LOCK_MS },
+      totals,
+      won: stackedRoundWon(totals),
+    },
+  ];
+  return {
+    ...b,
+    ready: NOBODY_READY,
+    stacked: { ...g, round: null, rounds, screen: stackedOutcome(rounds) ? "end" : "reveal" },
+  };
+}
+
 /** Suit Yourself's game is there only while you're in it (#59), like Colour Match's. */
 function withSuit(b: BoothState): BoothState {
   if (b.step === "suit-yourself" || b.suitYourself === null) return b;
@@ -2253,6 +2518,7 @@ function boothFor(b: BoothState, role: Role): BoothState {
   if (b.colourMatch?.round) told = { ...told, colourMatch: colourMatchFor(b.colourMatch, role) };
   if (b.suitYourself) told = { ...told, suitYourself: suitFor(b.suitYourself) };
   if (b.dialedIn?.round) told = { ...told, dialedIn: dialedInFor(b.dialedIn, role) };
+  if (b.stacked?.round) told = { ...told, stacked: stackedFor(b.stacked, role) };
   return told;
 }
 
@@ -2384,6 +2650,7 @@ function atEnd(b: BoothState | undefined): boolean {
     b?.step === "done" ||
     (b?.step === "colour-match" && b.colourMatch?.screen === "end") ||
     (b?.step === "suit-yourself" && !!b.suitYourself?.outcome) ||
-    (b?.step === "dialed-in" && b.dialedIn?.screen === "end")
+    (b?.step === "dialed-in" && b.dialedIn?.screen === "end") ||
+    (b?.step === "stacked" && b.stacked?.screen === "end")
   );
 }

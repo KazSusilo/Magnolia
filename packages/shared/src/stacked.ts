@@ -55,15 +55,14 @@ export const STACKED_LAST_REVEAL_MS = 6500;
 
 /** P2: a round of a level (0 = the first). */
 export function stackedRule(level: StackedDifficulty, index: number): StackedRoundRule {
-  void level;
-  void index;
-  throw new Error("not built yet (#68)");
+  const rule = STACKED_LEVELS[level][index];
+  if (!rule) throw new Error(`No round ${index + 1} in ${level}`);
+  return rule;
 }
 
 /** P3 (the screens): one cube size all game: the level's tallest stack (the floor is always 5 × 5). */
 export function stackedTallest(level: StackedDifficulty): number {
-  void level;
-  throw new Error("not built yet (#68)");
+  return Math.max(...STACKED_LEVELS[level].map((r) => r.maxHeight ?? r.pattern!.layers));
 }
 
 /**
@@ -75,10 +74,9 @@ export function stackedTimes(
   level: StackedDifficulty,
   index: number,
 ): { readyEnds: number; goneAt: number; autoAt: number } {
-  void round;
-  void level;
-  void index;
-  throw new Error("not built yet (#68)");
+  const readyEnds = round.startedAt + STACKED_GET_READY_MS;
+  const goneAt = readyEnds + stackedRule(level, index).ms;
+  return { readyEnds, goneAt, autoAt: goneAt + STACKED_AUTO_LOCK_MS };
 }
 
 /**
@@ -91,11 +89,11 @@ export function stackedPhase(
   index: number,
   now: number,
 ): { phase: "ready" | "show" | "count"; endsAt: number } {
-  void round;
-  void level;
-  void index;
-  void now;
-  throw new Error("not built yet (#68)");
+  const at = round.pausedAt ?? now;
+  const t = stackedTimes(round, level, index);
+  if (at < t.readyEnds) return { phase: "ready", endsAt: t.readyEnds };
+  if (at < t.goneAt) return { phase: "show", endsAt: t.goneAt };
+  return { phase: "count", endsAt: t.autoAt };
 }
 
 /**
@@ -103,31 +101,30 @@ export function stackedPhase(
  * room saw since the pile was gone plus 1 s; then the room's. Never more than 60 s.
  */
 export function stackedKeptMs(sent: number, roomSaw: number): number {
-  void sent;
-  void roomSaw;
-  throw new Error("not built yet (#68)");
+  const saw = Math.max(0, roomSaw);
+  const ms = sent >= 0 && sent <= saw + STACKED_TIME_SLACK_MS ? sent : saw;
+  return Math.min(STACKED_AUTO_LOCK_MS, Math.round(ms));
 }
 
 /** P6: a round's total (ms): your time + 5 s for every cube off. */
 export function stackedTotalMs(count: number, cubes: number, ms: number): number {
-  void count;
-  void cubes;
-  void ms;
-  throw new Error("not built yet (#68)");
+  return ms + STACKED_PENALTY_MS * Math.abs(count - cubes);
 }
+
+/** P6: a time as shown, in tenths of a second (12,345 ms is 123; 12,350 is 124): what ties are judged on. */
+const tenths = (ms: number) => Math.round(ms / 100);
 
 /** P6: a time as shown, to one decimal (seconds): 12,345 ms is 12.3; 12,350 is 12.4. Ties are equal shown. */
 export function stackedSeconds(ms: number): number {
-  void ms;
-  throw new Error("not built yet (#68)");
+  return tenths(ms) / 10;
 }
 
 export type StackedWon = "host" | "guest" | "both";
 
 /** P6: the round's quicker (the lower total, as shown); equal to one decimal: both. */
 export function stackedRoundWon(totals: { host: number; guest: number }): StackedWon {
-  void totals;
-  throw new Error("not built yet (#68)");
+  const [host, guest] = [tenths(totals.host), tenths(totals.guest)];
+  return host === guest ? "both" : host < guest ? "host" : "guest";
 }
 
 /** P6: the game's totals (ms): each round's added up. */
@@ -137,16 +134,19 @@ export function stackedGameTotals(
   host: number;
   guest: number;
 } {
-  void rounds;
-  throw new Error("not built yet (#68)");
+  return rounds.reduce(
+    (t, r) => ({ host: t.host + r.totals.host, guest: t.guest + r.totals.guest }),
+    { host: 0, guest: 0 },
+  );
 }
 
 /** P6: who won (null: not over yet, under 10 rounds): the lower game total, as shown; equal: a draw. */
 export function stackedOutcome(
   rounds: ReadonlyArray<{ totals: { host: number; guest: number } }>,
 ): "host" | "guest" | "draw" | null {
-  void rounds;
-  throw new Error("not built yet (#68)");
+  if (rounds.length < STACKED_ROUNDS) return null;
+  const won = stackedRoundWon(stackedGameTotals(rounds));
+  return won === "both" ? "draw" : won;
 }
 
 const perSeat = <T extends z.ZodTypeAny>(t: T) => z.object({ host: t, guest: t });
@@ -250,13 +250,20 @@ export const DEFAULT_STACKED: StackedState = newStacked();
 
 /** What one of you is told: your partner's count and time stay hidden until the round is scored (P5). */
 export function stackedFor(s: StackedState, role: "host" | "guest"): StackedState {
-  void s;
-  void role;
-  throw new Error("not built yet (#68)");
+  const r = s.round;
+  if (!r) return s;
+  const partner = role === "host" ? "guest" : "host";
+  if (r.counts[partner] === null && r.ms[partner] === null) return s;
+  return {
+    ...s,
+    round: {
+      ...r,
+      counts: { ...r.counts, [partner]: null },
+      ms: { ...r.ms, [partner]: null },
+    },
+  };
 }
 
 export function sameStackedSettings(a: StackedSettings, b: StackedSettings | undefined): boolean {
-  void a;
-  void b;
-  throw new Error("not built yet (#68)");
+  return !!b && a.level === b.level;
 }

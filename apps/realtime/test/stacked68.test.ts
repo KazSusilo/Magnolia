@@ -1,0 +1,1075 @@
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { activityRules } from "@magnolia/shared";
+import { stackedPile } from "@magnolia/shared/stacked-set";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { joined, mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
+
+/**
+ * #68 Stacked, the room as the referee (tests written from docs/specs/68-stacked.md before the code). The clock is
+ * faked. The game is Coming soon until part 3, so most tests pretend it's available, as it will be. The numbers are
+ * the spec's and the mockup's table: Easy / Normal / Hard (Normal by default); 10 rounds; 3 s of 3-2-1, then the pile
+ * for its round's time; counts 0-99; 60 s of counting, then locked in, with 1 s of grace; the browser's time kept
+ * unless under 0 or over what the room saw + 1 s; 0.5 s early; 5 s a cube off; ties to one decimal.
+ */
+let now = 0;
+beforeEach(() => {
+  mockTurnstile(true);
+  now = Date.now();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const roomStub = (code: string) => env.ROOMS.get(env.ROOMS.idFromName(code));
+const settle = () => new Promise((r) => setTimeout(r, 50));
+const later = (ms: number) => {
+  now += ms;
+};
+type Socket = PairRoom["host"];
+type Booth = Extract<Socket["messages"][number], { type: "booth" }>["booth"];
+type Level = "easy" | "normal" | "hard";
+type Seats<T> = { host: T; guest: T };
+type Pile = {
+  heights: number[][];
+  at: [number, number];
+  balls: { x: number; y: number; z: number }[];
+};
+// (The game's own part of the booth: read loosely, so these tests don't lean on the code's types.)
+type Game = {
+  picks: Seats<{ level: Level }>;
+  settings: { level: Level };
+  screen: "settings" | "round" | "reveal" | "end";
+  round: {
+    startedAt: number;
+    pausedAt: number | null;
+    pileId: number;
+    pile: Pile;
+    locked: Seats<boolean>;
+    counts: Seats<number | null>;
+    ms: Seats<number | null>;
+  } | null;
+  rounds: Array<{
+    pileId: number;
+    pile: Pile;
+    count: number;
+    counts: Seats<number>;
+    ms: Seats<number>;
+    auto: Seats<boolean>;
+    totals: Seats<number>;
+    won: "host" | "guest" | "both";
+  }>;
+};
+const game = (b: Booth) => (b as unknown as { stacked: Game | null }).stacked!;
+const cubes = (p: Pile) => p.heights.flat().reduce((a, b) => a + b, 0);
+
+/** The spec's table: how long each round's pile shows (ms), by level. */
+const SHOW_MS: Record<Level, number[]> = {
+  easy: [3000, 3000, 3400, 2600, 3200, 1500, 2200, 2800, 1000, 1800],
+  normal: [3000, 3400, 2600, 3000, 2400, 1200, 2800, 2000, 900, 2600],
+  hard: [2800, 3000, 2400, 900, 2800, 2000, 800, 2400, 600, 1600],
+};
+
+const LIVE = ["photobooth", "colour-match", "suit-yourself", "dialed-in", "stacked"];
+const pretendAvailable = () =>
+  vi.spyOn(activityRules, "availableIds").mockReturnValue(LIVE as never);
+
+async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
+  for (;;) {
+    const msg = await who.next("booth");
+    if (ok(msg.booth)) return msg.booth;
+  }
+}
+async function untilBoth(room: PairRoom, ok: (b: Booth) => boolean) {
+  return { host: await until(room.host, ok), guest: await until(room.guest, ok) };
+}
+
+/** The room's own booth (with what it keeps hidden): the newest copy any connection holds. */
+async function roomBooth(code: string): Promise<Booth> {
+  return runInDurableObject(roomStub(code), async (_i, state) => {
+    let best: { v: number; b: Booth } | null = null;
+    for (const ws of state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as { booth?: Booth; boothVersion?: number };
+      if (a.booth && (!best || (a.boothVersion ?? 0) > best.v))
+        best = { v: a.boothVersion ?? 0, b: a.booth };
+    }
+    return best!.b;
+  });
+}
+const alarmAt = (code: string) =>
+  runInDurableObject(roomStub(code), (_i, state) => state.storage.getAlarm());
+
+/** Makes a seat's connection look silent (nothing heard from it for ages). */
+async function goSilent(code: string, seat: number) {
+  await runInDurableObject(roomStub(code), async (_i, state) => {
+    for (const ws of state.getWebSockets()) {
+      const a = ws.deserializeAttachment() as {
+        seat?: number;
+        lastSeenAt?: number;
+        connectedAt: number;
+      };
+      if (a.seat === seat) ws.serializeAttachment({ ...a, lastSeenAt: 0, connectedAt: 0 });
+    }
+  });
+}
+
+const setLevel = (who: Socket, level: string) =>
+  who.send({ type: "set-stacked-settings", level } as never);
+const ready = (who: Socket, level: Level, on = true) =>
+  who.send({ type: "set-ready", ready: on, layout: "4-cut", stacked: { level } } as never);
+const nextRound = (who: Socket, round: number, on = true) =>
+  who.send({ type: "set-ready", ready: on, layout: "4-cut", round });
+const lock = (who: Socket, round: number, count: number, ms: number) =>
+  who.send({ type: "stacked-lock", round, count, ms } as never);
+
+/** A pair in the lobby who both pick Stacked and press Ready: on its settings screen. */
+async function inStacked(): Promise<PairRoom> {
+  pretendAvailable();
+  const room = await roomWithHost({ guest: true, lobby: true });
+  for (const who of [room.host, room.guest])
+    who.send({ type: "set-activity", activity: "stacked" } as never);
+  await untilBoth(
+    room,
+    (b) => b.picks.host === ("stacked" as never) && b.picks.guest === ("stacked" as never),
+  );
+  for (const who of [room.host, room.guest])
+    who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "stacked" } as never);
+  await untilBoth(room, (b) => b.step === ("stacked" as never));
+  return room;
+}
+
+/** …then both Ready on `level`: the first round has started (its 3-2-1). */
+async function playing(level: Level = "normal") {
+  const room = await inStacked();
+  if (level !== "normal") {
+    setLevel(room.host, level);
+    setLevel(room.guest, level);
+    await untilBoth(
+      room,
+      (b) => game(b).picks.host.level === level && game(b).picks.guest.level === level,
+    );
+  }
+  ready(room.host, level);
+  ready(room.guest, level);
+  const started = await untilBoth(room, (b) => game(b).screen === "round");
+  return { room, started };
+}
+
+/** Moves past round `index`'s 3-2-1 (3 s) and its pile: counting has just started. */
+const toCounting = (index: number, level: Level = "normal") => later(3000 + SHOW_MS[level][index]!);
+
+/** The pile being played, as the room has it. */
+const pileNow = async (room: PairRoom) => game(await roomBooth(room.code)).round!.pile;
+
+/**
+ * Plays a round to its reveal, 3 s into counting: the host exact in 2 s, the guest `guestOff` cubes off in 2.5 s.
+ */
+async function playRound(room: PairRoom, index: number, guestOff = 2, level: Level = "normal") {
+  const n = cubes(await pileNow(room));
+  toCounting(index, level);
+  later(3000);
+  lock(room.host, index, n, 2000);
+  lock(room.guest, index, Math.max(0, n + guestOff), 2500);
+  return untilBoth(room, (x) => game(x).rounds.length === index + 1);
+}
+async function next(room: PairRoom, index: number) {
+  nextRound(room.host, index);
+  nextRound(room.guest, index);
+  await untilBoth(room, (b) => game(b).screen === "round" && game(b).rounds.length === index + 1);
+}
+
+describe("#68: Coming soon until part 3 (switchable early)", () => {
+  it("Coming soon: the lobby can't pick Stacked without the switch", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    room.host.send({ type: "set-activity", activity: "stacked" } as never);
+    const err = await room.host.next("error");
+    expect(err.about).toBe("activity");
+    expect((await roomBooth(room.code)).picks.host).toBe("photobooth");
+  });
+
+  it("and Random never lands on it, even on the highest roll", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
+      a.fill(Math.floor(0.999 * 2 ** 32))) as never);
+    room.host.send({ type: "roll" });
+    const b = await until(room.host, (x) => x.roll !== null);
+    expect(b.roll!.activity).toBe("dialed-in");
+  });
+
+  it("pretending it's available (as part 3 will): the lobby starts it, on its settings screen", async () => {
+    const room = await inStacked();
+    const b = await roomBooth(room.code);
+    expect(b.step).toBe("stacked");
+    expect(game(b).screen).toBe("settings");
+  });
+
+  it("no Stacked state outside it (the lobby and the other games stay as small as before)", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    expect(((await roomBooth(room.code)) as unknown as { stacked: unknown }).stacked).toBeNull();
+  });
+});
+
+describe("#68 P1: the settings, agreed together", () => {
+  it("starts on the settings screen with Normal picked for both", async () => {
+    const room = await inStacked();
+    const g = game(await roomBooth(room.code));
+    expect(g.picks).toEqual({ host: { level: "normal" }, guest: { level: "normal" } });
+    expect(g.rounds).toEqual([]);
+    expect(g.round).toBeNull();
+  });
+
+  it("each person's pick is their own, and both see it", async () => {
+    const room = await inStacked();
+    setLevel(room.guest, "hard");
+    const b = await until(room.host, (x) => game(x).picks.guest.level === "hard");
+    expect(game(b).picks.host.level).toBe("normal");
+  });
+
+  it("Ready can't count while you differ", async () => {
+    const room = await inStacked();
+    setLevel(room.guest, "easy");
+    await until(room.host, (x) => game(x).picks.guest.level === "easy");
+    ready(room.host, "normal");
+    ready(room.guest, "easy");
+    await settle();
+    const b = await roomBooth(room.code);
+    expect(b.ready).toEqual({ host: false, guest: false });
+    expect(game(b).screen).toBe("settings");
+  });
+
+  it("once you agree, both Ready starts the first round on that level, on the room's clock", async () => {
+    const { started } = await playing("hard");
+    expect(game(started.host).settings).toEqual({ level: "hard" });
+    expect(game(started.host).round!.startedAt).toBe(now);
+    expect(game(started.guest).round!.startedAt).toBe(now);
+  });
+
+  it("one Ready alone doesn't start it", async () => {
+    const room = await inStacked();
+    ready(room.host, "normal");
+    await until(room.guest, (b) => b.ready.host);
+    expect(game(await roomBooth(room.code)).screen).toBe("settings");
+  });
+
+  it("changing it takes back both Readys", async () => {
+    const room = await inStacked();
+    ready(room.host, "normal");
+    await until(room.guest, (b) => b.ready.host);
+    later(1000);
+    setLevel(room.guest, "easy");
+    const b = await until(room.host, (x) => game(x).picks.guest.level === "easy");
+    expect(b.ready).toEqual({ host: false, guest: false });
+  });
+
+  it("attack: a Ready for a level you no longer have doesn't count", async () => {
+    const room = await inStacked();
+    ready(room.host, "hard");
+    await settle();
+    expect((await roomBooth(room.code)).ready.host).toBe(false);
+  });
+
+  it("attack: a Ready without the level doesn't count", async () => {
+    const room = await inStacked();
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    await settle();
+    expect((await roomBooth(room.code)).ready.host).toBe(false);
+  });
+
+  it.each(["Easy", "medium", "insane", ""])(
+    "attack: any other value is refused: %j",
+    async (bad) => {
+      const room = await inStacked();
+      setLevel(room.host, bad);
+      expect((await room.host.next("error")).code).toBe("bad-message");
+      expect(game(await roomBooth(room.code)).picks.host.level).toBe("normal");
+    },
+  );
+
+  it("attack: the level can't change during the game", async () => {
+    const { room } = await playing();
+    later(1000);
+    setLevel(room.host, "easy");
+    await settle();
+    expect(game(await roomBooth(room.code)).picks.host.level).toBe("normal");
+  });
+
+  it("attack: not on the photobooth's steps", async () => {
+    const pb = await roomWithHost({ guest: true });
+    setLevel(pb.host, "easy");
+    await settle();
+    expect(((await roomBooth(pb.code)) as unknown as { stacked: unknown }).stacked).toBeNull();
+  });
+
+  it("attack: Stacked's messages leave a Dialed In room as it was", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-activity", activity: "dialed-in" });
+    await untilBoth(room, (b) => b.picks.host === "dialed-in" && b.picks.guest === "dialed-in");
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", activity: "dialed-in" });
+    await untilBoth(room, (b) => b.step === "dialed-in");
+    const before = await roomBooth(room.code);
+    for (const who of [room.host, room.guest]) {
+      setLevel(who, "easy");
+      // (A Ready carrying both games' settings, and one with Stacked's alone.)
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        dialedIn: { hear: 3, answer: 20, firstTo: 3 },
+        stacked: { level: "normal" },
+      } as never);
+      ready(who, "normal");
+      lock(who, 0, 5, 1000);
+    }
+    await settle();
+    const after = await roomBooth(room.code);
+    expect(after.ready).toEqual({ host: false, guest: false });
+    expect((after as unknown as { dialedIn: unknown }).dialedIn).toEqual(
+      (before as unknown as { dialedIn: unknown }).dialedIn,
+    );
+    expect((after as unknown as { stacked: unknown }).stacked).toBeNull();
+  });
+
+  it("attack: a Dialed In Ready doesn't start Stacked", async () => {
+    const room = await inStacked();
+    for (const who of [room.host, room.guest])
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        dialedIn: { hear: 3, answer: 20, firstTo: 3 },
+      });
+    await settle();
+    expect(game(await roomBooth(room.code)).screen).toBe("settings");
+  });
+
+  it("many at once: both Ready at the same instant start it once", async () => {
+    const room = await inStacked();
+    ready(room.host, "normal");
+    ready(room.guest, "normal");
+    await untilBoth(room, (b) => game(b).screen === "round");
+    await settle();
+    const g = game(await roomBooth(room.code));
+    expect(g.rounds).toEqual([]);
+    expect(g.round!.startedAt).toBe(now);
+  });
+
+  it("needs both of you here: a partner who pressed Ready and went silent doesn't count", async () => {
+    const room = await inStacked();
+    ready(room.guest, "normal");
+    await until(room.host, (b) => b.ready.guest);
+    await goSilent(room.code, 1);
+    ready(room.host, "normal");
+    await until(room.guest, (b) => b.ready.host);
+    expect(game(await roomBooth(room.code)).screen).toBe("settings");
+  });
+});
+
+describe("#68 P4: a new game every time, the same on both screens", () => {
+  it("the room picks the round's pile from the set, the same for both", async () => {
+    const { started } = await playing("easy");
+    const r = game(started.host).round!;
+    expect(game(started.guest).round!.pile).toEqual(r.pile);
+    expect(r.pile).toEqual(stackedPile("easy", 0, r.pileId));
+  });
+
+  // (Each in its own test: with every random number fixed, two rooms would get the same code.)
+  it("from the room's random number: the lowest is the set's first pile", async () => {
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
+      a.fill(0)) as never);
+    const { started } = await playing();
+    expect(game(started.host).round!.pileId).toBe(0);
+    expect(game(started.host).round!.pile).toEqual(stackedPile("normal", 0, 0));
+  });
+
+  it("…and 99 is its last (100 a round)", async () => {
+    vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
+      a.fill(99)) as never);
+    const { started } = await playing();
+    expect(game(started.host).round!.pileId).toBe(99);
+    expect(game(started.host).round!.pile).toEqual(stackedPile("normal", 0, 99));
+  });
+
+  it("a pile reaches the browsers only when its round's 3-2-1 starts (none on the settings screen or at a reveal)", async () => {
+    const room = await inStacked();
+    expect(JSON.stringify(game(await roomBooth(room.code)))).not.toMatch(/heights/);
+    ready(room.host, "normal");
+    ready(room.guest, "normal");
+    await untilBoth(room, (b) => game(b).screen === "round");
+    await playRound(room, 0);
+    // At the reveal, the room holds only the round just played: the next pile isn't chosen yet.
+    const atReveal = JSON.stringify(game(await roomBooth(room.code)));
+    expect(atReveal.match(/heights/g)).toHaveLength(1);
+    await next(room, 0);
+    const b = game(await roomBooth(room.code));
+    expect(b.round!.startedAt).toBe(now);
+    expect(b.round!.pile).toEqual(stackedPile("normal", 1, b.round!.pileId));
+  });
+
+  it("each round's pile is its own round's (the table's size for that round)", async () => {
+    const { room } = await playing("hard");
+    // Hard: round 1 is 3 × 3, round 2 is 4 × 4, round 4 is 5 × 5.
+    const sizes: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      sizes.push((await pileNow(room)).heights.length);
+      await playRound(room, i, 0, "hard");
+      await next(room, i);
+    }
+    expect(sizes).toEqual([3, 4, 4, 5]);
+  });
+
+  it("random: not always the same pile", async () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 6; i++) {
+      const { started } = await playing();
+      seen.add(game(started.host).round!.pileId);
+    }
+    expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
+describe("#68 P5: counting", () => {
+  it("your partner sees that you locked in, never your count or time, until you've both locked in", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    lock(room.host, 0, 37, 2345);
+    const b = await until(room.guest, (x) => game(x).round!.locked.host);
+    expect(game(b).round!.counts.host).toBeNull();
+    expect(game(b).round!.ms.host).toBeNull();
+    expect(JSON.stringify(b)).not.toContain("2345");
+    // …but you see your own.
+    const mine = game(await until(room.host, (x) => game(x).round!.locked.host)).round!;
+    expect(mine.counts.host).toBe(37);
+    expect(mine.ms.host).toBe(2345);
+  });
+
+  it("both in: both counts, times and totals reach both, and the reveal", async () => {
+    const { room } = await playing();
+    const n = cubes(await pileNow(room));
+    const b = await playRound(room, 0, 2);
+    for (const x of [b.host, b.guest]) {
+      const r = game(x).rounds[0]!;
+      expect(r.count).toBe(n);
+      expect(r.counts).toEqual({ host: n, guest: n + 2 });
+      expect(r.ms).toEqual({ host: 2000, guest: 2500 });
+      expect(game(x).screen).toBe("reveal");
+    }
+  });
+
+  it("attack: a second lock-in is refused (your count can't change)", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    lock(room.host, 0, 7, 2000);
+    await until(room.guest, (x) => game(x).round!.locked.host);
+    lock(room.host, 0, 9, 1000);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    expect(game(await roomBooth(room.code)).round!.counts.host).toBe(7);
+  });
+
+  it.each([-1, 100, 1.5, 1e9])(
+    "attack: a count of %s is refused, and the browser is told",
+    async (count) => {
+      const { room } = await playing();
+      toCounting(0);
+      later(3000);
+      lock(room.host, 0, count, 2000);
+      expect((await room.host.next("error")).code).toBe("bad-message");
+      expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    },
+  );
+
+  it("boundary: 0 and 99 are fine", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    lock(room.host, 0, 0, 2000);
+    lock(room.guest, 0, 99, 2000);
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    expect(game(b).rounds[0]!.counts).toEqual({ host: 0, guest: 99 });
+  });
+
+  it("attack: not during the 3-2-1 or while the pile shows (only from 0.5 s before it's gone)", async () => {
+    const { room } = await playing();
+    lock(room.host, 0, 5, 0);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    // (Normal round 1: 3 s of 3-2-1 and 3 s of the pile: gone at 6 s. 5.499 s is too early; 5.5 s counts.)
+    later(5499);
+    lock(room.host, 0, 5, 0);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    later(1);
+    lock(room.host, 0, 5, 0);
+    await until(room.guest, (x) => game(x).round!.locked.host);
+  });
+
+  it("a flying pile is gone once it's across: Normal round 2 flies for 3.4 s", async () => {
+    const { room } = await playing();
+    await playRound(room, 0);
+    await next(room, 0);
+    later(3000 + 3400 - 501);
+    lock(room.host, 1, 5, 0);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    later(1);
+    lock(room.host, 1, 5, 0);
+    await until(room.guest, (x) => game(x).round!.locked.host);
+  });
+
+  it("attack: a lock-in for another round doesn't count", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    lock(room.host, 1, 5, 0);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+  });
+
+  it("attack: not on the settings screen, the reveal, or the photobooth's steps", async () => {
+    const room = await inStacked();
+    lock(room.host, 0, 5, 0);
+    expect((await room.host.next("error")).code).toBe("not-allowed");
+    expect(game(await roomBooth(room.code)).round).toBeNull();
+    ready(room.host, "normal");
+    ready(room.guest, "normal");
+    await untilBoth(room, (b) => game(b).screen === "round");
+    await playRound(room, 0);
+    lock(room.host, 1, 5, 0);
+    lock(room.host, 0, 5, 0);
+    await settle();
+    expect(game(await roomBooth(room.code)).rounds).toHaveLength(1);
+    expect(game(await roomBooth(room.code)).round).toBeNull();
+    const pb = await roomWithHost({ guest: true });
+    lock(pb.host, 0, 5, 0);
+    await settle();
+    expect(((await roomBooth(pb.code)) as unknown as { stacked: unknown }).stacked).toBeNull();
+  });
+
+  describe("your time: measured in your browser, checked by the room", () => {
+    it("your browser's time is kept when it's within what the room saw + 1 s", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(3000);
+      // (The room saw 3 s: anything 0 to 4 s is believed.)
+      lock(room.host, 0, 5, 2468);
+      lock(room.guest, 0, 5, 4000);
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      expect(game(b).rounds[0]!.ms).toEqual({ host: 2468, guest: 4000 });
+    });
+
+    it("attack: more than the room saw + 1 s, or under 0: the room keeps its own", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(3000);
+      lock(room.host, 0, 5, 4001);
+      lock(room.guest, 0, 5, -1);
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      expect(game(b).rounds[0]!.ms).toEqual({ host: 3000, guest: 3000 });
+    });
+
+    it("attack: a claimed 0 ms long after the pile went is believed only to the room's bound (0 is within it)", async () => {
+      // (A hacked page can claim a quicker time, never less than 0: the spec's accepted risk.)
+      const { room } = await playing();
+      toCounting(0);
+      later(9000);
+      lock(room.host, 0, 5, 0);
+      const b = await until(room.host, (x) => game(x).round!.locked.host);
+      expect(game(b).round!.ms.host).toBe(0);
+    });
+  });
+
+  describe("after 60 s of counting, whatever you have is locked in for you, at 60 s", () => {
+    it("your browser locks in what you have at 60 s itself: kept, marked as the 60 s's", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(60_000);
+      lock(room.host, 0, 6, 60_000);
+      lock(room.guest, 0, 7, 3000);
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      const r = game(b).rounds[0]!;
+      expect(r.counts.host).toBe(6);
+      expect(r.ms.host).toBe(60_000);
+      expect(r.auto).toEqual({ host: true, guest: false });
+    });
+
+    it("boundary: a lock-in up to 1 s after the 60 s still counts (network delay), at 60 s", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(61_000);
+      lock(room.host, 0, 6, 60_900);
+      const b = await until(room.host, (x) => game(x).round!.locked.host);
+      expect(game(b).round!.ms.host).toBe(60_000);
+    });
+
+    it("boundary: one later than that doesn't", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(61_001);
+      lock(room.host, 0, 6, 60_000);
+      expect((await room.host.next("error")).code).toBe("not-allowed");
+      expect(game(await roomBooth(room.code)).round?.locked.host ?? false).toBe(false);
+    });
+
+    it("the room sets its alarm for 1 s after the 60 s (3 s + 3 s + 60 s + 1 s)", async () => {
+      const { room, started } = await playing();
+      // (Past the joins' own 10 s hello deadlines, which come first.)
+      later(10_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      expect(await alarmAt(room.code)).toBe(game(started.host).round!.startedAt + 67_000);
+    });
+
+    it("a browser that sent nothing by then (a stuck tab): locked in with 0 at 60 s, and scored", async () => {
+      const { room } = await playing();
+      const n = cubes(await pileNow(room));
+      toCounting(0);
+      later(4000);
+      lock(room.host, 0, n, 4000);
+      await until(room.guest, (b) => game(b).round!.locked.host);
+      later(57_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      const r = game(b).rounds[0]!;
+      expect(r.counts.guest).toBe(0);
+      expect(r.ms.guest).toBe(60_000);
+      expect(r.auto).toEqual({ host: false, guest: true });
+      expect(r.totals).toEqual({ host: 4000, guest: 60_000 + 5000 * n });
+      expect(r.won).toBe("host");
+    });
+
+    it("not before then", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(60_999);
+      await runDurableObjectAlarm(roomStub(room.code));
+      await settle();
+      expect(game(await roomBooth(room.code)).rounds).toEqual([]);
+    });
+
+    it("neither sent anything: both locked in with 0 at 60 s", async () => {
+      const { room } = await playing();
+      toCounting(0);
+      later(61_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      const r = game(b).rounds[0]!;
+      expect(r.counts).toEqual({ host: 0, guest: 0 });
+      expect(r.auto).toEqual({ host: true, guest: true });
+      expect(r.won).toBe("both");
+    });
+
+    it("a silent partner at the 60 s: let go (the round waits for them), not a 0", async () => {
+      const { room } = await playing();
+      await goSilent(room.code, 1);
+      toCounting(0);
+      later(61_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      await settle();
+      const g = game(await roomBooth(room.code));
+      expect(g.rounds).toEqual([]);
+      expect(g.round!.pausedAt).not.toBeNull();
+      expect((await room.guest.waitForClose()).code).toBe(4016);
+    });
+  });
+
+  it("attack: nothing a browser sends sets a total, the pile or who won", async () => {
+    const { room } = await playing();
+    const pile = await pileNow(room);
+    const n = cubes(pile);
+    toCounting(0);
+    later(3000);
+    room.host.send({
+      type: "stacked-lock",
+      round: 0,
+      count: n + 3,
+      ms: 1000,
+      totals: { host: 0, guest: 99_999 },
+      won: "host",
+      pile: { heights: [[0]], at: [0, 0], balls: [] },
+    } as never);
+    lock(room.guest, 0, n, 2000);
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    const r = game(b).rounds[0]!;
+    expect(r.pile).toEqual(pile);
+    expect(r.totals).toEqual({ host: 1000 + 15_000, guest: 2000 });
+    expect(r.won).toBe("guest");
+  });
+});
+
+describe("#68 P6: scoring, by the room", () => {
+  it("each round: your time + 5 s for every cube off; the lower total is the quicker", async () => {
+    const { room } = await playing();
+    const b = await playRound(room, 0, -2);
+    const r = game(b.host).rounds[0]!;
+    // (Host exact in 2 s; guest two short in 2.5 s: 2.5 + 5 × 2 = 12.5 s.)
+    expect(r.totals).toEqual({ host: 2000, guest: 12_500 });
+    expect(r.won).toBe("host");
+  });
+
+  it("a round tie, equal to one decimal: both glow", async () => {
+    const { room } = await playing();
+    const n = cubes(await pileNow(room));
+    toCounting(0);
+    later(3000);
+    lock(room.host, 0, n, 2040);
+    lock(room.guest, 0, n, 2000);
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    expect(game(b).rounds[0]!.won).toBe("both");
+  });
+
+  it("a game: 10 rounds, then who won (the end screen, nobody pressing Next)", async () => {
+    const { room } = await playing("easy");
+    for (let i = 0; i < 10; i++) {
+      await playRound(room, i, 1, "easy");
+      if (i < 9) await next(room, i);
+    }
+    const g = game(await roomBooth(room.code));
+    expect(g.screen).toBe("end");
+    expect(g.rounds).toHaveLength(10);
+    expect(g.rounds.every((r) => r.won === "host")).toBe(true);
+    // (Each round, host 2 s; guest 2.5 s + 5 s.)
+    expect(g.rounds.reduce((t, r) => t + r.totals.guest, 0)).toBe(75_000);
+  }, 30_000);
+
+  it("a game with every round tied: both glow every round", async () => {
+    const { room } = await playing("easy");
+    for (let i = 0; i < 10; i++) {
+      const n = cubes(await pileNow(room));
+      toCounting(i, "easy");
+      later(3000);
+      lock(room.host, i, n, 2000);
+      lock(room.guest, i, n, 2000);
+      await untilBoth(room, (x) => game(x).rounds.length === i + 1);
+      if (i < 9) await next(room, i);
+    }
+    const g = game(await roomBooth(room.code));
+    expect(g.screen).toBe("end");
+    expect(g.rounds.every((r) => r.won === "both")).toBe(true);
+  }, 30_000);
+});
+
+describe("#68 P7: rounds and the end", () => {
+  it("after a reveal, both press Next; the next round's 3-2-1 starts once you're both ready", async () => {
+    const { room } = await playing();
+    await playRound(room, 0);
+    later(2000);
+    nextRound(room.host, 0);
+    await until(room.guest, (b) => b.ready.host);
+    expect(game(await roomBooth(room.code)).screen).toBe("reveal");
+    nextRound(room.guest, 0);
+    const b = await untilBoth(room, (x) => game(x).screen === "round");
+    expect(game(b.host).round!.startedAt).toBe(now);
+    expect(game(b.host).rounds).toHaveLength(1);
+  });
+
+  it("Not yet: taking Next back", async () => {
+    const { room } = await playing();
+    await playRound(room, 0);
+    nextRound(room.host, 0);
+    await until(room.guest, (b) => b.ready.host);
+    nextRound(room.host, 0, false);
+    await until(room.guest, (b) => !b.ready.host);
+    nextRound(room.guest, 0);
+    await until(room.host, (b) => b.ready.guest);
+    expect(game(await roomBooth(room.code)).screen).toBe("reveal");
+  });
+
+  it("attack: a Next for an earlier round doesn't count", async () => {
+    const { room } = await playing();
+    await playRound(room, 0);
+    await next(room, 0);
+    await playRound(room, 1);
+    nextRound(room.host, 0);
+    await settle();
+    expect((await roomBooth(room.code)).ready.host).toBe(false);
+  });
+
+  it("attack: no Next during a round", async () => {
+    const { room } = await playing();
+    nextRound(room.host, 0);
+    await settle();
+    expect((await roomBooth(room.code)).ready.host).toBe(false);
+  });
+});
+
+describe("#68 P8: Lobby / Again", () => {
+  async function ended() {
+    const { room } = await playing("hard");
+    for (let i = 0; i < 10; i++) {
+      await playRound(room, i, 1, "hard");
+      if (i < 9) await next(room, i);
+    }
+    return room;
+  }
+
+  it("Again: the settings screen, with the last level picked for both", async () => {
+    const room = await ended();
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", again: true });
+    const b = await untilBoth(room, (x) => game(x).screen === "settings");
+    expect(b.host.step).toBe("stacked");
+    expect(game(b.host).picks).toEqual({ host: { level: "hard" }, guest: { level: "hard" } });
+    expect(game(b.host).rounds).toEqual([]);
+  }, 30_000);
+
+  it("Lobby: back to the lobby, on Stacked", async () => {
+    const room = await ended();
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", lobby: true });
+    const b = await untilBoth(room, (x) => x.step === "lobby");
+    expect(b.host.picks).toEqual({ host: "stacked", guest: "stacked" });
+    expect((b.host as unknown as { stacked: unknown }).stacked).toBeNull();
+  }, 30_000);
+
+  it("choosing differently: neither, and you're told to pick the same one", async () => {
+    const room = await ended();
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", again: true });
+    await until(room.guest, (b) => b.ready.host && b.choice === "again");
+    room.guest.send({ type: "set-ready", ready: true, layout: "4-cut", lobby: true });
+    const b = await until(room.host, (x) => x.clash);
+    expect(b.ready).toEqual({ host: false, guest: false });
+    expect(b.step).toBe("stacked");
+  }, 30_000);
+
+  it("attack: Again or Lobby mid-game does nothing", async () => {
+    const { room } = await playing();
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", lobby: true });
+    await settle();
+    expect((await roomBooth(room.code)).step).toBe("stacked");
+    expect(game(await roomBooth(room.code)).screen).toBe("round");
+  });
+
+  it("on who won, alone after a dropout, Lobby goes on its own at 30 s", async () => {
+    const room = await ended();
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", lobby: true });
+    await settle();
+    later(30_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    expect((await until(room.host, (b) => b.step === "lobby")).step).toBe("lobby");
+  }, 30_000);
+});
+
+describe("#68 P9: your partner leaves, or you reload", () => {
+  it("the game waits: nothing counts while they're away, the 60 s too", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(5000);
+    const awayAt = now;
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const paused = await until(room.host, (b) => game(b).round!.pausedAt !== null);
+    expect(game(paused).round!.pausedAt).toBe(awayAt);
+    later(120_000);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await settle();
+    expect(game(await roomBooth(room.code)).rounds).toEqual([]);
+  });
+
+  it("coming back: the same step, the clock carries on where it stood", async () => {
+    const { room, started } = await playing();
+    const startedAt = game(started.host).round!.startedAt;
+    toCounting(0);
+    later(5000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    later(20_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const welcome = await back.next("welcome");
+    const g = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    expect(game(g).round!.startedAt).toBe(startedAt + 20_000);
+    expect(welcome.booth.step).toBe("stacked");
+    expect(game(welcome.booth).screen).toBe("round");
+  });
+
+  it("the 60 s wait too: after coming back, 55 s more counting before it locks you in", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(5000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    later(20_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    await until(room.host, (b) => game(b).round!.pausedAt === null);
+    later(55_999);
+    await runDurableObjectAlarm(roomStub(room.code));
+    await settle();
+    expect(game(await roomBooth(room.code)).rounds).toEqual([]);
+    later(1);
+    await runDurableObjectAlarm(roomStub(room.code));
+    const b = await until(room.host, (x) => game(x).rounds.length === 1);
+    expect(game(b).rounds[0]!.ms).toEqual({ host: 60_000, guest: 60_000 });
+  });
+
+  it("a count you'd locked in stays locked (and you see it again after a reload)", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    lock(room.guest, 0, 33, 2500);
+    await until(room.host, (b) => game(b).round!.locked.guest);
+    room.guest.ws.close(1001, "reload");
+    await room.host.next("peer-left");
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const welcome = await back.next("welcome");
+    expect(game(welcome.booth).round!.locked.guest).toBe(true);
+    expect(game(welcome.booth).round!.counts.guest).toBe(33);
+    expect(game(welcome.booth).round!.ms.guest).toBe(2500);
+  });
+
+  it("while they're away you can still lock in (and they still can't see it)", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    lock(room.host, 0, 44, 2000);
+    await until(room.host, (b) => game(b).round!.locked.host);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const welcome = await back.next("welcome");
+    expect(game(welcome.booth).round!.locked.host).toBe(true);
+    expect(game(welcome.booth).round!.counts.host).toBeNull();
+  });
+
+  it("the rounds so far are kept", async () => {
+    const { room } = await playing();
+    await playRound(room, 0);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const welcome = await back.next("welcome");
+    expect(game(welcome.booth).rounds.map((r) => r.won)).toEqual(["host"]);
+    expect(game(welcome.booth).screen).toBe("reveal");
+  });
+
+  it("leaving during the 3-2-1: it stands still there, no lock-in while away, and carries on after", async () => {
+    const { room, started } = await playing();
+    const startedAt = game(started.host).round!.startedAt;
+    later(2000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const paused = await until(room.host, (b) => game(b).round!.pausedAt !== null);
+    expect(game(paused).round!.pausedAt).toBe(startedAt + 2000);
+    // Long after the pile would have gone: still the 3-2-1 for the room, so no lock-in.
+    later(30_000);
+    lock(room.host, 0, 5, 0);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    const g = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    expect(game(g).round!.startedAt).toBe(startedAt + 30_000);
+    // 1 s of 3-2-1 and 3 s of pile still to come: not yet at 3.4 s, yes at 3.5 s (0.5 s early).
+    later(3499);
+    lock(room.host, 0, 5, 0);
+    await settle();
+    expect(game(await roomBooth(room.code)).round!.locked.host).toBe(false);
+    later(1);
+    lock(room.host, 0, 5, 0);
+    await until(room.host, (b) => game(b).round!.locked.host);
+  });
+
+  it("leaving while the pile shows: its time stands still too", async () => {
+    const { room, started } = await playing();
+    const startedAt = game(started.host).round!.startedAt;
+    later(4000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    const paused = await until(room.host, (b) => game(b).round!.pausedAt !== null);
+    expect(game(paused).round!.pausedAt).toBe(startedAt + 4000);
+    later(10_000);
+    const back = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    await back.next("welcome");
+    const g = await until(room.host, (b) => game(b).round!.pausedAt === null);
+    expect(game(g).round!.startedAt).toBe(startedAt + 10_000);
+  });
+
+  it("a lock-in while away is timed by the room only up to when they left", async () => {
+    const { room } = await playing();
+    toCounting(0);
+    later(3000);
+    room.guest.ws.close(1001, "wifi");
+    await room.host.next("peer-left");
+    later(20_000);
+    // (The browser's own stopwatch ran on through the 20 s away: more than the room saw + 1 s, so the room's 3 s.)
+    lock(room.host, 0, 5, 23_000);
+    const b = await until(room.host, (x) => game(x).round!.locked.host);
+    expect(game(b).round!.ms.host).toBe(3000);
+  });
+});
+
+describe("#68: cost (the 5 questions)", () => {
+  it("a whole game, with the longest names, fits Cloudflare's check on each connection's record", async () => {
+    const { room } = await playing("hard");
+    const long = "😀".repeat(24);
+    await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      const ws = state.getWebSockets().find((w) => w.readyState === WebSocket.OPEN)!;
+      const a = ws.deserializeAttachment() as { booth: Booth } & Record<string, unknown>;
+      const big = 9_999_999_999_999;
+      const pile = {
+        heights: Array(5).fill([4, 4, 4, 4, 4]),
+        at: [0, 0],
+        balls: [
+          { x: 4, y: 4, z: 4 },
+          { x: 3, y: 4, z: 4 },
+        ],
+      };
+      const worst = {
+        ...a,
+        name: long,
+        booth: {
+          ...a.booth,
+          names: { host: long, guest: long },
+          stacked: {
+            ...game(a.booth),
+            screen: "round",
+            round: {
+              startedAt: big,
+              pausedAt: big,
+              pileId: 99,
+              pile,
+              locked: { host: true, guest: true },
+              counts: { host: 99, guest: 99 },
+              ms: { host: 60_000, guest: 60_000 },
+            },
+            rounds: Array(9).fill({
+              pileId: 99,
+              pile,
+              count: 100,
+              counts: { host: 99, guest: 99 },
+              ms: { host: 60_000, guest: 60_000 },
+              auto: { host: true, guest: true },
+              totals: { host: 9_999_999, guest: 9_999_999 },
+              won: "both",
+            }),
+          },
+        },
+      };
+      expect(new TextEncoder().encode(JSON.stringify(worst)).byteLength).toBeLessThan(8000);
+      expect(() => ws.serializeAttachment(worst)).not.toThrow();
+      ws.serializeAttachment(a);
+    });
+  });
+
+  it("a round costs at most 2 storage writes (its alarm) and no saves", async () => {
+    const { room } = await playing();
+    const writes: string[] = [];
+    await runInDurableObject(roomStub(room.code), async (_instance, state) => {
+      const storage = state.storage as unknown as Record<string, (...a: unknown[]) => unknown>;
+      for (const name of ["put", "delete", "deleteAll", "setAlarm"]) {
+        const original = storage[name]!.bind(state.storage);
+        vi.spyOn(storage, name as never).mockImplementation(((...args: unknown[]) => {
+          writes.push(name);
+          return original(...args);
+        }) as never);
+      }
+    });
+    await playRound(room, 0);
+    await next(room, 0);
+    expect(writes.filter((w) => w !== "setAlarm")).toEqual([]);
+    expect(writes.length).toBeLessThanOrEqual(2);
+  });
+});

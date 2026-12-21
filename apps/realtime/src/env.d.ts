@@ -35,6 +35,11 @@ declare namespace Cloudflare {
      * and the automated tests' servers; never set in production.
      */
     PREVIEW_ACTIVITIES?: string;
+    /**
+     * #75 P4: the browser tests' fast game clock. Set ("true") only by playwright.config.ts's `wrangler dev` line, and
+     * honoured only at a loopback address (see clock.ts); never in wrangler.jsonc or a deploy.
+     */
+    E2E_FAST_CLOCK?: string;
   }
   interface Exports {
     default: Fetcher;

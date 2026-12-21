@@ -7,6 +7,9 @@ import { silence } from "./silentAudio";
  * #71 Stacked part 2 in real browsers (tests written from docs/specs/68-stacked.md P10-P14 before the code): two
  * people, real servers, the room's own piles from its fixed set, real play from the lobby to who won. (Switched on for
  * these tests by the preview switch until part 3 made it live, #73.)
+ *
+ * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
+ * only. The whole game and the 3-2-1's timing are at real speed; the others on the test-only fast clock (#75 P3).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -34,13 +37,18 @@ async function inStacked(
   samSize: Size = size,
 ) {
   const t = await together(page, browser, size, samSize);
-  for (const p of [page, t.sam.page]) await p.getByRole("radio", { name: /^Stacked/ }).click();
+  const pick = (p: Page) => p.getByRole("radio", { name: /^Stacked/ });
+  for (const p of [page, t.sam.page]) await pick(p).click();
+  // (#75 P9: Ready once the room has your pick, so it's a Ready for Stacked, not for what was picked before.)
+  for (const p of [page, t.sam.page]) await expect(pick(p)).toBeChecked();
   for (const p of [page, t.sam.page]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
   }
+  // #75 P9: the settings screen itself (its settings), not the lobby's Stacked card: a Ready that didn't count fails
+  // here in seconds.
   for (const p of [page, t.sam.page])
-    await expect(p.getByRole("heading", { name: "Stacked" })).toBeVisible();
+    await expect(p.getByRole("group", { name: "Difficulty" })).toBeVisible({ timeout: 10_000 });
   return t;
 }
 
@@ -75,26 +83,32 @@ async function count(p: Page, n: number) {
   await p.keyboard.press(" ");
 }
 
-/** Plays an Easy game (`rounds` of it: all 10 by default), checking each moment on both screens, and that each fits. */
-async function wholeGame(page: Page, sam: Page, rounds = 10) {
+/**
+ * Plays an Easy game (`rounds` of it: all 10 by default), checking each moment on both screens, and that each fits.
+ * `fast` (#75 P3, on the fast clock): the 3-2-1 and the pile pass in a moment, so only the moments that wait for you
+ * (counting, the reveal, who won) are checked; the real-speed game checks every one.
+ */
+async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
   const both = [page, sam];
   await start(both);
   for (let round = 1; round <= rounds; round++) {
-    // The 3-2-1: "Round 3 of 10" on both screens at once.
-    await Promise.all(
-      both.map(async (p) => {
-        await expect(p.getByText(`Round ${round} of 10`)).toBeVisible({ timeout: 10_000 });
-        await expect(p.getByText("Get ready to count")).toBeVisible();
-        expect(await fits(p, 0)).toBe(true);
-      }),
-    );
-    // The pile, on both screens.
-    await Promise.all(
-      both.map(async (p) => {
-        await expect(p.getByTestId("cc-showing")).toBeVisible({ timeout: 5_000 });
-        expect(await fits(p, 0)).toBe(true);
-      }),
-    );
+    if (!fast) {
+      // The 3-2-1: "Round 3 of 10" on both screens at once.
+      await Promise.all(
+        both.map(async (p) => {
+          await expect(p.getByText(`Round ${round} of 10`)).toBeVisible({ timeout: 10_000 });
+          await expect(p.getByText("Get ready to count")).toBeVisible();
+          expect(await fits(p, 0)).toBe(true);
+        }),
+      );
+      // The pile, on both screens.
+      await Promise.all(
+        both.map(async (p) => {
+          await expect(p.getByTestId("cc-showing")).toBeVisible({ timeout: 5_000 });
+          expect(await fits(p, 0)).toBe(true);
+        }),
+      );
+    }
     // Alex locks in first; Sam sees it on Alex's camera, never Alex's number.
     await count(page, round % 3);
     await expect(sam.getByText("Alex locked in")).toBeVisible();
@@ -103,14 +117,13 @@ async function wholeGame(page: Page, sam: Page, rounds = 10) {
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
     for (const p of both) expect(await fits(p, 0)).toBe(true);
     await count(sam, round);
-    // The reveal: the same pile and sums on both screens.
-    for (const p of both) {
-      await expect(p.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
-      expect(await fits(p)).toBe(true);
-    }
+    // The reveal: the same pile and sums on both screens. (Read first: on the fast clock the last round's reveal is
+    // 6.5 s / 4 (and was / 8), gone before both screens' fit checks are done; seen on CI's Safari.)
+    for (const p of both) await expect(p.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
     expect(await page.getByTestId("cubes").innerText()).toBe(
       await sam.getByTestId("cubes").innerText(),
     );
+    if (!(fast && round === 10)) for (const p of both) expect(await fits(p)).toBe(true);
     if (round === 10) break;
     // Next: Alex with Space (after the reveal's first 0.6 s), Sam with the button.
     await page.waitForTimeout(700);
@@ -121,10 +134,14 @@ async function wholeGame(page: Page, sam: Page, rounds = 10) {
   if (rounds < 10) {
     // (Part of a game: the next round's 3-2-1 on both screens.)
     for (const p of both)
-      await expect(p.getByText(`Round ${rounds + 1} of 10`)).toBeVisible({ timeout: 10_000 });
+      await expect(p.getByText(fast ? "How many cubes?" : `Round ${rounds + 1} of 10`)).toBeVisible(
+        { timeout: 10_000 },
+      );
     return;
   }
-  for (const p of both) await expect(p.getByText("That was the last round")).toBeVisible();
+  // (On the fast clock the last reveal's 6.5 s pass in under a second: who won is what's checked.)
+  if (!fast)
+    for (const p of both) await expect(p.getByText("That was the last round")).toBeVisible();
   // Who won, by itself after 6.5 s.
   for (const p of both) {
     await expect(p.getByRole("heading", { name: /win!|wins!|Draw/ })).toBeVisible({
@@ -141,151 +158,169 @@ async function wholeGame(page: Page, sam: Page, rounds = 10) {
   );
 }
 
-test.describe("#71 Stacked, the screens", () => {
+test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
   test.describe.configure({ timeout: 240_000 });
 
-  test("P10, P12: the settings, agreeing and differing, with real names; fits 1280 × 800", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await inStacked(page, browser);
-    for (const p of [page, sam.page]) {
-      await expect(p.getByText("Don't forget the cubes hiding underneath")).toBeVisible();
-      await expect(p.getByText("Careful not to blink")).toBeVisible();
-      expect(await fits(p)).toBe(true);
-    }
-    await expectAccessible(page);
-    await page
-      .getByRole("group", { name: "Difficulty" })
-      .getByRole("button", { name: "Hard", exact: true })
-      .click();
-    await expect(sam.page.getByRole("button", { name: "Alex wants Hard" })).toBeVisible();
-    await expect(sam.page.getByText("Pick the same difficulty to start")).toBeVisible();
-    await expect(sam.page.getByRole("button", { name: "Ready" })).toBeDisabled();
-    expect(await fits(sam.page)).toBe(true);
-    await sam.page.getByRole("button", { name: "Alex wants Hard" }).click();
-    await expect(sam.page.getByText("Good luck, you'll need it")).toBeVisible();
-    await expect(sam.page.getByRole("button", { name: "Ready" })).toBeEnabled();
-    await sam.context.close();
-  });
+  test(
+    "P10, P12: the settings, agreeing and differing, with real names; fits 1280 × 800",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inStacked(page, browser);
+      for (const p of [page, sam.page]) {
+        await expect(p.getByText("Don't forget the cubes hiding underneath")).toBeVisible();
+        await expect(p.getByText("Careful not to blink")).toBeVisible();
+        expect(await fits(p)).toBe(true);
+      }
+      await expectAccessible(page);
+      await page
+        .getByRole("group", { name: "Difficulty" })
+        .getByRole("button", { name: "Hard", exact: true })
+        .click();
+      await expect(sam.page.getByRole("button", { name: "Alex wants Hard" })).toBeVisible();
+      await expect(sam.page.getByText("Pick the same difficulty to start")).toBeVisible();
+      await expect(sam.page.getByRole("button", { name: "Ready" })).toBeDisabled();
+      expect(await fits(sam.page)).toBe(true);
+      await sam.page.getByRole("button", { name: "Alex wants Hard" }).click();
+      await expect(sam.page.getByText("Good luck, you'll need it")).toBeVisible();
+      await expect(sam.page.getByRole("button", { name: "Ready" })).toBeEnabled();
+      await sam.context.close();
+    },
+  );
 
   // (A whole game is 10 real rounds, about 2 minutes: played once, in Chrome, with Alex at 1280 × 800 and Sam at
-  // 1200 × 800 so both sizes are checked at every moment. The other browsers play a round to its reveal and on into
-  // the next; who won's screens are in the web tests.)
-  test("P10-P14: a whole game on both screens, 3-2-1 to who won, fitting 1280 × 800 and 1200 × 800 at every moment; Again", async ({
-    page,
-    browser,
-    browserName,
-  }, info) => {
-    test.skip(browserName !== "chromium" || info.project.name !== "chromium", "once, in Chrome");
-    const { sam } = await inStacked(
-      page,
-      browser,
-      { width: 1280, height: 800 },
-      { width: 1200, height: 800 },
-    );
-    await wholeGame(page, sam.page);
-    await page.waitForTimeout(800);
-    // (Known gap, as Dialed In's who won: the small coloured numbers are the mockup's colours.)
-    await expectAccessible(page, { skip: ["color-contrast"] });
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Again" }).click();
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: "Stacked" })).toBeVisible();
-      await expect(
-        p
-          .getByRole("group", { name: "Difficulty" })
-          .getByRole("button", { name: "Easy", exact: true }),
-      ).toHaveAttribute("aria-pressed", "true");
-    }
-    await sam.context.close();
-  });
-
-  test("#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)", async ({
-    page,
-    browser,
-  }, info) => {
-    // (Timed frame by frame in Chrome only, as the other real-speed checks: on CI's busy machines the iPhone's frames
-    // came up to 0.4 s late either way (1.0 to 1.9 s). The other browsers check the 3, 2, 1 show in turn; the room's
-    // start times are tested exactly in apps/realtime/test/stacked68.)
-    const timed = info.project.name === "chromium";
-    const { sam } = await inStacked(page, browser);
-    // Watch the 3-2-1 on Alex's screen, every frame: each number in turn, and how long the 3 was there.
-    const watch = () =>
-      page.evaluate(() => {
-        const w = window as unknown as { threeFor?: number; seen?: string[] };
-        w.seen = [];
-        delete w.threeFor;
-        let from: number | null = null;
-        const look = () => {
-          const n = document.querySelector("[data-testid='get-ready']")?.textContent;
-          if (n && w.seen!.at(-1) !== n) w.seen!.push(n);
-          if (n === "3" && from === null) from = performance.now();
-          if (n === "2" && from !== null && w.threeFor === undefined)
-            w.threeFor = performance.now() - from;
-          if (w.seen!.includes("1") && !n) return;
-          requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      });
-    const watched = async () => {
-      await page.waitForFunction(
-        () => {
-          const w = window as unknown as { seen?: string[] };
-          return w.seen!.includes("1");
-        },
-        undefined,
-        { timeout: 15_000 },
+  // 1200 × 800 so both sizes are checked at every moment. #75: Stacked's one whole game at real speed (Decision 4);
+  // the other browsers play the smoke test's game on the fast clock.)
+  test(
+    "P10-P14: a whole game on both screens, 3-2-1 to who won, fitting 1280 × 800 and 1200 × 800 at every moment; Again",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inStacked(
+        page,
+        browser,
+        { width: 1280, height: 800 },
+        { width: 1200, height: 800 },
       );
-      return page.evaluate(() => {
-        const w = window as unknown as { threeFor: number; seen: string[] };
-        return { threeFor: w.threeFor, seen: w.seen };
-      });
-    };
-    // The first round: 0.5 s after both Ready + 1 s = 1.5 s (it was 1 s, the 3 still sliding in).
-    await watch();
-    await start([page, sam.page]);
-    const first = await watched();
-    expect(first.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
-    if (timed) {
-      expect(first.threeFor).toBeGreaterThan(1350);
-      expect(first.threeFor).toBeLessThan(1700);
-    }
-    await count(page, 1);
-    await count(sam.page, 2);
-    await expect(page.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
-    await watch();
-    await page.getByRole("button", { name: /^Next/ }).click();
-    await sam.page.getByRole("button", { name: /^Next/ }).click();
-    const afterNext = await watched();
-    expect(afterNext.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
-    // 0.72 s - 0.32 s + 1 s = 1.4 s (it was 0.68 s, the reveal still sliding away as the 3-2-1 began).
-    if (timed) {
-      expect(afterNext.threeFor).toBeGreaterThan(1250);
-      expect(afterNext.threeFor).toBeLessThan(1600);
-    }
-    await sam.context.close();
-  });
+      await wholeGame(page, sam.page);
+      await page.waitForTimeout(800);
+      // (Known gap, as Dialed In's who won: the small coloured numbers are the mockup's colours.)
+      await expectAccessible(page, { skip: ["color-contrast"] });
+      for (const p of [page, sam.page]) await p.getByRole("button", { name: "Again" }).click();
+      for (const p of [page, sam.page]) {
+        await expect(p.getByRole("heading", { name: "Stacked" })).toBeVisible();
+        await expect(
+          p
+            .getByRole("group", { name: "Difficulty" })
+            .getByRole("button", { name: "Easy", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+      }
+      await sam.context.close();
+    },
+  );
 
-  test("P10-P14: a round on both screens, 3-2-1 to its reveal, then Next into the next one; fits", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await inStacked(page, browser);
-    await wholeGame(page, sam.page, 1);
-    await sam.context.close();
-  });
+  test(
+    "#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)",
+    { tag: "@game" },
+    async ({ page, browser }, info) => {
+      // (Timed frame by frame in Chrome only, at real speed (#75 P5), as the other real-speed checks: on CI's busy
+      // machines the iPhone's frames came up to 0.4 s late either way (1.0 to 1.9 s). The room's start times are tested
+      // exactly in apps/realtime/test/stacked68.)
+      const timed = info.project.name === "chromium";
+      const { sam } = await inStacked(page, browser);
+      // Watch the 3-2-1 on Alex's screen, every frame: each number in turn, and how long the 3 was there.
+      const watch = () =>
+        page.evaluate(() => {
+          const w = window as unknown as { threeFor?: number; seen?: string[] };
+          w.seen = [];
+          delete w.threeFor;
+          let from: number | null = null;
+          const look = () => {
+            const n = document.querySelector("[data-testid='get-ready']")?.textContent;
+            if (n && w.seen!.at(-1) !== n) w.seen!.push(n);
+            if (n === "3" && from === null) from = performance.now();
+            if (n === "2" && from !== null && w.threeFor === undefined)
+              w.threeFor = performance.now() - from;
+            if (w.seen!.includes("1") && !n) return;
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+      const watched = async () => {
+        await page.waitForFunction(
+          () => {
+            const w = window as unknown as { seen?: string[] };
+            return w.seen!.includes("1");
+          },
+          undefined,
+          { timeout: 15_000 },
+        );
+        return page.evaluate(() => {
+          const w = window as unknown as { threeFor: number; seen: string[] };
+          return { threeFor: w.threeFor, seen: w.seen };
+        });
+      };
+      // The first round: 0.5 s after both Ready + 1 s = 1.5 s (it was 1 s, the 3 still sliding in).
+      await watch();
+      await start([page, sam.page]);
+      const first = await watched();
+      expect(first.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
+      if (timed) {
+        expect(first.threeFor).toBeGreaterThan(1350);
+        expect(first.threeFor).toBeLessThan(1700);
+      }
+      await count(page, 1);
+      await count(sam.page, 2);
+      await expect(page.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
+      await watch();
+      await page.getByRole("button", { name: /^Next/ }).click();
+      await sam.page.getByRole("button", { name: /^Next/ }).click();
+      const afterNext = await watched();
+      expect(afterNext.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
+      // 0.72 s - 0.32 s + 1 s = 1.4 s (it was 0.68 s, the reveal still sliding away as the 3-2-1 began).
+      if (timed) {
+        expect(afterNext.threeFor).toBeGreaterThan(1250);
+        expect(afterNext.threeFor).toBeLessThan(1600);
+      }
+      await sam.context.close();
+    },
+  );
 
-  test("P9 on screen: a reload mid-count comes back to the same round, and the game goes on", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await inStacked(page, browser);
-    await start([page, sam.page]);
-    await expect(counting(page)).toBeVisible({ timeout: 15_000 });
-    await page.reload();
-    await count(page, 2);
-    await count(sam.page, 3);
-    for (const p of [page, sam.page]) await expect(p.getByTestId("tally")).toHaveCount(2);
-    await sam.context.close();
-  });
+  test(
+    "P10-P14: a round on both screens, 3-2-1 to its reveal, then Next into the next one; fits",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inStacked(page, browser);
+      await wholeGame(page, sam.page, 1);
+      await sam.context.close();
+    },
+  );
+});
+
+test.describe("#71 Stacked, on the fast clock (#75 P3)", { tag: "@stacked" }, () => {
+  test.describe.configure({ timeout: 150_000 });
+  test.use({ fastClock: true });
+
+  test(
+    "#75 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
+    { tag: "@smoke" },
+    async ({ page, browser }) => {
+      const { sam } = await inStacked(page, browser);
+      await wholeGame(page, sam.page, 10, true);
+      await sam.context.close();
+    },
+  );
+
+  test(
+    "P9 on screen: a reload mid-count comes back to the same round, and the game goes on",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inStacked(page, browser);
+      await start([page, sam.page]);
+      await expect(counting(page)).toBeVisible({ timeout: 15_000 });
+      await page.reload();
+      await count(page, 2);
+      await count(sam.page, 3);
+      for (const p of [page, sam.page]) await expect(p.getByTestId("tally")).toHaveCount(2);
+      await sam.context.close();
+    },
+  );
 });

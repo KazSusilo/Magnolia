@@ -35,6 +35,7 @@ import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import type { Palette } from "@/features/call/CallTiles";
 import { getBooth } from "@/lib/analytics";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 
 /**
  * Colour Match (#55, the screens: #57): settings agreed together, the colour for a moment, three bars to make it
@@ -80,7 +81,10 @@ function useRoomNow(clockOffset: number, ticking: boolean): number {
     () => Math.floor(Date.now() / 100),
     () => 0,
   );
-  return tenths * 100 + clockOffset;
+  // (#75 P3: on the room's game clock; at real speed, this browser's tenth plus the offset. The tick stays a real tenth: at 4× a
+  // tick is 0.4 s of game time, so a fast-clock test of time's up with a guess moved could miss the room's 1 s grace:
+  // that's tested at real speed.)
+  return roomGameNow(clockOffset, tenths * 100);
 }
 
 /**
@@ -183,7 +187,8 @@ function useWinnerShown(m: Match | null, glides: boolean): boolean {
   useEffect(() => {
     if (endKey === null) return;
     const show = () => setShownFor(endKey);
-    const t = setTimeout(() => (glides ? go(show) : show()), 3000);
+    // (#75 P3: 3 s of game time.)
+    const t = setTimeout(() => (glides ? go(show) : show()), realMs(3000));
     return () => clearTimeout(t);
   }, [endKey, glides]);
   return endKey !== null && shownFor === endKey;
@@ -463,7 +468,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
   useEffect(() => {
     lockRef.current = lock;
   });
-  // P8b: Lock in's little press (0.45 s), then it's sent; time's up plays it too (within the room's 1 s grace).
+  // P8b: Lock in's little press (0.45 s of game time: #75 review M3), then it's sent; time's up plays it too (within the room's 1 s grace).
   const press = (g: Hsb | null) => {
     if (locked || pressing) return;
     if (!moving) return lock(g);
@@ -471,7 +476,7 @@ function PlayRound(props: ColourMatchProps & { m: Match }) {
     setTimeout(() => {
       setPressing(false);
       lockRef.current(g);
-    }, 450);
+    }, realMs(450));
   };
   const pressRef = useRef(press);
   useEffect(() => {
@@ -618,13 +623,14 @@ function Drain({
   pausedAt: number | null;
 }) {
   // (Worked out once, when it starts or stops: the browser draws the rest.)
-  const [elapsed] = useState(() => Math.max(0, ((pausedAt ?? now) - from) / 1000));
+  // (#75 P3: game seconds, drawn in real ones.)
+  const [elapsed] = useState(() => realMs(Math.max(0, ((pausedAt ?? now) - from) / 1000)));
   return (
     <div
       data-testid="countdown-bar"
       className="countdown-drain h-full origin-left bg-primary"
       style={{
-        animationDuration: `${total}s`,
+        animationDuration: `${realMs(total)}s`,
         animationDelay: `-${elapsed}s`,
         animationPlayState: pausedAt !== null ? "paused" : "running",
       }}

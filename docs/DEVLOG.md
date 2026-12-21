@@ -2105,3 +2105,48 @@ Stacked's and this PR's ×3 (57 passed, 3 Chrome-only skips), and earlier in 4 b
 and the sound lane on CI. Mutations: 20 planted, 20 caught (one survived at first, sharpened; the lobby's fit and Stacked going live among them). 2 reviews (an
 independent code review: 0 high, 3 medium (docs, the colours' test, the count-up for the owner), 6 low; a fidelity
 review: no unintended difference, 1 less-motion fix).
+
+## 49. Faster, steadier browser tests
+
+**When:** PR opened 2026-12-21 · **Version:** 1.4.1 (a `fix:`; nothing on the site changes for people)
+
+**What:** CI's browser tests do less repeated work and stop failing at random. Each game's whole games, reloads and
+screen sizes run in Chrome only; one short smoke test of each game (start, a round, who won) runs in Chrome, Firefox,
+Safari and iPhone. Most game tests run on a test-only fast clock (the room's games 4× faster), with two locks the
+real site never meets. The flaky tests were fixed at their causes, and a rename that could be lost on a slow network
+now always ends with your latest name.
+
+**Story beats:**
+
+1. The numbers first: the slowest machine took 352–424 s, and 15 tests had failed or needed a retry in 8 runs. The
+   four games' files were 46% of the browser time, mostly Safari and iPhone repeating Chrome.
+2. Every flaky test had a cause in the test: a 30 s budget for a setup that took 22 s on a busy iPhone, a score read
+   while it was still counting up, a contrast check on a banner mid-fade, a "we're in the settings" check the lobby
+   also passed. The room test written to catch a lost Ready passed: the test pressed Ready before the room had its
+   pick.
+3. The fast clock: the room keeps a game clock that runs faster from when it was made, sets its alarms back on
+   the real clock, and tells both screens; the tests' own build follows it. It's on only with a test-only setting
+   **and** a server reached on this machine; tests try the real address, forged headers, odd values and the guest.
+   How fast was measured: 16× broke real moments (Stacked's last reveal gone before it could be read); 8× passed
+   everywhere but 10 repeats on CI's iPhone, whose traces showed each tap waiting 1–2 s for the page to draw, so a
+   3.75 s turn ran out before a pick landed. A retry loop tried on the way only hid that and came out; 4× it is.
+4. CI's Safari kept the surprises coming: a page behind another one isn't drawn, so its score stood still partway
+   (7.5 of 10.7); the screens are now compared on the number each counts up to, and Chrome checks it gets there.
+   Stacked's last reveal on the fast clock was gone before the fit checks.
+5. The review found two Suit Yourself tests a fast turn could quietly time out under (now real speed), a banner
+   check that could check nothing (now it fails), a rename retry that gave up on a slow network, and a room's fast
+   clock tested for Colour Match only (room tests for Suit Yourself's picks and time-out added).
+6. Two more causes CI's iPhone showed on the way: Colour Match's best of 7 changed three settings 0.3 s apart, and
+   the room ignores a second change within 250 ms (each now waits for the room); and Stacked set up its counting keys
+   after the screen was drawn, so a key pressed the moment counting opened could be lost (now before).
+
+**Numbers:** 5 CI runs in a row on the final code: slowest browser shard 261–294 s (was 352–424 s; the 240 s target
+not met), camera and sound 251–274 s, whole run 277–349 s (4 of 5 under 5 min). None of this PR's tests needed a
+retry; one existing Safari camera test (video.spec:462) needed one, once. The one-off ×10 job: every game file and
+the rename test 10 times in Firefox, Safari and iPhone, all passed. Tests: shared 531, realtime 892, web 1,498 (new:
+18 shared clock, 28 room fast-clock and 2 Ready-after-a-pick (50 rooms, 12 orders), 15 web clock, 7 lanes, 6
+rename, 2 build checks; browser: 4 smoke tests, P9's settings check, the rename race). Seen failing first: the fast-clock room
+tests and config check, the rename tests (the partner saw "L"), the slow-network rename, the 4× tests. Mutations: 32
+planted, 31 caught (5 survived at first and their tests were sharpened; the one left is Suit Yourself's Again on the
+fast clock, which no fast test plays for real). 2 reviews: a threat review (no gaps) and an independent code review
+(0 high, 5 medium, 6 low: all handled).

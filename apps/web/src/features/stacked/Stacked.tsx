@@ -35,6 +35,7 @@ import { button, panel } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 import { getBooth } from "@/lib/analytics";
 import { CountNumber, CubePile, Kbd, LockedMark, PENALTY_S, Tally, off, useHold } from "./draw";
 
@@ -81,17 +82,18 @@ const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 /** The room's clock (this browser's plus the offset), re-read exactly at each of `at` (the 3-2-1's seconds, the pile
  * gone, the 60 s up) so a screen changes on the millisecond, never a tick late. Stands still while `running` is off. */
 function useRoomNow(clockOffset: number, at: readonly number[], running: boolean): number {
-  const [now, setNow] = useState(() => Date.now() + clockOffset);
+  // (#75 P3: on the room's game clock; its moments' timers in real time.)
+  const [now, setNow] = useState(() => roomGameNow(clockOffset));
   const key = at.join();
   useLayoutEffect(() => {
     if (!running) return;
-    const t = Date.now() + clockOffset;
+    const t = roomGameNow(clockOffset);
     // (Never before the moment itself: a timer can fire a hair early.)
-    const read = (b = 0) => setNow(Math.max(b, Date.now() + clockOffset));
+    const read = (b = 0) => setNow(Math.max(b, roomGameNow(clockOffset)));
     // (A new round, or back after a pause: catch up at once; then a timer for each moment still to come.)
     // (Before the screen is painted: a reading from before would show the 3-2-1 again for a moment.)
     if (Math.abs(t - now) > 50) read();
-    const ids = [...at.filter((b) => b > t).map((b) => setTimeout(() => read(b), b - t))];
+    const ids = [...at.filter((b) => b > t).map((b) => setTimeout(() => read(b), realMs(b - t)))];
     return () => ids.forEach(clearTimeout);
     // (Only when the moments change, or it stops or starts: not on each reading.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -155,7 +157,7 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   const holding = revealOf !== null && playing === revealOf && heldFor !== revealOf;
   useEffect(() => {
     if (!holding) return;
-    const t = setTimeout(() => setHeldFor(revealOf), BOTH_IN_MS);
+    const t = setTimeout(() => setHeldFor(revealOf), realMs(BOTH_IN_MS));
     return () => clearTimeout(t);
   }, [holding, revealOf]);
 
@@ -167,13 +169,14 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   const [endStage, setEndStage] = useState<{ key: string; stage: "leaving" | "won" } | null>(null);
   useEffect(() => {
     if (endKey === null) return;
+    // (#75 P3: the reveal's 6.5 s are game time; the slide is the screen's own.)
     const a = setTimeout(
       () => setEndStage({ key: endKey, stage: "leaving" }),
-      STACKED_LAST_REVEAL_MS,
+      realMs(STACKED_LAST_REVEAL_MS),
     );
     const b = setTimeout(
       () => setEndStage({ key: endKey, stage: "won" }),
-      STACKED_LAST_REVEAL_MS + LEAVE_MS,
+      realMs(STACKED_LAST_REVEAL_MS) + LEAVE_MS,
     );
     return () => (clearTimeout(a), clearTimeout(b));
   }, [endKey]);
@@ -578,7 +581,7 @@ function PlayRound({
           Math.max(
             0,
             Math.round(
-              Math.min(Date.now() + clockOffset, round?.pausedAt ?? Infinity) - times.goneAt,
+              Math.min(roomGameNow(clockOffset), round?.pausedAt ?? Infinity) - times.goneAt,
             ),
           ),
         );
@@ -607,7 +610,9 @@ function PlayRound({
     if (screen === "reveal") revealAt.current = performance.now();
   }, [screen]);
   const mineReady = booth.ready[you];
-  useEffect(() => {
+  // (Set up as the screen changes, before it's drawn, not after: a key pressed the moment counting opens used to reach
+  // the last screen's listener and be lost; on CI's iPhone, whose frames came 1–2 s apart, often enough to see. #75)
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // (Not a shortcut with Ctrl or ⌘, and not while a pop-up such as Leave room is open.)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -831,8 +836,9 @@ function Showing({
         ...(fly
           ? { width: `${FLY_W * 100}%`, ["--cc-to" as string]: `${(100 / FLY_W).toFixed(1)}%` }
           : {}),
-        animation: `${fly ? "cc-fly-v" : "cc-flash"} ${ms}ms linear both`,
-        animationDelay: `-${Math.min(into, ms)}ms`,
+        // (#75 P3: its game time, drawn in real time.)
+        animation: `${fly ? "cc-fly-v" : "cc-flash"} ${realMs(ms)}ms linear both`,
+        animationDelay: `-${realMs(Math.min(into, ms))}ms`,
         animationPlayState: paused ? "paused" : "running",
       }}
     >

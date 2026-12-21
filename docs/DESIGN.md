@@ -777,6 +777,26 @@ are off.
 [`docs/TESTING.md`](TESTING.md): unit, component, Workers-runtime integration, e2e in 4 browsers, accessibility,
 coverage minimums, and when a change counts as tested enough.
 
+### The browser tests' fast clock (#75)
+
+The browser tests can ask a room to run its game clock 4× faster, so a game's waits (the 3-2-1, the seconds to see
+or hear, the time to answer, a turn's 30 s, a reveal's pause) pass in a quarter of the time
+(`packages/shared/src/clock.ts`; the promises in `docs/specs/75-faster-tests.md`). It fails closed, with two locks
+that must both hold:
+
+- **The room** honours the ask only when the realtime server has `E2E_FAST_CLOCK=true` (set only on the browser
+  tests' own `wrangler dev` line in `playwright.config.ts`) **and** is reached at a loopback address (127.0.0.1,
+  localhost, [::1]), decided from its own settings and address, never from anything the caller sends
+  (`apps/realtime/src/clock.ts`). Only the allowed speeds (1× and 4×); anything else is real speed, with nothing
+  said. The speed is set once, when the room is made.
+- **The website** follows a room's fast clock only in the tests' own build (`NEXT_PUBLIC_FAST_CLOCK=true`, inlined
+  when it's built); a production build with it set refuses to build (`buildChecks.ts`).
+
+In a fast room the room keeps a game clock (`origin + (real − origin) × speed`, from when the room was made) for every
+game moment, and sets its alarms back on the real clock; limits, staleness, the photobooth and the 8-hour cap stay
+real. At real speed every game time is the real time, exactly as before. Each game keeps one real-speed game in
+Chrome (Decision 4 of the spec), plus the real-speed timing tests.
+
 ### Deploy checklist (from the 5-question review)
 
 Things that can only be verified or configured on the real Cloudflare setup:
@@ -796,7 +816,8 @@ Things that can only be verified or configured on the real Cloudflare setup:
    that the real site refuses Cloudflare's test keys and a short salt: #40).
 7. **Website settings:** `NEXT_PUBLIC_REALTIME_URL` and the real `NEXT_PUBLIC_TURNSTILE_SITE_KEY` set in Vercel
    before building (a production build has no fallbacks). Never set `LOCAL_DEV_IP_LIMITS_PER_DEVICE` on the
-   realtime server (it's ignored off localhost anyway).
+   realtime server (it's ignored off localhost anyway), nor `E2E_FAST_CLOCK` (#75: also ignored off localhost) or the
+   website's `NEXT_PUBLIC_FAST_CLOCK` (a production build with it refuses to build).
 8. **Real-device video check:** a call between an iPhone (Safari) and a laptop on mobile data and on Wi-Fi
    (Playwright's Safari has no test camera).
 9. **Content-Security-Policy:** allow scripts/frames from `challenges.cloudflare.com` (Turnstile) and
@@ -1086,3 +1107,7 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 240 | `stacked_done`'s misses without which way, exactly 10 rounds                                                                          | Signed misses; the counts typed                                           | Enough to tune the levels with the fewest numbers (#73)                                                                                                                                    |
 | 241 | Stacked's page picture uses the generator in the browser (the mockup's 5 piles)                                                       | Its piles written out                                                     | The mockup's own code and piles, carried over; never the room's set (#73)                                                                                                                  |
 | 242 | Stacked's 3-2-1 starts 0.5 s after both Ready, 0.72 s after both Next                                                                 | At once (the 3 was 1.0 s and 0.67 s on screen)                            | The owner: the 3 a whole second, once the screen before has slid away, as the mockup (#73)                                                                                                 |
+| 243 | Each game's whole-game browser tests in Chrome only; one smoke test per game in every browser                                         | Every test in all 4 browsers                                              | The other browsers mostly repeated Chrome's game logic, slowly and flakily; the smoke test still plays each game in each (#75)                                                             |
+| 244 | A test-only fast game clock (4×), on only with `E2E_FAST_CLOCK=true` and a loopback address; the test build only on the website       | Shorter settings for tests; faking time in the browser                    | Real rooms and screens, just quicker; two locks production never meets; 8× was too fast for CI's iPhone, 16× broke real moments (#75)                                                      |
+| 245 | After "Changing names too quickly", the browser sends your latest name again 1.1 s later, up to 3 times a change                      | A shorter room limit; waiting for your next change                        | The latest name always wins, with the room's 1 s limit unchanged and no endless messages (#75)                                                                                             |
+| 246 | Build the site once a shard, not once a run                                                                                           | One build job shared by all shards                                        | Measured: the build is 15–22 s; a separate job would make the run slower (#75)                                                                                                             |

@@ -21,6 +21,7 @@ import {
 import { button, panel } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 import { getBooth } from "@/lib/analytics";
 import {
   CHOICES,
@@ -126,7 +127,8 @@ const fromRoom = (s: SuitState): Table => ({
 const freshGame = (s: SuitState, roomNow: number) =>
   s.picks === 0 && !!s.timer && s.timer.pausedAt === null && s.timer.startsAt - roomNow > 4000;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// (#75 P3: the table's moves fit inside the room's show times, so they keep to its game clock.)
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, realMs(ms)));
 const lessMotion = () =>
   typeof window !== "undefined" &&
   (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
@@ -136,6 +138,7 @@ function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms: number = 
   if (lessMotion()) return Promise.resolve();
   // (No animations to run, as in the tests' pretend browser: the same time passes.)
   if (typeof el.animate !== "function") return sleep(ms);
+  const duration = realMs(ms);
   const here = el.getBoundingClientRect();
   const dx = rect.left + rect.width / 2 - (here.left + here.width / 2);
   const dy = rect.top + rect.height / 2 - (here.top + here.height / 2);
@@ -146,14 +149,14 @@ function glide(el: HTMLElement, rect: DOMRect, dir: "from" | "to", ms: number = 
       ? [{ transform: away }, { transform: "none" }]
       : [{ transform: "none" }, { transform: away }];
   const moved = el
-    .animate(frames, { duration: ms, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" })
+    .animate(frames, { duration, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" })
     .finished.then(
       () => undefined,
       () => undefined,
     );
   // (A hidden tab or window can pause animations, and then `finished` never comes: the game never waits longer
   // than the move itself.)
-  return Promise.race([moved, sleep(ms + 150)]);
+  return Promise.race([moved, new Promise((r) => setTimeout(r, duration + 150))]);
 }
 
 /** The room's clock, ticking 5 times a second (the timer, and when your choices open). */
@@ -167,7 +170,8 @@ function useRoomNow(clockOffset: number): number {
     () => Math.floor(Date.now() / 200),
     () => 0,
   );
-  return fifths * 200 + clockOffset;
+  // (#75 P3: on the room's game clock; at real speed, this browser's fifth plus the offset.)
+  return roomGameNow(clockOffset, fifths * 200);
 }
 
 export interface SuitYourselfProps {
@@ -218,7 +222,7 @@ export function SuitYourself(props: SuitYourselfProps) {
 
   const [t, setT] = useState<Table | null>(() =>
     s
-      ? freshGame(s, Date.now() + clockOffset)
+      ? freshGame(s, roomGameNow(clockOffset))
         ? {
             ...fromRoom(s),
             phase: "busy",
@@ -488,7 +492,7 @@ export function SuitYourself(props: SuitYourselfProps) {
         const to = latest.current;
         seen.current = to;
         if (!from || to.game !== from.game) {
-          if (freshGame(to, Date.now() + clockOffset)) await opening(to);
+          if (freshGame(to, roomGameNow(clockOffset))) await opening(to);
           else set(fromRoom(to));
         } else if (to.picks === from.picks + 1 && to.last) {
           await playPick(from, to);
@@ -1075,7 +1079,8 @@ function TimerBar({ timer, roomNow }: { timer: NonNullable<SuitState["timer"]>; 
   const leftMs = timer.startsAt + PICK_MS - at;
   const left = Math.max(0, Math.min(PICK_MS / 1000, Math.ceil(leftMs / 1000)));
   // How far in it already is (or how long until it starts): the drain starts from there.
-  const [delay] = useState(() => (leftMs - PICK_MS) / 1000);
+  // (#75 P3: game seconds, drawn in real ones.)
+  const [delay] = useState(() => realMs((leftMs - PICK_MS) / 1000));
   const low = left <= 5;
   return (
     <div
@@ -1089,7 +1094,7 @@ function TimerBar({ timer, roomNow }: { timer: NonNullable<SuitState["timer"]>; 
         <div
           className={`cs-drain h-full origin-left rounded-full transition-colors duration-500 ${low ? "bg-[var(--cs-low)]" : "bg-primary"}`}
           style={{
-            animationDuration: `${PICK_MS / 1000}s`,
+            animationDuration: `${realMs(PICK_MS / 1000)}s`,
             animationDelay: `${delay}s`,
             animationPlayState: timer.pausedAt === null ? "running" : "paused",
           }}

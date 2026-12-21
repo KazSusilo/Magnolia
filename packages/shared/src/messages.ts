@@ -99,6 +99,11 @@ export const ServerMessageSchema = z.discriminatedUnion("type", [
     /** #52 P5: the booth's random ID for the stats (never the code), and when the booth opened (room clock). */
     boothId: z.string().optional(),
     openedAt: z.number().optional(),
+    /**
+     * #75 P3: a fast room's game clock (only ever on the browser tests' own servers): game time runs `speed` times
+     * faster than the room's clock from `origin`. Absent: real speed.
+     */
+    clock: z.object({ speed: z.number(), origin: z.number() }).optional(),
   }),
   /**
    * Someone took a seat. `takeover`: they joined without that seat's key while it had belonged to someone

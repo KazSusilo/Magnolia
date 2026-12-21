@@ -1107,6 +1107,100 @@ describe("P4: renaming: no wasted or lost changes (the room takes one a second)"
     conn.setName("Alexa");
     expect(names()).toEqual(["Lex", "Alexa"]);
   });
+
+  /**
+   * #75 Decision 6 (rooms.spec:199 on CI's iPhone): the first change was held up on the way, so the second arrived
+   * within the room's 1 s of it and the room refused it ("Changing names too quickly."): your partner kept the old
+   * name. The room's 1 s stays; the website sends your latest name again once that 1 s has surely passed.
+   */
+  const refusedTooQuick = (ws: FakeSocket) =>
+    ws.serverSend({ type: "error", code: "rate-limited", message: "Changing names too quickly." });
+  const roomHas = (ws: FakeSocket, name: string) =>
+    ws.serverSend({
+      type: "booth",
+      by: "host",
+      booth: { ...DEFAULT_BOOTH, names: { host: name, guest: null } } as never,
+    });
+
+  it("#75: the room refused your latest name as too quick (a delay on the way): it's sent again after the room's 1 s, so the latest wins", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("L");
+    roomHas(ws, "L");
+    advance(100);
+    conn.setName("Lex");
+    advance(1000); // 1.1 s after "L": "Lex" leaves…
+    expect(names()).toEqual(["L", "Lex"]);
+    refusedTooQuick(ws); // …but arrived within 1 s of a late "L"
+    advance(1099);
+    expect(names()).toEqual(["L", "Lex"]); // not inside the room's second
+    advance(1);
+    expect(names()).toEqual(["L", "Lex", "Lex"]); // once it has surely passed
+    roomHas(ws, "Lex");
+    advance(5000);
+    expect(names()).toEqual(["L", "Lex", "Lex"]); // taken: nothing more
+    expect(conn.getState()).toMatchObject({ you: { name: "Lex" } });
+  });
+
+  it("#75 review: a slow network: the refusal comes back 3 s after the name left: still sent again, the latest wins", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("L");
+    roomHas(ws, "L");
+    advance(100);
+    conn.setName("Lex");
+    advance(1000);
+    advance(3000); // (the answer took 3 s to come back)
+    refusedTooQuick(ws);
+    advance(1100);
+    expect(names()).toEqual(["L", "Lex", "Lex"]);
+  });
+
+  it("#75: negative: the room took your latest name after all: nothing is sent again", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("Lex");
+    advance(50);
+    refusedTooQuick(ws); // (some other change refused as too quick)
+    roomHas(ws, "Lex");
+    advance(5000);
+    expect(names()).toEqual(["Lex"]);
+  });
+
+  it("#75: negative: a refusal with no name sent lately sends nothing (it wasn't about your name)", async () => {
+    const { ws, names, advance } = await setup();
+    advance(60_000);
+    refusedTooQuick(ws);
+    advance(5000);
+    expect(names()).toEqual([]);
+  });
+
+  it("#75: a newer name while the retry waits: only the newest is sent", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("L");
+    roomHas(ws, "L");
+    advance(100);
+    conn.setName("Lex");
+    advance(1000);
+    refusedTooQuick(ws);
+    advance(300);
+    conn.setName("Lexi");
+    advance(5000);
+    expect(names().at(-1)).toBe("Lexi");
+    expect(names().filter((n) => n === "Lexi")).toHaveLength(1);
+  });
+
+  it("#75 cost: a room that keeps refusing: at most 3 more tries, then nothing (no endless messages)", async () => {
+    const { conn, ws, names, advance } = await setup();
+    conn.setName("L");
+    roomHas(ws, "L");
+    advance(100);
+    conn.setName("Lex");
+    advance(1000);
+    for (let i = 0; i < 10; i++) {
+      refusedTooQuick(ws);
+      advance(1200);
+    }
+    advance(10_000);
+    expect(names().filter((n) => n === "Lex")).toHaveLength(1 + 3);
+  });
 });
 
 describe("#12 P6: expired seat keys for other booths are swept when a room opens", () => {

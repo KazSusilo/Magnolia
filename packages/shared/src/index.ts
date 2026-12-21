@@ -16,3 +16,4 @@ export * from "./roomCode";
 export * from "./stacked";
 export * from "./stackedPiles";
 export * from "./suitYourself";
+export * from "./clock";

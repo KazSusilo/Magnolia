@@ -49,8 +49,8 @@ const realtime = (port: number, origin: string, state: string, preview: string) 
     "--var IP_HASH_SALT:e2e-not-secret",
     "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
     "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
-    // (#69: the room's preview switch matches its website's.)
-    ...(preview ? [`--var PREVIEW_ACTIVITIES:${preview}`] : []),
+    // (#69: the room's preview switch matches its website's, whatever a local .dev.vars says.)
+    `--var PREVIEW_ACTIVITIES:${preview}`,
     // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
     `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
   ].join(" ");

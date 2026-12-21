@@ -188,15 +188,16 @@ describe("P4: Random picks from the open tab and stays in it", () => {
       theirs: "dialed-in",
     });
     const litNames = new Set<string>();
-    for (let t = 0; t < 2400; t += 40) {
-      act(() => vi.advanceTimersByTime(40));
-      for (const r of screen.getAllByRole("radio"))
-        if (r.classList.contains("roll-on"))
-          litNames.add(r.getAttribute("aria-label")!.split(",")[0]!);
+    // (Every moment of the roll, one of the tab's own pills is lit: it never runs through ones you can't see.)
+    for (let t = 0; t < 2380; t += 10) {
+      act(() => vi.advanceTimersByTime(10));
+      const lit = screen.getAllByRole("radio").filter((r) => r.classList.contains("roll-on"));
+      expect(lit, `at ${t + 10} ms`).toHaveLength(1);
+      litNames.add(lit[0]!.getAttribute("aria-label")!.split(",")[0]!);
       expect(openTab()).toMatch(/Versus/);
     }
     expect([...litNames].sort()).toEqual(["Colour Match", "Dialed In", "Suit Yourself"]);
-    act(() => vi.advanceTimersByTime(500));
+    act(() => vi.advanceTimersByTime(200));
     expect(screen.getByRole("status", { name: "Random" })).toHaveTextContent(
       "Random picked Dialed In for you both",
     );

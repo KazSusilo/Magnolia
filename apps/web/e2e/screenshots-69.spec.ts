@@ -51,8 +51,10 @@ async function cubes(p: Page): Promise<number> {
   return p.getByTestId("cc-showing").locator("[data-cube]").count();
 }
 const counting = (p: Page) => p.getByTestId("cc-window").getByText("How many cubes?");
-async function set(p: Page, n: number) {
+async function set(p: Page, n: number, think = 1200) {
   await expect(counting(p)).toBeVisible({ timeout: 15_000 });
+  // (A moment to think, as a person would: so the times aren't all 0.0 s.)
+  await p.waitForTimeout(think);
   for (let k = 0; k < n; k++) await p.keyboard.press("j");
   await expect(p.getByTestId("count")).toContainText(String(n));
 }
@@ -130,7 +132,7 @@ for (const size of SIZES)
       let tied = false;
       for (let r = 3; r <= 5; r++) {
         n = await cubes(alex);
-        await Promise.all(both.map((p) => set(p, n)));
+        await Promise.all(both.map((p) => set(p, n, 1500)));
         await Promise.all(both.map(lock));
         await expect(alex.getByTestId("tally")).toHaveCount(2);
         await alex.waitForTimeout(4200);

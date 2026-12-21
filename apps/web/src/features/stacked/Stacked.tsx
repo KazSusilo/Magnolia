@@ -22,7 +22,15 @@ import {
   type StackedState,
 } from "@magnolia/shared";
 import { Box, Lock, Minus, Plus, Trophy } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { button, panel } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
@@ -75,16 +83,15 @@ const other = (r: Role): Role => (r === "host" ? "guest" : "host");
 function useRoomNow(clockOffset: number, at: readonly number[], running: boolean): number {
   const [now, setNow] = useState(() => Date.now() + clockOffset);
   const key = at.join();
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!running) return;
     const t = Date.now() + clockOffset;
     // (Never before the moment itself: a timer can fire a hair early.)
     const read = (b = 0) => setNow(Math.max(b, Date.now() + clockOffset));
     // (A new round, or back after a pause: catch up at once; then a timer for each moment still to come.)
-    const ids = [
-      ...(Math.abs(t - now) > 50 ? [setTimeout(read, 0)] : []),
-      ...at.filter((b) => b > t).map((b) => setTimeout(() => read(b), b - t)),
-    ];
+    // (Before the screen is painted: a reading from before would show the 3-2-1 again for a moment.)
+    if (Math.abs(t - now) > 50) read();
+    const ids = [...at.filter((b) => b > t).map((b) => setTimeout(() => read(b), b - t))];
     return () => ids.forEach(clearTimeout);
     // (Only when the moments change, or it stops or starts: not on each reading.)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +160,10 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
   }, [holding, revealOf]);
 
   // The last round: its reveal stays 6.5 s, slides away, then who won. One key per finished game.
-  const endKey = m.screen === "end" && !holding ? m.rounds.map((r) => r.pileId).join() : null;
+  // (Back on who won after a reload: who won at once, as your partner has it; the review's L2.)
+  const watched = playing === revealOf;
+  const endKey =
+    m.screen === "end" && !holding && watched ? m.rounds.map((r) => r.pileId).join() : null;
   const [endStage, setEndStage] = useState<{ key: string; stage: "leaving" | "won" } | null>(null);
   useEffect(() => {
     if (endKey === null) return;
@@ -167,7 +177,12 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
     );
     return () => (clearTimeout(a), clearTimeout(b));
   }, [endKey]);
-  const end = endKey !== null && endStage?.key === endKey ? endStage.stage : null;
+  const end =
+    m.screen === "end" && !watched
+      ? "won"
+      : endKey !== null && endStage?.key === endKey
+        ? endStage.stage
+        : null;
 
   // Both pressed Next: the reveal slides away (0.32 s) as the next round starts.
   const [revealed, setRevealed] = useState<number | null>(null);
@@ -179,6 +194,17 @@ function useShown(m: Game, clockOffset: number, present: boolean) {
     const t = setTimeout(() => setLeftFor(index), LEAVE_MS);
     return () => clearTimeout(t);
   }, [nexting, index]);
+  // Back at the settings (Again): a new game, so its rounds' moments start afresh.
+  if (
+    m.screen === "settings" &&
+    (playing !== null || heldFor !== null || revealed !== null || leftFor !== null || endStage)
+  ) {
+    setPlaying(null);
+    setHeldFor(null);
+    setRevealed(null);
+    setLeftFor(null);
+    setEndStage(null);
+  }
 
   const screen: Screen =
     m.screen === "settings"
@@ -567,7 +593,11 @@ function PlayRound({
   });
   const timeUp = canCount && !paused && !!times && now >= times.autoAt;
   useEffect(() => {
-    if (timeUp) lockRef.current(STACKED_AUTO_LOCK_MS);
+    if (!timeUp) return;
+    lockRef.current(STACKED_AUTO_LOCK_MS);
+    // (Not sent, the connection down that moment: again each second until it is; the review's L3.)
+    const t = setInterval(() => lockRef.current(STACKED_AUTO_LOCK_MS), 1000);
+    return () => clearInterval(t);
   }, [timeUp]);
 
   // P7: Space at the reveal is Next too (not written; your hands stay on F, J and Space): not in its first 0.6 s,
@@ -579,7 +609,10 @@ function PlayRound({
   const mineReady = booth.ready[you];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // (Not a shortcut with Ctrl or ⌘, and not while a pop-up such as Leave room is open.)
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof Element && e.target.closest("dialog, [role=dialog], input, textarea"))
+        return;
       const k = e.key.toLowerCase();
       if (screen === "reveal" && k === " ") {
         e.preventDefault();
@@ -595,12 +628,26 @@ function PlayRound({
       if (screen !== "count" && screen !== "show") return;
       if (k === " ") e.preventDefault();
       if (!canCount) return;
-      if (k === "f") step(-1);
-      else if (k === "j") step(1);
+      // (Where the key is, not its letter: F and J on any keyboard layout; the review's L4.)
+      if (k === "f" || e.code === "KeyF") step(-1);
+      else if (k === "j" || e.code === "KeyJ") step(1);
       else if (k === " ") lock();
     };
+    // (Space on a button you clicked last, e.g. Next, would also press it when let go: only ours counts.)
+    const onUp = (e: KeyboardEvent) => {
+      if (
+        e.key === " " &&
+        e.target instanceof HTMLButtonElement &&
+        !e.target.closest("dialog, [role=dialog]")
+      )
+        e.preventDefault();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onUp);
+    };
   }, [screen, canCount, step, lock, lastRound, m.screen, onReady, mineReady]);
   const minus = useHold(() => step(-1), canCount);
   const plus = useHold(() => step(1), canCount);
@@ -645,6 +692,7 @@ function PlayRound({
           screen === "show" && times ? Math.max(0, (round!.pausedAt ?? now) - times.readyEnds) : 0
         }
         paused={paused}
+        pausedAt={round?.pausedAt ?? null}
         i={i}
       />
       {screen === "show" ? (
@@ -709,6 +757,7 @@ function Window({
   who,
   into,
   paused,
+  pausedAt,
   i,
 }: {
   height: number;
@@ -721,6 +770,7 @@ function Window({
   who: string;
   into: number;
   paused: boolean;
+  pausedAt: number | null;
   i: number;
 }) {
   return (
@@ -729,22 +779,17 @@ function Window({
       className="cc-win-lilac relative aspect-[4/3] w-full overflow-hidden rounded-[22px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
     >
       {screen === "show" && (
-        <div
-          key={i}
-          data-testid="cc-showing"
-          data-show={fly ? "fly" : "appear"}
-          className={`absolute ${fly ? "inset-y-[6%] left-0" : "inset-[5%]"}`}
-          style={{
-            ...(fly
-              ? { width: `${FLY_W * 100}%`, ["--cc-to" as string]: `${(100 / FLY_W).toFixed(1)}%` }
-              : {}),
-            animation: `${fly ? "cc-fly-v" : "cc-flash"} ${ms}ms linear both`,
-            animationDelay: `-${Math.min(into, ms)}ms`,
-            animationPlayState: paused ? "paused" : "running",
-          }}
-        >
-          <CubePile pile={pile} height={height} />
-        </div>
+        // (A new start after a pause: worked out once as it starts or stops, the browser draws the rest; as Colour
+        // Match's draining bar.)
+        <Showing
+          key={`${i}:${pausedAt}:${paused}`}
+          fly={fly}
+          ms={ms}
+          into={into}
+          paused={paused}
+          pile={pile}
+          height={height}
+        />
       )}
       {(screen === "count" || screen === "both-in") && (
         <div className="absolute inset-0 grid place-items-center text-lg font-bold text-ink-soft">
@@ -756,6 +801,42 @@ function Window({
           <CubePile pile={pile} height={height} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** The pile while it shows (P11): in place, a quick fade in and out over its time; flying, across the window. */
+function Showing({
+  fly,
+  ms,
+  into: from,
+  paused,
+  pile,
+  height,
+}: {
+  fly: boolean;
+  ms: number;
+  into: number;
+  paused: boolean;
+  pile: StackedPile;
+  height: number;
+}) {
+  const [into] = useState(from);
+  return (
+    <div
+      data-testid="cc-showing"
+      data-show={fly ? "fly" : "appear"}
+      className={`absolute ${fly ? "inset-y-[6%] left-0" : "inset-[5%]"}`}
+      style={{
+        ...(fly
+          ? { width: `${FLY_W * 100}%`, ["--cc-to" as string]: `${(100 / FLY_W).toFixed(1)}%` }
+          : {}),
+        animation: `${fly ? "cc-fly-v" : "cc-flash"} ${ms}ms linear both`,
+        animationDelay: `-${Math.min(into, ms)}ms`,
+        animationPlayState: paused ? "paused" : "running",
+      }}
+    >
+      <CubePile pile={pile} height={height} />
     </div>
   );
 }

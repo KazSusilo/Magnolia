@@ -185,6 +185,15 @@ const middle = () => screen.getByTestId("cc-middle");
 const count = () => Number(screen.getByTestId("count").textContent);
 /** Through the 3-2-1 (3 s) and Normal round 1's pile (3 s in place): counting. */
 const toCounting = () => tick(3000 + 3000);
+/** Playing the 10th round (Normal round 10 flies for 2.6 s) to its end: both lock in, the room says who won. */
+async function toLastReveal() {
+  const ws = await renderRoom(playing(9));
+  tick(3000 + 2600);
+  update(ws, booth({ screen: "end", rounds: ten() }));
+  // "Both locked in!" for 0.8 s, then the last round's reveal.
+  tick(800);
+  return ws;
+}
 
 // --- P10: the layout ---
 
@@ -364,6 +373,21 @@ describe("#69 P11: the pictures", () => {
     expect(screen.getByTestId("cc-showing").style.animationDelay).toBe("-1000ms");
   });
 
+  it("Sam away mid-pile: it stops where it was (1 s into a 3 s look), and goes on from there", async () => {
+    const ws = await renderRoom(playing(0, { startedAt: NOW - 3500 }));
+    expect(screen.getByTestId("cc-showing").style.animationDelay).toBe("-500ms");
+    tick(500);
+    update(ws, playing(0, { startedAt: NOW - 3500, pausedAt: Date.now() }));
+    const showing = screen.getByTestId("cc-showing");
+    expect(showing.style.animationDelay).toBe("-1000ms");
+    expect(showing.style.animationPlayState).toBe("paused");
+    tick(5000);
+    // Back: the room moves the start on by the 5 s away.
+    update(ws, playing(0, { startedAt: NOW - 3500 + 5000 }));
+    expect(screen.getByTestId("cc-showing").style.animationDelay).toBe("-1000ms");
+    expect(screen.getByTestId("cc-showing").style.animationPlayState).toBe("running");
+  });
+
   it("who won's tiles: still piles (no bouncing)", async () => {
     await renderRoom(booth({ screen: "end", rounds: ten(() => ({ pile: BALLS, count: 14 })) }));
     tick(6500 + 320);
@@ -538,7 +562,7 @@ describe("#69 P12: the words, exactly the mockup's", () => {
   });
 
   it("the last round: “That was the last round” where Next would be", async () => {
-    await renderRoom(booth({ screen: "end", rounds: ten() }));
+    await toLastReveal();
     expect(screen.getByText("That was the last round")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Next/ })).toBeNull();
   });
@@ -747,6 +771,24 @@ describe("#69 P5 on screen: counting", () => {
     ]);
   });
 
+  it("the 60 s lock-in not sent (the connection down that moment): sent again each second until it is", async () => {
+    const ws = await renderRoom(playing());
+    toCounting();
+    // (The connection drops just before the 60 s, and is back a moment later.)
+    tick(59_900);
+    ws.readyState = 0;
+    tick(100);
+    expect(sent(ws, "stacked-lock")).toHaveLength(0);
+    ws.readyState = 1;
+    tick(1000);
+    expect(sent(ws, "stacked-lock")).toEqual([
+      { type: "stacked-lock", round: 0, count: 0, ms: 60_000 },
+    ]);
+    // (Sent: no more.)
+    tick(500);
+    expect(sent(ws, "stacked-lock")).toHaveLength(1);
+  });
+
   it("Sam away: no 60 s; you can still count and lock in, your time standing still from when they left", async () => {
     const ws = await renderRoom(playing(0, { startedAt: NOW - 7000, pausedAt: NOW - 500 }));
     // (Past the 60 s and its 1 s grace.)
@@ -813,14 +855,20 @@ describe("#69 P7 on screen: Next, and Space", () => {
   });
 
   it("never at the last round", async () => {
-    const ws = await renderRoom(booth({ screen: "end", rounds: ten() }));
+    const ws = await toLastReveal();
     tick(1000);
     key(" ");
     expect(sent(ws, "set-ready")).toHaveLength(0);
   });
 
-  it("the 10th round's reveal stays 6.5 s, then who won, by itself", async () => {
+  it("back on who won after a reload: who won at once (as your partner has it)", async () => {
     await renderRoom(booth({ screen: "end", rounds: ten() }));
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
+  });
+
+  it("the 10th round's reveal stays 6.5 s, then who won, by itself", async () => {
+    await toLastReveal();
+    expect(screen.getAllByTestId("tally")).toHaveLength(2);
     tick(6499);
     expect(screen.queryByRole("heading", { name: "You win!" })).toBeNull();
     expect(screen.getByText("That was the last round")).toBeTruthy();
@@ -838,6 +886,55 @@ describe("#69 P7 on screen: Next, and Space", () => {
     expect(screen.queryByTestId("tally")).toBeNull();
     tick(1);
     expect(screen.getAllByTestId("tally")).toHaveLength(2);
+  });
+});
+
+describe("#69: a second game (Again)", () => {
+  it("its rounds play out as the first's: “Both locked in!” for 0.8 s, the reveal slides away", async () => {
+    const ws = await renderRoom(playing());
+    toCounting();
+    update(ws, revealing([played()]));
+    tick(800);
+    update(ws, playing(1, {}, { rounds: [played()] }));
+    tick(320);
+    // Again, after a whole game: back to the settings, then round 1 and 2 of the new game.
+    update(ws, booth());
+    update(ws, playing());
+    toCounting();
+    update(ws, revealing([played()]));
+    expect(within(screen.getByTestId("cc-window")).getByText("Both locked in!")).toBeTruthy();
+    tick(800);
+    expect(screen.getAllByTestId("tally")).toHaveLength(2);
+    update(ws, playing(1, {}, { rounds: [played()] }));
+    expect(middle().className).toContain("cc-leave");
+  });
+});
+
+describe("#69: the keys, only where they belong", () => {
+  it("not with Ctrl or ⌘ (Ctrl+F finds in the page), nor in the Leave room pop-up", async () => {
+    await renderRoom(playing());
+    toCounting();
+    key("j", { ctrlKey: true });
+    key("j", { metaKey: true });
+    expect(count()).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    const dialog = screen.getByRole("dialog", { name: "Leave room" });
+    act(() => {
+      within(dialog)
+        .getByRole("button", { name: "Stay" })
+        .dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }));
+    });
+    expect(count()).toBe(0);
+  });
+
+  it("Space let go on the Next button you clicked doesn't press it a second time", async () => {
+    await renderRoom(revealing([played()]));
+    const next = screen.getByRole("button", { name: /^Next/ });
+    const up = new KeyboardEvent("keyup", { key: " ", bubbles: true, cancelable: true });
+    act(() => {
+      next.dispatchEvent(up);
+    });
+    expect(up.defaultPrevented).toBe(true);
   });
 });
 

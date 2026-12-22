@@ -97,12 +97,16 @@ describe("limits", () => {
       doodleLivePointsPerSecond: 120,
       doodleMaxStrokePoints: 5000,
       doodleActionsPerSecond: 20,
+      doodleActionPointsPerWindow: 20_000, // finished strokes' points, per 10 s (review)
+      doodleActionPointsWindowMs: 10_000,
       doodleUndoDepth: 100,
       doodleKeptActions: 200,
       doodleKeptBytes: 16_777_216, // 16 MiB
       doodleWaitingActions: 300,
+      doodleNumberedIdsKept: 500, // the guest ids the host remembers (review)
       doodleCatchUpBytes: 8_388_608, // 8 MiB
       doodleCatchUpsPerHour: 4,
+      doodleCatchUpStallMs: 15_000, // a catch-up that never comes: Try again (review)
       doodleRequestsPerSecond: 1,
       doodleCutOffFactor: 2,
       doodleHeavyBurstBytes: 4_194_304, // 4 MiB (part 2)

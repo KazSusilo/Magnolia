@@ -177,3 +177,45 @@ describe("#80 P12: what you send (held back, never cut)", () => {
     expect(m.canSend("points", Number.NaN)).toBe(false);
   });
 });
+
+describe("#80 review: the points in finished actions are metered too", () => {
+  it("20,000 points in 10 s is fine, one over is counted, past 40,000 is cut off", () => {
+    const { m } = meter();
+    expect(arrive(m, "actionPoints", 4, 5000)).toBe("ok");
+    expect(m.arrived("actionPoints", 1)).toBe("over");
+    expect(m.arrived("actionPoints", 19_999)).toBe("over"); // exactly 2×
+    expect(m.isCut()).toBe(false);
+    expect(m.arrived("actionPoints", 1)).toBe("cut");
+  });
+
+  it("after its 10 s window it's fine again", () => {
+    const { m, at } = meter();
+    expect(arrive(m, "actionPoints", 6, 5000)).toBe("over");
+    at(9_999);
+    expect(m.arrived("actionPoints", 5000)).toBe("over");
+    at(20_000);
+    expect(m.arrived("actionPoints", 20_000)).toBe("ok");
+  });
+
+  it("sending: 20,000 points in 10 s, then held back", () => {
+    const { m, at } = meter();
+    expect(m.canSend("actionPoints", 20_000)).toBe(true);
+    expect(m.canSend("actionPoints", 1)).toBe(false);
+    at(10_000);
+    expect(m.canSend("actionPoints", 5000)).toBe(true);
+  });
+
+  it("canSendAll: all or nothing (a held-back action doesn't use up its points)", () => {
+    const { m } = meter();
+    for (let i = 0; i < 20; i++) expect(m.canSendAll([["action", 1]])).toBe(true);
+    expect(
+      m.canSendAll([
+        ["actionPoints", 5000],
+        ["action", 1],
+      ]),
+    ).toBe(false);
+    // Its points weren't counted: 20,000 still go once an action may.
+    expect(m.canSend("actionPoints", 20_000)).toBe(true);
+    expect(m.canSendAll([["points", -1]])).toBe(false);
+  });
+});

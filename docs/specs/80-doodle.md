@@ -586,3 +586,8 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   tests no longer need the fake camera, so they're `@game` and `@smoke`, not `@media`). New lines for D2: "Someone new
   took your partner's seat" / Draw with them, "Couldn't connect to your partner to draw together" / Try again (closest
   to the call's own notice and Try again).
+- 2026-12-22 (part 1, the shared rules): one text message on Doodle's channel may be up to **32 KiB** (the longest
+  stroke, 5,000 points, is about 26.7 KB of text; 16 KiB would have refused the spec's own longest stroke). Each
+  browser's ids for its actions start at a random number, so a reloaded browser's new actions are never mistaken for
+  copies of its old ones. A partner's Clear or paper change is never accepted in part 1 (part 3 adds the agreement),
+  and part 1's screen sends neither.

@@ -418,6 +418,8 @@ export class CallController {
 
   private onSignal(signal: Signal, from: Role) {
     if (from === this.myRole || this.myRole === null) return;
+    // Doodle's own connection (#80) handles its setup messages itself.
+    if (signal.kind.startsWith("doodle-")) return;
     if (signal.kind === "media") {
       // The partner joined the call (or switched their camera / mic).
       this.set({

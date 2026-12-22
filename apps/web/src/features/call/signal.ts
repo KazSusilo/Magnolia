@@ -105,7 +105,8 @@ type Step =
   | "colour-match"
   | "suit-yourself"
   | "dialed-in"
-  | "stacked";
+  | "stacked"
+  | "draw";
 
 /** What the bars say, in words (the note and screen readers; changed after trying it: weak, okay, good). */
 export const BARS_SAID: Record<Bars, string> = { 1: "weak", 2: "okay", 3: "good" };

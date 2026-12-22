@@ -387,7 +387,8 @@ export class PeerLink {
 
   /** A setup message from the partner (already checked by the room and our schemas). */
   async handle(signal: Signal): Promise<void> {
-    if (this.closed || signal.kind === "media") return;
+    // (Doodle's own connection, #80, has its own setup messages: never this link's.)
+    if (this.closed || (signal.kind !== "description" && signal.kind !== "candidate")) return;
     if (signal.session !== this.remoteSession) return; // an older (or unknown) session of theirs: ignore
 
     if (signal.kind === "description") {

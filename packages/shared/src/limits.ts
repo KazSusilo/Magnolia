@@ -270,6 +270,12 @@ export const LIMITS = {
   doodleKeptBytes: 16 * 1024 * 1024,
   /** Actions that may wait while your partner is away (P10, D3); then the tools wait. */
   doodleWaitingActions: 300,
+  /**
+   * The host remembers this many of the guest's ids it numbered last (in its device copy too), so a copy the guest
+   * sends again after the host reloaded gets its number back instead of a second one (P10). A guest resends at most
+   * its 300 waiting actions, so 500 is plenty.
+   */
+  doodleNumberedIdsKept: 500,
   /** A whole-page catch-up (a PNG of the drawing: its raw pixels are 7.68 MB, so it always fits). */
   doodleCatchUpBytes: 8 * 1024 * 1024,
   /** Whole-page catch-ups from one person: 1 each time the channel opens, and 4 an hour. */

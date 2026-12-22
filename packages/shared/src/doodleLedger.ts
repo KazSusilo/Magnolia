@@ -1,5 +1,6 @@
 import { LIMITS } from "./limits";
 import {
+  DoodleActionSchema,
   WHITE_PAPER,
   type DoodleAction,
   type DoodleHello,
@@ -36,6 +37,23 @@ export interface DoodleReceive {
   rejected?: string;
 }
 
+/**
+ * One of my own waiting actions, as the device copy keeps it (P10): its id (so a copy the host already numbered is
+ * known), the action, and for an undo whose targets are still waiting too, their ids.
+ */
+export interface SavedWaiting {
+  id: number;
+  action: DoodleAction;
+  targetIds?: number[];
+}
+
+/**
+ * How a numbered action is taken: my own (from my own records: no check), one the host already checked (the guest's,
+ * on the host), my partner's (checked), one that says it's mine but isn't in my records (checked, a bit more
+ * strictly: from before a reload, or forged), or refused outright (it keeps its number but does nothing).
+ */
+type Trust = "own" | "checked" | "partner" | "claimed" | "refused";
+
 /** A numbered action, as the list keeps it. */
 interface Numbered {
   seq: number;
@@ -46,6 +64,8 @@ interface Numbered {
   n: number;
   /** False when it was refused on arrival: it keeps its number (so the order holds) but does nothing. */
   ok: boolean;
+  /** Mine by my own records (not just because it says so): only these are safe from an undo that claims to be mine. */
+  own: boolean;
   /** About how big it is to send again (for the kept tail's 16 MiB). */
   bytes: number;
 }
@@ -94,14 +114,17 @@ export class DoodleLedger {
   /** My own numbered actions: my id → its number (to send an undo by number). */
   private mine = new Map<number, number>();
 
-  /** Host: the guest's ids already numbered (a copy resent after a reconnect gets the same number back). */
+  /**
+   * Host: the guest's ids already numbered, the last 500 (a copy resent after a reconnect, or after I reloaded with
+   * them in my device copy, gets the same number back).
+   */
   private guestIds = new Map<number, number>();
   /** Host: the guest's actions that arrived before I'd caught up (numbered once I have). */
   private held: Act[] = [];
   /** Actions that arrived ahead of their turn (a page still being read), by number. */
   private ahead = new Map<
     number,
-    { by: DoodleRole; id: number; action: DoodleAction; trusted: boolean }
+    { by: DoodleRole; id: number; action: DoodleAction; mine: boolean }
   >();
 
   /** Whether I've caught up with my partner. The host numbers only once it has (P10). */
@@ -186,10 +209,10 @@ export class DoodleLedger {
 
   /** Gives the guest's action the next number (any number it carried is ignored: only the host numbers). */
   private numberGuest(m: Act): DoodleReceive {
-    const why = this.check("guest", m.a);
+    const why = this.check("guest", m.a, "partner");
     if (why) return refuse(why);
     const seq = this.last + 1;
-    this.apply("guest", m.id, m.a, seq, true);
+    this.apply("guest", m.id, m.a, seq, "checked");
     return { send: [this.numMsg(m.id, seq)], changed: true };
   }
 
@@ -211,7 +234,7 @@ export class DoodleLedger {
       this.holdAhead(m.seq, "guest", w.id, w.action, true);
       return { send: [], changed: false };
     }
-    this.apply("guest", w.id, w.action, m.seq, true);
+    this.apply("guest", w.id, w.action, m.seq, "own");
     const send = this.drainAhead();
     return { send: [...send, ...this.flush()], changed: true };
   }
@@ -219,32 +242,45 @@ export class DoodleLedger {
   /** A numbered action from my partner (the host's, or a catch-up): applied in number order. */
   private incoming(m: Act, seq: number): DoodleReceive {
     if (seq <= this.last) return { send: [], changed: false };
-    const trusted = m.by === this.role;
     if (seq > this.last + 1) {
       if (this.ahead.size >= LIMITS.doodleWaitingActions) return refuse("too far ahead");
-      this.holdAhead(seq, m.by, m.id, m.a, trusted);
+      this.holdAhead(seq, m.by, m.id, m.a, false);
       return { send: [], changed: false };
     }
-    const why = this.apply(m.by, m.id, m.a, seq, trusted);
+    const why = this.applyArrived(m.by, m.id, m.a, seq);
     const send = this.drainAhead();
     return { send: [...send, ...this.flush()], changed: true, ...(why ? { rejected: why } : {}) };
   }
 
-  private holdAhead(
-    seq: number,
-    by: DoodleRole,
-    id: number,
-    action: DoodleAction,
-    trusted: boolean,
-  ) {
-    this.ahead.set(seq, { by, id, action, trusted });
+  private holdAhead(seq: number, by: DoodleRole, id: number, action: DoodleAction, mine: boolean) {
+    this.ahead.set(seq, { by, id, action, mine });
+  }
+
+  /**
+   * A numbered action from my partner. One that says it's mine is trusted only if it's one of my own waiting ones,
+   * exactly as I sent it: never because of its `by` (a modified partner could send "mine" to clear my page or undo
+   * my strokes). One that says it's mine but isn't in my records (from before a reload) is checked like a partner's,
+   * and can't undo anything that is in my records.
+   */
+  private applyArrived(by: DoodleRole, id: number, action: DoodleAction, seq: number) {
+    if (by !== this.role) return this.apply(by, id, action, seq, "partner");
+    const w = this.pending.find((p) => p.id === id);
+    if (
+      w &&
+      !w.targetIds?.some((t) => this.pending.some((p) => p.id === t)) &&
+      same(w.action, action)
+    )
+      return this.apply(by, id, w.action, seq, "own");
+    if (w || this.mine.has(id)) return this.apply(by, id, action, seq, "refused");
+    return this.apply(by, id, action, seq, "claimed");
   }
 
   /** Applies what was waiting for its turn; then, if that was the catch-up's end, carries on as caught up. */
   private drainAhead(): DoodleMessage[] {
     for (let a = this.ahead.get(this.last + 1); a; a = this.ahead.get(this.last + 1)) {
       this.ahead.delete(this.last + 1);
-      this.apply(a.by, a.id, a.action, this.last + 1, a.trusted);
+      if (a.mine) this.apply(a.by, a.id, a.action, this.last + 1, "own");
+      else this.applyArrived(a.by, a.id, a.action, this.last + 1);
     }
     if (this.catchingTo !== null && this.last >= this.catchingTo) return this.caughtUp();
     return [];
@@ -312,8 +348,10 @@ export class DoodleLedger {
     for (const k of [...this.ahead.keys()]) if (k <= seq) this.ahead.delete(k);
     // An undo of something now in the picture can't be done any more; my waiting actions go again.
     const waitingIds = new Set(this.pending.map((w) => w.id));
-    this.pending = this.pending.filter(
-      (w) => !w.targetIds || w.targetIds.every((id) => waitingIds.has(id)),
+    this.pending = this.pending.filter((w) =>
+      w.targetIds
+        ? w.targetIds.every((id) => waitingIds.has(id))
+        : w.action.k !== "undo" || w.action.targets.every((t) => t > seq),
     );
     for (const w of this.pending) w.sent = false;
     const send = this.drainAhead();
@@ -355,6 +393,78 @@ export class DoodleLedger {
   isCaught(): boolean {
     return this.caught;
   }
+  /** My partner's hello has arrived on this connection and I've caught up with it (their burst comes before more). */
+  joined(): boolean {
+    return this.heard && this.catchingTo === null;
+  }
+
+  /** My waiting actions, for the device copy (P10): restored with `restore` after a reload. */
+  waitingActions(): SavedWaiting[] {
+    return this.pending.map((w) => {
+      if (!w.targetIds) return { id: w.id, action: w.action };
+      const targets = w.targetIds.map((t) => this.mine.get(t));
+      // An undo whose targets have numbers: kept by number (my ids for them are forgotten on a reload).
+      if (targets.every((t) => t !== undefined))
+        return { id: w.id, action: { k: "undo", targets: targets as number[] } };
+      return { id: w.id, action: { k: "undo", targets: [] } as never, targetIds: [...w.targetIds] };
+    });
+  }
+
+  /** Host: the guest ids I numbered last (at most 500, oldest first), for the device copy. */
+  numberedGuestIds(): Array<[number, number]> {
+    return this.role === "host" ? [...this.guestIds] : [];
+  }
+
+  /**
+   * What the device copy kept besides the picture (after `loadPage` with its number): my waiting actions (sent again
+   * once I've caught up; at most 300) and, for the host, the guest ids it numbered. What's malformed is dropped.
+   */
+  restore({
+    waiting = [],
+    numbered = [],
+  }: {
+    waiting?: readonly SavedWaiting[];
+    numbered?: ReadonlyArray<readonly [number, number]>;
+  }) {
+    if (this.role === "host")
+      for (const [id, seq] of numbered) if (isId(id) && isId(seq)) this.rememberGuest(id, seq);
+    for (const w of waiting) {
+      if (this.pending.length >= LIMITS.doodleWaitingActions) break;
+      if (!w || !isId(w.id) || this.pending.some((p) => p.id === w.id) || this.mine.has(w.id))
+        continue;
+      if (w.targetIds !== undefined) {
+        const ids = w.targetIds;
+        const ok =
+          Array.isArray(ids) &&
+          ids.length >= 1 &&
+          ids.length <= 8 &&
+          ids.every((t) => this.pending.some((p) => p.id === t && p.action.k !== "undo"));
+        if (ok)
+          this.pending.push({
+            id: w.id,
+            action: { k: "undo", targets: [] } as never,
+            targetIds: [...ids],
+            sent: false,
+          });
+        continue;
+      }
+      const a = DoodleActionSchema.safeParse(w.action);
+      if (a.success) this.pending.push({ id: w.id, action: a.data, sent: false });
+    }
+  }
+
+  /** How much is kept (for tests: everything stays bounded over a long page). */
+  memory() {
+    return {
+      list: this.list.length,
+      mine: this.mine.size,
+      undone: this.undone.size,
+      guestIds: this.guestIds.size,
+      pending: this.pending.length,
+      held: this.held.length,
+      ahead: this.ahead.size,
+    };
+  }
 
   /**
    * The number at or below which nothing can change any more: every action there is undone already, can't be undone,
@@ -382,6 +492,10 @@ export class DoodleLedger {
     ) {
       this.listBytes -= this.list.shift()!.bytes;
     }
+    // What's no longer in the list can never be undone or sent again: forget my ids and undos for it.
+    const first = this.list[0]?.seq ?? this.last + 1;
+    for (const [id, seq] of this.mine) if (seq < first) this.mine.delete(id);
+    for (const seq of this.undone) if (seq < first) this.undone.delete(seq);
   }
 
   // --- Inside ---
@@ -400,7 +514,10 @@ export class DoodleLedger {
   private numberMine(w: Waiting): DoodleMessage[] {
     const targets = w.targetIds?.flatMap((t) => this.mine.get(t) ?? []);
     if (targets && !targets.length) return [];
-    this.apply("host", w.id, targets ? { k: "undo", targets } : w.action, this.last + 1, true);
+    const action: DoodleAction = targets ? { k: "undo", targets } : w.action;
+    // (A restored undo by number is checked first: its targets may be in the picture now.)
+    if (!targets && action.k === "undo" && this.check(this.role, action, "self")) return [];
+    this.apply("host", w.id, action, this.last + 1, "own");
     return this.ready() ? [this.actMsg(this.list[this.list.length - 1]!)] : [];
   }
 
@@ -428,6 +545,11 @@ export class DoodleLedger {
         }
         w.action = { k: "undo", targets: targets as number[] };
       }
+      if (!w.targetIds && w.action.k === "undo" && w.action.targets.some((t) => t <= this.start)) {
+        // A restored undo by number whose target is in the picture now: nothing left to undo.
+        this.pending = this.pending.filter((p) => p !== w);
+        continue;
+      }
       w.sent = true;
       out.push({ t: "act", p: this.page, id: w.id, by: this.role, a: w.action });
     }
@@ -450,11 +572,16 @@ export class DoodleLedger {
   }
 
   /**
-   * Puts a numbered action in the list. A partner's is checked first (`trusted` is for my own, and the ones the host
-   * already checked): a refused one keeps its number but does nothing. Returns why it was refused, if it was.
+   * Puts a numbered action in the list. A partner's is checked first (not my own, nor the ones the host already
+   * checked): a refused one keeps its number but does nothing. Returns why it was refused, if it was.
    */
-  private apply(by: DoodleRole, id: number, action: DoodleAction, seq: number, trusted: boolean) {
-    const why = trusted ? null : this.check(by, action);
+  private apply(by: DoodleRole, id: number, action: DoodleAction, seq: number, trust: Trust) {
+    const why =
+      trust === "refused"
+        ? "not what I sent"
+        : trust === "partner" || trust === "claimed"
+          ? this.check(by, action, trust)
+          : null;
     const ok = why === null;
     let n = 0;
     if (ok && UNDOABLE.has(action.k)) n = ++this.count[by];
@@ -467,27 +594,43 @@ export class DoodleLedger {
     }
     if (ok && action.k === "paper") this.currentPaper = action.paper;
     const bytes = JSON.stringify(action).length;
-    this.list.push({ seq, by, id, action, n, ok, bytes });
+    const own = trust === "own";
+    this.list.push({ seq, by, id, action, n, ok, own, bytes });
     this.listBytes += bytes;
     this.last = seq;
-    if (by === this.role) {
-      this.mine.set(id, seq);
-      this.pending = this.pending.filter((w) => w.id !== id);
-    }
-    if (this.role === "host" && by === "guest") this.guestIds.set(id, seq);
+    if (own) this.pending = this.pending.filter((w) => w.id !== id);
+    // (Mine from before a reload can still be undone by me: it's in the list as mine on both screens.)
+    if (ok && by === this.role && (own || trust === "claimed")) this.mine.set(id, seq);
+    if (this.role === "host" && by === "guest") this.rememberGuest(id, seq);
     return why ?? undefined;
   }
 
-  /** Why a partner's action is refused, or null. Undo: only the sender's own, not undone, within their last 100. */
-  private check(by: DoodleRole, a: DoodleAction): string | null {
+  /** Host: one more of the guest's ids numbered (the last 500 kept, oldest dropped first). */
+  private rememberGuest(id: number, seq: number) {
+    this.guestIds.delete(id);
+    this.guestIds.set(id, seq);
+    while (this.guestIds.size > LIMITS.doodleNumberedIdsKept)
+      this.guestIds.delete(this.guestIds.keys().next().value!);
+  }
+
+  /**
+   * Why an action is refused, or null. A partner's (or one that only says it's mine) clear or paper: always (part 1:
+   * it needs agreeing, part 3). Undo: only the sender's own, not undone, within their last 100; one that only says
+   * it's mine can't take back what's mine by my own records. ("self": my own restored undo, checked before it goes.)
+   */
+  private check(
+    by: DoodleRole,
+    a: DoodleAction,
+    from: "partner" | "claimed" | "self",
+  ): string | null {
     if (a.k === "clear" || a.k === "paper")
-      return by === this.role ? null : "a clear or paper needs agreeing";
+      return from === "self" ? null : "a clear or paper needs agreeing";
     if (a.k !== "undo") return null;
     if (new Set(a.targets).size !== a.targets.length) return "the same action twice";
     for (const t of a.targets) {
       const e = this.get(t);
       if (!e || e.seq <= this.start) return "nothing to undo there";
-      if (e.by !== by) return "not their own action";
+      if (e.by !== by || (from === "claimed" && e.own)) return "not their own action";
       if (!e.ok || !UNDOABLE.has(e.action.k)) return "that can't be undone";
       if (this.undone.has(t)) return "already undone";
       if (e.n <= this.count[by] - LIMITS.doodleUndoDepth) return "past their last 100";
@@ -567,6 +710,23 @@ export class DoodleLedger {
   private numMsg(id: number, seq: number): DoodleMessage {
     return { t: "num", p: this.page, id, seq };
   }
+}
+
+const isId = (n: unknown): n is number =>
+  typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_ID;
+
+/** The same action (as sent and as echoed back: key order aside). */
+function same(a: DoodleAction, b: DoodleAction): boolean {
+  return canon(a) === canon(b);
+}
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(",")}]`;
+  if (v && typeof v === "object")
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(v);
 }
 
 function refuse(why: string): DoodleReceive {

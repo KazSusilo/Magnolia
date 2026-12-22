@@ -216,6 +216,28 @@ describe("#80 P11: a different person in your partner's seat", () => {
     expect(doodleSignals(hr).length).toBeGreaterThan(n);
   });
 
+  it("someone new, then Draw with them at once: one new session (not two)", async () => {
+    const { hr, h } = both();
+    await settle(60);
+    hr.partnerLeaves();
+    await settle();
+    const hellos = () =>
+      hr.sent.filter(
+        (s): s is Extract<Signal, { kind: "doodle-hello" }> => s.kind === "doodle-hello",
+      );
+    const n = hellos().length;
+    hr.partnerJoins(true);
+    h.drawWithThem();
+    await settle();
+    expect(
+      new Set(
+        hellos()
+          .slice(n)
+          .map((s) => s.session),
+      ).size,
+    ).toBe(1);
+  });
+
   it("your partner left and comes back on their own (not someone new): it says hello again and connects", async () => {
     const { hr, h } = both();
     await settle(60);
@@ -274,6 +296,39 @@ describe("#80 P11: Try again", () => {
     await settle(40);
     expect(hr.sent).toHaveLength(n);
     expect(h.getState().status).toBe("connected");
+  });
+});
+
+describe("#80 review: restart (a catch-up that never came)", () => {
+  it("a fresh connection even while connected: a new session, announced, and it connects again", async () => {
+    const { hr, h } = both();
+    await settle(60);
+    expect(h.getState().status).toBe("connected");
+    const first = hostPc();
+    const hellos = hr.sent.filter((s) => s.kind === "doodle-hello").length;
+    h.restart();
+    expect(first.closed).toBe(true);
+    await settle(80);
+    const mine = hr.sent.filter((s) => s.kind === "doodle-hello");
+    expect(mine.length).toBeGreaterThan(hellos);
+    expect(h.getState().status).toBe("connected");
+  });
+
+  it("does nothing unless you're both in Doodle (or after someone new took the seat)", async () => {
+    const hr = fakeDoodleRoom("host", { partner: false });
+    const h = controller(hr);
+    h.restart();
+    await settle();
+    expect(doodleSignals(hr)).toHaveLength(0);
+    const b = both();
+    await settle(60);
+    b.hr.partnerJoins(true);
+    await settle();
+    const n = b.hr.sent.length;
+    b.h.restart();
+    await settle(40);
+    expect(b.hr.sent).toHaveLength(n);
+    expect(b.h.getState().status).toBe("new-person");
   });
 });
 

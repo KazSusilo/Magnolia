@@ -149,6 +149,47 @@ describe("#80 P10: at most 8 MB", () => {
   });
 });
 
+describe("#80 review: the waiting actions and the numbered guest ids go in the copy too", () => {
+  const stroke = {
+    k: "stroke",
+    tool: "brush",
+    colour: "#2f62d6",
+    size: 18,
+    pts: "AAAAAA==",
+  } as const;
+
+  it("kept with the picture, and come back with it", async () => {
+    const copies = new DoodleCopies({ store: memoryCopyStore() });
+    const waiting = [{ id: 41, action: stroke }];
+    const numbered: Array<[number, number]> = [[9001, 3]];
+    expect(copies.save(copy({ waiting, numbered }))).toBe(true);
+    const c = await copies.load("ABCDEF", "host", 7);
+    expect(c?.waiting).toEqual(waiting);
+    expect(c?.numbered).toEqual(numbered);
+    expect(await readFakePng(c!.png)).toBe("three");
+  });
+
+  it("boundary: over 8 MB with them, the copy is saved without them (the page always fits)", async () => {
+    const { store, puts } = countingStore();
+    const copies = new DoodleCopies({ store });
+    const png = new Blob([new Uint8Array(8 * MB - 10)]);
+    const waiting = [{ id: 41, action: stroke }];
+    expect(copies.save(copy({ png, waiting, numbered: [[9001, 3]] }))).toBe(true);
+    await copies.flush();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]!.png.size).toBe(8 * MB - 10);
+    expect(puts[0]!.waiting).toBeUndefined();
+    expect(puts[0]!.numbered).toBeUndefined();
+    // Just under with them: all kept.
+    const small = new Blob([new Uint8Array(8 * MB - 2000)]);
+    vi.advanceTimersByTime(1000);
+    copies.save(copy({ png: small, waiting, numbered: [[9001, 3]] }));
+    await copies.flush();
+    expect(puts.at(-1)!.waiting).toEqual(waiting);
+    expect(puts.at(-1)!.numbered).toEqual([[9001, 3]]);
+  });
+});
+
 describe("#80 P10: cleared", () => {
   it("clear removes this seat's copy and a write that was waiting", async () => {
     const { store, puts } = countingStore();

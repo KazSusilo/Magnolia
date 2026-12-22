@@ -1,4 +1,4 @@
-import { LIMITS, type Paper, type Role } from "@magnolia/shared";
+import { LIMITS, type Paper, type Role, type SavedWaiting } from "@magnolia/shared";
 import { getSeatKey } from "@/features/rooms/storage";
 
 /**
@@ -20,6 +20,10 @@ export interface DoodleCopy {
   png: Blob;
   /** When it was made (ms). */
   at: number;
+  /** My own actions still waiting for a number (sent again after a reload, P10). Older copies don't have it. */
+  waiting?: SavedWaiting[];
+  /** Host: the guest ids it numbered last, with their numbers (a resent copy gets its number back, P10). */
+  numbered?: Array<[number, number]>;
 }
 
 /** The storage underneath: one copy per room and seat. */
@@ -117,6 +121,14 @@ export class DoodleCopies {
    */
   save(copy: DoodleCopy): boolean {
     if (copy.png.size > LIMITS.doodleCatchUpBytes) return false;
+    // The whole copy stays within 8 MB. The picture always fits (it's a catch-up's size); if the waiting actions and
+    // the numbered ids would take it over, it's saved without them: a reload then loses only those, never the page.
+    const extra = JSON.stringify([copy.waiting ?? [], copy.numbered ?? []]).length;
+    if (copy.png.size + extra > LIMITS.doodleCatchUpBytes) {
+      copy = { ...copy };
+      delete copy.waiting;
+      delete copy.numbered;
+    }
     const k = key(copy.code, copy.seat);
     this.waiting.set(k, copy);
     if (this.timers.has(k)) return true;

@@ -43,6 +43,7 @@ class FakeConn implements DoodleConnectionLike {
   state: DoodleConnectionState = { status: "idle", channel: null };
   private ls = new Set<() => void>();
   retries = 0;
+  restarts = 0;
   drawWith = 0;
   destroyed = false;
   getState = () => this.state;
@@ -56,6 +57,9 @@ class FakeConn implements DoodleConnectionLike {
   }
   retry() {
     this.retries++;
+  }
+  restart() {
+    this.restarts++;
   }
   drawWithThem() {
     this.drawWith++;
@@ -922,10 +926,10 @@ describe("#80 P12: the cut-off at twice the limits", () => {
     expect(view().cutOff).toBe(true);
   });
 
-  it("numbers that change nothing: free in the catch-up's burst (800), then 40 a second at most", async () => {
+  it("numbers that change nothing: free in the catch-up's burst (its tail and 300 waiting: here 300), then 40 a second at most", async () => {
     const { send, view } = await guestAlone();
     const num = (id: number) => ({ t: "num", p: PAGE, id, seq: 1 });
-    for (let i = 1; i <= 800 + 40; i++) send(num(i));
+    for (let i = 1; i <= 300 + 40; i++) send(num(i));
     await settle();
     expect(view().cutOff).toBe(false);
     send(num(99_999));
@@ -933,7 +937,7 @@ describe("#80 P12: the cut-off at twice the limits", () => {
     expect(view().cutOff).toBe(true);
   });
 
-  it("actions: free in the catch-up's burst, then 41 in a second cut off", async () => {
+  it("actions: free in the catch-up's burst (here 300: nothing missed, 300 waiting), then 41 in a second cut off", async () => {
     const { send, view } = await guestAlone();
     const act = (seq: number) => ({
       t: "act",
@@ -949,10 +953,10 @@ describe("#80 P12: the cut-off at twice the limits", () => {
         pts: encodePoints([[seq / 2000, 0.5]]),
       },
     });
-    for (let seq = 1; seq <= 800 + 40; seq++) send(act(seq));
+    for (let seq = 1; seq <= 300 + 40; seq++) send(act(seq));
     await settle();
     expect(view().cutOff).toBe(false);
-    send(act(841));
+    send(act(341));
     await settle();
     expect(view().cutOff).toBe(true);
   });
@@ -1109,7 +1113,7 @@ describe("the flattening handshake", () => {
     w.open();
     await pump();
     for (let i = 0; i < 150; i++) await tap(w.host, i / 1000);
-    await pump();
+    await pump(8000); // (150 finished actions go 20 a second, P12: no free burst after the catch-up)
     const v = w.host.sync.getView();
     expect(v.flattenUpTo).toBe(50);
     expect(v.entries).toHaveLength(100);
@@ -1181,5 +1185,414 @@ describe("the screen's buttons", () => {
     w.host.sync.destroy();
     expect(w.host.conn.destroyed).toBe(true);
     expect(w.host.room.listeners()).toBe(0);
+  });
+});
+
+// --- The review's findings (each test written before its fix, and seen failing) ---
+
+const WHITE_PAPER = { tone: "white", pattern: "blank" } as const;
+/** A one-stroke act from a hand-played host, with `points` points. */
+const hostAct = (seq: number, points = 1, id = seq) => ({
+  t: "act",
+  p: PAGE,
+  id,
+  by: "host",
+  seq,
+  a: {
+    k: "stroke",
+    tool: "brush",
+    colour: BLUE,
+    size: 6,
+    pts: encodePoints(Array.from({ length: points }, (_, i) => [seq / 5000, i / points] as Pt)),
+  },
+});
+
+/** A guest side on its own; the test plays the host on the other end of the channel. */
+async function lonelyGuest(w = world()) {
+  const [h, g] = fakeChannelPair();
+  w.guest.ch = g;
+  w.guest.conn.set({ status: "connected", channel: g as unknown as RTCDataChannel });
+  await pump();
+  const send = (m: unknown) => h.send(typeof m === "string" ? m : JSON.stringify(m));
+  return { w, h, g, send, view: () => w.guest.sync.getView() };
+}
+
+describe("#80 review: a whole-page catch-up is never skipped silently (P10)", () => {
+  async function storeWithCopy(seq = 5) {
+    const store = memoryCopyStore();
+    await store.put({
+      code: "ABCDEF",
+      seat: "host",
+      page: PAGE,
+      seq,
+      paper: WHITE_PAPER,
+      png: fakePng("[]"),
+      at: Date.now(),
+    });
+    return store;
+  }
+  /** A new connection to the host, the test playing a guest with nothing: how many pages came. */
+  async function connectHost(w: ReturnType<typeof world>) {
+    const [h, g] = fakeChannelPair();
+    w.host.ch = h;
+    w.host.conn.set({ status: "connected", channel: h as unknown as RTCDataChannel });
+    await pump();
+    g.send(JSON.stringify({ t: "hello", p: PAGE, have: 0, caught: true }));
+    await pump(500);
+    const pages = ofType(h, "page").length;
+    w.host.conn.set({ status: "connecting", channel: null });
+    h.close();
+    await pump();
+    return pages;
+  }
+
+  it("the 5th in an hour isn't sent, and the sender's page and undo stay as they were; after the hour it goes", async () => {
+    const w = world({ hostStore: await storeWithCopy() });
+    await pump();
+    for (let i = 0; i < 4; i++) expect(await connectHost(w)).toBe(1);
+    await tap(w.host, 0.4);
+    await pump();
+    const before = w.host.sync.getView();
+    expect(before.canUndo).toBe(true);
+    expect(await connectHost(w)).toBe(0);
+    const after = w.host.sync.getView();
+    expect(after.canUndo).toBe(true);
+    expect(after.entries).toEqual(before.entries);
+    expect(after.baseKey).toBe(before.baseKey);
+    await pump(60 * 60 * 1000);
+    expect(await connectHost(w)).toBe(1);
+  });
+
+  it("the partner stops waiting: 15 s with nothing arriving shows 'failed', and Try again starts a fresh connection", async () => {
+    const { send, view, w } = await lonelyGuest();
+    send({ t: "hello", p: PAGE, have: 300, caught: true });
+    await pump(14_000);
+    expect(view().status).toBe("connected");
+    await pump(1_500);
+    expect(view().status).toBe("failed");
+    w.guest.sync.retry();
+    expect(w.guest.conn.restarts).toBe(1);
+    expect(w.guest.conn.retries).toBe(0);
+    // A new connection: waiting again from the start.
+    const [, g2] = fakeChannelPair();
+    w.guest.conn.set({ status: "connecting", channel: null });
+    w.guest.conn.set({ status: "connected", channel: g2 as unknown as RTCDataChannel });
+    await pump();
+    expect(view().status).toBe("connected");
+  });
+
+  it("a slow page that keeps arriving never times out; caught up, nothing times out either", async () => {
+    const { h, send, view } = await lonelyGuest();
+    send({ t: "hello", p: PAGE, have: 300, caught: true });
+    const png = new Uint8Array(await fakePng(" ".repeat(10 * 16 * KIB)).arrayBuffer());
+    send({ t: "page", p: PAGE, seq: 300, size: png.byteLength, paper: WHITE_PAPER });
+    for (let at = 0; at < png.byteLength; at += 16 * KIB) {
+      await pump(10_000);
+      expect(view().status).toBe("connected");
+      h.send(png.slice(at, at + 16 * KIB).buffer);
+    }
+    await pump();
+    expect(view().base).not.toBeNull();
+    await pump(60_000);
+    expect(view().status).toBe("connected");
+  });
+
+  it("a picture that can't be made: the partner stops waiting (Try again); the next connection sends it", async () => {
+    const w = world();
+    w.open();
+    await pump();
+    await tap(w.guest, 0.999);
+    await pump();
+    w.close();
+    for (let i = 0; i < 250; i++) await tap(w.host, i / 1000);
+    await pump(1500);
+    let fail = true;
+    const real = w.host.engine.png.bind(w.host.engine);
+    w.host.engine.png = async (e) => {
+      if (fail) throw new Error("no canvas");
+      return real(e);
+    };
+    w.open();
+    await pump(500);
+    expect(ofType(w.host.ch, "page")).toHaveLength(0);
+    await pump(15_000);
+    expect(w.guest.sync.getView().status).toBe("failed");
+    fail = false;
+    w.guest.sync.retry();
+    expect(w.guest.conn.restarts).toBe(1);
+    w.close();
+    w.open();
+    await pump(1000);
+    expect(ofType(w.host.ch, "page")).toHaveLength(1);
+    expect(w.guest.sync.getView().status).toBe("connected");
+    expect(await w.guest.engine.drawn()).toEqual(await w.host.engine.drawn());
+    expect(await w.guest.engine.drawn()).toHaveLength(251);
+  });
+
+  it("no picture maker yet: the page waits for one, then goes", async () => {
+    const room = fakeDoodleRoom("host");
+    const conn = new FakeConn();
+    const sync = new DoodleSync(room, {
+      connection: conn,
+      copies: new DoodleCopies({ store: await storeWithCopy() }),
+      now: () => Date.now(),
+      firstId: 1000,
+      hasSeatKey: () => true,
+    });
+    await pump();
+    const [h, g] = fakeChannelPair();
+    conn.set({ status: "connected", channel: h as unknown as RTCDataChannel });
+    await pump();
+    g.send(JSON.stringify({ t: "hello", p: PAGE, have: 0, caught: true }));
+    await pump(500);
+    expect(ofType(h, "page")).toHaveLength(0);
+    sync.setPagePicture(async () => fakePng("[]"));
+    await pump(500);
+    expect(ofType(h, "page")).toHaveLength(1);
+    sync.destroy();
+  });
+});
+
+describe("#80 review: a resent action is never numbered twice after a host reload (P10)", () => {
+  it("the guest's stroke numbered, its number lost, the host reloads from its copy: still once", async () => {
+    const w = world();
+    const [h] = w.open();
+    await pump();
+    h.held = true; // the host's messages wait in its buffer: the number never arrives
+    await tap(w.guest, 0.3);
+    await pump(1500); // numbered 1, and the host's copy written
+    expect(w.host.sync.getView().entries.map((e) => e.seq)).toEqual([1]);
+    w.close();
+    w.reload("host");
+    await pump();
+    w.open();
+    await pump(1000);
+    expect(await w.host.engine.drawn()).toEqual([tapKey("guest", 0.3)]);
+    expect(await w.guest.engine.drawn()).toEqual([tapKey("guest", 0.3)]);
+    expect(w.guest.sync.getView().waitingFull).toBe(false);
+    // And the next one is number 2.
+    await tap(w.guest, 0.4);
+    await pump();
+    expect(await w.guest.engine.drawn()).toEqual(await w.host.engine.drawn());
+    expect(await w.host.engine.drawn()).toHaveLength(2);
+  });
+});
+
+describe("#80 review: drawing that hadn't been numbered survives a reload (P10)", () => {
+  it("the waiting strokes are in the device copy, shown after the reload, and sent once connected", async () => {
+    const guestStore = memoryCopyStore();
+    const w = world({ guestStore });
+    w.open();
+    await pump();
+    await tap(w.host, 0.05);
+    await pump(1500);
+    w.close();
+    await tap(w.guest, 0.1);
+    await tap(w.guest, 0.2);
+    await pump(1500); // the copy is written: the page and the two waiting
+    w.reload("guest");
+    await pump();
+    expect(await w.guest.engine.drawn()).toEqual([
+      tapKey("host", 0.05),
+      tapKey("guest", 0.1),
+      tapKey("guest", 0.2),
+    ]);
+    w.open();
+    await pump(1000);
+    expect(await w.host.engine.drawn()).toEqual([
+      tapKey("host", 0.05),
+      tapKey("guest", 0.1),
+      tapKey("guest", 0.2),
+    ]);
+    expect(await w.guest.engine.drawn()).toEqual(await w.host.engine.drawn());
+    expect(w.guest.sync.getView().entries.every((e) => e.seq !== null)).toBe(true);
+  });
+
+  it("only into the same page: another page number starts blank, with nothing waiting", async () => {
+    const guestStore = memoryCopyStore();
+    const w = world({ guestStore });
+    await tap(w.guest, 0.1);
+    await pump(1500);
+    const room = fakeDoodleRoom("guest", { page: 8 });
+    const other = new DoodleSync(room, {
+      connection: new FakeConn(),
+      copies: new DoodleCopies({ store: guestStore }),
+      now: () => Date.now(),
+      firstId: 9000,
+      hasSeatKey: () => true,
+    });
+    await pump();
+    expect(other.getView().entries).toEqual([]);
+    other.destroy();
+  });
+});
+
+describe("#80 review: the points in finished actions are metered, and the free burst ends with the catch-up (P12)", () => {
+  it("the free burst ends at the partner's first live message: then 41 actions in a second cut off", async () => {
+    const { send, view } = await lonelyGuest();
+    send({ t: "hello", p: PAGE, have: 0, caught: true });
+    send(hostAct(1));
+    send({ t: "pt", p: PAGE, away: true });
+    for (let seq = 2; seq <= 41; seq++) send(hostAct(seq));
+    await settle();
+    expect(view().cutOff).toBe(false);
+    send(hostAct(42));
+    await settle();
+    expect(view().cutOff).toBe(true);
+  });
+
+  it("points: 40,000 in finished strokes in 10 s are applied; one more point cuts off", async () => {
+    const { send, view } = await lonelyGuest();
+    send({ t: "hello", p: PAGE, have: 0, caught: true });
+    send({ t: "pt", p: PAGE, away: true }); // (the burst is over)
+    for (let seq = 1; seq <= 8; seq++) {
+      send(hostAct(seq, 5000));
+      await pump(1000);
+    }
+    expect(view().cutOff).toBe(false);
+    expect(view().entries).toHaveLength(8);
+    send(hostAct(9, 1));
+    await settle();
+    expect(view().cutOff).toBe(true);
+  });
+
+  it("an honest catch-up of 200 of the longest strokes (a million points) is never cut off", async () => {
+    const { send, view } = await lonelyGuest();
+    send({ t: "hello", p: PAGE, have: 200, caught: true });
+    for (let seq = 1; seq <= 200; seq++) send(hostAct(seq, 5000));
+    await pump();
+    expect(view().cutOff).toBe(false);
+    expect(view().entries.length).toBeGreaterThan(0);
+    expect(w2Seq(view())).toBe(200);
+  });
+
+  it("a guest drawing while it catches up a page streams nothing live until it's caught up, so its 290 waiting don't cut it off", async () => {
+    const w = world();
+    w.open();
+    await pump();
+    w.close();
+    for (let i = 0; i < 250; i++) await tap(w.host, i / 1000);
+    for (let i = 0; i < 290; i++) await tap(w.guest, 0.5 + i / 1000);
+    await pump(1500);
+    const [h] = w.open();
+    h.held = true; // the host's hello has gone; its page will wait in its buffer
+    await settle(40); // (the hellos cross)
+    expect(ofType(h, "page")).toHaveLength(1);
+    expect(h.waiting).toBeGreaterThan(0);
+    w.guest.sync.startStroke("brush", BLUE, 18, [0.9, 0.9]);
+    for (let k = 0; k < 30; k++) {
+      w.guest.sync.addPoint([0.9, 0.9 - k / 100]);
+      await pump(50);
+    }
+    expect(ofType(w.guest.ch, "live")).toHaveLength(0);
+    h.held = false;
+    h.release();
+    await pump(2000);
+    w.guest.sync.endStroke();
+    await pump(2000);
+    expect(w.host.sync.getView().cutOff).toBe(false);
+    expect(w.guest.sync.getView().cutOff).toBe(false);
+    expect(await w.host.engine.drawn()).toHaveLength(250 + 290 + 1);
+    expect(await w.guest.engine.drawn()).toEqual(await w.host.engine.drawn());
+  });
+
+  it("your own browser keeps to the points allowance: ten 5,000-point strokes drawn fast all arrive, never cut off", async () => {
+    const w = world();
+    const [h] = w.open();
+    await pump();
+    for (let s = 0; s < 10; s++) {
+      w.host.sync.startStroke("brush", BLUE, 18, [0, 0]);
+      for (let k = 1; k < 5000; k++) w.host.sync.addPoint([k / 5000, s / 10]);
+      w.host.sync.endStroke();
+      await pump(200);
+    }
+    await pump(60_000);
+    expect(w.guest.sync.getView().cutOff).toBe(false);
+    expect(await w.guest.engine.drawn()).toEqual(await w.host.engine.drawn());
+    expect(await w.guest.engine.drawn()).toHaveLength(10);
+    // In any 10 s, at most 20,000 points in finished strokes went.
+    const acts = h.sent
+      .map((d, i) => ({ d, at: h.sentAt[i]! }))
+      .filter((x) => typeof x.d === "string" && (JSON.parse(x.d) as DoodleMessage).t === "act")
+      .map((x) => {
+        const m = JSON.parse(x.d as string) as Extract<DoodleMessage, { t: "act" }>;
+        return { at: x.at, n: m.a.k === "stroke" ? atob(m.a.pts).length / 4 : 0 };
+      });
+    for (const a of acts) {
+      const inWindow = acts.filter((b) => b.at >= a.at && b.at - a.at < 10_000);
+      expect(inWindow.reduce((n, b) => n + b.n, 0)).toBeLessThanOrEqual(20_000);
+    }
+  });
+});
+
+const w2Seq = (v: { entries: readonly Entry[]; flattenUpTo: number }) =>
+  Math.max(v.flattenUpTo, ...v.entries.map((e) => e.seq ?? 0));
+
+describe("#80 review: what arrives before the device copy has loaded is capped", () => {
+  it("held until the copy loads, then used; past an honest catch-up's worth it's dropped and counted (cut off)", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const inner = memoryCopyStore();
+    const slow: DoodleCopyStore = {
+      ...inner,
+      get: async (c, s) => {
+        await gate;
+        return inner.get(c, s);
+      },
+    };
+    const { h, send, view, w } = await lonelyGuest(world({ guestStore: slow }));
+    send({ t: "hello", p: PAGE, have: 3, caught: true });
+    for (let seq = 1; seq <= 3; seq++) send(hostAct(seq));
+    await settle();
+    expect(w.guest.sync.earlyQueued().messages).toBe(4);
+    // 32 MiB in all (a whole page's worth and more), then 50 small ones over it: dropped.
+    send("x".repeat(10)); // (one junk message kept: counted once)
+    h.send(new ArrayBuffer(16 * MIB));
+    await settle();
+    h.send(new ArrayBuffer(32 * MIB - w.guest.sync.earlyQueued().bytes));
+    for (let i = 0; i < 50; i++) send("x");
+    await settle();
+    const q = w.guest.sync.earlyQueued();
+    expect(q.messages).toBe(7);
+    expect(q.bytes).toBe(32 * MIB);
+    open();
+    await pump();
+    expect(view().entries).toHaveLength(3);
+    // The 51 dropped are counted (past 40 live a second): cut off.
+    expect(view().cutOff).toBe(true);
+    expect(w.guest.sync.earlyQueued().messages).toBe(0);
+  });
+
+  it("at most an honest catch-up's worth of messages wait (about 1,350)", async () => {
+    const gate = new Promise<void>(() => {});
+    const inner = memoryCopyStore();
+    const slow: DoodleCopyStore = { ...inner, get: async () => (await gate, null) };
+    const { send, w } = await lonelyGuest(world({ guestStore: slow }));
+    for (let i = 0; i < 5000; i++) send("x");
+    await settle();
+    const q = w.guest.sync.earlyQueued();
+    expect(q.messages).toBeGreaterThanOrEqual(1300);
+    expect(q.messages).toBeLessThanOrEqual(1400);
+  });
+
+  it("an honest catch-up's burst that arrives before the copy loads is all used, never cut off", async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const inner = memoryCopyStore();
+    const slow: DoodleCopyStore = {
+      ...inner,
+      get: async (c, s) => {
+        await gate;
+        return inner.get(c, s);
+      },
+    };
+    const { send, view } = await lonelyGuest(world({ guestStore: slow }));
+    send({ t: "hello", p: PAGE, have: 200, caught: true });
+    for (let seq = 1; seq <= 500; seq++) send(hostAct(seq));
+    await settle();
+    open();
+    await pump();
+    expect(view().cutOff).toBe(false);
+    expect(w2Seq(view())).toBe(500);
   });
 });

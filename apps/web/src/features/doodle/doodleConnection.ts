@@ -26,6 +26,8 @@ export interface DoodleConnectionLike {
   getState(): DoodleConnectionState;
   subscribe(fn: () => void): () => void;
   retry(): void;
+  /** A fresh connection even though it's connected (the catch-up never came, P10). */
+  restart(): void;
   drawWithThem(): void;
   destroy(): void;
 }
@@ -99,6 +101,13 @@ export class DoodleConnection implements DoodleConnectionLike {
   /** After "failed": a fresh connection (a new session, announced: the partner rebuilds their side too). */
   retry() {
     if (this.state.status !== "failed" || !this.active()) return;
+    this.closeLink();
+    this.startSession();
+  }
+
+  /** A fresh connection whatever its state (a new session, announced), while we're both in Doodle. */
+  restart() {
+    if (!this.active() || !this.mySession) return;
     this.closeLink();
     this.startSession();
   }

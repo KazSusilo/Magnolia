@@ -904,6 +904,8 @@ export class Room extends DurableObject<Env> {
             if (current.step === "dialed-in")
               return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
             if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
+            // Doodle (#80 P1): part 1 has no Finish or Lobby, so no Ready does anything in it.
+            if (current.step === "draw") return current;
             if (current.step === "suit-yourself") {
               // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
               const g = current.suitYourself;
@@ -1019,6 +1021,17 @@ export class Room extends DurableObject<Env> {
                   clash: false,
                   colourMatch: null,
                   dialedIn: DEFAULT_DIALED_IN,
+                };
+              // Doodle (#80 P1): straight to a blank page, with a new page number (never the last one).
+              if (b.picks.host === "draw")
+                return {
+                  ...b,
+                  activity: b.picks.host,
+                  step: "draw",
+                  ready: NOBODY_READY,
+                  clash: false,
+                  colourMatch: null,
+                  doodle: { page: newDoodlePage(b.doodle?.page), screen: "draw" },
                 };
               // Stacked (#68 P1): its settings screen with Normal.
               if (b.picks.host === "stacked")
@@ -1664,6 +1677,8 @@ export class Room extends DurableObject<Env> {
    * and only the parsed (validated, size-capped) fields. No storage, no reply: the cheapest path we have.
    */
   private relaySignal(ws: WebSocket, me: Attachment, signal: Signal) {
+    // Doodle's own connection (#80 P11): its setup messages only while the room is in Doodle; dropped otherwise.
+    if (signal.kind.startsWith("doodle-") && me.booth?.step !== "draw") return;
     const from = roleOf(me);
     for (const other of this.seated(ws)) {
       if (attachment(other).seat !== me.seat) send(other, { type: "signal", from, signal });
@@ -2479,6 +2494,14 @@ function randomInt(n: number): number {
   for (;;) {
     const x = crypto.getRandomValues(new Uint32Array(1))[0]!;
     if (x < limit) return x % n;
+  }
+}
+
+/** #80 P1: a page number, 1..2^31-1, from the secure generator, never `last` (anything for another page is ignored). */
+function newDoodlePage(last?: number): number {
+  for (;;) {
+    const page = randomInt(2 ** 31 - 1) + 1;
+    if (page !== last) return page;
   }
 }
 

@@ -1,8 +1,8 @@
 # 80: Doodle (draw together)
 
-**Status:** Draft (for the owner's approval) · **PRs:** part 1 (#80: this spec first, then the shared page), part 2
-(the pixel tools and pictures), part 3 (agreeing, the end, live); their numbers are set when they open · **Version:**
-the owner picks (a new activity: a minor version, released when all three are in)
+**Status:** Agreed (the owner, 2026-12-22); part 1 being built in #80 · **PRs:** part 1 (#80: the shared page), part
+2 (the pixel tools and pictures), part 3 (agreeing, the end, live); their numbers are set when they open ·
+**Version:** 1.5.0 when part 3 ships (the owner; each part's title starts `feat:`)
 
 ## Goal
 
@@ -64,8 +64,10 @@ The owner's picks from round 8 (more rounds, every size and both modes are in th
 ## How the drawing gets between you (the design, in plain words)
 
 - **The page lives in your two browsers, nowhere else.** Everything drawn (strokes, fills, pictures, selections,
-  Clear, the paper) travels over a new **direct channel** between your two browsers, beside the photos' one (#18): a
-  WebRTC data channel, encrypted like the video. Our server (the "room") never sees a line of it.
+  Clear, the paper) travels over a **direct connection** between your two browsers, made for Doodle (data only, no camera or mic),
+  opened when you're both in Doodle: a WebRTC data channel, encrypted like the video. Our server (the "room") only
+  passes on the setup messages, as for the call, and never sees a line of the drawing. Each browser also keeps its
+  own copy of the page on the device (P10), never on our servers.
 - **Why not through the room:** a stroke streams about 20 small messages a second while you draw; the room allows
   1,000 messages per person an hour (#40), so a minute of drawing would use it up, and every message would keep the
   room awake (server time is the tightest free allowance). Over the direct channel it's free and private.
@@ -132,13 +134,13 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
     counted toward P12's cut-off.
 - **P8. Undo and Redo, your own only.** Undo takes back your last action (a stroke, a fill, a cut, a picture, or a
   multi-step one such as a selection's lift and place, as one), on both screens. Your partner's actions are never in
-  your list. Redo puts it back **on top** (the mockup). A new action empties Redo. Up to your **last 50 actions**
+  your list. Redo puts it back **on top** (the mockup). A new action empties Redo. Up to your **last 100 actions**
   (Decisions). Undo is disabled with nothing to undo, Redo with nothing to redo. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and
   Ctrl/Cmd+Y.
   - Undoing a line your partner filled around leaves their fill as it was (a line-shaped gap where your line was):
     fills are pixels (Decisions).
-  - Attack: an undo for an action that isn't the sender's own, or past their last 50: ignored.
-  - Boundary: the 50th action back can be undone; the 51st can't.
+  - Attack: an undo for an action that isn't the sender's own, or past their last 100: ignored.
+  - Boundary: the 100th action back can be undone; the 101st can't.
 - **P9. Zoom and pan, your screen only.** Zoom's pop-over: − [%] + Fit; 100 % to 400 %, ×1.25 and ×0.8 around the
   middle; − disabled at 100 %, + at 400 %. While zoomed in, the chip "{N}%, on your screen only" with Fit. Ctrl/Cmd +
   = / + / − zoom, Ctrl/Cmd+0 fits; Space-drag or two fingers pan; pinch zooms. Your partner's page never moves.
@@ -152,15 +154,41 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
     host ignores a copy it already has).
   - **The host's browser numbers only once it's caught up:** a host that reloads waits to hear from the guest (or
     that the guest has nothing) before it numbers anything, so two different pages can't both be "page 1".
-  - **Both browsers closed:** the page is gone (nothing is stored anywhere; Save keeps a copy). Decisions.
+  - **A copy on each device** (the owner, D6): each browser keeps its own copy of the page in the browser's own
+    storage (IndexedDB; never on our servers): the drawing as one PNG (pictures included), its number, the paper and
+    the page number, at most **8 MB** (the catch-up's size), written after each finished action, **at most once a
+    second** (after the last change). It's keyed to the room's code and your seat, so another room or the other seat
+    never sees it.
+    - **Restored** only into the same room, the same seat and the same page number (a reload, or both of you coming
+      back while the room is open), as a whole-page catch-up: then the two browsers compare numbers as above, and
+      **the higher number wins** (the host is the only one who numbers, so a higher number always has everything a
+      lower one has: the host's order wins). Equal numbers: nothing to send. A host that restored a copy still waits
+      to hear from the guest before numbering (its last second may not have been saved).
+    - **Cleared** (1) when you leave Doodle normally (Lobby on the last look, part 3; or Leave), (2) when the room
+      ends (your browser is told), and (3) on any visit to Magnolia: every copy older than **8 hours** (a room's
+      longest life) or whose room this browser no longer has a seat key for (it forgets that 30 minutes after you
+      were last in the room, #12) is deleted.
+    - Both browsers closed and not back while the room is open (or the copy cleared): the page is gone; Save keeps
+      a picture.
+    - No server cost: nothing new is sent or stored on our side.
   - **Drawing while your partner is away** (or the connection is down): you can keep drawing; it's sent when you're
     connected again, on top of anything they drew meanwhile, up to **300** waiting actions (then the tools wait:
     "Waiting for your partner to come back"). Clear, Paper and Finish need your partner (P21). Decisions.
-- **P11. No direct connection yet.** The channel exists once you've **both turned your camera on** (as the photos,
-  #18, and consent first, #47: nothing connects your browser to your partner's without your click). Until then you
-  draw on your own page, with a line on the page: "Turn on your camera to draw together" (yours is off) or "Waiting
-  for your partner to turn on their camera"; when it connects, the two pages join (the host's first, the guest's on
-  top). Decisions.
+- **P11. The direct connection for drawing (no camera needed).** When you're both in Doodle (you both pressed Ready
+  on it), your two browsers connect directly for the drawing, **with or without cameras**, with no extra warning (the
+  owner: "No need to warn it's fine"). It's its own data-only connection (no camera or mic), set up through the room
+  like the call (the room passes these setup messages only while its step is Doodle), and closed when you leave
+  Doodle.
+  - Nothing connects before you're both in Doodle: in the lobby or any other step, no Doodle connection and no
+    Doodle setup messages (tested by counting them).
+  - **A different person in your partner's seat** (a new device, or a stranger with the code) ends it, as the call
+    (#47): the page stays on your screen, the line "Someone new took your partner's seat" with a **Draw with them**
+    button shows, and nothing is sent to them until you press it.
+  - Your partner's browser can see your network address (roughly your city), as on a call; the privacy notice says
+    so (SECURITY.md).
+  - Until it's connected you can draw on your own page (P10's waiting actions); when it connects, the pages join
+    (the host's first, the guest's on top). If it can't connect (a network that blocks direct connections; there's no
+    relay yet): "Couldn't connect to your partner to draw together" with **Try again**.
 - **P12. Limits on the channel, both ways.** Each browser keeps to these when it sends, and counts what arrives:
   - Live (strokes and the pointer): at most 20 messages and 120 points a second; a stroke at most 5,000 points (a
     longer one is finished and a new one carries on from its last point).
@@ -229,8 +257,8 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
     HTML).
   - Your own screen shows the same re-saved picture your partner gets (so both are identical).
 - **P20. Pictures stay between you.** A pasted picture goes only to your partner's browser, over the encrypted
-  channel; never to our server, never to the stats; it's gone from both when the page is (Lobby, both closed). Save
-  puts it in your own file only.
+  channel; never to our server, never to the stats. It's in each device's own copy of the page (P10) until that's cleared
+  (Lobby, Leave, the room ending, or 8 hours / no seat key). Save puts it in your own file only.
 
 **Agreeing, the end, and live (P21–P28: part 3)**
 
@@ -305,7 +333,7 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
 1. **#80, the shared page** (this PR, once the spec is approved): the room's Doodle step behind the preview switch
    (P1); the layout and the real tiles (P2); the page, the brush and its pop-over, the eraser (P3–P5); the direct
    channel with its message format, the numbered list, streaming strokes and the pointer (P6–P7); undo and redo (P8);
-   zoom, pan and pinch (P9); reload and catch-up (P10); the no-connection lines (P11); every limit and the cut-off for
+   zoom, pan and pinch (P9); reload, catch-up and the device copy (P10); Doodle's own direct connection, no camera needed (P11); every limit and the cut-off for
    the live traffic (P12); Save (P13); the keys and labels (P14). The list's kinds include `clear` and `paper` from
    the start, so the order rules are tested once, though their buttons come in part 3.
 2. **The pixel tools and pictures**: the bucket, the colour picker, the magic wand, select with its handles, pictures
@@ -385,8 +413,8 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
 ## Not in scope
 
 - Three or more people; layers; text, shapes, lines or stickers; stylus pressure; drawing with the keyboard.
-- Keeping drawings anywhere but your own Save (no gallery, no server copy, no replay).
-- A data-only connection with cameras off (Decisions: kept to the camera rule).
+- Keeping drawings anywhere but your own Save and each device's short-lived copy (no gallery, no server copy, no
+  replay).
 - The relay (TURN) itself: still the #38 design, not built. Doodle's numbers for it are below.
 - A tolerance control, a "only your own lines" select (both dropped by the owner, rounds 5 and 7).
 - The cross-game list (#after-games roadmap).
@@ -417,29 +445,33 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
 | The loop                     | Drawn by hand, the ripple ending, hands × 1.05 (rounds 6–8)                                                                                                       |
 | Pointer                      | Your partner's while over the page, dimmed after 3 s (round 2)                                                                                                    |
 
-**Open: for the owner (each with a recommendation)**
+**Asked in this spec, answered by the owner (2026-12-22)**
 
-| #   | Question                                            | Recommendation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Where do the requests travel?                       | **Clear and Paper over the direct channel; Finish, Keep drawing and Lobby through the room.** Cost barely decides it (through the room, about 10 requests a session add ~25 messages, about 1.3 requests of the 100,000 a day, and up to ~12 GB-s of the 13,000 GB-s of awake time): **order** does. Clear and Paper change the page, so they must land at the same point among the strokes on both screens, which only the numbered list can promise. Finish, Keep drawing and Lobby change the room's screen, must survive a reload, and reuse the other games' tested code (Dialed In's Lobby / Again). |
-| D2  | With a camera off, how does the drawing get across? | **Keep the camera rule:** the channel exists once you've both turned your camera on (#47, consent first; the relay's design gives passes with the call too). Until then you draw on your own page and see "Turn on your camera to draw together" / "Waiting for your partner to turn on their camera"; it joins up when you connect. (The alternative, Ready on Doodle counting as agreeing to connect without the camera, is a new kind of connection and a change to #47.)                                                                                                                               |
-| D3  | Drawing while your partner is away?                 | **Yes**, sent when you're connected again, up to 300 waiting actions (like drawing while they step out); Clear, Paper and Finish wait for them. (Alternative: the page freezes, as the games do while someone's away.)                                                                                                                                                                                                                                                                                                                                                                                     |
-| D4  | How far back can Undo go?                           | **Your last 50 actions** (the mockup: no limit). Older ones are flattened into the page on both screens, which keeps memory and the re-draw after an undo small on phones. Redo puts it back on top, as the mockup.                                                                                                                                                                                                                                                                                                                                                                                        |
-| D5  | After a whole-page catch-up (one of you reloaded)?  | **Both undo lists start again from there.** (Alternative: send the history too: much bigger, much more code, for a rare case.) A short drop that only needs the missed actions keeps them.                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| D6  | When both of you close the page?                    | **It's gone:** nothing stored anywhere, so Save is how you keep it. (Alternative: a copy in each browser for the room's life; but pasted photos would then sit on the device, which matters on a shared computer.)                                                                                                                                                                                                                                                                                                                                                                                         |
-| D7  | Undoing a line your partner filled around           | **Their fill stays as it was** (a gap where your line was), as the mockup works: fills are pixels. (Alternative: re-work fills on undo, which breaks "the same pixels on both".)                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| D8  | The 1-px stroke edge between two different browsers | **Accept it** (it's invisible; fills and pictures are exact). Strokes as pixels would be 100s of times bigger.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| D9  | Pasted pictures: sizes and kinds                    | **As P19:** PNG, JPEG, GIF or WebP up to 20 MB and 40 megapixels; fitted inside 1600 × 1200; re-saved to at most 2 MB (JPEG 0.9 without see-through parts, else PNG); SVG refused (it can carry code).                                                                                                                                                                                                                                                                                                                                                                                                     |
-| D10 | A lifted selection bigger than 2 MB                 | **Send the box instead**, each screen cuts it from its own page (only P7's stroke edges can differ). Rare: only a box full of photos.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| D11 | New lines the mockup never needed                   | **These words** (honest users rarely or never see them): "Turn on your camera to draw together"; "Waiting for your partner to turn on their camera"; "Waiting for your partner to come back" (300 actions waiting); "One moment, your last pictures are still on their way" (over the heavy allowance); "That picture can't be added" (a wrong or too-big file); "Drawing paused: too much came from your partner's browser" (P12's cut-off); Clear and Paper's buttons disabled while your partner isn't connected, titled "Your partner needs to be here".                                               |
-| D12 | The last look's status line                         | **In your partner's colour's ink, like the request pop-up** (the mockup's is a fixed pink, left from its pink pretend partner). Or keep the pink.                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| D13 | Doodle's page address                               | **`/doodle`** (the name, as `/stacked`); the code's id stays `draw`. The home card's current `/draw` link changes with it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| D14 | `doodle_done`'s values                              | **As P28** (minutes, actions and pictures per person, the paper, clears): enough to see how long and how much couples draw and whether pictures are used. No content of any kind.                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| D15 | The split                                           | **As "The three PRs"** (Paper with Clear in part 3; zoom in part 1).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| #   | Question                                  | Answer (and who decided)                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Where do the requests travel?             | Clear and Paper over the direct channel (ordered with the strokes); Finish, Keep drawing and Lobby through the room (the owner accepted the recommendation). Cost barely decides it (about 1.3 requests and ~12 GB-s a session through the room); order does.                                                                                                                                                                                                                               |
+| D2  | With a camera off?                        | **No camera needed** (the owner; changed from the recommendation): being in Doodle together opens its own data-only direct connection, with no extra warning; a new person in the seat still ends it until you press Draw with them (P11).                                                                                                                                                                                                                                                  |
+| D3  | Drawing while your partner is away?       | Yes, sent when you're connected again, up to 300 waiting actions; Clear, Paper and Finish wait for them (the owner).                                                                                                                                                                                                                                                                                                                                                                        |
+| D4  | How far back can Undo go?                 | **Your last 100 actions** (the owner; the recommendation was 50). Older ones are flattened into the page on both screens. Redo puts it back on top.                                                                                                                                                                                                                                                                                                                                         |
+| D5  | After a whole-page catch-up?              | Both undo lists start again from there (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| D6  | When both of you close the page?          | **A copy on each device** (the owner, changed twice the same day: first "nothing saved anywhere", then a device copy): IndexedDB, nothing on our servers; saved at most once a second, at most 8 MB; keyed to the room and seat; restored only there, then the higher number wins; cleared on leaving Doodle, the room ending, and on any visit for copies over 8 h old or without a seat key (P10). In part 1, with the catch-up it reuses.                                                |
+| D7  | Undoing a line your partner filled around | Their fill stays as it was (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| D8  | The 1-px stroke edge between browsers     | Accepted.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| D9  | Pasted pictures                           | As P19 (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| D10 | A lifted selection over 2 MB              | Sent as the box (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| D11 | New lines the mockup never needed         | Accepted, with D2's change: "Someone new took your partner's seat" and Draw with them; "Couldn't connect to your partner to draw together" and Try again; "Waiting for your partner to come back"; "One moment, your last pictures are still on their way"; "That picture can't be added"; "Drawing paused: too much came from your partner's browser"; Clear and Paper disabled while your partner isn't connected, titled "Your partner needs to be here". The two camera lines are gone. |
+| D12 | The last look's status line               | In your partner's colour's ink, like the request pop-up (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| D13 | Doodle's page address                     | `/doodle`; the code's id stays `draw` (the owner).                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| D14 | `doodle_done`'s values                    | As P28 (accepted).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| D15 | The split                                 | As "The three PRs" (accepted); the device copy goes in part 1.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -   | Version                                   | 1.5.0 when part 3 ships (the owner).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Cost and abuse (the 5 questions)
 
 - **Cost: the room (Cloudflare Workers and Durable Objects, free plan).**
+  - Setting up Doodle's connection: about 20–60 small setup messages each time you come in (as a call's), 1–3
+    requests; then nothing.
+  - The device copy costs nothing on our side.
   - Drawing sends **nothing** to the room: an hour of drawing is 0 messages, so the room sleeps (keep-alive pings
     are free auto-replies). A session's room messages: Ready ×2 in, Finish ×2, the last look's picks ×2, with Keep
     drawing a few more: about 6–10 messages, **under 1 request** of the 100,000 a day (20 messages count as 1), and 3–5
@@ -471,9 +503,12 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
     (4 + 1 + 8 MB) = ~50 MB, under R5's 60 MB. **For the relay PR:** a whole 8-hour relayed session with Doodle at
     its worst is ~13.2 GB, over R6's 12 GB, so R6 should become 14 GB then (written into #38's design when it's built).
 
-- **Finding things:** the drawing exists only in the two seated browsers and travels only over the call between two
-  people who both clicked Turn on camera. A stranger who takes a free seat with a leaked code gets nothing: a new
-  person ends your side of the call until you click again (#47). The room knows only Doodle's page number and screen.
+- **Finding things:** the drawing exists only in the two seated browsers (and each one's device copy) and travels
+  only over Doodle's direct connection between the two people who are both in Doodle. A stranger who takes a free
+  seat with a leaked code gets nothing: a new person ends it until you press Draw with them (P11). The device copy is
+  keyed to the room and seat and cleared as P10 says; on a shared computer, the next person in the same browser could
+  read a copy until it's cleared (at most 30 minutes after you were last in the room without a Leave): accepted, in
+  the privacy notice. The room knows only Doodle's page number and screen.
 - **Bothering the partner:** requests at most 1 a second, a newer paper one replacing the old; nothing on your page
   changes for everyone without your Agree, and your browser checks that itself (a modified host browser can't clear
   your page or change the paper without it); undo only for the sender's own actions; the pointer's tag is the room's
@@ -497,14 +532,14 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
 | Oversized fills, pictures, lifts or catch-ups                                                      | Sizes checked before opening: 240 KB, 2 MB, 8 MB; a picture's header at most 1600 × 1200; a catch-up exactly 1600 × 1200 | web unit (1, 2)                                     |
 | Malformed messages (unknown kinds, NaN, points outside 0–1, wrong page number, a guest's "number") | One schema for every message (like the photo channel's), ignored and counted                                             | shared: the format, fuzzed (1)                      |
 | A modified host clearing your page or changing the paper without your Agree                        | Each browser checks the request and the Agree it saw                                                                     | shared (3)                                          |
-| A partner undoing your actions                                                                     | Undo only for the sender's own actions, within their last 50                                                             | shared (1)                                          |
+| A partner undoing your actions                                                                     | Undo only for the sender's own actions, within their last 100                                                            | shared (1)                                          |
 | Old messages after Lobby / a new page                                                              | The room's page number                                                                                                   | shared, realtime (1)                                |
-| A stranger getting the drawing                                                                     | Only over the call; a new person ends your side of it (#47)                                                              | existing call tests; e2e (1)                        |
+| A stranger getting the drawing                                                                     | Only over Doodle's connection while both are in Doodle; a new person ends it until Draw with them                        | existing call tests; e2e (1)                        |
 | The drawing reaching our server                                                                    | The room has no drawing message; unknown messages are refused, anything over 16 KB too                                   | realtime (1)                                        |
 | Where a photo was taken leaking (its hidden data)                                                  | Every pasted picture is redrawn and saved again: only pixels                                                             | web unit: a photo with location in, none out (2)    |
 | A malicious file (SVG with code, a fake picture, a 30,000 × 30,000 "bomb")                         | Its first bytes, never SVG, 20 MB, 40 megapixels by its header before opening, drawn only on the page                    | web unit; e2e file chooser (2)                      |
 | Request spam and pop-up flicker                                                                    | 1 a second; a newer paper request replaces                                                                               | shared (3)                                          |
-| A phone running out of memory                                                                      | Undo window of 50; actions beyond it flattened; at most 200 kept for catch-up; pictures at most 1600 × 1200              | web unit; a real phone on a preview deploy (1)      |
+| A phone running out of memory                                                                      | Undo window of 100; actions beyond it flattened; at most 200 kept for catch-up; pictures at most 1600 × 1200             | web unit; a real phone on a preview deploy (1)      |
 | A huge fill freezing your partner's screen                                                         | The receiver never works fills out, it paints the pixels it's given (240 KB at most)                                     | web unit (2)                                        |
 | Keeping the room awake by drawing                                                                  | Drawing never touches the room                                                                                           | realtime / e2e: a drawn minute, 0 room messages (1) |
 | A relay bill (later)                                                                               | None today; later #38's server-side rules                                                                                | the relay PR                                        |
@@ -513,33 +548,41 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
 
 Lanes: shared and web unit tests (vitest; pixel maths on plain pixel arrays, so no canvas is needed), realtime
 (vitest in the Workers runtime), e2e (Playwright). #75's lanes: Doodle's long tests are `@game` (Chrome only); its
-one `@smoke` test runs in all four browsers; the two-person drawing tests need the fake camera (the channel needs
-the call), so they're `@media` (Chrome and Firefox lanes; Safari has no fake camera). Doodle has no game timers, so
+one `@smoke` test runs in all four browsers; no camera is needed (D2), so two-person drawing tests run in the normal
+lanes (`@game` in Chrome, the `@smoke` one everywhere), never `@media`. Doodle has no game timers, so
 the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing rule). Browser tests stay silent
 (`silentAudio.ts`). Each promise gets a planted bug in mutation testing.
 
-| Promise | Tests (part)                                                                                                                                                                                                              |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | realtime (Ready to the page, a new page number each time, refused when not available, behind the switch) (1); `@smoke` (lobby to a blank page, every browser) (1)                                                         |
-| P2      | web (the geometry's numbers at each size); e2e `@game` (no scrolling at 1280 × 800, 1200 × 800, 390 × 844); the fidelity reviews (1)                                                                                      |
-| P3–P5   | shared (rounding to 1/32 px, the wire points); web (the pop-over, presets, Recent's rules, hex, sizes, [ and ], the eraser's layer) (1)                                                                                   |
-| P6      | shared (batches and points per second); web (the pen: dims at 3 s, hidden on leaving, size at zoom); `@media` (a stroke shows on the other screen while drawn; a pinch drops it on both) (1)                              |
-| P7      | shared (the numbered list as a pure model: host and guest, pending on top, in-order, a guest's number ignored, malformed messages); `@media` (both saves identical in Chrome; in Firefox, identical but stroke edges) (1) |
-| P8      | shared (own only, 50 and 51, Redo on top, a new action empties Redo, multi-step as one, an undo for someone else's ignored) (1); `@media` (undo shows on both) (1)                                                        |
-| P9      | web (zoom steps, 100 % and 400 %, Fit, the chip, keys, pinch); e2e `@game` (pinch on a phone-sized page) (1)                                                                                                              |
-| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@media` (a reload mid-drawing gets the page back; both closed: blank) (1)                             |
-| P11     | web (the two lines); `@smoke` (Safari, no camera: draw alone, the line shows) (1)                                                                                                                                         |
-| P12     | shared (each allowance at, one over, after its window; 2× cuts off; a stroke at 5,000 points carries on); realtime (a drawing message refused) (1)                                                                        |
-| P13     | web (1600 × 1200, the paper in it, the name, the toast); `@media` (the file is a 1600 × 1200 PNG) (1)                                                                                                                     |
-| P14     | web (every key, ignored while typing, the labels and titles, pop-overs closing); e2e accessibility check on the page (1)                                                                                                  |
-| P15–P17 | web (the flood, tolerance 48, the soft edge's numbers, under and over, inside a selection, the mockup's measured pixel counts as fixtures, runs and the mask both ways, 240 KB); `@media` (a fill identical on both) (2)  |
-| P18     | web (box minimum, lift and place as one undo, resize 3 %, the snap at 0.07 rad, the touch bar's labels, the 2 MB fallback) (2)                                                                                            |
-| P19–P20 | web (first bytes, SVG refused, 20 MB, 40 megapixels before opening, upright, fitted, 2 MB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop); `@media` (a picture arrives) (2)                |
-| P21–P23 | shared (the request rules: both ask, replace, Not now, Cancel, an Agree for a replaced one, 1 a second, the agree check); web (every pop-up line and its tint); `@media` (Clear and Paper on both) (3)                    |
-| P24     | realtime (Finish both, Keep drawing, Lobby, the clash, alone after 30 s, a reload onto the last look); web (the last look's layouts and lines); `@smoke` (Finish to Lobby, every browser) (3)                             |
-| P25–P27 | web (the card, sixth, blue, 3 and 3; the page's words; the loop's every moment, silent, still, off screen and hidden); e2e (card to page to a room on Doodle; a phone) (3)                                                |
-| P28     | web (in All and Co-op, the lists agree, Random lands on it with its number fixed; the events, `doodle_done` once from the host, the allow-list); realtime (picked and rolled with no switch) (3)                          |
+| Promise | Tests (part)                                                                                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1      | realtime (Ready to the page, a new page number each time, refused when not available, behind the switch) (1); `@smoke` (lobby to a blank page, every browser) (1)                                                        |
+| P2      | web (the geometry's numbers at each size); e2e `@game` (no scrolling at 1280 × 800, 1200 × 800, 390 × 844); the fidelity reviews (1)                                                                                     |
+| P3–P5   | shared (rounding to 1/32 px, the wire points); web (the pop-over, presets, Recent's rules, hex, sizes, [ and ], the eraser's layer) (1)                                                                                  |
+| P6      | shared (batches and points per second); web (the pen: dims at 3 s, hidden on leaving, size at zoom); `@game` (a stroke shows on the other screen while drawn; a pinch drops it on both) (1)                              |
+| P7      | shared (the numbered list as a pure model: host and guest, pending on top, in-order, a guest's number ignored, malformed messages); `@game` (both saves identical in Chrome; in Firefox, identical but stroke edges) (1) |
+| P8      | shared (own only, 100 and 101, Redo on top, a new action empties Redo, multi-step as one, an undo for someone else's ignored) (1); `@game` (undo shows on both) (1)                                                      |
+| P9      | web (zoom steps, 100 % and 400 %, Fit, the chip, keys, pinch); e2e `@game` (pinch on a phone-sized page) (1)                                                                                                             |
+| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@game` (a reload mid-drawing gets the page back; both closed: blank) (1)                             |
+| P11     | web (no connection before both are in Doodle; a new person ends it; Draw with them; Try again); realtime (Doodle setup messages passed only in Doodle); `@smoke` (two people draw, every browser, no camera) (1)         |
+| P12     | shared (each allowance at, one over, after its window; 2× cuts off; a stroke at 5,000 points carries on); realtime (a drawing message refused) (1)                                                                       |
+| P13     | web (1600 × 1200, the paper in it, the name, the toast); `@game` (the file is a 1600 × 1200 PNG) (1)                                                                                                                     |
+| P14     | web (every key, ignored while typing, the labels and titles, pop-overs closing); e2e accessibility check on the page (1)                                                                                                 |
+| P15–P17 | web (the flood, tolerance 48, the soft edge's numbers, under and over, inside a selection, the mockup's measured pixel counts as fixtures, runs and the mask both ways, 240 KB); `@game` (a fill identical on both) (2)  |
+| P18     | web (box minimum, lift and place as one undo, resize 3 %, the snap at 0.07 rad, the touch bar's labels, the 2 MB fallback) (2)                                                                                           |
+| P19–P20 | web (first bytes, SVG refused, 20 MB, 40 megapixels before opening, upright, fitted, 2 MB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop); `@game` (a picture arrives) (2)                |
+| P21–P23 | shared (the request rules: both ask, replace, Not now, Cancel, an Agree for a replaced one, 1 a second, the agree check); web (every pop-up line and its tint); `@game` (Clear and Paper on both) (3)                    |
+| P24     | realtime (Finish both, Keep drawing, Lobby, the clash, alone after 30 s, a reload onto the last look); web (the last look's layouts and lines); `@smoke` (Finish to Lobby, every browser) (3)                            |
+| P25–P27 | web (the card, sixth, blue, 3 and 3; the page's words; the loop's every moment, silent, still, off screen and hidden); e2e (card to page to a room on Doodle; a phone) (3)                                               |
+| P28     | web (in All and Co-op, the lists agree, Random lands on it with its number fixed; the events, `doodle_done` once from the host, the allow-list); realtime (picked and rolled with no switch) (3)                         |
 
 ## Changes
 
 - 2026-12-22: drafted from mockup rounds 1–8 and the handoff of locked decisions, for the owner's approval.
+- 2026-12-22: **agreed by the owner** with these answers: D2 changed (no camera needed: being in Doodle together
+  opens its own data-only connection, no warning; a new person in the seat ends it); D3 yes; D4 undo 100 (was 50);
+  D6 first "nothing saved anywhere", then (the same day) a copy on each device in IndexedDB with its save, restore,
+  reconcile and clearing rules (P10), in part 1; D13 `/doodle`; version 1.5.0 when part 3 ships; every other
+  recommendation accepted. P11, P20, the cost and abuse answers and the test plan changed with them (the drawing
+  tests no longer need the fake camera, so they're `@game` and `@smoke`, not `@media`). New lines for D2: "Someone new
+  took your partner's seat" / Draw with them, "Couldn't connect to your partner to draw together" / Try again (closest
+  to the call's own notice and Try again).

@@ -139,12 +139,33 @@ export function Tile({
   );
 }
 
-export function Chip({ children, pal }: { children: ReactNode; pal?: Pal }) {
+export function Chip({
+  children,
+  pal,
+  ask,
+}: {
+  children: ReactNode;
+  pal?: Pal;
+  /** Round 8 (final): a request (Not now, Agree) from this person: two lines, the words then the buttons, on the
+   * page's card tinted 18 % with their colour and ringed in it; the words in the page's text colour (AA in every room
+   * colour, light and dark: 9.3:1 or more). */
+  ask?: Pal;
+}) {
+  const style: CSSProperties | undefined = ask
+    ? {
+        background: `color-mix(in srgb, ${ask.colour} 18%, var(--card))`,
+        color: "var(--foreground)",
+        boxShadow: `0 0 0 2px ${ask.colour}, 0 3px 0 var(--edge)`,
+      }
+    : pal
+      ? { background: pal.tint, color: pal.ink }
+      : undefined;
   return (
     <span
       role="status"
-      className="dd-pop inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-[18px] bg-card px-3.5 py-1.5 text-xs font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)] sm:text-sm"
-      style={pal ? { background: pal.tint, color: pal.ink } : undefined}
+      data-ask={ask ? "" : undefined}
+      className={`dd-pop inline-flex items-center justify-center gap-x-2 gap-y-1 rounded-[18px] bg-card px-3.5 py-1.5 text-xs font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)] sm:text-sm ${ask ? "flex-col gap-y-1.5 py-2 text-center" : "flex-wrap"}`}
+      style={style}
     >
       {children}
     </span>

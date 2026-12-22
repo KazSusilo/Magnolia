@@ -1,6 +1,6 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), rounds 5 to 7: Doodle's page picture, as Stacked's (StackedPicture): one card that
+// MOCKUP (exp/doodle-mockups), rounds 5 to 8: Doodle's page picture, as Stacked's (StackedPicture): one card that
 // never changes size, silent, looping; off screen (or in a hidden tab) it stops and carries on from where it was; with
 // less motion, one still picture (the finished drawing).
 //
@@ -10,7 +10,8 @@
 // then the hills; your partner draws the sun with its rays, a picture frame and two flowers (stem, leaves, petals,
 // middle). You paste a photo (a made-up landscape), move it onto the frame, turn it (the angle showing) and fit it in.
 // Both pointers leave; the finished piece stays for 2.5 s; then it's cleared, back to the blank page the loop starts
-// on (no jump). Two endings (the panel): you rub the whole page out, or Clear page's ripple wipes it clean.
+// on (no jump): Clear page's ripple from the middle wipes it clean (round 8: the only ending; the hands 5 % slower;
+// your partner's pointer says "Partner"; the pointers in the people's colours, as the panel sets them).
 import { COLOURS } from "@magnolia/shared";
 import { Brush, Eraser, MousePointer2, PaintBucket } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -19,7 +20,8 @@ const BLUE = COLOURS.find((c) => c.id === "blue")!;
 const PINK = COLOURS.find((c) => c.id === "pink")!;
 
 type Pt = [number, number];
-export type Erase = "sweep" | "ripple";
+/** Round 8: the hands about 5 % slower (moves, lines, the turn), the pauses as they were. */
+const SLOW = 1.05;
 /** The picture's clock ticks every 40 ms (25 frames a second); everything below is in milliseconds. */
 const TICK_MS = 40;
 
@@ -118,7 +120,7 @@ function person(start: Pt): Person {
 function move(p: Person, to: Pt, tool: Tool = p.tool, extra = 0) {
   const from = p.pos;
   const d = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const ms = Math.min(620, 170 + d * 1.5) + extra;
+  const ms = (Math.min(620, 170 + d * 1.5) + extra) * SLOW;
   const bend = (Math.sin(from[0] * 0.13 + to[1] * 0.07) > 0 ? 1 : -1) * Math.min(14, d * 0.08);
   const nx = d ? -(to[1] - from[1]) / d : 0;
   const ny = d ? (to[0] - from[0]) / d : 0;
@@ -150,7 +152,7 @@ function draw(p: Person, raw: Pt[], colour: string, width: number, speed = 0.19,
   move(p, pts[0]!, "brush");
   const cum = cumOf(pts);
   const total = cum[cum.length - 1]!;
-  const ms = Math.max(140, total / speed);
+  const ms = Math.max(140, total / speed) * SLOW;
   const t0 = p.clock;
   p.lines.push({ t0, t1: t0 + ms, pts, cum, colour, width });
   p.segs.push({ t0, t1: t0 + ms, tool: "brush", at: (t) => upTo(pts, cum, total * mj((t - t0) / ms)).end });
@@ -201,7 +203,7 @@ you.marks.turn0 = you.clock;
 // (Turning: the hand goes round the photo's middle.)
 {
   const t0 = you.clock;
-  const ms = 820;
+  const ms = 820 * SLOW;
   you.segs.push({
     t0,
     t1: t0 + ms,
@@ -280,36 +282,6 @@ const CLEAR_AT = DONE + 2500;
 
 // The endings. (a) You come back and rub the whole page out, quick strokes back and forth; (b) Clear page: a ripple
 // from the middle wipes it clean.
-const rubber = person([-100, 60]);
-rubber.clock = CLEAR_AT;
-const RUB = 84;
-{
-  const rows = [36, 108, 180, 252];
-  move(rubber, [44, rows[0]!], "eraser");
-  rows.forEach((y, i) => {
-    const to: Pt = [i % 2 ? 44 : 356, y];
-    const from = rubber.pos;
-    const cum = cumOf([from, to]);
-    const ms = 360;
-    const t0 = rubber.clock;
-    rubber.lines.push({ t0, t1: t0 + ms, pts: [from, to], cum, colour: "#000", width: RUB });
-    rubber.segs.push({ t0, t1: t0 + ms, tool: "eraser", at: (t) => upTo([from, to], cum, cum[1]! * mj((t - t0) / ms)).end });
-    rubber.clock += ms;
-    rubber.pos = to;
-    if (i < rows.length - 1) {
-      const next: Pt = [to[0], rows[i + 1]!];
-      const c2 = cumOf([to, next]);
-      const t1 = rubber.clock;
-      rubber.lines.push({ t0: t1, t1: t1 + 140, pts: [to, next], cum: c2, colour: "#000", width: RUB });
-      rubber.segs.push({ t0: t1, t1: t1 + 140, tool: "eraser", at: (t) => upTo([to, next], c2, c2[1]! * mj((t - t1) / 140)).end });
-      rubber.clock += 140;
-      rubber.pos = next;
-    }
-  });
-  pause(rubber, 120);
-  move(rubber, [-100, 230], "eraser");
-}
-const RUB_END = rubber.clock;
 const ripple = person([-100, 150]);
 ripple.clock = CLEAR_AT;
 move(ripple, [200, 150], "eraser");
@@ -321,9 +293,9 @@ move(ripple, [-100, 120], "eraser");
 const RIPPLE_END = Math.max(ripple.clock, RIPPLE_AT + RIPPLE_MS);
 
 const loop = (ms: number) => Math.ceil(ms / TICK_MS) * TICK_MS;
-const ENDS: Record<Erase, number> = { sweep: loop(RUB_END + 400), ripple: loop(RIPPLE_END + 400) };
+const LENGTH = loop(RIPPLE_END + 400);
 /** (For the tests and the screenshots.) */
-export const PICTURE = { DONE, CLEAR_AT, ENDS, TICK_MS };
+export const PICTURE = { DONE, CLEAR_AT, LENGTH, TICK_MS };
 
 const path = (pts: Pt[]) =>
   pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join("");
@@ -370,11 +342,13 @@ function useClock(el: React.RefObject<HTMLElement | null>): { t: number; still: 
   return { t, still: isStill, fixed };
 }
 
-export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
+type Pal = { colour: string; ink: string };
+
+export function DoodlePicture({ you: me, partner }: { you: Pal; partner: Pal }) {
   const el = useRef<HTMLDivElement>(null);
   const id = useId().replace(/:/g, "");
   const { t: clock, still, fixed } = useClock(el);
-  const L = ENDS[erase];
+  const L = LENGTH;
   // With less motion: the finished drawing, nobody on the page.
   const t = fixed !== null ? fixed % L : still ? DONE + 600 : clock % L;
 
@@ -394,16 +368,15 @@ export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
   const placing = pasted && t < m.placed!;
   const turning = t >= m.turn0! && t < m.turn1! + 200;
   const fillK = t < m.fill! ? -1 : mj((t - m.fill!) / 520);
-  const cleared = t >= (erase === "sweep" ? RUB_END : RIPPLE_AT + RIPPLE_MS);
-  const rippleK = erase === "ripple" && t >= RIPPLE_AT ? Math.min(1, (t - RIPPLE_AT) / RIPPLE_MS) : 0;
+  const cleared = t >= RIPPLE_AT + RIPPLE_MS;
+  const rippleK = t >= RIPPLE_AT ? Math.min(1, (t - RIPPLE_AT) / RIPPLE_MS) : 0;
   const rippleR = 260 * (1 - (1 - rippleK) ** 3);
 
   const lines = [...you.lines, ...them.lines];
-  const rubs = erase === "sweep" ? rubber.lines : [];
   const pointers: Array<{ p: { at: Pt; tool: Tool } | null; col: { colour: string; ink: string }; label: string }> = [
-    { p: pointerAt(you, t), col: BLUE, label: "You" },
-    { p: pointerAt(them, t), col: PINK, label: name },
-    { p: pointerAt(erase === "sweep" ? rubber : ripple, t), col: BLUE, label: "You" },
+    { p: pointerAt(you, t), col: me, label: "You" },
+    { p: pointerAt(them, t), col: partner, label: "Partner" },
+    { p: pointerAt(ripple, t), col: me, label: "You" },
   ];
 
   const page = (
@@ -423,14 +396,6 @@ export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
         </linearGradient>
         <mask id={`${id}-wipe`} maskUnits="userSpaceOnUse" x="-20" y="-20" width="440" height="340">
           <rect x="-20" y="-20" width="440" height="340" fill="#fff" />
-          {rubs.map((l, i) => {
-            const d = linePath(l, t);
-            return (
-              d && (
-                <path key={i} d={d} fill="none" stroke="#000" strokeWidth={l.width} strokeLinecap="round" strokeLinejoin="round" />
-              )
-            );
-          })}
           {rippleK > 0 && (
             <path
               d={path(
@@ -471,7 +436,7 @@ export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
                 <path d="M0 36 Q30 30 60 36 V44 H0Z" fill="#4c8fc9" />
               </svg>
               {placing && (
-                <g fill="#fff" stroke={BLUE.colour} strokeWidth="1.3">
+                <g fill="#fff" stroke={me.colour} strokeWidth="1.3">
                   <rect x={-pw / 2 - 3} y={-ph / 2 - 3} width={pw + 6} height={ph + 6} fill="none" strokeDasharray="4 3" />
                   {[
                     [-1, -1],
@@ -489,16 +454,9 @@ export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
           )}
         </g>
       )}
-      {/* The eraser's ring, the size it rubs out (as the real eraser's cursor); the ripple's edge. */}
-      {erase === "sweep" &&
-        (() => {
-          const p = pointerAt(rubber, t);
-          return p && t >= CLEAR_AT ? (
-            <circle cx={p.at[0]} cy={p.at[1]} r={RUB / 2} fill="none" stroke={BLUE.colour} strokeWidth="2" strokeDasharray="6 5" />
-          ) : null;
-        })()}
+      {/* The ripple's edge, and two fainter rings behind it. */}
       {rippleK > 0 && rippleK < 1 && (
-        <g fill="none" stroke={BLUE.colour}>
+        <g fill="none" stroke={me.colour}>
           <circle cx="200" cy="150" r={rippleR} strokeOpacity={0.5 * (1 - rippleK)} strokeWidth="6" />
           <circle cx="200" cy="150" r={rippleR * 0.72} strokeOpacity={0.28 * (1 - rippleK)} strokeWidth="3" />
           <circle cx="200" cy="150" r={rippleR * 0.48} strokeOpacity={0.16 * (1 - rippleK)} strokeWidth="2" />

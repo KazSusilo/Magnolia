@@ -1,6 +1,8 @@
 "use client";
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
+// Round 8 (final): no name by default ("Your partner wants to …", "Partner" on the tile and pointer); a partner's request
+// is two lines tinted in their colour, and a newer one just replaces it; the panel sets both people's room colours.
 // Round 7: a pressed Finish (and Keep drawing) always turns lilac, "Not yet"; select always takes everything in the box,
 // your partner's lines too (no switches for either).
 // MOCKUP (exp/doodle-mockups), rounds 4 and 5: Doodle in a room: the glass bar, both cameras stacked in the left column with
@@ -34,13 +36,12 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { COLOURS } from "@magnolia/shared";
 import { useSearchParams } from "next/navigation";
 import { button } from "@/components/ui/styles";
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { ThemeToggle } from "@/features/theme/theme";
 import { LastLook, type EndChoice } from "./Cards";
-import { firstMoment, isSurface, JUMP_EVENT, useOption, type Moment } from "./options";
+import { firstMoment, isSurface, JUMP_EVENT, useOption, usePeople, type Moment } from "./options";
 import { Surfaces } from "./Surfaces";
 import {
   BASE_H,
@@ -82,8 +83,6 @@ import { Toolbar, type Kind, type Popover } from "./Toolbar";
 
 /** The pretend partner's name, when they've given one (the panel switches it off: then "Your partner"). */
 const NAME = "Sam";
-const ME = COLOURS.find((c) => c.id === "blue")!;
-const THEM = COLOURS.find((c) => c.id === "pink")!;
 const RATIO = 4 / 3;
 const WHITE_PAPER: Paper = { tone: "white", pattern: "blank" };
 
@@ -230,6 +229,7 @@ export function DoodleMockup() {
 }
 
 function DoodleRoom() {
+  const { ME, THEM } = usePeople();
   // Round 7, locked in: select picks up everything inside the box, your partner's lines too. (The "only yours" code
   // below stays for the record; it's never used.)
   const pickMode = "all" as "all" | "mine";
@@ -259,7 +259,7 @@ function DoodleRoom() {
   const [clearAsk, setClearAsk] = useState<Both>(NOBODY);
   const [endAsk, setEndAsk] = useState<Both>(NOBODY);
   const [paperAsk, setPaperAsk] = useState<Ask<Paper>>({ me: null, partner: null });
-  const [paperChanged, setPaperChanged] = useState(false);
+  const [, setPaperChanged] = useState(false);
   const [doneAsk, setDoneAsk] = useState<Ask<EndChoice>>({ me: null, partner: null });
   const [toast, setToast] = useState<{ text: string; theirs?: boolean } | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
@@ -1314,23 +1314,12 @@ function DoodleRoom() {
       </button>
     </Chip>
   );
-  const asked = (
-    key: string,
-    what: string,
-    agree: () => void,
-    notNow: () => void,
-    changed = false,
-  ) => (
-    <Chip key={key} pal={THEM}>
-      <span className="flex flex-col leading-tight">
-        {changed && (
-          <span data-changed className="text-xs font-semibold opacity-80">
-            {Who} changed their request
-          </span>
-        )}
-        <span>
-          {Who} wants to {what}
-        </span>
+  // Round 8 (final): a newer request just replaces the old one (the pop-up comes again with the new words, no note);
+  // two lines, the words and then [Not now] [Agree], tinted in the asker's colour.
+  const asked = (key: string, what: string, agree: () => void, notNow: () => void) => (
+    <Chip key={`${key}:${what}`} ask={THEM}>
+      <span data-ask-text>
+        {Who} wants to {what}
       </span>
       {/* (The two buttons stay together, Agree on the right, when a narrow screen wraps the line.) */}
       <span className="flex shrink-0 gap-2">
@@ -1367,7 +1356,6 @@ function DoodleRoom() {
               setPaperChanged(false);
               setPaperAsk({ me: null, partner: null });
             },
-            paperChanged,
           )
         : null,
     endAsk.me
@@ -1686,6 +1674,7 @@ const boxStyle = (b: Box): CSSProperties => ({
 /** Your partner's pen: a dot in their brush's colour, ringed in their own colour, their name beside it. It shows
  * while their pointer is over the page, dims after 3 s still, and stays the same size when you zoom. */
 function PartnerPen({ el, name }: { el: React.RefObject<HTMLDivElement | null>; name: string }) {
+  const { THEM } = usePeople();
   return (
     <div
       ref={el}
@@ -1737,6 +1726,7 @@ function Placed({
   onTurning: (on: boolean) => void;
   rect: () => DOMRect;
 }) {
+  const { ME } = usePeople();
   const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; g: Geom } | null>(
     null,
   );

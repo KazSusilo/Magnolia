@@ -1,7 +1,8 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 7: the options to compare. Each is read from the page's address first
+// MOCKUP (exp/doodle-mockups), rounds 1 to 8: the options to compare. Each is read from the page's address first
 // (?cams=corners&tools=top…, so a screenshot can pick one) and then from this browser (the panel keeps them).
+import { COLOURS } from "@magnolia/shared";
 import { useSyncExternalStore } from "react";
 
 export const OPTIONS_EVENT = "doodle-mockup-options";
@@ -13,39 +14,19 @@ export const OPTIONS = {
       ["named", 'Has a name ("Sam wants to finish")'],
       ["none", 'No name ("Your partner wants to finish")'],
     ],
-    def: "named",
+    def: "none",
   },
-  about: {
-    label: "Lobby's about line",
-    choices: [
-      ["a", "Draw together on one page"],
-      ["b", "Make a picture together"],
-      ["c", "Draw anything together on one shared page"],
-      ["d", "Draw, colour and create together on one shared page"],
-      ["e", "Make a picture together on one shared page, and keep it"],
-      ["f", "Make a picture together on one shared page, wherever you both are, and keep what you make"],
-    ],
-    def: "c",
+  // Round 8: the people's colours, from the room's own palette (the lobby's), to see tiles, pointers, badges and
+  // tinted requests in other colours.
+  you: {
+    label: "Your colour",
+    choices: COLOURS.map((c) => [c.id, c.name] as const),
+    def: "blue",
   },
-  tagline: {
-    label: "Page's tagline",
-    choices: [
-      ["a", "Sketch a line, add a heart, one page together, miles apart"],
-      ["b", "Pick a colour, start a scene, one page with the miles between"],
-      ["c", "Scribble here, sketch it there, one shared page from anywhere"],
-      ["d", "Brush in hand, a page for two, every line from me to you"],
-      ["e", "Start a doodle, watch it grow, one shared page wherever you go"],
-      ["f", "Draw the sun, paint the sky, one page together, you and I"],
-    ],
-    def: "a",
-  },
-  erase: {
-    label: "Picture's ending",
-    choices: [
-      ["sweep", "You rub the whole page out"],
-      ["ripple", "Clear page: a ripple wipes it clean"],
-    ],
-    def: "sweep",
+  partner: {
+    label: "Partner's colour",
+    choices: COLOURS.map((c) => [c.id, c.name] as const),
+    def: "pink",
   },
 } as const satisfies Record<
   string,
@@ -83,6 +64,16 @@ export function useOption<K extends OptionKey>(k: K): Options[K] {
     () => read(k),
     () => OPTIONS[k].def,
   ) as Options[K];
+}
+
+/** The people's colours (round 8: the panel picks them). */
+export function usePeople() {
+  const you = useOption("you");
+  const partner = useOption("partner");
+  return {
+    ME: COLOURS.find((c) => c.id === you)!,
+    THEM: COLOURS.find((c) => c.id === partner)!,
+  };
 }
 
 export function choose(k: OptionKey, v: string) {

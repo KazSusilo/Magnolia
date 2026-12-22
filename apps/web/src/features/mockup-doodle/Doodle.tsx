@@ -1326,12 +1326,15 @@ function DoodleRoom() {
           {Who} wants to {what}
         </span>
       </span>
-      <button type="button" className={small} onClick={notNow}>
-        Not now
-      </button>
-      <button type="button" className={`${button.primary} h-8 px-3 py-0 text-sm`} onClick={agree}>
-        Agree
-      </button>
+      {/* (The two buttons stay together, Agree on the right, when a narrow screen wraps the line.) */}
+      <span className="flex shrink-0 gap-2">
+        <button type="button" className={small} onClick={notNow}>
+          Not now
+        </button>
+        <button type="button" className={`${button.primary} h-8 px-3 py-0 text-sm`} onClick={agree}>
+          Agree
+        </button>
+      </span>
     </Chip>
   );
   const notices = [

@@ -316,7 +316,7 @@ export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
         }}
       />
       <span
-        className="absolute top-2 left-2.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap text-white shadow-[0_2px_6px_rgb(0_0_0/0.25)]"
+        className={`absolute top-2 ${p[0] > 300 ? "right-2.5" : "left-2.5"} inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap text-white shadow-[0_2px_6px_rgb(0_0_0/0.25)]`}
         style={{ background: col.ink }}
       >
         {icon}
@@ -347,13 +347,19 @@ export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <p className="text-base leading-tight font-extrabold">Your Doodle</p>
-              <span className={`${button.secondary} pointer-events-none h-8 px-2 py-0 text-xs`}>
+              <span
+                className={`${button.secondary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
+              >
                 <Download aria-hidden className="size-3.5" /> Save
               </span>
-              <span className={`${button.primary} pointer-events-none h-8 px-2 py-0 text-xs`}>
+              <span
+                className={`${button.primary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
+              >
                 Keep drawing
               </span>
-              <span className={`${button.secondary} pointer-events-none h-8 px-2 py-0 text-xs`}>
+              <span
+                className={`${button.secondary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
+              >
                 Lobby
               </span>
             </div>

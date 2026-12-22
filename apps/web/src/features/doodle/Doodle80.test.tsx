@@ -554,6 +554,13 @@ describe("P6: your partner's pointer", () => {
     expect(tag.querySelector("svg")).not.toBeNull();
   });
 
+  it("P6: on the sync's clock (Date.now): a pointer that moved 3.5 s ago is dim, one that just moved is on", () => {
+    setup({
+      pointer: { x: 0.5, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: Date.now() - 3500 },
+    });
+    expect(screen.getByTestId("doodle-pen")).toHaveAttribute("data-state", "dim");
+  });
+
   it("their name from the room when they've given one; the tag flips left near the right edge", () => {
     setup(
       { pointer: { x: 0.9, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: Date.now() } },

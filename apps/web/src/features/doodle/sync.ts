@@ -56,18 +56,26 @@ const IHDR = [0x49, 0x48, 0x44, 0x52];
 const LIVE_GAP_MS = 1000 / LIMITS.doodleLiveMessagesPerSecond;
 const POINTER_GAP_MS = 1000 / LIMITS.doodlePointerPerSecond;
 /**
- * Each connection opens with a catch-up that goes at once, not 20 a second: my kept tail (200) and my waiting actions
- * (300) out; in, the partner's tail and waiting actions, and the host's numbers for my own waiting ones (300).
+ * Before the device copy has loaded (a moment), what arrives waits, up to an honest catch-up's worth: the hello, a
+ * tail (200), the waiting actions and their numbers (300 each), a whole page's chunks and a second of live messages.
+ * Anything past that is dropped, and counted against the partner once the copy is in (so a flood is cut off).
  */
-const CATCH_UP_OUT = LIMITS.doodleKeptActions + LIMITS.doodleWaitingActions;
-const CATCH_UP_IN = LIMITS.doodleKeptActions + 2 * LIMITS.doodleWaitingActions;
+const EARLY_MAX_MESSAGES =
+  1 +
+  LIMITS.doodleKeptActions +
+  2 * LIMITS.doodleWaitingActions +
+  Math.ceil(LIMITS.doodleCatchUpBytes / LIMITS.doodleChunkBytes) +
+  2 * LIMITS.doodleLiveMessagesPerSecond;
+const EARLY_MAX_BYTES = LIMITS.doodleKeptBytes + 2 * LIMITS.doodleCatchUpBytes;
 /** A partner draws one stroke at a time; a second (a quick new one) may overlap for a moment. */
 const PARTNER_LIVE_MAX = 2;
 const MAX_ID = 2 ** 31 - 1;
 const UNITS_X = DOODLE_W * POINT_SCALE;
 const UNITS_Y = DOODLE_H * POINT_SCALE;
 
-type Out = { m: DoodleMessage } | { page: { seq: number; paper: Paper; entries: Entry[] } };
+/** `free`: part of my catch-up burst (sent before I'd caught up on this connection). */
+type Out =
+  { m: DoodleMessage; free?: boolean } | { page: { seq: number; paper: Paper; entries: Entry[] } };
 
 interface MyStroke {
   id: number;
@@ -113,11 +121,23 @@ export class DoodleSync implements DoodleSyncLike {
   // The connection.
   private restored = false;
   private early: unknown[] = [];
+  private earlyBytes = 0;
+  private earlyDropped = 0;
   private ch: RTCDataChannel | null = null;
   private heard = false;
   private cutOff = false;
+  /**
+   * The catch-up's burst, each way, goes at once (not 20 a second, and its points aren't counted): what the one
+   * behind missed (at most 200) and the waiting actions (at most 300). Set by the hellos; it ends when it's used up
+   * or at the first live stroke or pointer, which an honest browser sends only once it's caught up (P12).
+   */
   private freeIn = 0;
   private freeOut = 0;
+  /** Live strokes and the pointer go once I've caught up on this connection. */
+  private talking = false;
+  /** Waiting for my partner's catch-up and nothing arrived for a while: shown as "failed" (Try again). */
+  private stalled = false;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private outbox: Out[] = [];
   private draining = false;
   private wakers = new Set<() => void>();
@@ -140,7 +160,8 @@ export class DoodleSync implements DoodleSyncLike {
   // The device copy.
   private copyTimer: ReturnType<typeof setTimeout> | null = null;
   private lastCopyAt = -Infinity;
-  private savedSeq = 0;
+  /** What the last copy saved held (its number and my waiting ids): a new one is written when this changes. */
+  private savedKey = "0|";
   private copyCleared = false;
 
   constructor(room: SyncRoom, deps: Partial<DoodleSyncDeps> = {}) {
@@ -246,6 +267,12 @@ export class DoodleSync implements DoodleSyncLike {
   }
 
   retry() {
+    if (this.stalled) {
+      // The catch-up never came: start a fresh connection (both say hello again).
+      this.stalled = false;
+      this.deps.connection.restart();
+      return this.emit();
+    }
     this.deps.connection.retry();
   }
 
@@ -255,7 +282,13 @@ export class DoodleSync implements DoodleSyncLike {
 
   setPagePicture(make: (entries: readonly Entry[]) => Promise<Blob>) {
     this.makePicture = make;
+    this.wake(); // (a whole page waiting for it)
     this.scheduleCopy();
+  }
+
+  /** For tests: what's held until the device copy has loaded. */
+  earlyQueued(): { messages: number; bytes: number } {
+    return { messages: this.early.length, bytes: this.earlyBytes };
   }
 
   flattened(upTo: number) {
@@ -273,6 +306,7 @@ export class DoodleSync implements DoodleSyncLike {
     this.clearLiveTimer();
     if (this.ptTimer) clearTimeout(this.ptTimer);
     if (this.copyTimer) clearTimeout(this.copyTimer);
+    this.clearStall();
     this.unsubscribe.forEach((fn) => fn());
     this.unsubscribe.length = 0;
     this.deps.connection.destroy();
@@ -287,17 +321,31 @@ export class DoodleSync implements DoodleSyncLike {
     if (this.destroyed) return;
     if (c) {
       this.ledger.loadPage(c.seq, c.paper);
+      // My waiting actions go again once I've caught up (P10); a host knows which guest ids it numbered.
+      this.ledger.restore({ waiting: c.waiting ?? [], numbered: c.numbered ?? [] });
       this.setBase(c.png);
-      this.savedSeq = c.seq;
+      this.savedKey = this.copyKey();
     }
     this.restored = true;
     this.emit();
     if (this.ch) {
       this.sayHello();
       const early = this.early;
+      const dropped = this.earlyDropped;
       this.early = [];
+      this.earlyBytes = 0;
+      this.earlyDropped = 0;
       for (const d of early) this.onData(d);
+      if (dropped && !this.cutOff) this.count("live", dropped);
     }
+  }
+
+  /** What a copy would hold now: its number and my waiting actions. */
+  private copyKey(): string {
+    return `${this.ledger.lastSeq()}|${this.ledger
+      .waitingActions()
+      .map((w) => w.id)
+      .join(",")}`;
   }
 
   private setBase(png: Blob) {
@@ -314,7 +362,7 @@ export class DoodleSync implements DoodleSyncLike {
   /** The numbered page, at most once a second after a change (the engine makes the picture). */
   private scheduleCopy() {
     if (this.copyTimer || !this.makePicture || this.copyCleared || this.destroyed) return;
-    if (this.ledger.lastSeq() === this.savedSeq) return;
+    if (this.copyKey() === this.savedKey) return;
     const wait = Math.max(0, this.lastCopyAt + LIMITS.doodleCopyWriteGapMs - this.deps.now());
     this.copyTimer = setTimeout(() => {
       this.copyTimer = null;
@@ -325,8 +373,11 @@ export class DoodleSync implements DoodleSyncLike {
   private async writeCopy() {
     const make = this.makePicture;
     const seq = this.ledger.lastSeq();
-    if (!make || seq === this.savedSeq) return;
+    const key = this.copyKey();
+    if (!make || key === this.savedKey) return;
     const paper = this.ledger.paper();
+    const waiting = this.ledger.waitingActions();
+    const numbered = this.ledger.numberedGuestIds();
     this.lastCopyAt = this.deps.now();
     let png: Blob;
     try {
@@ -336,7 +387,7 @@ export class DoodleSync implements DoodleSyncLike {
     }
     if (this.destroyed || this.copyCleared) return;
     this.lastCopyAt = this.deps.now();
-    this.savedSeq = seq;
+    this.savedKey = key;
     this.deps.copies.save({
       code: this.code,
       seat: this.role,
@@ -345,6 +396,8 @@ export class DoodleSync implements DoodleSyncLike {
       paper,
       png,
       at: this.deps.now(),
+      waiting,
+      numbered,
     });
     this.scheduleCopy(); // (anything that changed meanwhile)
   }
@@ -392,6 +445,9 @@ export class DoodleSync implements DoodleSyncLike {
     this.meter.opened();
     this.cutOff = false;
     this.heard = false;
+    this.talking = false;
+    this.stalled = false;
+    this.clearStall();
     this.freeIn = 0;
     this.freeOut = 0;
     this.ptSentKey = "away";
@@ -409,7 +465,12 @@ export class DoodleSync implements DoodleSyncLike {
     this.outbox = [];
     this.incoming = null;
     this.early = [];
+    this.earlyBytes = 0;
+    this.earlyDropped = 0;
     this.heard = false;
+    this.talking = false;
+    this.stalled = false;
+    this.clearStall();
     this.partnerLive.clear();
     this.partnerPointer = null;
     this.wake();
@@ -419,16 +480,54 @@ export class DoodleSync implements DoodleSyncLike {
     this.out(...this.ledger.connected(true));
   }
 
-  /** May I send live things now (the channel's open and my partner has said hello)? */
+  /**
+   * May I send live things now: the channel's open, my partner has said hello and I've caught up with them (so my
+   * own catch-up burst, before it, is over by then: P12).
+   */
   private canTalk(): boolean {
-    return this.ch !== null && this.heard;
+    return this.ch !== null && this.heard && this.ledger.joined();
+  }
+
+  /** After anything that may have finished my catch-up: start talking, or keep waiting (and watching for a stall). */
+  private progress() {
+    if (!this.ch || !this.heard) return;
+    if (this.ledger.joined()) {
+      this.clearStall();
+      if (!this.talking) {
+        this.talking = true;
+        this.scheduleLive();
+        this.schedulePointer();
+      }
+      return;
+    }
+    // Still catching up: if nothing more arrives for a while, it isn't coming (P10: never wait forever).
+    this.clearStall();
+    const ch = this.ch;
+    this.stallTimer = setTimeout(() => {
+      this.stallTimer = null;
+      if (this.ch !== ch || this.ledger.joined()) return;
+      this.stalled = true;
+      this.emit();
+    }, LIMITS.doodleCatchUpStallMs);
+  }
+
+  private clearStall() {
+    if (this.stallTimer) clearTimeout(this.stallTimer);
+    this.stallTimer = null;
   }
 
   // --- What arrives ---
 
   private onData(data: unknown) {
     if (!this.restored) {
+      const bytes = (data as { byteLength?: unknown } | null)?.byteLength;
+      const size = typeof data === "string" ? data.length : typeof bytes === "number" ? bytes : 1;
+      if (this.early.length >= EARLY_MAX_MESSAGES || this.earlyBytes + size > EARLY_MAX_BYTES) {
+        this.earlyDropped++;
+        return;
+      }
       this.early.push(data);
+      this.earlyBytes += size;
       return;
     }
     if (this.cutOff) return;
@@ -449,8 +548,15 @@ export class DoodleSync implements DoodleSyncLike {
       case "hello": {
         if (this.heard || m.p !== this.page) return void this.count("live");
         this.heard = true;
+        // The burst each way: what the one behind missed (at most 200), and the waiting actions (at most 300).
+        const gap = m.have - this.ledger.lastSeq();
+        const tail = (n: number) => Math.min(Math.max(n, 0), LIMITS.doodleKeptActions);
+        this.freeIn = tail(gap) + LIMITS.doodleWaitingActions;
+        this.freeOut = tail(-gap) + LIMITS.doodleWaitingActions;
         const r = this.ledger.onHello(m);
-        if (r.sendPage) {
+        // A whole page only if it can really go (P10): decided before anything changes here. If it can't (the 5th
+        // in an hour), nothing changes on my page, and my partner stops waiting and offers Try again.
+        if (r.sendPage && this.meter.canSend("catchUp")) {
           // The whole page, made from the numbered list now; then both of us start again from it (D5).
           const page = {
             seq: this.ledger.lastSeq(),
@@ -463,11 +569,11 @@ export class DoodleSync implements DoodleSyncLike {
           void this.drain();
         }
         this.out(...r.send);
-        this.scheduleLive();
-        this.schedulePointer();
+        this.progress();
         return this.changed();
       }
       case "live": {
+        this.freeIn = 0; // (my partner's catch-up burst is over)
         const pts = decodePoints(m.pts) ?? [];
         if (this.count("live") !== "ok" || this.count("points", pts.length) !== "ok") return;
         if (m.p !== this.page) return;
@@ -491,10 +597,12 @@ export class DoodleSync implements DoodleSyncLike {
         return this.emit();
       }
       case "drop":
+        this.freeIn = 0;
         if (this.count("live") !== "ok" || m.p !== this.page) return;
         this.partnerLive.delete(m.id);
         return this.emit();
       case "pt":
+        this.freeIn = 0;
         if (this.count("live") !== "ok" || m.p !== this.page) return;
         this.partnerPointer =
           "away" in m
@@ -508,22 +616,29 @@ export class DoodleSync implements DoodleSyncLike {
               };
         return this.emit();
       case "act": {
-        // (The catch-up's first burst is free; after it, at most 20 a second. Over is still applied: it's the page.)
-        if (this.freeIn < CATCH_UP_IN) this.freeIn++;
-        else if (this.count("action") === "cut") return;
+        // (The catch-up's burst is free; after it, at most 20 a second and 20,000 points in 10 s. Over is still
+        // applied: it's the page. Past twice either, cut off.)
+        if (this.freeIn > 0) this.freeIn--;
+        else if (
+          this.count("action") === "cut" ||
+          this.count("actionPoints", pointsOf(m.a)) === "cut"
+        )
+          return;
         if (m.by === this.partner && m.p === this.page) this.partnerLive.delete(m.id);
         const r = this.ledger.receive(m);
         this.out(...r.send);
+        this.progress();
         return r.changed ? this.changed() : this.emit();
       }
       case "num": {
         // (Numbers for my own actions come no faster than I make them; ones that change nothing are counted.)
         const r = this.ledger.receive(m);
         if (!r.changed) {
-          if (this.freeIn < CATCH_UP_IN) this.freeIn++;
+          if (this.freeIn > 0) this.freeIn--;
           else if (this.count("live") === "cut") return;
         }
         this.out(...r.send);
+        this.progress();
         if (r.changed) this.changed();
         return;
       }
@@ -538,7 +653,7 @@ export class DoodleSync implements DoodleSyncLike {
           parts: [],
           use: verdict === "ok" && m.p === this.page && this.ledger.wantsPage(m.seq),
         };
-        return;
+        return this.progress();
       }
     }
   }
@@ -552,7 +667,7 @@ export class DoodleSync implements DoodleSyncLike {
     }
     if (inc.use) inc.parts.push(bytes);
     inc.got += bytes.byteLength;
-    if (inc.got < inc.size) return;
+    if (inc.got < inc.size) return this.progress();
     this.incoming = null;
     if (!inc.use) return;
     const all = new Uint8Array(inc.size);
@@ -566,10 +681,11 @@ export class DoodleSync implements DoodleSyncLike {
     const png = new Blob([all], { type: "image/png" });
     this.setBase(png);
     this.out(...sends);
+    this.progress();
     this.emit();
-    // The copy on this device is that page now.
+    // The copy on this device is that page now (with whatever of mine is still waiting).
     if (!this.copyCleared) {
-      this.savedSeq = inc.seq;
+      this.savedKey = this.copyKey();
       this.lastCopyAt = this.deps.now();
       this.deps.copies.save({
         code: this.code,
@@ -579,6 +695,8 @@ export class DoodleSync implements DoodleSyncLike {
         paper: inc.paper,
         png,
         at: this.deps.now(),
+        waiting: this.ledger.waitingActions(),
+        numbered: this.ledger.numberedGuestIds(),
       });
     }
   }
@@ -600,7 +718,8 @@ export class DoodleSync implements DoodleSyncLike {
 
   private out(...ms: DoodleMessage[]) {
     if (!this.ch || !ms.length) return;
-    for (const m of ms) this.outbox.push({ m });
+    // (What goes before I've caught up on this connection is my catch-up burst: my tail and my waiting actions.)
+    for (const m of ms) this.outbox.push({ m, free: !this.talking });
     void this.drain();
   }
 
@@ -618,7 +737,7 @@ export class DoodleSync implements DoodleSyncLike {
           await this.sendPage(ch, item.page);
           continue;
         }
-        if (item.m.t === "act" && !this.actionAllowed()) {
+        if (item.m.t === "act" && !this.actionAllowed(item.m.a, item.free === true)) {
           await this.sleep(LIVE_GAP_MS);
           continue;
         }
@@ -633,12 +752,16 @@ export class DoodleSync implements DoodleSyncLike {
     }
   }
 
-  private actionAllowed(): boolean {
-    if (this.freeOut < CATCH_UP_OUT) {
-      this.freeOut++;
+  /** My burst goes at once (at most what my partner's browser lets through free); after it, the limits. */
+  private actionAllowed(a: DoodleAction, burst: boolean): boolean {
+    if (burst && this.freeOut > 0) {
+      this.freeOut--;
       return true;
     }
-    return this.meter.canSend("action");
+    return this.meter.canSendAll([
+      ["action", 1],
+      ["actionPoints", pointsOf(a)],
+    ]);
   }
 
   /** A whole page: the `page` message, then exactly its bytes in 16 KiB chunks, never more than 1 MiB waiting. */
@@ -646,8 +769,18 @@ export class DoodleSync implements DoodleSyncLike {
     ch: RTCDataChannel,
     page: { seq: number; paper: Paper; entries: Entry[] },
   ) {
+    // (Already allowed by the meter when it was decided. No picture maker yet: wait for the engine's.)
+    while (!this.makePicture) {
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          this.wakers.delete(done);
+          resolve();
+        };
+        this.wakers.add(done);
+      });
+      if (this.ch !== ch || this.destroyed) return;
+    }
     const make = this.makePicture;
-    if (!make || !this.meter.canSend("catchUp")) return;
     let bytes: Uint8Array;
     try {
       bytes = new Uint8Array(await (await make(page.entries)).arrayBuffer());
@@ -836,7 +969,7 @@ export class DoodleSync implements DoodleSyncLike {
       flattenUpTo: this.ledger.flattenUpTo(),
       live: [...[...this.partnerLive.values()], ...mine],
       pointer: this.partnerPointer,
-      status: this.deps.connection.getState().status,
+      status: this.stalled ? "failed" : this.deps.connection.getState().status,
       cutOff: this.cutOff,
       waitingFull: this.ledger.waiting() >= LIMITS.doodleWaitingActions,
       canUndo: this.ledger.canUndo(),
@@ -849,6 +982,13 @@ export class DoodleSync implements DoodleSyncLike {
     this.view = this.makeView();
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/** How many points a finished action carries (a stroke's; nothing else has any in part 1). */
+function pointsOf(a: DoodleAction): number {
+  if (a.k !== "stroke") return 0;
+  const pad = a.pts.endsWith("==") ? 2 : a.pts.endsWith("=") ? 1 : 0;
+  return Math.floor(((a.pts.length / 4) * 3 - pad) / 4);
 }
 
 /** A real PNG by its first bytes, exactly the page's size by its header (P10: checked before it's opened). */

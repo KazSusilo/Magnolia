@@ -932,3 +932,262 @@ describe("#80 P10: reload, reconnect, coming back", () => {
     expect(g.flattenUpTo()).toBe(40);
   });
 });
+
+describe("#80 review: an action is mine only if it's in my own records (P7, P8)", () => {
+  it("attack: a host's forged 'guest' clear is refused on the guest (a partner's clear is never taken in part 1)", () => {
+    const p = pair();
+    p.send("guest", p.guest.local(st(1))!.send);
+    p.pump();
+    const r = p.guest.receive({
+      t: "act",
+      p: PAGE,
+      id: 999_999,
+      by: "guest",
+      seq: 2,
+      a: { k: "clear" },
+    });
+    expect(r.rejected).toBeTruthy();
+    expect(strokes(p.guest)).toEqual([st(1)]);
+    // It keeps its number (so what comes after still lands), but does nothing.
+    expect(p.guest.lastSeq()).toBe(2);
+    expect(
+      p.guest.receive({
+        t: "act",
+        p: PAGE,
+        id: 999_998,
+        by: "guest",
+        seq: 3,
+        a: { k: "paper", paper: NIGHT },
+      }).rejected,
+    ).toBeTruthy();
+    expect(p.guest.paper()).toEqual(WHITE_BLANK);
+  });
+
+  it("attack: a host's forged 'guest' undo of the guest's own stroke is refused", () => {
+    const p = pair();
+    p.send("guest", p.guest.local(st(1))!.send);
+    p.pump();
+    const r = p.guest.receive({
+      t: "act",
+      p: PAGE,
+      id: 999_999,
+      by: "guest",
+      seq: 2,
+      a: { k: "undo", targets: [1] },
+    });
+    expect(r.rejected).toBeTruthy();
+    expect(strokes(p.guest)).toEqual([st(1)]);
+    // The guest can still undo it itself.
+    expect(p.guest.canUndo()).toBe(true);
+  });
+
+  it("attack: a host's 'guest' act with the id of my waiting stroke but other content is refused, and mine still goes", () => {
+    const p = pair();
+    p.drop();
+    const mine = p.guest.local(st(1))!;
+    p.guest.connected(true);
+    p.guest.onHello(hello(0));
+    const r = p.guest.receive({
+      t: "act",
+      p: PAGE,
+      id: mine.id,
+      by: "guest",
+      seq: 1,
+      a: { k: "clear" },
+    });
+    expect(r.rejected).toBeTruthy();
+    expect(p.guest.waiting()).toBe(1);
+    expect(strokes(p.guest)).toEqual([st(1)]);
+  });
+
+  it("attack: a guest's forged 'host' clear to a host that's catching up is refused", () => {
+    const p = pair();
+    for (let i = 1; i <= 3; i++) p.send("host", p.host.local(st(i))!.send);
+    p.pump();
+    p.drop();
+    const h2 = host(2000); // the host reloaded, nothing kept
+    h2.connected(true);
+    h2.onHello(hello(5));
+    for (let seq = 1; seq <= 3; seq++)
+      h2.receive({ t: "act", p: PAGE, id: 10 + seq, by: "host", seq, a: st(seq) });
+    const r = h2.receive({ t: "act", p: PAGE, id: 50, by: "host", seq: 4, a: { k: "clear" } });
+    expect(r.rejected).toBeTruthy();
+    h2.receive({ t: "act", p: PAGE, id: 51, by: "host", seq: 5, a: { k: "paper", paper: NIGHT } });
+    expect(strokes(h2)).toEqual([st(1), st(2), st(3)]);
+    expect(h2.paper()).toEqual(WHITE_BLANK);
+    expect(h2.isCaught()).toBe(true);
+  });
+
+  it("my own real actions still work after a catch-up: a numbered one whose number was lost, and its undo", () => {
+    const p = pair();
+    const a = p.guest.local(st(1))!;
+    p.send("guest", a.send);
+    p.deliver("host"); // numbered 1; the num is lost
+    p.drop();
+    p.connect();
+    p.pump();
+    expect(p.rejected).toEqual([]);
+    expect(seqs(p.guest)).toEqual([1]);
+    p.send("guest", p.guest.undo());
+    p.pump();
+    expect(p.rejected).toEqual([]);
+    expect(p.host.visible()).toEqual([]);
+    p.same();
+  });
+
+  it("after a reload: my own old actions from before it (not in my records) still land, and so does their undo", () => {
+    const p = pair();
+    p.send("guest", p.guest.local(st(1))!.send);
+    p.pump();
+    p.send("guest", p.guest.undo());
+    p.send("guest", p.guest.local(st(2))!.send);
+    p.pump();
+    p.drop();
+    // The guest's browser reloads: a new ledger, nothing kept (no device copy).
+    const q = new Pair(p.host, guest(70_000));
+    q.connect();
+    q.pump();
+    expect(q.rejected).toEqual([]);
+    expect(strokes(q.guest)).toEqual([st(2)]);
+    q.same();
+    // And its new ones are its own.
+    q.send("guest", q.guest.local(st(3))!.send);
+    q.pump();
+    q.send("guest", q.guest.undo());
+    q.pump();
+    expect(q.rejected).toEqual([]);
+    expect(strokes(q.host)).toEqual([st(2)]);
+    q.same();
+  });
+});
+
+describe("#80 review: a resent action is never numbered twice after a host reload (P10)", () => {
+  it("the host's device copy keeps the guest ids it numbered; a resent one gets its number back", () => {
+    const p = pair();
+    const a = p.guest.local(st(1))!;
+    p.send("guest", a.send);
+    p.deliver("host"); // numbered 1; the num is lost
+    p.drop();
+    // The host's copy has number 1 (and the guest ids it numbered); then it reloads.
+    const saved = { seq: p.host.lastSeq(), numbered: p.host.numberedGuestIds() };
+    expect(saved.numbered).toEqual([[a.id, 1]]);
+    const h2 = host(2000);
+    h2.loadPage(saved.seq, WHITE_BLANK);
+    h2.restore({ numbered: saved.numbered });
+    const q = new Pair(h2, p.guest);
+    q.connect();
+    q.pump();
+    expect(q.rejected).toEqual([]);
+    expect(h2.lastSeq()).toBe(1);
+    expect(q.guest.waiting()).toBe(0);
+    expect(q.guest.lastSeq()).toBe(1);
+  });
+
+  it("boundary: the host keeps the last 500 guest ids it numbered, oldest dropped first", () => {
+    const p = pair();
+    for (let i = 1; i <= 501; i++)
+      p.host.receive({ t: "act", p: PAGE, id: 100 + i, by: "guest", a: st(i) });
+    const kept = p.host.numberedGuestIds();
+    expect(kept).toHaveLength(500);
+    expect(kept[0]).toEqual([102, 2]);
+    expect(kept.at(-1)).toEqual([601, 501]);
+    // Restoring keeps at most 500 too.
+    const h2 = host();
+    h2.restore({
+      numbered: Array.from({ length: 600 }, (_, i) => [i + 1, i + 1] as [number, number]),
+    });
+    expect(h2.numberedGuestIds()).toHaveLength(500);
+    expect(h2.numberedGuestIds()[0]).toEqual([101, 101]);
+  });
+});
+
+describe("#80 review: waiting actions survive a reload (P10)", () => {
+  it("restored with their ids, sent again once caught up; a copy the host already numbered isn't numbered twice", () => {
+    const p = pair();
+    const a = p.guest.local(st(1))!;
+    p.send("guest", a.send);
+    p.deliver("host"); // numbered 1; the num is lost
+    p.drop();
+    const b = p.guest.local(st(2))!; // drawn while away
+    const waiting = p.guest.waitingActions();
+    expect(waiting.map((w) => w.id)).toEqual([a.id, b.id]);
+    // The guest reloads with its copy (number 0, the two waiting).
+    const g2 = guest(80_000);
+    g2.loadPage(0, WHITE_BLANK);
+    g2.restore({ waiting });
+    expect(g2.waiting()).toBe(2);
+    expect(strokes(g2)).toEqual([st(1), st(2)]);
+    const q = new Pair(p.host, g2);
+    q.connect();
+    q.pump();
+    expect(q.rejected).toEqual([]);
+    expect(p.host.lastSeq()).toBe(2);
+    expect(g2.waiting()).toBe(0);
+    expect(strokes(p.host)).toEqual([st(1), st(2)]);
+    q.same();
+  });
+
+  it("a restored waiting undo still goes once its stroke has a number", () => {
+    const p = pair();
+    p.drop();
+    p.guest.local(st(1));
+    p.guest.undo();
+    const g2 = guest(80_000);
+    g2.restore({ waiting: p.guest.waitingActions() });
+    expect(strokes(g2)).toEqual([]);
+    const q = new Pair(p.host, g2);
+    q.connect();
+    q.pump();
+    expect(q.rejected).toEqual([]);
+    expect(p.host.lastSeq()).toBe(2);
+    expect(p.host.visible()).toEqual([]);
+    q.same();
+  });
+
+  it("attack: what's restored is checked: malformed actions are dropped, and at most 300 are kept", () => {
+    const g = guest();
+    g.restore({
+      waiting: [
+        { id: 1, action: { k: "stroke", tool: "brush", colour: "red", size: 6, pts: "x" } },
+        { id: 2, action: st(2) },
+        { id: 2, action: st(3) }, // the same id twice
+        { id: -4, action: st(4) },
+      ] as never,
+    });
+    expect(strokes(g)).toEqual([st(2)]);
+    const g2 = guest();
+    g2.restore({
+      waiting: Array.from({ length: 400 }, (_, i) => ({ id: i + 1, action: st(i) })),
+    });
+    expect(g2.waiting()).toBe(300);
+  });
+});
+
+describe("#80 review: memory stays bounded over a long page", () => {
+  it("my own ids, the undone and the guest ids are pruned with the kept list", () => {
+    const p = pair();
+    for (let i = 1; i <= 1200; i++) {
+      p.send("host", p.host.local(st(i))!.send);
+      p.send("guest", p.guest.local(st(i))!.send);
+      if (i % 3 === 0) {
+        p.send("host", p.host.undo());
+        p.send("guest", p.guest.undo());
+      }
+      p.pump();
+      for (const l of [p.host, p.guest]) l.flattened(l.flattenUpTo());
+    }
+    for (const l of [p.host, p.guest]) {
+      const m = l.memory();
+      expect(m.list).toBeLessThanOrEqual(400);
+      expect(m.mine).toBeLessThanOrEqual(m.list);
+      expect(m.undone).toBeLessThanOrEqual(m.list);
+      expect(m.guestIds).toBeLessThanOrEqual(500);
+    }
+    // Still the same page, and undo still works.
+    p.same();
+    p.send("guest", p.guest.undo());
+    p.pump();
+    expect(p.rejected).toEqual([]);
+    p.same();
+  });
+});

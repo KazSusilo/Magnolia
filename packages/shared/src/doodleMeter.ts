@@ -6,10 +6,10 @@ import { LIMITS } from "./limits";
  * (stop listening to the partner's drawing for the rest of this connection). Pure: the time comes from `now`.
  *
  * What counts as what: a live stroke batch or a pointer message is one "live" (and its points are "points"); a
- * finished action is one "action"; a whole page is one "catchUp"; a request (part 3) is one "request". Anything that
+ * finished action is one "action" (and a stroke's points are "actionPoints", per 10 s); a whole page is one "catchUp"; a request (part 3) is one "request". Anything that
  * doesn't even parse should be counted as one "live", so a stream of garbage gets cut off too.
  */
-export type DoodleMeterKind = "live" | "points" | "action" | "catchUp" | "request";
+export type DoodleMeterKind = "live" | "points" | "action" | "actionPoints" | "catchUp" | "request";
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * 1000;
@@ -19,6 +19,10 @@ const RULES: Record<DoodleMeterKind, { limit: number; windowMs: number }> = {
   live: { limit: LIMITS.doodleLiveMessagesPerSecond, windowMs: SECOND },
   points: { limit: LIMITS.doodleLivePointsPerSecond, windowMs: SECOND },
   action: { limit: LIMITS.doodleActionsPerSecond, windowMs: SECOND },
+  actionPoints: {
+    limit: LIMITS.doodleActionPointsPerWindow,
+    windowMs: LIMITS.doodleActionPointsWindowMs,
+  },
   catchUp: { limit: LIMITS.doodleCatchUpsPerHour, windowMs: HOUR },
   request: { limit: LIMITS.doodleRequestsPerSecond, windowMs: SECOND },
 };
@@ -78,6 +82,19 @@ export class DoodleMeter {
     if (kind === "catchUp" && this.myPagesNow + n > CATCH_UPS_PER_CONNECTION) return false;
     w.add(now, n);
     if (kind === "catchUp") this.myPagesNow += n;
+    return true;
+  }
+
+  /** May I send all of these now? Only if every one fits; then all are counted, else none is. */
+  canSendAll(items: ReadonlyArray<readonly [DoodleMeterKind, number]>): boolean {
+    const now = this.now();
+    for (const [kind, n] of items) {
+      if (!Number.isFinite(n) || n < 0) return false;
+      const { limit, windowMs } = RULES[kind];
+      if (windowOf(this.mine, kind).total(now, windowMs) + n > limit) return false;
+      if (kind === "catchUp" && this.myPagesNow + n > CATCH_UPS_PER_CONNECTION) return false;
+    }
+    for (const [kind, n] of items) this.canSend(kind, n);
     return true;
   }
 

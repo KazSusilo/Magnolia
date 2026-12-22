@@ -26,6 +26,8 @@ export interface DoodleConnectionLike {
   getState(): DoodleConnectionState;
   subscribe(fn: () => void): () => void;
   retry(): void;
+  /** A fresh connection even though it's connected (the catch-up never came, P10). */
+  restart(): void;
   drawWithThem(): void;
   destroy(): void;
 }
@@ -59,6 +61,13 @@ export class DoodleConnection implements DoodleConnectionLike {
   private partnerSession: string | null = null;
   private wasActive = false;
   private newPerson = false;
+  /** Whether the other seat was taken at the room's last state (to tell when someone has just arrived in it). */
+  private hadPartner = false;
+  /**
+   * A session waiting for this moment's room event: the room's state comes just before its peer-joined event, so
+   * someone arriving in the seat waits for it (a takeover stops it before any hello goes to a new person).
+   */
+  private pendingStart = false;
   private readonly partnerSessionTimes: number[] = [];
   private deferred: string | null = null;
   private deferTimer: ReturnType<typeof setTimeout> | null = null;
@@ -92,6 +101,13 @@ export class DoodleConnection implements DoodleConnectionLike {
   /** After "failed": a fresh connection (a new session, announced: the partner rebuilds their side too). */
   retry() {
     if (this.state.status !== "failed" || !this.active()) return;
+    this.closeLink();
+    this.startSession();
+  }
+
+  /** A fresh connection whatever its state (a new session, announced), while we're both in Doodle. */
+  restart() {
+    if (!this.active() || !this.mySession) return;
     this.closeLink();
     this.startSession();
   }
@@ -136,18 +152,35 @@ export class DoodleConnection implements DoodleConnectionLike {
     const s = this.room.getState();
     if (this.newPerson && !(s.phase === "in-room" && s.booth.step === "draw"))
       this.newPerson = false;
+    const partnerHere = s.phase === "in-room" && s.peers.some((p) => p.role !== s.you.role);
+    const arrived = partnerHere && !this.hadPartner;
+    this.hadPartner = partnerHere;
     const now = this.active();
     if (now === this.wasActive) return this.publish();
     this.wasActive = now;
-    if (now) {
-      this.startSession();
-      this.fresh = true;
-      queueMicrotask(() => (this.fresh = false));
+    if (now && arrived) {
+      // Someone just sat down in the other seat: if it's someone new, the takeover event that follows stops this.
+      this.pendingStart = true;
+      queueMicrotask(() => {
+        if (!this.pendingStart) return;
+        this.pendingStart = false;
+        if (this.active() && this.wasActive) this.beginSession();
+      });
+      this.publish();
+    } else if (now) {
+      this.beginSession();
     } else {
+      this.pendingStart = false;
       this.forgetPartner();
       this.mySession = null;
       this.publish();
     }
+  }
+
+  private beginSession() {
+    this.startSession();
+    this.fresh = true;
+    queueMicrotask(() => (this.fresh = false));
   }
 
   private onRoomEvent(e: RoomEvent) {
@@ -155,6 +188,7 @@ export class DoodleConnection implements DoodleConnectionLike {
       // A DIFFERENT person in our partner's seat: nothing more goes to them until Draw with them.
       this.forgetPartner();
       this.mySession = null;
+      this.pendingStart = false;
       this.newPerson = true;
       this.wasActive = false;
       this.publish();
@@ -162,7 +196,8 @@ export class DoodleConnection implements DoodleConnectionLike {
     }
     if (e.type === "welcome" || e.type === "peer-joined") {
       // We (re)joined the room, or our partner came back on a new connection: everything from before is stale.
-      if (this.fresh) return;
+      // (A start already waiting for this event covers it.)
+      if (this.fresh || this.pendingStart) return;
       this.forgetPartner();
       if (this.active()) this.startSession();
       return;

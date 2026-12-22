@@ -263,6 +263,14 @@ export const LIMITS = {
   doodleMaxStrokePoints: 5000,
   /** Finished actions a second (P12). */
   doodleActionsPerSecond: 20,
+  /**
+   * The points in finished actions (strokes), per 10 s (P12; a review found they weren't counted at all). Pointer
+   * events come at most ~240 a second, so an honest fast drawer finishes at most ~2,400 new points in 10 s, plus one
+   * stroke of up to 5,000 begun before: ~7,400. 20,000 is well clear of that; past 40,000 (twice) is cut off, so a
+   * modified partner can't freeze your page with strokes. (A catch-up's burst is free: P10.)
+   */
+  doodleActionPointsPerWindow: 20_000,
+  doodleActionPointsWindowMs: 10_000,
   /** How far back Undo goes: your last 100 actions (P8, D4). Older ones are flattened into the page. */
   doodleUndoDepth: 100,
   /** The actions kept to catch a partner up after a reload or drop (P10); further back, one whole page. */
@@ -270,10 +278,22 @@ export const LIMITS = {
   doodleKeptBytes: 16 * 1024 * 1024,
   /** Actions that may wait while your partner is away (P10, D3); then the tools wait. */
   doodleWaitingActions: 300,
+  /**
+   * The host remembers this many of the guest's ids it numbered last (in its device copy too), so a copy the guest
+   * sends again after the host reloaded gets its number back instead of a second one (P10). A guest resends at most
+   * its 300 waiting actions, so 500 is plenty.
+   */
+  doodleNumberedIdsKept: 500,
   /** A whole-page catch-up (a PNG of the drawing: its raw pixels are 7.68 MB, so it always fits). */
   doodleCatchUpBytes: 8 * 1024 * 1024,
   /** Whole-page catch-ups from one person: 1 each time the channel opens, and 4 an hour. */
   doodleCatchUpsPerHour: 4,
+  /**
+   * While catching up, how long with nothing arriving before giving up on it: "Couldn't connect…" with Try again
+   * (P10: a page that can't come, the 5th in an hour or one that couldn't be made, is never waited for forever).
+   * A slow page's chunks keep it going.
+   */
+  doodleCatchUpStallMs: 15_000,
   /** Requests (Clear, Paper: part 3), a second. */
   doodleRequestsPerSecond: 1,
   /** A partner past this many times any limit is cut off (P12). */

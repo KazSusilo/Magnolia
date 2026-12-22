@@ -1,0 +1,372 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { hexToHsv } from "./parts";
+import { PART1_OFF, Toolbar, type Popover, type Tool, type ToolbarProps } from "./Toolbar";
+
+/** The toolbar with its own state, as Doodle holds it (the parts the toolbar changes). */
+function Harness(
+  over: Partial<ToolbarProps> & { start?: { colour?: string; pop?: Popover; tool?: Tool } } = {},
+) {
+  const { start = {}, ...rest } = over;
+  const [tool, setTool] = useState<Tool>(start.tool ?? "brush");
+  const [colour, setColour] = useState(start.colour ?? "#7c5cff");
+  const [size, setSize] = useState(18);
+  const [pop, setPop] = useState<Popover>(start.pop ?? null);
+  const props: ToolbarProps = {
+    kind: "stack",
+    notYet: "lilac",
+    width: 300,
+    barRef: () => {},
+    hidden: false,
+    tool,
+    setTool,
+    colour,
+    pickColour: setColour,
+    hsv: hexToHsv(colour),
+    pickHsv: () => {},
+    recent: [],
+    size,
+    setSize,
+    pop,
+    setPop,
+    paper: { tone: "white", pattern: "blank" },
+    paperAsked: null,
+    pickPaper: () => {},
+    canUndo: true,
+    canRedo: true,
+    undo: () => {},
+    redo: () => {},
+    onClear: () => {},
+    clearPressed: false,
+    onPicture: () => {},
+    save: () => {},
+    finishPressed: false,
+    onFinish: () => {},
+    zoom: 1,
+    zoomBy: () => {},
+    fit: () => {},
+    unavailable: PART1_OFF,
+    ...rest,
+  };
+  return <Toolbar {...props} />;
+}
+
+const toolbar = () => screen.getByTestId("doodle-toolbar");
+const names = (el: HTMLElement) =>
+  within(el)
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+
+describe("P14 / Matching the mockup: the toolbar", () => {
+  it("a computer's three rows, in the mockup's order", () => {
+    render(<Harness />);
+    const rows = within(toolbar()).getAllByTestId("doodle-row");
+    expect(rows).toHaveLength(3);
+    expect(names(rows[0]!)).toEqual([
+      "Brush (#7C5CFF, size 18)",
+      "Eraser",
+      "Select",
+      "Undo",
+      "Redo",
+    ]);
+    expect(names(rows[1]!)).toEqual([
+      "Paint bucket",
+      "Colour picker",
+      "Magic wand",
+      "Paper",
+      "Zoom",
+    ]);
+    expect(names(rows[2]!)).toEqual(["Clear the page", "Add picture", "Save as picture", "Finish"]);
+  });
+
+  it("a phone's two rows, the same order", () => {
+    render(<Harness kind="phone" />);
+    const rows = within(toolbar()).getAllByTestId("doodle-row");
+    expect(rows).toHaveLength(2);
+    expect(names(rows[0]!)).toEqual([
+      "Brush (#7C5CFF, size 18)",
+      "Eraser",
+      "Select",
+      "Undo",
+      "Redo",
+      "Paint bucket",
+      "Colour picker",
+      "Magic wand",
+      "Paper",
+      "Zoom",
+    ]);
+    expect(names(rows[1]!)).toEqual(["Clear the page", "Add picture", "Save as picture", "Finish"]);
+  });
+
+  it("every button's title names its key (the spec's words)", () => {
+    render(<Harness />);
+    const title = (name: string | RegExp) =>
+      screen.getByRole("button", { name }).getAttribute("title");
+    expect(title(/^Brush \(/)).toBe("Brush (B): tap again for colours and sizes");
+    expect(title("Eraser")).toBe("Eraser (E)");
+    expect(title("Paint bucket")).toBe("Paint bucket (G)");
+    expect(title("Colour picker")).toBe("Colour picker (I)");
+    expect(title("Magic wand")).toBe("Magic wand (W)");
+    expect(title("Select")).toBe("Select (S)");
+    expect(title("Undo")).toBe("Undo (Ctrl+Z)");
+    expect(title("Redo")).toBe("Redo (Ctrl+Shift+Z or Ctrl+Y)");
+    expect(title("Paper")).toBe("Paper");
+    expect(title("Zoom")).toBe("Zoom (Ctrl+wheel or pinch)");
+    expect(title("Clear the page")).toBe("Clear the page");
+    // (The mockup's title for Add picture carries how else to add one.)
+    expect(title("Add picture")).toBe("Add picture (or paste it, or drop it on the page)");
+    expect(title("Save as picture")).toBe("Save as picture");
+  });
+
+  it("the brush's label has its colour (upper case) and size, and a badge in the colour", () => {
+    render(<Harness start={{ colour: "#2f62d6" }} />);
+    const brush = screen.getByRole("button", { name: "Brush (#2F62D6, size 18)" });
+    expect(brush.querySelector("[data-brush-badge]")).toHaveStyle({ background: "#2f62d6" });
+  });
+
+  it("part 1: Select, the bucket, the colour picker, the wand, Paper, Clear, Add picture and Finish are shown but switched off (parts 2 and 3)", () => {
+    render(<Harness />);
+    for (const name of [
+      "Select",
+      "Paint bucket",
+      "Colour picker",
+      "Magic wand",
+      "Paper",
+      "Clear the page",
+      "Add picture",
+      "Finish",
+    ])
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    for (const name of [/^Brush/, "Eraser", "Zoom", "Save as picture"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+  });
+
+  it("with nothing switched off (parts 2 and 3), they all work", () => {
+    const onClear = vi.fn();
+    render(<Harness unavailable={[]} onClear={onClear} />);
+    fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    expect(screen.getByRole("button", { name: "Select" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Clear the page" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Finish" })).toBeEnabled();
+  });
+
+  it("P8: Undo and Redo are disabled with nothing to undo or redo", () => {
+    const { rerender } = render(<Harness canUndo={false} canRedo={false} />);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+    rerender(<Harness canUndo canRedo={false} />);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+  });
+
+  it("Save as picture calls save", () => {
+    const save = vi.fn();
+    render(<Harness save={save} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save as picture" }));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("tools are one tap: the eraser, then the brush again", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
+    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAttribute("aria-pressed", "false");
+    // The brush picked again: not its pop-over yet.
+    fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+  });
+});
+
+describe("P4: the brush's pop-over", () => {
+  const openBrush = () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
+  };
+
+  it("the brush tapped again opens it: 8 boxes, the rainbow box, the wheel and brightness bar, the hex field, the sizes and the 1–80 slider", () => {
+    render(<Harness />);
+    openBrush();
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAttribute("aria-expanded", "true");
+    const boxes = screen.getByRole("group", { name: "Colours" });
+    expect(
+      within(boxes)
+        .getAllByRole("button")
+        .map((b) => [b.getAttribute("aria-label"), b.style.background]),
+    ).toEqual([
+      ["Ink", "rgb(42, 35, 64)"],
+      ["White", "rgb(255, 255, 255)"],
+      ["Red", "rgb(239, 68, 68)"],
+      ["Orange", "rgb(249, 115, 22)"],
+      ["Yellow", "rgb(255, 212, 59)"],
+      ["Green", "rgb(22, 163, 74)"],
+      ["Blue", "rgb(47, 98, 214)"],
+      ["Pink", "rgb(232, 87, 156)"],
+    ]);
+    // The rainbow box: the colour isn't a preset, so its title is the colour.
+    expect(boxes.querySelector("[data-rainbow]")).toHaveAttribute("title", "#7c5cff");
+    expect(screen.getByRole("slider", { name: "Colour wheel" })).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Brightness" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Hex code" })).toHaveValue("#7C5CFF");
+    const sizes = screen.getByRole("group", { name: "Brush sizes" });
+    expect(
+      within(sizes)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("title")),
+    ).toEqual(["Thin (6)", "Medium (18)", "Thick (48)"]);
+    const slider = screen.getByRole("slider", { name: /^Brush size/ });
+    expect(slider).toHaveAttribute("min", "1");
+    expect(slider).toHaveAttribute("max", "80");
+    expect(slider.closest("label")).toHaveAttribute("title", "Brush size");
+  });
+
+  it("with a preset colour, the rainbow box reads Pick from the wheel below", () => {
+    render(<Harness start={{ colour: "#ef4444" }} />);
+    openBrush();
+    expect(
+      screen.getByRole("group", { name: "Colours" }).querySelector("[data-rainbow]"),
+    ).toHaveAttribute("title", "Pick from the wheel below");
+    expect(screen.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a box picks its colour", () => {
+    render(<Harness />);
+    openBrush();
+    fireEvent.click(screen.getByRole("button", { name: "Green" }));
+    expect(screen.getByRole("button", { name: "Brush (#16A34A, size 18)" })).toBeInTheDocument();
+  });
+
+  it("the sizes: Thin 6, Medium 18, Thick 48; the slider at 1 and at 80", () => {
+    render(<Harness />);
+    openBrush();
+    fireEvent.click(screen.getByRole("button", { name: /Thin/ }));
+    expect(screen.getByRole("button", { name: /^Brush \(.*size 6\)$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Thick/ }));
+    expect(screen.getByRole("button", { name: /size 48\)$/ })).toBeInTheDocument();
+    const slider = screen.getByRole("slider", { name: /^Brush size/ });
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(screen.getByRole("button", { name: /size 1\)$/ })).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(screen.getByRole("button", { name: /size 80\)$/ })).toBeInTheDocument();
+  });
+
+  it("Recent: shown with its colours' labels, and a click picks one", () => {
+    render(<Harness recent={["#a78bfa", "#7cc4f5"]} />);
+    openBrush();
+    expect(screen.getByText("Recent")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Recent colour #7cc4f5" }));
+    expect(screen.getByRole("button", { name: "Brush (#7CC4F5, size 18)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recent colour #a78bfa" })).toBeInTheDocument();
+  });
+
+  it("no Recent row when there are none yet", () => {
+    render(<Harness />);
+    openBrush();
+    expect(screen.queryByText("Recent")).toBeNull();
+  });
+
+  it("the hex field: #RRGGBB is used straight away", () => {
+    render(<Harness />);
+    openBrush();
+    const hex = screen.getByRole("textbox", { name: "Hex code" });
+    fireEvent.change(hex, { target: { value: "#2F62D6" } });
+    expect(screen.getByRole("button", { name: "Brush (#2F62D6, size 18)" })).toBeInTheDocument();
+    expect(hex).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("Negative: a hex code that isn't # and 6 hex digits changes nothing (and says Use #RRGGBB)", () => {
+    render(<Harness />);
+    openBrush();
+    const hex = screen.getByRole("textbox", { name: "Hex code" });
+    for (const bad of ["#12345", "#1234567", "#12345g", "2f62d6", "#abc", "", "#", "red"]) {
+      fireEvent.change(hex, { target: { value: bad } });
+      expect(screen.getByRole("button", { name: "Brush (#7C5CFF, size 18)" })).toBeInTheDocument();
+      expect(hex).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByText("Use #RRGGBB")).toBeInTheDocument();
+    }
+    // Leaving the field shows the brush's colour again.
+    fireEvent.blur(hex);
+    expect(hex).toHaveValue("#7C5CFF");
+  });
+
+  it("Done closes it", () => {
+    render(<Harness />);
+    openBrush();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+  });
+});
+
+describe("P9: the zoom pop-over", () => {
+  it("− [%] + Fit; − and Fit disabled at 100 %", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    const pop = toolbar().querySelector("[data-pop='zoom']") as HTMLElement;
+    expect(names(pop)).toEqual(["Zoom out", "Zoom in", "Fit"]);
+    expect(within(pop).getByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Fit" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fit" })).toHaveAttribute(
+      "title",
+      "Fit the page (Ctrl+0)",
+    );
+  });
+
+  it("+ disabled at 400 %; − ×0.8, + ×1.25, Fit", () => {
+    const zoomBy = vi.fn();
+    const fit = vi.fn();
+    const { rerender } = render(
+      <Harness zoom={4} zoomBy={zoomBy} fit={fit} start={{ pop: "zoom" }} />,
+    );
+    expect(screen.getByText("400%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(zoomBy).toHaveBeenLastCalledWith(0.8);
+    fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+    expect(fit).toHaveBeenCalledTimes(1);
+    rerender(<Harness zoom={2} zoomBy={zoomBy} fit={fit} start={{ pop: "zoom" }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(zoomBy).toHaveBeenLastCalledWith(1.25);
+    expect(screen.getByText("200%")).toBeInTheDocument();
+    // Zoomed in, the Zoom button shows it's on.
+    expect(screen.getByRole("button", { name: "Zoom" }).className).toContain("bg-foreground");
+  });
+
+  it("Zoom tapped again closes it", () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    expect(screen.getByRole("button", { name: "Zoom" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Zoom" }));
+    expect(screen.queryByRole("button", { name: "Zoom out" })).toBeNull();
+  });
+});
+
+describe("Part 3's paper pop-over (carried over, behind the switched-off Paper button)", () => {
+  it("Paper colour, Paper pattern, Change the paper; Asked while it waits", () => {
+    const pickPaper = vi.fn();
+    const { rerender } = render(<Harness start={{ pop: "paper" }} pickPaper={pickPaper} />);
+    expect(screen.getByRole("group", { name: "Paper colour" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Paper pattern" })).toBeInTheDocument();
+    const change = screen.getByRole("button", { name: "Change the paper" });
+    expect(change).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change the paper" }));
+    expect(pickPaper).toHaveBeenCalledWith({ tone: "night", pattern: "grid" });
+    rerender(
+      <Harness
+        start={{ pop: "paper" }}
+        pickPaper={pickPaper}
+        paperAsked={{ tone: "night", pattern: "grid" }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Asked" })).toBeDisabled();
+  });
+
+  it("Finish pressed reads Not yet", () => {
+    render(<Harness unavailable={[]} finishPressed />);
+    expect(screen.getByRole("button", { name: "Not yet" })).toHaveAttribute("aria-pressed", "true");
+  });
+});

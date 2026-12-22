@@ -20,6 +20,8 @@ import { ArrowLeft, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -30,7 +32,8 @@ import {
 import { Dialog } from "@/components/ui/Dialog";
 import { button } from "@/components/ui/styles";
 import { problemMessage } from "@/features/rooms/api";
-import type { ConnectionDeps, RoomState } from "@/features/rooms/connection";
+import type { ConnectionDeps, RoomConnection, RoomState } from "@/features/rooms/connection";
+import type { CreateDoodle } from "@/features/doodle/DoodleStep";
 import { Turnstile } from "@/features/rooms/Turnstile";
 import { LOBBY_ACTIVITIES } from "@/features/activities/activities";
 import { ActivityPicker } from "@/features/lobby/ActivityPicker";
@@ -89,6 +92,8 @@ import {
 import { roomPath } from "@/features/rooms/roomLinks";
 
 const noop = () => () => {};
+/** #80: Doodle's screen, loaded only on its step. */
+const DoodleStep = lazy(() => import("@/features/doodle/DoodleStep"));
 
 /** True only in the browser (false during server rendering), without a hydration mismatch. */
 function useIsBrowser() {
@@ -107,13 +112,15 @@ interface Props {
   callDeps?: Partial<CallDeps>;
   /** For tests: replace how photos are taken. */
   shootDeps?: ShootDeps;
+  /** #80: makes Doodle's sync and page engine (the default is DoodleStep's `createDoodle`); for tests. */
+  createDoodle?: CreateDoodle;
 }
 
 /**
  * The booth room: connects to the realtime server, shows the code to share, who's here, the live video call,
  * and the photobooth steps. You change your name from your own name tag.
  */
-export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
+export function RoomView({ code, connectionDeps, callDeps, shootDeps, createDoodle }: Props) {
   const router = useRouter();
   const name = useDisplayName();
   const { state, connection } = useRoomConnection(code, {
@@ -130,15 +137,18 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
   return (
     <div
       className={
-        // Suit Yourself, Dialed In and Stacked: their mockups' own width and padding (#61, #65, #71; written down in
-        // their specs). The lobby too: its mockup's (#67, written down in its spec's Changes).
-        state.phase === "in-room" &&
-        (state.booth.step === "suit-yourself" ||
-          state.booth.step === "dialed-in" ||
-          state.booth.step === "stacked" ||
-          state.booth.step === "lobby")
-          ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
-          : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
+        // Doodle (#80 P2): its mockup's, the whole window and no scrolling (the page as big as it fits).
+        state.phase === "in-room" && state.booth.step === "draw"
+          ? "relative mx-auto flex h-dvh max-w-[90rem] flex-col overflow-hidden px-4 pt-3 pb-5 sm:px-8"
+          : // Suit Yourself, Dialed In and Stacked: their mockups' own width and padding (#61, #65, #71; written down
+            // in their specs). The lobby too: its mockup's (#67, written down in its spec's Changes).
+            state.phase === "in-room" &&
+              (state.booth.step === "suit-yourself" ||
+                state.booth.step === "dialed-in" ||
+                state.booth.step === "stacked" ||
+                state.booth.step === "lobby")
+            ? "relative mx-auto flex min-h-dvh max-w-[90rem] flex-1 flex-col px-4 pt-3 pb-5 sm:px-8"
+            : "mx-auto flex min-h-dvh max-w-6xl flex-col min-[1440px]:max-w-[1360px] px-5 py-4 sm:py-5"
       }
     >
       {state.phase === "in-room" || roomHasEnded(state) ? null : (
@@ -194,6 +204,7 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps }: Props) {
           call={call}
           callController={controller}
           shootDeps={shootDeps}
+          doodle={{ connection, create: createDoodle }}
         />
       ) : (
         <RoomStatus
@@ -424,6 +435,7 @@ function InRoom({
   suitYourself,
   dialedIn,
   stacked,
+  doodle,
 }: {
   code: string;
   state: Extract<RoomState, { phase: "in-room" }>;
@@ -453,6 +465,8 @@ function InRoom({
   dialedIn: Pick<DialedInProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
   /** Stacked (#71). */
   stacked: Pick<StackedProps, "onSettings" | "onReady" | "onLock" | "onEnd">;
+  /** Doodle (#80): the room's connection for its sync, and (for tests) what makes it. */
+  doodle?: { connection: RoomConnection | null; create?: CreateDoodle };
   call: CallState;
   callController: CallController | null;
   shootDeps?: ShootDeps;
@@ -539,6 +553,7 @@ function InRoom({
   const inSuit = shown.step === "suit-yourself";
   const inDialed = shown.step === "dialed-in";
   const inStacked = shown.step === "stacked";
+  const inDraw = shown.step === "draw";
   // Suit Yourself's table as shown (it plays each change out), for the bar's whose turn (#61 P13).
   const [suitTable, setSuitTable] = useState<SuitTable | null>(null);
   // Each person's colour (#20 P15): yours as you just clicked it (until the room answers), else the room's.
@@ -709,7 +724,7 @@ function InRoom({
   return (
     <div
       data-testid="room-page"
-      className={`relative flex flex-1 flex-col ${inLobby || shown.step === "layout" ? "" : "compact-tiles"}`}
+      className={`relative flex flex-1 flex-col ${inDraw ? "min-h-0" : ""} ${inLobby || shown.step === "layout" ? "" : "compact-tiles"}`}
     >
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
       <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
@@ -759,6 +774,13 @@ function InRoom({
               colours={{ mine: myPalette, theirs: partnerPalette }}
             />
           </div>
+        ) : inDraw ? (
+          // Doodle's own bar (#80): its pill (on a computer; the mockup's).
+          <div className="order-last hidden w-full justify-center lg:order-none lg:flex lg:w-auto">
+            <span className="rounded-full bg-foreground px-3 py-1 text-sm font-extrabold text-background">
+              Doodle
+            </span>
+          </div>
         ) : !inLobby ? (
           <div className="order-last flex w-full justify-center lg:order-none lg:w-auto">
             <StepsBar
@@ -786,7 +808,7 @@ function InRoom({
           <ThemeToggle />
         </div>
       </header>
-      <main className="flex flex-col">
+      <main className={inDraw ? "flex min-h-0 flex-1 flex-col" : "flex flex-col"}>
         {state.reconnecting && (
           <p
             role="status"
@@ -823,10 +845,27 @@ function InRoom({
           // The activity (it stays on screen if your partner drops out: #20 P9, #19 P11): the videos on the
           // left, the steps on the right (stacked on a phone).
           <>
-            {!inColourMatch && !inSuit && !inDialed && !inStacked && (
+            {!inColourMatch && !inSuit && !inDialed && !inStacked && !inDraw && (
               <h1 className="sr-only">Your photobooth</h1>
             )}
-            {inStacked ? (
+            {inDraw && shown.doodle ? (
+              <Suspense fallback={null}>
+                <DoodleStep
+                  setup={{
+                    code,
+                    you: state.you.role,
+                    page: shown.doodle.page,
+                    connection: doodle?.connection ?? null,
+                  }}
+                  create={doodle?.create}
+                  partnerName={partnerName || state.booth.names[partnerRole] || ""}
+                  colours={{ mine: myPalette, theirs: partnerPalette }}
+                  // The real call tiles, each in the box the layout gives it (#80 P2).
+                  cameras={{ you: selfTile({ fill: true }), partner: partnerTile({ fill: true }) }}
+                  headingRef={stepHeading}
+                />
+              </Suspense>
+            ) : inStacked ? (
               <Stacked
                 booth={shown}
                 you={state.you.role}

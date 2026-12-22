@@ -86,8 +86,17 @@ export interface DoodleSyncLike {
   retry(): void;
   /** After "new-person": connect to whoever is in the seat now. */
   drawWithThem(): void;
-  /** For Save and the catch-up: the page as a PNG is made by the engine; the sync asks for it through this. */
-  setPagePicture(make: () => Promise<Blob>): void;
+  /**
+   * For the catch-up and the device copy (P10): the engine makes the PNG; the sync asks for it through this, naming
+   * the entries to draw on top of the base (only the numbered ones: never your waiting strokes). Wire it as
+   * `sync.setPagePicture((entries) => engine.drawingPng(entries))`.
+   */
+  setPagePicture(make: (entries: readonly Entry[]) => Promise<Blob>): void;
+  /**
+   * The flattening handshake: the engine merged everything numbered up to `upTo` (at most the view's `flattenUpTo`)
+   * into its base picture; from then on `entries` leaves those out. Call it after `engine.update(view)` merges.
+   */
+  flattened(upTo: number): void;
   destroy(): void;
 }
 
@@ -97,8 +106,12 @@ export interface PageEngineLike {
   update(view: DoodleView): Promise<void>;
   /** Draws the page (paper, drawing, live strokes) onto a canvas of any size (the shown one). */
   drawTo(target: HTMLCanvasElement): void;
-  /** The drawing alone (no paper), 1600 × 1200, as a PNG: the catch-up and the device copy (P10). */
-  drawingPng(): Promise<Blob>;
+  /**
+   * The drawing alone (no paper), 1600 × 1200, as a PNG: the catch-up and the device copy (P10). With `entries`: the
+   * base picture (as of the latest view given to `update`, once it's loaded), what's been merged into it, then only
+   * these entries on top (skipping any already merged), instead of the view's.
+   */
+  drawingPng(entries?: readonly Entry[]): Promise<Blob>;
   /** The page as you see it, paper included, 1600 × 1200, as a PNG: Save (P13). */
   savePng(): Promise<Blob>;
 }

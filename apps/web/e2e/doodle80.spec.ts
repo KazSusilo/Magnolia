@@ -1,0 +1,191 @@
+import type { Browser, Page } from "@playwright/test";
+import { expectAccessible } from "./a11y";
+import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { silence } from "./silentAudio";
+
+/**
+ * #80 Doodle part 1 in real browsers (tests written from docs/specs/80-doodle.md before the parts were joined up):
+ * two people, real servers, no camera (D2), from the lobby to a shared page. (Switched on for these tests by the
+ * preview switch until part 3 makes it live: the website's preview copy, see playwright.config.ts.)
+ *
+ * #75's lanes: the one @smoke test (two people draw) runs in every browser; the rest (@game) in Chrome only.
+ */
+test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+
+// Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
+test.beforeEach(async ({ context }) => silence(context));
+
+type Size = { width: number; height: number };
+const LAPTOP = { width: 1280, height: 800 };
+
+/** Alex makes a room, Sam joins in their own browser, both pick Doodle and press Ready: the page (P1). */
+async function inDoodle(
+  page: Page,
+  browser: Browser,
+  size: Size = LAPTOP,
+  samSize: Size = size,
+  watch: (p: Page) => void = () => {},
+) {
+  watch(page);
+  await page.setViewportSize(size);
+  const code = await createBooth(page, "Alex");
+  const context = await browser.newContext({ viewport: samSize });
+  await silence(context);
+  const sam = await context.newPage();
+  watch(sam);
+  await joinBooth(sam, code, "Sam");
+  await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+  for (const p of [page, sam]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+  for (const p of [page, sam]) {
+    await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
+    await p.getByRole("button", { name: "Ready" }).click();
+  }
+  for (const p of [page, sam]) await expect(sheet(p)).toBeVisible();
+  return { code, sam };
+}
+
+const sheet = (p: Page) => p.getByLabel("The page you both draw on");
+
+/** Draws a stroke across the page, from (x0, y0) to (x1, y1) as fractions of it. */
+async function stroke(p: Page, x0 = 0.3, y0 = 0.4, x1 = 0.7, y1 = 0.6) {
+  const box = await sheet(p).boundingBox();
+  if (!box) throw new Error("no page");
+  const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
+  await p.mouse.move(...at(x0, y0));
+  await p.mouse.down();
+  for (let k = 1; k <= 12; k++)
+    await p.mouse.move(...at(x0 + ((x1 - x0) * k) / 12, y0 + ((y1 - y0) * k) / 12));
+  await p.mouse.up();
+}
+
+/** How many of the page's pixels are dark (ink on white paper), read off the canvas you see. */
+function inked(p: Page) {
+  return p.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>("canvas[data-page]");
+    const g = c?.getContext("2d");
+    if (!c || !g) return -1;
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4)
+      if (d[i]! < 128 && d[i + 1]! < 128 && d[i + 2]! < 128) n++;
+    return n;
+  });
+}
+
+/** Fits without scrolling (P2), once what's coming in has settled. */
+async function fits(p: Page) {
+  await p.waitForTimeout(500);
+  return p.evaluate(
+    () =>
+      document.documentElement.scrollHeight <= window.innerHeight + 1 &&
+      document.documentElement.scrollWidth <= window.innerWidth + 1,
+  );
+}
+
+/** The saved picture's bytes (P13). */
+async function save(p: Page) {
+  const download = p.waitForEvent("download");
+  await p.getByRole("button", { name: "Save as picture" }).click();
+  const file = await download;
+  const path = await file.path();
+  const { readFile } = await import("node:fs/promises");
+  return { name: file.suggestedFilename(), bytes: await readFile(path) };
+}
+
+test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
+  test(
+    "P1, P11: two people draw together with no camera: a blank page, then each one's stroke on both screens",
+    { tag: "@smoke" },
+    async ({ page, browser }) => {
+      const { sam } = await inDoodle(page, browser);
+      // P1: a blank page on both.
+      expect(await inked(page)).toBe(0);
+      expect(await inked(sam)).toBe(0);
+      // P11: no camera asked for, and the drawing gets through.
+      await stroke(page);
+      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);
+      await stroke(sam, 0.3, 0.7, 0.7, 0.8);
+      await expect
+        .poll(() => inked(page), { timeout: 20_000 })
+        .toBeGreaterThan(await inked(sam).then((n) => n / 2));
+      await sam.context().close();
+    },
+  );
+
+  test(
+    "P2: Doodle fits without scrolling at 1280 × 800, 1200 × 800 and on a 390 × 844 phone",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inDoodle(page, browser, LAPTOP, { width: 390, height: 844 });
+      expect(await fits(page)).toBe(true);
+      expect(await fits(sam)).toBe(true);
+      await page.setViewportSize({ width: 1200, height: 800 });
+      expect(await fits(page)).toBe(true);
+      await expectAccessible(page);
+      await sam.context().close();
+    },
+  );
+
+  test(
+    "P8, P7, P13: an undo shows on both; both saves are the same 1600 × 1200 PNG",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inDoodle(page, browser);
+      await stroke(page);
+      await stroke(sam, 0.2, 0.2, 0.8, 0.3);
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(200);
+      await expect.poll(async () => (await inked(sam)) === (await inked(page))).toBe(true);
+      const both = await inked(page);
+      // P8: Alex's Undo takes Alex's stroke off both screens (Sam's stays).
+      await page.getByRole("button", { name: "Undo" }).click();
+      await expect.poll(() => inked(page)).toBeLessThan(both);
+      await expect.poll(async () => (await inked(sam)) === (await inked(page))).toBe(true);
+      expect(await inked(sam)).toBeGreaterThan(0);
+      // P7, P13: the same picture on both, 1600 × 1200.
+      const [a, s] = [await save(page), await save(sam)];
+      expect(a.name).toMatch(/^magnolia-doodle-\d{4}-\d{2}-\d{2}\.png$/);
+      expect(a.bytes.subarray(1, 4).toString()).toBe("PNG");
+      expect([a.bytes.readUInt32BE(16), a.bytes.readUInt32BE(20)]).toEqual([1600, 1200]);
+      expect(Buffer.compare(a.bytes, s.bytes)).toBe(0);
+      await expect(page.getByText("Saved as a picture (1600×1200)")).toBeVisible();
+      await sam.context().close();
+    },
+  );
+
+  test(
+    "P10: a reload mid-drawing gets the page back (the host's and the guest's); drawing never talks to the room",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      // Everything both send to the room, from the start.
+      const sent: string[] = [];
+      const watch = (p: Page) =>
+        p.on("websocket", (ws) => ws.on("framesent", (f) => sent.push(String(f.payload))));
+      const { sam } = await inDoodle(page, browser, LAPTOP, LAPTOP, watch);
+      await expect.poll(() => sam.getByText(/connecting/i).count()).toBe(0);
+      await page.waitForTimeout(1000);
+      const before = sent.length;
+      await stroke(page);
+      await stroke(sam, 0.2, 0.2, 0.8, 0.3);
+      await expect
+        .poll(async () => (await inked(sam)) === (await inked(page)) && (await inked(page)) > 200, {
+          timeout: 20_000,
+        })
+        .toBe(true);
+      // Drawing never touches the room (only its keep-alive pings, if one falls due).
+      expect(sent.slice(before).filter((f) => f !== "ping")).toEqual([]);
+      const drawn = await inked(page);
+      // The guest reloads: the page comes back.
+      await sam.reload();
+      await expect(sheet(sam)).toBeVisible();
+      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBe(drawn);
+      // The host reloads: the page comes back too (the host waits for the guest's copy, P10).
+      await page.reload();
+      await expect(sheet(page)).toBeVisible();
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBe(drawn);
+      // Both still draw together after.
+      await stroke(page, 0.1, 0.9, 0.9, 0.9);
+      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(drawn);
+      await sam.context().close();
+    },
+  );
+});

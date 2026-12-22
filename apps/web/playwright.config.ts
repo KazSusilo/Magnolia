@@ -8,6 +8,11 @@ const REALTIME_URL = `http://127.0.0.1:${REALTIME_PORT}`;
 /** The local stand-in for Cloudflare's Turnstile script (e2e/fake-turnstile-server.mjs). */
 const FAKE_TURNSTILE_PORT = 3199;
 const FAKE_TURNSTILE_URL = `http://127.0.0.1:${FAKE_TURNSTILE_PORT}`;
+/** #80: a second copy of the website with Doodle's preview switch on, for Doodle's own tests only (`doodle80`). */
+const PREVIEW_PORT = 3102;
+const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
+const PREVIEW_REALTIME_PORT = 8791;
+const PREVIEW_REALTIME_URL = `http://127.0.0.1:${PREVIEW_REALTIME_PORT}`;
 
 /** Public test-only settings for the website build (Cloudflare's always-pass Turnstile test key). */
 const webEnv = {
@@ -20,32 +25,43 @@ const webEnv = {
   NEXT_PUBLIC_POSTHOG_HOST: FAKE_TURNSTILE_URL,
   NEXT_TELEMETRY_DISABLED: "1",
   MAGNOLIA_E2E: "1",
-  // No preview switch here, whatever .env.local says (#71; #73: Stacked is live, so no preview copy either).
+  // No preview switch here, whatever .env.local says (#71; #80: the preview copy below has its own).
   NEXT_PUBLIC_PREVIEW_ACTIVITIES: "",
   // #75 P3: this build follows a fast room's game clock (a real build never does, and refuses this: buildChecks.ts).
   NEXT_PUBLIC_FAST_CLOCK: "true",
 };
+
+// #80: the same, with Doodle (`draw`) switched on early (never in production), built into its own folder. The other
+// tests see the lobby as it is today (Doodle "Coming soon": part 3 makes it live).
+const PREVIEW_BUILD = [
+  `NEXT_PUBLIC_PREVIEW_ACTIVITIES=draw NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
+  "touch .next-e2e-preview/.built",
+].join(" && ");
 
 /**
  * The realtime server for tests: fresh state every run, local-only (127.0.0.1), Cloudflare's always-pass
  * Turnstile TEST secret, and LOCAL_DEV_IP_LIMITS_PER_DEVICE so every test browser (all on 127.0.0.1)
  * counts as its own network. These are throwaway test values, not secrets.
  */
-const realtimeCommand = [
-  "rm -rf .wrangler/e2e &&",
-  `pnpm exec wrangler dev --ip 127.0.0.1 --port ${REALTIME_PORT}`,
-  "--persist-to .wrangler/e2e --show-interactive-dev-session=false",
-  `--var ALLOWED_ORIGINS:${BASE_URL}`,
-  "--var IP_HASH_SALT:e2e-not-secret",
-  "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
-  "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
-  // (#71: the room's preview switch off, whatever a local .dev.vars says.)
-  "--var PREVIEW_ACTIVITIES:",
-  // #75 P3, P4: a test may ask for a fast game clock (honoured only here: this setting, on 127.0.0.1; see clock.ts).
-  "--var E2E_FAST_CLOCK:true",
-  // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
-  `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
-].join(" ");
+const realtime = (port: number, origin: string, state: string, preview: string) =>
+  [
+    `rm -rf .wrangler/${state} &&`,
+    `pnpm exec wrangler dev --ip 127.0.0.1 --port ${port}`,
+    `--persist-to .wrangler/${state} --show-interactive-dev-session=false`,
+    `--var ALLOWED_ORIGINS:${origin}`,
+    "--var IP_HASH_SALT:e2e-not-secret",
+    "--var TURNSTILE_SECRET_KEY:1x0000000000000000000000000000000AA",
+    "--var LOCAL_DEV_IP_LIMITS_PER_DEVICE:true",
+    // (#71, #80: the room's preview switch matches its website's, whatever a local .dev.vars says.)
+    `--var PREVIEW_ACTIVITIES:${preview}`,
+    // #75 P3, P4: a test may ask for a fast game clock (honoured only here: this setting, on 127.0.0.1; see clock.ts).
+    "--var E2E_FAST_CLOCK:true",
+    // The human check is verified by the local stand-in, not Cloudflare over the internet (#17; loopback only).
+    `--var TURNSTILE_VERIFY_URL:${FAKE_TURNSTILE_URL}/siteverify`,
+  ].join(" ");
+const realtimeCommand = realtime(REALTIME_PORT, BASE_URL, "e2e", "");
+// #80: the preview copy's own room server, with the same switch on (so neither Random nor the lists disagree).
+const previewRealtimeCommand = realtime(PREVIEW_REALTIME_PORT, PREVIEW_URL, "e2e-preview", "draw");
 
 const chrome = {
   ...devices["Desktop Chrome"],
@@ -164,15 +180,30 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
+      command: previewRealtimeCommand,
+      cwd: "../realtime",
+      url: `${PREVIEW_REALTIME_URL}/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
       // The production build, locally as on CI (#16), served the way the real site is (#44): the static files in
       // out/, through Cloudflare's own local server (wrangler dev), with the real site's address rules (_redirects)
       // and security headers (_headers). (The dev server built each page the first time it was opened, over a
       // minute on a busy laptop: every mass Safari failure happened on it.)
-      command: `pnpm exec next build && pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e --ip 127.0.0.1 --port ${PORT}`,
+      // (#80: then the preview copy's build, one after the other: they share Next's build cache.)
+      command: `rm -rf .next-e2e-preview && pnpm exec next build && ${PREVIEW_BUILD} && pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e --ip 127.0.0.1 --port ${PORT}`,
       url: BASE_URL,
       env: webEnv,
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: 360_000,
+    },
+    {
+      // #80: the preview copy, served once its build (above) is done.
+      command: `until [ -f .next-e2e-preview/.built ]; do sleep 1; done; pnpm exec wrangler dev --config wrangler.jsonc --assets .next-e2e-preview --ip 127.0.0.1 --port ${PREVIEW_PORT}`,
+      url: PREVIEW_URL,
+      reuseExistingServer: false,
+      timeout: 360_000,
     },
   ],
 });

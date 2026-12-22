@@ -11,7 +11,9 @@ const STYLE = `
   @keyframes dd-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
   .doodle-pen { transition: opacity 150ms ease; }
 }
-.doodle-pen[data-drawing="no"] { opacity: 0.7; }
+.doodle-pen { transition: opacity 250ms ease; }
+.doodle-pen[data-state="hidden"] { opacity: 0; }
+.doodle-pen[data-state="dim"] { opacity: 0.4; }
 .doodle-pen[data-flip="yes"] .doodle-tag { left: auto; right: 0.625rem; }
 .doodle-size { accent-color: var(--foreground); }
 .doodle-thin::-webkit-slider-thumb { width: 18px; height: 18px; }

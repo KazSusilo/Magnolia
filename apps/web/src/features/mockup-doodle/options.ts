@@ -11,67 +11,62 @@ export const OPTIONS = {
     label: "Cameras",
     choices: [
       ["side", "Left and right, beside the page"],
-      ["corners", "Small, over the page's top corners"],
-      ["above", "In a row above the page"],
+      ["stack", "Stacked on the left, the controls under them"],
     ],
     def: "side",
   },
   tools: {
     label: "Toolbar",
     choices: [
-      ["top", "Along the top"],
-      ["left", "Down the left (phones: the bottom)"],
-      ["bottom", "Along the bottom"],
+      ["top", "Above the page (cameras beside)"],
+      ["bottom", "Under the page (cameras beside)"],
+      ["left", "Down the left of the page (cameras beside)"],
     ],
     def: "top",
   },
-  size: {
-    label: "Brush size",
+  shape: {
+    label: "Page shape",
     choices: [
-      ["three", "Three sizes"],
-      ["slider", "A slider"],
+      ["best", "The biggest for this layout"],
+      ["4:3", "4 : 3"],
+      ["16:10", "16 : 10"],
+      ["3:2", "3 : 2"],
+      ["1:1", "1 : 1"],
+      ["16:9", "16 : 9"],
     ],
-    def: "three",
+    def: "best",
   },
-  wheel: {
-    label: "Colour wheel",
+  pen: {
+    label: "Partner's pen",
     choices: [
-      ["popup", "Opens from the rainbow box"],
-      ["inline", "Always showing (left toolbar only)"],
+      ["over", "Showing while it's over the page"],
+      ["drawing", "Only while they draw"],
     ],
-    def: "popup",
-  },
-  clear: {
-    label: "Clear",
-    choices: [
-      ["confirm", "Clear for both, after an Are you sure?"],
-      ["agree", "Both must agree"],
-    ],
-    def: "confirm",
-  },
-  end: {
-    label: "How it ends",
-    choices: [
-      ["lobby", "Lobby (both agree), from the toolbar"],
-      ["finish", "Finish (both agree), then a last look"],
-    ],
-    def: "lobby",
+    def: "over",
   },
   start: {
     label: "Starting",
     choices: [
-      ["straight", "Straight onto a blank page"],
       ["card", "A start card: pick the paper, both Ready"],
+      ["straight", "Straight onto a white page"],
     ],
-    def: "straight",
+    def: "card",
   },
-  aspect: {
-    label: "Page shape",
+  zoom: {
+    label: "Extra: zoom",
     choices: [
-      ["4:3", "4 : 3"],
-      ["16:9", "16 : 9 (wide)"],
+      ["off", "Off"],
+      ["on", "On (your screen only)"],
     ],
-    def: "4:3",
+    def: "off",
+  },
+  select: {
+    label: "Extra: select",
+    choices: [
+      ["off", "Off"],
+      ["on", "On (a box to move or delete)"],
+    ],
+    def: "off",
   },
 } as const satisfies Record<
   string,
@@ -121,16 +116,22 @@ export function choose(k: OptionKey, v: string) {
 
 /** The moments the panel can jump to (also ?at=…). */
 export const MOMENTS = [
+  ["start", "The start card"],
   ["draw", "Drawing together (your partner draws live)"],
+  ["pen-still", "Your partner's pen, still for 3 s (dimmed)"],
   ["wheel", "The colour wheel open"],
-  ["picture", "A pasted picture, being placed"],
+  ["paper", "The paper menu open"],
+  ["paper-partner", "Your partner switches the paper"],
+  ["picture", "A pasted picture, being placed (move, resize, turn)"],
   ["drop", "Dragging a picture over the page"],
   ["clear", "You press Clear"],
-  ["clear-partner", "Your partner asks to clear (both agree)"],
-  ["lobby", "You press Lobby / Finish"],
-  ["lobby-partner", "Your partner wants to stop"],
-  ["start", "The start card (Starting: start card)"],
-  ["done", "The last look (How it ends: Finish)"],
+  ["clear-partner", "Your partner asks to clear"],
+  ["finish", "You press Finish"],
+  ["finish-partner", "Your partner has finished"],
+  ["done", "The last look"],
+  ["zoom", "Zoomed in (Extra: zoom)"],
+  ["select", "A selection (Extra: select)"],
+  ["select-partner", "A selection where your partner is drawing"],
 ] as const;
 export type Moment = (typeof MOMENTS)[number][0];
 export const JUMP_EVENT = "doodle-mockup-jump";
@@ -145,4 +146,8 @@ export function jump(to: Moment) {
 export function firstMoment(): Moment {
   const at = new URLSearchParams(location.search).get("at");
   return (MOMENTS.find(([m]) => m === at)?.[0] ?? "draw") as Moment;
+}
+
+export function askedMoment(): boolean {
+  return new URLSearchParams(location.search).has("at");
 }

@@ -1,22 +1,14 @@
 "use client";
 /* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
-// MOCKUP (exp/doodle-mockups), round 1: Doodle as you'd have it in a room: the glass bar, the cameras, one shared page
-// in a fixed shape (letterboxed in whatever space is left), the toolbar, and a pretend partner ("Partner": the real
-// one shows their name) whose pen moves and draws live. Nothing here touches the camera, the microphone or sound.
-import {
-  Brush,
-  Download,
-  Eraser,
-  ImagePlus,
-  LogOut,
-  Mic,
-  Moon,
-  Trash2,
-  Undo2,
-  Video,
-  X,
-} from "lucide-react";
+// MOCKUP (exp/doodle-mockups), round 2: Doodle in a room: the glass bar, the cameras as big as the layout allows,
+// one shared page (its shape the biggest for the layout unless the panel says otherwise), the controls, and a
+// pretend partner ("Partner": the real one shows their name) whose pen moves over the page and draws live.
+// Nothing here touches the camera, the microphone or sound.
+//
+// Locked in after round 1: clear needs both; Finish (both) then a last look; the colour wheel opens from the
+// rainbow box.
+import { Brush, ImagePlus, LogOut, RotateCw, Trash2, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -24,22 +16,21 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
-  type ReactNode,
 } from "react";
 import { COLOURS } from "@magnolia/shared";
-import { Dialog } from "@/components/ui/Dialog";
-import { button, panel } from "@/components/ui/styles";
-import { ReadyBox } from "@/features/photobooth/LayoutStep";
+import { button } from "@/components/ui/styles";
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { ThemeToggle } from "@/features/theme/theme";
-import { firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
+import { LastLook, StartCard } from "./Cards";
+import { askedMoment, firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
 import {
   BASE_W,
   hexToHsv,
   hsvToHex,
+  moveOp,
+  opBox,
   PAPERS,
   partnerScript,
-  PRESETS,
   render,
   samplePhoto,
   seed,
@@ -47,21 +38,53 @@ import {
   type Hsv,
   type Op,
   type Paper,
+  type PicOp,
   type Pt,
   type StrokeOp,
   type Tool,
 } from "./paint";
+import { Chip, Tile } from "./parts";
+import { Toolbar, type Kind, type Popover } from "./Toolbar";
 
 const PARTNER = "Partner";
 const ME = COLOURS.find((c) => c.id === "blue")!;
 const THEM = COLOURS.find((c) => c.id === "pink")!;
-type Pal = { colour: string; ink: string; tint: string };
 
-type Placing = { src: string; img: CanvasImageSource; x: number; y: number; w: number; h: number };
+export const RATIOS = {
+  "4:3": 4 / 3,
+  "16:10": 16 / 10,
+  "3:2": 3 / 2,
+  "1:1": 1,
+  "16:9": 16 / 9,
+} as const;
+export type RatioKey = keyof typeof RATIOS;
+/** The biggest page for each layout, measured at 1280 × 800 and 1200 × 800 (the panel's note has the numbers):
+ * cameras beside with the toolbar above or under, 4:3 (3:2 is bigger at 1280 but smaller at 1200); with the toolbar
+ * down the left, 1:1; cameras stacked, 4:3 (a near tie with 3:2 at 1280, clearly bigger at 1200). */
+export const BEST: Record<"row" | "left" | "stack", RatioKey> = {
+  row: "4:3",
+  left: "1:1",
+  stack: "4:3",
+};
+
+type Placing = {
+  src: string;
+  img: CanvasImageSource;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+};
 type Both = { me: boolean; partner: boolean };
 const NOBODY: Both = { me: false, partner: false };
 type Screen = "start" | "draw" | "done";
-type Orient = "row" | "col" | "phone";
+type Box = { x0: number; y0: number; x1: number; y1: number };
+type View = { s: number; tx: number; ty: number };
+type Action =
+  | { t: "add"; op: Op }
+  | { t: "del"; items: { op: Op; i: number }[] }
+  | { t: "move"; ops: Op[]; dx: number; dy: number };
 
 function useMedia(q: string): boolean {
   return useSyncExternalStore(
@@ -75,15 +98,17 @@ function useMedia(q: string): boolean {
   );
 }
 
-function useBox<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
+/** An element's size (its border box), kept up to date. */
+function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: number; h: number }] {
   const ref = useRef<T>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) =>
-      setBox({ w: e!.contentRect.width, h: e!.contentRect.height }),
-    );
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      setBox((b) => (b.w === r.width && b.h === r.height ? b : { w: r.width, h: r.height }));
+    });
     ro.observe(el);
     return () => ro.disconnect();
   });
@@ -93,61 +118,209 @@ function useBox<T extends HTMLElement>(): [React.RefObject<T | null>, { w: numbe
 const params = () =>
   typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
 
-export function DoodleMockup() {
-  const aspect = useOption("aspect");
-  // (A new page shape starts the pretend drawing again, at that shape.)
-  return <DoodleRoom key={aspect} ratio={aspect === "16:9" ? 16 / 9 : 4 / 3} />;
+// --- The layouts' sizes: the page as big as it can be, then the cameras as big as what's left allows ---
+
+const GAP = 16;
+const CAM_MIN = 168;
+const COL_MIN = 240;
+const COL_MAX = 420;
+export type Geo = {
+  pw: number;
+  ph: number;
+  camW: number;
+  camH: number;
+  centre: number;
+  col: number;
+};
+
+export function geometry(
+  kind: Kind,
+  W: number,
+  H: number,
+  bar: { w: number; h: number },
+  r: number,
+): Geo {
+  if (kind === "phone") {
+    let pw = W;
+    let ph = W / r;
+    let camH = Math.min(H - bar.h - ph - 2 * 12, ((W - 12) / 2) * (4 / 3));
+    if (camH < 110) {
+      camH = 110;
+      ph = H - bar.h - camH - 2 * 12;
+      pw = Math.min(W, ph * r);
+      ph = pw / r;
+    }
+    return { pw, ph, camW: (camH * 3) / 4, camH, centre: W, col: W };
+  }
+  if (kind === "stack") {
+    let ph = H;
+    let pw = H * r;
+    let col = W - pw - GAP;
+    if (col < COL_MIN) {
+      col = COL_MIN;
+      pw = W - col - GAP;
+      ph = pw / r;
+    }
+    col = Math.min(col, COL_MAX);
+    const camH = Math.max(80, Math.min((col * 4) / 3, (H - bar.h - 2 * GAP) / 2));
+    const camW = Math.min(col, (camH * 4) / 3);
+    return { pw, ph, camW, camH, centre: W - col - GAP, col };
+  }
+  const row = kind === "row";
+  const extraW = row ? 0 : bar.w + GAP;
+  let ph = row ? H - bar.h - GAP : H;
+  let pw = ph * r;
+  let centre = Math.max(pw, row ? bar.w : 0);
+  let camW = Math.min((W - extraW - centre - 2 * GAP) / 2, (H * 3) / 4);
+  if (camW < CAM_MIN) {
+    camW = CAM_MIN;
+    pw = Math.min(pw, W - extraW - 2 * camW - 2 * GAP);
+    ph = pw / r;
+    centre = Math.max(pw, row ? bar.w : 0);
+  }
+  return { pw, ph, camW, camH: Math.min((camW * 4) / 3, H), centre, col: 0 };
 }
 
-function DoodleRoom({ ratio }: { ratio: number }) {
+export function DoodleMockup() {
   const cams = useOption("cams");
   const tools = useOption("tools");
-  const sizeLook = useOption("size");
-  const wheelLook = useOption("wheel");
-  const clearLook = useOption("clear");
-  const endLook = useOption("end");
+  const shape = useOption("shape");
+  const ratioKey: RatioKey =
+    shape === "best" ? BEST[cams === "stack" ? "stack" : tools === "left" ? "left" : "row"] : shape;
+  // (A new page shape starts the pretend drawing again, at that shape.)
+  return <DoodleRoom key={ratioKey} ratioKey={ratioKey} />;
+}
+
+function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
+  const ratio = RATIOS[ratioKey];
+  const cams = useOption("cams");
+  const tools = useOption("tools");
+  const penLook = useOption("pen");
   const startLook = useOption("start");
+  const zoomOn = useOption("zoom") === "on";
+  const selectOn = useOption("select") === "on";
   const desktop = useMedia("(min-width: 1024px)");
+  const kind: Kind = !desktop
+    ? "phone"
+    : cams === "stack"
+      ? "stack"
+      : tools === "left"
+        ? "col"
+        : "row";
 
   const [screen, setScreen] = useState<Screen>("draw");
-  const [tool, setTool] = useState<Tool>("brush");
+  const [tool, setToolState] = useState<Tool>("brush");
   const [colour, setColour] = useState<string>("#2f62d6");
   const [hsv, setHsv] = useState<Hsv>(hexToHsv("#2f62d6"));
   const [size, setSize] = useState(14);
   const [paper, setPaper] = useState<Paper>("white");
-  const [wheelOpen, setWheelOpen] = useState(false);
+  const [pop, setPop] = useState<Popover>(null);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
   const [clearAsk, setClearAsk] = useState<Both>(NOBODY);
   const [endAsk, setEndAsk] = useState<Both>(NOBODY);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; theirs?: boolean } | null>(null);
+  const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
+  const [sel, setSel] = useState<{ ops: Op[]; box: Box } | null>(null);
   const [, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
-  // The start card's picks (the paper) and Ready.
   const [myPaper, setMyPaper] = useState<Paper>("white");
   const [theirPaper, setTheirPaper] = useState<Paper>("white");
   const [ready, setReady] = useState({ host: false, guest: false });
   const [lastLook, setLastLook] = useState<string | null>(null);
 
   const frozen = params().get("freeze") === "1";
-  const ops = useRef<Op[]>(seed(ratio));
+  const H = Math.round(BASE_W / ratio);
+  const ops = useRef<Op[]>([]);
+  const done = useRef<Action[]>([]);
+  const undone = useRef<Action[]>([]);
+  const seeded = useRef(false);
+  if (!seeded.current) {
+    // (First render: the drawing already on the page; your part of it can be undone.)
+    seeded.current = true;
+    const first = seed(ratio);
+    ops.current = first;
+    done.current = first.filter((o) => o.who === "me").map((op) => ({ t: "add", op }));
+  }
   const script = useRef<StrokeOp[]>(partnerScript(ratio));
   const mine = useRef<StrokeOp | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement | null>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const H = Math.round(BASE_W / ratio);
+  const pageBox = useRef<HTMLDivElement>(null);
+  const penLookRef = useRef(penLook);
+  penLookRef.current = penLook;
 
-  // --- The pretend partner: moves to where a stroke starts, draws it, and so on; rests, then starts again ---
+  const [mainRef, main] = useSize<HTMLElement>();
+  const [barRef, bar] = useSize<HTMLDivElement>();
+  const geo = geometry(kind, main.w, main.h, bar, ratio);
+  const { pw, ph } = geo;
+
+  // The panel's note: how big the page would be at each shape, in this window and layout.
+  useEffect(() => {
+    if (!main.w) return;
+    const areas = Object.fromEntries(
+      (Object.keys(RATIOS) as RatioKey[]).map((k) => {
+        const g = geometry(kind, main.w, main.h, bar, RATIOS[k]);
+        return [k, [Math.round(g.pw), Math.round(g.ph)]];
+      }),
+    );
+    const detail = { kind, window: `${innerWidth}×${innerHeight}`, areas, shape: ratioKey };
+    mainRef.current?.setAttribute("data-areas", JSON.stringify(detail));
+    window.dispatchEvent(new CustomEvent("doodle-areas", { detail }));
+  }, [main.w, main.h, bar.w, bar.h, kind, ratioKey]);
+
+  const setTool = (t: Tool) => {
+    setToolState(t);
+    if (t !== "select") setSel(null);
+  };
+
+  // --- History: your own actions only (drawing, a placed picture, moving or deleting a selection) ---
+  const apply = (a: Action) => {
+    if (a.t === "add") ops.current.push(a.op);
+    else if (a.t === "del")
+      ops.current = ops.current.filter((o) => !a.items.some((x) => x.op === o));
+    else a.ops.forEach((o) => moveOp(o, a.dx, a.dy));
+  };
+  const unapply = (a: Action) => {
+    if (a.t === "add") ops.current = ops.current.filter((o) => o !== a.op);
+    else if (a.t === "del")
+      for (const { op, i } of a.items) ops.current.splice(Math.min(i, ops.current.length), 0, op);
+    else a.ops.forEach((o) => moveOp(o, -a.dx, -a.dy));
+  };
+  const act = (a: Action, applied = false) => {
+    if (!applied) apply(a);
+    done.current.push(a);
+    undone.current = [];
+    bump();
+  };
+  const undo = useCallback(() => {
+    const a = done.current.pop();
+    if (!a) return;
+    unapply(a);
+    undone.current.push(a);
+    setSel(null);
+    bump();
+  }, []);
+  const redo = useCallback(() => {
+    const a = undone.current.pop();
+    if (!a) return;
+    apply(a);
+    done.current.push(a);
+    setSel(null);
+    bump();
+  }, []);
+
+  // --- The pretend partner: draws its little show, wanders, keeps still (its pen dims), leaves, comes back ---
+  type Mode = "travel" | "draw" | "wander" | "still" | "away";
   const pt = useRef({
     i: 0,
     n: 0,
-    mode: "travel" as "travel" | "draw" | "rest",
+    mode: "travel" as Mode,
     t: 0,
-    from: [0.6, 0.5] as Pt,
-    pos: [0.6, 0.5] as Pt,
+    from: [1.04, 0.35] as Pt,
+    pos: [1.04, 0.35] as Pt,
     live: null as StrokeOp | null,
   });
   const step = useCallback((dt: number) => {
@@ -156,7 +329,7 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     p.t += dt;
     if (p.mode === "travel") {
       const to = s[p.i]!.pts[0]!;
-      const k = Math.min(1, p.t / 420);
+      const k = Math.min(1, p.t / 520);
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       p.pos = [p.from[0] + (to[0] - p.from[0]) * e, p.from[1] + (to[1] - p.from[1]) * e];
       if (k >= 1) {
@@ -172,29 +345,37 @@ function DoodleRoom({ ratio }: { ratio: number }) {
       p.live = { ...full, pts: full.pts.slice(0, n) };
       p.pos = full.pts[n - 1]!;
       if (n >= full.pts.length) {
-        ops.current.push(full);
+        // (A copy, so moving it with a selection never changes the next show.)
+        ops.current.push({ ...full, pts: full.pts.map(([x, y]) => [x, y] as Pt) });
         p.live = null;
         p.i++;
         p.t = 0;
         p.from = p.pos;
-        p.mode = p.i >= s.length ? "rest" : "travel";
+        p.mode = p.i >= s.length ? "wander" : "travel";
       }
-    } else if (p.t > 5000) {
-      // (The show starts again: their live strokes go, the rest stays.)
+    } else if (p.mode === "wander") {
+      const a = p.t / 600;
+      p.pos = [p.from[0] - 0.12 * Math.sin(a), p.from[1] + 0.1 * Math.sin(a * 1.7)];
+      if (p.t > 2600) ((p.mode = "still"), (p.t = 0));
+    } else if (p.mode === "still") {
+      if (p.t > 4500) ((p.mode = "away"), (p.t = 0), (p.pos = [1.1, p.pos[1]]));
+    } else if (p.t > 2800) {
       ops.current = ops.current.filter((o) => o.kind !== "stroke" || !o.scripted);
       p.i = 0;
       p.t = 0;
       p.mode = "travel";
+      p.from = [1.04, 0.4];
     }
   }, []);
   const partnerOn = screen === "draw";
 
-  // The drawing loop: every frame, the partner's next bit, then the page.
   useEffect(() => {
     if (!layer.current) layer.current = document.createElement("canvas");
-    // ?t=… plays the partner's show that far on first (for screenshots); ?freeze=1 then stops it there.
     const ahead = Number(params().get("t") ?? 0);
     for (let k = 0; k < ahead; k += 16) step(16);
+  }, []);
+  // The drawing loop: every frame, the partner's next bit, then the page and their pen.
+  useEffect(() => {
     let last = performance.now();
     let id = 0;
     const frame = (now: number) => {
@@ -202,19 +383,21 @@ function DoodleRoom({ ratio }: { ratio: number }) {
       last = now;
       if (partnerOn && !frozen) step(dt);
       const c = canvas.current;
-      if (c) {
+      if (c && layer.current) {
         const live = [pt.current.live, mine.current].filter(Boolean) as StrokeOp[];
-        render(c, layer.current!, ops.current, PAPERS[paper].colour, live);
+        render(c, layer.current, ops.current, paper, live);
       }
       const el = cursor.current;
       if (el) {
-        const [x, y] = pt.current.pos;
-        el.style.left = `${x * 100}%`;
-        el.style.top = `${y * 100}%`;
-        const s = pt.current.live ?? script.current[pt.current.i];
-        el.dataset.drawing = pt.current.live ? "yes" : "no";
+        const p = pt.current;
+        el.style.left = `${p.pos[0] * 100}%`;
+        el.style.top = `${p.pos[1] * 100}%`;
+        const s = p.live ?? script.current[p.i];
         el.style.setProperty("--pen", s?.colour ?? THEM.colour);
-        el.dataset.flip = x > 0.78 ? "yes" : "no";
+        const over = p.mode !== "away";
+        const show = penLookRef.current === "over" ? over : !!p.live;
+        el.dataset.state = !show ? "hidden" : p.mode === "still" && p.t > 3000 ? "dim" : "on";
+        el.dataset.flip = p.pos[0] > 0.78 ? "yes" : "no";
       }
       id = requestAnimationFrame(frame);
     };
@@ -222,17 +405,17 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     return () => cancelAnimationFrame(id);
   }, [partnerOn, paper, frozen]);
 
-  // --- Pictures: paste (Ctrl/Cmd+V), drop, or Add picture; it lands in the middle with handles until you click away ---
+  // --- Pictures: paste (Ctrl/Cmd+V), drop, or Add picture; move, resize and turn until you click away ---
   const placeImage = useCallback(
     (src: string, img: HTMLImageElement | HTMLCanvasElement, iw: number, ih: number) => {
       const ia = iw / ih;
-      let w = 0.46;
+      let w = 0.44;
       let h = (w * ratio) / ia;
-      if (h > 0.7) {
-        h = 0.7;
+      if (h > 0.66) {
+        h = 0.66;
         w = (h * ia) / ratio;
       }
-      setPlacing({ src, img, x: (1 - w) / 2, y: (1 - h) / 2, w, h });
+      setPlacing({ src, img, x: (1 - w) / 2, y: (1 - h) / 2, w, h, rot: 0 });
     },
     [ratio],
   );
@@ -246,13 +429,23 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     },
     [placeImage],
   );
+  const placingRef = useRef(placing);
+  placingRef.current = placing;
   const commit = useCallback(() => {
-    setPlacing((p) => {
-      if (p)
-        ops.current.push({ kind: "pic", who: "me", img: p.img, x: p.x, y: p.y, w: p.w, h: p.h });
-      return null;
-    });
-    bump();
+    const p = placingRef.current;
+    if (!p) return;
+    const op: PicOp = {
+      kind: "pic",
+      who: "me",
+      img: p.img,
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+      rot: p.rot,
+    };
+    setPlacing(null);
+    act({ t: "add", op });
   }, []);
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -265,30 +458,28 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     return () => window.removeEventListener("paste", onPaste);
   }, [placeFile]);
 
-  // --- Undo (your own strokes and pictures only), clear, save ---
-  const undo = useCallback(() => {
-    for (let k = ops.current.length - 1; k >= 0; k--)
-      if (ops.current[k]!.who === "me") {
-        ops.current.splice(k, 1);
-        break;
-      }
-    bump();
-  }, []);
-  const canUndo = ops.current.some((o) => o.who === "me");
-  const clearAll = useCallback(() => {
+  // --- Toasts, clear (both agree), save, paper ---
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (text: string, theirs = false) => {
+    setToast({ text, theirs });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  };
+  const clearAll = () => {
     ops.current = [];
-    pt.current = { ...pt.current, i: 0, t: 0, mode: "rest", live: null };
-    pt.current.t = 2500;
+    done.current = [];
+    undone.current = [];
+    setSel(null);
+    pt.current = { ...pt.current, mode: "still", t: 3000, live: null, i: script.current.length };
     setClearAsk(NOBODY);
-    setConfirmClear(false);
     say("Cleared for both of you");
     bump();
-  }, []);
+  };
   const snapshot = useCallback(() => {
     const c = document.createElement("canvas");
     c.width = BASE_W;
     c.height = H;
-    render(c, document.createElement("canvas"), ops.current, PAPERS[paper].colour);
+    render(c, document.createElement("canvas"), ops.current, paper);
     return c;
   }, [H, paper]);
   const save = useCallback(() => {
@@ -302,37 +493,32 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     }, "image/png");
     say("Saved as a picture");
   }, [snapshot]);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const say = (text: string) => {
-    setToast(text);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
+  const pickPaper = (k: Paper) => {
+    setPaper(k);
+    setPop(null);
+    say(`Switched to ${PAPERS[k].name} for both of you`);
   };
 
-  const onClear = () => {
-    if (clearLook === "confirm") return setConfirmClear(true);
-    setClearAsk((a) => ({ ...a, me: !a.me }));
-  };
-  // Both agree: the pretend partner agrees a moment after you ask.
   useEffect(() => {
     if (clearAsk.me && clearAsk.partner) return clearAll();
     if (!clearAsk.me || frozen) return;
     const id = setTimeout(() => setClearAsk((a) => ({ ...a, partner: true })), 2600);
     return () => clearTimeout(id);
   }, [clearAsk]);
-  // Lobby / Finish: the pretend partner waits (so you see the waiting); if they asked first, yours finishes it.
   useEffect(() => {
-    if (!(endAsk.me && endAsk.partner)) return;
-    if (endLook === "finish") {
+    if (endAsk.me && endAsk.partner) {
       setLastLook(snapshot().toDataURL());
       setScreen("done");
-    } else say("Back to the lobby (in the real one)");
-    setEndAsk(NOBODY);
+      setEndAsk(NOBODY);
+      return;
+    }
+    if (!endAsk.me || frozen) return;
+    const id = setTimeout(() => setEndAsk((a) => ({ ...a, partner: true })), 3000);
+    return () => clearTimeout(id);
   }, [endAsk]);
-
   // The start card: the pretend partner picks your paper a moment after you, and is Ready a moment after you.
   useEffect(() => {
-    if (screen !== "start" || myPaper === theirPaper) return;
+    if (screen !== "start" || myPaper === theirPaper || frozen) return;
     const id = setTimeout(() => setTheirPaper(myPaper), 1400);
     return () => clearTimeout(id);
   }, [screen, myPaper, theirPaper]);
@@ -343,7 +529,9 @@ function DoodleRoom({ ratio }: { ratio: number }) {
         setPaper(myPaper);
         if (myPaper === "night") pickColour("#ffffff");
         ops.current = [];
-        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null };
+        done.current = [];
+        undone.current = [];
+        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null, from: [1.04, 0.4] };
         setScreen("draw");
       }, 500);
       return () => clearTimeout(id);
@@ -363,100 +551,323 @@ function DoodleRoom({ ratio }: { ratio: number }) {
     setTool("brush");
   };
 
+  // --- Zoom (an extra): your own view only; the page stays the same for your partner ---
+  const clampView = useCallback(
+    (v: View): View => {
+      const s = Math.min(4, Math.max(1, v.s));
+      return {
+        s,
+        tx: Math.min(0, Math.max(pw * (1 - s), v.tx)),
+        ty: Math.min(0, Math.max(ph * (1 - s), v.ty)),
+      };
+    },
+    [pw, ph],
+  );
+  const zoomAt = useCallback(
+    (f: number, cx: number, cy: number) =>
+      setView((v) => {
+        const s = Math.min(4, Math.max(1, v.s * f));
+        return clampView({ s, tx: cx - ((cx - v.tx) * s) / v.s, ty: cy - ((cy - v.ty) * s) / v.s });
+      }),
+    [clampView],
+  );
+  const fit = () => setView({ s: 1, tx: 0, ty: 0 });
+  useEffect(() => {
+    const el = pageBox.current;
+    if (!el || !zoomOn) return;
+    const onWheel = (e: WheelEvent) => {
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+      } else {
+        e.preventDefault();
+        setView((v) => clampView({ ...v, tx: v.tx - e.deltaX, ty: v.ty - e.deltaY }));
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoomOn, zoomAt, clampView, screen]);
+  useEffect(() => {
+    if (!zoomOn) setView({ s: 1, tx: 0, ty: 0 });
+  }, [zoomOn]);
+
+  // --- The page's pointer: draw, rub out, select and move, pinch or Space-drag to pan ---
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  type Gesture =
+    | { kind: "pinch"; d0: number; m0: [number, number]; v0: View }
+    | { kind: "pan"; x: number; y: number; v0: View }
+    | { kind: "marquee"; box: Box }
+    | { kind: "move"; last: Pt; dx: number; dy: number }
+    | null;
+  const gesture = useRef<Gesture>(null);
+  const [marquee, setMarquee] = useState<Box | null>(null);
+  const space = useRef(false);
+  const at = (e: { clientX: number; clientY: number }): Pt => {
+    const r = canvas.current!.getBoundingClientRect();
+    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  };
+  const boxPt = (x: number, y: number): [number, number] => {
+    const r = pageBox.current!.getBoundingClientRect();
+    return [x - r.left, y - r.top];
+  };
+  const inside = (p: Pt, b: Box) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1;
+  const union = (list: Op[]): Box =>
+    list
+      .map((o) => opBox(o, ratio))
+      .reduce((a, b) => ({
+        x0: Math.min(a.x0, b.x0),
+        y0: Math.min(a.y0, b.y0),
+        x1: Math.max(a.x1, b.x1),
+        y1: Math.max(a.y1, b.y1),
+      }));
+  const selectIn = (b: Box) => {
+    const n: Box = {
+      x0: Math.min(b.x0, b.x1),
+      y0: Math.min(b.y0, b.y1),
+      x1: Math.max(b.x0, b.x1),
+      y1: Math.max(b.y0, b.y1),
+    };
+    const picked = ops.current.filter((o) => {
+      const ob = opBox(o, ratio);
+      return ob.x0 >= n.x0 && ob.y0 >= n.y0 && ob.x1 <= n.x1 && ob.y1 <= n.y1;
+    });
+    if (!picked.length) {
+      setSel(null);
+      say("Nothing fully inside the box");
+    } else setSel({ ops: picked, box: union(picked) });
+  };
+  const deleteSel = () => {
+    if (!sel) return;
+    const items = sel.ops
+      .map((op) => ({ op, i: ops.current.indexOf(op) }))
+      .filter((x) => x.i >= 0)
+      .sort((a, b) => a.i - b.i);
+    setSel(null);
+    act({ t: "del", items });
+  };
+
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    setPop(null);
+    if (placing) return commit();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (zoomOn && pointers.current.size === 2) {
+      mine.current = null;
+      const [a, b] = [...pointers.current.values()] as [
+        { x: number; y: number },
+        { x: number; y: number },
+      ];
+      gesture.current = {
+        kind: "pinch",
+        d0: Math.hypot(a.x - b.x, a.y - b.y),
+        m0: boxPt((a.x + b.x) / 2, (a.y + b.y) / 2),
+        v0: view,
+      };
+      return;
+    }
+    if (zoomOn && (space.current || e.button === 1)) {
+      gesture.current = { kind: "pan", x: e.clientX, y: e.clientY, v0: view };
+      return;
+    }
+    const p = at(e);
+    if (tool === "select") {
+      if (sel && inside(p, sel.box)) gesture.current = { kind: "move", last: p, dx: 0, dy: 0 };
+      else {
+        setSel(null);
+        const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+        gesture.current = { kind: "marquee", box };
+        setMarquee(box);
+      }
+      return;
+    }
+    mine.current = { kind: "stroke", who: "me", tool, colour, size, pts: [p] };
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointers.current.has(e.pointerId))
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (g?.kind === "pinch" && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()] as [
+        { x: number; y: number },
+        { x: number; y: number },
+      ];
+      const s = Math.min(4, Math.max(1, (g.v0.s * Math.hypot(a.x - b.x, a.y - b.y)) / g.d0));
+      const m = boxPt((a.x + b.x) / 2, (a.y + b.y) / 2);
+      const c = [(g.m0[0] - g.v0.tx) / g.v0.s, (g.m0[1] - g.v0.ty) / g.v0.s];
+      setView(clampView({ s, tx: m[0] - c[0]! * s, ty: m[1] - c[1]! * s }));
+      return;
+    }
+    if (g?.kind === "pan") {
+      setView(clampView({ ...g.v0, tx: g.v0.tx + e.clientX - g.x, ty: g.v0.ty + e.clientY - g.y }));
+      return;
+    }
+    const p = at(e);
+    if (g?.kind === "marquee") {
+      g.box = { ...g.box, x1: p[0], y1: p[1] };
+      setMarquee(g.box);
+      return;
+    }
+    if (g?.kind === "move" && sel) {
+      const dx = p[0] - g.last[0];
+      const dy = p[1] - g.last[1];
+      sel.ops.forEach((o) => moveOp(o, dx, dy));
+      g.dx += dx;
+      g.dy += dy;
+      g.last = p;
+      setSel({
+        ...sel,
+        box: { x0: sel.box.x0 + dx, y0: sel.box.y0 + dy, x1: sel.box.x1 + dx, y1: sel.box.y1 + dy },
+      });
+      return;
+    }
+    const s = mine.current;
+    if (!s) return;
+    const q = s.pts[s.pts.length - 1]!;
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.0012 / view.s) s.pts.push(p);
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (g?.kind === "pinch") {
+      if (pointers.current.size === 0) gesture.current = null;
+      return;
+    }
+    gesture.current = null;
+    if (g?.kind === "marquee") {
+      setMarquee(null);
+      if (Math.abs(g.box.x1 - g.box.x0) > 0.01) selectIn(g.box);
+      return;
+    }
+    if (g?.kind === "move") {
+      if (sel && (g.dx || g.dy)) act({ t: "move", ops: sel.ops, dx: g.dx, dy: g.dy }, true);
+      return;
+    }
+    if (g) return;
+    if (mine.current) act({ t: "add", op: mine.current });
+    mine.current = null;
+  };
+
   // --- The moments the panel jumps to ---
-  const apply = useCallback(
+  const jumpTo = useCallback(
     (m: Moment) => {
-      setWheelOpen(false);
+      setPop(null);
       setPlacing(null);
       setDragOver(false);
-      setConfirmClear(false);
       setClearAsk(NOBODY);
       setEndAsk(NOBODY);
       setToast(null);
+      setSel(null);
+      setView({ s: 1, tx: 0, ty: 0 });
       setScreen("draw");
-      if (m === "wheel") {
-        setWheelOpen(true);
-        pickHsv({ h: 268, s: 0.62, v: 0.92 });
-      } else if (m === "picture") {
-        const c = samplePhoto();
-        placeImage(c.toDataURL(), c, c.width, c.height);
-      } else if (m === "drop") setDragOver(true);
-      else if (m === "clear") {
-        if (clearLook === "confirm") setConfirmClear(true);
-        else setClearAsk({ me: true, partner: false });
-      } else if (m === "clear-partner") setClearAsk({ me: false, partner: true });
-      else if (m === "lobby") setEndAsk({ me: true, partner: false });
-      else if (m === "lobby-partner") setEndAsk({ me: false, partner: true });
-      else if (m === "start") {
+      if (m === "start") {
         setReady({ host: false, guest: false });
         setMyPaper("white");
         setTheirPaper("white");
         setScreen("start");
-      } else if (m === "done") {
+      } else if (m === "pen-still") {
+        pt.current = {
+          ...pt.current,
+          mode: "still",
+          t: 3200,
+          live: null,
+          pos: [0.64, 0.3],
+          i: script.current.length,
+        };
+      } else if (m === "wheel") {
+        setPop("wheel");
+        pickHsv({ h: 268, s: 0.62, v: 0.92 });
+      } else if (m === "paper") setPop("paper");
+      else if (m === "paper-partner") {
+        setPaper("cream");
+        say(`${PARTNER} switched to Cream`, true);
+      } else if (m === "picture") {
+        const c = samplePhoto();
+        placeImage(c.toDataURL(), c, c.width, c.height);
+        setPlacing((p) => (p ? { ...p, rot: -0.14 } : p));
+      } else if (m === "drop") setDragOver(true);
+      else if (m === "clear") setClearAsk({ me: true, partner: false });
+      else if (m === "clear-partner") setClearAsk({ me: false, partner: true });
+      else if (m === "finish") setEndAsk({ me: true, partner: false });
+      else if (m === "finish-partner") setEndAsk({ me: false, partner: true });
+      else if (m === "done") {
         setLastLook(snapshot().toDataURL());
         setScreen("done");
+      } else if (m === "zoom") {
+        setView({ s: 2, tx: -pw * 0.2, ty: -ph * 0.55 });
+      } else if (m === "select") {
+        setToolState("select");
+        selectIn({ x0: 0.1, y0: 0.25, x1: 0.42, y1: 0.86 });
+      } else if (m === "select-partner") {
+        setToolState("select");
+        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null };
+        ops.current = ops.current.filter((o) => o.kind !== "stroke" || !o.scripted);
+        while (pt.current.i < 2) step(16);
+        for (let k = 0; k < 900; k += 16) step(16);
+        selectIn({ x0: 0.66, y0: 0.0, x1: 1, y1: 0.42 });
       }
     },
-    [clearLook, placeImage, snapshot],
+    [placeImage, snapshot, pw, ph],
   );
+  const pwKnown = pw > 0;
   useEffect(() => {
-    const m = firstMoment();
-    // (Straight in or the start card, as the panel says, unless a moment was asked for.)
-    if (!params().get("at") && startLook === "card") apply("start");
-    else apply(m);
-    const on = (e: Event) => apply((e as CustomEvent<Moment>).detail);
+    if (!pwKnown) return;
+    if (!askedMoment()) jumpTo(startLook === "card" ? "start" : "draw");
+    else jumpTo(firstMoment());
+    const on = (e: Event) => jumpTo((e as CustomEvent<Moment>).detail);
     window.addEventListener(JUMP_EVENT, on);
     return () => window.removeEventListener(JUMP_EVENT, on);
-  }, [apply]);
+  }, [pwKnown]);
 
-  // --- Keys: B brush, E eraser, Ctrl/Cmd+Z undo, [ and ] the size, Enter places a picture, Esc takes it away ---
+  // --- Keys ---
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      if (mod && ((k === "z" && e.shiftKey) || k === "y")) {
+        e.preventDefault();
+        return redo();
+      }
+      if (mod && k === "z") {
         e.preventDefault();
         return undo();
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "b") setTool("brush");
-      else if (e.key === "e") setTool("eraser");
+      if (zoomOn && mod && (k === "=" || k === "+" || k === "-" || k === "0")) {
+        e.preventDefault();
+        if (k === "0") return fit();
+        return zoomAt(k === "-" ? 0.8 : 1.25, pw / 2, ph / 2);
+      }
+      if (mod || e.altKey) return;
+      if (e.key === " " && zoomOn) {
+        space.current = true;
+        e.preventDefault();
+      } else if (k === "b") setTool("brush");
+      else if (k === "e") setTool("eraser");
+      else if (k === "s" && selectOn) setTool("select");
       else if (e.key === "Enter" && placing) commit();
-      else if (e.key === "Escape" && placing) setPlacing(null);
+      else if (e.key === "Escape") {
+        setPlacing(null);
+        setSel(null);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && sel) deleteSel();
       else if (e.key === "[" || e.key === "]") {
-        const k = SIZES.findIndex(([s]) => s >= size);
-        const next = SIZES[Math.max(0, Math.min(2, (k < 0 ? 2 : k) + (e.key === "]" ? 1 : -1)))]!;
+        const i = SIZES.findIndex(([s]) => s >= size);
+        const next = SIZES[Math.max(0, Math.min(2, (i < 0 ? 2 : i) + (e.key === "]" ? 1 : -1)))]!;
         setSize(next[0]);
       }
     };
+    const onUpKey = (e: KeyboardEvent) => {
+      if (e.key === " ") space.current = false;
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [undo, commit, placing, size]);
+    window.addEventListener("keyup", onUpKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onUpKey);
+    };
+  }, [undo, redo, commit, placing, size, sel, zoomOn, selectOn, pw, ph]);
 
-  const toolbarProps: ToolbarProps = {
-    tool,
-    setTool,
-    colour,
-    pickColour,
-    hsv,
-    pickHsv,
-    size,
-    setSize,
-    sizeLook,
-    wheelLook,
-    wheelOpen,
-    setWheelOpen,
-    canUndo,
-    undo,
-    onClear,
-    clearPressed: clearAsk.me,
-    onPicture: () => fileInput.current?.click(),
-    save,
-    endLook,
-    endPressed: endAsk.me,
-    onEnd: () => setEndAsk((a) => ({ ...a, me: !a.me })),
-    opens: tools === "bottom" ? "up" : tools === "left" && desktop ? "right" : "down",
-  };
-
+  // --- What's on the page, above the drawing ---
   const notice = clearAsk.me ? (
     <Chip>
       Waiting for {PARTNER} to agree to clear the page
@@ -483,64 +894,203 @@ function DoodleRoom({ ratio }: { ratio: number }) {
       </button>
     </Chip>
   ) : endAsk.me ? (
-    <Chip>
-      {endLook === "finish"
-        ? `Waiting for ${PARTNER} to finish too`
-        : `Waiting for ${PARTNER} to go back to the lobby`}
-    </Chip>
+    <Chip>Waiting for {PARTNER} to finish too</Chip>
   ) : endAsk.partner ? (
     <Chip pal={THEM}>
-      {endLook === "finish"
-        ? `${PARTNER} has finished drawing`
-        : `${PARTNER} wants to go back to the lobby`}
+      {PARTNER} has finished drawing
       <button
         type="button"
         className={`${button.secondary} h-8 px-3 py-0`}
         onClick={() => setEndAsk((a) => ({ ...a, me: true }))}
       >
-        {endLook === "finish" ? "Finish" : "Lobby"}
+        Finish
       </button>
     </Chip>
   ) : null;
 
+  const d = Math.max(4, Math.min(140, (size * pw * view.s) / BASE_W));
+  const ring = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(d) + 4}" height="${Math.ceil(d) + 4}"><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2}" fill="${tool === "eraser" ? "none" : colour}" fill-opacity="0.35" stroke="#2a2340" stroke-width="1.5"/><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2 + 1.2}" fill="none" stroke="#fff" stroke-width="1"/></svg>`,
+  );
+  const half = Math.round((d + 4) / 2);
+  const pageCursor =
+    tool === "select"
+      ? "crosshair"
+      : `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair`;
+
   const page = (
-    <Page
-      ratio={ratio}
-      fitWidth={!desktop && cams !== "corners"}
-      canvas={canvas}
-      cursor={cursor}
-      H={H}
+    <div
+      ref={pageBox}
+      className="relative shrink-0 overflow-hidden rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+      style={{ width: pw, height: ph }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        placeFile(e.dataTransfer.files[0]);
+      }}
+    >
+      <div
+        className="absolute inset-0 origin-top-left"
+        style={
+          {
+            transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`,
+            "--inv": 1 / view.s,
+          } as CSSProperties
+        }
+      >
+        <canvas
+          ref={canvas}
+          width={BASE_W}
+          height={H}
+          aria-label="The page you both draw on"
+          className="absolute inset-0 size-full touch-none"
+          style={{ cursor: pageCursor }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={(e) => {
+            pointers.current.delete(e.pointerId);
+            gesture.current = null;
+            mine.current = null;
+          }}
+        />
+        {placing && (
+          <Placed
+            p={placing}
+            onChange={setPlacing}
+            rect={() => canvas.current!.getBoundingClientRect()}
+          />
+        )}
+        {marquee && (
+          <div
+            className="pointer-events-none absolute border-2 border-dashed"
+            style={{
+              ...boxStyle(norm(marquee)),
+              borderColor: ME.colour,
+              background: "rgb(47 98 214 / 0.06)",
+            }}
+          />
+        )}
+        {sel && (
+          <div className="pointer-events-none absolute" style={boxStyle(sel.box)}>
+            <div
+              className="absolute -inset-1.5 rounded-md border-2 border-dashed"
+              style={{ borderColor: ME.colour }}
+            />
+          </div>
+        )}
+        {partnerOn && <PartnerPen el={cursor} />}
+      </div>
+      {sel && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto">
+          <Chip>
+            Drag the box to move it · only what was inside when you picked it moves
+            <button
+              type="button"
+              aria-label="Delete what's selected"
+              onClick={deleteSel}
+              className={`${button.secondary} h-8 gap-1 px-3 py-0`}
+            >
+              <Trash2 aria-hidden className="size-4" /> Delete
+            </button>
+          </Chip>
+        </div>
+      )}
+      {placing && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto">
+          <Chip>
+            Drag to move · corners to resize · <RotateCw aria-hidden className="size-3.5" /> to turn
+            <button
+              type="button"
+              className={`${button.primary} h-8 px-3 py-0 text-sm`}
+              onClick={commit}
+            >
+              Place it
+            </button>
+            <button
+              type="button"
+              aria-label="Take the picture away"
+              onClick={() => setPlacing(null)}
+              className="grid size-8 place-items-center rounded-full bg-secondary"
+            >
+              <X aria-hidden className="size-4" />
+            </button>
+          </Chip>
+        </div>
+      )}
+      {view.s > 1 && (
+        <div className="absolute top-3 left-3">
+          <Chip>
+            {Math.round(view.s * 100)}%, on your screen only
+            <button type="button" className="underline" onClick={fit}>
+              Fit
+            </button>
+          </Chip>
+        </div>
+      )}
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-[14px] border-[3px] border-dashed border-[var(--ring)] bg-[color-mix(in_oklch,var(--ring)_12%,transparent)]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
+            <ImagePlus aria-hidden className="size-4" /> Drop to add the picture
+          </span>
+        </div>
+      )}
+      {notice && (
+        <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3 [&>*]:pointer-events-auto">
+          {notice}
+        </div>
+      )}
+      {toast && !sel && !placing && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
+          <Chip pal={toast.theirs ? THEM : undefined}>{toast.text}</Chip>
+        </div>
+      )}
+    </div>
+  );
+
+  const drawing = screen === "draw";
+  const barEl = (
+    <Toolbar
+      kind={kind}
+      above={tools !== "bottom"}
+      width={kind === "stack" ? geo.col : undefined}
+      barRef={barRef}
+      hidden={!drawing}
       tool={tool}
+      setTool={setTool}
+      selectOn={selectOn}
       colour={colour}
+      pickColour={pickColour}
+      hsv={hsv}
+      pickHsv={pickHsv}
       size={size}
-      mine={mine}
-      ops={ops}
-      placing={placing}
-      setPlacing={setPlacing}
-      commit={commit}
-      dragOver={dragOver}
-      setDragOver={setDragOver}
-      onDropFile={placeFile}
-      closeWheel={() => setWheelOpen(false)}
-      onStroke={bump}
-      partnerOn={partnerOn}
-      notice={notice}
-      toast={toast}
-      corners={
-        cams === "corners" ? (
-          <>
-            <div className="absolute top-2.5 left-2.5 w-[17%] max-w-36">
-              <Tile who="You" pal={ME} small />
-            </div>
-            <div className="absolute top-2.5 right-2.5 w-[17%] max-w-36">
-              <Tile who={PARTNER} pal={THEM} small />
-            </div>
-          </>
-        ) : null
-      }
+      setSize={setSize}
+      pop={pop}
+      setPop={setPop}
+      paper={paper}
+      pickPaper={pickPaper}
+      canUndo={done.current.length > 0}
+      canRedo={undone.current.length > 0}
+      undo={undo}
+      redo={redo}
+      onClear={() => setClearAsk((a) => ({ ...a, me: !a.me }))}
+      clearPressed={clearAsk.me}
+      onPicture={() => fileInput.current?.click()}
+      save={save}
+      finishPressed={endAsk.me}
+      onFinish={() => setEndAsk((a) => ({ ...a, me: !a.me }))}
+      zoomOn={zoomOn}
+      zoom={view.s}
+      zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
+      fit={fit}
     />
   );
-  const middle =
+  const card =
     screen === "start" ? (
       <StartCard
         mine={myPaper}
@@ -548,6 +1098,9 @@ function DoodleRoom({ ratio }: { ratio: number }) {
         onPick={setMyPaper}
         ready={ready}
         onReady={(r) => setReady((x) => ({ ...x, host: r }))}
+        me={ME}
+        them={THEM}
+        partner={PARTNER}
       />
     ) : screen === "done" ? (
       <LastLook
@@ -559,21 +1112,58 @@ function DoodleRoom({ ratio }: { ratio: number }) {
           setScreen("draw");
         }}
       />
-    ) : (
-      page
-    );
-  const orient: Orient = !desktop ? "phone" : tools === "left" ? "col" : "row";
-  const bar = screen === "draw" ? <Toolbar {...toolbarProps} orient={orient} /> : null;
-  const toolsFirst = tools === "top" || (tools === "left" && desktop);
-  const centre = (
-    <div
-      className={`flex min-w-0 gap-3 self-stretch ${!desktop && cams !== "corners" && screen === "draw" ? "flex-none" : "min-h-0 flex-1"} ${orient === "col" ? "flex-row" : "flex-col"}`}
-    >
-      {toolsFirst && bar}
-      {middle}
-      {!toolsFirst && bar}
+    ) : null;
+  // Where the start card and the last look go: the space the toolbar and the page take while drawing.
+  const stage = (w: number, h: number) => (
+    <div className="grid shrink-0 place-items-center" style={{ width: w, height: h }}>
+      {card}
     </div>
   );
+
+  const you = <Tile who="You" pal={ME} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
+  const them = <Tile who={PARTNER} pal={THEM} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
+  let body;
+  if (kind === "phone")
+    body = (
+      <>
+        <div className="flex justify-center gap-3">
+          {you}
+          {them}
+        </div>
+        {barEl}
+        {drawing ? (
+          <div className="flex justify-center">{page}</div>
+        ) : (
+          stage(main.w, bar.h + 12 + ph)
+        )}
+      </>
+    );
+  else if (kind === "stack")
+    body = (
+      <>
+        <div className="flex shrink-0 flex-col items-center gap-4" style={{ width: geo.col }}>
+          {you}
+          {them}
+          {barEl}
+        </div>
+        <div className="flex min-w-0 flex-1 items-start justify-center">
+          {drawing ? page : stage(geo.centre, main.h)}
+        </div>
+      </>
+    );
+  else
+    body = (
+      <>
+        {you}
+        {kind === "col" && barEl}
+        <div className="flex shrink-0 flex-col items-center gap-4" style={{ width: geo.centre }}>
+          {kind === "row" && tools !== "bottom" && barEl}
+          {drawing ? page : stage(geo.centre, main.h)}
+          {kind === "row" && tools === "bottom" && barEl}
+        </div>
+        {them}
+      </>
+    );
 
   return (
     <div className="relative mx-auto flex h-dvh max-w-[90rem] flex-col overflow-hidden px-4 pt-3 pb-5 sm:px-8">
@@ -596,40 +1186,12 @@ function DoodleRoom({ ratio }: { ratio: number }) {
         </div>
       </header>
       <h1 className="sr-only">Doodle</h1>
-      {desktop ? (
-        cams === "side" ? (
-          <main className="mt-6 flex min-h-0 flex-1 items-start gap-6">
-            <Tile who="You" pal={ME} className="w-[12.5rem] shrink-0" />
-            {centre}
-            <Tile who={PARTNER} pal={THEM} className="w-[12.5rem] shrink-0" />
-          </main>
-        ) : cams === "above" ? (
-          <main className="mt-6 flex min-h-0 flex-1 flex-col gap-4">
-            <div className="flex justify-center gap-5">
-              <Tile who="You" pal={ME} className="h-36" wide />
-              <Tile who={PARTNER} pal={THEM} className="h-36" wide />
-            </div>
-            {centre}
-          </main>
-        ) : (
-          <main className="mt-6 flex min-h-0 flex-1">{centre}</main>
-        )
-      ) : (
-        <main className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
-          {cams !== "corners" && (
-            <div className="flex min-h-24 flex-1 items-center justify-center gap-3">
-              <Tile who="You" pal={ME} className="h-full max-h-[calc((100vw-44px)*2/3)]" small />
-              <Tile
-                who={PARTNER}
-                pal={THEM}
-                className="h-full max-h-[calc((100vw-44px)*2/3)]"
-                small
-              />
-            </div>
-          )}
-          {centre}
-        </main>
-      )}
+      <main
+        ref={mainRef}
+        className={`relative flex min-h-0 flex-1 ${kind === "phone" ? "mt-4 flex-col gap-3" : "mt-6 items-start justify-center gap-4"}`}
+      >
+        {main.w > 0 && body}
+      </main>
       <input
         ref={fileInput}
         type="file"
@@ -640,292 +1202,117 @@ function DoodleRoom({ ratio }: { ratio: number }) {
           e.target.value = "";
         }}
       />
-      <Dialog open={confirmClear} onClose={() => setConfirmClear(false)} title="Clear the page?">
-        <p className="text-sm text-ink-soft">
-          This clears it for both of you, and it can&apos;t be undone. Save it first if you&apos;d
-          like to keep it.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-end gap-3">
-          <button type="button" className={button.ghost} onClick={save}>
-            <Download aria-hidden className="size-4" /> Save first
-          </button>
-          <button
-            type="button"
-            data-autofocus=""
-            className={button.secondary}
-            onClick={() => setConfirmClear(false)}
-          >
-            Keep it
-          </button>
-          <button type="button" className={button.primary} onClick={clearAll}>
-            Clear
-          </button>
-        </div>
-      </Dialog>
     </div>
   );
 }
 
-// --- The page: the canvas, your strokes, the partner's pen, a picture being placed ---
+const norm = (b: Box): Box => ({
+  x0: Math.min(b.x0, b.x1),
+  y0: Math.min(b.y0, b.y1),
+  x1: Math.max(b.x0, b.x1),
+  y1: Math.max(b.y0, b.y1),
+});
+const boxStyle = (b: Box): CSSProperties => ({
+  left: `${b.x0 * 100}%`,
+  top: `${b.y0 * 100}%`,
+  width: `${(b.x1 - b.x0) * 100}%`,
+  height: `${(b.y1 - b.y0) * 100}%`,
+});
 
-function Page({
-  ratio,
-  canvas,
-  cursor,
-  H,
-  tool,
-  colour,
-  size,
-  mine,
-  ops,
-  placing,
-  setPlacing,
-  commit,
-  dragOver,
-  setDragOver,
-  onDropFile,
-  closeWheel,
-  onStroke,
-  partnerOn,
-  notice,
-  toast,
-  corners,
-  fitWidth,
-}: {
-  ratio: number;
-  canvas: React.RefObject<HTMLCanvasElement | null>;
-  cursor: React.RefObject<HTMLDivElement | null>;
-  H: number;
-  tool: Tool;
-  colour: string;
-  size: number;
-  mine: React.RefObject<StrokeOp | null>;
-  ops: React.RefObject<Op[]>;
-  placing: Placing | null;
-  setPlacing: (p: Placing | null) => void;
-  commit: () => void;
-  dragOver: boolean;
-  setDragOver: (on: boolean) => void;
-  onDropFile: (f: File | undefined) => void;
-  closeWheel: () => void;
-  onStroke: () => void;
-  partnerOn: boolean;
-  notice: ReactNode;
-  toast: string | null;
-  corners: ReactNode;
-  /** (Phones: the page as wide as the screen, no letterbox; the cameras take what's left.) */
-  fitWidth: boolean;
-}) {
-  const [area, box] = useBox<HTMLDivElement>();
-  // Letterboxed: the biggest page of this shape that fits the space left.
-  const w = fitWidth ? box.w : Math.max(0, Math.min(box.w, box.h * ratio));
-  const h = w / ratio;
-  const at = (e: React.PointerEvent): Pt => {
-    const r = canvas.current!.getBoundingClientRect();
-    return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
-  };
-  // Your cursor: a ring the size of your brush.
-  const d = Math.max(6, Math.min(120, (size * w) / BASE_W));
-  const ring = encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(d) + 4}" height="${Math.ceil(d) + 4}"><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2}" fill="${tool === "eraser" ? "none" : colour}" fill-opacity="0.35" stroke="#2a2340" stroke-width="1.5"/><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2 + 1.2}" fill="none" stroke="#fff" stroke-width="1"/></svg>`,
-  );
-  const half = Math.round((d + 4) / 2);
-
-  return (
-    <div
-      ref={area}
-      className={`relative grid min-w-0 place-items-center rounded-[22px] ${fitWidth ? "flex-none" : "min-h-0 flex-1 bg-secondary/60"}`}
-      style={fitWidth ? { height: box.w / ratio } : undefined}
-    >
-      <div
-        className="relative overflow-hidden rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-        style={{ width: w, height: h }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragOver(true);
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragOver(false);
-          onDropFile(e.dataTransfer.files[0]);
-        }}
-      >
-        <canvas
-          ref={canvas}
-          width={BASE_W}
-          height={H}
-          aria-label="The page you both draw on"
-          className="absolute inset-0 size-full touch-none"
-          style={{ cursor: `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair` }}
-          onPointerDown={(e) => {
-            closeWheel();
-            if (placing) return commit();
-            e.currentTarget.setPointerCapture(e.pointerId);
-            mine.current = {
-              kind: "stroke",
-              who: "me",
-              tool,
-              colour,
-              size,
-              pts: [at(e)],
-            };
-          }}
-          onPointerMove={(e) => {
-            const s = mine.current;
-            if (!s) return;
-            const p = at(e);
-            const q = s.pts[s.pts.length - 1]!;
-            if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.0012) s.pts.push(p);
-          }}
-          onPointerUp={() => {
-            if (mine.current) ops.current.push(mine.current);
-            mine.current = null;
-            onStroke();
-          }}
-          onPointerCancel={() => {
-            mine.current = null;
-          }}
-        />
-        {corners && <div className="pointer-events-none absolute inset-0 z-[5]">{corners}</div>}
-        {placing && (
-          <Placed
-            p={placing}
-            ratio={ratio}
-            onChange={setPlacing}
-            onRemove={() => setPlacing(null)}
-          />
-        )}
-        {partnerOn && <PartnerPen el={cursor} />}
-        {dragOver && (
-          <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-[14px] border-[3px] border-dashed border-[var(--ring)] bg-[color-mix(in_oklch,var(--ring)_12%,transparent)]">
-            <span className="inline-flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
-              <ImagePlus aria-hidden className="size-4" /> Drop to add the picture
-            </span>
-          </div>
-        )}
-        {notice && (
-          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3 [&>*]:pointer-events-auto">
-            {notice}
-          </div>
-        )}
-        {toast && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-            <Chip>{toast}</Chip>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Chip({ children, pal }: { children: ReactNode; pal?: Pal }) {
-  return (
-    <span
-      role="status"
-      className="dd-pop inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-[18px] bg-card px-3.5 py-1.5 text-xs font-bold sm:text-sm shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
-      style={pal ? { background: pal.tint, color: pal.ink } : undefined}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Your partner's pen: a dot in their brush's colour, ringed in their own colour, with their name beside it. */
+/** Your partner's pen: a dot in their brush's colour, ringed in their own colour, their name beside it. It shows
+ * while their pointer is over the page (or only while drawing: the panel), dims after 3 s still, and stays the
+ * same size when you zoom. */
 function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
   return (
     <div
       ref={el}
       aria-hidden
       className="doodle-pen pointer-events-none absolute z-20"
-      style={{ left: "60%", top: "50%" }}
+      data-state="hidden"
     >
-      <span
-        className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white"
-        style={{
-          background: "var(--pen)",
-          boxShadow: `0 0 0 2px ${THEM.colour}, 0 2px 6px rgb(0 0 0 / 0.3)`,
-        }}
-      />
-      <span
-        className="doodle-tag absolute top-2 left-2.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_6px_rgb(0_0_0/0.25)]"
-        style={{ background: THEM.ink }}
-      >
-        <Brush aria-hidden className="size-3" />
-        {PARTNER}
-      </span>
+      <div className="origin-top-left" style={{ transform: "scale(var(--inv))" }}>
+        <span
+          className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white"
+          style={{
+            background: "var(--pen)",
+            boxShadow: `0 0 0 2px ${THEM.colour}, 0 2px 6px rgb(0 0 0 / 0.3)`,
+          }}
+        />
+        <span
+          className="doodle-tag absolute top-2 left-2.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-extrabold whitespace-nowrap text-white shadow-[0_2px_6px_rgb(0_0_0/0.25)]"
+          style={{ background: THEM.ink }}
+        >
+          <Brush aria-hidden className="size-3" />
+          {PARTNER}
+        </span>
+      </div>
     </div>
   );
 }
 
-/** A picture being placed: drag it to move it, a corner to resize it (its shape kept), click away to place it. */
+/** A picture being placed: drag it to move, a corner to resize (round its middle, its shape kept), the round
+ * handle to turn it (it clicks to square near 0°, 90°, 180° and 270°); click away or Place it. */
 function Placed({
   p,
-  ratio,
   onChange,
-  onRemove,
+  rect,
 }: {
   p: Placing;
-  ratio: number;
   onChange: (p: Placing) => void;
-  onRemove: () => void;
+  rect: () => DOMRect;
 }) {
-  const drag = useRef<{
-    kind: "move" | "nw" | "ne" | "sw" | "se";
-    x: number;
-    y: number;
-    p: Placing;
-  } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const start = (kind: "move" | "nw" | "ne" | "sw" | "se") => (e: React.PointerEvent) => {
+  const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; p: Placing } | null>(
+    null,
+  );
+  const start = (kind: "move" | "size" | "turn") => (e: React.PointerEvent) => {
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { kind, x: e.clientX, y: e.clientY, p };
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
-    const pageEl = box.current?.parentElement;
-    if (!d || !pageEl) return;
-    const r = pageEl.getBoundingClientRect();
-    const dx = (e.clientX - d.x) / r.width;
-    const dy = (e.clientY - d.y) / r.height;
+    if (!d) return;
+    const r = rect();
     const q = d.p;
-    if (d.kind === "move") return onChange({ ...q, x: q.x + dx, y: q.y + dy });
-    // Resize from a corner, the opposite one staying put, the picture's shape kept.
-    const sx = d.kind.includes("e") ? 1 : -1;
-    const w = Math.max(0.06, q.w + sx * dx);
-    const h = (w / q.w) * q.h;
-    onChange({
-      ...q,
-      w,
-      h,
-      x: sx > 0 ? q.x : q.x + q.w - w,
-      y: d.kind.includes("s") ? q.y : q.y + q.h - h,
-    });
+    const cx = r.left + (q.x + q.w / 2) * r.width;
+    const cy = r.top + (q.y + q.h / 2) * r.height;
+    if (d.kind === "move")
+      return onChange({
+        ...q,
+        x: q.x + (e.clientX - d.x) / r.width,
+        y: q.y + (e.clientY - d.y) / r.height,
+      });
+    if (d.kind === "size") {
+      const f =
+        Math.hypot(e.clientX - cx, e.clientY - cy) / Math.max(1, Math.hypot(d.x - cx, d.y - cy));
+      const w = Math.max(0.05, q.w * f);
+      const h = (q.h * w) / q.w;
+      return onChange({ ...q, w, h, x: q.x + q.w / 2 - w / 2, y: q.y + q.h / 2 - h / 2 });
+    }
+    let a = Math.atan2(e.clientY - cy, e.clientX - cx) + Math.PI / 2;
+    const square = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+    if (Math.abs(a - square) < 0.07) a = square;
+    onChange({ ...q, rot: a });
   };
   const end = () => (drag.current = null);
-  const handle = (k: "nw" | "ne" | "sw" | "se", cls: string) => (
+  const on = { onPointerMove: move, onPointerUp: end };
+  const corner = (cls: string, cur: string) => (
     <span
-      onPointerDown={start(k)}
-      onPointerMove={move}
-      onPointerUp={end}
+      onPointerDown={start("size")}
+      {...on}
       className={`absolute size-4 rounded-[5px] border-2 bg-white ${cls}`}
-      style={{
-        borderColor: ME.colour,
-        cursor: k === "nw" || k === "se" ? "nwse-resize" : "nesw-resize",
-      }}
+      style={{ borderColor: ME.colour, cursor: cur, transform: "scale(var(--inv))" }}
     />
   );
-  void ratio;
   return (
     <div
-      ref={box}
       className="absolute z-10 touch-none"
       style={{
         left: `${p.x * 100}%`,
         top: `${p.y * 100}%`,
         width: `${p.w * 100}%`,
         height: `${p.h * 100}%`,
+        transform: `rotate(${p.rot}rad)`,
       }}
     >
       <img
@@ -933,532 +1320,29 @@ function Placed({
         alt="The picture you're adding"
         draggable={false}
         onPointerDown={start("move")}
-        onPointerMove={move}
-        onPointerUp={end}
+        {...on}
         className="size-full cursor-move select-none"
-        style={{ outline: `2.5px solid ${ME.colour}`, outlineOffset: 0 }}
+        style={{ outline: `2.5px solid ${ME.colour}` }}
       />
-      {handle("nw", "-top-2 -left-2")}
-      {handle("ne", "-top-2 -right-2")}
-      {handle("sw", "-bottom-2 -left-2")}
-      {handle("se", "-right-2 -bottom-2")}
-      <div
-        className={`absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 ${p.y > 0.14 ? "-top-12" : "-bottom-12"}`}
-      >
-        <span className="inline-flex h-9 items-center rounded-full bg-card px-3 text-xs font-bold whitespace-nowrap shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
-          Drag to move · corners to resize · click away to place it
-        </span>
-        <button
-          type="button"
-          aria-label="Take the picture away"
-          onClick={onRemove}
-          className="grid size-9 place-items-center rounded-full bg-card shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]"
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// --- The toolbar ---
-
-interface ToolbarProps {
-  tool: Tool;
-  setTool: (t: Tool) => void;
-  colour: string;
-  pickColour: (hex: string) => void;
-  hsv: Hsv;
-  pickHsv: (v: Hsv) => void;
-  size: number;
-  setSize: (n: number) => void;
-  sizeLook: "three" | "slider";
-  wheelLook: "popup" | "inline";
-  wheelOpen: boolean;
-  setWheelOpen: (on: boolean) => void;
-  canUndo: boolean;
-  undo: () => void;
-  onClear: () => void;
-  clearPressed: boolean;
-  onPicture: () => void;
-  save: () => void;
-  endLook: "lobby" | "finish";
-  endPressed: boolean;
-  onEnd: () => void;
-  opens: "up" | "down" | "right";
-}
-
-function Toolbar(p: ToolbarProps & { orient: Orient }) {
-  const { orient } = p;
-  const col = orient === "col";
-  const phone = orient === "phone";
-  const btn = phone ? "size-[34px]" : "size-10";
-  const icon = (
-    label: string,
-    Icon: typeof Brush,
-    onClick: () => void,
-    on = false,
-    disabled = false,
-    keyHint?: string,
-  ) => (
-    <button
-      type="button"
-      aria-label={label}
-      aria-pressed={on || undefined}
-      title={keyHint ? `${label} (${keyHint})` : label}
-      disabled={disabled}
-      onClick={onClick}
-      className={`press grid ${btn} shrink-0 place-items-center rounded-full disabled:opacity-40 ${on ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
-    >
-      <Icon aria-hidden className={phone ? "size-4" : "size-[18px]"} />
-    </button>
-  );
-  const sep = (
-    <span
-      aria-hidden
-      className={
-        col
-          ? "my-0.5 h-0.5 w-full rounded bg-border"
-          : "mx-0.5 w-0.5 self-stretch rounded bg-border"
-      }
-    />
-  );
-  const tools = (
-    <>
-      {icon("Brush", Brush, () => p.setTool("brush"), p.tool === "brush", false, "B")}
-      {icon("Eraser", Eraser, () => p.setTool("eraser"), p.tool === "eraser", false, "E")}
-    </>
-  );
-  const dotColour = p.tool === "eraser" ? "var(--muted-foreground)" : p.colour;
-  const sizes =
-    p.sizeLook === "three" ? (
-      <div
-        role="group"
-        aria-label="Brush size"
-        className={`flex items-center ${phone ? "gap-1" : "gap-1"}`}
-      >
-        {SIZES.map(([s, name], k) => (
-          <button
-            key={s}
-            type="button"
-            aria-label={name}
-            aria-pressed={p.size === s}
-            title={`${name} ( [ and ] )`}
-            onClick={() => p.setSize(s)}
-            className={`press grid ${phone ? "size-[34px]" : col ? "size-8" : "size-9"} place-items-center rounded-full ${p.size === s ? "bg-foreground" : "bg-secondary"}`}
-          >
-            <span
-              className="rounded-full ring-2 ring-white/80"
-              style={{ width: [5, 9, 15][k], height: [5, 9, 15][k], background: dotColour }}
-            />
-          </button>
-        ))}
-      </div>
-    ) : (
-      <label
-        className={`flex items-center gap-2 ${col ? "w-full flex-col" : ""}`}
-        title="Brush size"
-      >
-        <span className="sr-only">Brush size</span>
-        <span className="grid size-8 shrink-0 place-items-center">
-          <span
-            className="rounded-full"
-            style={{
-              width: Math.max(3, size2px(p.size)),
-              height: Math.max(3, size2px(p.size)),
-              background: dotColour,
-            }}
-          />
-        </span>
-        <input
-          type="range"
-          min={2}
-          max={60}
-          value={p.size}
-          onChange={(e) => p.setSize(Number(e.target.value))}
-          className={`doodle-size ${col ? "w-full" : phone ? "w-16" : "w-20"}`}
-        />
-      </label>
-    );
-  const custom = !PRESETS.some(([hex]) => hex === p.colour);
-  const sw = phone ? "size-[26px]" : col ? "size-[26px]" : "size-6";
-  const swatches = (
-    <div
-      className={`relative ${col ? "grid grid-cols-3 gap-1.5" : phone ? "flex items-center gap-[3px]" : "flex items-center gap-1"}`}
-      role="group"
-      aria-label="Colours"
-    >
-      {PRESETS.map(([hex, name]) => (
-        <button
-          key={hex}
-          type="button"
-          aria-label={name}
-          aria-pressed={p.colour === hex && p.tool === "brush"}
-          title={name}
-          onClick={() => p.pickColour(hex)}
-          className={`${sw} shrink-0 rounded-[7px] shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)] dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.3)] transition-transform hover:scale-110 ${p.colour === hex && p.tool === "brush" ? "ring-[2.5px] ring-foreground ring-offset-2 ring-offset-card" : ""}`}
-          style={{ background: hex }}
-        />
-      ))}
-      {!(p.wheelLook === "inline" && col) && (
-        <button
-          type="button"
-          aria-label="More colours"
-          aria-expanded={p.wheelOpen}
-          title="More colours"
-          onClick={() => p.setWheelOpen(!p.wheelOpen)}
-          className={`${sw} grid shrink-0 place-items-center rounded-[7px] transition-transform hover:scale-110 ${(custom && p.tool === "brush") || p.wheelOpen ? "ring-[2.5px] ring-foreground ring-offset-2 ring-offset-card" : ""}`}
-          style={{ background: RAINBOW }}
-        >
-          {custom && (
-            <span
-              className="size-2.5 rounded-full ring-2 ring-white"
-              style={{ background: p.colour }}
-            />
-          )}
-        </button>
-      )}
-      {p.wheelOpen && !(p.wheelLook === "inline" && col) && (
-        <div
-          className={`absolute z-50 ${p.opens === "up" ? "bottom-full mb-3" : p.opens === "right" ? "top-0 left-full ml-4" : "top-full mt-3"} ${phone ? "-left-1" : p.opens === "right" ? "" : "right-0"}`}
-        >
-          <div className={`${panel} flex w-[15.5rem] flex-col items-center gap-3 p-4`}>
-            <Wheel hsv={p.hsv} onChange={p.pickHsv} px={176} />
-            <Brightness hsv={p.hsv} onChange={p.pickHsv} />
-            <div className="flex w-full items-center gap-2 text-sm font-bold">
-              <span
-                className="size-7 rounded-lg shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)]"
-                style={{ background: p.colour }}
-              />
-              <span className="font-legible text-ink-soft uppercase">{p.colour}</span>
-              <button
-                type="button"
-                className={`${button.secondary} ml-auto h-8 px-3 py-0`}
-                onClick={() => p.setWheelOpen(false)}
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-  const actions = (
-    <>
-      {icon("Undo", Undo2, p.undo, false, !p.canUndo, "Ctrl+Z")}
-      {icon("Clear the page", Trash2, p.onClear, p.clearPressed)}
-      {icon("Add picture", ImagePlus, p.onPicture, false, false, "or paste, or drop it on")}
-      {icon("Save as picture", Download, p.save)}
-    </>
-  );
-  const end = (
-    <button
-      type="button"
-      aria-pressed={p.endPressed}
-      onClick={p.onEnd}
-      className={`${button.secondary} ${phone ? "h-8 px-3 py-0" : "h-10 px-4 py-0"} ${col ? "w-full" : ""} shrink-0`}
-    >
-      {p.endPressed ? "Not yet" : p.endLook === "finish" ? "Finish" : "Lobby"}
-    </button>
-  );
-  const shell = `${panel} rounded-[22px]`;
-
-  if (phone)
-    return (
-      <div className={`${shell} flex flex-col gap-2 p-1.5`}>
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex gap-1">{tools}</div>
-          {sizes}
-          <div className="flex gap-1">{actions}</div>
-        </div>
-        <div className="flex items-center justify-between gap-1 px-0.5">
-          {swatches}
-          {end}
-        </div>
-      </div>
-    );
-  if (col)
-    return (
-      <div
-        className={`${shell} flex w-[6.75rem] shrink-0 flex-col items-center gap-2.5 self-start p-2.5`}
-      >
-        <div className="flex gap-1.5">{tools}</div>
-        {sizes}
-        {sep}
-        {swatches}
-        {p.wheelLook === "inline" && (
-          <div className="flex w-full flex-col items-center gap-2">
-            <Wheel hsv={p.hsv} onChange={p.pickHsv} px={84} />
-            <Brightness hsv={p.hsv} onChange={p.pickHsv} thin />
-          </div>
-        )}
-        {sep}
-        <div className="grid grid-cols-2 gap-1.5">{actions}</div>
-        {sep}
-        {end}
-      </div>
-    );
-  return (
-    <div className={`${shell} flex items-center justify-between gap-2 px-2.5 py-2`}>
-      <div className="flex items-center gap-2">
-        <div className="flex gap-1">{tools}</div>
-        {sep}
-        {sizes}
-        {sep}
-        {swatches}
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="flex gap-1">{actions}</div>
-        {sep}
-        {end}
-      </div>
-    </div>
-  );
-}
-
-const size2px = (s: number) => Math.round(3 + (s / 60) * 22);
-const RAINBOW =
-  "conic-gradient(hsl(0 90% 60%), hsl(60 90% 55%), hsl(120 70% 50%), hsl(180 80% 50%), hsl(240 80% 62%), hsl(300 80% 60%), hsl(360 90% 60%))";
-
-/** The colour wheel: round for the colour, out from the middle for how strong. */
-function Wheel({ hsv, onChange, px }: { hsv: Hsv; onChange: (v: Hsv) => void; px: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const pick = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2);
-    const dy = e.clientY - (r.top + r.height / 2);
-    const h = ((Math.atan2(dx, -dy) * 180) / Math.PI + 360) % 360;
-    const s = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
-    onChange({ h, s, v: hsv.v < 0.2 ? 1 : hsv.v });
-  };
-  const a = (hsv.h * Math.PI) / 180;
-  return (
-    <div
-      ref={ref}
-      role="slider"
-      aria-label="Colour wheel"
-      aria-valuenow={Math.round(hsv.h)}
-      tabIndex={0}
-      className="relative shrink-0 cursor-crosshair touch-none rounded-full shadow-[0_0_0_2px_var(--border)]"
-      style={{
-        width: px,
-        height: px,
-        background: `radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)), conic-gradient(${Array.from({ length: 13 }, (_, k) => `hsl(${k * 30} 100% 50%)`).join(",")})`,
-      }}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        pick(e);
-      }}
-      onPointerMove={(e) => e.buttons && pick(e)}
-    >
-      <span className="absolute inset-0 rounded-full bg-black" style={{ opacity: 1 - hsv.v }} />
+      {corner("-top-2 -left-2", "nwse-resize")}
+      {corner("-top-2 -right-2", "nesw-resize")}
+      {corner("-bottom-2 -left-2", "nesw-resize")}
+      {corner("-right-2 -bottom-2", "nwse-resize")}
       <span
-        className="absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white shadow-[0_0_0_1px_rgb(0_0_0/0.25),0_1px_4px_rgb(0_0_0/0.35)]"
-        style={{
-          left: `${50 + 50 * hsv.s * Math.sin(a)}%`,
-          top: `${50 - 50 * hsv.s * Math.cos(a)}%`,
-          background: hsvToHex(hsv),
-        }}
+        aria-hidden
+        className="absolute -top-6 left-1/2 h-6 w-0.5 -translate-x-1/2"
+        style={{ background: ME.colour }}
       />
-    </div>
-  );
-}
-
-function Brightness({
-  hsv,
-  onChange,
-  thin = false,
-}: {
-  hsv: Hsv;
-  onChange: (v: Hsv) => void;
-  thin?: boolean;
-}) {
-  return (
-    <input
-      type="range"
-      min={0}
-      max={100}
-      value={Math.round(hsv.v * 100)}
-      aria-label="Brightness"
-      onChange={(e) => onChange({ ...hsv, v: Number(e.target.value) / 100 })}
-      className={`colour-bar w-full cursor-pointer appearance-none rounded-full ${thin ? "doodle-thin h-5" : "h-7"}`}
-      style={{
-        background: `linear-gradient(to right, #000, ${hsvToHex({ ...hsv, v: 1 })})`,
-        ["--here" as string]: hsvToHex(hsv),
-      }}
-    />
-  );
-}
-
-// --- The cameras (placeholders with the real tiles' corners: the time, the name tag and its bars, the buttons) ---
-
-function Tile({
-  who,
-  pal,
-  className = "",
-  small = false,
-  wide = false,
-}: {
-  who: string;
-  pal: Pal;
-  className?: string;
-  small?: boolean;
-  wide?: boolean;
-}) {
-  return (
-    <figure
-      className={`halo relative rounded-[22px] bg-card ${wide ? "aspect-[4/3]" : "aspect-[3/4]"} ${small ? "rounded-[16px]" : ""} ${className}`}
-      style={{ "--person-color": pal.colour } as CSSProperties}
-    >
-      <div
-        className={`absolute inset-0 grid place-items-center overflow-hidden ${small ? "rounded-[14px]" : "rounded-[20px]"}`}
-        style={{
-          background: `linear-gradient(160deg, color-mix(in oklch, ${pal.colour} 30%, var(--muted)), var(--muted))`,
-        }}
+      <span
+        role="button"
+        aria-label="Turn the picture"
+        onPointerDown={start("turn")}
+        {...on}
+        className="absolute -top-11 left-1/2 grid size-7 -translate-x-1/2 cursor-grab place-items-center rounded-full border-2 bg-white text-[#2a2340]"
+        style={{ borderColor: ME.colour }}
       >
-        <span className={`${small ? "text-xl" : "text-4xl"} font-black text-foreground/25`}>
-          {who}
-        </span>
-      </div>
-      {!small && (
-        <>
-          <span className="absolute top-2.5 right-2.5 inline-flex h-8 items-center gap-1.5 rounded-full bg-black/60 px-2.5 text-xs font-bold text-white tabular-nums">
-            <Moon aria-hidden className="size-3.5 opacity-80" />
-            {who === "You" ? "21:41" : "14:41"}
-          </span>
-          <span className="absolute right-2.5 bottom-2.5 flex gap-1.5">
-            {[Mic, Video].map((Icon, k) => (
-              <span
-                key={k}
-                className="grid size-8 place-items-center rounded-full bg-black/60 text-white"
-              >
-                <Icon aria-hidden className="size-4" />
-              </span>
-            ))}
-          </span>
-        </>
-      )}
-      <figcaption
-        className={`absolute inline-flex items-center gap-1.5 rounded-full bg-[var(--on-video)] font-bold text-[var(--on-video-foreground)] ${small ? "bottom-1.5 left-1.5 h-6 px-2 text-[11px]" : "bottom-2.5 left-2.5 h-8 px-3 text-sm"}`}
-      >
-        <span className="size-2.5 rounded-full" style={{ background: pal.colour }} />
-        {who}
-      </figcaption>
-    </figure>
-  );
-}
-
-// --- The start card (an option): the paper, both agree, Ready ---
-
-function StartCard({
-  mine,
-  theirs,
-  onPick,
-  ready,
-  onReady,
-}: {
-  mine: Paper;
-  theirs: Paper;
-  onPick: (p: Paper) => void;
-  ready: { host: boolean; guest: boolean };
-  onReady: (r: boolean) => void;
-}) {
-  const agree = mine === theirs;
-  return (
-    <div className="grid min-h-0 flex-1 place-items-center">
-      <section className={`${panel} flex w-full max-w-md flex-col items-center gap-4 p-6`}>
-        <h2 className="text-2xl font-extrabold">Doodle</h2>
-        <p className="max-w-sm text-center text-sm text-ink-soft">
-          Draw on the same page at the same time, as long as you like
-        </p>
-        <div role="group" aria-label="Paper" className="flex flex-col items-center gap-2">
-          <p className="text-sm font-bold text-ink-soft">Paper</p>
-          <div className="flex gap-1.5">
-            {(Object.keys(PAPERS) as Paper[]).map((k) => {
-              const m = k === mine;
-              const t = k === theirs;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={m}
-                  data-mine={m || undefined}
-                  data-theirs={t || undefined}
-                  onClick={() => onPick(k)}
-                  className={`press pick-pill relative flex items-center gap-2 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"}`}
-                >
-                  <span
-                    className="size-5 rounded-md shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.16)] dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.3)]"
-                    style={{ background: PAPERS[k].colour }}
-                  />
-                  {PAPERS[k].name}
-                  {(m || t) && (
-                    <span aria-hidden className="absolute top-0 right-0 flex -space-x-1">
-                      {m && <Dot c={ME.colour} />}
-                      {t && <Dot c={THEM.colour} />}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <div className="h-6" />
-        </div>
-        <ReadyBox
-          you="host"
-          ready={ready}
-          partnerName={PARTNER}
-          onReady={onReady}
-          disabled={!agree}
-          note={!agree ? "Pick the same paper to start" : undefined}
-        />
-      </section>
-    </div>
-  );
-}
-
-const Dot = ({ c }: { c: string }) => (
-  <span className="size-3 shrink-0 rounded-full ring-2 ring-card" style={{ background: c }} />
-);
-
-// --- The last look (an option): after both press Finish ---
-
-function LastLook({
-  src,
-  onSave,
-  onKeep,
-  onLobby,
-}: {
-  src: string | null;
-  onSave: () => void;
-  onKeep: () => void;
-  onLobby: () => void;
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-4">
-      <h2 className="text-2xl font-extrabold">Your doodle</h2>
-      <div className="relative min-h-0 w-full flex-1">
-        {src && (
-          <img
-            src={src}
-            alt="What you drew together"
-            className="absolute inset-0 m-auto max-h-full max-w-full rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-          />
-        )}
-      </div>
-      <button type="button" className={`${button.secondary} h-10`} onClick={onSave}>
-        <Download aria-hidden className="size-4" /> Save as picture
-      </button>
-      {/* The owner's pattern: Lobby lilac; the wanted one (Keep drawing, as Again) yellow. */}
-      <div className="grid w-80 grid-cols-2 gap-2">
-        <button type="button" className={`${button.secondary} h-11 w-full`} onClick={onLobby}>
-          Lobby
-        </button>
-        <button type="button" className={`${button.primary} h-11 w-full`} onClick={onKeep}>
-          Keep drawing
-        </button>
-      </div>
+        <RotateCw aria-hidden className="size-4" />
+      </span>
     </div>
   );
 }

@@ -3,12 +3,13 @@
 // out on the drawing's own layer, so the paper shows through (and pasted pictures can be rubbed out too).
 
 export type Pt = [number, number];
-export type Tool = "brush" | "eraser";
+export type Tool = "brush" | "eraser" | "select";
+export type Ink = "brush" | "eraser";
 export type Who = "me" | "partner";
 export interface StrokeOp {
   kind: "stroke";
   who: Who;
-  tool: Tool;
+  tool: Ink;
   colour: string;
   /** The brush's width in pixels on a 1,200 px wide page. */
   size: number;
@@ -24,6 +25,8 @@ export interface PicOp {
   y: number;
   w: number;
   h: number;
+  /** Turned this far (radians), round its middle. */
+  rot: number;
 }
 export type Op = StrokeOp | PicOp;
 
@@ -42,7 +45,7 @@ export const PRESETS = [
   ["#e8579c", "Pink"],
 ] as const;
 
-/** The three brush sizes (the slider goes 2 to 60). */
+/** The three brush sizes (the slider goes 1 to 60). */
 export const SIZES = [
   [5, "Thin"],
   [14, "Medium"],
@@ -50,9 +53,11 @@ export const SIZES = [
 ] as const;
 
 export const PAPERS = {
-  white: { name: "White", colour: "#ffffff" },
-  cream: { name: "Cream", colour: "#fbf5e6" },
-  night: { name: "Night", colour: "#211c38" },
+  white: { name: "White", colour: "#ffffff", line: null },
+  cream: { name: "Cream", colour: "#fbf5e6", line: null },
+  night: { name: "Night", colour: "#211c38", line: null },
+  grid: { name: "Grid", colour: "#ffffff", line: "rgb(124 92 255 / 0.16)" },
+  lined: { name: "Lined", colour: "#fffdf7", line: "rgb(47 98 214 / 0.2)" },
 } as const;
 export type Paper = keyof typeof PAPERS;
 
@@ -83,12 +88,54 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: StrokeOp, W: number
   ctx.restore();
 }
 
-/** Draws the paper, then the drawing's layer (strokes, pictures and the eraser's holes) on top. */
+/** The paper itself (its colour, and the grid's or the lines' lines), drawn under the drawing. */
+export function drawPaper(t: CanvasRenderingContext2D, paper: Paper, W: number, H: number) {
+  const p = PAPERS[paper];
+  t.fillStyle = p.colour;
+  t.fillRect(0, 0, W, H);
+  if (!p.line) return;
+  t.strokeStyle = p.line;
+  t.lineWidth = Math.max(1, W / 900);
+  const step = W / 30;
+  t.beginPath();
+  if (paper === "grid")
+    for (let x = step; x < W; x += step) {
+      t.moveTo(x, 0);
+      t.lineTo(x, H);
+    }
+  for (
+    let y = paper === "lined" ? step * 1.6 : step;
+    y < H;
+    y += paper === "lined" ? step * 1.1 : step
+  ) {
+    t.moveTo(0, y);
+    t.lineTo(W, y);
+  }
+  t.stroke();
+  if (paper === "lined") {
+    t.strokeStyle = "rgb(232 87 156 / 0.35)";
+    t.beginPath();
+    t.moveTo(step * 2.4, 0);
+    t.lineTo(step * 2.4, H);
+    t.stroke();
+  }
+}
+
+export function drawPic(l: CanvasRenderingContext2D, op: PicOp, W: number, H: number) {
+  l.save();
+  l.translate((op.x + op.w / 2) * W, (op.y + op.h / 2) * H);
+  l.rotate(op.rot);
+  l.drawImage(op.img, (-op.w * W) / 2, (-op.h * H) / 2, op.w * W, op.h * H);
+  l.restore();
+}
+
+/** Draws the paper, then the drawing's layer (strokes, pictures and the eraser's holes) on top: the eraser only ever
+ * rubs out the drawing, so a new paper shows through everywhere and nothing is lost by switching. */
 export function render(
   target: HTMLCanvasElement,
   layer: HTMLCanvasElement,
   ops: readonly Op[],
-  paper: string,
+  paper: Paper,
   live: readonly StrokeOp[] = [],
 ) {
   const W = target.width;
@@ -101,12 +148,47 @@ export function render(
   l.clearRect(0, 0, W, H);
   for (const op of [...ops, ...live]) {
     if (op.kind === "stroke") drawStroke(l, op, W, H);
-    else l.drawImage(op.img, op.x * W, op.y * H, op.w * W, op.h * H);
+    else drawPic(l, op, W, H);
   }
   const t = target.getContext("2d")!;
-  t.fillStyle = paper;
-  t.fillRect(0, 0, W, H);
+  drawPaper(t, paper, W, H);
   t.drawImage(layer, 0, 0);
+}
+
+/** An op's box in page units (a stroke's points, padded by half its width; a picture's corners, turned). */
+export function opBox(op: Op, aspect: number): { x0: number; y0: number; x1: number; y1: number } {
+  if (op.kind === "stroke") {
+    const px = op.size / BASE_W / 2;
+    const py = px * aspect;
+    let [x0, y0, x1, y1] = [1e9, 1e9, -1e9, -1e9];
+    for (const [x, y] of op.pts) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+    return { x0: x0 - px, y0: y0 - py, x1: x1 + px, y1: y1 + py };
+  }
+  const cx = op.x + op.w / 2;
+  const cy = op.y + op.h / 2;
+  const c = Math.abs(Math.cos(op.rot));
+  const s = Math.abs(Math.sin(op.rot));
+  // (In pixels the picture is w·aspect by h; turned, its box grows.)
+  const hw = (op.w * c + (op.h / aspect) * s) / 2;
+  const hh = (op.w * aspect * s + op.h * c) / 2;
+  return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
+}
+
+export function moveOp(op: Op, dx: number, dy: number) {
+  if (op.kind === "pic") {
+    op.x += dx;
+    op.y += dy;
+    return;
+  }
+  for (const p of op.pts) {
+    p[0] += dx;
+    p[1] += dy;
+  }
 }
 
 // --- Shapes for the pretend drawing (points about 0.004 apart, so the live ones draw at an even speed) ---
@@ -149,7 +231,7 @@ function wave(x0: number, x1: number, y: number, amp: number, waves: number): Pt
   });
 }
 
-const st = (who: Who, colour: string, size: number, pts: Pt[], tool: Tool = "brush"): StrokeOp => ({
+const st = (who: Who, colour: string, size: number, pts: Pt[], tool: Ink = "brush"): StrokeOp => ({
   kind: "stroke",
   who,
   tool,

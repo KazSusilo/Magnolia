@@ -1,16 +1,15 @@
 "use client";
 /* eslint-disable react-hooks/refs -- (a mockup: the toolbar hands its element back for measuring) */
 
-// MOCKUP (exp/doodle-mockups), round 4: the controls under the stacked cameras ("stack") or on a phone. One tap for
-// the tools (brush, eraser, bucket, colour picker, magic wand, select), undo and redo; the rest open small pop-overs.
-// The colours either sit inside the brush's pop-over (the brush icon shows the colour and size; one row fewer) or on
-// the toolbar as 9 boxes (the panel switches). Tapping the brush, bucket or wand again opens its pop-over.
+// MOCKUP (exp/doodle-mockups), rounds 4 and 5: the controls under the stacked cameras ("stack") or on a phone. One tap
+// for the tools (brush, eraser, select, bucket, colour picker, magic wand), undo and redo; the rest open small
+// pop-overs. The colours sit inside the brush's pop-over (locked in round 5): the brush icon has a small badge in the
+// colour, and tapping the brush again opens the colours and sizes. Rows: Brush, Eraser, Select, Undo, Redo / Bucket,
+// Colour picker, Magic wand, Paper, Zoom / Clear, Add picture, Save, Finish (a phone: the same order in two rows).
 // Pop-overs close on a click outside them (a click on the page keeps them open and draws) or Esc.
 import {
   Brush,
-  ChevronDown,
   Download,
-  Ellipsis,
   Eraser,
   ImagePlus,
   Maximize2,
@@ -30,9 +29,9 @@ import { button, panel } from "@/components/ui/styles";
 import {
   PATTERNS,
   PRESETS,
+  samePaper,
   SIZE_MAX,
   SIZES,
-  TOLERANCE,
   TONES,
   type Hsv,
   type Paper,
@@ -43,12 +42,10 @@ import {
 import { Brightness, Wheel } from "./parts";
 
 export type Kind = "stack" | "phone";
-export type Popover = "brush" | "wheel" | "size" | "paper" | "zoom" | "more" | "tol" | null;
+export type Popover = "brush" | "paper" | "zoom" | null;
 
 export interface ToolbarProps {
   kind: Kind;
-  /** Where the colours are: inside the brush's pop-over, or 9 boxes on the toolbar. */
-  colourSpot: "brush" | "bar";
   /** A pressed Finish: stays yellow or turns lilac ("Not yet" either way). */
   notYet: "yellow" | "lilac";
   width?: number;
@@ -63,12 +60,12 @@ export interface ToolbarProps {
   recent: string[];
   size: number;
   setSize: (n: number) => void;
-  tolerance: number;
-  setTolerance: (n: number) => void;
   pop: Popover;
   setPop: (p: Popover) => void;
   paper: Paper;
-  /** (Picking a paper proposes it: your partner has to agree.) */
+  /** (What you've asked for, while your partner hasn't agreed yet.) */
+  paperAsked: Paper | null;
+  /** (Asks your partner: one request, colour and pattern together.) */
   pickPaper: (p: Paper) => void;
   canUndo: boolean;
   canRedo: boolean;
@@ -83,8 +80,6 @@ export interface ToolbarProps {
   zoom: number;
   zoomBy: (f: number) => void;
   fit: () => void;
-  /** "Page 1600×1200, shown at 880×660 on this screen". */
-  pageNote: string;
 }
 
 /** #RRGGBB (or RRGGBB, or #RGB), spaces ignored: the colour in lower case, or null. */
@@ -98,9 +93,7 @@ export function parseHex(text: string): string | null {
 export function Toolbar(p: ToolbarProps) {
   const { kind } = p;
   const phone = kind === "phone";
-  const inBrush = p.colourSpot === "brush";
-  const oneRow = phone && inBrush;
-  const btn = oneRow ? "size-8" : phone ? "size-[34px]" : "size-10";
+  const btn = phone ? "size-8" : "size-10";
   const ico = phone ? "size-4" : "size-[18px]";
   const on = (k: Popover) => p.pop === k;
   const toggle = (k: Exclude<Popover, null>) => () => p.setPop(p.pop === k ? null : k);
@@ -108,7 +101,7 @@ export function Toolbar(p: ToolbarProps) {
     label: string,
     Icon: typeof Brush,
     onClick: () => void,
-    opts: { on?: boolean; disabled?: boolean; keys?: string; pop?: Popover; more?: boolean } = {},
+    opts: { on?: boolean; disabled?: boolean; keys?: string; pop?: Popover } = {},
   ) => (
     <button
       type="button"
@@ -122,9 +115,6 @@ export function Toolbar(p: ToolbarProps) {
       className={`press relative grid ${btn} shrink-0 place-items-center rounded-full disabled:opacity-40 ${opts.on || (opts.pop && on(opts.pop)) ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
     >
       <Icon aria-hidden className={ico} />
-      {opts.more && opts.on && (
-        <ChevronDown aria-hidden className="absolute right-0.5 bottom-0.5 size-2.5 opacity-70" />
-      )}
     </button>
   );
   // A tool with a pop-over: the first tap picks it, the next opens its pop-over.
@@ -134,9 +124,9 @@ export function Toolbar(p: ToolbarProps) {
   };
 
   const dot = p.tool === "eraser" ? "var(--muted-foreground)" : p.colour;
-  const d = Math.round(4 + (12 * Math.sqrt(p.size)) / Math.sqrt(SIZE_MAX));
-  // The brush: in "brush" mode it shows the colour and the size, and opens the colours and sizes.
-  const brush = inBrush ? (
+  // The brush: the icon in the middle, as the others; a small badge in the colour at its bottom right. The first tap
+  // picks it, the next opens the colours and sizes.
+  const brush = (
     <button
       type="button"
       aria-label={`Brush (${p.colour.toUpperCase()}, size ${p.size})`}
@@ -147,54 +137,35 @@ export function Toolbar(p: ToolbarProps) {
       onClick={toolWithPop("brush", "brush")}
       className={`press relative grid ${btn} shrink-0 place-items-center rounded-full ${p.tool === "brush" || on("brush") ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
     >
-      <Brush aria-hidden className={`${ico} -translate-x-1 -translate-y-1`} />
+      <Brush aria-hidden className={ico} />
       <span
         aria-hidden
-        className="absolute right-1 bottom-1 rounded-full shadow-[0_0_0_1.5px_rgb(0_0_0/0.3)] ring-2 ring-white/90"
-        style={{ width: d, height: d, background: p.colour }}
+        data-brush-badge
+        className={`absolute ${phone ? "-right-0.5 -bottom-0.5 size-3" : "-right-0.5 -bottom-0.5 size-3.5"} rounded-full shadow-[0_0_0_1.5px_rgb(0_0_0/0.25)] ring-2 ring-card`}
+        style={{ background: p.colour }}
       />
     </button>
-  ) : (
-    icon("Brush", Brush, () => p.setTool("brush"), { on: p.tool === "brush", keys: "B" })
   );
   const eraser = icon("Eraser", Eraser, () => p.setTool("eraser"), {
     on: p.tool === "eraser",
     keys: "E",
   });
-  const bucket = icon("Paint bucket", PaintBucket, toolWithPop("bucket", "tol"), {
+  const bucket = icon("Paint bucket", PaintBucket, () => p.setTool("bucket"), {
     on: p.tool === "bucket",
-    keys: "G, tap again for tolerance",
-    more: true,
+    keys: "G",
   });
   const picker = icon("Colour picker", Pipette, () => p.setTool("picker"), {
     on: p.tool === "picker",
     keys: "I",
   });
-  const wand = icon("Magic wand", WandSparkles, toolWithPop("wand", "tol"), {
+  const wand = icon("Magic wand", WandSparkles, () => p.setTool("wand"), {
     on: p.tool === "wand",
-    keys: "W, tap again for tolerance",
-    more: true,
+    keys: "W",
   });
   const select = icon("Select", SquareDashed, () => p.setTool("select"), {
     on: p.tool === "select",
     keys: "S",
   });
-  const sizeBtn = (
-    <button
-      type="button"
-      aria-label={`Brush size (${p.size})`}
-      aria-expanded={on("size")}
-      data-pop-toggle="size"
-      title="Brush size ([ and ] step)"
-      onClick={toggle("size")}
-      className={`press grid ${btn} shrink-0 place-items-center rounded-full ${on("size") ? "bg-foreground" : "bg-secondary"}`}
-    >
-      <span
-        className="rounded-full shadow-[0_0_0_1.5px_rgb(0_0_0/0.3)] ring-2 ring-white/80"
-        style={{ width: d + 4, height: d + 4, background: dot }}
-      />
-    </button>
-  );
   const undo = icon("Undo", Undo2, p.undo, { disabled: !p.canUndo, keys: "Ctrl+Z" });
   const redo = icon("Redo", Redo2, p.redo, {
     disabled: !p.canRedo,
@@ -211,19 +182,14 @@ export function Toolbar(p: ToolbarProps) {
     keys: "or paste it, or drop it on the page",
   });
   const saveBtn = icon("Save as picture", Download, p.save);
-  const more = icon("More", Ellipsis, toggle("more"), { pop: "more" });
 
   const custom = !PRESETS.some(([hex]) => hex === p.colour);
   const ring = "ring-[2.5px] ring-foreground ring-offset-2 ring-offset-card";
-  const boxes = (where: "bar" | "pop") => (
+  const boxes = (
     <div
       role="group"
       aria-label="Colours"
-      className={
-        where === "bar" && phone
-          ? "flex shrink-0 items-center gap-[3px]"
-          : "grid w-full grid-cols-9 items-center justify-items-center gap-[3px]"
-      }
+      className="grid w-full grid-cols-9 items-center justify-items-center gap-[3px]"
     >
       {PRESETS.map(([hex, name]) => (
         <button
@@ -233,43 +199,23 @@ export function Toolbar(p: ToolbarProps) {
           aria-pressed={p.colour === hex && p.tool !== "eraser"}
           title={name}
           onClick={() => p.pickColour(hex)}
-          className={`${where === "bar" && phone ? "size-[26px]" : "aspect-square w-full max-w-8"} shrink-0 rounded-[7px] shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)] transition-transform hover:scale-110 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.3)] ${p.colour === hex && p.tool !== "eraser" ? ring : ""}`}
+          className={`aspect-square w-full max-w-8 shrink-0 rounded-[7px] shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)] transition-transform hover:scale-110 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.3)] ${p.colour === hex && p.tool !== "eraser" ? ring : ""}`}
           style={{ background: hex }}
         />
       ))}
-      {where === "bar" ? (
-        <button
-          type="button"
-          aria-label="More colours"
-          aria-expanded={on("wheel")}
-          data-pop-toggle="wheel"
-          title="More colours"
-          onClick={toggle("wheel")}
-          className={`${phone ? "size-[26px]" : "aspect-square w-full max-w-8"} grid shrink-0 place-items-center rounded-[7px] transition-transform hover:scale-110 ${(custom && p.tool !== "eraser") || on("wheel") ? ring : ""}`}
-          style={{ background: RAINBOW }}
-        >
-          {custom && (
-            <span
-              className="size-2.5 rounded-full ring-2 ring-white"
-              style={{ background: p.colour }}
-            />
-          )}
-        </button>
-      ) : (
-        <span
-          aria-hidden
-          title={custom ? p.colour : "Pick from the wheel below"}
-          className={`grid aspect-square w-full max-w-8 place-items-center rounded-[7px] ${custom && p.tool !== "eraser" ? ring : ""}`}
-          style={{ background: RAINBOW }}
-        >
-          {custom && (
-            <span
-              className="size-2.5 rounded-full ring-2 ring-white"
-              style={{ background: p.colour }}
-            />
-          )}
-        </span>
-      )}
+      <span
+        aria-hidden
+        title={custom ? p.colour : "Pick from the wheel below"}
+        className={`grid aspect-square w-full max-w-8 place-items-center rounded-[7px] ${custom && p.tool !== "eraser" ? ring : ""}`}
+        style={{ background: RAINBOW }}
+      >
+        {custom && (
+          <span
+            className="size-2.5 rounded-full ring-2 ring-white"
+            style={{ background: p.colour }}
+          />
+        )}
+      </span>
     </div>
   );
   const finish = (
@@ -277,7 +223,7 @@ export function Toolbar(p: ToolbarProps) {
       type="button"
       aria-pressed={p.finishPressed}
       onClick={p.onFinish}
-      className={`${p.finishPressed && p.notYet === "lilac" ? button.secondary : button.primary} ${oneRow ? "h-8 px-2.5 text-sm" : phone ? "h-[34px] px-3 text-sm" : "h-10 flex-1 px-2 text-sm"} min-w-0 shrink-0 py-0 whitespace-nowrap`}
+      className={`${p.finishPressed && p.notYet === "lilac" ? button.secondary : button.primary} ${phone ? "h-8" : "h-10"} min-w-0 flex-1 px-2 py-0 text-sm whitespace-nowrap`}
     >
       {p.finishPressed ? "Not yet" : "Finish"}
     </button>
@@ -291,7 +237,16 @@ export function Toolbar(p: ToolbarProps) {
         {Math.round(p.zoom * 100)}%
       </span>
       {icon("Zoom in", ZoomIn, () => p.zoomBy(1.25), { disabled: p.zoom >= 4 })}
-      {icon("Fit the page", Maximize2, p.fit, { disabled: p.zoom === 1, keys: "Ctrl+0" })}
+      <button
+        type="button"
+        onClick={p.fit}
+        disabled={p.zoom === 1}
+        title="Fit the page (Ctrl+0)"
+        className={`${button.secondary} h-10 gap-1.5 px-3 py-0 text-sm disabled:opacity-40`}
+      >
+        <Maximize2 aria-hidden className="size-4" />
+        Fit
+      </button>
     </div>
   );
   const wheelBits = (px: number) => (
@@ -304,28 +259,13 @@ export function Toolbar(p: ToolbarProps) {
           style={{ background: p.colour }}
         />
         <HexField colour={p.colour} onPick={p.pickColour} />
-        {phone ? (
-          <button
-            type="button"
-            aria-label="Pick a colour from the page"
-            title="Pick a colour from the page"
-            onClick={() => {
-              p.setTool("picker");
-              p.setPop(null);
-            }}
-            className={`press grid size-8 shrink-0 place-items-center rounded-full ${p.tool === "picker" ? "bg-foreground text-background" : "bg-secondary"}`}
-          >
-            <Pipette aria-hidden className="size-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${button.secondary} h-8 shrink-0 px-3 py-0`}
-            onClick={() => p.setPop(null)}
-          >
-            Done
-          </button>
-        )}
+        <button
+          type="button"
+          className={`${button.secondary} h-8 shrink-0 px-3 py-0`}
+          onClick={() => p.setPop(null)}
+        >
+          Done
+        </button>
       </div>
       {p.recent.length > 0 && (
         <div className="flex w-full items-center gap-1.5">
@@ -383,98 +323,15 @@ export function Toolbar(p: ToolbarProps) {
   if (p.pop === "brush")
     content = (
       <div className="flex w-[15.5rem] flex-col items-center gap-2.5">
-        {boxes("pop")}
+        {boxes}
         {wheelBits(phone ? 120 : 140)}
         <span aria-hidden className="h-0.5 w-full rounded bg-border" />
         {sizeBits}
       </div>
     );
-  else if (p.pop === "wheel")
-    content = <div className="flex w-[15.5rem] flex-col items-center gap-3">{wheelBits(168)}</div>;
-  else if (p.pop === "size")
-    content = (
-      <div className="flex w-[15rem] flex-col gap-3">
-        <p className="text-sm font-bold">Brush size</p>
-        {sizeBits}
-        <p className="text-xs text-ink-soft">
-          In the page&apos;s own pixels (1 to {SIZE_MAX} on a 1600 wide page)
-        </p>
-      </div>
-    );
-  else if (p.pop === "tol")
-    content = (
-      <div className="flex w-[15rem] flex-col gap-2">
-        <p className="text-sm font-bold">
-          {p.tool === "wand" ? "Magic wand" : "Paint bucket"}: how alike
-        </p>
-        <label className="flex items-center gap-2">
-          <span className="sr-only">Tolerance</span>
-          <span className="text-xs font-bold text-ink-soft">Exact</span>
-          <input
-            type="range"
-            min={0}
-            max={200}
-            value={p.tolerance}
-            onChange={(e) => p.setTolerance(Number(e.target.value))}
-            className="doodle-size min-w-0 flex-1"
-            aria-label="Tolerance"
-          />
-          <span className="text-xs font-bold text-ink-soft">Loose</span>
-        </label>
-        <p className="text-xs text-ink-soft">
-          {p.tolerance === TOLERANCE ? "Usual" : p.tolerance}: the bucket and the wand share it
-          {p.tolerance !== TOLERANCE && (
-            <>
-              {" · "}
-              <button type="button" className="underline" onClick={() => p.setTolerance(TOLERANCE)}>
-                Usual
-              </button>
-            </>
-          )}
-        </p>
-      </div>
-    );
   else if (p.pop === "paper")
-    content = (
-      <div className="flex w-[15.5rem] flex-col gap-2.5">
-        <p className="text-sm font-bold">Paper</p>
-        <PaperPicker paper={p.paper} onPick={p.pickPaper} />
-        <p className="text-xs text-ink-soft">
-          Your partner agrees first · switching keeps everything you&apos;ve drawn
-        </p>
-      </div>
-    );
-  else if (p.pop === "zoom")
-    content = (
-      <div className="flex flex-col gap-2">
-        <p className="text-sm font-bold">Zoom, on your screen only</p>
-        {zoomGroup}
-        <p className="text-xs text-ink-soft">Ctrl+wheel or pinch · Space+drag to move</p>
-        <p className="text-xs text-ink-soft tabular-nums">{p.pageNote}</p>
-      </div>
-    );
-  else if (p.pop === "more")
-    content = (
-      <div className="flex flex-col gap-2.5">
-        {zoomGroup}
-        <p className="text-xs text-ink-soft tabular-nums">{p.pageNote}</p>
-        <div className="grid grid-cols-4 gap-1.5 text-xs font-bold">
-          {(
-            [
-              [paperBtn, "Paper"],
-              [clear, "Clear"],
-              [picture, "Picture"],
-              [saveBtn, "Save"],
-            ] as const
-          ).map(([b, name]) => (
-            <span key={name} className="flex flex-col items-center gap-1">
-              {b}
-              {name}
-            </span>
-          ))}
-        </div>
-      </div>
-    );
+    content = <PaperAsk paper={p.paper} asked={p.paperAsked} onAsk={p.pickPaper} />;
+  else if (p.pop === "zoom") content = zoomGroup;
   // (On a phone, the paper pop-over opens from More.)
   const popAt = phone ? "top-full mt-2 left-1/2 -translate-x-1/2" : "left-full ml-4 bottom-0";
   const popover = content && (
@@ -486,97 +343,53 @@ export function Toolbar(p: ToolbarProps) {
   const shell = `${panel} relative rounded-[22px]`;
   const hide = p.hidden ? "invisible pointer-events-none absolute" : "";
   const grid5 = "grid grid-cols-5 justify-items-center gap-1";
-  let body: ReactNode;
-  if (phone && inBrush)
-    body = (
-      <div className={`${shell} flex w-full items-center justify-between p-1.5`}>
+  const body = phone ? (
+    <div className={`${shell} flex w-full flex-col gap-1.5 p-1.5`}>
+      <div className="flex items-center justify-between">
         {brush}
         {eraser}
-        {bucket}
-        {wand}
         {select}
         {undo}
         {redo}
-        {more}
+        {bucket}
+        {picker}
+        {wand}
+        {paperBtn}
+        {zoomBtn}
+      </div>
+      <div className="flex items-center gap-1.5">
+        {clear}
+        {picture}
+        {saveBtn}
         {finish}
-        {popover}
       </div>
-    );
-  else if (phone)
-    body = (
-      <div className={`${shell} flex w-full flex-col gap-2 p-1.5`}>
-        <div className="flex items-center justify-between">
-          {brush}
-          {eraser}
-          {bucket}
-          {wand}
-          {select}
-          {sizeBtn}
-          {undo}
-          {redo}
-          {more}
-        </div>
-        <div className="flex items-center justify-between gap-1 px-0.5">
-          {boxes("bar")}
-          {finish}
-        </div>
-        {popover}
+      {popover}
+    </div>
+  ) : (
+    <div className={`${shell} flex flex-col gap-2.5 p-2.5`} style={{ width: p.width }}>
+      <div className={grid5}>
+        {brush}
+        {eraser}
+        {select}
+        {undo}
+        {redo}
       </div>
-    );
-  else if (inBrush)
-    body = (
-      <div className={`${shell} flex flex-col gap-2.5 p-2.5`} style={{ width: p.width }}>
-        <div className={grid5}>
-          {brush}
-          {eraser}
-          {bucket}
-          {picker}
-          {wand}
-        </div>
-        <div className={grid5}>
-          {select}
-          {undo}
-          {redo}
-          {paperBtn}
-          {zoomBtn}
-        </div>
-        <div className="flex items-center gap-1.5">
-          {clear}
-          {picture}
-          {saveBtn}
-          {finish}
-        </div>
-        {popover}
+      <div className={grid5}>
+        {bucket}
+        {picker}
+        {wand}
+        {paperBtn}
+        {zoomBtn}
       </div>
-    );
-  else
-    body = (
-      <div className={`${shell} flex flex-col gap-2.5 p-2.5`} style={{ width: p.width }}>
-        <div className={grid5}>
-          {brush}
-          {eraser}
-          {bucket}
-          {picker}
-          {wand}
-        </div>
-        <div className={grid5}>
-          {select}
-          {sizeBtn}
-          {undo}
-          {redo}
-          {paperBtn}
-        </div>
-        {boxes("bar")}
-        <div className="flex items-center gap-1.5">
-          {zoomBtn}
-          {clear}
-          {picture}
-          {saveBtn}
-        </div>
-        <div className="flex">{finish}</div>
-        {popover}
+      <div className="flex items-center gap-1.5">
+        {clear}
+        {picture}
+        {saveBtn}
+        {finish}
       </div>
-    );
+      {popover}
+    </div>
+  );
   return (
     <div ref={p.barRef} data-toolbar className={`${hide} ${phone ? "w-full" : "w-max"} shrink-0`}>
       {body}
@@ -618,6 +431,35 @@ function HexField({ colour, onPick }: { colour: string; onPick: (hex: string) =>
         </span>
       )}
     </label>
+  );
+}
+
+/** The paper pop-over: pick the colour and the pattern, then one request for both (your partner agrees first). */
+function PaperAsk({
+  paper,
+  asked,
+  onAsk,
+}: {
+  paper: Paper;
+  asked: Paper | null;
+  onAsk: (p: Paper) => void;
+}) {
+  const [draft, setDraft] = useState<Paper>(asked ?? paper);
+  const same = samePaper(draft, paper);
+  const pending = asked && samePaper(draft, asked);
+  return (
+    <div className="flex w-[15.5rem] flex-col gap-2.5">
+      <p className="text-sm font-bold">Paper</p>
+      <PaperPicker paper={draft} onPick={setDraft} />
+      <button
+        type="button"
+        disabled={same || !!pending}
+        onClick={() => onAsk(draft)}
+        className={`${button.primary} h-10 w-full py-0 text-sm disabled:opacity-40`}
+      >
+        {pending ? "Asked" : "Change the paper"}
+      </button>
+    </div>
   );
 }
 

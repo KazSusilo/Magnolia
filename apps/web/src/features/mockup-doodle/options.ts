@@ -1,19 +1,45 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 3: the options to compare. Each is read from the page's address first
+// MOCKUP (exp/doodle-mockups), rounds 1 to 5: the options to compare. Each is read from the page's address first
 // (?cams=corners&tools=top…, so a screenshot can pick one) and then from this browser (the panel keeps them).
 import { useSyncExternalStore } from "react";
 
 export const OPTIONS_EVENT = "doodle-mockup-options";
 
 export const OPTIONS = {
-  colours: {
-    label: "Colours",
+  name: {
+    label: "Partner's name",
     choices: [
-      ["brush", "Inside the brush's pop-over (one row fewer)"],
-      ["bar", "The 9 colour boxes on the toolbar"],
+      ["named", 'Has a name ("Sam wants to finish")'],
+      ["none", 'No name ("Your partner wants to finish")'],
     ],
-    def: "brush",
+    def: "named",
+  },
+  about: {
+    label: "Lobby's about line",
+    choices: [
+      ["a", "Draw on one page together, brush, bucket, pictures and all"],
+      ["b", "Draw together on one page, fill in colours, add pictures, then keep what you made"],
+      ["c", "Share one page and draw at the same time, then save the picture you made together"],
+    ],
+    def: "a",
+  },
+  tagline: {
+    label: "Page's tagline",
+    choices: [
+      ["a", "Sketch it out, fill it in, one shared page where hearts begin"],
+      ["b", "Brush in hand, a page for two, draw it out, just me and you"],
+      ["c", "Doodle near, doodle far, one shared page wherever you are"],
+    ],
+    def: "a",
+  },
+  loop: {
+    label: "Page's picture",
+    choices: [
+      ["story", "Drawing, bucket, a picture turning, then the last look (16 s)"],
+      ["page", "The page only, drawing to the turned picture (12 s)"],
+    ],
+    def: "story",
   },
   notyet: {
     label: "Pressed Finish",
@@ -79,37 +105,59 @@ export function choose(k: OptionKey, v: string) {
 
 /** The moments the panel can jump to (also ?at=…). */
 export const MOMENTS = [
+  ["home", "Home: the Doodle card, live"],
+  ["page", "Doodle's own page (/draw): Create, Join and the picture"],
+  ["lobby", "Lobby: the Co-op tab with Doodle picked"],
+  ["lobby-partner", "Lobby: your partner picked Doodle"],
   ["start", "Both just came in: a blank White page"],
-  ["draw", "Drawing together (some drawn already)"],
+  ["draw", "Drawing together"],
+  ["finish-partner", "Your partner asks to finish"],
+  ["paper-partner", "Your partner asks to change the paper (colour and pattern, one request)"],
+  ["paper-changed", "Your partner changes their paper request while it's waiting"],
+  ["clear-partner", "Your partner asks to clear the page"],
+  ["done", "The last look"],
+  ["select-turn", "A selection being turned"],
+  ["picture-turn", "A picture being turned"],
+  // (Not in the panel's list since round 5, still there for ?at=…: the screenshots use them.)
   ["pen-still", "Your partner's pen, still for 3 s (dimmed)"],
   ["brush", "The brush pop-over (colours, wheel, hex, sizes)"],
-  ["wheel", "The colour wheel open (hex code, recent colours)"],
-  ["size", "The brush size pop-over (colour boxes on the toolbar)"],
   ["picker", "The colour picker over the page"],
   ["wand", "A magic-wand selection (the house's walls)"],
   ["wand-turn", "A magic-wand selection being turned"],
-  ["tolerance", "The bucket and wand's tolerance pop-over"],
   ["paper", "The paper pop-over"],
-  ["paper-ask", "You propose Night, waiting for your partner"],
-  ["paper-partner", "Your partner proposes Night"],
+  ["paper-ask", "You ask for Night, grid, waiting for your partner"],
   ["zoom", "The zoom pop-over, zoomed in"],
   ["bucket", "You fill the house (paint bucket)"],
   ["bucket-partner", "Your partner fills the little heart"],
   ["picture", "A pasted picture, being placed"],
-  ["picture-turn", "Turning a picture (the angle showing)"],
   ["drop", "Dragging a picture over the page"],
   ["select", "A selection (move, resize, turn, delete)"],
-  ["select-turn", "A selection being turned"],
   ["select-partner", "A box round your partner's sun"],
   ["clear", "You ask to clear"],
-  ["clear-partner", "Your partner asks to clear"],
   ["finish", "You press Finish (Not yet)"],
-  ["finish-partner", "Your partner wants to finish"],
-  ["done", "The last look"],
   ["done-keep", "The last look: you press Keep drawing"],
   ["done-partner", "The last look: your partner wants the lobby"],
 ] as const;
 export type Moment = (typeof MOMENTS)[number][0];
+/** The panel's list: the moments the owner wants to look at (round 5). */
+export const JUMPS: readonly Moment[] = [
+  "home",
+  "page",
+  "lobby",
+  "lobby-partner",
+  "draw",
+  "finish-partner",
+  "paper-partner",
+  "paper-changed",
+  "clear-partner",
+  "done",
+  "select-turn",
+  "picture-turn",
+];
+/** The moments outside the room (the home page, Doodle's page, the lobby). */
+export const SURFACES = ["home", "page", "lobby", "lobby-partner"] as const;
+export type Surface = (typeof SURFACES)[number];
+export const isSurface = (m: string | null): m is Surface => SURFACES.includes(m as Surface);
 export const JUMP_EVENT = "doodle-mockup-jump";
 
 export function jump(to: Moment) {

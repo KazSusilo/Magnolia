@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { DoodleMockup } from "@/features/mockup-doodle/Doodle";
 import { MockupPanel } from "@/features/mockup-doodle/Panel";
 
@@ -23,7 +24,9 @@ export default function DoodleMockupPage() {
   return (
     <>
       <style>{STYLE}</style>
-      <DoodleMockup />
+      <Suspense>
+        <DoodleMockup />
+      </Suspense>
       <MockupPanel />
     </>
   );

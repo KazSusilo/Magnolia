@@ -1,10 +1,19 @@
 "use client";
 /* eslint-disable @next/next/no-html-link-for-pages -- (a mockup panel: full page loads are fine) */
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 3: the floating panel, as in the other games' mockups: the options to compare
+// MOCKUP (exp/doodle-mockups), rounds 1 to 5: the floating panel, as in the other games' mockups: the options to compare
 // (kept in this browser and in the address, so a reload or a shared link keeps them) and the moments to jump to.
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { choose, jump, MOMENTS, OPTIONS, useOption, type Moment, type OptionKey } from "./options";
+import {
+  choose,
+  jump,
+  JUMPS,
+  MOMENTS,
+  OPTIONS,
+  useOption,
+  type Moment,
+  type OptionKey,
+} from "./options";
 
 const noop = () => () => {};
 
@@ -49,7 +58,7 @@ export function MockupPanel() {
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded-full bg-foreground px-2.5 py-1 text-background">
-          MOCKUP · Doodle round 4
+          MOCKUP · Doodle round 5
         </span>
         <a href="/" className={link}>
           Home
@@ -89,9 +98,9 @@ export function MockupPanel() {
           className="min-w-0 flex-1 truncate rounded-lg bg-secondary px-2 py-1"
         >
           <option value="">Pick a moment…</option>
-          {MOMENTS.map(([v, text]) => (
+          {JUMPS.map((v) => (
             <option key={v} value={v}>
-              {text}
+              {MOMENTS.find(([m]) => m === v)![1]}
             </option>
           ))}
         </select>

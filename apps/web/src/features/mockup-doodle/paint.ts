@@ -1,4 +1,4 @@
-// MOCKUP (exp/doodle-mockups), rounds 1 to 3: the drawing itself, on a page of its own 1,600 × 1,200 pixels. Everything on the page is a list of strokes and placed
+// MOCKUP (exp/doodle-mockups), rounds 1 to 5: the drawing itself, on a page of its own 1,600 × 1,200 pixels. Everything on the page is a list of strokes and placed
 // pictures, in page units (0–1 across, 0–1 down), so both screens draw the same thing at any size. The eraser rubs
 // out on the drawing's own layer, so the paper shows through (and pasted pictures can be rubbed out too).
 
@@ -44,6 +44,8 @@ export interface FillOp {
   runs: Uint32Array;
   /** (Made from `runs` on arrival: the filled pixels in the colour.) */
   patch: HTMLCanvasElement;
+  /** Painted under what's already there (a fill of an empty area), so the lines' soft edges stay soft. */
+  under?: boolean;
   scripted?: boolean;
 }
 /** Lifting a selection out ("everything inside"): its box is rubbed out, then it's put back as a picture. */
@@ -179,8 +181,12 @@ export function drawLayer(l: CanvasRenderingContext2D, ops: readonly Op[], W: nu
   for (const op of ops) {
     if (op.kind === "stroke") drawStroke(l, op, W, H);
     else if (op.kind === "pic") drawPic(l, op, W, H);
-    else if (op.kind === "fill") l.drawImage(op.patch, 0, 0, W, H);
-    else if (op.mask) {
+    else if (op.kind === "fill") {
+      l.save();
+      if (op.under) l.globalCompositeOperation = "destination-over";
+      l.drawImage(op.patch, 0, 0, W, H);
+      l.restore();
+    } else if (op.mask) {
       l.save();
       l.globalCompositeOperation = "destination-out";
       l.drawImage(op.mask, 0, 0, W, H);
@@ -223,9 +229,9 @@ export function render(
 
 // --- The paint bucket ---
 
-/** The pixels a fill at (sx, sy) covers: everything joined to that pixel whose colour is within a small tolerance of
- * it (the paper doesn't count, only what's drawn), kept inside `clip` (a selection) if there is one, then one pixel
- * wider so the lines' soft edges don't leave a halo. */
+/** The pixels a fill or a magic-wand click at (sx, sy) covers: everything joined to that pixel whose colour is
+ * within a small tolerance of it (the paper doesn't count, only what's drawn), kept inside `clip` (a selection) and
+ * `within` (a magic-wand selection) if there are, then its soft edge too (see `growEdge`). */
 export function floodMask(
   data: Uint8ClampedArray,
   W: number,
@@ -233,11 +239,8 @@ export function floodMask(
   sx: number,
   sy: number,
   clip?: { x0: number; y0: number; x1: number; y1: number },
-  tolerance = TOLERANCE,
   /** (Only inside this mask: a magic-wand selection.) */
   within?: Uint8Array,
-  /** (The bucket widens by a pixel to cover soft edges; the magic wand doesn't.) */
-  widen = true,
 ): Uint8Array {
   const c = clip ?? { x0: 0, y0: 0, x1: W, y1: H };
   const mask = new Uint8Array(W * H);
@@ -252,7 +255,7 @@ export function floodMask(
         Math.abs(data[k + 1]! - g) +
         Math.abs(data[k + 2]! - b) +
         Math.abs(data[k + 3]! - a) <=
-      tolerance
+      TOLERANCE
     );
   };
   const stack = [sx, sy];
@@ -280,22 +283,104 @@ export function floodMask(
       }
     }
   }
-  if (!widen) return mask;
-  // One pixel wider (still inside the clip, and the selection).
-  const out = mask.slice();
+  growEdge(data, W, H, mask, i0, c, within);
+  return mask;
+}
+
+/** A line's soft edge: the browser draws the outermost pixel or two of every line as a blend of the line's colour and
+ * what's next to it (the empty layer, or another line it crosses). The flood stops short of them, so on their own a
+ * wand selection leaves a faint outline behind and a fill leaves a thin halo. This takes them too: a pixel next to
+ * the area is part of its edge if its colour lies between the area's colour and a neighbour's colour (or empty),
+ * with at least a little of the area's colour in it. In premultiplied colour (colour × opacity) a blend is exactly
+ * a point on the straight line between the two, so the test is: how far along (t), and how far off the line. */
+export const EDGE_RINGS = 3;
+function growEdge(
+  data: Uint8ClampedArray,
+  W: number,
+  H: number,
+  mask: Uint8Array,
+  seedK: number,
+  c: { x0: number; y0: number; x1: number; y1: number },
+  within?: Uint8Array,
+) {
+  const pm = (k: number, o: number[]) => {
+    const al = data[k + 3]! / 255;
+    o[0] = data[k]! * al;
+    o[1] = data[k + 1]! * al;
+    o[2] = data[k + 2]! * al;
+    o[3] = data[k + 3]!;
+    return o;
+  };
+  const C = pm(seedK, [0, 0, 0, 0]);
+  const P = [0, 0, 0, 0];
+  const B = [0, 0, 0, 0];
+  const ok = (x: number, y: number) => x >= c.x0 && y >= c.y0 && x < c.x1 && y < c.y1;
+  // (Up to 3 rings out from the area: the browsers' soft edges are a pixel or two wide, with the faintest a third.)
+  let front: number[] = [];
   for (let y = c.y0; y < c.y1; y++)
     for (let x = c.x0; x < c.x1; x++) {
       const i = y * W + x;
-      if (mask[i] || (within && !within[i])) continue;
+      if (!mask[i]) continue;
       if (
-        (x > c.x0 && mask[i - 1]) ||
-        (x < c.x1 - 1 && mask[i + 1]) ||
-        (y > c.y0 && mask[i - W]) ||
-        (y < c.y1 - 1 && mask[i + W])
+        (x > c.x0 && !mask[i - 1]) ||
+        (x < c.x1 - 1 && !mask[i + 1]) ||
+        (y > c.y0 && !mask[i - W]) ||
+        (y < c.y1 - 1 && !mask[i + W])
       )
-        out[i] = 1;
+        front.push(i);
     }
-  return out;
+  const blendsIn = (i: number) => {
+    pm(i * 4, P);
+    const x = i % W;
+    const y = (i - x) / W;
+    // The other end of the blend: empty, or one of the pixel's own neighbours outside the area.
+    for (let n = -1; n < 9; n++) {
+      if (n === 4) continue;
+      if (n < 0) B.fill(0);
+      else {
+        const nx = x + (n % 3) - 1;
+        const ny = y + Math.floor(n / 3) - 1;
+        if (!ok(nx, ny) || mask[ny * W + nx]) continue;
+        pm((ny * W + nx) * 4, B);
+      }
+      let vv = 0;
+      let pv = 0;
+      for (let ch = 0; ch < 4; ch++) {
+        const v = C[ch]! - B[ch]!;
+        vv += v * v;
+        pv += (P[ch]! - B[ch]!) * v;
+      }
+      if (vv < 24 * 24) continue; // (the two ends are the same colour: no blend to find)
+      const t = pv / vv;
+      // (Against empty, even a faint pixel is the line's; against another colour, only a clear share of it.)
+      if (t < (n < 0 ? 0.01 : 0.04) || t > 1.05) continue;
+      let off = 0;
+      for (let ch = 0; ch < 4; ch++) {
+        const d = P[ch]! - B[ch]! - t * (C[ch]! - B[ch]!);
+        off += d * d;
+      }
+      if (off <= 20 * 20) return true;
+    }
+    return false;
+  };
+  for (let ring = 0; ring < EDGE_RINGS && front.length; ring++) {
+    const seen = new Set<number>();
+    for (const i of front) {
+      const x = i % W;
+      const y = (i - x) / W;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          if (!ok(x + dx, y + dy)) continue;
+          const j = i + dy * W + dx;
+          if (mask[j] || seen.has(j) || (within && !within[j])) continue;
+          seen.add(j);
+        }
+    }
+    const took = [...seen].filter(blendsIn);
+    for (const j of took) mask[j] = 1;
+    front = took;
+  }
 }
 
 /** The mask as runs (off, on, off, on… pixel counts, row after row): what the action carries. */
@@ -353,10 +438,11 @@ export function patchFrom(
   return c;
 }
 
-/** How alike two colours must be for the bucket and the magic wand (the sum of the four channels' differences). */
+/** How alike two colours must be for the bucket and the magic wand (the sum of the four channels' differences).
+ * Fixed: there's no setting for it, the soft edges are taken separately. */
 export const TOLERANCE = 48;
 
-/** The page's drawing as pixels (the ops so far, in order, on a fresh copy; or the composite, paper included). */
+/** The page's drawing as pixels (the ops so far, in order, on a fresh copy). */
 export function pixelsOf(ops: readonly Op[]): Uint8ClampedArray {
   const c = document.createElement("canvas");
   c.width = BASE_W;
@@ -368,40 +454,39 @@ export function pixelsOf(ops: readonly Op[]): Uint8ClampedArray {
 
 const px = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(v * max)));
 
-/** The connected area like the pixel at `at` (the bucket's and the magic wand's), on a screen's copy of the page. */
+/** The connected area like the pixel at `at`, with its soft edge (the bucket's and the magic wand's), on a screen's
+ * copy of the page. `empty`: the pixel clicked is (nearly) empty, so a fill there goes under the lines' soft edges. */
 export function maskAt(
   ops: readonly Op[],
   at: Pt,
-  o: { box?: Box; within?: Uint8Array; tolerance?: number; widen?: boolean } = {},
-): Uint8Array {
+  o: { box?: Box; within?: Uint8Array } = {},
+): { mask: Uint8Array; empty: boolean } {
   const clip = o.box && {
     x0: px(o.box.x0, BASE_W),
     y0: px(o.box.y0, BASE_H),
     x1: px(o.box.x1, BASE_W) + 1,
     y1: px(o.box.y1, BASE_H) + 1,
   };
-  return floodMask(
-    pixelsOf(ops),
-    BASE_W,
-    BASE_H,
-    px(at[0], BASE_W),
-    px(at[1], BASE_H),
-    clip,
-    o.tolerance ?? TOLERANCE,
-    o.within,
-    o.widen ?? true,
-  );
+  const data = pixelsOf(ops);
+  const sx = px(at[0], BASE_W);
+  const sy = px(at[1], BASE_H);
+  return {
+    mask: floodMask(data, BASE_W, BASE_H, sx, sy, clip, o.within),
+    empty: data[(sy * BASE_W + sx) * 4 + 3]! < 128,
+  };
 }
 
-/** Works out a fill on a screen's copy of the page (the ops so far, in order): the runs to send. */
+/** Works out a fill on a screen's copy of the page (the ops so far, in order): the runs to send, and whether it goes
+ * under what's there (a fill of an empty area: the lines' soft edges then blend into the fill, no halo) or over it
+ * (refilling something drawn: its soft edge is replaced too). */
 export function computeFill(
   ops: readonly Op[],
   at: Pt,
   box?: Box,
   within?: Uint8Array,
-  tolerance?: number,
-): Uint32Array {
-  return toRuns(maskAt(ops, at, { box, within, tolerance }));
+): { runs: Uint32Array; under: boolean } {
+  const { mask, empty } = maskAt(ops, at, { box, within });
+  return { runs: toRuns(mask), under: empty };
 }
 
 /** A mask's box, in page units (null if it's empty). */

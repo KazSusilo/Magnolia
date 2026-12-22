@@ -1,9 +1,10 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- (a mockup: the last look shows a picture made on the page) */
 
-// MOCKUP (exp/doodle-mockups), round 4: the last look. Everything starts at the same height as the cameras: the
-// picture big on the left; a column on its right with the title, Save as picture, Keep drawing (yellow) and Lobby
-// (lilac), each needing both of you (pressed, it reads "Not yet", as in the other games), and "How was your date?".
+// MOCKUP (exp/doodle-mockups), rounds 4 and 5: the last look. Everything starts at the same height as the cameras: the
+// picture big on the left; a column on its right with the title, Save, Keep drawing (yellow) and Lobby
+// (lilac), each needing both of you (pressed, it reads "Not yet", as in the other games; your partner's pick shows
+// "Sam wants to keep drawing" with Not now and Agree, Agree on the right), and "How was your date?".
 // On a phone: the picture, then the buttons. (Round 4: no start card; both come in to a blank White page.)
 import { Download } from "lucide-react";
 import { button } from "@/components/ui/styles";
@@ -20,6 +21,7 @@ export function LastLook({
   onSave,
   ask,
   onChoose,
+  onNotNow,
   notYet,
   partner,
 }: {
@@ -31,10 +33,15 @@ export function LastLook({
   onSave: () => void;
   ask: { me: EndChoice | null; partner: EndChoice | null };
   onChoose: (c: EndChoice) => void;
+  /** (Turning down your partner's pick.) */
+  onNotNow: () => void;
   /** A pressed Keep drawing: stays yellow or turns lilac (the panel's switch, as Finish). */
   notYet: "yellow" | "lilac";
+  /** Your partner's name ("" if they haven't given one: then "your partner"). */
   partner: string;
 }) {
+  const Who = partner || "Your partner";
+  const who = partner || "your partner";
   const COL = 224;
   const picW = phone ? Math.min(w, ((h - 250) * 4) / 3) : Math.min(w - COL - 20, (h * 4) / 3);
   const img = src && (
@@ -68,23 +75,40 @@ export function LastLook({
     ask.me && ask.partner && ask.me !== ask.partner
       ? "You both need to pick the same one"
       : ask.me
-        ? `Waiting for ${partner}`
+        ? `Waiting for ${who}…`
         : ask.partner
           ? ask.partner === "lobby"
-            ? `${partner} wants to go back to the lobby`
-            : `${partner} wants to keep drawing`
+            ? `${Who} wants to go back to the lobby`
+            : `${Who} wants to keep drawing`
           : null;
+  const theirAsk = ask.partner && !ask.me ? ask.partner : null;
   const statusLine = (
-    <p
-      role="status"
-      className={`-my-1 min-h-5 text-sm ${ask.partner && !ask.me ? "font-semibold text-pink-ink" : "text-ink-soft"}`}
-    >
-      {status}
-    </p>
+    <div className="-my-1 flex min-h-5 flex-col gap-2">
+      <p
+        role="status"
+        className={`text-sm ${theirAsk ? "font-semibold text-pink-ink" : "text-ink-soft"}`}
+      >
+        {status}
+      </p>
+      {theirAsk && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={`${button.secondary} h-9 px-3 py-0`} onClick={onNotNow}>
+            Not now
+          </button>
+          <button
+            type="button"
+            className={`${button.primary} h-9 px-3 py-0`}
+            onClick={() => onChoose(theirAsk)}
+          >
+            Agree
+          </button>
+        </div>
+      )}
+    </div>
   );
   const saveBtn = (
     <button type="button" className={`${button.secondary} h-11 w-full`} onClick={onSave}>
-      <Download aria-hidden className="size-4" /> Save as picture
+      <Download aria-hidden className="size-4" /> Save
     </button>
   );
   // (The site's own "How was your date?", as at the end of Stacked.)
@@ -110,7 +134,7 @@ export function LastLook({
     <div className="flex items-start gap-5">
       {img}
       <div data-last-column className="flex shrink-0 flex-col gap-2.5" style={{ width: COL }}>
-        <h2 className="text-2xl leading-8 font-extrabold">Your doodle</h2>
+        <h2 className="text-2xl leading-8 font-extrabold">Your Doodle</h2>
         {saveBtn}
         {choice("keep")}
         {choice("lobby")}

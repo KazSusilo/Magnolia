@@ -1,14 +1,20 @@
 "use client";
 /* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
-// MOCKUP (exp/doodle-mockups), round 4: Doodle in a room: the glass bar, both cameras stacked in the left column with
+// MOCKUP (exp/doodle-mockups), rounds 4 and 5: Doodle in a room: the glass bar, both cameras stacked in the left column with
 // the controls under them, and one shared 4:3 page on the right (its own pixels 1,600 × 1,200, shown scaled to fit;
-// the saved picture is always 1,600 × 1,200). A pretend partner ("Partner": the real one shows their name) draws
+// the saved picture is always 1,600 × 1,200). A pretend partner ("Sam", or "Your partner" without a name: the panel switches it) draws
 // live, and fills with the bucket. Nothing here touches the camera, the microphone or sound.
 //
 // Round 4: no start card (both come in to a blank White page); a colour picker and a magic wand; Clear, the paper
 // and Finish each need both to agree (as do the last look's Keep drawing and Lobby); no help bar under a selection
 // on a computer (Enter places, Delete deletes, Esc cancels, a click outside places), a small one on touch screens.
+//
+// Round 5: the wand and the bucket take a line's soft edge too (no faint outline left, no halo: paint.ts growEdge),
+// with no tolerance setting; the colours locked inside the brush's pop-over (a badge in the colour on the brush);
+// every request reads "Sam wants to …" ("Your partner wants to …" without a name) with Not now, then Agree on the
+// right; one paper request for the colour and the pattern (a newer one replaces it, and says so); new toolbar rows;
+// zoom is − % + Fit. And Doodle everywhere else (Surfaces.tsx): the home page, its own page, the lobby.
 //
 // Locked in: clear needs both; Finish (both) then a last look; the wheel from the rainbow box; cameras stacked; 4:3;
 // the partner's pen while it's over the page, dimming after 3 s; zoom and select kept.
@@ -27,11 +33,13 @@ import {
   type CSSProperties,
 } from "react";
 import { COLOURS } from "@magnolia/shared";
+import { useSearchParams } from "next/navigation";
 import { button } from "@/components/ui/styles";
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { ThemeToggle } from "@/features/theme/theme";
 import { LastLook, type EndChoice } from "./Cards";
-import { firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
+import { firstMoment, isSurface, JUMP_EVENT, useOption, type Moment } from "./options";
+import { Surfaces } from "./Surfaces";
 import {
   BASE_H,
   BASE_W,
@@ -41,7 +49,6 @@ import {
   maskBox,
   pixelsOf,
   samePaper,
-  TOLERANCE,
   toRuns,
   hexToHsv,
   hsvToHex,
@@ -71,7 +78,8 @@ import {
 import { Chip, Tile } from "./parts";
 import { Toolbar, type Kind, type Popover } from "./Toolbar";
 
-const PARTNER = "Partner";
+/** The pretend partner's name, when they've given one (the panel switches it off: then "Your partner"). */
+const NAME = "Sam";
 const ME = COLOURS.find((c) => c.id === "blue")!;
 const THEM = COLOURS.find((c) => c.id === "pink")!;
 const RATIO = 4 / 3;
@@ -206,13 +214,26 @@ const inside = (p: Pt, b: Box) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 &
 const deg = (rad: number) => ((Math.round((rad * 180) / Math.PI) % 360) + 360) % 360;
 const isPreset = (hex: string) => PRESETS.some(([h]) => h === hex);
 
+/** Round 5: the room, or (from the panel's Jump to) Doodle everywhere else: the home page, its own page, the lobby.
+ * Which one is in the address (?at=…), so a link or a reload keeps it. */
 export function DoodleMockup() {
+  const at = useSearchParams().get("at");
+  const name = useOption("name") === "named" ? NAME : "";
+  const [mounted, setMounted] = useState(false);
+  // (The address is only known in the browser: nothing until then.)
+  useEffect(() => setMounted(true), []);
+  if (!mounted) return null;
+  if (isSurface(at)) return <Surfaces at={at} name={name} />;
   return <DoodleRoom />;
 }
 
 function DoodleRoom() {
   const pickMode = useOption("pick");
-  const colourSpot = useOption("colours");
+  const partnerName = useOption("name") === "named" ? NAME : "";
+  /** "Sam", or "Your partner" at the start of a sentence and "your partner" inside one; "Partner" on a tag. */
+  const Who = partnerName || "Your partner";
+  const whoIn = partnerName || "your partner";
+  const tag = partnerName || "Partner";
   const notYet = useOption("notyet");
   const touch = useTouch();
   const desktop = useMedia("(min-width: 1024px)");
@@ -232,8 +253,8 @@ function DoodleRoom() {
   const [clearAsk, setClearAsk] = useState<Both>(NOBODY);
   const [endAsk, setEndAsk] = useState<Both>(NOBODY);
   const [paperAsk, setPaperAsk] = useState<Ask<Paper>>({ me: null, partner: null });
+  const [paperChanged, setPaperChanged] = useState(false);
   const [doneAsk, setDoneAsk] = useState<Ask<EndChoice>>({ me: null, partner: null });
-  const [tolerance, setTolerance] = useState(TOLERANCE);
   const [toast, setToast] = useState<{ text: string; theirs?: boolean } | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
   const [, setVersion] = useState(0);
@@ -266,7 +287,6 @@ function DoodleRoom() {
   const [barRef, bar] = useSize<HTMLDivElement>();
   const geo = geometry(kind, main.w, main.h, bar);
   const { pw, ph } = geo;
-  const pageNote = `Page ${BASE_W}×${BASE_H}, shown at ${Math.round(pw * view.s)}×${Math.round(ph * view.s)} on this screen`;
 
   // The panel's note: the page's own size and the size it's shown at here.
   useEffect(() => {
@@ -334,17 +354,18 @@ function DoodleRoom() {
     at: Pt;
     box?: Box;
     runs: Uint32Array;
+    under: boolean;
   }) => {
     const op: FillOp = { kind: "fill", ...a, patch: patchFrom(a.runs, a.colour) };
     return op;
   };
   const fillAt = (p: Pt, box?: Box, within?: Uint8Array) => {
     const t0 = performance.now();
-    const runs = computeFill(ops.current, p, box, within, tolerance);
+    const { runs, under } = computeFill(ops.current, p, box, within);
     if (runs.length < 2) return say("Nothing to fill there");
     fillStats("You", runs, performance.now() - t0);
     remember(colour);
-    act({ t: "add", op: receiveFill({ who: "me", colour, at: p, box, runs }) });
+    act({ t: "add", op: receiveFill({ who: "me", colour, at: p, box, runs, under }) });
   };
 
   // --- The pretend partner: draws its little show (and fills the heart), wanders, keeps still, leaves, comes back ---
@@ -372,9 +393,15 @@ function DoodleRoom() {
         if (full.bucket) {
           // Their screen works the fill out on its copy of the page and sends the action; yours paints the runs.
           const t0 = performance.now();
-          const runs = computeFill(ops.current, full.pts[0]!);
-          fillStats(PARTNER, runs, performance.now() - t0);
-          const op = receiveFill({ who: "partner", colour: full.colour, at: full.pts[0]!, runs });
+          const { runs, under } = computeFill(ops.current, full.pts[0]!);
+          fillStats(tag, runs, performance.now() - t0);
+          const op = receiveFill({
+            who: "partner",
+            colour: full.colour,
+            at: full.pts[0]!,
+            runs,
+            under,
+          });
           ops.current.push({ ...op, scripted: true });
           p.i++;
           p.t = -400;
@@ -469,7 +496,14 @@ function DoodleRoom() {
       check() {
         const wire = ops.current.map((o) =>
           o.kind === "fill"
-            ? receiveFill({ who: o.who, colour: o.colour, at: o.at, box: o.box, runs: o.runs })
+            ? receiveFill({
+                who: o.who,
+                colour: o.colour,
+                at: o.at,
+                box: o.box,
+                runs: o.runs,
+                under: !!o.under,
+              })
             : o,
         );
         const a = document.createElement("canvas");
@@ -491,7 +525,7 @@ function DoodleRoom() {
         ops.current.forEach((o, i) => {
           if (o.kind !== "fill") return;
           recomputed++;
-          const r = computeFill(ops.current.slice(0, i), o.at, o.box);
+          const { runs: r } = computeFill(ops.current.slice(0, i), o.at, o.box);
           if (r.length === o.runs.length && r.every((n, k) => n === o.runs[k])) same++;
         });
         return {
@@ -504,6 +538,22 @@ function DoodleRoom() {
       },
       fills: () => ops.current.filter((o) => o.kind === "fill").map((o) => (o as FillOp).who),
       count: () => ops.current.length,
+      /** (For the pixel scans: the drawing's own layer, and what you see, paper included, at 1600×1200.) */
+      raw(without?: string) {
+        const c = document.createElement("canvas");
+        c.width = BASE_W;
+        c.height = BASE_H;
+        const l = document.createElement("canvas");
+        // (`without`: as if the lines in that colour had never been drawn, to compare with.)
+        const list = without
+          ? ops.current.filter((o) => !(o.kind === "stroke" && o.colour === without))
+          : ops.current;
+        render(c, l, list, paper);
+        return {
+          layer: l.getContext("2d")!.getImageData(0, 0, BASE_W, BASE_H).data,
+          shown: c.getContext("2d")!.getImageData(0, 0, BASE_W, BASE_H).data,
+        };
+      },
       pixel(x: number, y: number) {
         const d = canvas
           .current!.getContext("2d")!
@@ -711,16 +761,25 @@ function DoodleRoom() {
       return next;
     });
   };
-  /** Picking a paper proposes it: it changes once your partner agrees. */
+  /** Picking a paper (the colour and the pattern together) asks for it: one request, it changes once your partner
+   * agrees. A newer request replaces one that's waiting (yours or theirs). */
   const pickPaper = (k: Paper) => {
     setPop(null);
+    setPaperChanged(false);
     if (samePaper(k, paper)) return setPaperAsk({ me: null, partner: null });
     setPaperAsk({ me: k, partner: null });
   };
+  /** (The pretend partner asks; asking again while it's waiting changes their request, and it says so.) */
+  const partnerAsksPaper = (k: Paper) =>
+    setPaperAsk((a) => {
+      setPaperChanged(!!a.partner && !samePaper(a.partner, k));
+      return { me: null, partner: k };
+    });
   const agreePaper = (k: Paper) => {
     applyPaper(k);
+    setPaperChanged(false);
     setPaperAsk({ me: null, partner: null });
-    say(`Switched to ${paperName(k)} for both of you`);
+    say(`Changed the paper to ${paperName(k)} for both of you`);
   };
   useEffect(() => {
     const k = paperAsk.me;
@@ -866,7 +925,7 @@ function DoodleRoom() {
   const wandAt = (p: Pt): Placing | null => {
     if (pickMode === "mine") {
       const mineOps = ops.current.filter((o) => o.who === "me" && o.kind !== "cut");
-      const area = maskAt(mineOps, p, { tolerance, widen: false });
+      const { mask: area } = maskAt(mineOps, p);
       const ab = maskBox(area);
       const took = ab
         ? mineOps.filter((o) => {
@@ -910,7 +969,7 @@ function DoodleRoom() {
       setPlacing(sel);
       return sel;
     }
-    const mask = maskAt(ops.current, p, { tolerance, widen: false });
+    const { mask } = maskAt(ops.current, p);
     const b = maskBox(mask);
     if (!b) {
       say("Nothing to select there");
@@ -1063,6 +1122,7 @@ function DoodleRoom() {
       setClearAsk(NOBODY);
       setEndAsk(NOBODY);
       setPaperAsk({ me: null, partner: null });
+      setPaperChanged(false);
       setDoneAsk({ me: null, partner: null });
       setToast(null);
       setView({ s: 1, tx: 0, ty: 0 });
@@ -1084,14 +1144,10 @@ function DoodleRoom() {
           pos: [0.64, 0.3],
           i: script.current.length,
         };
-      } else if (m === "wheel") {
-        setPop("wheel");
-        setRecent(["#a78bfa", "#7cc4f5", "#ffc2dc", "#8b5a2b"]);
-        pickHsv({ h: 268, s: 0.62, v: 0.92 });
-      } else if (m === "brush" || m === "size") {
+      } else if (m === "brush") {
         setToolState("brush");
         setRecent(["#a78bfa", "#7cc4f5"]);
-        setPop(colourSpot === "brush" ? "brush" : "size");
+        setPop("brush");
       } else if (m === "picker") {
         setToolState("picker");
         say("Click the page to take a colour");
@@ -1103,28 +1159,30 @@ function DoodleRoom() {
           setPlacing(l && { ...l, x: l.x + 0.1, y: l.y - 0.04, rot: (24 * Math.PI) / 180 });
           setTurnShown(true);
         }
-      } else if (m === "tolerance") {
-        setToolState("bucket");
-        setPop("tol");
-      } else if (m === "paper") setPop(kind === "phone" ? "more" : "paper");
+      } else if (m === "paper") setPop("paper");
       else if (m === "paper-ask")
         setPaperAsk({ me: { tone: "night", pattern: "grid" }, partner: null });
       else if (m === "paper-partner")
+        // One request for both the colour and the pattern (White, blank → Night, grid): one Agree.
+        setPaperAsk({ me: null, partner: { tone: "night", pattern: "grid" } });
+      else if (m === "paper-changed") {
+        // They asked for Night, then changed it to Night, grid before you answered: the newer one replaces it.
         setPaperAsk({ me: null, partner: { tone: "night", pattern: "blank" } });
-      else if (m === "zoom") {
+        setTimeout(() => partnerAsksPaper({ tone: "night", pattern: "grid" }), 50);
+      } else if (m === "zoom") {
         setView({ s: 2, tx: -pw * 0.2, ty: -ph * 0.55 });
         setPop("zoom");
       } else if (m === "bucket") {
         setToolState("bucket");
         pickColour("#ffe08a");
         setTimeout(() => {
-          const runs = computeFill(ops.current, [0.3, 0.6]);
+          const { runs, under } = computeFill(ops.current, [0.3, 0.6]);
           fillStats("You", runs, 0);
           act({
             t: "add",
-            op: receiveFill({ who: "me", colour: "#ffe08a", at: [0.3, 0.6], runs }),
+            op: receiveFill({ who: "me", colour: "#ffe08a", at: [0.3, 0.6], runs, under }),
           });
-          say("Filled the house: sent to Partner as the filled pixels");
+          say(`Filled the house: sent to ${whoIn} as the filled pixels`);
         });
       } else if (m === "bucket-partner") {
         runPartnerTo((i) => !!script.current[i - 1]?.bucket);
@@ -1172,7 +1230,7 @@ function DoodleRoom() {
         if (m === "done-partner") setDoneAsk({ me: null, partner: "lobby" });
       }
     },
-    [placeImage, snapshot, pw, ph, pickMode, colourSpot, kind],
+    [placeImage, snapshot, pw, ph, pickMode, kind],
   );
   const pwKnown = pw > 0;
   useEffect(() => {
@@ -1240,23 +1298,39 @@ function DoodleRoom() {
 
   // --- What's on the page, above the drawing ---
   const small = `${button.secondary} h-8 px-3 py-0`;
-  // The agree pattern: you ask ("Waiting for Partner…", Cancel); your partner's ask has Agree and Not now.
+  // The agree pattern: you ask ("Waiting for Sam to agree to …", Cancel); your partner's ask reads "Sam wants to …"
+  // (or "Your partner wants to …" without a name) with Not now and Agree, Agree on the right.
   const waiting = (key: string, what: string, cancel: () => void) => (
     <Chip key={key}>
-      Waiting for {PARTNER} to agree to {what}
+      Waiting for {whoIn} to agree to {what}
       <button type="button" className="text-ink-soft underline" onClick={cancel}>
         Cancel
       </button>
     </Chip>
   );
-  const asked = (key: string, what: string, agree: () => void, notNow: () => void) => (
+  const asked = (
+    key: string,
+    what: string,
+    agree: () => void,
+    notNow: () => void,
+    changed = false,
+  ) => (
     <Chip key={key} pal={THEM}>
-      {PARTNER} wants to {what}
-      <button type="button" className={`${button.primary} h-8 px-3 py-0 text-sm`} onClick={agree}>
-        Agree
-      </button>
+      <span className="flex flex-col leading-tight">
+        {changed && (
+          <span data-changed className="text-xs font-semibold opacity-80">
+            {Who} changed their request
+          </span>
+        )}
+        <span>
+          {Who} wants to {what}
+        </span>
+      </span>
       <button type="button" className={small} onClick={notNow}>
         Not now
+      </button>
+      <button type="button" className={`${button.primary} h-8 px-3 py-0 text-sm`} onClick={agree}>
+        Agree
       </button>
     </Chip>
   );
@@ -1272,15 +1346,19 @@ function DoodleRoom() {
           )
         : null,
     paperAsk.me
-      ? waiting("paper", `switch to ${paperName(paperAsk.me)}`, () =>
+      ? waiting("paper", `change the paper to ${paperName(paperAsk.me)}`, () =>
           setPaperAsk({ me: null, partner: null }),
         )
       : paperAsk.partner
         ? asked(
             "paper",
-            `switch to ${paperName(paperAsk.partner)}`,
+            `change the paper to ${paperName(paperAsk.partner)}`,
             () => agreePaper(paperAsk.partner!),
-            () => setPaperAsk({ me: null, partner: null }),
+            () => {
+              setPaperChanged(false);
+              setPaperAsk({ me: null, partner: null });
+            },
+            paperChanged,
           )
         : null,
     endAsk.me
@@ -1386,7 +1464,7 @@ function DoodleRoom() {
             }}
           />
         )}
-        {partnerOn && <PartnerPen el={cursor} />}
+        {partnerOn && <PartnerPen el={cursor} name={tag} />}
       </div>
       {/* On a computer there's no bar: Enter places, Delete deletes, Esc cancels, a click outside places. On a
           touch screen (likely no keyboard), a small one: icons only. */}
@@ -1464,10 +1542,7 @@ function DoodleRoom() {
   const barEl = (
     <Toolbar
       kind={kind}
-      colourSpot={colourSpot}
       notYet={notYet}
-      tolerance={tolerance}
-      setTolerance={setTolerance}
       width={kind === "stack" ? geo.col : undefined}
       barRef={barRef}
       hidden={!drawing}
@@ -1484,6 +1559,7 @@ function DoodleRoom() {
       setPop={setPop}
       paper={paper}
       pickPaper={pickPaper}
+      paperAsked={paperAsk.me}
       canUndo={done.current.length > 0}
       canRedo={undone.current.length > 0}
       undo={undo}
@@ -1497,7 +1573,6 @@ function DoodleRoom() {
       zoom={view.s}
       zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
       fit={fit}
-      pageNote={pageNote}
     />
   );
   const card =
@@ -1511,7 +1586,8 @@ function DoodleRoom() {
         ask={doneAsk}
         onChoose={(c) => setDoneAsk((a) => ({ ...a, me: a.me === c ? null : c }))}
         notYet={notYet}
-        partner={PARTNER}
+        partner={partnerName}
+        onNotNow={() => setDoneAsk((a) => ({ ...a, partner: null }))}
       />
     ) : null;
   // Where the last look goes: the space the page takes while drawing (on a phone, the toolbar's too), from its top.
@@ -1522,7 +1598,7 @@ function DoodleRoom() {
   );
 
   const you = <Tile who="You" pal={ME} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
-  const them = <Tile who={PARTNER} pal={THEM} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
+  const them = <Tile who={tag} pal={THEM} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
   const body =
     kind === "phone" ? (
       <>
@@ -1600,7 +1676,7 @@ const boxStyle = (b: Box): CSSProperties => ({
 
 /** Your partner's pen: a dot in their brush's colour, ringed in their own colour, their name beside it. It shows
  * while their pointer is over the page, dims after 3 s still, and stays the same size when you zoom. */
-function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
+function PartnerPen({ el, name }: { el: React.RefObject<HTMLDivElement | null>; name: string }) {
   return (
     <div
       ref={el}
@@ -1621,7 +1697,7 @@ function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
           style={{ background: THEM.ink }}
         >
           <Brush aria-hidden className="size-3" />
-          {PARTNER}
+          {name}
         </span>
       </div>
     </div>

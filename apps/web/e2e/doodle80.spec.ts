@@ -29,7 +29,11 @@ async function inDoodle(
   watch(page);
   await page.setViewportSize(size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: samSize });
+  // Sam in a browser of their own (its own process, as on another computer): in Safari, a page behind another in the
+  // same browser is paused, and Doodle's messages with it.
+  const own = await browser.browserType().launch();
+  const context = await own.newContext({ viewport: samSize });
+  context.on("close", () => void own.close());
   await silence(context);
   const sam = await context.newPage();
   watch(sam);

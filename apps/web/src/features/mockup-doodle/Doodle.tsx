@@ -1,10 +1,14 @@
 "use client";
 /* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
-// MOCKUP (exp/doodle-mockups), round 3: Doodle in a room: the glass bar, both cameras stacked in the left column with
+// MOCKUP (exp/doodle-mockups), round 4: Doodle in a room: the glass bar, both cameras stacked in the left column with
 // the controls under them, and one shared 4:3 page on the right (its own pixels 1,600 × 1,200, shown scaled to fit;
 // the saved picture is always 1,600 × 1,200). A pretend partner ("Partner": the real one shows their name) draws
 // live, and fills with the bucket. Nothing here touches the camera, the microphone or sound.
+//
+// Round 4: no start card (both come in to a blank White page); a colour picker and a magic wand; Clear, the paper
+// and Finish each need both to agree (as do the last look's Keep drawing and Lobby); no help bar under a selection
+// on a computer (Enter places, Delete deletes, Esc cancels, a click outside places), a small one on touch screens.
 //
 // Locked in: clear needs both; Finish (both) then a last look; the wheel from the rainbow box; cameras stacked; 4:3;
 // the partner's pen while it's over the page, dimming after 3 s; zoom and select kept.
@@ -13,7 +17,7 @@
 // and both screens apply them in that order). A bucket fill is worked out once, by whoever fills, and the action
 // carries the filled pixels (as runs), so both screens paint exactly the same pixels even where two browsers draw a
 // line's soft edge differently. A lifted selection travels as its picture, for the same reason.
-import { Brush, ImagePlus, LogOut, RotateCw, Trash2, X } from "lucide-react";
+import { Brush, Check, ImagePlus, LogOut, RotateCw, Trash2, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -26,13 +30,19 @@ import { COLOURS } from "@magnolia/shared";
 import { button } from "@/components/ui/styles";
 import { RoomChip } from "@/features/rooms/RoomChip";
 import { ThemeToggle } from "@/features/theme/theme";
-import { LastLook, StartCard } from "./Cards";
-import { askedMoment, firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
+import { LastLook, type EndChoice } from "./Cards";
+import { firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
 import {
   BASE_H,
   BASE_W,
   computeFill,
   drawLayer,
+  maskAt,
+  maskBox,
+  pixelsOf,
+  samePaper,
+  TOLERANCE,
+  toRuns,
   hexToHsv,
   hsvToHex,
   INK,
@@ -81,18 +91,35 @@ type Placing = {
   lifted: boolean;
   /** (Lifted, "only yours": the lines and pictures it took.) */
   took?: Op[];
-  /** (Lifted, "everything": the box it rubbed out.) */
-  cut?: Box;
+  /** (Lifted, "everything": what it rubbed out: its box, or the magic wand's pixels.) */
+  cut?: CutOp;
+  /** (The magic wand's selection: the pixels it picked, and a tinted picture of them to show until it's lifted.) */
+  mask?: Uint8Array;
+  hint?: string;
 };
+type Ask<T> = { me: T | null; partner: T | null };
 type Geom = Pick<Placing, "x" | "y" | "w" | "h" | "rot">;
 type Both = { me: boolean; partner: boolean };
 const NOBODY: Both = { me: false, partner: false };
-type Screen = "start" | "draw" | "done";
+type Screen = "draw" | "done";
 type View = { s: number; tx: number; ty: number };
 type Action =
   | { t: "add"; op: Op }
   | { t: "del"; items: { op: Op; i: number }[] }
   | { t: "multi"; acts: Action[] };
+
+/** A touch screen (likely no keyboard): the selection gets its small bar of buttons. */
+function useTouch(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const m = matchMedia("(any-pointer: coarse)");
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    () => matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0,
+    () => false,
+  );
+}
 
 function useMedia(q: string): boolean {
   return useSyncExternalStore(
@@ -184,8 +211,10 @@ export function DoodleMockup() {
 }
 
 function DoodleRoom() {
-  const startLook = useOption("start");
   const pickMode = useOption("pick");
+  const colourSpot = useOption("colours");
+  const notYet = useOption("notyet");
+  const touch = useTouch();
   const desktop = useMedia("(min-width: 1024px)");
   const kind: Kind = desktop ? "stack" : "phone";
 
@@ -202,13 +231,13 @@ function DoodleRoom() {
   const [dragOver, setDragOver] = useState(false);
   const [clearAsk, setClearAsk] = useState<Both>(NOBODY);
   const [endAsk, setEndAsk] = useState<Both>(NOBODY);
+  const [paperAsk, setPaperAsk] = useState<Ask<Paper>>({ me: null, partner: null });
+  const [doneAsk, setDoneAsk] = useState<Ask<EndChoice>>({ me: null, partner: null });
+  const [tolerance, setTolerance] = useState(TOLERANCE);
   const [toast, setToast] = useState<{ text: string; theirs?: boolean } | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
   const [, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
-  const [myPaper, setMyPaper] = useState<Paper>(WHITE_PAPER);
-  const [theirPaper, setTheirPaper] = useState<Paper>(WHITE_PAPER);
-  const [ready, setReady] = useState({ host: false, guest: false });
   const [lastLook, setLastLook] = useState<string | null>(null);
 
   const frozen = params().get("freeze") === "1";
@@ -309,9 +338,9 @@ function DoodleRoom() {
     const op: FillOp = { kind: "fill", ...a, patch: patchFrom(a.runs, a.colour) };
     return op;
   };
-  const fillAt = (p: Pt, box?: Box) => {
+  const fillAt = (p: Pt, box?: Box, within?: Uint8Array) => {
     const t0 = performance.now();
-    const runs = computeFill(ops.current, p, box);
+    const runs = computeFill(ops.current, p, box, within, tolerance);
     if (runs.length < 2) return say("Nothing to fill there");
     fillStats("You", runs, performance.now() - t0);
     remember(colour);
@@ -413,7 +442,7 @@ function DoodleRoom() {
         const pl = placingRef.current;
         const list = pl?.took ? ops.current.filter((o) => !pl.took!.includes(o)) : ops.current;
         const live: Op[] = [pt.current.live, mine.current].filter(Boolean) as StrokeOp[];
-        if (pl?.cut) live.push({ kind: "cut", who: "me", box: pl.cut });
+        if (pl?.cut) live.push(pl.cut);
         render(c, layer.current, list, paper, live);
       }
       const el = cursor.current;
@@ -531,7 +560,7 @@ function DoodleRoom() {
   const lift = (pl: Placing): Placing | null => {
     if (pl.kind !== "sel" || pl.lifted) return pl;
     const b = boxOf(pl);
-    const took = pickMode === "mine" ? mineInside(b) : undefined;
+    const took = pl.took ?? (pickMode === "mine" ? mineInside(b) : undefined);
     if (took && !took.length) {
       say("None of your own lines are fully inside the box");
       return null;
@@ -545,12 +574,24 @@ function DoodleRoom() {
     const c = document.createElement("canvas");
     c.width = Math.max(1, Math.round((b.x1 - b.x0) * BASE_W));
     c.height = Math.max(1, Math.round((b.y1 - b.y0) * BASE_H));
-    c.getContext("2d")!.drawImage(full, -sx, -sy);
-    return { ...pl, lifted: true, img: c, src: c.toDataURL(), took, cut: took ? undefined : b };
+    const g = c.getContext("2d")!;
+    g.drawImage(full, -sx, -sy);
+    let cut: CutOp | undefined;
+    if (!took && pl.mask) {
+      // The magic wand: only its pixels, and only they are rubbed out (sent as runs, like a fill).
+      const runs = toRuns(pl.mask);
+      const m = patchFrom(runs, "#000000");
+      g.globalCompositeOperation = "destination-in";
+      g.drawImage(m, -sx, -sy);
+      cut = { kind: "cut", who: "me", box: b, runs, mask: m };
+    } else if (!took) cut = { kind: "cut", who: "me", box: b };
+    return { ...pl, lifted: true, img: c, src: c.toDataURL(), took, cut, hint: undefined };
   };
   const removal = (pl: Placing): Action | null => {
     if (pl.kind !== "sel") return null;
-    const took = pl.lifted ? pl.took : pickMode === "mine" ? mineInside(boxOf(pl)) : undefined;
+    const took = pl.lifted
+      ? pl.took
+      : (pl.took ?? (pickMode === "mine" ? mineInside(boxOf(pl)) : undefined));
     if (took) {
       const items = took
         .map((op) => ({ op, i: ops.current.indexOf(op) }))
@@ -558,8 +599,15 @@ function DoodleRoom() {
         .sort((a, b) => a.i - b.i);
       return { t: "del", items };
     }
-    const cut: CutOp = { kind: "cut", who: "me", box: pl.cut ?? boxOf(pl) };
-    return { t: "add", op: cut };
+    if (pl.cut) return { t: "add", op: pl.cut };
+    if (pl.mask) {
+      const runs = toRuns(pl.mask);
+      return {
+        t: "add",
+        op: { kind: "cut", who: "me", box: boxOf(pl), runs, mask: patchFrom(runs, "#000000") },
+      };
+    }
+    return { t: "add", op: { kind: "cut", who: "me", box: boxOf(pl) } };
   };
   const commit = useCallback(() => {
     const p = placingRef.current;
@@ -581,6 +629,7 @@ function DoodleRoom() {
   }, [pickMode]);
   const deleteSel = () => {
     const p = placingRef.current;
+    if (p?.kind === "pic") return setPlacing(null);
     if (!p || p.kind !== "sel") return;
     const rm = removal(p);
     setPlacing(null);
@@ -603,7 +652,7 @@ function DoodleRoom() {
     if (!p) return;
     // A selection's box stays for the bucket (to fill it); anything lifted is placed; an unmoved box goes.
     if (p.lifted) commit();
-    else if (t !== "bucket" && t !== "select") setPlacing(null);
+    else if (t !== "bucket" && t !== "select" && t !== "wand") setPlacing(null);
   };
 
   // --- Toasts, clear (both agree), save, paper ---
@@ -662,10 +711,38 @@ function DoodleRoom() {
       return next;
     });
   };
+  /** Picking a paper proposes it: it changes once your partner agrees. */
   const pickPaper = (k: Paper) => {
+    setPop(null);
+    if (samePaper(k, paper)) return setPaperAsk({ me: null, partner: null });
+    setPaperAsk({ me: k, partner: null });
+  };
+  const agreePaper = (k: Paper) => {
     applyPaper(k);
+    setPaperAsk({ me: null, partner: null });
     say(`Switched to ${paperName(k)} for both of you`);
   };
+  useEffect(() => {
+    const k = paperAsk.me;
+    if (!k || frozen) return;
+    const id = setTimeout(() => agreePaper(k), 2600);
+    return () => clearTimeout(id);
+  }, [paperAsk]);
+  // The last look: Keep drawing and Lobby each need both (your partner picks yours a moment after you).
+  useEffect(() => {
+    const { me, partner } = doneAsk;
+    if (me && me === partner) {
+      const id = setTimeout(() => {
+        setDoneAsk({ me: null, partner: null });
+        setScreen("draw");
+        if (me === "lobby") say("Back to the lobby (in the real one)");
+      }, 400);
+      return () => clearTimeout(id);
+    }
+    if (!me || frozen) return;
+    const id = setTimeout(() => setDoneAsk((a) => ({ ...a, partner: me })), 2500);
+    return () => clearTimeout(id);
+  }, [doneAsk]);
 
   useEffect(() => {
     if (clearAsk.me && clearAsk.partner) return clearAll();
@@ -684,30 +761,6 @@ function DoodleRoom() {
     const id = setTimeout(() => setEndAsk((a) => ({ ...a, partner: true })), 3000);
     return () => clearTimeout(id);
   }, [endAsk]);
-  // The start card: the pretend partner picks your paper a moment after you, and is Ready a moment after you.
-  useEffect(() => {
-    if (screen !== "start" || frozen) return;
-    if (myPaper.tone === theirPaper.tone && myPaper.pattern === theirPaper.pattern) return;
-    const id = setTimeout(() => setTheirPaper(myPaper), 1400);
-    return () => clearTimeout(id);
-  }, [screen, myPaper, theirPaper]);
-  useEffect(() => {
-    if (screen !== "start" || !ready.host) return;
-    if (ready.guest) {
-      const id = setTimeout(() => {
-        applyPaper(myPaper);
-        ops.current = [];
-        done.current = [];
-        undone.current = [];
-        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null, from: [1.04, 0.4] };
-        setScreen("draw");
-      }, 500);
-      return () => clearTimeout(id);
-    }
-    const id = setTimeout(() => setReady((r) => ({ ...r, guest: true })), 900);
-    return () => clearTimeout(id);
-  }, [screen, ready]);
-
   // --- Zoom: your own view only; the page stays the same for your partner ---
   const clampView = useCallback(
     (v: View): View => {
@@ -755,7 +808,25 @@ function DoodleRoom() {
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [pop]);
 
-  // --- The page's pointer: draw, rub out, fill, select, pinch or Space-drag to pan ---
+  // --- A click outside what's being placed (the page's border too) places it; the toolbar and pop-overs don't ---
+  const hasPlacing = !!placing;
+  useEffect(() => {
+    if (!hasPlacing) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (
+        t.closest(
+          "[data-placed], [data-toolbar], [data-pop], [data-mockup-panel], canvas[data-page], [data-chip]",
+        )
+      )
+        return;
+      commit();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [hasPlacing, commit]);
+
+  // --- The page's pointer: draw, rub out, fill, pick a colour, select, pinch or Space-drag to pan ---
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   type Gesture =
     | { kind: "pinch"; d0: number; m0: [number, number]; v0: View }
@@ -790,6 +861,98 @@ function DoodleRoom() {
     });
   };
 
+  /** The magic wand: the connected area like the pixel you clicked (the bucket's flood fill, the same tolerance).
+   * "Everything": exactly those pixels. "Only yours": your own lines and fills that the area touches. */
+  const wandAt = (p: Pt): Placing | null => {
+    if (pickMode === "mine") {
+      const mineOps = ops.current.filter((o) => o.who === "me" && o.kind !== "cut");
+      const area = maskAt(mineOps, p, { tolerance, widen: false });
+      const ab = maskBox(area);
+      const took = ab
+        ? mineOps.filter((o) => {
+            const ob = opBox(o, RATIO);
+            if (ob.x1 < ab.x0 || ob.x0 > ab.x1 || ob.y1 < ab.y0 || ob.y0 > ab.y1) return false;
+            const d = pixelsOf([o]);
+            for (let i = 0; i < area.length; i++) if (area[i] && d[i * 4 + 3]! > 0) return true;
+            return false;
+          })
+        : [];
+      if (!took.length) {
+        say("None of your own lines there");
+        return null;
+      }
+      const b = took
+        .map((o) => opBox(o, RATIO))
+        .reduce((u, v) => ({
+          x0: Math.min(u.x0, v.x0),
+          y0: Math.min(u.y0, v.y0),
+          x1: Math.max(u.x1, v.x1),
+          y1: Math.max(u.y1, v.y1),
+        }));
+      const c = {
+        x0: Math.max(0, b.x0),
+        y0: Math.max(0, b.y0),
+        x1: Math.min(1, b.x1),
+        y1: Math.min(1, b.y1),
+      };
+      const sel: Placing = {
+        kind: "sel",
+        src: null,
+        img: null,
+        x: c.x0,
+        y: c.y0,
+        w: c.x1 - c.x0,
+        h: c.y1 - c.y0,
+        rot: 0,
+        lifted: false,
+        took,
+      };
+      setPlacing(sel);
+      return sel;
+    }
+    const mask = maskAt(ops.current, p, { tolerance, widen: false });
+    const b = maskBox(mask);
+    if (!b) {
+      say("Nothing to select there");
+      return null;
+    }
+    // A tinted picture of what it picked, cropped to its box.
+    const tint = patchFrom(toRuns(mask), "#2f62d6");
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round((b.x1 - b.x0) * BASE_W));
+    c.height = Math.max(1, Math.round((b.y1 - b.y0) * BASE_H));
+    const g = c.getContext("2d")!;
+    g.globalAlpha = 0.45;
+    g.drawImage(tint, -Math.round(b.x0 * BASE_W), -Math.round(b.y0 * BASE_H));
+    const sel: Placing = {
+      kind: "sel",
+      src: null,
+      img: null,
+      x: b.x0,
+      y: b.y0,
+      w: b.x1 - b.x0,
+      h: b.y1 - b.y0,
+      rot: 0,
+      lifted: false,
+      mask,
+      hint: c.toDataURL(),
+    };
+    setPlacing(sel);
+    return sel;
+  };
+  /** The colour picker: the colour you see there (the paper too), as your brush's colour. */
+  const pickAt = (p: Pt) => {
+    const d = canvas
+      .current!.getContext("2d")!
+      .getImageData(Math.floor(p[0] * BASE_W), Math.floor(p[1] * BASE_H), 1, 1).data;
+    const hex = `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+    setColour(hex);
+    setHsv(hexToHsv(hex));
+    setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, 6));
+    setToolState("brush");
+    say(`Picked ${hex.toUpperCase()}`);
+  };
+
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = at(e);
     const pl = placingRef.current;
@@ -797,9 +960,9 @@ function DoodleRoom() {
       // The bucket inside a selection's box fills the selection (up to the lines in it); a click anywhere else
       // places what's being placed.
       if (tool === "bucket" && pl.kind === "sel" && !pl.lifted && inside(p, boxOf(pl)))
-        return fillAt(p, boxOf(pl));
+        return fillAt(p, boxOf(pl), pl.mask);
       commit();
-      if (tool !== "bucket") return;
+      if (tool !== "bucket" && tool !== "wand" && tool !== "picker") return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -822,6 +985,8 @@ function DoodleRoom() {
       return;
     }
     if (tool === "bucket") return fillAt(p);
+    if (tool === "picker") return pickAt(p);
+    if (tool === "wand") return wandAt(p);
     if (tool === "select") {
       const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
       gesture.current = { kind: "marquee", box };
@@ -897,14 +1062,19 @@ function DoodleRoom() {
       setDragOver(false);
       setClearAsk(NOBODY);
       setEndAsk(NOBODY);
+      setPaperAsk({ me: null, partner: null });
+      setDoneAsk({ me: null, partner: null });
       setToast(null);
       setView({ s: 1, tx: 0, ty: 0 });
       setScreen("draw");
       if (m === "start") {
-        setReady({ host: false, guest: false });
-        setMyPaper(WHITE_PAPER);
-        setTheirPaper(WHITE_PAPER);
-        setScreen("start");
+        // Both just came in: a blank White page; your partner starts drawing.
+        applyPaper(WHITE_PAPER);
+        ops.current = [];
+        done.current = [];
+        undone.current = [];
+        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null, from: [1.04, 0.4] };
+        bump();
       } else if (m === "pen-still") {
         pt.current = {
           ...pt.current,
@@ -918,12 +1088,30 @@ function DoodleRoom() {
         setPop("wheel");
         setRecent(["#a78bfa", "#7cc4f5", "#ffc2dc", "#8b5a2b"]);
         pickHsv({ h: 268, s: 0.62, v: 0.92 });
-      } else if (m === "size") setPop("size");
-      else if (m === "paper") setPop("paper");
-      else if (m === "paper-partner") {
-        applyPaper({ tone: "night", pattern: "blank" });
-        say(`${PARTNER} switched to Night`, true);
-      } else if (m === "zoom") {
+      } else if (m === "brush" || m === "size") {
+        setToolState("brush");
+        setRecent(["#a78bfa", "#7cc4f5"]);
+        setPop(colourSpot === "brush" ? "brush" : "size");
+      } else if (m === "picker") {
+        setToolState("picker");
+        say("Click the page to take a colour");
+      } else if (m === "wand" || m === "wand-turn") {
+        setToolState("wand");
+        const sel = wandAt([0.172, 0.65]);
+        if (m === "wand-turn" && sel) {
+          const l = lift(sel);
+          setPlacing(l && { ...l, x: l.x + 0.1, y: l.y - 0.04, rot: (24 * Math.PI) / 180 });
+          setTurnShown(true);
+        }
+      } else if (m === "tolerance") {
+        setToolState("bucket");
+        setPop("tol");
+      } else if (m === "paper") setPop(kind === "phone" ? "more" : "paper");
+      else if (m === "paper-ask")
+        setPaperAsk({ me: { tone: "night", pattern: "grid" }, partner: null });
+      else if (m === "paper-partner")
+        setPaperAsk({ me: null, partner: { tone: "night", pattern: "blank" } });
+      else if (m === "zoom") {
         setView({ s: 2, tx: -pw * 0.2, ty: -ph * 0.55 });
         setPop("zoom");
       } else if (m === "bucket") {
@@ -977,18 +1165,19 @@ function DoodleRoom() {
       else if (m === "clear-partner") setClearAsk({ me: false, partner: true });
       else if (m === "finish") setEndAsk({ me: true, partner: false });
       else if (m === "finish-partner") setEndAsk({ me: false, partner: true });
-      else if (m === "done") {
+      else if (m === "done" || m === "done-keep" || m === "done-partner") {
         setLastLook(snapshot().toDataURL());
         setScreen("done");
+        if (m === "done-keep") setDoneAsk({ me: "keep", partner: null });
+        if (m === "done-partner") setDoneAsk({ me: null, partner: "lobby" });
       }
     },
-    [placeImage, snapshot, pw, ph, pickMode],
+    [placeImage, snapshot, pw, ph, pickMode, colourSpot, kind],
   );
   const pwKnown = pw > 0;
   useEffect(() => {
     if (!pwKnown) return;
-    if (!askedMoment()) jumpTo(startLook === "card" ? "start" : "draw");
-    else jumpTo(firstMoment());
+    jumpTo(firstMoment());
     const on = (e: Event) => jumpTo((e as CustomEvent<Moment>).detail);
     window.addEventListener(JUMP_EVENT, on);
     return () => window.removeEventListener(JUMP_EVENT, on);
@@ -1025,12 +1214,13 @@ function DoodleRoom() {
       else if (k === "e") setTool("eraser");
       else if (k === "g") setTool("bucket");
       else if (k === "s") setTool("select");
+      else if (k === "i") setTool("picker");
+      else if (k === "w") setTool("wand");
       else if (e.key === "Enter" && placing) commit();
       else if (e.key === "Escape") {
         setPlacing(null);
         setTurnShown(false);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && placing?.kind === "sel")
-        deleteSel();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && placing) deleteSel();
       else if (e.key === "[" || e.key === "]") {
         const i = SIZES.findIndex(([s]) => s >= size);
         const next = SIZES[Math.max(0, Math.min(2, (i < 0 ? 2 : i) + (e.key === "]" ? 1 : -1)))]!;
@@ -1050,40 +1240,62 @@ function DoodleRoom() {
 
   // --- What's on the page, above the drawing ---
   const small = `${button.secondary} h-8 px-3 py-0`;
-  const notice = clearAsk.me ? (
-    <Chip>
-      Waiting for {PARTNER} to agree to clear the page
-      <button type="button" className="text-ink-soft underline" onClick={() => setClearAsk(NOBODY)}>
+  // The agree pattern: you ask ("Waiting for Partner…", Cancel); your partner's ask has Agree and Not now.
+  const waiting = (key: string, what: string, cancel: () => void) => (
+    <Chip key={key}>
+      Waiting for {PARTNER} to agree to {what}
+      <button type="button" className="text-ink-soft underline" onClick={cancel}>
         Cancel
       </button>
     </Chip>
-  ) : clearAsk.partner ? (
-    <Chip pal={THEM}>
-      {PARTNER} wants to clear the page
-      <button type="button" className={small} onClick={() => setClearAsk(NOBODY)}>
-        Keep it
+  );
+  const asked = (key: string, what: string, agree: () => void, notNow: () => void) => (
+    <Chip key={key} pal={THEM}>
+      {PARTNER} wants to {what}
+      <button type="button" className={`${button.primary} h-8 px-3 py-0 text-sm`} onClick={agree}>
+        Agree
       </button>
-      <button
-        type="button"
-        className={small}
-        onClick={() => setClearAsk((a) => ({ ...a, me: true }))}
-      >
-        Clear
+      <button type="button" className={small} onClick={notNow}>
+        Not now
       </button>
     </Chip>
-  ) : endAsk.me ? (
-    <Chip>Waiting for {PARTNER} to finish too</Chip>
-  ) : endAsk.partner ? (
-    <Chip pal={THEM}>
-      {PARTNER} has finished drawing
-      <button
-        type="button"
-        className={`${button.primary} h-8 px-3 py-0 text-sm`}
-        onClick={() => setEndAsk((a) => ({ ...a, me: true }))}
-      >
-        Finish
-      </button>
-    </Chip>
+  );
+  const notices = [
+    clearAsk.me
+      ? waiting("clear", "clear the page", () => setClearAsk(NOBODY))
+      : clearAsk.partner
+        ? asked(
+            "clear",
+            "clear the page",
+            () => setClearAsk((a) => ({ ...a, me: true })),
+            () => setClearAsk(NOBODY),
+          )
+        : null,
+    paperAsk.me
+      ? waiting("paper", `switch to ${paperName(paperAsk.me)}`, () =>
+          setPaperAsk({ me: null, partner: null }),
+        )
+      : paperAsk.partner
+        ? asked(
+            "paper",
+            `switch to ${paperName(paperAsk.partner)}`,
+            () => agreePaper(paperAsk.partner!),
+            () => setPaperAsk({ me: null, partner: null }),
+          )
+        : null,
+    endAsk.me
+      ? waiting("end", "finish", () => setEndAsk(NOBODY))
+      : endAsk.partner
+        ? asked(
+            "end",
+            "finish",
+            () => setEndAsk((a) => ({ ...a, me: true })),
+            () => setEndAsk(NOBODY),
+          )
+        : null,
+  ].filter(Boolean);
+  const notice = notices.length ? (
+    <div className="flex flex-col items-center gap-1.5">{notices}</div>
   ) : null;
 
   const d = Math.max(4, Math.min(160, (size * pw * view.s) / BASE_W));
@@ -1095,7 +1307,7 @@ function DoodleRoom() {
   );
   const half = Math.round((d + 4) / 2);
   const pageCursor =
-    tool === "select"
+    tool === "select" || tool === "wand" || tool === "picker"
       ? "crosshair"
       : tool === "bucket"
         ? `url("data:image/svg+xml,${bucketCursor}") 3 3, cell`
@@ -1156,6 +1368,7 @@ function DoodleRoom() {
           <Placed
             p={placing}
             passThrough={tool === "bucket" && placing.kind === "sel" && !placing.lifted}
+            hint={placing.hint}
             onStart={onStart}
             onChange={(g) => setPlacing((cur) => (cur ? { ...cur, ...g } : cur))}
             angle={turnShown}
@@ -1175,51 +1388,43 @@ function DoodleRoom() {
         )}
         {partnerOn && <PartnerPen el={cursor} />}
       </div>
-      {placing && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto">
-          <Chip>
-            {placing.kind === "sel"
-              ? tool === "bucket" && !placing.lifted
-                ? "Click inside the box to fill it"
-                : pickMode === "mine"
-                  ? !placing.lifted && !mineInside(boxOf(placing)).length
-                    ? "None of your own lines are fully inside (only yours move) · "
-                    : "Your own lines in the box: drag, corners, "
-                  : "Everything in the box: drag, corners, "
-              : "Drag to move · corners to resize · "}
-            {!(tool === "bucket" && placing.kind === "sel" && !placing.lifted) && (
-              <>
-                <RotateCw aria-hidden className="size-3.5" /> to turn
-              </>
-            )}
+      {/* On a computer there's no bar: Enter places, Delete deletes, Esc cancels, a click outside places. On a
+          touch screen (likely no keyboard), a small one: icons only. */}
+      {placing && touch && (
+        <div
+          data-placed
+          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto"
+        >
+          <span className="dd-pop inline-flex items-center gap-1.5 rounded-full bg-card p-1 shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
             <button
               type="button"
-              className={`${button.primary} h-8 px-3 py-0 text-sm`}
+              aria-label="Place it"
               onClick={commit}
+              className="press press-primary grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"
             >
-              Place it
+              <Check aria-hidden className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label={
+                placing.kind === "sel" ? "Delete what's selected" : "Take the picture away"
+              }
+              onClick={deleteSel}
+              className="grid size-9 place-items-center rounded-full bg-secondary"
+            >
+              <Trash2 aria-hidden className="size-4" />
             </button>
             {placing.kind === "sel" && (
               <button
                 type="button"
-                aria-label="Delete what's selected"
-                onClick={deleteSel}
-                className={`${small} gap-1`}
+                aria-label="Leave it where it was"
+                onClick={() => setPlacing(null)}
+                className="grid size-9 place-items-center rounded-full bg-secondary"
               >
-                <Trash2 aria-hidden className="size-4" /> Delete
+                <X aria-hidden className="size-4" />
               </button>
             )}
-            <button
-              type="button"
-              aria-label={
-                placing.kind === "sel" ? "Leave it where it was" : "Take the picture away"
-              }
-              onClick={() => setPlacing(null)}
-              className="grid size-8 place-items-center rounded-full bg-secondary"
-            >
-              <X aria-hidden className="size-4" />
-            </button>
-          </Chip>
+          </span>
         </div>
       )}
       {view.s > 1 && (
@@ -1240,11 +1445,14 @@ function DoodleRoom() {
         </div>
       )}
       {notice && (
-        <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3 [&>*]:pointer-events-auto">
+        <div
+          data-chip
+          className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3 [&_button]:pointer-events-auto"
+        >
           {notice}
         </div>
       )}
-      {toast && !placing && (
+      {toast && !(placing && touch) && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
           <Chip pal={toast.theirs ? THEM : undefined}>{toast.text}</Chip>
         </div>
@@ -1256,6 +1464,10 @@ function DoodleRoom() {
   const barEl = (
     <Toolbar
       kind={kind}
+      colourSpot={colourSpot}
+      notYet={notYet}
+      tolerance={tolerance}
+      setTolerance={setTolerance}
       width={kind === "stack" ? geo.col : undefined}
       barRef={barRef}
       hidden={!drawing}
@@ -1289,34 +1501,22 @@ function DoodleRoom() {
     />
   );
   const card =
-    screen === "start" ? (
-      <StartCard
-        mine={myPaper}
-        theirs={theirPaper}
-        onPick={setMyPaper}
-        ready={ready}
-        onReady={(r) => setReady((x) => ({ ...x, host: r }))}
-        me={ME}
-        them={THEM}
-        partner={PARTNER}
-      />
-    ) : screen === "done" ? (
+    screen === "done" ? (
       <LastLook
         src={lastLook}
         phone={kind === "phone"}
         w={kind === "phone" ? main.w : geo.centre}
         h={kind === "phone" ? main.h - geo.camH - 12 : main.h}
         onSave={save}
-        onKeep={() => setScreen("draw")}
-        onLobby={() => {
-          say("Back to the lobby (in the real one)");
-          setScreen("draw");
-        }}
+        ask={doneAsk}
+        onChoose={(c) => setDoneAsk((a) => ({ ...a, me: a.me === c ? null : c }))}
+        notYet={notYet}
+        partner={PARTNER}
       />
     ) : null;
-  // Where the start card and the last look go: the space the page takes while drawing (on a phone, the toolbar's too).
+  // Where the last look goes: the space the page takes while drawing (on a phone, the toolbar's too), from its top.
   const stage = (w: number, h: number) => (
-    <div className="grid shrink-0 place-items-center" style={{ width: w, height: h }}>
+    <div className="flex shrink-0 items-start" style={{ width: w, height: h }}>
       {card}
     </div>
   );
@@ -1434,6 +1634,7 @@ function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
 function Placed({
   p,
   passThrough,
+  hint,
   onStart,
   onChange,
   angle,
@@ -1443,6 +1644,8 @@ function Placed({
   p: Placing;
   /** (The bucket over a selection's box: clicks go through to the page, to fill it.) */
   passThrough: boolean;
+  /** (A magic-wand selection: a tinted picture of the pixels it picked.) */
+  hint?: string;
   onStart: () => void;
   onChange: (g: Partial<Geom>) => void;
   angle: boolean;
@@ -1505,6 +1708,7 @@ function Placed({
   return (
     <>
       <div
+        data-placed
         className={`absolute z-10 touch-none ${passThrough ? "pointer-events-none" : ""}`}
         style={{
           left: `${p.x * 100}%`,
@@ -1529,7 +1733,10 @@ function Placed({
             onPointerDown={start("move")}
             {...on}
             className={`size-full border-2 border-dashed ${passThrough ? "" : "cursor-move"}`}
-            style={{ borderColor: ME.colour, background: "rgb(47 98 214 / 0.05)" }}
+            style={{
+              borderColor: ME.colour,
+              background: hint ? `url(${hint}) 0 0 / 100% 100%` : "rgb(47 98 214 / 0.05)",
+            }}
           />
         )}
         {!passThrough && (

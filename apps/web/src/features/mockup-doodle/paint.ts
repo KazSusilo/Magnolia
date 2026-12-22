@@ -3,7 +3,7 @@
 // out on the drawing's own layer, so the paper shows through (and pasted pictures can be rubbed out too).
 
 export type Pt = [number, number];
-export type Tool = "brush" | "eraser" | "bucket" | "select";
+export type Tool = "brush" | "eraser" | "bucket" | "picker" | "wand" | "select";
 export type Ink = "brush" | "eraser";
 export type Who = "me" | "partner";
 export type Box = { x0: number; y0: number; x1: number; y1: number };
@@ -51,6 +51,9 @@ export interface CutOp {
   kind: "cut";
   who: Who;
   box: Box;
+  /** (A magic-wand selection: only these pixels are rubbed out, not the whole box; sent as runs.) */
+  runs?: Uint32Array;
+  mask?: HTMLCanvasElement;
 }
 export type Op = StrokeOp | PicOp | FillOp | CutOp;
 
@@ -177,7 +180,12 @@ export function drawLayer(l: CanvasRenderingContext2D, ops: readonly Op[], W: nu
     if (op.kind === "stroke") drawStroke(l, op, W, H);
     else if (op.kind === "pic") drawPic(l, op, W, H);
     else if (op.kind === "fill") l.drawImage(op.patch, 0, 0, W, H);
-    else {
+    else if (op.mask) {
+      l.save();
+      l.globalCompositeOperation = "destination-out";
+      l.drawImage(op.mask, 0, 0, W, H);
+      l.restore();
+    } else {
       l.save();
       l.globalCompositeOperation = "destination-out";
       l.fillStyle = "#000";
@@ -225,7 +233,11 @@ export function floodMask(
   sx: number,
   sy: number,
   clip?: { x0: number; y0: number; x1: number; y1: number },
-  tolerance = 48,
+  tolerance = TOLERANCE,
+  /** (Only inside this mask: a magic-wand selection.) */
+  within?: Uint8Array,
+  /** (The bucket widens by a pixel to cover soft edges; the magic wand doesn't.) */
+  widen = true,
 ): Uint8Array {
   const c = clip ?? { x0: 0, y0: 0, x1: W, y1: H };
   const mask = new Uint8Array(W * H);
@@ -233,6 +245,7 @@ export function floodMask(
   const i0 = (sy * W + sx) * 4;
   const [r, g, b, a] = [data[i0]!, data[i0 + 1]!, data[i0 + 2]!, data[i0 + 3]!];
   const like = (i: number) => {
+    if (within && !within[i]) return false;
     const k = i * 4;
     return (
       Math.abs(data[k]! - r) +
@@ -267,12 +280,13 @@ export function floodMask(
       }
     }
   }
-  // One pixel wider (still inside the clip).
+  if (!widen) return mask;
+  // One pixel wider (still inside the clip, and the selection).
   const out = mask.slice();
   for (let y = c.y0; y < c.y1; y++)
     for (let x = c.x0; x < c.x1; x++) {
       const i = y * W + x;
-      if (mask[i]) continue;
+      if (mask[i] || (within && !within[i])) continue;
       if (
         (x > c.x0 && mask[i - 1]) ||
         (x < c.x1 - 1 && mask[i + 1]) ||
@@ -339,22 +353,72 @@ export function patchFrom(
   return c;
 }
 
-/** Works out a fill on a screen's copy of the page (the ops so far, in order): the runs to send. */
-export function computeFill(ops: readonly Op[], at: Pt, box?: Box): Uint32Array {
+/** How alike two colours must be for the bucket and the magic wand (the sum of the four channels' differences). */
+export const TOLERANCE = 48;
+
+/** The page's drawing as pixels (the ops so far, in order, on a fresh copy; or the composite, paper included). */
+export function pixelsOf(ops: readonly Op[]): Uint8ClampedArray {
   const c = document.createElement("canvas");
   c.width = BASE_W;
   c.height = BASE_H;
   const g = c.getContext("2d", { willReadFrequently: true })!;
   drawLayer(g, ops, BASE_W, BASE_H);
-  const data = g.getImageData(0, 0, BASE_W, BASE_H).data;
-  const px = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(v * max)));
-  const clip = box && {
-    x0: px(box.x0, BASE_W),
-    y0: px(box.y0, BASE_H),
-    x1: px(box.x1, BASE_W) + 1,
-    y1: px(box.y1, BASE_H) + 1,
+  return g.getImageData(0, 0, BASE_W, BASE_H).data;
+}
+
+const px = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(v * max)));
+
+/** The connected area like the pixel at `at` (the bucket's and the magic wand's), on a screen's copy of the page. */
+export function maskAt(
+  ops: readonly Op[],
+  at: Pt,
+  o: { box?: Box; within?: Uint8Array; tolerance?: number; widen?: boolean } = {},
+): Uint8Array {
+  const clip = o.box && {
+    x0: px(o.box.x0, BASE_W),
+    y0: px(o.box.y0, BASE_H),
+    x1: px(o.box.x1, BASE_W) + 1,
+    y1: px(o.box.y1, BASE_H) + 1,
   };
-  return toRuns(floodMask(data, BASE_W, BASE_H, px(at[0], BASE_W), px(at[1], BASE_H), clip));
+  return floodMask(
+    pixelsOf(ops),
+    BASE_W,
+    BASE_H,
+    px(at[0], BASE_W),
+    px(at[1], BASE_H),
+    clip,
+    o.tolerance ?? TOLERANCE,
+    o.within,
+    o.widen ?? true,
+  );
+}
+
+/** Works out a fill on a screen's copy of the page (the ops so far, in order): the runs to send. */
+export function computeFill(
+  ops: readonly Op[],
+  at: Pt,
+  box?: Box,
+  within?: Uint8Array,
+  tolerance?: number,
+): Uint32Array {
+  return toRuns(maskAt(ops, at, { box, within, tolerance }));
+}
+
+/** A mask's box, in page units (null if it's empty). */
+export function maskBox(mask: Uint8Array): Box | null {
+  let [x0, y0, x1, y1] = [BASE_W, BASE_H, -1, -1];
+  for (let y = 0; y < BASE_H; y++) {
+    const row = y * BASE_W;
+    for (let x = 0; x < BASE_W; x++)
+      if (mask[row + x]) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+  }
+  if (x1 < 0) return null;
+  return { x0: x0 / BASE_W, y0: y0 / BASE_H, x1: (x1 + 1) / BASE_W, y1: (y1 + 1) / BASE_H };
 }
 
 /** An op's box in page units (a stroke's points, padded by half its width; a picture's corners, turned). */

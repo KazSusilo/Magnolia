@@ -43,10 +43,13 @@ export function MockupPanel() {
     );
   const link = "rounded-full bg-secondary px-2.5 py-1 hover:underline";
   return (
-    <div className="fixed right-3 bottom-3 z-[60] flex max-h-[90dvh] w-[min(26rem,calc(100vw-1.5rem))] flex-col gap-1.5 overflow-auto rounded-2xl bg-card/95 p-3 text-xs font-bold shadow-[0_0_0_2px_var(--border),0_8px_24px_rgb(0_0_0/0.15)]">
+    <div
+      data-mockup-panel
+      className="fixed right-3 bottom-3 z-[60] flex max-h-[90dvh] w-[min(26rem,calc(100vw-1.5rem))] flex-col gap-1.5 overflow-auto rounded-2xl bg-card/95 p-3 text-xs font-bold shadow-[0_0_0_2px_var(--border),0_8px_24px_rgb(0_0_0/0.15)]"
+    >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded-full bg-foreground px-2.5 py-1 text-background">
-          MOCKUP · Doodle round 3
+          MOCKUP · Doodle round 4
         </span>
         <a href="/" className={link}>
           Home
@@ -111,8 +114,9 @@ export function MockupPanel() {
       )}
       <p className="font-medium text-ink-soft">
         Draw with the mouse or a finger. Paste a picture (Ctrl/Cmd+V), drop one on the page, or use
-        Add picture. Keys: B brush, E eraser, G bucket, S select, [ ] size, Ctrl/Cmd+Z undo,
-        Ctrl/Cmd+Shift+Z redo, Ctrl/Cmd +/−/0 zoom, Esc closes a pop-over.
+        Add picture. Keys: B brush, E eraser, G bucket, I colour picker, W magic wand, S select,
+        Enter places, Delete deletes, [ ] size, Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z redo, Ctrl/Cmd
+        +/−/0 zoom, Esc closes a pop-over.
       </p>
     </div>
   );

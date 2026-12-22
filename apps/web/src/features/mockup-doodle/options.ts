@@ -7,13 +7,21 @@ import { useSyncExternalStore } from "react";
 export const OPTIONS_EVENT = "doodle-mockup-options";
 
 export const OPTIONS = {
-  start: {
-    label: "Starting",
+  colours: {
+    label: "Colours",
     choices: [
-      ["card", "A start card: pick the paper, both Ready"],
-      ["straight", "Straight onto a white page"],
+      ["brush", "Inside the brush's pop-over (one row fewer)"],
+      ["bar", "The 9 colour boxes on the toolbar"],
     ],
-    def: "card",
+    def: "brush",
+  },
+  notyet: {
+    label: "Pressed Finish",
+    choices: [
+      ["yellow", 'Stays yellow, "Not yet"'],
+      ["lilac", 'Turns lilac, "Not yet"'],
+    ],
+    def: "yellow",
   },
   pick: {
     label: "Select picks up",
@@ -71,13 +79,19 @@ export function choose(k: OptionKey, v: string) {
 
 /** The moments the panel can jump to (also ?at=…). */
 export const MOMENTS = [
-  ["start", "The start card"],
-  ["draw", "Drawing together (your partner draws live)"],
+  ["start", "Both just came in: a blank White page"],
+  ["draw", "Drawing together (some drawn already)"],
   ["pen-still", "Your partner's pen, still for 3 s (dimmed)"],
+  ["brush", "The brush pop-over (colours, wheel, hex, sizes)"],
   ["wheel", "The colour wheel open (hex code, recent colours)"],
-  ["size", "The brush size pop-over"],
+  ["size", "The brush size pop-over (colour boxes on the toolbar)"],
+  ["picker", "The colour picker over the page"],
+  ["wand", "A magic-wand selection (the house's walls)"],
+  ["wand-turn", "A magic-wand selection being turned"],
+  ["tolerance", "The bucket and wand's tolerance pop-over"],
   ["paper", "The paper pop-over"],
-  ["paper-partner", "Your partner switches to Night"],
+  ["paper-ask", "You propose Night, waiting for your partner"],
+  ["paper-partner", "Your partner proposes Night"],
   ["zoom", "The zoom pop-over, zoomed in"],
   ["bucket", "You fill the house (paint bucket)"],
   ["bucket-partner", "Your partner fills the little heart"],
@@ -87,11 +101,13 @@ export const MOMENTS = [
   ["select", "A selection (move, resize, turn, delete)"],
   ["select-turn", "A selection being turned"],
   ["select-partner", "A box round your partner's sun"],
-  ["clear", "You press Clear"],
+  ["clear", "You ask to clear"],
   ["clear-partner", "Your partner asks to clear"],
-  ["finish", "You press Finish"],
-  ["finish-partner", "Your partner has finished"],
+  ["finish", "You press Finish (Not yet)"],
+  ["finish-partner", "Your partner wants to finish"],
   ["done", "The last look"],
+  ["done-keep", "The last look: you press Keep drawing"],
+  ["done-partner", "The last look: your partner wants the lobby"],
 ] as const;
 export type Moment = (typeof MOMENTS)[number][0];
 export const JUMP_EVENT = "doodle-mockup-jump";
@@ -105,7 +121,7 @@ export function jump(to: Moment) {
 
 export function firstMoment(): Moment {
   const at = new URLSearchParams(location.search).get("at");
-  return (MOMENTS.find(([m]) => m === at)?.[0] ?? "draw") as Moment;
+  return (MOMENTS.find(([m]) => m === at)?.[0] ?? "start") as Moment;
 }
 
 export function askedMoment(): boolean {

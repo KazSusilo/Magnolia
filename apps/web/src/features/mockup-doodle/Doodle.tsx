@@ -1,13 +1,18 @@
 "use client";
-/* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
+/* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
-// MOCKUP (exp/doodle-mockups), round 2: Doodle in a room: the glass bar, the cameras as big as the layout allows,
-// one shared page (its shape the biggest for the layout unless the panel says otherwise), the controls, and a
-// pretend partner ("Partner": the real one shows their name) whose pen moves over the page and draws live.
-// Nothing here touches the camera, the microphone or sound.
+// MOCKUP (exp/doodle-mockups), round 3: Doodle in a room: the glass bar, both cameras stacked in the left column with
+// the controls under them, and one shared 4:3 page on the right (its own pixels 1,600 × 1,200, shown scaled to fit;
+// the saved picture is always 1,600 × 1,200). A pretend partner ("Partner": the real one shows their name) draws
+// live, and fills with the bucket. Nothing here touches the camera, the microphone or sound.
 //
-// Locked in after round 1: clear needs both; Finish (both) then a last look; the colour wheel opens from the
-// rainbow box.
+// Locked in: clear needs both; Finish (both) then a last look; the wheel from the rainbow box; cameras stacked; 4:3;
+// the partner's pen while it's over the page, dimming after 3 s; zoom and select kept.
+//
+// Same on both screens: everything is an action in one order (in the real one, the room numbers them as they arrive
+// and both screens apply them in that order). A bucket fill is worked out once, by whoever fills, and the action
+// carries the filled pixels (as runs), so both screens paint exactly the same pixels even where two browsers draw a
+// line's soft edge differently. A lifted selection travels as its picture, for the same reason.
 import { Brush, ImagePlus, LogOut, RotateCw, Trash2, X } from "lucide-react";
 import {
   useCallback,
@@ -24,17 +29,27 @@ import { ThemeToggle } from "@/features/theme/theme";
 import { LastLook, StartCard } from "./Cards";
 import { askedMoment, firstMoment, JUMP_EVENT, useOption, type Moment } from "./options";
 import {
+  BASE_H,
   BASE_W,
+  computeFill,
+  drawLayer,
   hexToHsv,
   hsvToHex,
-  moveOp,
+  INK,
   opBox,
-  PAPERS,
+  paperName,
   partnerScript,
+  patchFrom,
+  PRESETS,
   render,
+  runBytes,
   samplePhoto,
   seed,
   SIZES,
+  WHITE,
+  type Box,
+  type CutOp,
+  type FillOp,
   type Hsv,
   type Op,
   type Paper,
@@ -49,42 +64,35 @@ import { Toolbar, type Kind, type Popover } from "./Toolbar";
 const PARTNER = "Partner";
 const ME = COLOURS.find((c) => c.id === "blue")!;
 const THEM = COLOURS.find((c) => c.id === "pink")!;
+const RATIO = 4 / 3;
+const WHITE_PAPER: Paper = { tone: "white", pattern: "blank" };
 
-export const RATIOS = {
-  "4:3": 4 / 3,
-  "16:10": 16 / 10,
-  "3:2": 3 / 2,
-  "1:1": 1,
-  "16:9": 16 / 9,
-} as const;
-export type RatioKey = keyof typeof RATIOS;
-/** The biggest page for each layout, measured at 1280 × 800 and 1200 × 800 (the panel's note has the numbers):
- * cameras beside with the toolbar above or under, 4:3 (3:2 is bigger at 1280 but smaller at 1200); with the toolbar
- * down the left, 1:1; cameras stacked, 4:3 (a near tie with 3:2 at 1280, clearly bigger at 1200). */
-export const BEST: Record<"row" | "left" | "stack", RatioKey> = {
-  row: "4:3",
-  left: "1:1",
-  stack: "4:3",
-};
-
+/** A pasted picture or a selection, being placed. A selection starts as just its box ("lifted" false: nothing has
+ * moved yet); the first drag of it, a corner or the turn handle lifts what's inside into a picture. */
 type Placing = {
-  src: string;
-  img: CanvasImageSource;
+  kind: "pic" | "sel";
+  src: string | null;
+  img: CanvasImageSource | null;
   x: number;
   y: number;
   w: number;
   h: number;
   rot: number;
+  lifted: boolean;
+  /** (Lifted, "only yours": the lines and pictures it took.) */
+  took?: Op[];
+  /** (Lifted, "everything": the box it rubbed out.) */
+  cut?: Box;
 };
+type Geom = Pick<Placing, "x" | "y" | "w" | "h" | "rot">;
 type Both = { me: boolean; partner: boolean };
 const NOBODY: Both = { me: false, partner: false };
 type Screen = "start" | "draw" | "done";
-type Box = { x0: number; y0: number; x1: number; y1: number };
 type View = { s: number; tx: number; ty: number };
 type Action =
   | { t: "add"; op: Op }
   | { t: "del"; items: { op: Op; i: number }[] }
-  | { t: "move"; ops: Op[]; dx: number; dy: number };
+  | { t: "multi"; acts: Action[] };
 
 function useMedia(q: string): boolean {
   return useSyncExternalStore(
@@ -118,10 +126,9 @@ function useSize<T extends HTMLElement>(): [React.RefObject<T | null>, { w: numb
 const params = () =>
   typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
 
-// --- The layouts' sizes: the page as big as it can be, then the cameras as big as what's left allows ---
+// --- The layout's sizes: the page as big as it can be, then the cameras as big as what's left allows ---
 
 const GAP = 16;
-const CAM_MIN = 168;
 const COL_MIN = 240;
 const COL_MAX = 420;
 export type Geo = {
@@ -133,13 +140,8 @@ export type Geo = {
   col: number;
 };
 
-export function geometry(
-  kind: Kind,
-  W: number,
-  H: number,
-  bar: { w: number; h: number },
-  r: number,
-): Geo {
+export function geometry(kind: Kind, W: number, H: number, bar: { w: number; h: number }): Geo {
+  const r = RATIO;
   if (kind === "phone") {
     let pw = W;
     let ph = W / r;
@@ -152,85 +154,64 @@ export function geometry(
     }
     return { pw, ph, camW: (camH * 3) / 4, camH, centre: W, col: W };
   }
-  if (kind === "stack") {
-    let ph = H;
-    let pw = H * r;
-    let col = W - pw - GAP;
-    if (col < COL_MIN) {
-      col = COL_MIN;
-      pw = W - col - GAP;
-      ph = pw / r;
-    }
-    col = Math.min(col, COL_MAX);
-    const camH = Math.max(80, Math.min((col * 4) / 3, (H - bar.h - 2 * GAP) / 2));
-    const camW = Math.min(col, (camH * 4) / 3);
-    return { pw, ph, camW, camH, centre: W - col - GAP, col };
-  }
-  const row = kind === "row";
-  const extraW = row ? 0 : bar.w + GAP;
-  let ph = row ? H - bar.h - GAP : H;
-  let pw = ph * r;
-  let centre = Math.max(pw, row ? bar.w : 0);
-  let camW = Math.min((W - extraW - centre - 2 * GAP) / 2, (H * 3) / 4);
-  if (camW < CAM_MIN) {
-    camW = CAM_MIN;
-    pw = Math.min(pw, W - extraW - 2 * camW - 2 * GAP);
+  let ph = H;
+  let pw = H * r;
+  let col = W - pw - GAP;
+  if (col < COL_MIN) {
+    col = COL_MIN;
+    pw = W - col - GAP;
     ph = pw / r;
-    centre = Math.max(pw, row ? bar.w : 0);
   }
-  return { pw, ph, camW, camH: Math.min((camW * 4) / 3, H), centre, col: 0 };
+  col = Math.min(col, COL_MAX);
+  const camH = Math.max(80, Math.min((col * 4) / 3, (H - bar.h - 2 * GAP) / 2));
+  const camW = Math.min(col, (camH * 4) / 3);
+  return { pw, ph, camW, camH, centre: W - col - GAP, col };
 }
+
+const normBox = (b: Box): Box => ({
+  x0: Math.min(b.x0, b.x1),
+  y0: Math.min(b.y0, b.y1),
+  x1: Math.max(b.x0, b.x1),
+  y1: Math.max(b.y0, b.y1),
+});
+const boxOf = (p: Geom): Box => ({ x0: p.x, y0: p.y, x1: p.x + p.w, y1: p.y + p.h });
+const inside = (p: Pt, b: Box) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1;
+const deg = (rad: number) => ((Math.round((rad * 180) / Math.PI) % 360) + 360) % 360;
+const isPreset = (hex: string) => PRESETS.some(([h]) => h === hex);
 
 export function DoodleMockup() {
-  const cams = useOption("cams");
-  const tools = useOption("tools");
-  const shape = useOption("shape");
-  const ratioKey: RatioKey =
-    shape === "best" ? BEST[cams === "stack" ? "stack" : tools === "left" ? "left" : "row"] : shape;
-  // (A new page shape starts the pretend drawing again, at that shape.)
-  return <DoodleRoom key={ratioKey} ratioKey={ratioKey} />;
+  return <DoodleRoom />;
 }
 
-function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
-  const ratio = RATIOS[ratioKey];
-  const cams = useOption("cams");
-  const tools = useOption("tools");
-  const penLook = useOption("pen");
+function DoodleRoom() {
   const startLook = useOption("start");
-  const zoomOn = useOption("zoom") === "on";
-  const selectOn = useOption("select") === "on";
+  const pickMode = useOption("pick");
   const desktop = useMedia("(min-width: 1024px)");
-  const kind: Kind = !desktop
-    ? "phone"
-    : cams === "stack"
-      ? "stack"
-      : tools === "left"
-        ? "col"
-        : "row";
+  const kind: Kind = desktop ? "stack" : "phone";
 
   const [screen, setScreen] = useState<Screen>("draw");
   const [tool, setToolState] = useState<Tool>("brush");
-  const [colour, setColour] = useState<string>("#2f62d6");
-  const [hsv, setHsv] = useState<Hsv>(hexToHsv("#2f62d6"));
-  const [size, setSize] = useState(14);
-  const [paper, setPaper] = useState<Paper>("white");
+  const [colour, setColour] = useState<string>(INK);
+  const [hsv, setHsv] = useState<Hsv>(hexToHsv(INK));
+  const [recent, setRecent] = useState<string[]>([]);
+  const [size, setSize] = useState(18);
+  const [paper, setPaper] = useState<Paper>(WHITE_PAPER);
   const [pop, setPop] = useState<Popover>(null);
   const [placing, setPlacing] = useState<Placing | null>(null);
+  const [turnShown, setTurnShown] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [clearAsk, setClearAsk] = useState<Both>(NOBODY);
   const [endAsk, setEndAsk] = useState<Both>(NOBODY);
   const [toast, setToast] = useState<{ text: string; theirs?: boolean } | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
-  const [sel, setSel] = useState<{ ops: Op[]; box: Box } | null>(null);
   const [, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
-  const [myPaper, setMyPaper] = useState<Paper>("white");
-  const [theirPaper, setTheirPaper] = useState<Paper>("white");
+  const [myPaper, setMyPaper] = useState<Paper>(WHITE_PAPER);
+  const [theirPaper, setTheirPaper] = useState<Paper>(WHITE_PAPER);
   const [ready, setReady] = useState({ host: false, guest: false });
   const [lastLook, setLastLook] = useState<string | null>(null);
 
   const frozen = params().get("freeze") === "1";
-  const H = Math.round(BASE_W / ratio);
   const ops = useRef<Op[]>([]);
   const done = useRef<Action[]>([]);
   const undone = useRef<Action[]>([]);
@@ -238,59 +219,54 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   if (!seeded.current) {
     // (First render: the drawing already on the page; your part of it can be undone.)
     seeded.current = true;
-    const first = seed(ratio);
+    const first = seed(RATIO);
     ops.current = first;
     done.current = first.filter((o) => o.who === "me").map((op) => ({ t: "add", op }));
   }
-  const script = useRef<StrokeOp[]>(partnerScript(ratio));
+  const script = useRef<StrokeOp[]>(partnerScript(RATIO));
   const mine = useRef<StrokeOp | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const layer = useRef<HTMLCanvasElement | null>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const pageBox = useRef<HTMLDivElement>(null);
-  const penLookRef = useRef(penLook);
-  penLookRef.current = penLook;
+  const placingRef = useRef(placing);
+  placingRef.current = placing;
 
   const [mainRef, main] = useSize<HTMLElement>();
   const [barRef, bar] = useSize<HTMLDivElement>();
-  const geo = geometry(kind, main.w, main.h, bar, ratio);
+  const geo = geometry(kind, main.w, main.h, bar);
   const { pw, ph } = geo;
+  const pageNote = `Page ${BASE_W}×${BASE_H}, shown at ${Math.round(pw * view.s)}×${Math.round(ph * view.s)} on this screen`;
 
-  // The panel's note: how big the page would be at each shape, in this window and layout.
+  // The panel's note: the page's own size and the size it's shown at here.
   useEffect(() => {
     if (!main.w) return;
-    const areas = Object.fromEntries(
-      (Object.keys(RATIOS) as RatioKey[]).map((k) => {
-        const g = geometry(kind, main.w, main.h, bar, RATIOS[k]);
-        return [k, [Math.round(g.pw), Math.round(g.ph)]];
-      }),
-    );
-    const detail = { kind, window: `${innerWidth}×${innerHeight}`, areas, shape: ratioKey };
+    const detail = {
+      kind,
+      window: `${innerWidth}×${innerHeight}`,
+      shown: [Math.round(pw), Math.round(ph)],
+      zoom: view.s,
+    };
     mainRef.current?.setAttribute("data-areas", JSON.stringify(detail));
     window.dispatchEvent(new CustomEvent("doodle-areas", { detail }));
-  }, [main.w, main.h, bar.w, bar.h, kind, ratioKey]);
+  }, [main.w, main.h, bar.w, bar.h, kind, view.s]);
 
-  const setTool = (t: Tool) => {
-    setToolState(t);
-    if (t !== "select") setSel(null);
-  };
-
-  // --- History: your own actions only (drawing, a placed picture, moving or deleting a selection) ---
+  // --- History: your own actions only (drawing, a fill, a placed picture or selection, a delete) ---
   const apply = (a: Action) => {
     if (a.t === "add") ops.current.push(a.op);
     else if (a.t === "del")
       ops.current = ops.current.filter((o) => !a.items.some((x) => x.op === o));
-    else a.ops.forEach((o) => moveOp(o, a.dx, a.dy));
+    else a.acts.forEach(apply);
   };
   const unapply = (a: Action) => {
     if (a.t === "add") ops.current = ops.current.filter((o) => o !== a.op);
     else if (a.t === "del")
       for (const { op, i } of a.items) ops.current.splice(Math.min(i, ops.current.length), 0, op);
-    else a.ops.forEach((o) => moveOp(o, -a.dx, -a.dy));
+    else [...a.acts].reverse().forEach(unapply);
   };
-  const act = (a: Action, applied = false) => {
-    if (!applied) apply(a);
+  const act = (a: Action) => {
+    apply(a);
     done.current.push(a);
     undone.current = [];
     bump();
@@ -300,7 +276,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     if (!a) return;
     unapply(a);
     undone.current.push(a);
-    setSel(null);
+    setPlacing(null);
     bump();
   }, []);
   const redo = useCallback(() => {
@@ -308,11 +284,41 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     if (!a) return;
     apply(a);
     done.current.push(a);
-    setSel(null);
+    setPlacing(null);
     bump();
   }, []);
+  const remember = (hex: string) => {
+    if (!isPreset(hex)) setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, 6));
+  };
 
-  // --- The pretend partner: draws its little show, wanders, keeps still (its pen dims), leaves, comes back ---
+  // --- The bucket: worked out on the filler's screen, sent as runs, painted from the runs on both ---
+  const fillStats = (who: string, runs: Uint32Array, ms: number) =>
+    window.dispatchEvent(
+      new CustomEvent("doodle-fill", {
+        detail: { who, runs: runs.length, bytes: runBytes(runs), ms: Math.round(ms) },
+      }),
+    );
+  /** What arrives on a screen: the action. Both screens (yours, and in the real one theirs) run this. */
+  const receiveFill = (a: {
+    who: "me" | "partner";
+    colour: string;
+    at: Pt;
+    box?: Box;
+    runs: Uint32Array;
+  }) => {
+    const op: FillOp = { kind: "fill", ...a, patch: patchFrom(a.runs, a.colour) };
+    return op;
+  };
+  const fillAt = (p: Pt, box?: Box) => {
+    const t0 = performance.now();
+    const runs = computeFill(ops.current, p, box);
+    if (runs.length < 2) return say("Nothing to fill there");
+    fillStats("You", runs, performance.now() - t0);
+    remember(colour);
+    act({ t: "add", op: receiveFill({ who: "me", colour, at: p, box, runs }) });
+  };
+
+  // --- The pretend partner: draws its little show (and fills the heart), wanders, keeps still, leaves, comes back ---
   type Mode = "travel" | "draw" | "wander" | "still" | "away";
   const pt = useRef({
     i: 0,
@@ -333,10 +339,24 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       p.pos = [p.from[0] + (to[0] - p.from[0]) * e, p.from[1] + (to[1] - p.from[1]) * e];
       if (k >= 1) {
+        const full = s[p.i]!;
+        if (full.bucket) {
+          // Their screen works the fill out on its copy of the page and sends the action; yours paints the runs.
+          const t0 = performance.now();
+          const runs = computeFill(ops.current, full.pts[0]!);
+          fillStats(PARTNER, runs, performance.now() - t0);
+          const op = receiveFill({ who: "partner", colour: full.colour, at: full.pts[0]!, runs });
+          ops.current.push({ ...op, scripted: true });
+          p.i++;
+          p.t = -400;
+          p.from = p.pos;
+          p.mode = p.i >= s.length ? "wander" : "travel";
+          return;
+        }
         p.mode = "draw";
         p.t = 0;
         p.n = 1;
-        p.live = { ...s[p.i]!, pts: [] };
+        p.live = { ...full, pts: [] };
       }
     } else if (p.mode === "draw") {
       const full = s[p.i]!;
@@ -345,7 +365,6 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       p.live = { ...full, pts: full.pts.slice(0, n) };
       p.pos = full.pts[n - 1]!;
       if (n >= full.pts.length) {
-        // (A copy, so moving it with a selection never changes the next show.)
         ops.current.push({ ...full, pts: full.pts.map(([x, y]) => [x, y] as Pt) });
         p.live = null;
         p.i++;
@@ -356,11 +375,18 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     } else if (p.mode === "wander") {
       const a = p.t / 600;
       p.pos = [p.from[0] - 0.12 * Math.sin(a), p.from[1] + 0.1 * Math.sin(a * 1.7)];
-      if (p.t > 2600) ((p.mode = "still"), (p.t = 0));
+      if (p.t > 2600) {
+        p.mode = "still";
+        p.t = 0;
+      }
     } else if (p.mode === "still") {
-      if (p.t > 4500) ((p.mode = "away"), (p.t = 0), (p.pos = [1.1, p.pos[1]]));
+      if (p.t > 4500) {
+        p.mode = "away";
+        p.t = 0;
+        p.pos = [1.1, p.pos[1]];
+      }
     } else if (p.t > 2800) {
-      ops.current = ops.current.filter((o) => o.kind !== "stroke" || !o.scripted);
+      ops.current = ops.current.filter((o) => !("scripted" in o && o.scripted));
       p.i = 0;
       p.t = 0;
       p.mode = "travel";
@@ -384,8 +410,11 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       if (partnerOn && !frozen) step(dt);
       const c = canvas.current;
       if (c && layer.current) {
-        const live = [pt.current.live, mine.current].filter(Boolean) as StrokeOp[];
-        render(c, layer.current, ops.current, paper, live);
+        const pl = placingRef.current;
+        const list = pl?.took ? ops.current.filter((o) => !pl.took!.includes(o)) : ops.current;
+        const live: Op[] = [pt.current.live, mine.current].filter(Boolean) as StrokeOp[];
+        if (pl?.cut) live.push({ kind: "cut", who: "me", box: pl.cut });
+        render(c, layer.current, list, paper, live);
       }
       const el = cursor.current;
       if (el) {
@@ -394,9 +423,8 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         el.style.top = `${p.pos[1] * 100}%`;
         const s = p.live ?? script.current[p.i];
         el.style.setProperty("--pen", s?.colour ?? THEM.colour);
-        const over = p.mode !== "away";
-        const show = penLookRef.current === "over" ? over : !!p.live;
-        el.dataset.state = !show ? "hidden" : p.mode === "still" && p.t > 3000 ? "dim" : "on";
+        el.dataset.state =
+          p.mode === "away" ? "hidden" : p.mode === "still" && p.t > 3000 ? "dim" : "on";
         el.dataset.flip = p.pos[0] > 0.78 ? "yes" : "no";
       }
       id = requestAnimationFrame(frame);
@@ -405,19 +433,80 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     return () => cancelAnimationFrame(id);
   }, [partnerOn, paper, frozen]);
 
+  // A check the tests (and anyone curious, in the console) can run: replay the log the way the other screen gets
+  // it (fills from their runs only) on a fresh page, and count the pixels that differ from this screen.
+  useEffect(() => {
+    (window as unknown as { __doodle: unknown }).__doodle = {
+      check() {
+        const wire = ops.current.map((o) =>
+          o.kind === "fill"
+            ? receiveFill({ who: o.who, colour: o.colour, at: o.at, box: o.box, runs: o.runs })
+            : o,
+        );
+        const a = document.createElement("canvas");
+        const b = document.createElement("canvas");
+        for (const c of [a, b]) {
+          c.width = BASE_W;
+          c.height = BASE_H;
+        }
+        render(a, document.createElement("canvas"), ops.current, paper);
+        render(b, document.createElement("canvas"), wire, paper);
+        const da = a.getContext("2d")!.getImageData(0, 0, BASE_W, BASE_H).data;
+        const db = b.getContext("2d")!.getImageData(0, 0, BASE_W, BASE_H).data;
+        let diff = 0;
+        for (let i = 0; i < da.length; i += 4)
+          if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2]) diff++;
+        // And each fill worked out again from the ops before it: the same runs (in one browser).
+        let recomputed = 0;
+        let same = 0;
+        ops.current.forEach((o, i) => {
+          if (o.kind !== "fill") return;
+          recomputed++;
+          const r = computeFill(ops.current.slice(0, i), o.at, o.box);
+          if (r.length === o.runs.length && r.every((n, k) => n === o.runs[k])) same++;
+        });
+        return {
+          fills: recomputed,
+          sameRuns: same,
+          diffPixels: diff,
+          width: a.width,
+          height: a.height,
+        };
+      },
+      fills: () => ops.current.filter((o) => o.kind === "fill").map((o) => (o as FillOp).who),
+      count: () => ops.current.length,
+      pixel(x: number, y: number) {
+        const d = canvas
+          .current!.getContext("2d")!
+          .getImageData(Math.floor(x * BASE_W), Math.floor(y * BASE_H), 1, 1).data;
+        return [d[0], d[1], d[2]];
+      },
+    };
+  });
+
   // --- Pictures: paste (Ctrl/Cmd+V), drop, or Add picture; move, resize and turn until you click away ---
   const placeImage = useCallback(
     (src: string, img: HTMLImageElement | HTMLCanvasElement, iw: number, ih: number) => {
       const ia = iw / ih;
       let w = 0.44;
-      let h = (w * ratio) / ia;
+      let h = (w * RATIO) / ia;
       if (h > 0.66) {
         h = 0.66;
-        w = (h * ia) / ratio;
+        w = (h * ia) / RATIO;
       }
-      setPlacing({ src, img, x: (1 - w) / 2, y: (1 - h) / 2, w, h, rot: 0 });
+      setPlacing({
+        kind: "pic",
+        src,
+        img,
+        x: (1 - w) / 2,
+        y: (1 - h) / 2,
+        w,
+        h,
+        rot: 0,
+        lifted: true,
+      });
     },
-    [ratio],
+    [],
   );
   const placeFile = useCallback(
     (file: File | null | undefined) => {
@@ -429,11 +518,54 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     },
     [placeImage],
   );
-  const placingRef = useRef(placing);
-  placingRef.current = placing;
+
+  /** What a selection would take: "everything" is the pixels in its box; "only yours" is your own lines and
+   * pictures fully inside it. */
+  const mineInside = (b: Box) =>
+    ops.current.filter((o) => {
+      if (o.who !== "me" || o.kind === "cut") return false;
+      const ob = opBox(o, RATIO);
+      return ob.x0 >= b.x0 && ob.y0 >= b.y0 && ob.x1 <= b.x1 && ob.y1 <= b.y1;
+    });
+  /** Lifts what's in the selection into a picture (on its first drag), leaving its place empty. */
+  const lift = (pl: Placing): Placing | null => {
+    if (pl.kind !== "sel" || pl.lifted) return pl;
+    const b = boxOf(pl);
+    const took = pickMode === "mine" ? mineInside(b) : undefined;
+    if (took && !took.length) {
+      say("None of your own lines are fully inside the box");
+      return null;
+    }
+    const full = document.createElement("canvas");
+    full.width = BASE_W;
+    full.height = BASE_H;
+    drawLayer(full.getContext("2d")!, took ?? ops.current, BASE_W, BASE_H);
+    const sx = Math.round(b.x0 * BASE_W);
+    const sy = Math.round(b.y0 * BASE_H);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round((b.x1 - b.x0) * BASE_W));
+    c.height = Math.max(1, Math.round((b.y1 - b.y0) * BASE_H));
+    c.getContext("2d")!.drawImage(full, -sx, -sy);
+    return { ...pl, lifted: true, img: c, src: c.toDataURL(), took, cut: took ? undefined : b };
+  };
+  const removal = (pl: Placing): Action | null => {
+    if (pl.kind !== "sel") return null;
+    const took = pl.lifted ? pl.took : pickMode === "mine" ? mineInside(boxOf(pl)) : undefined;
+    if (took) {
+      const items = took
+        .map((op) => ({ op, i: ops.current.indexOf(op) }))
+        .filter((x) => x.i >= 0)
+        .sort((a, b) => a.i - b.i);
+      return { t: "del", items };
+    }
+    const cut: CutOp = { kind: "cut", who: "me", box: pl.cut ?? boxOf(pl) };
+    return { t: "add", op: cut };
+  };
   const commit = useCallback(() => {
     const p = placingRef.current;
-    if (!p) return;
+    setPlacing(null);
+    setTurnShown(false);
+    if (!p || !p.lifted || !p.img) return;
     const op: PicOp = {
       kind: "pic",
       who: "me",
@@ -444,9 +576,16 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       h: p.h,
       rot: p.rot,
     };
+    const rm = removal(p);
+    act(rm ? { t: "multi", acts: [rm, { t: "add", op }] } : { t: "add", op });
+  }, [pickMode]);
+  const deleteSel = () => {
+    const p = placingRef.current;
+    if (!p || p.kind !== "sel") return;
+    const rm = removal(p);
     setPlacing(null);
-    act({ t: "add", op });
-  }, []);
+    if (rm) act(rm);
+  };
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       const item = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"));
@@ -457,6 +596,15 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [placeFile]);
+
+  const setTool = (t: Tool) => {
+    setToolState(t);
+    const p = placingRef.current;
+    if (!p) return;
+    // A selection's box stays for the bucket (to fill it); anything lifted is placed; an unmoved box goes.
+    if (p.lifted) commit();
+    else if (t !== "bucket" && t !== "select") setPlacing(null);
+  };
 
   // --- Toasts, clear (both agree), save, paper ---
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -469,7 +617,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     ops.current = [];
     done.current = [];
     undone.current = [];
-    setSel(null);
+    setPlacing(null);
     pt.current = { ...pt.current, mode: "still", t: 3000, live: null, i: script.current.length };
     setClearAsk(NOBODY);
     say("Cleared for both of you");
@@ -478,10 +626,10 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   const snapshot = useCallback(() => {
     const c = document.createElement("canvas");
     c.width = BASE_W;
-    c.height = H;
+    c.height = BASE_H;
     render(c, document.createElement("canvas"), ops.current, paper);
     return c;
-  }, [H, paper]);
+  }, [paper]);
   const save = useCallback(() => {
     snapshot().toBlob((blob) => {
       if (!blob) return;
@@ -491,12 +639,32 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     }, "image/png");
-    say("Saved as a picture");
+    say(`Saved as a picture (${BASE_W}×${BASE_H})`);
   }, [snapshot]);
-  const pickPaper = (k: Paper) => {
+
+  const pickColour = (hex: string) => {
+    setColour(hex);
+    setHsv(hexToHsv(hex));
+    if (tool === "eraser" || tool === "select") setTool("brush");
+  };
+  const pickHsv = (v: Hsv) => {
+    setHsv(v);
+    setColour(hsvToHex(v));
+    if (tool === "eraser" || tool === "select") setTool("brush");
+  };
+  /** A new paper; the default ink flips so you can see it (White on Night, Ink on White). */
+  const applyPaper = (k: Paper) => {
     setPaper(k);
-    setPop(null);
-    say(`Switched to ${PAPERS[k].name} for both of you`);
+    setColour((c) => {
+      const next =
+        k.tone === "night" && c === INK ? WHITE : k.tone === "white" && c === WHITE ? INK : c;
+      setHsv(hexToHsv(next));
+      return next;
+    });
+  };
+  const pickPaper = (k: Paper) => {
+    applyPaper(k);
+    say(`Switched to ${paperName(k)} for both of you`);
   };
 
   useEffect(() => {
@@ -518,7 +686,8 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   }, [endAsk]);
   // The start card: the pretend partner picks your paper a moment after you, and is Ready a moment after you.
   useEffect(() => {
-    if (screen !== "start" || myPaper === theirPaper || frozen) return;
+    if (screen !== "start" || frozen) return;
+    if (myPaper.tone === theirPaper.tone && myPaper.pattern === theirPaper.pattern) return;
     const id = setTimeout(() => setTheirPaper(myPaper), 1400);
     return () => clearTimeout(id);
   }, [screen, myPaper, theirPaper]);
@@ -526,8 +695,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     if (screen !== "start" || !ready.host) return;
     if (ready.guest) {
       const id = setTimeout(() => {
-        setPaper(myPaper);
-        if (myPaper === "night") pickColour("#ffffff");
+        applyPaper(myPaper);
         ops.current = [];
         done.current = [];
         undone.current = [];
@@ -540,18 +708,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     return () => clearTimeout(id);
   }, [screen, ready]);
 
-  const pickColour = (hex: string) => {
-    setColour(hex);
-    setHsv(hexToHsv(hex));
-    setTool("brush");
-  };
-  const pickHsv = (v: Hsv) => {
-    setHsv(v);
-    setColour(hsvToHex(v));
-    setTool("brush");
-  };
-
-  // --- Zoom (an extra): your own view only; the page stays the same for your partner ---
+  // --- Zoom: your own view only; the page stays the same for your partner ---
   const clampView = useCallback(
     (v: View): View => {
       const s = Math.min(4, Math.max(1, v.s));
@@ -574,31 +731,36 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   const fit = () => setView({ s: 1, tx: 0, ty: 0 });
   useEffect(() => {
     const el = pageBox.current;
-    if (!el || !zoomOn) return;
+    if (!el) return;
     const onWheel = (e: WheelEvent) => {
       const r = el.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) {
-        e.preventDefault();
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey)
         zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
-      } else {
-        e.preventDefault();
-        setView((v) => clampView({ ...v, tx: v.tx - e.deltaX, ty: v.ty - e.deltaY }));
-      }
+      else setView((v) => clampView({ ...v, tx: v.tx - e.deltaX, ty: v.ty - e.deltaY }));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoomOn, zoomAt, clampView, screen]);
-  useEffect(() => {
-    if (!zoomOn) setView({ s: 1, tx: 0, ty: 0 });
-  }, [zoomOn]);
+  }, [zoomAt, clampView, screen]);
 
-  // --- The page's pointer: draw, rub out, select and move, pinch or Space-drag to pan ---
+  // --- Pop-overs close on a click outside them (the page itself keeps them open), or Esc ---
+  useEffect(() => {
+    if (!pop) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (t.closest("[data-pop], [data-pop-toggle], [data-page-area]")) return;
+      setPop(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [pop]);
+
+  // --- The page's pointer: draw, rub out, fill, select, pinch or Space-drag to pan ---
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   type Gesture =
     | { kind: "pinch"; d0: number; m0: [number, number]; v0: View }
     | { kind: "pan"; x: number; y: number; v0: View }
     | { kind: "marquee"; box: Box }
-    | { kind: "move"; last: Pt; dx: number; dy: number }
     | null;
   const gesture = useRef<Gesture>(null);
   const [marquee, setMarquee] = useState<Box | null>(null);
@@ -611,48 +773,37 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     const r = pageBox.current!.getBoundingClientRect();
     return [x - r.left, y - r.top];
   };
-  const inside = (p: Pt, b: Box) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1;
-  const union = (list: Op[]): Box =>
-    list
-      .map((o) => opBox(o, ratio))
-      .reduce((a, b) => ({
-        x0: Math.min(a.x0, b.x0),
-        y0: Math.min(a.y0, b.y0),
-        x1: Math.max(a.x1, b.x1),
-        y1: Math.max(a.y1, b.y1),
-      }));
-  const selectIn = (b: Box) => {
-    const n: Box = {
-      x0: Math.min(b.x0, b.x1),
-      y0: Math.min(b.y0, b.y1),
-      x1: Math.max(b.x0, b.x1),
-      y1: Math.max(b.y0, b.y1),
-    };
-    const picked = ops.current.filter((o) => {
-      const ob = opBox(o, ratio);
-      return ob.x0 >= n.x0 && ob.y0 >= n.y0 && ob.x1 <= n.x1 && ob.y1 <= n.y1;
+  const startSelection = (b: Box) => {
+    const n = normBox(b);
+    if (pickMode === "mine" && !mineInside(n).length)
+      say("None of your own lines are fully inside: only yours would move");
+    setPlacing({
+      kind: "sel",
+      src: null,
+      img: null,
+      x: n.x0,
+      y: n.y0,
+      w: n.x1 - n.x0,
+      h: n.y1 - n.y0,
+      rot: 0,
+      lifted: false,
     });
-    if (!picked.length) {
-      setSel(null);
-      say("Nothing fully inside the box");
-    } else setSel({ ops: picked, box: union(picked) });
-  };
-  const deleteSel = () => {
-    if (!sel) return;
-    const items = sel.ops
-      .map((op) => ({ op, i: ops.current.indexOf(op) }))
-      .filter((x) => x.i >= 0)
-      .sort((a, b) => a.i - b.i);
-    setSel(null);
-    act({ t: "del", items });
   };
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    setPop(null);
-    if (placing) return commit();
+    const p = at(e);
+    const pl = placingRef.current;
+    if (pl) {
+      // The bucket inside a selection's box fills the selection (up to the lines in it); a click anywhere else
+      // places what's being placed.
+      if (tool === "bucket" && pl.kind === "sel" && !pl.lifted && inside(p, boxOf(pl)))
+        return fillAt(p, boxOf(pl));
+      commit();
+      if (tool !== "bucket") return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (zoomOn && pointers.current.size === 2) {
+    if (pointers.current.size === 2) {
       mine.current = null;
       const [a, b] = [...pointers.current.values()] as [
         { x: number; y: number },
@@ -666,19 +817,15 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       };
       return;
     }
-    if (zoomOn && (space.current || e.button === 1)) {
+    if (space.current || e.button === 1) {
       gesture.current = { kind: "pan", x: e.clientX, y: e.clientY, v0: view };
       return;
     }
-    const p = at(e);
+    if (tool === "bucket") return fillAt(p);
     if (tool === "select") {
-      if (sel && inside(p, sel.box)) gesture.current = { kind: "move", last: p, dx: 0, dy: 0 };
-      else {
-        setSel(null);
-        const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
-        gesture.current = { kind: "marquee", box };
-        setMarquee(box);
-      }
+      const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+      gesture.current = { kind: "marquee", box };
+      setMarquee(box);
       return;
     }
     mine.current = { kind: "stroke", who: "me", tool, colour, size, pts: [p] };
@@ -708,19 +855,6 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       setMarquee(g.box);
       return;
     }
-    if (g?.kind === "move" && sel) {
-      const dx = p[0] - g.last[0];
-      const dy = p[1] - g.last[1];
-      sel.ops.forEach((o) => moveOp(o, dx, dy));
-      g.dx += dx;
-      g.dy += dy;
-      g.last = p;
-      setSel({
-        ...sel,
-        box: { x0: sel.box.x0 + dx, y0: sel.box.y0 + dy, x1: sel.box.x1 + dx, y1: sel.box.y1 + dy },
-      });
-      return;
-    }
     const s = mine.current;
     if (!s) return;
     const q = s.pts[s.pts.length - 1]!;
@@ -736,34 +870,40 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     gesture.current = null;
     if (g?.kind === "marquee") {
       setMarquee(null);
-      if (Math.abs(g.box.x1 - g.box.x0) > 0.01) selectIn(g.box);
-      return;
-    }
-    if (g?.kind === "move") {
-      if (sel && (g.dx || g.dy)) act({ t: "move", ops: sel.ops, dx: g.dx, dy: g.dy }, true);
+      const n = normBox(g.box);
+      if (n.x1 - n.x0 > 0.01 && n.y1 - n.y0 > 0.01) startSelection(n);
       return;
     }
     if (g) return;
-    if (mine.current) act({ t: "add", op: mine.current });
+    if (mine.current) {
+      if (mine.current.tool === "brush") remember(mine.current.colour);
+      act({ t: "add", op: mine.current });
+    }
     mine.current = null;
   };
 
   // --- The moments the panel jumps to ---
+  const runPartnerTo = (until: (i: number) => boolean) => {
+    pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null, from: [1.04, 0.4] };
+    ops.current = ops.current.filter((o) => !("scripted" in o && o.scripted));
+    let guard = 0;
+    while (!until(pt.current.i) && guard++ < 100000) step(16);
+  };
   const jumpTo = useCallback(
     (m: Moment) => {
       setPop(null);
       setPlacing(null);
+      setTurnShown(false);
       setDragOver(false);
       setClearAsk(NOBODY);
       setEndAsk(NOBODY);
       setToast(null);
-      setSel(null);
       setView({ s: 1, tx: 0, ty: 0 });
       setScreen("draw");
       if (m === "start") {
         setReady({ host: false, guest: false });
-        setMyPaper("white");
-        setTheirPaper("white");
+        setMyPaper(WHITE_PAPER);
+        setTheirPaper(WHITE_PAPER);
         setScreen("start");
       } else if (m === "pen-still") {
         pt.current = {
@@ -776,38 +916,73 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         };
       } else if (m === "wheel") {
         setPop("wheel");
+        setRecent(["#a78bfa", "#7cc4f5", "#ffc2dc", "#8b5a2b"]);
         pickHsv({ h: 268, s: 0.62, v: 0.92 });
-      } else if (m === "paper") setPop("paper");
+      } else if (m === "size") setPop("size");
+      else if (m === "paper") setPop("paper");
       else if (m === "paper-partner") {
-        setPaper("cream");
-        say(`${PARTNER} switched to Cream`, true);
-      } else if (m === "picture") {
+        applyPaper({ tone: "night", pattern: "blank" });
+        say(`${PARTNER} switched to Night`, true);
+      } else if (m === "zoom") {
+        setView({ s: 2, tx: -pw * 0.2, ty: -ph * 0.55 });
+        setPop("zoom");
+      } else if (m === "bucket") {
+        setToolState("bucket");
+        pickColour("#ffe08a");
+        setTimeout(() => {
+          const runs = computeFill(ops.current, [0.3, 0.6]);
+          fillStats("You", runs, 0);
+          act({
+            t: "add",
+            op: receiveFill({ who: "me", colour: "#ffe08a", at: [0.3, 0.6], runs }),
+          });
+          say("Filled the house: sent to Partner as the filled pixels");
+        });
+      } else if (m === "bucket-partner") {
+        runPartnerTo((i) => !!script.current[i - 1]?.bucket);
+        pt.current.t = 0;
+      } else if (m === "picture" || m === "picture-turn") {
         const c = samplePhoto();
         placeImage(c.toDataURL(), c, c.width, c.height);
-        setPlacing((p) => (p ? { ...p, rot: -0.14 } : p));
+        if (m === "picture-turn") {
+          setPlacing((p) => (p ? { ...p, rot: (47 * Math.PI) / 180 } : p));
+          setTurnShown(true);
+        }
       } else if (m === "drop") setDragOver(true);
-      else if (m === "clear") setClearAsk({ me: true, partner: false });
+      else if (m === "select" || m === "select-turn") {
+        setToolState("select");
+        const b = { x0: 0.12, y0: 0.28, x1: 0.38, y1: 0.86 };
+        const pl: Placing = {
+          kind: "sel",
+          src: null,
+          img: null,
+          x: b.x0,
+          y: b.y0,
+          w: b.x1 - b.x0,
+          h: b.y1 - b.y0,
+          rot: 0,
+          lifted: false,
+        };
+        if (m === "select") setPlacing(pl);
+        else {
+          const l = lift(pl);
+          setPlacing(l && { ...l, x: l.x + 0.08, y: l.y - 0.05, rot: (20 * Math.PI) / 180 });
+          setTurnShown(true);
+        }
+      } else if (m === "select-partner") {
+        setToolState("select");
+        runPartnerTo((i) => i >= 10);
+        startSelection({ x0: 0.66, y0: 0.0, x1: 1, y1: 0.42 });
+      } else if (m === "clear") setClearAsk({ me: true, partner: false });
       else if (m === "clear-partner") setClearAsk({ me: false, partner: true });
       else if (m === "finish") setEndAsk({ me: true, partner: false });
       else if (m === "finish-partner") setEndAsk({ me: false, partner: true });
       else if (m === "done") {
         setLastLook(snapshot().toDataURL());
         setScreen("done");
-      } else if (m === "zoom") {
-        setView({ s: 2, tx: -pw * 0.2, ty: -ph * 0.55 });
-      } else if (m === "select") {
-        setToolState("select");
-        selectIn({ x0: 0.1, y0: 0.25, x1: 0.42, y1: 0.86 });
-      } else if (m === "select-partner") {
-        setToolState("select");
-        pt.current = { ...pt.current, i: 0, t: 0, mode: "travel", live: null };
-        ops.current = ops.current.filter((o) => o.kind !== "stroke" || !o.scripted);
-        while (pt.current.i < 2) step(16);
-        for (let k = 0; k < 900; k += 16) step(16);
-        selectIn({ x0: 0.66, y0: 0.0, x1: 1, y1: 0.42 });
       }
     },
-    [placeImage, snapshot, pw, ph],
+    [placeImage, snapshot, pw, ph, pickMode],
   );
   const pwKnown = pw > 0;
   useEffect(() => {
@@ -822,6 +997,10 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   // --- Keys ---
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && pop) {
+        e.preventDefault();
+        return setPop(null);
+      }
       if ((e.target as HTMLElement).closest("input, select, textarea")) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
@@ -833,23 +1012,25 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         e.preventDefault();
         return undo();
       }
-      if (zoomOn && mod && (k === "=" || k === "+" || k === "-" || k === "0")) {
+      if (mod && (k === "=" || k === "+" || k === "-" || k === "0")) {
         e.preventDefault();
         if (k === "0") return fit();
         return zoomAt(k === "-" ? 0.8 : 1.25, pw / 2, ph / 2);
       }
       if (mod || e.altKey) return;
-      if (e.key === " " && zoomOn) {
+      if (e.key === " ") {
         space.current = true;
         e.preventDefault();
       } else if (k === "b") setTool("brush");
       else if (k === "e") setTool("eraser");
-      else if (k === "s" && selectOn) setTool("select");
+      else if (k === "g") setTool("bucket");
+      else if (k === "s") setTool("select");
       else if (e.key === "Enter" && placing) commit();
       else if (e.key === "Escape") {
         setPlacing(null);
-        setSel(null);
-      } else if ((e.key === "Delete" || e.key === "Backspace") && sel) deleteSel();
+        setTurnShown(false);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && placing?.kind === "sel")
+        deleteSel();
       else if (e.key === "[" || e.key === "]") {
         const i = SIZES.findIndex(([s]) => s >= size);
         const next = SIZES[Math.max(0, Math.min(2, (i < 0 ? 2 : i) + (e.key === "]" ? 1 : -1)))]!;
@@ -865,9 +1046,10 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onUpKey);
     };
-  }, [undo, redo, commit, placing, size, sel, zoomOn, selectOn, pw, ph]);
+  }, [undo, redo, commit, placing, size, pop, pw, ph, tool]);
 
   // --- What's on the page, above the drawing ---
+  const small = `${button.secondary} h-8 px-3 py-0`;
   const notice = clearAsk.me ? (
     <Chip>
       Waiting for {PARTNER} to agree to clear the page
@@ -878,16 +1060,12 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   ) : clearAsk.partner ? (
     <Chip pal={THEM}>
       {PARTNER} wants to clear the page
-      <button
-        type="button"
-        className={`${button.secondary} h-8 px-3 py-0`}
-        onClick={() => setClearAsk(NOBODY)}
-      >
+      <button type="button" className={small} onClick={() => setClearAsk(NOBODY)}>
         Keep it
       </button>
       <button
         type="button"
-        className={`${button.secondary} h-8 px-3 py-0`}
+        className={small}
         onClick={() => setClearAsk((a) => ({ ...a, me: true }))}
       >
         Clear
@@ -900,7 +1078,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       {PARTNER} has finished drawing
       <button
         type="button"
-        className={`${button.secondary} h-8 px-3 py-0`}
+        className={`${button.primary} h-8 px-3 py-0 text-sm`}
         onClick={() => setEndAsk((a) => ({ ...a, me: true }))}
       >
         Finish
@@ -908,16 +1086,29 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     </Chip>
   ) : null;
 
-  const d = Math.max(4, Math.min(140, (size * pw * view.s) / BASE_W));
+  const d = Math.max(4, Math.min(160, (size * pw * view.s) / BASE_W));
   const ring = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(d) + 4}" height="${Math.ceil(d) + 4}"><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2}" fill="${tool === "eraser" ? "none" : colour}" fill-opacity="0.35" stroke="#2a2340" stroke-width="1.5"/><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2 + 1.2}" fill="none" stroke="#fff" stroke-width="1"/></svg>`,
+  );
+  const bucketCursor = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><path d="M4 4l2 0M3 3l4 4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M3 3l4 4" stroke="#2a2340" stroke-width="2" stroke-linecap="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="#2a2340" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
   );
   const half = Math.round((d + 4) / 2);
   const pageCursor =
     tool === "select"
       ? "crosshair"
-      : `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair`;
+      : tool === "bucket"
+        ? `url("data:image/svg+xml,${bucketCursor}") 3 3, cell`
+        : `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair`;
 
+  const onStart = () => {
+    // A selection's first drag lifts what's inside.
+    const p = placingRef.current;
+    if (!p || p.lifted) return;
+    const l = lift(p);
+    placingRef.current = l;
+    setPlacing(l);
+  };
   const page = (
     <div
       ref={pageBox}
@@ -935,6 +1126,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       }}
     >
       <div
+        data-page-area
         className="absolute inset-0 origin-top-left"
         style={
           {
@@ -946,7 +1138,8 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         <canvas
           ref={canvas}
           width={BASE_W}
-          height={H}
+          height={BASE_H}
+          data-page
           aria-label="The page you both draw on"
           className="absolute inset-0 size-full touch-none"
           style={{ cursor: pageCursor }}
@@ -962,7 +1155,11 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         {placing && (
           <Placed
             p={placing}
-            onChange={setPlacing}
+            passThrough={tool === "bucket" && placing.kind === "sel" && !placing.lifted}
+            onStart={onStart}
+            onChange={(g) => setPlacing((cur) => (cur ? { ...cur, ...g } : cur))}
+            angle={turnShown}
+            onTurning={setTurnShown}
             rect={() => canvas.current!.getBoundingClientRect()}
           />
         )}
@@ -970,41 +1167,31 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
           <div
             className="pointer-events-none absolute border-2 border-dashed"
             style={{
-              ...boxStyle(norm(marquee)),
+              ...boxStyle(normBox(marquee)),
               borderColor: ME.colour,
               background: "rgb(47 98 214 / 0.06)",
             }}
           />
         )}
-        {sel && (
-          <div className="pointer-events-none absolute" style={boxStyle(sel.box)}>
-            <div
-              className="absolute -inset-1.5 rounded-md border-2 border-dashed"
-              style={{ borderColor: ME.colour }}
-            />
-          </div>
-        )}
         {partnerOn && <PartnerPen el={cursor} />}
       </div>
-      {sel && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto">
-          <Chip>
-            Drag the box to move it · only what was inside when you picked it moves
-            <button
-              type="button"
-              aria-label="Delete what's selected"
-              onClick={deleteSel}
-              className={`${button.secondary} h-8 gap-1 px-3 py-0`}
-            >
-              <Trash2 aria-hidden className="size-4" /> Delete
-            </button>
-          </Chip>
-        </div>
-      )}
       {placing && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto">
           <Chip>
-            Drag to move · corners to resize · <RotateCw aria-hidden className="size-3.5" /> to turn
+            {placing.kind === "sel"
+              ? tool === "bucket" && !placing.lifted
+                ? "Click inside the box to fill it"
+                : pickMode === "mine"
+                  ? !placing.lifted && !mineInside(boxOf(placing)).length
+                    ? "None of your own lines are fully inside (only yours move) · "
+                    : "Your own lines in the box: drag, corners, "
+                  : "Everything in the box: drag, corners, "
+              : "Drag to move · corners to resize · "}
+            {!(tool === "bucket" && placing.kind === "sel" && !placing.lifted) && (
+              <>
+                <RotateCw aria-hidden className="size-3.5" /> to turn
+              </>
+            )}
             <button
               type="button"
               className={`${button.primary} h-8 px-3 py-0 text-sm`}
@@ -1012,9 +1199,21 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
             >
               Place it
             </button>
+            {placing.kind === "sel" && (
+              <button
+                type="button"
+                aria-label="Delete what's selected"
+                onClick={deleteSel}
+                className={`${small} gap-1`}
+              >
+                <Trash2 aria-hidden className="size-4" /> Delete
+              </button>
+            )}
             <button
               type="button"
-              aria-label="Take the picture away"
+              aria-label={
+                placing.kind === "sel" ? "Leave it where it was" : "Take the picture away"
+              }
               onClick={() => setPlacing(null)}
               className="grid size-8 place-items-center rounded-full bg-secondary"
             >
@@ -1045,7 +1244,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
           {notice}
         </div>
       )}
-      {toast && !sel && !placing && (
+      {toast && !placing && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
           <Chip pal={toast.theirs ? THEM : undefined}>{toast.text}</Chip>
         </div>
@@ -1057,17 +1256,16 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   const barEl = (
     <Toolbar
       kind={kind}
-      above={tools !== "bottom"}
       width={kind === "stack" ? geo.col : undefined}
       barRef={barRef}
       hidden={!drawing}
       tool={tool}
       setTool={setTool}
-      selectOn={selectOn}
       colour={colour}
       pickColour={pickColour}
       hsv={hsv}
       pickHsv={pickHsv}
+      recent={recent}
       size={size}
       setSize={setSize}
       pop={pop}
@@ -1084,10 +1282,10 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
       save={save}
       finishPressed={endAsk.me}
       onFinish={() => setEndAsk((a) => ({ ...a, me: !a.me }))}
-      zoomOn={zoomOn}
       zoom={view.s}
       zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
       fit={fit}
+      pageNote={pageNote}
     />
   );
   const card =
@@ -1105,6 +1303,9 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
     ) : screen === "done" ? (
       <LastLook
         src={lastLook}
+        phone={kind === "phone"}
+        w={kind === "phone" ? main.w : geo.centre}
+        h={kind === "phone" ? main.h - geo.camH - 12 : main.h}
         onSave={save}
         onKeep={() => setScreen("draw")}
         onLobby={() => {
@@ -1113,7 +1314,7 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         }}
       />
     ) : null;
-  // Where the start card and the last look go: the space the toolbar and the page take while drawing.
+  // Where the start card and the last look go: the space the page takes while drawing (on a phone, the toolbar's too).
   const stage = (w: number, h: number) => (
     <div className="grid shrink-0 place-items-center" style={{ width: w, height: h }}>
       {card}
@@ -1122,9 +1323,8 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
 
   const you = <Tile who="You" pal={ME} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
   const them = <Tile who={PARTNER} pal={THEM} w={geo.camW} h={geo.camH} small={geo.camW < 200} />;
-  let body;
-  if (kind === "phone")
-    body = (
+  const body =
+    kind === "phone" ? (
       <>
         <div className="flex justify-center gap-3">
           {you}
@@ -1134,12 +1334,10 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         {drawing ? (
           <div className="flex justify-center">{page}</div>
         ) : (
-          stage(main.w, bar.h + 12 + ph)
+          stage(main.w, main.h - geo.camH - 12)
         )}
       </>
-    );
-  else if (kind === "stack")
-    body = (
+    ) : (
       <>
         <div className="flex shrink-0 flex-col items-center gap-4" style={{ width: geo.col }}>
           {you}
@@ -1149,19 +1347,6 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
         <div className="flex min-w-0 flex-1 items-start justify-center">
           {drawing ? page : stage(geo.centre, main.h)}
         </div>
-      </>
-    );
-  else
-    body = (
-      <>
-        {you}
-        {kind === "col" && barEl}
-        <div className="flex shrink-0 flex-col items-center gap-4" style={{ width: geo.centre }}>
-          {kind === "row" && tools !== "bottom" && barEl}
-          {drawing ? page : stage(geo.centre, main.h)}
-          {kind === "row" && tools === "bottom" && barEl}
-        </div>
-        {them}
       </>
     );
 
@@ -1206,12 +1391,6 @@ function DoodleRoom({ ratioKey }: { ratioKey: RatioKey }) {
   );
 }
 
-const norm = (b: Box): Box => ({
-  x0: Math.min(b.x0, b.x1),
-  y0: Math.min(b.y0, b.y1),
-  x1: Math.max(b.x0, b.x1),
-  y1: Math.max(b.y0, b.y1),
-});
 const boxStyle = (b: Box): CSSProperties => ({
   left: `${b.x0 * 100}%`,
   top: `${b.y0 * 100}%`,
@@ -1220,8 +1399,7 @@ const boxStyle = (b: Box): CSSProperties => ({
 });
 
 /** Your partner's pen: a dot in their brush's colour, ringed in their own colour, their name beside it. It shows
- * while their pointer is over the page (or only while drawing: the panel), dims after 3 s still, and stays the
- * same size when you zoom. */
+ * while their pointer is over the page, dims after 3 s still, and stays the same size when you zoom. */
 function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
   return (
     <div
@@ -1250,99 +1428,147 @@ function PartnerPen({ el }: { el: React.RefObject<HTMLDivElement | null> }) {
   );
 }
 
-/** A picture being placed: drag it to move, a corner to resize (round its middle, its shape kept), the round
- * handle to turn it (it clicks to square near 0°, 90°, 180° and 270°); click away or Place it. */
+/** A picture (or a selection) being placed: drag it to move, a corner to resize (round its middle, its shape kept),
+ * the round handle to turn it, with the angle showing while you turn (it clicks to square near 0°, 90°, 180° and
+ * 270°); click away or Place it. */
 function Placed({
   p,
+  passThrough,
+  onStart,
   onChange,
+  angle,
+  onTurning,
   rect,
 }: {
   p: Placing;
-  onChange: (p: Placing) => void;
+  /** (The bucket over a selection's box: clicks go through to the page, to fill it.) */
+  passThrough: boolean;
+  onStart: () => void;
+  onChange: (g: Partial<Geom>) => void;
+  angle: boolean;
+  onTurning: (on: boolean) => void;
   rect: () => DOMRect;
 }) {
-  const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; p: Placing } | null>(
+  const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; g: Geom } | null>(
     null,
   );
   const start = (kind: "move" | "size" | "turn") => (e: React.PointerEvent) => {
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { kind, x: e.clientX, y: e.clientY, p };
+    onStart();
+    drag.current = {
+      kind,
+      x: e.clientX,
+      y: e.clientY,
+      g: { x: p.x, y: p.y, w: p.w, h: p.h, rot: p.rot },
+    };
+    if (kind === "turn") onTurning(true);
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     const r = rect();
-    const q = d.p;
+    const q = d.g;
     const cx = r.left + (q.x + q.w / 2) * r.width;
     const cy = r.top + (q.y + q.h / 2) * r.height;
     if (d.kind === "move")
       return onChange({
-        ...q,
         x: q.x + (e.clientX - d.x) / r.width,
         y: q.y + (e.clientY - d.y) / r.height,
       });
     if (d.kind === "size") {
       const f =
         Math.hypot(e.clientX - cx, e.clientY - cy) / Math.max(1, Math.hypot(d.x - cx, d.y - cy));
-      const w = Math.max(0.05, q.w * f);
+      const w = Math.max(0.03, q.w * f);
       const h = (q.h * w) / q.w;
-      return onChange({ ...q, w, h, x: q.x + q.w / 2 - w / 2, y: q.y + q.h / 2 - h / 2 });
+      return onChange({ w, h, x: q.x + q.w / 2 - w / 2, y: q.y + q.h / 2 - h / 2 });
     }
     let a = Math.atan2(e.clientY - cy, e.clientX - cx) + Math.PI / 2;
     const square = Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
     if (Math.abs(a - square) < 0.07) a = square;
-    onChange({ ...q, rot: a });
+    onChange({ rot: a });
   };
-  const end = () => (drag.current = null);
-  const on = { onPointerMove: move, onPointerUp: end };
+  const end = () => {
+    if (drag.current?.kind === "turn") onTurning(false);
+    drag.current = null;
+  };
+  const on = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
   const corner = (cls: string, cur: string) => (
     <span
       onPointerDown={start("size")}
       {...on}
-      className={`absolute size-4 rounded-[5px] border-2 bg-white ${cls}`}
+      className={`pointer-events-auto absolute size-4 rounded-[5px] border-2 bg-white ${cls}`}
       style={{ borderColor: ME.colour, cursor: cur, transform: "scale(var(--inv))" }}
     />
   );
+  const sel = p.kind === "sel";
   return (
-    <div
-      className="absolute z-10 touch-none"
-      style={{
-        left: `${p.x * 100}%`,
-        top: `${p.y * 100}%`,
-        width: `${p.w * 100}%`,
-        height: `${p.h * 100}%`,
-        transform: `rotate(${p.rot}rad)`,
-      }}
-    >
-      <img
-        src={p.src}
-        alt="The picture you're adding"
-        draggable={false}
-        onPointerDown={start("move")}
-        {...on}
-        className="size-full cursor-move select-none"
-        style={{ outline: `2.5px solid ${ME.colour}` }}
-      />
-      {corner("-top-2 -left-2", "nwse-resize")}
-      {corner("-top-2 -right-2", "nesw-resize")}
-      {corner("-bottom-2 -left-2", "nesw-resize")}
-      {corner("-right-2 -bottom-2", "nwse-resize")}
-      <span
-        aria-hidden
-        className="absolute -top-6 left-1/2 h-6 w-0.5 -translate-x-1/2"
-        style={{ background: ME.colour }}
-      />
-      <span
-        role="button"
-        aria-label="Turn the picture"
-        onPointerDown={start("turn")}
-        {...on}
-        className="absolute -top-11 left-1/2 grid size-7 -translate-x-1/2 cursor-grab place-items-center rounded-full border-2 bg-white text-[#2a2340]"
-        style={{ borderColor: ME.colour }}
+    <>
+      <div
+        className={`absolute z-10 touch-none ${passThrough ? "pointer-events-none" : ""}`}
+        style={{
+          left: `${p.x * 100}%`,
+          top: `${p.y * 100}%`,
+          width: `${p.w * 100}%`,
+          height: `${p.h * 100}%`,
+          transform: `rotate(${p.rot}rad)`,
+        }}
       >
-        <RotateCw aria-hidden className="size-4" />
-      </span>
-    </div>
+        {p.src ? (
+          <img
+            src={p.src}
+            alt={sel ? "What you selected" : "The picture you're adding"}
+            draggable={false}
+            onPointerDown={start("move")}
+            {...on}
+            className="size-full cursor-move select-none"
+            style={{ outline: sel ? `2px dashed ${ME.colour}` : `2.5px solid ${ME.colour}` }}
+          />
+        ) : (
+          <div
+            onPointerDown={start("move")}
+            {...on}
+            className={`size-full border-2 border-dashed ${passThrough ? "" : "cursor-move"}`}
+            style={{ borderColor: ME.colour, background: "rgb(47 98 214 / 0.05)" }}
+          />
+        )}
+        {!passThrough && (
+          <>
+            {corner("-top-2 -left-2", "nwse-resize")}
+            {corner("-top-2 -right-2", "nesw-resize")}
+            {corner("-bottom-2 -left-2", "nesw-resize")}
+            {corner("-right-2 -bottom-2", "nwse-resize")}
+            <span
+              aria-hidden
+              className="absolute -top-6 left-1/2 h-6 w-0.5 -translate-x-1/2"
+              style={{ background: ME.colour }}
+            />
+            <span
+              role="button"
+              aria-label={sel ? "Turn the selection" : "Turn the picture"}
+              onPointerDown={start("turn")}
+              {...on}
+              className="absolute -top-11 left-1/2 grid size-7 -translate-x-1/2 cursor-grab place-items-center rounded-full border-2 bg-white text-[#2a2340]"
+              style={{ borderColor: ME.colour }}
+            >
+              <RotateCw aria-hidden className="size-4" />
+            </span>
+          </>
+        )}
+      </div>
+      {angle && (
+        <span
+          data-angle
+          className="pointer-events-none absolute z-20 rounded-full bg-foreground px-2.5 py-1 text-sm font-extrabold text-background tabular-nums shadow-[0_2px_8px_rgb(0_0_0/0.3)]"
+          style={{
+            left: `${(p.x + p.w / 2) * 100}%`,
+            top: `${(p.y + p.h / 2) * 100}%`,
+            transform: "translate(-50%, -50%) scale(var(--inv))",
+          }}
+        >
+          {deg(p.rot)}°
+        </span>
+      )}
+    </>
   );
 }

@@ -1,49 +1,12 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), round 1: the options to compare. Each is read from the page's address first
+// MOCKUP (exp/doodle-mockups), rounds 1 to 3: the options to compare. Each is read from the page's address first
 // (?cams=corners&tools=top…, so a screenshot can pick one) and then from this browser (the panel keeps them).
 import { useSyncExternalStore } from "react";
 
 export const OPTIONS_EVENT = "doodle-mockup-options";
 
 export const OPTIONS = {
-  cams: {
-    label: "Cameras",
-    choices: [
-      ["side", "Left and right, beside the page"],
-      ["stack", "Stacked on the left, the controls under them"],
-    ],
-    def: "side",
-  },
-  tools: {
-    label: "Toolbar",
-    choices: [
-      ["top", "Above the page (cameras beside)"],
-      ["bottom", "Under the page (cameras beside)"],
-      ["left", "Down the left of the page (cameras beside)"],
-    ],
-    def: "top",
-  },
-  shape: {
-    label: "Page shape",
-    choices: [
-      ["best", "The biggest for this layout"],
-      ["4:3", "4 : 3"],
-      ["16:10", "16 : 10"],
-      ["3:2", "3 : 2"],
-      ["1:1", "1 : 1"],
-      ["16:9", "16 : 9"],
-    ],
-    def: "best",
-  },
-  pen: {
-    label: "Partner's pen",
-    choices: [
-      ["over", "Showing while it's over the page"],
-      ["drawing", "Only while they draw"],
-    ],
-    def: "over",
-  },
   start: {
     label: "Starting",
     choices: [
@@ -52,21 +15,13 @@ export const OPTIONS = {
     ],
     def: "card",
   },
-  zoom: {
-    label: "Extra: zoom",
+  pick: {
+    label: "Select picks up",
     choices: [
-      ["off", "Off"],
-      ["on", "On (your screen only)"],
+      ["all", "Everything inside the box (yours and theirs)"],
+      ["mine", "Only your own lines and pictures"],
     ],
-    def: "off",
-  },
-  select: {
-    label: "Extra: select",
-    choices: [
-      ["off", "Off"],
-      ["on", "On (a box to move or delete)"],
-    ],
-    def: "off",
+    def: "all",
   },
 } as const satisfies Record<
   string,
@@ -119,19 +74,24 @@ export const MOMENTS = [
   ["start", "The start card"],
   ["draw", "Drawing together (your partner draws live)"],
   ["pen-still", "Your partner's pen, still for 3 s (dimmed)"],
-  ["wheel", "The colour wheel open"],
-  ["paper", "The paper menu open"],
-  ["paper-partner", "Your partner switches the paper"],
-  ["picture", "A pasted picture, being placed (move, resize, turn)"],
+  ["wheel", "The colour wheel open (hex code, recent colours)"],
+  ["size", "The brush size pop-over"],
+  ["paper", "The paper pop-over"],
+  ["paper-partner", "Your partner switches to Night"],
+  ["zoom", "The zoom pop-over, zoomed in"],
+  ["bucket", "You fill the house (paint bucket)"],
+  ["bucket-partner", "Your partner fills the little heart"],
+  ["picture", "A pasted picture, being placed"],
+  ["picture-turn", "Turning a picture (the angle showing)"],
   ["drop", "Dragging a picture over the page"],
+  ["select", "A selection (move, resize, turn, delete)"],
+  ["select-turn", "A selection being turned"],
+  ["select-partner", "A box round your partner's sun"],
   ["clear", "You press Clear"],
   ["clear-partner", "Your partner asks to clear"],
   ["finish", "You press Finish"],
   ["finish-partner", "Your partner has finished"],
   ["done", "The last look"],
-  ["zoom", "Zoomed in (Extra: zoom)"],
-  ["select", "A selection (Extra: select)"],
-  ["select-partner", "A selection where your partner is drawing"],
 ] as const;
 export type Moment = (typeof MOMENTS)[number][0];
 export const JUMP_EVENT = "doodle-mockup-jump";

@@ -1,16 +1,17 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- (a mockup: the last look shows a picture made on the page) */
 
-// MOCKUP (exp/doodle-mockups), round 2: the start card (pick the paper, both Ready) and the last look (Save as
-// picture, Lobby lilac, Keep drawing yellow, and the site's "How was your date?").
+// MOCKUP (exp/doodle-mockups), round 3: the start card (pick the paper's colour and pattern, both Ready) and the last
+// look (the picture big on the left; Save as picture, Keep drawing yellow, Lobby lilac and the site's "How was your
+// date?" in a column on its right; on a phone, the picture then the buttons).
 import { Download } from "lucide-react";
 import { button, panel } from "@/components/ui/styles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
 import { getBooth } from "@/lib/analytics";
-import { PAPERS, type Paper } from "./paint";
+import { samePaper, type Paper } from "./paint";
 import { Dot, type Pal } from "./parts";
-import { PaperSwatch } from "./Toolbar";
+import { PaperPicker } from "./Toolbar";
 
 export function StartCard({
   mine,
@@ -31,42 +32,31 @@ export function StartCard({
   them: Pal;
   partner: string;
 }) {
-  const agree = mine === theirs;
+  const agree = samePaper(mine, theirs);
   return (
-    <section className={`${panel} flex w-full max-w-lg flex-col items-center gap-4 p-6`}>
+    <section className={`${panel} flex w-full max-w-md flex-col items-center gap-4 p-6`}>
       <h2 className="text-2xl font-extrabold">Doodle</h2>
       <p className="max-w-sm text-center text-sm text-ink-soft">
         Draw on the same page at the same time, as long as you like
       </p>
-      <div role="group" aria-label="Paper" className="flex flex-col items-center gap-2">
-        <p className="text-sm font-bold text-ink-soft">Paper</p>
-        <div className="flex flex-wrap justify-center gap-1.5">
-          {(Object.keys(PAPERS) as Paper[]).map((k) => {
-            const m = k === mine;
-            const t = k === theirs;
-            return (
-              <button
-                key={k}
-                type="button"
-                aria-pressed={m}
-                data-mine={m || undefined}
-                data-theirs={t || undefined}
-                onClick={() => onPick(k)}
-                className={`press pick-pill relative flex items-center gap-2 rounded-2xl bg-card px-3 py-2.5 text-sm font-bold ${m ? "text-foreground" : "text-ink-soft hover:bg-secondary"}`}
-              >
-                <PaperSwatch paper={k} />
-                {PAPERS[k].name}
-                {(m || t) && (
-                  <span aria-hidden className="absolute top-0 right-0 flex -space-x-1">
-                    {m && <Dot c={me.colour} />}
-                    {t && <Dot c={them.colour} />}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-ink-soft">You can switch it any time from the toolbar</p>
+      <div className="flex w-full max-w-xs flex-col gap-2">
+        <p className="text-center text-sm font-bold text-ink-soft">Paper</p>
+        <PaperPicker
+          paper={mine}
+          theirs={theirs}
+          onPick={onPick}
+          dots={(m, t) =>
+            (m || t) && (
+              <span aria-hidden className="absolute -top-1 -right-1 flex -space-x-1">
+                {m && <Dot c={me.colour} />}
+                {t && <Dot c={them.colour} />}
+              </span>
+            )
+          }
+        />
+        <p className="text-center text-xs text-ink-soft">
+          You can switch it any time from the toolbar
+        </p>
       </div>
       <ReadyBox
         you="host"
@@ -82,42 +72,73 @@ export function StartCard({
 
 export function LastLook({
   src,
+  phone,
+  w,
+  h,
   onSave,
   onKeep,
   onLobby,
 }: {
   src: string | null;
+  phone: boolean;
+  /** (The space it has: the picture is sized to it, as big as the buttons leave room for.) */
+  w: number;
+  h: number;
   onSave: () => void;
   onKeep: () => void;
   onLobby: () => void;
 }) {
-  return (
-    <div className="flex size-full min-h-0 flex-col items-center gap-3">
-      <h2 className="text-2xl font-extrabold">Your doodle</h2>
-      <div className="relative min-h-0 w-full flex-1">
-        {src && (
-          <img
-            src={src}
-            alt="What you drew together"
-            className="absolute inset-0 m-auto max-h-full max-w-full rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
-          />
-        )}
-      </div>
-      <button type="button" className={`${button.secondary} h-10`} onClick={onSave}>
-        <Download aria-hidden className="size-4" /> Save as picture
+  const COL = 224;
+  const picW = phone ? Math.min(w, ((h - 236) * 4) / 3) : Math.min(w - COL - 20, (h * 4) / 3);
+  const img = src && (
+    <img
+      src={src}
+      alt="What you drew together"
+      width={Math.round(picW)}
+      height={Math.round((picW * 3) / 4)}
+      className="mx-auto shrink-0 rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
+      style={{ width: picW, height: (picW * 3) / 4 }}
+    />
+  );
+  // The owner's pattern: the wanted one (Keep drawing, as Again) yellow; Lobby lilac.
+  const buttons = (
+    <>
+      <button type="button" className={`${button.primary} h-11 w-full`} onClick={onKeep}>
+        Keep drawing
       </button>
-      {/* The owner's pattern: Lobby lilac; the wanted one (Keep drawing, as Again) yellow. */}
-      <div className="grid w-80 max-w-full grid-cols-2 gap-2">
-        <button type="button" className={`${button.secondary} h-11 w-full`} onClick={onLobby}>
-          Lobby
-        </button>
-        <button type="button" className={`${button.primary} h-11 w-full`} onClick={onKeep}>
-          Keep drawing
-        </button>
+      <button type="button" className={`${button.secondary} h-11 w-full`} onClick={onLobby}>
+        Lobby
+      </button>
+    </>
+  );
+  const saveBtn = (
+    <button type="button" className={`${button.secondary} h-11 w-full`} onClick={onSave}>
+      <Download aria-hidden className="size-4" /> Save as picture
+    </button>
+  );
+  // (The site's own "How was your date?", as at the end of Stacked.)
+  const feedback = (
+    <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
+      <DateFeedback booth={getBooth()} />
+    </div>
+  );
+  if (phone)
+    return (
+      <div className="flex flex-col gap-2.5" style={{ width: w }}>
+        {img}
+        {saveBtn}
+        <div className="grid grid-cols-2 gap-2">{buttons}</div>
+        {feedback}
       </div>
-      {/* The site's own "How was your date?", as at the end of Stacked. */}
-      <div className="w-full [&>div]:mt-0 [&>div]:pt-3">
-        <DateFeedback booth={getBooth()} />
+    );
+  return (
+    <div className="flex items-center gap-5">
+      {img}
+      <div className="flex shrink-0 flex-col gap-2.5" style={{ width: COL }}>
+        <h2 className="mb-1 text-2xl font-extrabold">Your doodle</h2>
+        {saveBtn}
+        {buttons}
+        {feedback}
       </div>
     </div>
   );

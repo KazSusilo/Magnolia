@@ -1,21 +1,24 @@
-// MOCKUP (exp/doodle-mockups), round 1: the drawing itself. Everything on the page is a list of strokes and placed
+// MOCKUP (exp/doodle-mockups), rounds 1 to 3: the drawing itself, on a page of its own 1,600 × 1,200 pixels. Everything on the page is a list of strokes and placed
 // pictures, in page units (0–1 across, 0–1 down), so both screens draw the same thing at any size. The eraser rubs
 // out on the drawing's own layer, so the paper shows through (and pasted pictures can be rubbed out too).
 
 export type Pt = [number, number];
-export type Tool = "brush" | "eraser" | "select";
+export type Tool = "brush" | "eraser" | "bucket" | "select";
 export type Ink = "brush" | "eraser";
 export type Who = "me" | "partner";
+export type Box = { x0: number; y0: number; x1: number; y1: number };
 export interface StrokeOp {
   kind: "stroke";
   who: Who;
   tool: Ink;
   colour: string;
-  /** The brush's width in pixels on a 1,200 px wide page. */
+  /** The brush's width in the page's own pixels (1,600 across). */
   size: number;
   pts: Pt[];
   /** (The pretend partner's live strokes: cleared when their little show starts again.) */
   scripted?: boolean;
+  /** (In the partner's script only: not a stroke but a bucket fill at pts[0].) */
+  bucket?: boolean;
 }
 export interface PicOp {
   kind: "pic";
@@ -28,10 +31,32 @@ export interface PicOp {
   /** Turned this far (radians), round its middle. */
   rot: number;
 }
-export type Op = StrokeOp | PicOp;
+/** A bucket fill. What goes between the screens is the action: where (and the selection, if any), the colour, and
+ * the filled pixels themselves as runs (`runs`), worked out once by the person who filled. Both screens paint exactly
+ * those pixels, in the same place in the order as the strokes, so the result is the same on both even if two
+ * browsers draw a line's soft edge a pixel differently. */
+export interface FillOp {
+  kind: "fill";
+  who: Who;
+  colour: string;
+  at: Pt;
+  box?: Box;
+  runs: Uint32Array;
+  /** (Made from `runs` on arrival: the filled pixels in the colour.) */
+  patch: HTMLCanvasElement;
+  scripted?: boolean;
+}
+/** Lifting a selection out ("everything inside"): its box is rubbed out, then it's put back as a picture. */
+export interface CutOp {
+  kind: "cut";
+  who: Who;
+  box: Box;
+}
+export type Op = StrokeOp | PicOp | FillOp | CutOp;
 
-/** The page's own pixels across (the saved picture's width). */
-export const BASE_W = 1200;
+/** The page's own pixels (the saved picture's size, whatever the screen). */
+export const BASE_W = 1600;
+export const BASE_H = 1200;
 
 /** The eight colour boxes (the colour wheel does the rest). */
 export const PRESETS = [
@@ -44,22 +69,41 @@ export const PRESETS = [
   ["#2f62d6", "Blue"],
   ["#e8579c", "Pink"],
 ] as const;
+export const INK = "#2a2340";
+export const WHITE = "#ffffff";
 
-/** The three brush sizes (the slider goes 1 to 60). */
+/** The three brush sizes, in the page's own pixels (the slider goes 1 to 80). */
 export const SIZES = [
-  [5, "Thin"],
-  [14, "Medium"],
-  [36, "Thick"],
+  [6, "Thin"],
+  [18, "Medium"],
+  [48, "Thick"],
 ] as const;
+export const SIZE_MAX = 80;
 
-export const PAPERS = {
-  white: { name: "White", colour: "#ffffff", line: null },
-  cream: { name: "Cream", colour: "#fbf5e6", line: null },
-  night: { name: "Night", colour: "#211c38", line: null },
-  grid: { name: "Grid", colour: "#ffffff", line: "rgb(124 92 255 / 0.16)" },
-  lined: { name: "Lined", colour: "#fffdf7", line: "rgb(47 98 214 / 0.2)" },
+/** Paper: a colour (White or Night) and a pattern (Blank, Grid or Lined). */
+export const TONES = {
+  white: {
+    name: "White",
+    colour: "#ffffff",
+    line: "rgb(124 92 255 / 0.18)",
+    margin: "rgb(232 87 156 / 0.35)",
+  },
+  night: {
+    name: "Night",
+    colour: "#211c38",
+    line: "rgb(255 255 255 / 0.17)",
+    margin: "rgb(244 143 190 / 0.45)",
+  },
 } as const;
-export type Paper = keyof typeof PAPERS;
+export const PATTERNS = { blank: "Blank", grid: "Grid", lined: "Lined" } as const;
+export type Tone = keyof typeof TONES;
+export type Pattern = keyof typeof PATTERNS;
+export type Paper = { tone: Tone; pattern: Pattern };
+export const paperName = (p: Paper) =>
+  p.pattern === "blank"
+    ? TONES[p.tone].name
+    : `${TONES[p.tone].name}, ${PATTERNS[p.pattern].toLowerCase()}`;
+export const samePaper = (a: Paper, b: Paper) => a.tone === b.tone && a.pattern === b.pattern;
 
 export function drawStroke(ctx: CanvasRenderingContext2D, s: StrokeOp, W: number, H: number) {
   ctx.save();
@@ -88,32 +132,29 @@ export function drawStroke(ctx: CanvasRenderingContext2D, s: StrokeOp, W: number
   ctx.restore();
 }
 
-/** The paper itself (its colour, and the grid's or the lines' lines), drawn under the drawing. */
+/** The paper itself (its colour, and the grid's or the lines' lines, light on Night), under the drawing. */
 export function drawPaper(t: CanvasRenderingContext2D, paper: Paper, W: number, H: number) {
-  const p = PAPERS[paper];
-  t.fillStyle = p.colour;
+  const tone = TONES[paper.tone];
+  t.fillStyle = tone.colour;
   t.fillRect(0, 0, W, H);
-  if (!p.line) return;
-  t.strokeStyle = p.line;
+  if (paper.pattern === "blank") return;
+  const lined = paper.pattern === "lined";
+  t.strokeStyle = tone.line;
   t.lineWidth = Math.max(1, W / 900);
   const step = W / 30;
   t.beginPath();
-  if (paper === "grid")
+  if (!lined)
     for (let x = step; x < W; x += step) {
       t.moveTo(x, 0);
       t.lineTo(x, H);
     }
-  for (
-    let y = paper === "lined" ? step * 1.6 : step;
-    y < H;
-    y += paper === "lined" ? step * 1.1 : step
-  ) {
+  for (let y = lined ? step * 1.6 : step; y < H; y += lined ? step * 1.1 : step) {
     t.moveTo(0, y);
     t.lineTo(W, y);
   }
   t.stroke();
-  if (paper === "lined") {
-    t.strokeStyle = "rgb(232 87 156 / 0.35)";
+  if (lined) {
+    t.strokeStyle = tone.margin;
     t.beginPath();
     t.moveTo(step * 2.4, 0);
     t.lineTo(step * 2.4, H);
@@ -129,14 +170,36 @@ export function drawPic(l: CanvasRenderingContext2D, op: PicOp, W: number, H: nu
   l.restore();
 }
 
-/** Draws the paper, then the drawing's layer (strokes, pictures and the eraser's holes) on top: the eraser only ever
- * rubs out the drawing, so a new paper shows through everywhere and nothing is lost by switching. */
+/** The drawing's own layer (strokes, pictures, fills and the eraser's holes), in order. */
+export function drawLayer(l: CanvasRenderingContext2D, ops: readonly Op[], W: number, H: number) {
+  l.clearRect(0, 0, W, H);
+  for (const op of ops) {
+    if (op.kind === "stroke") drawStroke(l, op, W, H);
+    else if (op.kind === "pic") drawPic(l, op, W, H);
+    else if (op.kind === "fill") l.drawImage(op.patch, 0, 0, W, H);
+    else {
+      l.save();
+      l.globalCompositeOperation = "destination-out";
+      l.fillStyle = "#000";
+      l.fillRect(
+        op.box.x0 * W,
+        op.box.y0 * H,
+        (op.box.x1 - op.box.x0) * W,
+        (op.box.y1 - op.box.y0) * H,
+      );
+      l.restore();
+    }
+  }
+}
+
+/** Draws the paper, then the drawing's layer on top: the eraser only ever rubs out the drawing, so a new paper shows
+ * through everywhere and nothing is lost by switching. */
 export function render(
   target: HTMLCanvasElement,
   layer: HTMLCanvasElement,
   ops: readonly Op[],
   paper: Paper,
-  live: readonly StrokeOp[] = [],
+  live: readonly Op[] = [],
 ) {
   const W = target.width;
   const H = target.height;
@@ -144,19 +207,160 @@ export function render(
     layer.width = W;
     layer.height = H;
   }
-  const l = layer.getContext("2d")!;
-  l.clearRect(0, 0, W, H);
-  for (const op of [...ops, ...live]) {
-    if (op.kind === "stroke") drawStroke(l, op, W, H);
-    else drawPic(l, op, W, H);
-  }
+  drawLayer(layer.getContext("2d")!, [...ops, ...live], W, H);
   const t = target.getContext("2d")!;
   drawPaper(t, paper, W, H);
   t.drawImage(layer, 0, 0);
 }
 
+// --- The paint bucket ---
+
+/** The pixels a fill at (sx, sy) covers: everything joined to that pixel whose colour is within a small tolerance of
+ * it (the paper doesn't count, only what's drawn), kept inside `clip` (a selection) if there is one, then one pixel
+ * wider so the lines' soft edges don't leave a halo. */
+export function floodMask(
+  data: Uint8ClampedArray,
+  W: number,
+  H: number,
+  sx: number,
+  sy: number,
+  clip?: { x0: number; y0: number; x1: number; y1: number },
+  tolerance = 48,
+): Uint8Array {
+  const c = clip ?? { x0: 0, y0: 0, x1: W, y1: H };
+  const mask = new Uint8Array(W * H);
+  if (sx < c.x0 || sy < c.y0 || sx >= c.x1 || sy >= c.y1) return mask;
+  const i0 = (sy * W + sx) * 4;
+  const [r, g, b, a] = [data[i0]!, data[i0 + 1]!, data[i0 + 2]!, data[i0 + 3]!];
+  const like = (i: number) => {
+    const k = i * 4;
+    return (
+      Math.abs(data[k]! - r) +
+        Math.abs(data[k + 1]! - g) +
+        Math.abs(data[k + 2]! - b) +
+        Math.abs(data[k + 3]! - a) <=
+      tolerance
+    );
+  };
+  const stack = [sx, sy];
+  while (stack.length) {
+    const y = stack.pop()!;
+    let x = stack.pop()!;
+    while (x > c.x0 && !mask[y * W + x - 1] && like(y * W + x - 1)) x--;
+    let up = false;
+    let down = false;
+    for (; x < c.x1; x++) {
+      const i = y * W + x;
+      if (mask[i] || !like(i)) break;
+      mask[i] = 1;
+      if (y > c.y0) {
+        const j = i - W;
+        const open = !mask[j] && like(j);
+        if (open && !up) stack.push(x, y - 1);
+        up = open;
+      }
+      if (y < c.y1 - 1) {
+        const j = i + W;
+        const open = !mask[j] && like(j);
+        if (open && !down) stack.push(x, y + 1);
+        down = open;
+      }
+    }
+  }
+  // One pixel wider (still inside the clip).
+  const out = mask.slice();
+  for (let y = c.y0; y < c.y1; y++)
+    for (let x = c.x0; x < c.x1; x++) {
+      const i = y * W + x;
+      if (mask[i]) continue;
+      if (
+        (x > c.x0 && mask[i - 1]) ||
+        (x < c.x1 - 1 && mask[i + 1]) ||
+        (y > c.y0 && mask[i - W]) ||
+        (y < c.y1 - 1 && mask[i + W])
+      )
+        out[i] = 1;
+    }
+  return out;
+}
+
+/** The mask as runs (off, on, off, on… pixel counts, row after row): what the action carries. */
+export function toRuns(mask: Uint8Array): Uint32Array {
+  const runs: number[] = [];
+  let cur = 0;
+  let n = 0;
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === cur) n++;
+    else {
+      runs.push(n);
+      cur = mask[i]!;
+      n = 1;
+    }
+  }
+  runs.push(n);
+  return Uint32Array.from(runs);
+}
+
+/** About how many bytes the runs take on the wire (each a variable-length number). */
+export const runBytes = (runs: Uint32Array) =>
+  runs.reduce((t, n) => t + (n < 128 ? 1 : n < 16384 ? 2 : n < 2097152 ? 3 : 4), 0);
+
+/** The filled pixels, in the colour, from the runs (on both screens, the same pixels). */
+export function patchFrom(
+  runs: Uint32Array,
+  colour: string,
+  W = BASE_W,
+  H = BASE_H,
+): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  const img = g.createImageData(W, H);
+  const [r, gg, b] = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as [
+    number,
+    number,
+    number,
+  ];
+  let i = 0;
+  let on = false;
+  for (const n of runs) {
+    if (on)
+      for (let k = i; k < i + n; k++) {
+        img.data[k * 4] = r;
+        img.data[k * 4 + 1] = gg;
+        img.data[k * 4 + 2] = b;
+        img.data[k * 4 + 3] = 255;
+      }
+    i += n;
+    on = !on;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Works out a fill on a screen's copy of the page (the ops so far, in order): the runs to send. */
+export function computeFill(ops: readonly Op[], at: Pt, box?: Box): Uint32Array {
+  const c = document.createElement("canvas");
+  c.width = BASE_W;
+  c.height = BASE_H;
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  drawLayer(g, ops, BASE_W, BASE_H);
+  const data = g.getImageData(0, 0, BASE_W, BASE_H).data;
+  const px = (v: number, max: number) => Math.max(0, Math.min(max - 1, Math.floor(v * max)));
+  const clip = box && {
+    x0: px(box.x0, BASE_W),
+    y0: px(box.y0, BASE_H),
+    x1: px(box.x1, BASE_W) + 1,
+    y1: px(box.y1, BASE_H) + 1,
+  };
+  return toRuns(floodMask(data, BASE_W, BASE_H, px(at[0], BASE_W), px(at[1], BASE_H), clip));
+}
+
 /** An op's box in page units (a stroke's points, padded by half its width; a picture's corners, turned). */
-export function opBox(op: Op, aspect: number): { x0: number; y0: number; x1: number; y1: number } {
+export function opBox(op: Op, aspect: number): Box {
+  if (op.kind === "cut") return op.box;
+  if (op.kind === "fill") return fillBox(op.runs);
   if (op.kind === "stroke") {
     const px = op.size / BASE_W / 2;
     const py = px * aspect;
@@ -179,16 +383,31 @@ export function opBox(op: Op, aspect: number): { x0: number; y0: number; x1: num
   return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
 }
 
-export function moveOp(op: Op, dx: number, dy: number) {
-  if (op.kind === "pic") {
-    op.x += dx;
-    op.y += dy;
-    return;
+/** A fill's box (the rows and columns its runs touch). */
+function fillBox(runs: Uint32Array): Box {
+  let [x0, y0, x1, y1] = [BASE_W, BASE_H, 0, 0];
+  let i = 0;
+  let on = false;
+  for (const n of runs) {
+    if (on && n) {
+      const a = i;
+      const b = i + n - 1;
+      const ya = Math.floor(a / BASE_W);
+      const yb = Math.floor(b / BASE_W);
+      y0 = Math.min(y0, ya);
+      y1 = Math.max(y1, yb);
+      if (ya === yb) {
+        x0 = Math.min(x0, a % BASE_W);
+        x1 = Math.max(x1, b % BASE_W);
+      } else {
+        x0 = 0;
+        x1 = BASE_W - 1;
+      }
+    }
+    i += n;
+    on = !on;
   }
-  for (const p of op.pts) {
-    p[0] += dx;
-    p[1] += dy;
-  }
+  return { x0: x0 / BASE_W, y0: y0 / BASE_H, x1: (x1 + 1) / BASE_W, y1: (y1 + 1) / BASE_H };
 }
 
 // --- Shapes for the pretend drawing (points about 0.004 apart, so the live ones draw at an even speed) ---
@@ -231,12 +450,13 @@ function wave(x0: number, x1: number, y: number, amp: number, waves: number): Pt
   });
 }
 
+// (Sizes below were picked on a 1,200 px page in round 2: scaled up to the 1,600 px page.)
 const st = (who: Who, colour: string, size: number, pts: Pt[], tool: Ink = "brush"): StrokeOp => ({
   kind: "stroke",
   who,
   tool,
   colour,
-  size,
+  size: Math.round((size * 4) / 3),
   pts,
 });
 
@@ -290,6 +510,8 @@ export function partnerScript(aspect: number): StrokeOp[] {
       ...loop(0.48, 0.13, 0.045, a, 0.5),
       ...loop(0.54, 0.16, 0.035, a, 0.5),
     ]),
+    // Then a bucket fill: inside the little heart, on their screen, sent to yours.
+    { ...st("partner", "#ffc2dc", 1, [[0.55, 0.425]]), bucket: true },
     ...flower(0.7, 0.62, "#e8579c"),
     ...flower(0.84, 0.66, "#a78bfa"),
   ].map((s) => ({ ...s, scripted: true }));

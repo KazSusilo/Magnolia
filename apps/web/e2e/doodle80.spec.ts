@@ -58,7 +58,7 @@ async function stroke(p: Page, x0 = 0.3, y0 = 0.4, x1 = 0.7, y1 = 0.6) {
   await p.mouse.up();
 }
 
-/** How many of the page's pixels are dark (ink on white paper), read off the canvas you see. */
+/** How many of the page's pixels are drawn on (not the white paper), read off the canvas you see. */
 function inked(p: Page) {
   return p.evaluate(() => {
     const c = document.querySelector<HTMLCanvasElement>("canvas[data-page]");
@@ -66,8 +66,7 @@ function inked(p: Page) {
     if (!c || !g) return -1;
     const d = g.getImageData(0, 0, c.width, c.height).data;
     let n = 0;
-    for (let i = 0; i < d.length; i += 4)
-      if (d[i]! < 128 && d[i + 1]! < 128 && d[i + 2]! < 128) n++;
+    for (let i = 0; i < d.length; i += 4) if (765 - d[i]! - d[i + 1]! - d[i + 2]! > 60) n++;
     return n;
   });
 }

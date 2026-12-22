@@ -194,6 +194,41 @@ describe("#80 P11: a different person in your partner's seat", () => {
     expect(h.getState().status).toBe("new-person");
   });
 
+  it("review: your partner left, then someone new takes the seat: nothing at all goes to them until Draw with them", async () => {
+    const { hr, h } = both();
+    await settle(60);
+    hr.partnerLeaves();
+    await settle();
+    expect(h.getState().status).toBe("idle");
+    const n = doodleSignals(hr).length;
+    // The room says the seat is taken (its state first, then the takeover event, as the real room does).
+    hr.partnerJoins(true);
+    await settle(40);
+    expect(doodleSignals(hr)).toHaveLength(n);
+    expect(h.getState()).toEqual({ status: "new-person", channel: null });
+    // Their hello gets nothing back either.
+    hr.signal({ kind: "doodle-hello", session: "newperson0000001" }, "guest");
+    await settle(40);
+    expect(doodleSignals(hr)).toHaveLength(n);
+    // Draw with them: now it says hello.
+    h.drawWithThem();
+    await settle();
+    expect(doodleSignals(hr).length).toBeGreaterThan(n);
+  });
+
+  it("your partner left and comes back on their own (not someone new): it says hello again and connects", async () => {
+    const { hr, h } = both();
+    await settle(60);
+    hr.partnerLeaves();
+    await settle();
+    const hellos = () => hr.sent.filter((s) => s.kind === "doodle-hello").length;
+    const n = hellos();
+    hr.partnerJoins(false);
+    await settle(80);
+    expect(hellos()).toBeGreaterThan(n);
+    expect(h.getState().status).toBe("connected");
+  });
+
   it("Draw with them: connects to whoever is in the seat now", async () => {
     const { hr, h } = both();
     await settle(60);

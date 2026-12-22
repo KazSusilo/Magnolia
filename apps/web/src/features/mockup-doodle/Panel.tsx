@@ -1,7 +1,6 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages -- (a mockup panel: full page loads are fine) */
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 5: the floating panel, as in the other games' mockups: the options to compare
+// MOCKUP (exp/doodle-mockups), rounds 1 to 6: the floating panel, as in the other games' mockups: the options to compare
 // (kept in this browser and in the address, so a reload or a shared link keeps them) and the moments to jump to.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -58,14 +57,21 @@ export function MockupPanel() {
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded-full bg-foreground px-2.5 py-1 text-background">
-          MOCKUP · Doodle round 5
+          MOCKUP · Doodle round 6
         </span>
-        <a href="/" className={link}>
-          Home
-        </a>
-        <a href="/mockups/doodle" className={link}>
-          Start over
-        </a>
+        {/* Round 6: the mockup's own screens (Home with Doodle live, Doodle's page, the lobby, the drawing). */}
+        {(
+          [
+            ["home", "Home"],
+            ["page", "Doodle's page"],
+            ["lobby", "Lobby"],
+            ["start", "Drawing"],
+          ] as const
+        ).map(([m, name]) => (
+          <button key={m} type="button" className={link} onClick={() => jump(m)}>
+            {name}
+          </button>
+        ))}
         <button
           type="button"
           onClick={() => setOpen(false)}

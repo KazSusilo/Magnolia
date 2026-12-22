@@ -3,7 +3,7 @@
 // MOCKUP (exp/doodle-mockups), round 5: Doodle everywhere else, as Stacked is on main today. The real pieces where
 // they can be used as they are (the home page's ActivityGrid and cards, the lobby's ActivityPicker, ChoiceCard,
 // RejoinCard), with Doodle switched on here only (activities.ts is unchanged: Doodle is still Coming soon on main).
-// - Home: the Doodle card live, sixth, blue, the Brush, "Draw on the same page at the same time".
+// - Home: the Doodle card live, sixth, blue, the Brush, "Draw to your heart's content on the same canvas" (round 6).
 // - Doodle's own page (/draw in the real one): the name, a tagline, Create / Join, and the looping picture. Create and
 //   Join don't make a room here: they go to the mockup's lobby.
 // - The lobby: Doodle in All and Co-op, pickable, its card (the about line, "As long as you like"), Random, Ready as
@@ -31,7 +31,15 @@ const HERE = "/mockups/doodle";
 
 /** Doodle as it would be once it's live (only here). */
 const LIVE = ACTIVITIES.map((a) =>
-  a.id === "draw" ? { ...a, status: "available" as const, href: `${HERE}?at=page` } : a,
+  a.id === "draw"
+    ? {
+        ...a,
+        status: "available" as const,
+        href: `${HERE}?at=page`,
+        // (Round 6, the owner's line for the home card.)
+        description: "Draw to your heart's content on the same canvas",
+      }
+    : a,
 );
 
 export function Surfaces({ at, name }: { at: Surface; name: string }) {
@@ -74,7 +82,7 @@ function Home() {
 /** Doodle's own page (as StackedLobby): back to all activities, the name and tagline, Create / Join, the picture. */
 function DoodlePage({ name }: { name: string }) {
   const tagline = useOption("tagline");
-  const loop = useOption("loop");
+  const erase = useOption("erase");
   const line = OPTIONS.tagline.choices.find(([k]) => k === tagline)![1];
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col px-5 py-10 sm:py-14">
@@ -112,7 +120,7 @@ function DoodlePage({ name }: { name: string }) {
             />
           </div>
         </div>
-        <DoodlePicture loop={loop} name={name || "Partner"} />
+        <DoodlePicture erase={erase} name={name || "Partner"} />
       </div>
     </div>
   );

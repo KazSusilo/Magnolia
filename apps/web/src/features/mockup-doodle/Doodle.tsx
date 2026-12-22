@@ -241,8 +241,9 @@ function DoodleRoom() {
 
   const [screen, setScreen] = useState<Screen>("draw");
   const [tool, setToolState] = useState<Tool>("brush");
-  const [colour, setColour] = useState<string>(INK);
-  const [hsv, setHsv] = useState<Hsv>(hexToHsv(INK));
+  // Round 6: your brush starts in your own colour (the room's, as on your camera's tile); Ink and White are in the boxes.
+  const [colour, setColour] = useState<string>(ME.colour);
+  const [hsv, setHsv] = useState<Hsv>(hexToHsv(ME.colour));
   const [recent, setRecent] = useState<string[]>([]);
   const [size, setSize] = useState(18);
   const [paper, setPaper] = useState<Paper>(WHITE_PAPER);

@@ -1,14 +1,14 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), round 5: Doodle's page picture, as Stacked's (StackedPicture): one card that never
-// changes size, silent, looping; off screen (or in a hidden tab) it stops and carries on from where it was; with less
-// motion, one still picture. Two pens in their colours with their names: lines appear as they draw, a bucket fills the
-// house, a pasted picture turns with the angle showing, then (the "story" loop) the last look.
-// Two loops to compare (the panel): "story" (about 16 s, ends on the last look) or "page" (about 12 s, the page only).
+// MOCKUP (exp/doodle-mockups), rounds 5 and 6: Doodle's page picture, as Stacked's (StackedPicture): one card that
+// never changes size, silent, looping; off screen (or in a hidden tab) it stops and carries on from where it was; with
+// less motion, one still picture (the finished drawing). Two pens in their colours with their names: lines appear as
+// they draw, a bucket fills the house, a pasted picture turns with the angle showing; the finished drawing stays for
+// 2.5 s, then it's rubbed out back to the blank page and the pens leave, so the loop starts again where it ended (no
+// jump). Two ways to rub it out (the panel): one big sweep by you, or each of you rubbing out your own half.
 import { COLOURS } from "@magnolia/shared";
-import { Brush, Download, PaintBucket } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { button } from "@/components/ui/styles";
+import { Brush, Eraser, PaintBucket } from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 const BLUE = COLOURS.find((c) => c.id === "blue")!;
 const PINK = COLOURS.find((c) => c.id === "pink")!;
@@ -16,8 +16,7 @@ const PINK = COLOURS.find((c) => c.id === "pink")!;
 type Pt = [number, number];
 /** The picture's clock: a tick is 50 ms. */
 const TICK_MS = 50;
-const LOOPS = { story: 316, page: 240 } as const;
-export type Loop = keyof typeof LOOPS;
+export type Erase = "sweep" | "both";
 
 // --- What's drawn (in the page's units, 400 × 300) ---
 const circle = (cx: number, cy: number, r: number, turns = 1, from = -Math.PI / 2): Pt[] =>
@@ -101,8 +100,35 @@ const PIC_AT = 168; // (a picture pasted, then turned with the angle showing, th
 const TURN_FROM = 180;
 const TURN_TO = 206;
 const PLACED = 216;
-const LAST = 232; // (the story loop: the last look)
 const TURN_DEG = 18;
+/** The finished drawing, shown off for 2.5 s; then rubbed out for 3 s; then the pens leave; then it starts again. */
+const ERASE_FROM = PLACED + 50;
+const ERASE_TO = ERASE_FROM + 60;
+const GONE = ERASE_TO + 20;
+const L = GONE + 4;
+/** The eraser's width (page units: a quarter of the page's height, so 4 rows cover it). */
+const RUB = 92;
+const rows = (x0: number, x1: number): Pt[] =>
+  [30, 105, 180, 255].flatMap(
+    (y, i) =>
+      (i % 2
+        ? [
+            [x1, y],
+            [x0, y],
+          ]
+        : [
+            [x0, y],
+            [x1, y],
+          ]) as Pt[],
+  );
+/** Where each eraser goes: one sweep (you, the whole page), or both (each your own half). */
+const TRAILS: Record<Erase, { you: Pt[] | null; them: Pt[] | null }> = {
+  // (The rows' ends stay on the page, so the eraser's ring is always in sight; its width still reaches the edges.)
+  sweep: { you: rows(40, 360), them: null },
+  both: { you: rows(40, 200), them: rows(200, 360) },
+};
+const REST_YOU: Pt = [-80, 120]; // (off the page, name tags too)
+const REST_THEM: Pt = [480, 40];
 
 const lenOf = (pts: Pt[]) =>
   pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]), 0);
@@ -131,15 +157,21 @@ function partOf(pts: Pt[], k: number): { pts: Pt[]; end: Pt } {
 const mix = (a: Pt, b: Pt, k: number): Pt => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-/** Where a person's pen is at tick k: on the line they're drawing, or on its way to the next (or resting). */
-function penAt(who: "you" | "them", k: number, rest: Pt, extra: Array<{ at: number; p: Pt }>): Pt {
-  const stops: Array<{ from: number; to: number; at: (k: number) => Pt }> = [
-    ...LINES.filter((l) => l.who === who).map((l) => ({
-      from: l.from,
-      to: l.to,
-      at: (k: number) => partOf(l.pts, (k - l.from) / (l.to - l.from)).end,
-    })),
-    ...extra.map((e) => ({ from: e.at, to: e.at + 8, at: () => e.p })),
+type Stop = { from: number; to: number; at: (k: number) => Pt };
+const hold = (from: number, p: Pt, len = 8): Stop => ({ from, to: from + len, at: () => p });
+const along = (from: number, to: number, pts: Pt[]): Stop => ({
+  from,
+  to,
+  at: (k: number) => partOf(pts, (k - from) / (to - from)).end,
+});
+
+/** Where a person's pen is at tick k: on what they're doing, or on its way to the next (from where they rest). */
+function penAt(who: "you" | "them", k: number, rest: Pt, extra: Stop[]): Pt {
+  const stops: Stop[] = [
+    ...LINES.filter((l) => l.who === who).map((l) => along(l.from, l.to, l.pts)),
+    ...extra,
+    // (Back to where they rest by the end, so the loop starts where it ended.)
+    hold(GONE, rest, L - GONE),
   ].sort((a, b) => a.from - b.from);
   let prev: Pt = rest;
   let prevEnd = 0;
@@ -196,25 +228,31 @@ function useTicks(
   return isStill ? { t: still, still: true } : { t, still: false };
 }
 
-export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
+export function DoodlePicture({ erase, name }: { erase: Erase; name: string }) {
   const el = useRef<HTMLDivElement>(null);
-  const L = LOOPS[loop];
+  const id = useId().replace(/:/g, "");
   // With less motion: the page all drawn, the picture placed (both pens resting).
   const { t, still } = useTicks(el, PLACED + 4);
   const k = t % L;
-  // (The "page" loop: everything fades away at its end, then starts again.)
-  const fading = loop === "page" && k > L - 14 ? 1 - (k - (L - 14)) / 14 : 1;
-  const last = loop === "story" && k >= LAST;
-  const you = penAt("you", k, [-20, 120], [{ at: FILL_AT - 4, p: [150, 185] }]);
-  const them = penAt(
-    "them",
-    k,
-    [420, 40],
-    [
-      { at: PIC_AT - 6, p: [300, 205] },
-      { at: TURN_FROM, p: [338, 168] },
-    ],
-  );
+  const trail = TRAILS[erase];
+  const rubbing = k >= ERASE_FROM && k <= ERASE_TO;
+  const rubbed = (pts: Pt[] | null) =>
+    pts && k >= ERASE_FROM ? partOf(pts, (k - ERASE_FROM) / (ERASE_TO - ERASE_FROM)) : null;
+  const rubYou = rubbed(trail.you);
+  const rubThem = rubbed(trail.them);
+  const you = penAt("you", k, REST_YOU, [
+    hold(FILL_AT - 4, [150, 185]),
+    ...(trail.you ? [along(ERASE_FROM, ERASE_TO, trail.you)] : []),
+  ]);
+  const them = penAt("them", k, REST_THEM, [
+    hold(PIC_AT - 6, [300, 205]),
+    hold(TURN_FROM, [338, 168], TURN_TO - TURN_FROM),
+    ...(trail.them ? [along(ERASE_FROM, ERASE_TO, trail.them)] : []),
+    // (With one sweep, your partner steps aside while you rub it out.)
+    ...(trail.them ? [] : [hold(ERASE_FROM, REST_THEM, GONE - ERASE_FROM)]),
+  ]);
+  // (Before the drawing starts again, everything drawn is gone: the next loop starts on a blank page.)
+  const drawn = k < GONE;
   const turn = TURN_DEG * clamp01((k - TURN_FROM) / (TURN_TO - TURN_FROM));
   const turning = k >= TURN_FROM && k < PLACED;
   const fillR = 130 * clamp01((k - FILL_AT) / (FILL_TO - FILL_AT));
@@ -222,6 +260,24 @@ export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
   const page = (big: boolean) => (
     <svg viewBox="0 0 400 300" className="block size-full" aria-hidden>
       <defs>
+        {/* What the erasers have rubbed out so far. */}
+        <mask id={`${id}-rub`} maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="300">
+          <rect width="400" height="300" fill="#fff" />
+          {[rubYou, rubThem].map(
+            (r, i) =>
+              r && (
+                <path
+                  key={i}
+                  d={path(r.pts)}
+                  fill="none"
+                  stroke="#000"
+                  strokeWidth={RUB}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ),
+          )}
+        </mask>
         <clipPath id="dd-house">
           <rect x="72" y="152" width="96" height="81" />
         </clipPath>
@@ -233,69 +289,97 @@ export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
         </linearGradient>
       </defs>
       <rect width="400" height="300" fill="#ffffff" />
-      {k >= FILL_AT && (
-        <g clipPath="url(#dd-house)">
-          <circle cx="150" cy="185" r={fillR} fill="#ffe08a" />
+      {drawn && (
+        <g mask={`url(#${id}-rub)`}>
+          {k >= FILL_AT && (
+            <g clipPath="url(#dd-house)">
+              <circle cx="150" cy="185" r={fillR} fill="#ffe08a" />
+            </g>
+          )}
+          {LINES.map((l, i) =>
+            k > l.from ? (
+              <path
+                key={i}
+                d={path(partOf(l.pts, (k - l.from) / (l.to - l.from)).pts)}
+                fill="none"
+                stroke={l.colour}
+                strokeWidth={l.width}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : null,
+          )}
+          {k >= PIC_AT && (
+            <g transform={`rotate(${turn} 300 205)`}>
+              <g
+                className={big && k < PIC_AT + 8 && !still ? "cc-pop" : ""}
+                style={{ transformOrigin: "center", transformBox: "fill-box" } as CSSProperties}
+              >
+                <rect x="262" y="178" width="76" height="54" rx="4" fill="url(#dd-sky)" />
+                <circle cx="300" cy="204" r="9" fill="#ff9f43" />
+                {big && k < PLACED && (
+                  <>
+                    <rect
+                      x="258"
+                      y="174"
+                      width="84"
+                      height="62"
+                      fill="none"
+                      stroke="#2f62d6"
+                      strokeWidth="1.5"
+                      strokeDasharray="5 4"
+                    />
+                    {[
+                      [258, 174],
+                      [342, 174],
+                      [258, 236],
+                      [342, 236],
+                    ].map(([x, y]) => (
+                      <rect
+                        key={`${x}-${y}`}
+                        x={x! - 4}
+                        y={y! - 4}
+                        width="8"
+                        height="8"
+                        rx="2"
+                        fill="#fff"
+                        stroke="#2f62d6"
+                        strokeWidth="1.5"
+                      />
+                    ))}
+                    <line x1="300" y1="174" x2="300" y2="160" stroke="#2f62d6" strokeWidth="1.5" />
+                    <circle
+                      cx="300"
+                      cy="156"
+                      r="5"
+                      fill="#fff"
+                      stroke="#2f62d6"
+                      strokeWidth="1.5"
+                    />
+                  </>
+                )}
+              </g>
+            </g>
+          )}
         </g>
       )}
-      {LINES.map((l, i) =>
-        k > l.from ? (
-          <path
-            key={i}
-            d={path(partOf(l.pts, (k - l.from) / (l.to - l.from)).pts)}
-            fill="none"
-            stroke={l.colour}
-            strokeWidth={l.width}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        ) : null,
-      )}
-      {k >= PIC_AT && (
-        <g transform={`rotate(${turn} 300 205)`}>
-          <g
-            className={big && k < PIC_AT + 8 && !still ? "cc-pop" : ""}
-            style={{ transformOrigin: "center", transformBox: "fill-box" } as CSSProperties}
-          >
-            <rect x="262" y="178" width="76" height="54" rx="4" fill="url(#dd-sky)" />
-            <circle cx="300" cy="204" r="9" fill="#ff9f43" />
-            {big && k < PLACED && (
-              <>
-                <rect
-                  x="258"
-                  y="174"
-                  width="84"
-                  height="62"
-                  fill="none"
-                  stroke="#2f62d6"
-                  strokeWidth="1.5"
-                  strokeDasharray="5 4"
-                />
-                {[
-                  [258, 174],
-                  [342, 174],
-                  [258, 236],
-                  [342, 236],
-                ].map(([x, y]) => (
-                  <rect
-                    key={`${x}-${y}`}
-                    x={x! - 4}
-                    y={y! - 4}
-                    width="8"
-                    height="8"
-                    rx="2"
-                    fill="#fff"
-                    stroke="#2f62d6"
-                    strokeWidth="1.5"
-                  />
-                ))}
-                <line x1="300" y1="174" x2="300" y2="160" stroke="#2f62d6" strokeWidth="1.5" />
-                <circle cx="300" cy="156" r="5" fill="#fff" stroke="#2f62d6" strokeWidth="1.5" />
-              </>
-            )}
-          </g>
-        </g>
-      )}
+      {/* The erasers' rings while they rub out (the size they rub, as the real eraser's cursor). */}
+      {rubbing &&
+        [rubYou, rubThem].map(
+          (r, i) =>
+            r && (
+              <circle
+                key={i}
+                cx={r.end[0]}
+                cy={r.end[1]}
+                r={RUB / 2}
+                fill="none"
+                stroke={i ? PINK.colour : BLUE.colour}
+                strokeWidth="2"
+                strokeDasharray="6 5"
+              />
+            ),
+        )}
     </svg>
   );
 
@@ -335,59 +419,39 @@ export function DoodlePicture({ loop, name }: { loop: Loop; name: string }) {
       className="flex h-[28rem] flex-col rounded-[28px] bg-card p-4 shadow-[0_0_0_2px_var(--border),0_6px_0_var(--edge)]"
     >
       <div className="cc-win-lilac relative grid min-h-0 flex-1 place-items-center overflow-hidden rounded-[20px] p-4">
-        {last ? (
-          // The last look: the page on the left, the title and the buttons beside it (as the real one).
-          <div
-            key="last"
-            className={`flex w-full items-center gap-3 ${still ? "" : "cc-pop"}`}
-            style={{ animationDuration: "450ms" }}
-          >
-            <div className="aspect-[4/3] min-w-0 flex-[1.6] overflow-hidden rounded-[12px] shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]">
-              {page(false)}
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <p className="text-base leading-tight font-extrabold">Your Doodle</p>
-              <span
-                className={`${button.secondary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
-              >
-                <Download aria-hidden className="size-3.5" /> Save
-              </span>
-              <span
-                className={`${button.primary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
-              >
-                Keep drawing
-              </span>
-              <span
-                className={`${button.secondary} pointer-events-none h-8 px-1.5 py-0 text-xs whitespace-nowrap`}
-              >
-                Lobby
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div
-            className="relative aspect-[4/3] max-h-full w-full overflow-hidden rounded-[14px] shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]"
-            style={{ opacity: fading, maxWidth: "calc((28rem - 4rem) * 4 / 3)" }}
-          >
-            {page(true)}
-            {turning && (
-              <span
-                data-angle
-                className="absolute rounded-full bg-foreground px-2 py-0.5 text-xs font-extrabold text-background tabular-nums"
-                style={{ left: "76%", top: "44%" }}
-              >
-                {Math.round(turn)}°
-              </span>
-            )}
-            {pen(
-              you,
-              BLUE,
-              "You",
-              bucketing ? <PaintBucket className="size-3" /> : <Brush className="size-3" />,
-            )}
-            {pen(them, PINK, name, <Brush className="size-3" />)}
-          </div>
-        )}
+        <div
+          className="relative aspect-[4/3] max-h-full w-full overflow-hidden rounded-[14px] shadow-[0_0_0_2px_var(--border),0_4px_0_var(--edge)]"
+          style={{ maxWidth: "calc((28rem - 4rem) * 4 / 3)" }}
+        >
+          {page(true)}
+          {turning && (
+            <span
+              data-angle
+              className="absolute rounded-full bg-foreground px-2 py-0.5 text-xs font-extrabold text-background tabular-nums"
+              style={{ left: "76%", top: "44%" }}
+            >
+              {Math.round(turn)}°
+            </span>
+          )}
+          {pen(
+            you,
+            BLUE,
+            "You",
+            bucketing ? (
+              <PaintBucket className="size-3" />
+            ) : rubbing && rubYou ? (
+              <Eraser className="size-3" />
+            ) : (
+              <Brush className="size-3" />
+            ),
+          )}
+          {pen(
+            them,
+            PINK,
+            name,
+            rubbing && rubThem ? <Eraser className="size-3" /> : <Brush className="size-3" />,
+          )}
+        </div>
       </div>
     </div>
   );

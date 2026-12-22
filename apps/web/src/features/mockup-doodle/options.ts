@@ -1,6 +1,6 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 5: the options to compare. Each is read from the page's address first
+// MOCKUP (exp/doodle-mockups), rounds 1 to 6: the options to compare. Each is read from the page's address first
 // (?cams=corners&tools=top…, so a screenshot can pick one) and then from this browser (the panel keeps them).
 import { useSyncExternalStore } from "react";
 
@@ -18,28 +18,35 @@ export const OPTIONS = {
   about: {
     label: "Lobby's about line",
     choices: [
-      ["a", "Draw on one page together, brush, bucket, pictures and all"],
-      ["b", "Draw together on one page, fill in colours, add pictures, then keep what you made"],
-      ["c", "Share one page and draw at the same time, then save the picture you made together"],
+      ["a", "Draw together"],
+      ["b", "One page, two pens"],
+      ["c", "Doodle together"],
+      ["d", "Draw on one page together, brush, bucket, pictures and all"],
+      [
+        "e",
+        "Draw on the same page at the same time, fill it in, add pictures, and keep what you made",
+      ],
     ],
     def: "a",
   },
   tagline: {
     label: "Page's tagline",
     choices: [
-      ["a", "Sketch it out, fill it in, one shared page where hearts begin"],
-      ["b", "Brush in hand, a page for two, draw it out, just me and you"],
-      ["c", "Doodle near, doodle far, one shared page wherever you are"],
+      ["a", "One page, two pens, a doodle that never ends"],
+      ["b", "Line by line, side by side, draw together far and wide"],
+      ["c", "Doodle near, doodle far, one page wherever you are"],
+      ["d", "One page, two pens, as long as you like"],
+      ["e", "Draw together, however far apart"],
     ],
     def: "a",
   },
-  loop: {
-    label: "Page's picture",
+  erase: {
+    label: "Picture's ending",
     choices: [
-      ["story", "Drawing, bucket, a picture turning, then the last look (16 s)"],
-      ["page", "The page only, drawing to the turned picture (12 s)"],
+      ["sweep", "You rub it all out in one big sweep"],
+      ["both", "You each rub out your own half"],
     ],
-    def: "story",
+    def: "sweep",
   },
   notyet: {
     label: "Pressed Finish",
@@ -141,10 +148,6 @@ export const MOMENTS = [
 export type Moment = (typeof MOMENTS)[number][0];
 /** The panel's list: the moments the owner wants to look at (round 5). */
 export const JUMPS: readonly Moment[] = [
-  "home",
-  "page",
-  "lobby",
-  "lobby-partner",
   "draw",
   "finish-partner",
   "paper-partner",

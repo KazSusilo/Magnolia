@@ -91,6 +91,7 @@ function parts() {
     retry: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
+    flattened: vi.fn(),
     destroy: vi.fn(),
   };
   const engine: PageEngineLike = {

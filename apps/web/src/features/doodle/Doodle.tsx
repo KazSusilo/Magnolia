@@ -62,11 +62,11 @@ export interface DoodleProps {
   cameras: { you: ReactNode; partner: ReactNode };
   /** A new step: keyboard focus goes to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** The clock your partner's pointer's `movedAt` is on (the page's: performance.now()). */
+  /** The clock your partner's pointer's `movedAt` is on (the sync's: Date.now()). */
   now?: () => number;
 }
 
-const pageClock = () => performance.now();
+const pageClock = () => Date.now();
 const isPreset = (hex: string) => BRUSH_PRESETS.some(([h]) => h === hex);
 
 function useMedia(q: string): boolean {

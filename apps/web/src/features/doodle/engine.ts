@@ -89,7 +89,7 @@ export function drawPaper(t: CanvasRenderingContext2D, paper: Paper, W: number, 
 // --- The engine ---
 
 /** Which of the engine's canvases is being made (so tests can tell them apart). */
-export type CanvasPurpose = "base" | "drawing" | "live" | "save";
+export type CanvasPurpose = "base" | "drawing" | "live" | "save" | "png";
 
 export interface PageEngineOptions {
   /** Makes a canvas of the given size (default: a `<canvas>` element). */
@@ -174,8 +174,17 @@ export class PageEngine implements PageEngineLike {
     t.drawImage(this.liveStrokes.length ? this.liveLayer() : this.drawing, 0, 0, W, H);
   }
 
-  drawingPng(): Promise<Blob> {
-    return this.opts.toPng(this.drawing);
+  drawingPng(entries?: readonly Entry[]): Promise<Blob> {
+    if (!entries) return this.opts.toPng(this.drawing);
+    // (After any update still waiting, so the base is the latest view's.) The base, then only the entries named
+    // (the numbered ones: never your waiting strokes), leaving out what's already merged into the base.
+    return this.queue.then(() => {
+      const c = this.opts.makeCanvas(DOODLE_W, DOODLE_H, "png");
+      const t = this.ctx(c);
+      t.drawImage(this.base, 0, 0);
+      for (const e of entries) if (!(e.seq !== null && e.seq <= this.mergedUpTo)) this.paint(t, e);
+      return this.opts.toPng(c);
+    });
   }
 
   savePng(): Promise<Blob> {

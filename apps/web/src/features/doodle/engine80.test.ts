@@ -696,6 +696,53 @@ describe("#80 P6, P13: showing, live strokes and the two PNGs", () => {
     expect(strokesOn(r, "drawing")).toEqual([0.1]);
   });
 
+  it("drawingPng(entries): the base and what's merged, then only those entries (never my waiting ones), no paper", async () => {
+    await r.engine.update(
+      view({
+        paper: { tone: "night", pattern: "lined" },
+        entries: [stroke(1, 1, 0.1), stroke(2, 2, 0.2), stroke(null, 9, 0.9, "guest")],
+        flattenUpTo: 1,
+        live: [live(0.7)],
+      }),
+    );
+    r.reset();
+    // The sync names the numbered ones (the merged 1 included: it's skipped, already in the base).
+    const png = await r.engine.drawingPng([stroke(1, 1, 0.1), stroke(2, 2, 0.2)]);
+    expect(await blobText(png)).toBe("png 1600x1200");
+    const p = callsOn(r, "png");
+    expect(p.filter((c) => c.op === "drawImage").map((c) => c.args)).toEqual([
+      [r.canvases.base, 0, 0],
+    ]);
+    expect(strokesOn(r, "png")).toEqual([0.2]);
+    expect(p.filter((c) => c.op === "fillRect")).toHaveLength(0);
+    // Nothing shown changes.
+    expect(callsOn(r, "drawing")).toHaveLength(0);
+  });
+
+  it("drawingPng(entries) waits for an update still loading its starting picture", async () => {
+    let open!: () => void;
+    const r2 = rig();
+    const slow = new Promise<void>((res) => (open = res));
+    const decode = r2.engine["opts"].decode;
+    r2.engine["opts"].decode = async (b) => {
+      await slow;
+      return decode(b);
+    };
+    void r2.engine.update(view({ base: new Blob(["start"]), baseKey: 5 }));
+    const png = r2.engine.drawingPng([stroke(3, 3, 0.3)]);
+    let done = false;
+    void png.then(() => (done = true));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(done).toBe(false);
+    open();
+    await png;
+    expect(callsOn(r2, "png", "drawImage").map((c) => c.args)).toEqual([[r2.canvases.base, 0, 0]]);
+    expect(strokesOn(r2, "png")).toEqual([0.3]);
+    // The base had the starting picture by then.
+    expect(callsOn(r2, "base", "drawImage")).toHaveLength(1);
+  });
+
   it("savePng: the paper and the drawing at 1600 × 1200, whatever the shown size, without live strokes", async () => {
     await r.engine.update(
       view({

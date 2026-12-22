@@ -6,6 +6,8 @@ import type { Role } from "@magnolia/shared";
 import { useEffect, useState } from "react";
 import type { RoomConnection } from "@/features/rooms/connection";
 import { Doodle, type DoodleProps } from "./Doodle";
+import { PageEngine } from "./engine";
+import { DoodleSync } from "./sync";
 import type { DoodleSyncLike, PageEngineLike } from "./types";
 
 /** What the sync and engine are made for: this room, your seat and the room's page number (P1). */
@@ -24,15 +26,20 @@ export interface DoodleParts {
 export type CreateDoodle = (setup: DoodleSetup) => DoodleParts | null;
 
 /**
- * ============================================================================================================
- * LEAD: THE PLUG-IN POINT. Make the real `DoodleSync` (slice c) and `PageEngine` (slice b) here, e.g.
- *   const engine = new PageEngine();
- *   const sync = new DoodleSync({ ...setup, ... });
- *   return { sync, engine };
- * Until then nothing is made, so the step shows only its heading.
- * ============================================================================================================
+ * The real ones: Doodle's sync (its own direct connection, the numbered list, the catch-up and the device copy) and
+ * the page engine, joined up: the engine tells the sync what it merged into its base (the flattening handshake), and
+ * the sync's page picture (the catch-up and the device copy) is the engine's, from the numbered entries only.
+ * Nothing until the room is on Doodle's step.
  */
-export const createDoodle: CreateDoodle = () => null;
+export const createDoodle: CreateDoodle = ({ connection }) => {
+  if (!connection) return null;
+  const s = connection.getState();
+  if (s.phase !== "in-room" || !s.booth.doodle) return null;
+  const sync = new DoodleSync(connection);
+  const engine = new PageEngine({ onFlattened: (upTo) => sync.flattened(upTo) });
+  sync.setPagePicture((entries) => engine.drawingPng(entries));
+  return { sync, engine };
+};
 
 export default function DoodleStep({
   setup,

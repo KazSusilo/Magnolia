@@ -46,6 +46,7 @@ function fakeSync(over: Partial<DoodleView> = {}) {
     retry: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
+    flattened: vi.fn(),
     destroy: vi.fn(),
   } satisfies DoodleSyncLike;
   const set = (p: Partial<DoodleView>) => {
@@ -461,7 +462,7 @@ describe("P14: the keys", () => {
   });
 
   it("P6: your partner's pointer stays the same size at any zoom (scaled by 1 ÷ the zoom)", () => {
-    setup({ pointer: { x: 0.5, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: 0 } });
+    setup({ pointer: { x: 0.5, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: Date.now() } });
     const area = document.querySelector("[data-page-area]") as HTMLElement;
     expect(area.style.getPropertyValue("--inv")).toBe("1");
     key("=", { ctrlKey: true });
@@ -538,7 +539,7 @@ describe("P8: Undo and Redo, from the view", () => {
 
 describe("P6: your partner's pointer", () => {
   it("over the page: a dot in their brush's colour ringed in their room colour, the tag Partner in their colour's ink", () => {
-    setup({ pointer: { x: 0.25, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: 0 } });
+    setup({ pointer: { x: 0.25, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: Date.now() } });
     const pen = screen.getByTestId("doodle-pen");
     expect(pen).toHaveAttribute("data-state", "on");
     expect(pen.style.left).toBe("25%");
@@ -555,7 +556,7 @@ describe("P6: your partner's pointer", () => {
 
   it("their name from the room when they've given one; the tag flips left near the right edge", () => {
     setup(
-      { pointer: { x: 0.9, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: 0 } },
+      { pointer: { x: 0.9, y: 0.5, colour: "#16a34a", tool: "brush", movedAt: Date.now() } },
       { partnerName: "Sam" },
     );
     const pen = screen.getByTestId("doodle-pen");

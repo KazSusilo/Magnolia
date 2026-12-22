@@ -1,6 +1,6 @@
 "use client";
 
-// MOCKUP (exp/doodle-mockups), rounds 1 to 6: the options to compare. Each is read from the page's address first
+// MOCKUP (exp/doodle-mockups), rounds 1 to 7: the options to compare. Each is read from the page's address first
 // (?cams=corners&tools=top…, so a screenshot can pick one) and then from this browser (the panel keeps them).
 import { useSyncExternalStore } from "react";
 
@@ -18,51 +18,34 @@ export const OPTIONS = {
   about: {
     label: "Lobby's about line",
     choices: [
-      ["a", "Draw together"],
-      ["b", "One page, two pens"],
-      ["c", "Doodle together"],
-      ["d", "Draw on one page together, brush, bucket, pictures and all"],
-      [
-        "e",
-        "Draw on the same page at the same time, fill it in, add pictures, and keep what you made",
-      ],
+      ["a", "Draw together on one page"],
+      ["b", "Make a picture together"],
+      ["c", "Draw anything together on one shared page"],
+      ["d", "Draw, colour and create together on one shared page"],
+      ["e", "Make a picture together on one shared page, and keep it"],
+      ["f", "Make a picture together on one shared page, wherever you both are, and keep what you make"],
     ],
-    def: "a",
+    def: "c",
   },
   tagline: {
     label: "Page's tagline",
     choices: [
-      ["a", "One page, two pens, a doodle that never ends"],
-      ["b", "Line by line, side by side, draw together far and wide"],
-      ["c", "Doodle near, doodle far, one page wherever you are"],
-      ["d", "One page, two pens, as long as you like"],
-      ["e", "Draw together, however far apart"],
+      ["a", "Sketch a line, add a heart, one page together, miles apart"],
+      ["b", "Pick a colour, start a scene, one page with the miles between"],
+      ["c", "Scribble here, sketch it there, one shared page from anywhere"],
+      ["d", "Brush in hand, a page for two, every line from me to you"],
+      ["e", "Start a doodle, watch it grow, one shared page wherever you go"],
+      ["f", "Draw the sun, paint the sky, one page together, you and I"],
     ],
     def: "a",
   },
   erase: {
     label: "Picture's ending",
     choices: [
-      ["sweep", "You rub it all out in one big sweep"],
-      ["both", "You each rub out your own half"],
+      ["sweep", "You rub the whole page out"],
+      ["ripple", "Clear page: a ripple wipes it clean"],
     ],
     def: "sweep",
-  },
-  notyet: {
-    label: "Pressed Finish",
-    choices: [
-      ["yellow", 'Stays yellow, "Not yet"'],
-      ["lilac", 'Turns lilac, "Not yet"'],
-    ],
-    def: "yellow",
-  },
-  pick: {
-    label: "Select picks up",
-    choices: [
-      ["all", "Everything inside the box (yours and theirs)"],
-      ["mine", "Only your own lines and pictures"],
-    ],
-    def: "all",
   },
 } as const satisfies Record<
   string,

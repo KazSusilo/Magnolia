@@ -1,6 +1,8 @@
 "use client";
-/* eslint-disable react-hooks/refs, react-hooks/immutability, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
+/* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, react-hooks/purity, @next/next/no-img-element -- (a mockup: the panel's jumps set state directly, and the drawing lives in refs) */
 
+// Round 7: a pressed Finish (and Keep drawing) always turns lilac, "Not yet"; select always takes everything in the box,
+// your partner's lines too (no switches for either).
 // MOCKUP (exp/doodle-mockups), rounds 4 and 5: Doodle in a room: the glass bar, both cameras stacked in the left column with
 // the controls under them, and one shared 4:3 page on the right (its own pixels 1,600 × 1,200, shown scaled to fit;
 // the saved picture is always 1,600 × 1,200). A pretend partner ("Sam", or "Your partner" without a name: the panel switches it) draws
@@ -228,13 +230,16 @@ export function DoodleMockup() {
 }
 
 function DoodleRoom() {
-  const pickMode = useOption("pick");
+  // Round 7, locked in: select picks up everything inside the box, your partner's lines too. (The "only yours" code
+  // below stays for the record; it's never used.)
+  const pickMode = "all" as "all" | "mine";
   const partnerName = useOption("name") === "named" ? NAME : "";
   /** "Sam", or "Your partner" at the start of a sentence and "your partner" inside one; "Partner" on a tag. */
   const Who = partnerName || "Your partner";
   const whoIn = partnerName || "your partner";
   const tag = partnerName || "Partner";
-  const notYet = useOption("notyet");
+  // Round 7, locked in: a pressed Finish (and the last look's Keep drawing) turns lilac, "Not yet".
+  const notYet = "lilac" as const;
   const touch = useTouch();
   const desktop = useMedia("(min-width: 1024px)");
   const kind: Kind = desktop ? "stack" : "phone";

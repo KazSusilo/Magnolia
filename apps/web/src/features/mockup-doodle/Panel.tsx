@@ -57,7 +57,7 @@ export function MockupPanel() {
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="rounded-full bg-foreground px-2.5 py-1 text-background">
-          MOCKUP · Doodle round 6
+          MOCKUP · Doodle round 7
         </span>
         {/* Round 6: the mockup's own screens (Home with Doodle live, Doodle's page, the lobby, the drawing). */}
         {(

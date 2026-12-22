@@ -121,6 +121,16 @@ async function buildAll(code: string, max = 300) {
   throw new Error("still building after " + max + " alarms");
 }
 
+/** Waits (real time) until the room has no alarm due by the test's clock: its chained "now" slices all run. */
+async function builtOnItsOwn(code: string) {
+  for (let i = 0; i < 1000; i++) {
+    const at = await alarmAt(code);
+    if (at === null || at > now) return;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error("still building after 10 s");
+}
+
 /** Makes a seat's connection look silent (nothing heard from it for ages). */
 async function goSilent(code: string, seat: number) {
   await runInDurableObject(roomStub(code), async (_i, state) => {
@@ -176,8 +186,9 @@ async function playing(level: Level = "normal") {
   const started = await untilBoth(room, (b) => game(b).screen === "round");
   // (#80, a flake since #74: the piles are built one slice an alarm, chained "now". On a slow machine some were still
   // waiting when a test moved the clock 61 s on; the next one then ran the room's time-up and ended the round
-  // underneath the test. So they're all built here, before any test moves the clock.)
-  await buildAll(room.code);
+  // underneath the test. So the room finishes building here, on its own alarms, before any test moves the clock.
+  // Not by running them by hand: that can run one the runtime is already running.)
+  await builtOnItsOwn(room.code);
   // (#73, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
   later(500);
   return { room, started, pressed };

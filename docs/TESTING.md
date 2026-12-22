@@ -600,6 +600,10 @@ counts": the round was already gone). It was there on `main` too (the whole room
 failed 2 of 5 times on the laptop). The cause: since #74 the room builds its piles one slice an alarm, chained "now";
 the tests' `playing()` returned as soon as the round showed, so on a slow machine some slices were still waiting when
 a test moved the clock 61 s on, and the next one ran the room's time-up and ended the round under the test (shown by
-running that alarm by hand there: the same error, every time). `playing()` now builds every pile first (`buildAll`),
-before any test moves the clock. Seen once more on `main` in the same runs, not yet looked into: Suit Yourself's
+running that alarm by hand there: the same error, every time). `playing()` now waits for the room to finish building on
+its own alarms before any test moves the clock (not by running them by hand: the first try did, and a test then
+found its alarm gone, once on CI: running one by hand can run one the runtime is already running). Seen once more on `main` in the same runs, not yet looked into: Suit Yourself's
 "the deck's order never reaches a browser" (`suitYourself59.test.ts`).
+
+**Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
+(Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

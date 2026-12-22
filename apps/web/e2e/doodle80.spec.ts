@@ -48,6 +48,8 @@ const sheet = (p: Page) => p.getByLabel("The page you both draw on");
 
 /** Draws a stroke across the page, from (x0, y0) to (x1, y1) as fractions of it. */
 async function stroke(p: Page, x0 = 0.3, y0 = 0.4, x1 = 0.7, y1 = 0.6) {
+  // (Safari doesn't draw a page behind another: each screen to the front first, as #75's tests do.)
+  await p.bringToFront();
   const box = await sheet(p).boundingBox();
   if (!box) throw new Error("no page");
   const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
@@ -59,7 +61,10 @@ async function stroke(p: Page, x0 = 0.3, y0 = 0.4, x1 = 0.7, y1 = 0.6) {
 }
 
 /** How many of the page's pixels are drawn on (not the white paper), read off the canvas you see. */
-function inked(p: Page) {
+async function inked(p: Page) {
+  await p.bringToFront();
+  // (A frame for it to draw, now that it's in front.)
+  await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
   return p.evaluate(() => {
     const c = document.querySelector<HTMLCanvasElement>("canvas[data-page]");
     const g = c?.getContext("2d");

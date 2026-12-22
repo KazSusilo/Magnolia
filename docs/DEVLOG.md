@@ -2192,3 +2192,43 @@ took 40 (the give-up is 400). Mutations: 30 planted, 28 caught. Of the survivors
 test; and 1 can't make a difference today (rule 5 on a one-high block: none hid a cube in 30,651). An
 independent review: 1 high (the reload), 2 medium (two tests missing or too weak), 4 low; all fixed. Browser tests: Stacked's on the laptop in Chrome and Firefox (17 passed: whole games in Chrome, the smoke test in both, #75's lanes), the rest on CI. Still to do before merging: the preview deploy's check of the real alarm CPU time and the time between
 chained alarms (P11).
+
+## 51. Doodle, part 1: the shared page
+
+**When:** PR opened 2026-12-22 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+owner)
+
+**What:** Doodle's first part: once you've both pressed Ready on it, a blank page you both draw on, live, with the
+brush and eraser, sizes and colours, undo and redo (your own last 100), zoom and pan, your partner's pointer, and
+Save as picture. The drawing goes straight between your browsers over its own data-only connection (no camera
+needed), never through the room. Each browser keeps a copy of the page on the device, so a reload gets it back.
+Behind the preview switch until part 3 makes Doodle live.
+
+**Story beats:**
+
+1. The owner's answers to the spec: no camera needed ("No need to warn it's fine"), undo 100, drawing while your
+   partner is away; then, the same day, a copy on each device (IndexedDB, 8 MB, at most once a second, cleared on
+   Leave, when the room ends and after 8 hours).
+2. Built as a swarm: the shared rules (messages, the host-numbered list, the limits) first, then four slices at
+   once in their own branches (the page engine, the connection and sync with the device copy, the screen from the
+   mockup, the room), each tests first, joined up by the lead.
+3. One order for both: the host's browser numbers every action and your own sit on top until their number comes
+   back, so both pages always end the same; the two saved PNGs are byte-for-byte equal in the browser tests.
+4. Cost: drawing sends nothing to the room (the browser tests record every message: only the keep-alive while
+   drawing); setting up the connection is about 20 small messages. There's no relay yet, so nothing can bill.
+5. The independent review's high: the screen replaced the page picture with one that held your own waiting strokes,
+   so a reload could draw them twice. Seven more (a forged "own" Clear got past the checks, a catch-up could wait
+   forever, heavy finished strokes weren't limited, waiting actions were lost on a reload, a resent action could be
+   numbered twice, two lists grew without limit, a hello could reach a new person in an empty seat): all fixed, each
+   seen failing first.
+6. The fidelity check against the mockup, light and dark, 1280 × 800, 1200 × 800 and a phone: one bug, the top bar
+   12 px low (a sticky bar inside Doodle's padded window), fixed; the rest matched by measurement.
+7. The browser tests run on a second copy of the site with only Doodle switched on, as #71 did; the lane check
+   holds it to the same lanes as a live game.
+
+**Numbers:** shared 744 + the 99 statistics tests, realtime 939, web 1,784, all passing (`pnpm check`). Seen
+failing first: every slice's tests (slice c 79 of 83 against empty stubs; the 4 that passed are things a stub
+rightly doesn't do), the 4 browser tests (no page before the parts were joined up), the joining-up's 6, the review's
+fixes and the top bar. Mutations: 148 planted across the slices, the joining-up, the room and the review's fixes, 146
+caught; 1 equivalent (it can't change anything) and 1 in dead code (removed). Browser tests on the laptop in Chrome
+and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI.

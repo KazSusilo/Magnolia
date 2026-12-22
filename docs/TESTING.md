@@ -573,3 +573,22 @@ the caps, the brake) runs in Cloudflare's own runtime (`apps/realtime/test/stack
 year ahead, so the test runner's real alarms never go off by themselves and every alarm is run and counted by the
 test. Known gap: the CPU time of a slice on Cloudflare can't be measured in tests (the clock stands still); it's
 counted in checks, measured on the laptop (2.6 ms at the most), and checked on the preview deploy.
+
+## Two browsers drawing, on a preview copy of the site (#80)
+
+**The preview copy.** Doodle part 1 is behind the preview switch, so the browser tests build the site twice: the
+usual copy (Doodle "Coming soon", as everyone sees it) and a second one with only Doodle switched on (port 3102, its
+own room server on 8791), as #71 did for Stacked. Only `e2e/doodle80.spec.ts` and the progress screenshots
+(`screenshots-80`) use it. The lane check (#75) holds the games the preview copy switches on to the same lanes as
+live ones: Doodle's one `@smoke` test (two people draw, each one's stroke on both screens) runs in all four browsers,
+its `@game` tests (the fit at 1280 × 800, 1200 × 800 and a phone; undo on both and identical 1600 × 1200 saves; a
+reload of the guest then the host getting the page back) in Chrome only. No camera is needed, so none of them is in
+the `@media` lane.
+
+**What they read.** The page's own pixels: how many aren't the white paper (the brush starts in your room colour),
+on both screens. **The cost check:** every message both browsers send to the room is recorded from the start, and
+while they draw nothing but the keep-alive goes (drawing never wakes the room).
+
+**What only the unit tests check** (no real network can be made to misbehave on cue): a partner who floods, forges or
+cuts off, a lost number, a catch-up that never comes, the device copy's limits and sweep (IndexedDB isn't in jsdom:
+the same code runs against an in-memory store), and two real syncs talking over a pretend channel.

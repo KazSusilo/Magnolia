@@ -958,3 +958,24 @@ shortcut); the statistics tests running; `docs/specs/74-stacked-random.md`.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/74-stacked-random.md`; the `progress/74-stacked-random` tag
 when it merges.
+
+## Chapter 41: Doodle, part 1: one page for two (#80)
+
+**Goal:** draw together on one page, live, from anywhere, without needing the camera, and both end up with exactly
+the same picture.
+
+**Key moments**
+
+- The owner's answers: no camera needed (and no warning), undo 100, drawing while your partner is away, and then the
+  same day a copy on each device so a reload keeps the page.
+- Built as a swarm: the shared rules first, then the page engine, the connection and sync, the screen and the room
+  in parallel, joined up by the lead.
+- The independent review's high: the catch-up picture held your own unnumbered strokes, so a reload could draw them
+  twice. Seven more findings (a forged "own" Clear, a catch-up that could wait forever, heavy strokes that weren't
+  limited), all fixed test-first.
+- The fidelity check: one bug, the top bar 12 px low; everything else matched to the pixel.
+
+**Show on screen:** two browsers drawing, each stroke appearing on the other as it's drawn; a reload getting the page
+back; the two saved PNGs being byte-for-byte the same; `docs/progress/80-doodle/` next to the mockup.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/80-doodle.md`; the `progress/80-doodle` tag when it merges.

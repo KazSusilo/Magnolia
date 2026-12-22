@@ -1,6 +1,6 @@
 # 80: Doodle (draw together)
 
-**Status:** Agreed (the owner, 2026-12-22); part 1 being built in #80 · **PRs:** part 1 (#80: the shared page), part
+**Status:** Agreed (the owner, 2026-12-22); part 1 built in #80 · **PRs:** part 1 (#80: the shared page), part
 2 (the pixel tools and pictures), part 3 (agreeing, the end, live); their numbers are set when they open ·
 **Version:** 1.5.0 when part 3 ships (the owner; each part's title starts `feat:`)
 
@@ -151,12 +151,19 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
     MB: the page's raw pixels are 7.68 MB, so it always fits) and the paper.
   - After a whole-page catch-up, **both** undo lists start again from that point (Decisions).
   - Your own actions that hadn't been numbered yet are sent again once you've caught up, and numbered then (the
-    host ignores a copy it already has).
+    host ignores a copy it already has: it remembers the last **500** guest actions it numbered, in its device copy
+    too, so a reload doesn't number one twice).
+  - An action counts as yours only by your browser's own records (never by what the message says): one that claims
+    to be yours but isn't is checked like your partner's, so a forged Clear or paper change is refused.
+  - **Waiting for a catch-up that never comes:** if nothing of it arrives for **15 seconds**, "Couldn't connect to
+    your partner to draw together" with **Try again** (a fresh connection). A browser that can't send a page (its
+    4 an hour used up) changes nothing on its own page either.
   - **The host's browser numbers only once it's caught up:** a host that reloads waits to hear from the guest (or
     that the guest has nothing) before it numbers anything, so two different pages can't both be "page 1".
   - **A copy on each device** (the owner, D6): each browser keeps its own copy of the page in the browser's own
     storage (IndexedDB; never on our servers): the drawing as one PNG (pictures included), its number, the paper and
-    the page number, at most **8 MB** (the catch-up's size), written after each finished action, **at most once a
+    the page number, your actions still waiting for a number (left out if the copy would go over 8 MB) and, on the
+    host, the guest actions it numbered last (above), at most **8 MB** (the catch-up's size), written after each finished action, **at most once a
     second** (after the last change). It's keyed to the room's code and your seat, so another room or the other seat
     never sees it.
     - **Restored** only into the same room, the same seat and the same page number (a reload, or both of you coming
@@ -183,7 +190,8 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
     Doodle setup messages (tested by counting them).
   - **A different person in your partner's seat** (a new device, or a stranger with the code) ends it, as the call
     (#47): the page stays on your screen, the line "Someone new took your partner's seat" with a **Draw with them**
-    button shows, and nothing is sent to them until you press it.
+    button shows, and nothing is sent to them until you press it (also when your partner had left and someone else
+    then sits down: nothing goes out before the room says it's someone new).
   - Your partner's browser can see your network address (roughly your city), as on a call; the privacy notice says
     so (SECURITY.md).
   - Until it's connected you can draw on your own page (P10's waiting actions); when it connects, the pages join
@@ -192,7 +200,11 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
 - **P12. Limits on the channel, both ways.** Each browser keeps to these when it sends, and counts what arrives:
   - Live (strokes and the pointer): at most 20 messages and 120 points a second; a stroke at most 5,000 points (a
     longer one is finished and a new one carries on from its last point).
-  - At most 20 finished actions a second.
+  - At most 20 finished actions a second, and **20,000 points in finished strokes every 10 seconds** (a fast honest
+    drawer makes about 7,400).
+  - **The catch-up's burst is free:** the actions missed (up to 200) plus up to 300 waiting, once, when you join;
+    it ends at your partner's first live stroke or pointer. Your live strokes and pointer start only once you've
+    caught up.
   - The heavy things (fills, cuts, pictures, lifts, P15–P19): at most **4 MB at once, then 1 MB a minute** per person
     (part 2).
   - A whole-page catch-up: at most 1 each time the channel opens, and 4 an hour, from each person.
@@ -562,7 +574,7 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
 | P7      | shared (the numbered list as a pure model: host and guest, pending on top, in-order, a guest's number ignored, malformed messages); `@game` (both saves identical in Chrome; in Firefox, identical but stroke edges) (1) |
 | P8      | shared (own only, 100 and 101, Redo on top, a new action empties Redo, multi-step as one, an undo for someone else's ignored) (1); `@game` (undo shows on both) (1)                                                      |
 | P9      | web (zoom steps, 100 % and 400 %, Fit, the chip, keys, pinch); e2e `@game` (pinch on a phone-sized page) (1)                                                                                                             |
-| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@game` (a reload mid-drawing gets the page back; both closed: blank) (1)                             |
+| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@game` (a reload mid-drawing, the guest's then the host's, gets the page back) (1)                   |
 | P11     | web (no connection before both are in Doodle; a new person ends it; Draw with them; Try again); realtime (Doodle setup messages passed only in Doodle); `@smoke` (two people draw, every browser, no camera) (1)         |
 | P12     | shared (each allowance at, one over, after its window; 2× cuts off; a stroke at 5,000 points carries on); realtime (a drawing message refused) (1)                                                                       |
 | P13     | web (1600 × 1200, the paper in it, the name, the toast); `@game` (the file is a 1600 × 1200 PNG) (1)                                                                                                                     |
@@ -574,6 +586,19 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
 | P24     | realtime (Finish both, Keep drawing, Lobby, the clash, alone after 30 s, a reload onto the last look); web (the last look's layouts and lines); `@smoke` (Finish to Lobby, every browser) (3)                            |
 | P25–P27 | web (the card, sixth, blue, 3 and 3; the page's words; the loop's every moment, silent, still, off screen and hidden); e2e (card to page to a room on Doodle; a phone) (3)                                               |
 | P28     | web (in All and Co-op, the lists agree, Random lands on it with its number fixed; the events, `doodle_done` once from the host, the allow-list); realtime (picked and rolled with no switch) (3)                         |
+
+## Part 1, as built (#80)
+
+- **Where it lives:** `packages/shared/src/doodle.ts` (the messages and points), `doodleLedger.ts` (the numbered
+  list, undo, catch-up), `doodleMeter.ts` (P12's limits); `apps/realtime/src/room.ts` (Ready to the page, the page
+  number, the setup messages only in Doodle); `apps/web/src/features/doodle/`: `link.ts` and `doodleConnection.ts`
+  (the data-only connection, P11), `sync.ts` (the list over the channel, live strokes, the pointer, the catch-up),
+  `copy.ts` (the device copy, P10), `engine.ts` and `view.ts` (drawing the page, zoom and pan), `Doodle.tsx`,
+  `Toolbar.tsx`, `Pen.tsx`, `parts.tsx`, `geometry.ts` (the screen), `DoodleStep.tsx` (joins them up).
+- **Behind the preview switch** (`PREVIEW_ACTIVITIES` / `NEXT_PUBLIC_PREVIEW_ACTIVITIES` = `draw`) until part 3. The
+  browser tests run on a second copy of the site with only Doodle switched on (as #71 did: ports 3102 and 8791).
+- **Part 2 and 3 buttons** (Select, Paint bucket, Colour picker, Magic wand, Paper, Clear, Add picture, Finish) show
+  greyed and disabled.
 
 ## Changes
 
@@ -591,3 +616,28 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   browser's ids for its actions start at a random number, so a reloaded browser's new actions are never mistaken for
   copies of its old ones. A partner's Clear or paper change is never accepted in part 1 (part 3 adds the agreement),
   and part 1's screen sends neither.
+- 2026-12-22 (part 1, as built): the choices made while building, closest to the mockup:
+  - The hex field takes only `#RRGGBB` ("Use #RRGGBB"); the mockup also took `RRGGBB` and `#RGB`.
+  - Every key is ignored with Alt held (P14), not only while typing.
+  - "Drawing paused" stays as a line at the top for the rest of the connection, not a 3-second toast (it stays
+    true).
+  - The saved file's date is your own local date.
+  - Save leaves out strokes still being drawn (live), so both saves match (P7).
+  - The grid paper draws 30 columns, as the mockup's own loop does.
+  - Your partner's pointer isn't sent while you draw (your live line shows where you are), so it never eats the
+    20-a-second budget; Undo and Redo are ignored mid-stroke; a partner can have at most 2 live strokes on your
+    screen.
+  - A room record in Doodle stays under 2,048 bytes for real names and page numbers; the made-up worst case (every
+    field at its largest) was already about 2,110 bytes before Doodle and is about 64 bytes more with it (Cloudflare's
+    limit is 16,384).
+- 2026-12-22 (part 1, the review and the fidelity check): the independent review found 1 high, 2 medium-high or
+  medium and 5 lower; all fixed, each with a test seen failing first: the page picture held your waiting strokes
+  (now only the numbered ones); a page that couldn't be sent left your partner waiting forever (now the sender
+  checks first, and 15 s with nothing shows Try again); a forged "own" action got past the checks (now only your
+  own records count); a resent action could be numbered twice after a host reload (the host remembers the last 500);
+  finished strokes' points weren't limited (now 20,000 every 10 s, and the free burst only for the catch-up); waiting
+  actions were lost on a reload (now in the device copy); some lists grew without limit (now capped); a hello could
+  reach a new person in an empty seat (now nothing does). The fidelity check: the top bar sat 12 px low on Doodle's
+  screen (fixed); on a phone the camera tiles are the room's own (22 px corners and a 28 px name tag, the mockup's
+  16 px and 24 px) and, as everywhere in the room, only your camera's button shows (no mic button: the mic is never
+  asked for) and no time (time only in the lobby, P2): kept, for the same tiles on every step.

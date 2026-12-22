@@ -92,6 +92,27 @@ describe("limits", () => {
       sizeLabelMs: 3_000,
       maxIceRestarts: 3,
       maxPartnerSessionsPerMinute: 5,
+      // Doodle (#80 P6, P8, P10, P12)
+      doodleLiveMessagesPerSecond: 20,
+      doodleLivePointsPerSecond: 120,
+      doodleMaxStrokePoints: 5000,
+      doodleActionsPerSecond: 20,
+      doodleUndoDepth: 100,
+      doodleKeptActions: 200,
+      doodleKeptBytes: 16_777_216, // 16 MiB
+      doodleWaitingActions: 300,
+      doodleCatchUpBytes: 8_388_608, // 8 MiB
+      doodleCatchUpsPerHour: 4,
+      doodleRequestsPerSecond: 1,
+      doodleCutOffFactor: 2,
+      doodleHeavyBurstBytes: 4_194_304, // 4 MiB (part 2)
+      doodleHeavyBytesPerMinute: 1_048_576, // 1 MiB (part 2)
+      doodleMessageChars: 32_768, // a 5,000-point stroke is ~26.7 KB of text
+      doodleChunkBytes: 16_384,
+      doodleBufferBytes: 1_048_576,
+      doodleCopyWriteGapMs: 1000,
+      doodleCopyMaxAgeMs: 28_800_000, // 8 h
+      doodlePointerPerSecond: 20,
       // Later PRs
       turnMonthlyCutoffGb: 900,
       turnCredentialTtlSeconds: 7200, // 2 h

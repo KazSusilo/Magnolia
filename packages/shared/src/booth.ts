@@ -4,6 +4,7 @@ import { ColourIdSchema } from "./colours";
 import { ColourMatchStateSchema } from "./colourMatch";
 import { DialedInStateSchema } from "./dialedIn";
 import { StackedStateSchema } from "./stacked";
+import { DoodleStateSchema } from "./doodle";
 import { SuitStateSchema } from "./suitYourself";
 import { ActivityIdSchema, RollTabSchema, TimeOffsetSchema } from "./lobby";
 import { MAX_NAME_LENGTH } from "./names";
@@ -72,7 +73,13 @@ export const LayoutIdSchema = z.enum(LAYOUTS.map((l) => l.id) as [LayoutId, ...L
 export const STEPS = ["layout", "shoot", "pick", "style", "done"] as const;
 /** Where the room is: the lobby (#20), a step of the Photobooth, or Colour Match (#55: one step, its own screens). */
 export type Step =
-  "lobby" | (typeof STEPS)[number] | "colour-match" | "suit-yourself" | "dialed-in" | "stacked";
+  | "lobby"
+  | (typeof STEPS)[number]
+  | "colour-match"
+  | "suit-yourself"
+  | "dialed-in"
+  | "stacked"
+  | "draw";
 
 /** Photos taken beyond the layout's, so the Pick step has a choice. */
 export const EXTRA_PHOTOS = 2;
@@ -168,7 +175,15 @@ export const BoothStateSchema = z.object({
   layout: LayoutIdSchema,
   /** Who's on the left on BOTH screens (Swap sides flips it). */
   left: z.enum(["host", "guest"]),
-  step: z.enum(["lobby", ...STEPS, "colour-match", "suit-yourself", "dialed-in", "stacked"]),
+  step: z.enum([
+    "lobby",
+    ...STEPS,
+    "colour-match",
+    "suit-yourself",
+    "dialed-in",
+    "stacked",
+    "draw",
+  ]),
   /** Who has pressed Ready on this step (both: you move on together). */
   ready: z.object({ host: z.boolean(), guest: z.boolean() }),
   /**
@@ -209,6 +224,8 @@ export const BoothStateSchema = z.object({
   dialedIn: DialedInStateSchema.nullable().default(null),
   /** Stacked (#68): the settings, the round, the totals; null unless you're in it. */
   stacked: StackedStateSchema.nullable().default(null),
+  /** Doodle (#80): its page number and screen (the drawing itself never reaches the room); null unless you're in it. */
+  doodle: DoodleStateSchema.nullable().default(null),
 });
 export type BoothState = z.infer<typeof BoothStateSchema>;
 
@@ -238,6 +255,7 @@ export const DEFAULT_BOOTH: BoothState = {
   suitYourself: null,
   dialedIn: null,
   stacked: null,
+  doodle: null,
 };
 
 export function layoutName(id: LayoutId): string {

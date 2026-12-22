@@ -252,6 +252,49 @@ export const LIMITS = {
   /** New video sessions accepted from a partner per minute (each makes your browser rebuild the call). */
   maxPartnerSessionsPerMinute: 5,
 
+  // --- Doodle (#80) ---
+  // The drawing goes straight between the two browsers (a data channel), never through the room. Each browser keeps
+  // to these when it sends and counts what arrives; a partner past `doodleCutOffFactor` × any of them is cut off for
+  // the rest of that connection (P12). None of these cost us anything: they keep an honest page small and fast.
+  /** Live strokes and the pointer, a second: messages and points (P6, P12). */
+  doodleLiveMessagesPerSecond: 20,
+  doodleLivePointsPerSecond: 120,
+  /** The most points one stroke has; a longer one is finished and a new one carries on from its last point. */
+  doodleMaxStrokePoints: 5000,
+  /** Finished actions a second (P12). */
+  doodleActionsPerSecond: 20,
+  /** How far back Undo goes: your last 100 actions (P8, D4). Older ones are flattened into the page. */
+  doodleUndoDepth: 100,
+  /** The actions kept to catch a partner up after a reload or drop (P10); further back, one whole page. */
+  doodleKeptActions: 200,
+  doodleKeptBytes: 16 * 1024 * 1024,
+  /** Actions that may wait while your partner is away (P10, D3); then the tools wait. */
+  doodleWaitingActions: 300,
+  /** A whole-page catch-up (a PNG of the drawing: its raw pixels are 7.68 MB, so it always fits). */
+  doodleCatchUpBytes: 8 * 1024 * 1024,
+  /** Whole-page catch-ups from one person: 1 each time the channel opens, and 4 an hour. */
+  doodleCatchUpsPerHour: 4,
+  /** Requests (Clear, Paper: part 3), a second. */
+  doodleRequestsPerSecond: 1,
+  /** A partner past this many times any limit is cut off (P12). */
+  doodleCutOffFactor: 2,
+  /** The heavy things (fills, cuts, pictures, lifts: part 2): 4 MB at once, then 1 MB a minute. */
+  doodleHeavyBurstBytes: 4 * 1024 * 1024,
+  doodleHeavyBytesPerMinute: 1024 * 1024,
+  /**
+   * The longest text message on the channel. A stroke of 5,000 points is ~26.7 KB of text (4 bytes a point, in
+   * base64), so 32 KB: 16 KB would refuse the spec's longest stroke.
+   */
+  doodleMessageChars: 32 * 1024,
+  /** The pieces a whole page is sent in (bytes), and how much may wait in the channel before sending pauses. */
+  doodleChunkBytes: 16 * 1024,
+  doodleBufferBytes: 1024 * 1024,
+  /** The device copy (P10, D6): written at most once a second; kept at most 8 hours (a room's longest life). */
+  doodleCopyWriteGapMs: 1000,
+  doodleCopyMaxAgeMs: 8 * 60 * 60 * 1000,
+  /** Your pointer's position, a second, at most (it counts as live, above). */
+  doodlePointerPerSecond: 20,
+
   // --- Later PRs ---
   /** Stop handing out TURN relay credentials past this much monthly egress. */
   turnMonthlyCutoffGb: 900,

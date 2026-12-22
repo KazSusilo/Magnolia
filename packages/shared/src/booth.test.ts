@@ -34,6 +34,8 @@ describe("the layouts (as agreed: written out here, not read from the code)", ()
       dialedIn: null,
       // #68: nor a Stacked game.
       stacked: null,
+      // #80: nor a Doodle page.
+      doodle: null,
       // #20 P1, P2: a new room starts in the lobby, the Photobooth chosen; no colours or names yet (each
       // person's is set when they arrive, P14).
       activity: "photobooth",
@@ -120,6 +122,8 @@ describe("booth messages", () => {
     dialedIn: null,
     // #68: nor a Stacked game.
     stacked: null,
+    // #80: nor a Doodle page.
+    doodle: null,
     activity: "photobooth",
     picks: { host: "photobooth", guest: "draw" },
     times: { host: 540, guest: null },

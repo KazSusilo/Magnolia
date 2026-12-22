@@ -44,6 +44,7 @@ spec is the agreement for one PR.
 | #68                     | [Stacked (the counting game)](68-stacked.md)                                                                          | Implemented in #68, #71, #73                |
 | #74                     | [Stacked, a new pile every round](74-stacked-random.md)                                                               | Implemented in #74                          |
 | #75                     | [Faster, steadier browser tests (games in Chrome, a test-only fast clock, the flaky tests fixed)](75-faster-tests.md) | Implemented in #75                          |
+| #80                     | [Doodle (draw together)](80-doodle.md)                                                                                | Draft                                       |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

@@ -592,3 +592,14 @@ while they draw nothing but the keep-alive goes (drawing never wakes the room).
 **What only the unit tests check** (no real network can be made to misbehave on cue): a partner who floods, forges or
 cuts off, a lost number, a catch-up that never comes, the device copy's limits and sweep (IndexedDB isn't in jsdom:
 the same code runs against an in-memory store), and two real syncs talking over a pretend channel.
+
+## A flake from Stacked's slices, fixed at its cause (#80)
+
+CI failed twice in a row in `apps/realtime/test/stacked68.test.ts` ("a lock-in up to 1 s after the 60 s still
+counts": the round was already gone). It was there on `main` too (the whole room suite under coverage, as CI runs it,
+failed 2 of 5 times on the laptop). The cause: since #74 the room builds its piles one slice an alarm, chained "now";
+the tests' `playing()` returned as soon as the round showed, so on a slow machine some slices were still waiting when
+a test moved the clock 61 s on, and the next one ran the room's time-up and ended the round under the test (shown by
+running that alarm by hand there: the same error, every time). `playing()` now builds every pile first (`buildAll`),
+before any test moves the clock. Seen once more on `main` in the same runs, not yet looked into: Suit Yourself's
+"the deck's order never reaches a browser" (`suitYourself59.test.ts`).

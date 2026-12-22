@@ -174,6 +174,10 @@ async function playing(level: Level = "normal") {
   const pressed = now;
   ready(room.guest, level);
   const started = await untilBoth(room, (b) => game(b).screen === "round");
+  // (#80, a flake since #74: the piles are built one slice an alarm, chained "now". On a slow machine some were still
+  // waiting when a test moved the clock 61 s on; the next one then ran the room's time-up and ended the round
+  // underneath the test. So they're all built here, before any test moves the clock.)
+  await buildAll(room.code);
   // (#73, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
   later(500);
   return { room, started, pressed };

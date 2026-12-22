@@ -174,8 +174,8 @@ export function Doodle({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSv(sync.getView());
     void paint();
-    // The catch-up and the device copy (P10): the drawing alone, made by the engine.
-    sync.setPagePicture(() => engine.drawingPng());
+    // (The catch-up and the device copy's picture is set where the sync and engine are made, DoodleStep.tsx: from the
+    // numbered entries only, never your waiting strokes. #80 review.)
     return () => {
       gone = true;
       off();

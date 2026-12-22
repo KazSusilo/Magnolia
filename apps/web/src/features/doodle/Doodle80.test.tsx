@@ -181,12 +181,9 @@ describe("P2, P14: the room", () => {
     expect(engine.drawTo.mock.calls.length).toBeGreaterThan(n);
   });
 
-  it("P10: the sync gets the page's picture from the engine (the drawing alone) for the catch-up", async () => {
-    const { sync, engine } = setup();
-    expect(sync.setPagePicture).toHaveBeenCalledTimes(1);
-    const make = sync.setPagePicture.mock.calls[0]![0] as () => Promise<Blob>;
-    await make();
-    expect(engine.drawingPng).toHaveBeenCalledTimes(1);
+  it("P10: the screen never replaces the sync's page picture (made where both are made, from the numbered entries only)", () => {
+    const { sync } = setup();
+    expect(sync.setPagePicture).not.toHaveBeenCalled();
   });
 });
 

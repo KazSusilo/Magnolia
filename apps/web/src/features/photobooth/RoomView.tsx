@@ -727,7 +727,11 @@ function InRoom({
       className={`relative flex flex-1 flex-col ${inDraw ? "min-h-0" : ""} ${inLobby || shown.step === "layout" ? "" : "compact-tiles"}`}
     >
       {/* The top bar on every room screen (#20 P5): Leave room; the steps (in an activity); Room and the code. */}
-      <header className="glass-bar sticky top-3 z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]">
+      {/* (#80 fidelity: Doodle's window never scrolls, so its bar isn't sticky: sticky inside its padded wrapper sat it
+          12 px low.) */}
+      <header
+        className={`glass-bar ${inDraw ? "relative" : "sticky top-3"} z-40 -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-[28px] px-3 py-3 sm:-mx-5 sm:px-6 sm:py-3.5 lg:grid lg:grid-cols-[auto_1fr_auto]`}
+      >
         <span className="pt-0.5 pb-1 font-hand text-[28px] leading-none font-bold sm:text-[34px]">
           Magnolia
         </span>

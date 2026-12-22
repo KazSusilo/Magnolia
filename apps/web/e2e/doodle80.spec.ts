@@ -118,6 +118,9 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       const { sam } = await inDoodle(page, browser, LAPTOP, { width: 390, height: 844 });
       expect(await fits(page)).toBe(true);
       expect(await fits(sam)).toBe(true);
+      // The top bar where the mockup has it, 12 px from the top, on a laptop and a phone (the fidelity review).
+      for (const p of [page, sam])
+        expect((await p.locator("header").first().boundingBox())!.y).toBeCloseTo(12, 0);
       await page.setViewportSize({ width: 1200, height: 800 });
       expect(await fits(page)).toBe(true);
       await expectAccessible(page);

@@ -360,6 +360,61 @@ describe("#82 P18: select", () => {
     expect(placed()).toBeNull();
   });
 
+  it("lifted pixels over 2 MiB go without them: the box and where it went (each screen lifts its own, D10)", async () => {
+    const { canvas, sent, engine } = setup();
+    engine.liftPng.mockResolvedValue(new Uint8Array(2 * 1024 * 1024 + 1));
+    key("s");
+    marquee(canvas, [300, 200], [500, 400]);
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(400, 300));
+    fireEvent.pointerMove(box, px(600, 500));
+    fireEvent.pointerUp(box, px(600, 500));
+    await waitFor(() => expect(engine.liftPng).toHaveBeenCalled());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const a = sent()[0]!;
+    expect(a).toMatchObject({ k: "move", box: { x: 300, y: 200, w: 200, h: 200 }, x: 600 * 32 });
+    expect("img" in a && a.img).toBeFalsy();
+    expect("bin" in a && a.bin?.byteLength).toBeFalsy();
+  });
+
+  it("a wand selection lifted and placed: a move of its area, the area's bytes then the PNG", async () => {
+    const { canvas, sent, engine } = setup();
+    key("w");
+    click(canvas, 402, 450);
+    await waitFor(() => expect(placed()).not.toBeNull());
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(600, 450));
+    fireEvent.pointerMove(box, px(700, 450));
+    fireEvent.pointerUp(box, px(700, 450));
+    await waitFor(() => expect(engine.liftPng).toHaveBeenCalledWith({ mask: expect.any(Uint8Array) }));
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const a = sent()[0]!;
+    expect(a).toMatchObject({ k: "move", img: PNG.byteLength });
+    const m = pixelsOf(a)!;
+    expect(m[450 * W + 402]).toBe(1);
+    expect(m[450 * W + 600]).toBe(0);
+    if (a.k !== "move" || !a.area) throw new Error("not an area move");
+    expect(a.bin!.subarray(a.area)).toEqual(PNG);
+  });
+
+  it("over the heavy allowance, Enter keeps it where it is (nothing lost) and says so", async () => {
+    const { canvas, sent, result, engine } = setup();
+    result.value = "busy";
+    key("s");
+    marquee(canvas, [300, 200], [500, 400]);
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(400, 300));
+    fireEvent.pointerMove(box, px(600, 500));
+    fireEvent.pointerUp(box, px(600, 500));
+    await waitFor(() => expect(engine.liftPng).toHaveBeenCalled());
+    key("Enter");
+    await toast("One moment, your last pictures are still on their way");
+    expect(sent()).toHaveLength(1);
+    expect(placed()).not.toBeNull();
+  });
+
   it("Esc, or picking it up and pressing Esc: back as it was, nothing sent", async () => {
     const { canvas, sent } = setup();
     key("s");

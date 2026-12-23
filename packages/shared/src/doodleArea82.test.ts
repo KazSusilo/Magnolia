@@ -114,6 +114,7 @@ describe("#82 attack: malformed areas are refused (null), never a throw", () => 
     ["counts that add up to one short", [PIXELS - 1]],
     ["counts that add up to one over", [PIXELS - 5, 6]],
     ["a zero count that isn't the first", [10, 0, PIXELS - 10]],
+    ["a zero count in the middle of a real area", [10, 0, 5, 7, PIXELS - 22]],
     ["no pixel in the area (all off)", [PIXELS]],
     ["no counts at all", []],
   ])("%s", (_, runs) => {
@@ -179,7 +180,8 @@ describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {
     expect(bomb.byteLength).toBeLessThan(240 * 1024);
     const t0 = performance.now();
     expect(decodeArea(bomb)).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(2000);
+    // (Read only up to the cap: about 2 MB of work, not 100 MB.)
+    expect(performance.now() - t0).toBeLessThan(400);
   });
 
   it("a squeezed mask that expands past 240,000 bytes is refused", () => {
@@ -195,6 +197,23 @@ describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {
     const got = inflateRaw(z, 5000);
     expect(got && equal(got, data)).toBe(true);
     expect(inflateRaw(z, 4999)).toBeNull();
+    // The same at the cap for a stored block, and for a stream of literals only.
+    let seed = 11;
+    const noise = Uint8Array.from(
+      { length: 5000 },
+      () => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24,
+    );
+    for (const level of [0, 9]) {
+      const zz = deflateRawSync(noise, { level });
+      expect(inflateRaw(zz, 5000)).not.toBeNull();
+      expect(inflateRaw(zz, 4999)).toBeNull();
+    }
+    // (A Huffman-coded block of literals: Z_HUFFMAN_ONLY.)
+    const lits = deflateRawSync(Uint8Array.from({ length: 300 }, (_, i) => 65 + (i % 3)), {
+      strategy: 2,
+    });
+    expect(inflateRaw(lits, 300)).not.toBeNull();
+    expect(inflateRaw(lits, 299)).toBeNull();
   });
 
   it("inflateRaw reads every kind of block (stored, fixed, dynamic) the same as zlib wrote it", () => {

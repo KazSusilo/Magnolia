@@ -190,3 +190,32 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
 ## Changes
 
 - 2026-12-23: written for part 2; P15–P20 were already agreed in #80's spec.
+- 2026-12-23, while building (no product decisions; each the closest to the mockup and the spec, for the owner to
+  see):
+  - **The area's first byte** says its form: `0x01` counts, `0x02` the 1-bit mask (first pixel in the top bit),
+    `0x11` and `0x12` the same squeezed (raw deflate). Counts are LEB128 numbers of at most 3 bytes, never padded.
+    An empty area isn't sent (nothing to fill or cut).
+  - **The squeezed area is read by our own small inflate** (in `packages/shared`, no library), which stops the
+    moment it would pass the real size: a bomb costs at most 1.9 MB of work. The browser's own one can't be stopped
+    part-way like that.
+  - **Where a picture goes on the wire:** whole numbers, its middle and its size in 1/32 page px (as the strokes'
+    points), its turn in millionths of a radian (0 to a whole turn). A box is whole page pixels.
+  - **A partner's pixel action that doesn't read** (its bytes broken off, or not what it said) keeps its number but
+    does nothing, on both screens, and counts toward the cut-off: the order never gets a hole.
+  - **The catch-up's free burst** is 16 MiB (only when your partner is behind) + 8 MiB of waiting pixels, as the
+    Promises say; it ends at your partner's first live message, as #80's free messages do.
+  - **The early queue** (what arrives before the page is ready) holds about 3,390 messages now (the pixels' pieces
+    too), still 32 MiB at most; #80's test of its size changed from 1,350 to this.
+  - **8 MiB of your pixels waiting:** the tools wait with #80's "Waiting for your partner to come back" (one notice
+    for both limits). Over the heavy allowance, what you were placing stays where it is (nothing's lost) with D11's
+    toast.
+  - **The heavy allowance is checked before the action is made**, so a refused one leaves nothing behind.
+  - **The wand's "Nothing to select there"** shows when what it would pick holds no drawn pixel (the empty paper);
+    Select's when its box holds none.
+  - **The picker's toast** shows when the tool is picked, by its button or by I.
+  - **`]` at the biggest preset stays there** (the fold-ins, "after the review of the late changes" in #80's
+    Changes).
+  - **A new picture while one is being placed:** a lifted one is placed first, then the new one comes in (the
+    mockup dropped the first).
+  - **#80's tests of part 1's switched-off tools** now say what's true with part 2: G, S, I and W pick their tools,
+    and only Paper, Clear and Finish wait for part 3.

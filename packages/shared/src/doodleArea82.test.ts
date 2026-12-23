@@ -209,9 +209,12 @@ describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {
       expect(inflateRaw(zz, 4999)).toBeNull();
     }
     // (A Huffman-coded block of literals: Z_HUFFMAN_ONLY.)
-    const lits = deflateRawSync(Uint8Array.from({ length: 300 }, (_, i) => 65 + (i % 3)), {
-      strategy: 2,
-    });
+    const lits = deflateRawSync(
+      Uint8Array.from({ length: 300 }, (_, i) => 65 + (i % 3)),
+      {
+        strategy: 2,
+      },
+    );
     expect(inflateRaw(lits, 300)).not.toBeNull();
     expect(inflateRaw(lits, 299)).toBeNull();
   });

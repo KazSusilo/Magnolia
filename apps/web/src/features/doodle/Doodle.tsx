@@ -446,9 +446,7 @@ export function Doodle({
     const area = p.mask ? await p.area : null;
     if (placingRef.current?.box !== p.box) return;
     const a: HeavyAction =
-      p.mask && area
-        ? { k: "cut", area: area.byteLength, bin: area }
-        : { k: "cut", box: p.box! };
+      p.mask && area ? { k: "cut", area: area.byteLength, bin: area } : { k: "cut", box: p.box! };
     if (sendPixels(a)) setPlacing(null);
   }, [sendPixels, setPlacing]);
   /** A selection's first drag lifts what's inside (a PNG of it, from your page as you see it). */
@@ -636,7 +634,8 @@ export function Doodle({
     if (!fillChanges(data, mask, colour, under)) return say(NOTHING_TO_FILL);
     const area = await encodeArea(mask);
     if (!area) return say(NOTHING_TO_FILL);
-    if (sendPixels({ k: "fill", colour, under, area: area.byteLength, bin: area })) remember(colour);
+    if (sendPixels({ k: "fill", colour, under, area: area.byteLength, bin: area }))
+      remember(colour);
   };
   /** P16 the colour picker: the colour you see there (the paper too) is your brush's; back to the brush. */
   const pickAt = (p: Pt) => {
@@ -854,7 +853,21 @@ export function Doodle({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onUpKey);
     };
-  }, [sync, canUndo, canRedo, size, setSize, setTool, pop, pw, ph, zoomAt, commit, deleteSel, setPlacing]);
+  }, [
+    sync,
+    canUndo,
+    canRedo,
+    size,
+    setSize,
+    setTool,
+    pop,
+    pw,
+    ph,
+    zoomAt,
+    commit,
+    deleteSel,
+    setPlacing,
+  ]);
 
   // --- What's on the page, above the drawing: the lines the mockup never needed (D11) ---
   const small = `${button.primary} h-8 px-3 py-0 text-sm`;
@@ -889,7 +902,7 @@ export function Doodle({
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(d) + 4}" height="${Math.ceil(d) + 4}"><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2}" fill="${tool === "eraser" ? "none" : colour}" fill-opacity="0.35" stroke="${INK}" stroke-width="1.5"/><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2 + 1.2}" fill="none" stroke="white" stroke-width="1"/></svg>`,
   );
   const bucketCursor = encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><path d="M4 4l2 0M3 3l4 4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M3 3l4 4" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><path d="M4 4l2 0M3 3l4 4" stroke="white" stroke-width="4" stroke-linecap="round"/><path d="M3 3l4 4" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="white" stroke-width="3" stroke-linejoin="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
   );
   const half = Math.round((d + 4) / 2);
   const pageCursor =

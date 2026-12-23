@@ -456,7 +456,7 @@ describe("#82 P15: a tap on a line's own colour still gives an area; whether pai
 });
 
 describe("#82 P15: speed", () => {
-  it("a whole-page flood in well under 300 ms", () => {
+  it("a whole-page flood in well under a second (about 15 ms; slower under coverage)", () => {
     const d = blank();
     floodArea(d, [800, 600]); // (warm up)
     const t0 = performance.now();
@@ -464,10 +464,10 @@ describe("#82 P15: speed", () => {
     const ms = performance.now() - t0;
     console.info(`[pixels82] whole-page flood: ${ms.toFixed(1)} ms`);
     expect(count(mask)).toBe(W * H);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(1000);
   });
 
-  it("a page of drawn lines: the ring's inside, in under 300 ms", () => {
+  it("a page of drawn lines: the ring's inside, in well under a second", () => {
     const r = new Raster();
     for (let k = 0; k < 12; k++) r.draw(INK, ring(800, 600, 40 + k * 45), 6, [0, 0, W, H]);
     const d = r.data();
@@ -476,7 +476,7 @@ describe("#82 P15: speed", () => {
     const ms = performance.now() - t0;
     console.info(`[pixels82] flood between rings: ${ms.toFixed(1)} ms, ${count(mask)} px`);
     expect(count(mask)).toBeGreaterThan(10000);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(1000);
   });
 });
 

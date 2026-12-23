@@ -1,12 +1,4 @@
-import type {
-  DoodleAction,
-  Entry,
-  HeavyAction,
-  Paper,
-  PixelBox,
-  Pt,
-  Role,
-} from "@magnolia/shared";
+import type { DoodleAction, Entry, HeavyAction, Paper, PixelBox, Pt, Role } from "@magnolia/shared";
 
 /**
  * #80 part 1: what Doodle's three parts agree on (the engine draws, the sync keeps the two browsers together, the

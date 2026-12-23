@@ -4,6 +4,7 @@
 // (exp/doodle-mockups): drag it to move, a corner to resize (round its middle, its shape kept, at least 3 % wide),
 // the round handle to turn it, with the angle showing while you turn (it clicks to square within 0.07 rad of 0°,
 // 90°, 180° and 270°). Its geometry is in page units (x and w across, y and h down), as the mockup's.
+import { INK } from "@magnolia/shared";
 import { RotateCw } from "lucide-react";
 import { useRef } from "react";
 
@@ -52,7 +53,7 @@ export function Placed({
   const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; g: Geom } | null>(
     null,
   );
-  const start = (kind: "move" | "size" | "turn") => (e: React.PointerEvent) => {
+  const start = (kind: "move" | "size" | "turn", e: React.PointerEvent) => {
     e.stopPropagation();
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -100,7 +101,7 @@ export function Placed({
   const corner = (cls: string, cur: string, which: string) => (
     <span
       data-corner={which}
-      onPointerDown={start("size")}
+      onPointerDown={(e) => start("size", e)}
       {...on}
       className={`pointer-events-auto absolute size-4 rounded-[5px] border-2 bg-white ${cls}`}
       style={{ borderColor: colour, cursor: cur, transform: "scale(var(--inv))" }}
@@ -125,14 +126,14 @@ export function Placed({
             src={src}
             alt={sel ? "What you selected" : "The picture you're adding"}
             draggable={false}
-            onPointerDown={start("move")}
+            onPointerDown={(e) => start("move", e)}
             {...on}
             className="size-full cursor-move select-none"
             style={{ outline: sel ? `2px dashed ${colour}` : `2.5px solid ${colour}` }}
           />
         ) : (
           <div
-            onPointerDown={start("move")}
+            onPointerDown={(e) => start("move", e)}
             {...on}
             className={`size-full border-2 border-dashed ${passThrough ? "" : "cursor-move"}`}
             style={{
@@ -155,10 +156,10 @@ export function Placed({
             <span
               role="button"
               aria-label={sel ? "Turn the selection" : "Turn the picture"}
-              onPointerDown={start("turn")}
+              onPointerDown={(e) => start("turn", e)}
               {...on}
-              className="absolute -top-11 left-1/2 grid size-7 -translate-x-1/2 cursor-grab place-items-center rounded-full border-2 bg-white text-[#2a2340]"
-              style={{ borderColor: colour }}
+              className="absolute -top-11 left-1/2 grid size-7 -translate-x-1/2 cursor-grab place-items-center rounded-full border-2 bg-white"
+              style={{ borderColor: colour, color: INK }}
             >
               <RotateCw aria-hidden className="size-4" />
             </span>

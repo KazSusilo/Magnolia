@@ -31,11 +31,10 @@ async function inDoodle(page: Page, browser: Browser) {
     await p.getByRole("button", { name: "Ready" }).click();
   }
   for (const p of [page, sam])
-    await expect(p.getByTestId("doodle"), "Doodle's drawing connection never connected").toHaveAttribute(
-      "data-e2e-link",
-      "connected",
-      { timeout: 20_000 },
-    );
+    await expect(
+      p.getByTestId("doodle"),
+      "Doodle's drawing connection never connected",
+    ).toHaveAttribute("data-e2e-link", "connected", { timeout: 20_000 });
   return sam;
 }
 
@@ -174,7 +173,10 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await sam.context().close();
   });
 
-  test("P16: the colour picker takes the colour of your partner's line", async ({ page, browser }) => {
+  test("P16: the colour picker takes the colour of your partner's line", async ({
+    page,
+    browser,
+  }) => {
     const sam = await inDoodle(page, browser);
     const samHex = await brushHex(sam);
     await stroke(sam, 0.2, 0.5, 0.8, 0.5);
@@ -185,7 +187,10 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await tap(page, 0.5, 0.5);
     await expect(page.getByText(`Picked ${samHex}`)).toBeVisible();
     expect(await brushHex(page)).toBe(samHex);
-    await expect(page.getByRole("button", { name: /^Brush \(/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^Brush \(/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await sam.context().close();
   });
 
@@ -287,14 +292,18 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
       const dt = new DataTransfer();
       dt.items.add(new File([new Uint8Array(bytes)], "dropped.png", { type: "image/png" }));
       const box = document.querySelector("[data-page-box]")!;
-      box.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      box.dispatchEvent(
+        new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
     }, Array.from(png));
     await expect(page.getByText("Drop to add the picture")).toBeVisible();
     await page.evaluate(async (bytes) => {
       const dt = new DataTransfer();
       dt.items.add(new File([new Uint8Array(bytes)], "dropped.png", { type: "image/png" }));
       const box = document.querySelector("[data-page-box]")!;
-      box.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+      box.dispatchEvent(
+        new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }),
+      );
     }, Array.from(png));
     await expect(page.getByText("Drop to add the picture")).toHaveCount(0);
     await expect(page.getByAltText("The picture you're adding")).toBeVisible();

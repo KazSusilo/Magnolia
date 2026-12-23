@@ -33,7 +33,10 @@ function drawing(): Uint8ClampedArray {
     }
   return d;
 }
-const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 144, 0, 0, 1, 44]);
+const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 144, 0, 0,
+  1, 44,
+]);
 
 function setup(over: Partial<DoodleView> = {}) {
   let view: DoodleView = {
@@ -65,7 +68,7 @@ function setup(over: Partial<DoodleView> = {}) {
     pointer: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
-    pixels: vi.fn((_a: HeavyAction) => result.value),
+    pixels: vi.fn((a: HeavyAction) => (void a, result.value)),
     badPixels: vi.fn(),
     retry: vi.fn(),
     drawWithThem: vi.fn(),
@@ -80,7 +83,7 @@ function setup(over: Partial<DoodleView> = {}) {
     drawingPng: vi.fn(async () => new Blob(["png"])),
     savePng: vi.fn(async () => new Blob(["png"])),
     drawingPixels: vi.fn(() => pixels),
-    seenColourAt: vi.fn((_x: number, _y: number) => "#0f766e"),
+    seenColourAt: vi.fn((x: number, y: number) => (void [x, y], "#0f766e")),
     liftPng: vi.fn(async () => PNG),
   } satisfies PageEngineLike;
   render(
@@ -259,7 +262,10 @@ describe("#82 P16: the colour picker", () => {
     click(canvas, 600, 450);
     await toast("Picked #0F766E");
     expect(engine.seenColourAt).toHaveBeenCalledWith(600, 450);
-    expect(screen.getByRole("button", { name: /^Brush \(/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /^Brush \(/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "Brush (#0F766E, size 18)" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Brush \(/ }));
     expect(screen.getByRole("button", { name: "Recent colour #0f766e" })).toBeInTheDocument();
@@ -337,10 +343,14 @@ describe("#82 P18: select", () => {
     fireEvent.pointerDown(box, px(400, 300));
     fireEvent.pointerMove(box, px(600, 500));
     fireEvent.pointerUp(box, px(600, 500));
-    await waitFor(() => expect(engine.liftPng).toHaveBeenCalledWith({ box: { x: 300, y: 200, w: 200, h: 200 } }));
+    await waitFor(() =>
+      expect(engine.liftPng).toHaveBeenCalledWith({ box: { x: 300, y: 200, w: 200, h: 200 } }),
+    );
     // While it's lifted, your screen shows its place empty.
     await waitFor(() =>
-      expect(engine.drawTo).toHaveBeenLastCalledWith(expect.anything(), { box: { x: 300, y: 200, w: 200, h: 200 } }),
+      expect(engine.drawTo).toHaveBeenLastCalledWith(expect.anything(), {
+        box: { x: 300, y: 200, w: 200, h: 200 },
+      }),
     );
     key("Enter");
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -387,7 +397,9 @@ describe("#82 P18: select", () => {
     fireEvent.pointerDown(box, px(600, 450));
     fireEvent.pointerMove(box, px(700, 450));
     fireEvent.pointerUp(box, px(700, 450));
-    await waitFor(() => expect(engine.liftPng).toHaveBeenCalledWith({ mask: expect.any(Uint8Array) }));
+    await waitFor(() =>
+      expect(engine.liftPng).toHaveBeenCalledWith({ mask: expect.any(Uint8Array) }),
+    );
     key("Enter");
     await waitFor(() => expect(sent()).toHaveLength(1));
     const a = sent()[0]!;
@@ -444,7 +456,13 @@ describe("#82 P18: select", () => {
     fireEvent.pointerUp(corner, px(401, 301));
     key("Enter");
     await waitFor(() => expect(sent()).toHaveLength(1));
-    expect(sent()[0]).toMatchObject({ k: "move", x: 400 * 32, y: 300 * 32, w: 48 * 32, h: 48 * 32 });
+    expect(sent()[0]).toMatchObject({
+      k: "move",
+      x: 400 * 32,
+      y: 300 * 32,
+      w: 48 * 32,
+      h: 48 * 32,
+    });
   });
 
   it("the turn handle turns it, the chip shows whole degrees, and it snaps to square within 0.07 rad", async () => {

@@ -12,6 +12,8 @@ import { useRef } from "react";
 export const MIN_BOX = 0.01;
 /** Resized, at least this wide (P18). */
 export const MIN_WIDE = 0.03;
+/** A press moves it only once the pointer has gone this far (CSS px): a click alone lifts nothing (the review). */
+export const DRAG_PX = 3;
 /** The turn snaps to square within this (about 4°). */
 export const SNAP_RAD = 0.07;
 
@@ -50,9 +52,14 @@ export function Placed({
   onTurning: (on: boolean) => void;
   rect: () => DOMRect;
 }) {
-  const drag = useRef<{ kind: "move" | "size" | "turn"; x: number; y: number; g: Geom } | null>(
-    null,
-  );
+  const drag = useRef<{
+    kind: "move" | "size" | "turn";
+    x: number;
+    y: number;
+    g: Geom;
+    /** It has really moved (and `onStart` has lifted it). */
+    on: boolean;
+  } | null>(null);
   const start = (kind: "move" | "size" | "turn", e: React.PointerEvent) => {
     e.stopPropagation();
     try {
@@ -60,18 +67,23 @@ export function Placed({
     } catch {
       // (A pointer the browser no longer has.)
     }
-    onStart();
     drag.current = {
       kind,
       x: e.clientX,
       y: e.clientY,
       g: { x: p.x, y: p.y, w: p.w, h: p.h, rot: p.rot },
+      on: false,
     };
     if (kind === "turn") onTurning(true);
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    if (!d.on) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_PX) return;
+      d.on = true;
+      onStart();
+    }
     const r = rect();
     const q = d.g;
     const cx = r.left + (q.x + q.w / 2) * r.width;

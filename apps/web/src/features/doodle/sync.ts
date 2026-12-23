@@ -315,12 +315,18 @@ export class DoodleSync implements DoodleSyncLike {
     this.schedulePointer();
   }
 
-  undo() {
+  undo(): number | null {
     // (Not halfway through a line.)
-    if (this.stroke || !this.ledger.canUndo()) return;
+    const id = this.undoNext();
+    if (id === null) return null;
     this.takeId();
     this.out(...this.ledger.undo());
     this.changed();
+    return id;
+  }
+
+  undoNext(): number | null {
+    return this.stroke ? null : this.ledger.nextUndoId();
   }
 
   /**

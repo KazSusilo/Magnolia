@@ -181,6 +181,11 @@ export class DoodleLedger {
     return this.add({ k: "undo", targets: [] }, [target.id]).send;
   }
 
+  /** The id of my action Undo would take back now, or null (#82). */
+  nextUndoId(): number | null {
+    return this.canUndo() ? this.undoTarget()!.id : null;
+  }
+
   /** What Redo would put back (to weigh its pixels first, #82), or null. */
   nextRedo(): DoodleAction | null {
     return this.redoStack[this.redoStack.length - 1] ?? null;

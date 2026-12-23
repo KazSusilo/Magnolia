@@ -120,11 +120,11 @@ type Placing = Geom & {
   mask?: Uint8Array;
   area?: Promise<Uint8Array | null>;
   hint?: string;
-  /** Lifted: the selection as it was before the drag (Esc and Undo put it back; the owner, after trying part 2). */
+  /** Lifted: the selection as it was before the drag (Undo puts it back; Esc puts the pixels back and clears it). */
   before?: Placing;
-  /** Placed by a move: the selection before it, and how many of your actions there were then (Undo's rule). */
+  /** Placed by a move: the selection before it, and that move's id (Undo of exactly that move puts it back). */
   undoTo?: Placing;
-  madeAt?: number;
+  madeBy?: number;
 };
 
 /** A wand selection's area as it travels, once it's ready (a clipped stroke carries it: the owner, after part 2). */
@@ -519,13 +519,10 @@ export function Doodle({
    * Sends a pixel action. Over the heavy allowance: D11's toast, and what's being placed stays (nothing lost). With
    * 8 MiB of yours waiting, nothing goes: the notice already says so.
    */
-  /** How many actions of yours this screen has made (sent, undone, redone): Undo's selection rule. */
-  const mine = useRef(0);
   const sendPixels = useCallback(
     (a: HeavyAction): boolean => {
       const r = sync.pixels(a);
       if (r === "busy") say(BUSY);
-      if (r === "ok") mine.current++;
       return r === "ok";
     },
     [sync, say],
@@ -534,7 +531,6 @@ export function Doodle({
   const redo = useCallback(() => {
     const r = sync.redo();
     if (r === "busy") say(BUSY);
-    if (r === "ok") mine.current++;
   }, [sync, say]);
   /** Enter, a click outside, Place it, or another tool: a lifted selection is a `move`, a picture a `pic`. */
   /** Placed (or nothing to place): true; still being placed (over the allowance, or waiting): false. */
@@ -580,9 +576,10 @@ export function Doodle({
     // (The owner, after part 2: the selection stays round the placed pixels; Undo of this move puts it back.)
     const before = p.before ?? null;
     const at = placedFootprint(cur, p.box!, p.mask);
-    setPlacing(at && before ? selectionOf(at, { undoTo: before, madeAt: mine.current }) : null);
+    const madeBy = sync.undoNext() ?? undefined;
+    setPlacing(at && before ? selectionOf(at, { undoTo: before, madeBy }) : null);
     return true;
-  }, [sendPixels, setPlacing, selectionOf]);
+  }, [sendPixels, setPlacing, selectionOf, sync]);
   /** Delete, Backspace, or the touch bar's: a selection is a `cut` (lifted or not); a picture just goes. */
   const deleteSel = useCallback(async () => {
     const p = placingRef.current;
@@ -905,7 +902,6 @@ export function Doodle({
       : sync.startStroke(tool, colour, size, p);
     if (r === "busy") return say(BUSY);
     if (r === "full") return;
-    mine.current++;
     stroke.current = { tool, colour, last: p };
   };
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -977,9 +973,8 @@ export function Doodle({
     const p = placingRef.current;
     if (p?.lifted) return setPlacing(p.kind === "sel" ? (p.before ?? null) : null);
     if (!canUndo) return;
-    sync.undo();
-    if (p?.undoTo && p.madeAt === mine.current) setPlacing(p.undoTo);
-    mine.current++;
+    const undone = sync.undo();
+    if (p?.undoTo && p.madeBy !== undefined && undone === p.madeBy) setPlacing(p.undoTo);
   }, [canUndo, sync, setPlacing]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

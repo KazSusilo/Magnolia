@@ -91,7 +91,7 @@ export interface DoodleSyncLike {
   getView(): DoodleView;
   subscribe(fn: () => void): () => void;
   /**
-   * A new stroke (P6): it streams while you draw and becomes an action when you lift the pen. #82: with `clip` (a
+   * A new stroke (P6): it streams while you draw and becomes an action when you let go. #82: with `clip` (a
    * selection), it's drawn only inside it, on both screens. "ok": it started. A wand's clip is a pixel action, weighed
    * as it starts: "busy" (the heavy allowance: the toast) or "full" (8 MiB of your pixels waiting: the tools wait).
    * "full" too with 300 actions waiting, or a colour, size or clip your partner's browser wouldn't take. Not "ok": no
@@ -104,7 +104,10 @@ export interface DoodleSyncLike {
   dropStroke(): void;
   /** Your pointer over the page (page units), or null when it leaves. */
   pointer(at: Pt | null, colour: string, tool: Ink): void;
-  undo(): void;
+  /** Takes back your last action, on both screens: its id, or null (nothing to undo, or halfway through a line). */
+  undo(): number | null;
+  /** The id of the action Undo would take back now, or null (#82: the selection follows its own move's undo). */
+  undoNext(): number | null;
   /**
    * Puts back what you last undid. #82: a pixel action's redo is checked as a new one: "busy" (the heavy allowance:
    * the toast) or "full" (8 MiB of your pixels or 300 actions waiting, or nothing to redo): nothing happens.

@@ -2304,6 +2304,12 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
    things and 8 MB wait. A crafted burst of 50 slow-to-read fills now costs at most 10 reads in its first second and
    5 a second after; fills at 4 a second never wait. And a click on something lifted only places it, as built and as
    the mockup said.
+8. Then the owner tried it: "like any other editing software". A selection now stays until you clear it (a click
+   outside it with Select, a new one, Esc, or the new Ctrl/Cmd+D), and while it's there the brush, eraser, bucket
+   and wand work only inside it. A line clipped to a box carries the box (a few bytes); one clipped to a wand
+   selection carries its pixels as an area, a pixel action like a fill. No Move tool: with Select a drag inside
+   moves it, and once placed it stays selected round the placed pixels. Undo changes the selection only when it
+   undoes what made it.
 
 **Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,106, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review

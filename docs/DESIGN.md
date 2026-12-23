@@ -693,6 +693,10 @@ The pixel tools and pictures (`docs/specs/82-doodle-pixels.md`; still behind the
 - **Select, as the mockup:** a box or the wand's area; its first drag lifts it into a picture; move, resize from a
   corner (round its middle, at least 3 % wide), turn (snapping within 0.07 rad of square), Delete, Enter, Esc; a
   small icon bar on touch screens. The box, its handles and the wand's tint are in your room colour.
+- **Your selection stays** (the owner, after trying part 2) until a click outside it with Select, a new one, Esc or
+  Ctrl/Cmd+D, and while it's there your tools work only inside it: strokes are clipped (a box clip in the stroke's
+  message; a wand clip as its area after it, a pixel action), the bucket and the wand only inside, the picker
+  anywhere. No Move tool: with Select a drag inside moves it; placed, it stays round the placed pixels.
 
 ## 7. Hosting and cost
 
@@ -1182,3 +1186,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 257 | A squeezed area is read by our own small inflate that stops at the real size                                                          | The browser's DecompressionStream; a library                              | It can be stopped part-way, so a bomb costs at most about 2 MB of work; no new package                                                                                                     |
 | 258 | Pictures are re-saved (redrawn) before they show or leave, at most 1600 × 1200 and 2 MiB                                              | Send the file as it is                                                    | No hidden data leaves (a photo's place); the size and kind on the wire are ours                                                                                                            |
 | 259 | The heavy allowance: 4 MiB at once, then 1 MiB a minute, counted when the action is made; cut off past twice it                       | No separate allowance (the action rate only)                              | A relay, when built, carries every byte; honest use is about 2 MB an hour                                                                                                                  |
+| 260 | No Move tool: with Select a drag inside your selection moves it; the selection stays and your tools work inside it                    | A Move tool; a selection that goes with another tool                      | The owner, after trying part 2: "like any other editing software", one tool fewer                                                                                                          |

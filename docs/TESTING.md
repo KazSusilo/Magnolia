@@ -676,3 +676,10 @@ seen failing on a deliberately broken build (no fill, small letters in "Picked",
 middle, every picture refused). Firefox ran them too on the laptop (3 times each, through a temporary config: its
 lane skips `@game`). `e2e/doodlePicture82.spec.ts` runs our re-saving on a real JPEG with a GPS block in. A paste is
 made up in the page (`ClipboardEvent` with the data put on it directly: Firefox leaves a made-up one's empty).
+
+**Doodle's selection and fill limit (#82, the owner's answers).** The same file's "your selection" tests check that a
+line drawn right across a selected box shows only inside it on both screens, the bucket fills only inside and the box
+stays, the wand inside a box picks only the line's part inside, switching tools keeps it, Esc and Ctrl+D clear it, a
+drag inside moves it and one outside makes a new one. `sync82rate.test.ts` sends a crafted burst of 50 slow-to-read
+fills through two real syncs on fake timers: it counts what lands each second (5, evenly), never timing the reads,
+so it holds under coverage on CI (an earlier version that timed them took 98 s there).

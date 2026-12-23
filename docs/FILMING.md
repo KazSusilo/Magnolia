@@ -996,9 +996,14 @@ with both pages still ending exactly the same.
 - A photo with its location in it goes in; what comes out the other side has only its pixels.
 - The review's high: Redo resending a big picture uncounted, enough to cut an honest partner off.
 - The threat review: tiny pieces of bytes that were kept forever; an undo that took 1.7 s, now under a millisecond.
+- The owner's two answers: a gentle limit on a partner's fills (5 a second, nothing dropped), and keeping "a click on
+  something lifted only places it".
+- After trying it: "like any other editing software". A selection stays, your brush is clipped to it on both
+  screens, and there's no Move tool: Select moves with a drag inside.
 
 **Show on screen:** two browsers: a house filled in yellow on one, appearing on the other; the wand picking a line,
-dragged and turned with the angle chip; a picture dropped on the page ("Drop to add the picture"); the phone's
+dragged and turned with the angle chip; a box selected, then a line drawn right across it showing only inside, on
+both screens; a picture dropped on the page ("Drop to add the picture"); the phone's
 small bar of icons; `docs/progress/82-doodle-pixels/` next to the mockup's screenshots.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/82-doodle-pixels.md`; the `progress/82-doodle-pixels` tag when

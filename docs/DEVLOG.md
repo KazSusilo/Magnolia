@@ -2326,7 +2326,7 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and
-the owner's selection changes. Mutations: 245 planted across the shared rules, the sync, the engine, the pictures, the
-screen, the review fixes, the owner's fill limit, the clipped strokes and the selection, 236 caught, 9 equivalent
+the owner's selection changes. Mutations: 252 planted across the shared rules, the sync, the engine, the pictures, the
+screen, the review fixes, the owner's fill limit, the clipped strokes, the selection and the work bounds, 243 caught, 9 equivalent
 (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 28, all passing
 but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome only on CI).

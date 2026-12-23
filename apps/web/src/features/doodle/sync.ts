@@ -1,6 +1,7 @@
 import {
   DOODLE_H,
   DOODLE_W,
+  DoodleActionSchema,
   DoodleLedger,
   DoodleMeter,
   HexColourSchema,
@@ -279,11 +280,20 @@ export class DoodleSync implements DoodleSyncLike {
     this.changed();
   }
 
-  redo() {
-    if (this.stroke || !this.ledger.canRedo()) return;
+  /**
+   * Puts back what I last undid. #82: a pixel action's redo is checked exactly as a new one (`pixels()`): "busy" over
+   * the heavy allowance, "full" with 8 MiB of my pixels (or 300 actions) waiting; either way nothing happens and it
+   * stays on Redo. Nothing to redo, or halfway through a line: "full" too (nothing happened, nothing to say).
+   */
+  redo(): "ok" | "busy" | "full" {
+    const next = this.ledger.nextRedo();
+    if (this.destroyed || this.stroke || !this.ledger.canRedo() || !next) return "full";
+    const room = this.roomFor(heavyLength(next));
+    if (room !== "ok") return room;
     this.takeId();
     this.out(...this.ledger.redo());
     this.changed();
+    return "ok";
   }
 
   /**
@@ -293,7 +303,26 @@ export class DoodleSync implements DoodleSyncLike {
    */
   pixels(a: HeavyAction): "ok" | "busy" | "full" {
     if (this.destroyed) return "full";
+    // A bug guard: only what my partner's browser would take (the action as the wire allows it, and exactly its
+    // bytes), else our pages would differ. Refused as "full" (nothing happens, nothing taken from the allowance).
+    if (!DoodleActionSchema.safeParse(a).success) return "full";
     const n = heavyLength(a);
+    if (("bin" in a && a.bin instanceof Uint8Array ? a.bin.byteLength : 0) !== n) return "full";
+    const room = this.roomFor(n);
+    if (room !== "ok") return room;
+    const r = this.ledger.local(a);
+    if (!r) return "full";
+    this.nextId = r.id >= MAX_ID ? 1 : r.id + 1;
+    this.out(...r.send);
+    this.changed();
+    return "ok";
+  }
+
+  /**
+   * #82: whether an action of mine with `n` bytes of pixels may go now: "full" (300 actions, or 8 MiB of pixels,
+   * waiting: the tools wait), "busy" (over the heavy allowance; checking takes them from it when they fit) or "ok".
+   */
+  private roomFor(n: number): "ok" | "busy" | "full" {
     if (
       this.ledger.waiting() >= LIMITS.doodleWaitingActions ||
       this.ledger.waitingHeavyBytes() + n > LIMITS.doodleWaitingHeavyBytes
@@ -302,12 +331,7 @@ export class DoodleSync implements DoodleSyncLike {
       this.emit();
       return "full";
     }
-    if (!this.meter.canSend("heavy", n)) return "busy";
-    const r = this.ledger.local(a);
-    if (!r) return "full";
-    this.nextId = r.id >= MAX_ID ? 1 : r.id + 1;
-    this.out(...r.send);
-    this.changed();
+    if (n > 0 && !this.meter.canSend("heavy", n)) return "busy";
     return "ok";
   }
 
@@ -739,7 +763,9 @@ export class DoodleSync implements DoodleSyncLike {
   /** #82: the next piece of a pixel action's bytes; once they're all here, the action goes in. */
   private pixelBytes(bytes: Uint8Array) {
     const inc = this.pixelsIn!;
-    if (inc.got + bytes.byteLength > inc.need) return this.brokenPixels();
+    // (Exactly as they're sent: whole 16 KiB pieces, the last one shorter. An empty or short piece, or one too
+    // many bytes, breaks the action: never kept, and counted.)
+    if (bytes.byteLength !== nextPiece(inc.need - inc.got)) return this.brokenPixels();
     inc.parts.push(bytes);
     inc.got += bytes.byteLength;
     if (inc.got < inc.need) return this.progress();
@@ -766,8 +792,8 @@ export class DoodleSync implements DoodleSyncLike {
 
   private pageBytes(bytes: Uint8Array) {
     const inc = this.incoming!;
-    if (inc.got + bytes.byteLength > inc.size) {
-      // More than it said: refused.
+    if (bytes.byteLength !== nextPiece(inc.size - inc.got)) {
+      // Not a whole 16 KiB piece (the last one shorter), or more than it said: refused, and counted.
       this.incoming = null;
       return void this.count("live");
     }
@@ -1106,6 +1132,11 @@ export class DoodleSync implements DoodleSyncLike {
     this.view = this.makeView();
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/** The size the next piece of bytes must be: a whole 16 KiB, or what's left if less (as `sendBytes` sends them). */
+function nextPiece(left: number): number {
+  return Math.min(LIMITS.doodleChunkBytes, left);
 }
 
 /** How many points a finished action carries (a stroke's; nothing else has any in part 1). */

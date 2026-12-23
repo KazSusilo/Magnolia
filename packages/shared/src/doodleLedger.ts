@@ -181,9 +181,19 @@ export class DoodleLedger {
     return this.add({ k: "undo", targets: [] }, [target.id]).send;
   }
 
-  /** Puts back what I last undid, on top, as a new action. */
+  /** What Redo would put back (to weigh its pixels first, #82), or null. */
+  nextRedo(): DoodleAction | null {
+    return this.redoStack[this.redoStack.length - 1] ?? null;
+  }
+
+  /**
+   * Puts back what I last undid, on top, as a new action. A pixel action's redo is held to my waiting pixels' 8 MiB,
+   * as a new one is (#82): over it, nothing happens and it stays on Redo.
+   */
   redo(): DoodleMessage[] {
     if (!this.canRedo()) return [];
+    const heavy = heavyLength(this.nextRedo()!);
+    if (heavy && this.waitingHeavyBytes() + heavy > LIMITS.doodleWaitingHeavyBytes) return [];
     return this.add(this.redoStack.pop()!).send;
   }
 

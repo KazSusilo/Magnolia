@@ -432,6 +432,10 @@ export function Doodle({
     },
     [sync, say],
   );
+  /** Redo (its button, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y): a pixel action's over the heavy allowance says so (D11). */
+  const redo = useCallback(() => {
+    if (sync.redo() === "busy") say(BUSY);
+  }, [sync, say]);
   /** Enter, a click outside, Place it, or another tool: a lifted selection is a `move`, a picture a `pic`. */
   /** Placed (or nothing to place): true; still being placed (over the allowance, or waiting): false. */
   const commit = useCallback(async (): Promise<boolean> => {
@@ -857,7 +861,7 @@ export function Doodle({
       const k = e.key.toLowerCase();
       if (mod && ((k === "z" && e.shiftKey) || k === "y")) {
         e.preventDefault();
-        if (canRedo) sync.redo();
+        if (canRedo) redo();
         return;
       }
       if (mod && k === "z") {
@@ -904,6 +908,7 @@ export function Doodle({
     sync,
     canUndo,
     canRedo,
+    redo,
     size,
     setSize,
     setTool,
@@ -1137,7 +1142,7 @@ export function Doodle({
       canUndo={sv.canUndo}
       canRedo={sv.canRedo}
       undo={() => (placingRef.current ? setPlacing(null) : sync.undo())}
-      redo={() => sync.redo()}
+      redo={redo}
       onClear={() => {}}
       clearPressed={false}
       onPicture={() => fileInput.current?.click()}

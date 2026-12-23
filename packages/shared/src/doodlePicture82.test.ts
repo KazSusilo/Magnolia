@@ -493,6 +493,8 @@ describe("#82 review: a GIF's size is its screen's or its first frame's, whichev
     expect(sniffPicture(b.slice(0, GIF_HEAD))).toEqual({ type: "gif", w: 10, h: 10 });
     expect(sniffPicture(gif(10, 10, "GIF89a", { exts: [[0x3b]] }))).toBeNull();
     expect(sniffPicture(gif(10, 10, "GIF89a", { exts: [[0x99]] }))).toBeNull();
+    // (Shaped like an extension, but not introduced by 0x21: not one.)
+    expect(sniffPicture(gif(10, 10, "GIF89a", { exts: [[0x99, 0xfe, 0]] }))).toBeNull();
     // An extension whose sub-block says more than there is.
     const runOff = [...b.slice(0, 13 + 768), 0x21, 0xfe, 200, 1, 2, 3];
     expect(sniffPicture(new Uint8Array(runOff))).toBeNull();

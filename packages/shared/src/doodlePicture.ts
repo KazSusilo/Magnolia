@@ -5,8 +5,8 @@ import { LIMITS } from "./limits";
  * 82-doodle-pixels.md, "Pictures in: the checks, in order" and "A picture on the wire").
  *
  * The kind comes from the first bytes only (never a file's name or type: an SVG or HTML page is never a picture),
- * the size from the header (PNG's IHDR, JPEG's frame header, GIF's screen, WebP's VP8 / VP8L / VP8X). No size
- * found, a 0 size, or cut short: null. Every read is bounded by the bytes given; the JPEG walk always moves forward.
+ * the size from the header (PNG's IHDR, JPEG's frame header, GIF's screen and first frame, WebP's VP8 / VP8L /
+ * VP8X). No size found, a 0 size, or cut short: null. Every read is bounded by the bytes given; the JPEG walk always moves forward.
  */
 export type PictureKind = "png" | "jpeg" | "gif" | "webp";
 export type PictureHeader = { type: PictureKind; w: number; h: number };
@@ -79,9 +79,43 @@ function jpegSize(b: Uint8Array, v: DataView): PictureHeader | null {
   return null;
 }
 
+/**
+ * A GIF's size: its logical screen's, or its first frame's (its place and size) if that's bigger, as a decoder may
+ * open it at the frame's size (a 1 × 1 screen can hold a 30,000 × 30,000 frame). The frame's image descriptor is
+ * found past the global colour table and any extensions; none within the bytes given (cut short, the trailer
+ * first, or a block that isn't one): null.
+ */
 function gifSize(b: Uint8Array, v: DataView): PictureHeader | null {
-  if (b.byteLength < 10) return null;
-  return sized("gif", v.getUint16(6, true), v.getUint16(8, true));
+  const n = b.byteLength;
+  if (n < 13) return null;
+  const packed = b[10]!;
+  // The global colour table, if its flag says so: 3 × 2^(size + 1) bytes.
+  let i = 13 + (packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0);
+  while (i < n) {
+    const block = b[i]!;
+    if (block === 0x2c) {
+      // Image descriptor: left(2) top(2) width(2) height(2) packed(1).
+      if (i + 10 > n) return null;
+      const [sw, sh] = [v.getUint16(6, true), v.getUint16(8, true)];
+      const [fw, fh] = [v.getUint16(i + 5, true), v.getUint16(i + 7, true)];
+      if (!(sw >= 1 && sh >= 1 && fw >= 1 && fh >= 1)) return null;
+      return sized(
+        "gif",
+        Math.max(sw, v.getUint16(i + 1, true) + fw),
+        Math.max(sh, v.getUint16(i + 3, true) + fh),
+      );
+    }
+    if (block !== 0x21 || i + 2 > n) return null; // (the trailer, or not a block)
+    // An extension: its label, then sub-blocks (a length byte, that many bytes) up to a 0.
+    i += 2;
+    for (;;) {
+      if (i >= n) return null;
+      const len = b[i]!;
+      i += 1 + len;
+      if (len === 0) break;
+    }
+  }
+  return null;
 }
 
 function webpSize(b: Uint8Array, v: DataView): PictureHeader | null {

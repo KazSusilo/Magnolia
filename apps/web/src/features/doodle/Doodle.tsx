@@ -51,7 +51,7 @@ import { encodeArea, fillChanges, floodArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
 import { PART2_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 import { stepSize } from "./stepSize";
-import type { DoodleSyncLike, DoodleView, Ink, LiftedFrom, PageEngineLike } from "./types";
+import type { DoodleSyncLike, DoodleView, Ink, PixelSelection, PageEngineLike } from "./types";
 
 /** Toasts show this long (the mockup's 3 s). */
 export const TOAST_MS = 3000;
@@ -296,7 +296,7 @@ export function Doodle({
   const [dragOver, setDragOver] = useState(false);
   const [marquee, setMarquee] = useState<Box | null>(null);
   /** While a selection is lifted, its place shows empty on your screen (the engine's `drawTo` hide). */
-  const hide = useRef<LiftedFrom | undefined>(undefined);
+  const hide = useRef<PixelSelection | undefined>(undefined);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -381,7 +381,7 @@ export function Doodle({
       placingRef.current = next;
       setPlacingState(next);
       if (!next) setTurnShown(false);
-      const h: LiftedFrom | undefined =
+      const h: PixelSelection | undefined =
         next?.kind === "sel" && next.lifted
           ? next.mask
             ? { mask: next.mask }
@@ -455,7 +455,7 @@ export function Doodle({
   const lift = () => {
     const p = placingRef.current;
     if (!p || p.lifted || p.kind !== "sel") return;
-    const from: LiftedFrom = p.mask ? { mask: p.mask } : { box: p.box! };
+    const from: PixelSelection = p.mask ? { mask: p.mask } : { box: p.box! };
     const png = engine.liftPng(from);
     const l: Placing = { ...p, lifted: true, png, hint: undefined };
     setPlacing(l);

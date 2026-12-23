@@ -123,10 +123,10 @@ export interface PageEngineLike {
   /** Brings the page up to date with the view (its base, entries, flattening, live strokes, paper). */
   update(view: DoodleView): Promise<void>;
   /**
-   * Draws the page (paper, drawing, live strokes) onto a canvas of any size (the shown one). With `hide` (#82 P18):
-   * a lifted selection's place is drawn empty, on your own screen only, until it's placed.
+   * Draws the page (paper, drawing, live strokes) onto a canvas of any size (the shown one). With `hide` (#82 P18: a
+   * lifted selection while you place it), that box or area is drawn empty, on your own screen only.
    */
-  drawTo(target: HTMLCanvasElement, hide?: LiftedFrom): void;
+  drawTo(target: HTMLCanvasElement, hide?: PixelSelection): void;
   /**
    * The drawing alone (no paper), 1600 × 1200, as a PNG: the catch-up and the device copy (P10). With `entries`: the
    * base picture (as of the latest view given to `update`, once it's loaded), what's been merged into it, then only
@@ -136,19 +136,22 @@ export interface PageEngineLike {
   /** The page as you see it, paper included, 1600 × 1200, as a PNG: Save (P13). */
   savePng(): Promise<Blob>;
   /**
-   * #82 (P15, P17, P18): the drawing alone (no paper), 1600 × 1200 RGBA, not premultiplied: everyone's numbered lines
-   * and your waiting ones, not a line still being drawn. The bucket's and the wand's flood read it.
+   * #82 P15, P17: the drawing as pixels for the bucket and the wand: 1600 × 1200 RGBA, not premultiplied, the
+   * numbered entries and your waiting ones, no live strokes, no paper (one read of the drawing).
    */
   drawingPixels(): Uint8ClampedArray;
-  /** #82 (P16): the colour you see at a page pixel (whole numbers), the paper included: "#rrggbb". */
+  /** #82 P16: the colour you see at a page pixel (whole page px), the paper and live strokes included: "#rrggbb". */
   seenColourAt(x: number, y: number): string;
-  /** #82 (P18): what a selection takes, as a PNG of its box (a wand's: outside its area see-through). */
-  liftPng(sel: LiftedFrom): Promise<Uint8Array>;
-  /** #82: a numbered pixel action that didn't read (its pixels broken): the screen's sync counts it. */
-  onBadPixels?: () => void;
+  /**
+   * #82 P18: the drawing's pixels in the box (an area: in its `areaBox`, transparent outside the area) as a PNG the
+   * box's size: a move's picture, and what floats while you place it.
+   */
+  liftPng(sel: PixelSelection): Promise<Uint8Array>;
+  /** #82: an action whose pixels don't read (an area, or a picture that won't open): painted as nothing, and this. */
+  onBadPixels?: (() => void) | undefined;
 }
 
-/** #82: where a selection was lifted from: a box (whole page px) or a magic-wand area (1 a pixel, 1600 × 1200). */
-export type LiftedFrom = { box: PixelBox } | { mask: Uint8Array };
+/** #82 P18: what a selection takes: a box of whole page pixels, or a magic-wand area (1 = in it, one byte a pixel). */
+export type PixelSelection = { box: PixelBox } | { mask: Uint8Array };
 
 export type { DoodleAction };

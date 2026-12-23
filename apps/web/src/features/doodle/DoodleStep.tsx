@@ -36,7 +36,11 @@ export const createDoodle: CreateDoodle = ({ connection }) => {
   const s = connection.getState();
   if (s.phase !== "in-room" || !s.booth.doodle) return null;
   const sync = new DoodleSync(connection);
-  const engine = new PageEngine({ onFlattened: (upTo) => sync.flattened(upTo) });
+  const engine = new PageEngine({
+    onFlattened: (upTo) => sync.flattened(upTo),
+    // #82: a partner's pixels that wouldn't draw count toward the cut-off (P12).
+    onBadPixels: () => sync.badPixels(),
+  });
   sync.setPagePicture((entries) => engine.drawingPng(entries));
   return { sync, engine };
 };

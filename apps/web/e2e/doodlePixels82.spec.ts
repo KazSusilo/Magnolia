@@ -214,6 +214,8 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await page.mouse.down();
     await page.mouse.move(...(await onPage(page, 0.3, 0.7)), { steps: 8 });
     await page.mouse.up();
+    // (Lifted: its pixels show where it's being dragged.)
+    await expect(page.getByAltText("What you selected")).toBeVisible();
     await page.keyboard.press("Enter");
     // (Placed: it stays selected round the placed pixels, the owner after trying part 2.)
     await expect(page.getByAltText("What you selected")).toHaveCount(0);
@@ -426,6 +428,7 @@ test.describe(
       await page.mouse.down();
       await page.mouse.move(...(await onPage(page, 0.25, 0.45)), { steps: 8 });
       await page.mouse.up();
+      await expect(page.getByAltText("What you selected")).toBeVisible();
       await page.keyboard.press("Enter");
       for (const p of [page, sam]) {
         await expect

@@ -974,8 +974,12 @@ the same picture.
   twice. Seven more findings (a forged "own" Clear, a catch-up that could wait forever, heavy strokes that weren't
   limited), all fixed test-first.
 - The fidelity check: one bug, the top bar 12 px low; everything else matched to the pixel.
+- Trying part 1, the owner couldn't find Recent (it only appeared after drawing with a colour that isn't a preset).
+  Back to the mockup: Recent became 9 slots you can see from the start, and the eraser got its own size, its own
+  sizes pop-over and a small badge. A mockup bug became a test: the brush's label must never show the eraser's size.
 
 **Show on screen:** two browsers drawing, each stroke appearing on the other as it's drawn; a reload getting the page
-back; the two saved PNGs being byte-for-byte the same; `docs/progress/80-doodle/` next to the mockup.
+back; the brush's pop-over with Recent's 9 empty slots, then the eraser's own sizes (the `exp/doodle-mockups` branch's
+Recent options side by side); the two saved PNGs being byte-for-byte the same; `docs/progress/80-doodle/` next to the mockup.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/80-doodle.md`; the `progress/80-doodle` tag when it merges.

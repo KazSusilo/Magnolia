@@ -40,10 +40,11 @@ const ZOOM_IN = 1.25;
 const ZOOM_OUT = 0.8;
 /** Ctrl/Cmd+wheel: e^(−deltaY × this) (the mockup's). */
 const WHEEL_ZOOM = 0.01;
-/** Recent: the last 6 colours that aren't presets (P4). */
-const RECENT = 6;
-/** The brush starts Medium (18 page px). */
+/** Recent: 9 slots, the last 9 colours that aren't presets (P4; 6, hidden until used, before the owner tried part 1). */
+const RECENT = 9;
+/** The brush starts Medium (18 page px); the eraser too, on its own size (P5). */
 const START_SIZE = 18;
+const ERASER_START = BRUSH_SIZES[1][0];
 
 type View = { s: number; tx: number; ty: number };
 type Gesture =
@@ -129,7 +130,15 @@ export function Doodle({
   const [colour, setColour] = useState<string>(ME.colour);
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(ME.colour));
   const [recent, setRecent] = useState<string[]>([]);
-  const [size, setSize] = useState(START_SIZE);
+  // P5 (the mockup, 7a7ea94): the brush and the eraser each keep their own size. The size pop-over, the cursor, the
+  // keys [ and ] and a new line all use the size of whichever is picked.
+  const [brushSize, setBrushSize] = useState(START_SIZE);
+  const [eraserSize, setEraserSize] = useState<number>(ERASER_START);
+  const size = tool === "eraser" ? eraserSize : brushSize;
+  const setSize = useCallback(
+    (n: number) => (tool === "eraser" ? setEraserSize(n) : setBrushSize(n)),
+    [tool],
+  );
   const [pop, setPop] = useState<Popover>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
@@ -189,7 +198,14 @@ export function Doodle({
   const remember = (hex: string) => {
     if (!isPreset(hex)) setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, RECENT));
   };
-  const setTool = (t: Tool) => setToolState(t);
+  const setTool = useCallback(
+    (t: Tool) => {
+      setToolState(t);
+      // (A size pop-over belongs to its tool: switching closes it.)
+      if (t !== tool) setPop((k) => (k === "brush" || k === "eraser" ? null : k));
+    },
+    [tool],
+  );
 
   // --- Toasts and save ---
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -427,7 +443,7 @@ export function Doodle({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onUpKey);
     };
-  }, [sync, canUndo, canRedo, size, pop, pw, ph, zoomAt]);
+  }, [sync, canUndo, canRedo, size, setSize, setTool, pop, pw, ph, zoomAt]);
 
   // --- What's on the page, above the drawing: the lines the mockup never needed (D11) ---
   const small = `${button.primary} h-8 px-3 py-0 text-sm`;
@@ -543,6 +559,8 @@ export function Doodle({
       recent={recent}
       size={size}
       setSize={setSize}
+      eraserSize={eraserSize}
+      brushSize={brushSize}
       pop={pop}
       setPop={setPop}
       paper={sv.paper}

@@ -109,13 +109,24 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
 - **P4. Brush and colours.** The brush starts in your room colour (your partner's in theirs), with a small badge in
   the current colour. B picks it; tapped again it opens its pop-over: 8 boxes (Ink #2a2340, White #ffffff, Red
   #ef4444, Orange #f97316, Yellow #ffd43b, Green #16a34a, Blue #2f62d6, Pink #e8579c); a rainbow box that opens the
-  colour wheel and brightness bar; a hex field; Recent (the last 6 colours that aren't presets, newest first, no
-  repeats); Thin 6, Medium 18 and Thick 48 page px, and a 1 to 80 slider. [ and ] step through the three sizes.
-  Colours are only in the brush's pop-over.
-  - Boundary: the slider at 1 and at 80; a 7th recent colour pushes out the oldest; a preset never goes in Recent.
+  colour wheel and brightness bar; a hex field; Recent: **9 slots**, shown from the start, in one row as wide as the 9
+  boxes above, each slot a box's size; an empty slot is a faint dashed outline (the text colour at 25 %, so it follows
+  light and dark); the colours you've drawn with that aren't presets fill them from the left, newest first, no
+  repeats (using one again moves it to the front), and after 9 the oldest drops off; Thin 6, Medium 18 and Thick 48
+  page px, and a 1 to 80 slider. [ and ] step through the three sizes of whichever tool is picked (the brush's or the
+  eraser's, P5). Colours are only in the brush's pop-over. The brush's label always shows the brush's own size.
+  - Boundary: the slider at 1 and at 80; 9 empty slots before any line; the 9th fills the last slot; a 10th recent
+    colour pushes out the oldest; a preset never goes in Recent.
   - Negative: a hex code that isn't `#` and 6 hex digits changes nothing.
 - **P5. Eraser** (E). Rubs out on the drawing's own layer, so the paper shows through; pasted pictures can be rubbed
-  out too.
+  out too. It has **its own size**, apart from the brush's: the first tap picks it; tapped again while it's picked it
+  opens a small pop-over with the same 3 sizes (Thin 6, Medium 18, Thick 48) and the 1 to 80 slider, and no colours.
+  It starts on the middle one, Medium 18. The brush and the eraser each keep their own size, back when you switch to
+  it again. Picking the other tool closes this one's pop-over; a click outside or Esc closes it, as the brush's. A
+  small badge on the eraser's icon, with no colour, shows its size; its label is "Eraser (size N)", always the
+  eraser's own size (and the brush's label always the brush's).
+  - Boundary: the eraser at 1 and at 80 leaves the brush's size as it was, and the other way round; [ and ] with the
+    eraser picked change only the eraser's size.
 - **P6. Drawing together, live.** Your stroke streams while you draw (points in batches, at most 20 a second), so
   your partner sees it grow, not only when you lift the pen; it joins the numbered list when you lift it. A stroke
   that a second finger interrupts (a pinch) is dropped on both screens (the mockup).
@@ -363,7 +374,7 @@ Stacked, all three are built at once, each on top of the one before, and reviewe
 
 ## Matching the mockup (the owner: "I don't wanna see deviations from it")
 
-Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its surfaces (`?at=home`, `?at=page`,
+Branch `exp/doodle-mockups` (commit `38525f7`; Recent's 9 slots and the eraser's own size from `7a7ea94`), page `/mockups/doodle` and its surfaces (`?at=home`, `?at=page`,
 `?at=lobby`), code in `apps/web/src/features/mockup-doodle/`.
 
 - **Carried over, not redrawn:** `paint.ts` (drawing strokes and the paper, the flood fill and `growEdge`, runs and
@@ -376,13 +387,13 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
   named constants with the mockup's values.
 - **The toolbar** (a computer's three rows; a phone's two, same order): Brush, Eraser, Select, Undo, Redo / Paint
   bucket, Colour picker, Magic wand, Paper, Zoom / Clear the page, Add picture, Save as picture, Finish (yellow).
-  Titles: "Brush (B): tap again for colours and sizes", "Eraser (E)", "Paint bucket (G)", "Colour picker (I)",
+  Titles: "Brush (B): tap again for colours and sizes", "Eraser (E): tap again for its size", "Paint bucket (G)", "Colour picker (I)",
   "Magic wand (W)", "Select (S)", "Undo (Ctrl+Z)", "Redo (Ctrl+Shift+Z or Ctrl+Y)", "Paper", "Zoom (Ctrl+wheel or
-  pinch)", "Clear the page", "Add picture", "Save as picture"; the brush's label "Brush (#RRGGBB, size N)"; zoom's
-  "Zoom out", "Zoom in", "Fit the page (Ctrl+0)"; sizes "Thin (6)", "Medium (18)", "Thick (48)"; "Brush size";
-  "Recent colour #…"; "Pick from the wheel below"; the paper's "Paper colour", "Paper pattern", "Change the paper" /
+  pinch)", "Clear the page", "Add picture", "Save as picture"; the brush's label "Brush (#RRGGBB, size N)"; the eraser's "Eraser (size N)"; zoom's
+  "Zoom out", "Zoom in", "Fit the page (Ctrl+0)"; sizes "Thin (6)", "Medium (18)", "Thick (48)"; "Brush sizes" and "Brush size" ("Eraser sizes" and "Eraser size" in the eraser's pop-over);
+  "Recent", "Recent colours", "Recent colour #…"; "Pick from the wheel below"; the paper's "Paper colour", "Paper pattern", "Change the paper" /
   "Asked".
-- **Keys:** B Brush · E Eraser · G Bucket · S Select · I Colour picker · W Magic wand · [ and ] the size presets ·
+- **Keys:** B Brush · E Eraser · G Bucket · S Select · I Colour picker · W Magic wand · [ and ] the size presets of the tool that's picked ·
   Ctrl/Cmd+Z Undo · Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y Redo · Ctrl/Cmd + = / + / − zoom (×1.25 / ×0.8, round the middle) ·
   Ctrl/Cmd+0 Fit · Space-drag or pinch to pan · Enter places a selection or picture · Delete or Backspace deletes it ·
   Esc cancels it or closes a pop-over · Ctrl/Cmd+V pastes a picture.
@@ -442,6 +453,8 @@ Branch `exp/doodle-mockups` (commit `38525f7`), page `/mockups/doodle` and its s
 | Toolbar                      | Icons with titles and pop-overs, the three rows; yellow Finish (rounds 3, 5)                                                                                      |
 | Colours                      | Only in the brush's pop-over: 8 boxes (Ink and White in them), the wheel from the rainbow box, hex, Recent; the brush starts in your room colour (rounds 2, 5, 6) |
 | Sizes                        | Thin 6, Medium 18, Thick 48, a 1–80 slider (rounds 2–3)                                                                                                           |
+| Recent                       | 9 slots from the start, one row the boxes' width, empty ones faint dashed outlines, newest first (not hidden until used, 6) (after trying part 1, 2026-12-22)     |
+| The eraser's size            | Its own, apart from the brush's, starting Medium; tap it again for its sizes; a small colourless badge shows it (after trying part 1, 2026-12-22)                 |
 | Bucket and wand              | Flood fill with the soft edge taken, no tolerance control; fills sent as the filled pixels (rounds 3–5)                                                           |
 | Select                       | Lifts everything in the box, your partner's lines too; move, resize, turn with the angle showing (rounds 3, 7)                                                    |
 | Placing                      | No help bar on a computer (Enter, Delete, Esc, a click outside); a small icon-only bar on touch screens (round 4)                                                 |
@@ -565,27 +578,27 @@ lanes (`@game` in Chrome, the `@smoke` one everywhere), never `@media`. Doodle h
 the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing rule). Browser tests stay silent
 (`silentAudio.ts`). Each promise gets a planted bug in mutation testing.
 
-| Promise | Tests (part)                                                                                                                                                                                                             |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P1      | realtime (Ready to the page, a new page number each time, refused when not available, behind the switch) (1); `@smoke` (lobby to a blank page, every browser) (1)                                                        |
-| P2      | web (the geometry's numbers at each size); e2e `@game` (no scrolling at 1280 × 800, 1200 × 800, 390 × 844); the fidelity reviews (1)                                                                                     |
-| P3–P5   | shared (rounding to 1/32 px, the wire points); web (the pop-over, presets, Recent's rules, hex, sizes, [ and ], the eraser's layer) (1)                                                                                  |
-| P6      | shared (batches and points per second); web (the pen: dims at 3 s, hidden on leaving, size at zoom); `@game` (a stroke shows on the other screen while drawn; a pinch drops it on both) (1)                              |
-| P7      | shared (the numbered list as a pure model: host and guest, pending on top, in-order, a guest's number ignored, malformed messages); `@game` (both saves identical in Chrome; in Firefox, identical but stroke edges) (1) |
-| P8      | shared (own only, 100 and 101, Redo on top, a new action empties Redo, multi-step as one, an undo for someone else's ignored) (1); `@game` (undo shows on both) (1)                                                      |
-| P9      | web (zoom steps, 100 % and 400 %, Fit, the chip, keys, pinch); e2e `@game` (pinch on a phone-sized page) (1)                                                                                                             |
-| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@game` (a reload mid-drawing, the guest's then the host's, gets the page back) (1)                   |
-| P11     | web (no connection before both are in Doodle; a new person ends it; Draw with them; Try again); realtime (Doodle setup messages passed only in Doodle); `@smoke` (two people draw, every browser, no camera) (1)         |
-| P12     | shared (each allowance at, one over, after its window; 2× cuts off; a stroke at 5,000 points carries on); realtime (a drawing message refused) (1)                                                                       |
-| P13     | web (1600 × 1200, the paper in it, the name, the toast); `@game` (the file is a 1600 × 1200 PNG) (1)                                                                                                                     |
-| P14     | web (every key, ignored while typing, the labels and titles, pop-overs closing); e2e accessibility check on the page (1)                                                                                                 |
-| P15–P17 | web (the flood, tolerance 48, the soft edge's numbers, under and over, inside a selection, the mockup's measured pixel counts as fixtures, runs and the mask both ways, 240 KB); `@game` (a fill identical on both) (2)  |
-| P18     | web (box minimum, lift and place as one undo, resize 3 %, the snap at 0.07 rad, the touch bar's labels, the 2 MB fallback) (2)                                                                                           |
-| P19–P20 | web (first bytes, SVG refused, 20 MB, 40 megapixels before opening, upright, fitted, 2 MB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop); `@game` (a picture arrives) (2)                |
-| P21–P23 | shared (the request rules: both ask, replace, Not now, Cancel, an Agree for a replaced one, 1 a second, the agree check); web (every pop-up line and its tint); `@game` (Clear and Paper on both) (3)                    |
-| P24     | realtime (Finish both, Keep drawing, Lobby, the clash, alone after 30 s, a reload onto the last look); web (the last look's layouts and lines); `@smoke` (Finish to Lobby, every browser) (3)                            |
-| P25–P27 | web (the card, sixth, blue, 3 and 3; the page's words; the loop's every moment, silent, still, off screen and hidden); e2e (card to page to a room on Doodle; a phone) (3)                                               |
-| P28     | web (in All and Co-op, the lists agree, Random lands on it with its number fixed; the events, `doodle_done` once from the host, the allow-list); realtime (picked and rolled with no switch) (3)                         |
+| Promise | Tests (part)                                                                                                                                                                                                                                           |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P1      | realtime (Ready to the page, a new page number each time, refused when not available, behind the switch) (1); `@smoke` (lobby to a blank page, every browser) (1)                                                                                      |
+| P2      | web (the geometry's numbers at each size); e2e `@game` (no scrolling at 1280 × 800, 1200 × 800, 390 × 844); the fidelity reviews (1)                                                                                                                   |
+| P3–P5   | shared (rounding to 1/32 px, the wire points); web (the pop-over, presets, Recent's 9 slots and rules, hex, sizes, [ and ], the eraser's layer, its own size and pop-over); `@game` (Recent's 9 slots and the eraser's own size in a real browser) (1) |
+| P6      | shared (batches and points per second); web (the pen: dims at 3 s, hidden on leaving, size at zoom); `@game` (a stroke shows on the other screen while drawn; a pinch drops it on both) (1)                                                            |
+| P7      | shared (the numbered list as a pure model: host and guest, pending on top, in-order, a guest's number ignored, malformed messages); `@game` (both saves identical in Chrome; in Firefox, identical but stroke edges) (1)                               |
+| P8      | shared (own only, 100 and 101, Redo on top, a new action empties Redo, multi-step as one, an undo for someone else's ignored) (1); `@game` (undo shows on both) (1)                                                                                    |
+| P9      | web (zoom steps, 100 % and 400 %, Fit, the chip, keys, pinch); e2e `@game` (pinch on a phone-sized page) (1)                                                                                                                                           |
+| P10     | shared (catch-up: the missed actions or the page; a host that reloaded waits; resent copies ignored; 300 waiting); `@game` (a reload mid-drawing, the guest's then the host's, gets the page back) (1)                                                 |
+| P11     | web (no connection before both are in Doodle; a new person ends it; Draw with them; Try again); realtime (Doodle setup messages passed only in Doodle); `@smoke` (two people draw, every browser, no camera) (1)                                       |
+| P12     | shared (each allowance at, one over, after its window; 2× cuts off; a stroke at 5,000 points carries on); realtime (a drawing message refused) (1)                                                                                                     |
+| P13     | web (1600 × 1200, the paper in it, the name, the toast); `@game` (the file is a 1600 × 1200 PNG) (1)                                                                                                                                                   |
+| P14     | web (every key, ignored while typing, the labels and titles, pop-overs closing); e2e accessibility check on the page (1)                                                                                                                               |
+| P15–P17 | web (the flood, tolerance 48, the soft edge's numbers, under and over, inside a selection, the mockup's measured pixel counts as fixtures, runs and the mask both ways, 240 KB); `@game` (a fill identical on both) (2)                                |
+| P18     | web (box minimum, lift and place as one undo, resize 3 %, the snap at 0.07 rad, the touch bar's labels, the 2 MB fallback) (2)                                                                                                                         |
+| P19–P20 | web (first bytes, SVG refused, 20 MB, 40 megapixels before opening, upright, fitted, 2 MB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop); `@game` (a picture arrives) (2)                                              |
+| P21–P23 | shared (the request rules: both ask, replace, Not now, Cancel, an Agree for a replaced one, 1 a second, the agree check); web (every pop-up line and its tint); `@game` (Clear and Paper on both) (3)                                                  |
+| P24     | realtime (Finish both, Keep drawing, Lobby, the clash, alone after 30 s, a reload onto the last look); web (the last look's layouts and lines); `@smoke` (Finish to Lobby, every browser) (3)                                                          |
+| P25–P27 | web (the card, sixth, blue, 3 and 3; the page's words; the loop's every moment, silent, still, off screen and hidden); e2e (card to page to a room on Doodle; a phone) (3)                                                                             |
+| P28     | web (in All and Co-op, the lists agree, Random lands on it with its number fixed; the events, `doodle_done` once from the host, the allow-list); realtime (picked and rolled with no switch) (3)                                                       |
 
 ## Part 1, as built (#80)
 
@@ -594,7 +607,7 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   number, the setup messages only in Doodle); `apps/web/src/features/doodle/`: `link.ts` and `doodleConnection.ts`
   (the data-only connection, P11), `sync.ts` (the list over the channel, live strokes, the pointer, the catch-up),
   `copy.ts` (the device copy, P10), `engine.ts` and `view.ts` (drawing the page, zoom and pan), `Doodle.tsx`,
-  `Toolbar.tsx`, `Pen.tsx`, `parts.tsx`, `geometry.ts` (the screen), `DoodleStep.tsx` (joins them up).
+  `Toolbar.tsx`, `EraserBadge.tsx` (the eraser's size badge, one part to swap), `Pen.tsx`, `parts.tsx`, `geometry.ts` (the screen), `DoodleStep.tsx` (joins them up).
 - **Behind the preview switch** (`PREVIEW_ACTIVITIES` / `NEXT_PUBLIC_PREVIEW_ACTIVITIES` = `draw`) until part 3. The
   browser tests run on a second copy of the site with only Doodle switched on (as #71 did: ports 3102 and 8791).
 - **Part 2 and 3 buttons** (Select, Paint bucket, Colour picker, Magic wand, Paper, Clear, Add picture, Finish) show
@@ -641,3 +654,18 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   screen (fixed); on a phone the camera tiles are the room's own (22 px corners and a 28 px name tag, the mockup's
   16 px and 24 px) and, as everywhere in the room, only your camera's button shows (no mic button: the mic is never
   asked for) and no time (time only in the lobby, P2): kept, for the same tiles on every step.
+- 2026-12-22 (after trying part 1, **approved by the owner**): the owner couldn't find Recent while trying part 1 (it
+  stayed hidden until a colour that isn't a preset was drawn with), so Recent is now **9 slots shown from the start**
+  (the mockup's "slots" option, `exp/doodle-mockups` `7a7ea94`): one row as wide as the 9 boxes, each slot a box's
+  size, empty ones faint dashed outlines, filling from the left, newest first, the oldest dropping off after 9
+  (was: hidden until used, up to 6). And **the eraser has its own size** (P5): tapped again it opens the 3 sizes and
+  the slider (no colours), it starts Medium, the brush and the eraser each keep their own, [ and ] change whichever
+  is picked, and a small colourless badge on its icon shows its size; its title "Eraser (E): tap again for its size".
+  Each tool's label always shows its own size (the mockup once showed the eraser's size on the brush for a moment;
+  fixed there and here). The badge's look is the mockup's for now; the owner is still picking its final look.
+- 2026-12-22 (the fidelity check for Recent and the eraser's size): the first badge (a dot growing from 2 px, the
+  mockup's `7a7ea94`) was much smaller than the mockup's screenshots, which show its newer default (`0beead6`,
+  "steps"): a colourless dot in 3 clear steps, Thin, Medium and Thick, slider sizes going to the nearest (up to 10,
+  up to 30, above), with the brush badge's edge. Built as that, closest to the mockup; still in its own
+  `EraserBadge.tsx` for the owner's final pick (the mockup also offers the size as a number, and a growing ring).
+  Everything else matched.

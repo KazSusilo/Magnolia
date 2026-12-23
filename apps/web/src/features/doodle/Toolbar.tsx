@@ -5,7 +5,9 @@
 // pop-overs. The colours sit inside the brush's pop-over (locked in round 5): the brush icon has a small badge in the
 // colour, and tapping the brush again opens the colours and sizes. Rows: Brush, Eraser, Select, Undo, Redo / Bucket,
 // Colour picker, Magic wand, Paper, Zoom / Clear, Add picture, Save, Finish (a phone: the same order in two rows).
-// Pop-overs close on a click outside them (a click on the page keeps them open and draws) or Esc.
+// Pop-overs close on a click outside them (a click on the page keeps them open and draws) or Esc. After the owner tried
+// part 1 (the mockup's 7a7ea94): Recent as 9 slots from the start, and the eraser's own size (tap it again for its
+// sizes; a small badge shows it).
 import {
   Brush,
   Download,
@@ -38,11 +40,12 @@ import {
   type Tone,
 } from "@magnolia/shared";
 import type { Kind } from "./geometry";
+import { EraserBadge } from "./EraserBadge";
 import { Brightness, Wheel, type Hsv } from "./parts";
 
 export type { Kind };
 export type Tool = "brush" | "eraser" | "bucket" | "picker" | "wand" | "select";
-export type Popover = "brush" | "paper" | "zoom" | null;
+export type Popover = "brush" | "eraser" | "paper" | "zoom" | null;
 
 /** The buttons a part can switch off (shown exactly as the mockup's, but disabled until their part). */
 export type Unavailable =
@@ -72,9 +75,15 @@ export interface ToolbarProps {
   pickColour: (hex: string) => void;
   hsv: Hsv;
   pickHsv: (v: Hsv) => void;
+  /** P4: Recent's colours, newest first (shown in 9 slots from the start). */
   recent: string[];
+  /** The size of whichever is picked (the brush's or the eraser's own, P5). */
   size: number;
   setSize: (n: number) => void;
+  /** The eraser's own size (for its badge and label while another tool is picked). */
+  eraserSize: number;
+  /** The brush's own size (for its label while the eraser is picked). */
+  brushSize: number;
   pop: Popover;
   setPop: (p: Popover) => void;
   paper: Paper;
@@ -105,6 +114,9 @@ export function parseHex(text: string): string | null {
   const t = text.trim();
   return /^#[0-9a-f]{6}$/i.test(t) ? t.toLowerCase() : null;
 }
+
+/** P4: Recent's slots, one row as wide as the 9 boxes above. */
+const RECENT_SLOTS = 9;
 
 export function Toolbar({ barRef, ...p }: ToolbarProps) {
   const { kind } = p;
@@ -146,7 +158,7 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
   const brush = (
     <button
       type="button"
-      aria-label={`Brush (${p.colour.toUpperCase()}, size ${p.size})`}
+      aria-label={`Brush (${p.colour.toUpperCase()}, size ${p.brushSize})`}
       aria-pressed={p.tool === "brush"}
       aria-expanded={on("brush")}
       data-pop-toggle="brush"
@@ -163,10 +175,24 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
       />
     </button>
   );
-  const eraser = icon("Eraser", Eraser, () => p.setTool("eraser"), {
-    on: p.tool === "eraser",
-    keys: "E",
-  });
+  // The eraser: its own size. The first tap picks it, the next opens its sizes; a small badge shows how big it rubs
+  // (no colour). (Its size shows on the badge whichever tool is picked: the brush's is on its own.)
+  const eSize = p.tool === "eraser" ? p.size : p.eraserSize;
+  const eraser = (
+    <button
+      type="button"
+      aria-label={`Eraser (size ${eSize})`}
+      aria-pressed={p.tool === "eraser"}
+      aria-expanded={on("eraser")}
+      data-pop-toggle="eraser"
+      title="Eraser (E): tap again for its size"
+      onClick={toolWithPop("eraser", "eraser")}
+      className={`press relative grid ${btn} shrink-0 place-items-center rounded-full ${p.tool === "eraser" || on("eraser") ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
+    >
+      <Eraser aria-hidden className={ico} />
+      <EraserBadge size={eSize} phone={phone} />
+    </button>
+  );
   const bucket = icon("Paint bucket", PaintBucket, () => p.setTool("bucket"), {
     on: p.tool === "bucket",
     keys: "G",
@@ -297,27 +323,46 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
           Done
         </button>
       </div>
-      {p.recent.length > 0 && (
-        <div className="flex w-full items-center gap-1.5">
-          <span className="text-xs font-bold text-ink-soft">Recent</span>
-          {p.recent.map((hex) => (
-            <button
-              key={hex}
-              type="button"
-              aria-label={`Recent colour ${hex}`}
-              title={hex}
-              onClick={() => p.pickColour(hex)}
-              className={`size-6 rounded-md shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)] ${p.colour === hex ? ring : ""}`}
-              style={{ background: hex }}
-            />
-          ))}
+      <div className="flex w-full flex-col gap-1">
+        <span className="text-xs font-bold text-ink-soft">Recent</span>
+        <div
+          role="group"
+          aria-label="Recent colours"
+          className="grid w-full grid-cols-9 items-center justify-items-center gap-[3px]"
+        >
+          {Array.from({ length: RECENT_SLOTS }, (_, i) => {
+            const hex = p.recent[i];
+            return hex ? (
+              <button
+                key={`${i}${hex}`}
+                type="button"
+                aria-label={`Recent colour ${hex}`}
+                title={hex}
+                onClick={() => p.pickColour(hex)}
+                className={`aspect-square w-full max-w-8 shrink-0 rounded-[7px] shadow-[inset_0_0_0_1.5px_rgb(0_0_0/0.14)] transition-transform hover:scale-110 dark:shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.3)] ${p.colour === hex && p.tool !== "eraser" ? ring : ""}`}
+                style={{ background: hex }}
+              />
+            ) : (
+              <span
+                key={i}
+                aria-hidden
+                data-recent-empty
+                className="aspect-square w-full max-w-8 shrink-0 rounded-[7px] border-[1.5px] border-dashed border-foreground/25"
+              />
+            );
+          })}
         </div>
-      )}
+      </div>
     </>
   );
+  const toolName = p.tool === "eraser" ? "Eraser" : "Brush";
   const sizeBits = (
     <>
-      <div role="group" aria-label="Brush sizes" className="grid w-full grid-cols-3 gap-1.5">
+      <div
+        role="group"
+        aria-label={`${toolName} sizes`}
+        className="grid w-full grid-cols-3 gap-1.5"
+      >
         {SIZES.map(([s, name], k) => (
           <button
             key={s}
@@ -335,8 +380,8 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
           </button>
         ))}
       </div>
-      <label className="flex w-full items-center gap-2" title="Brush size">
-        <span className="sr-only">Brush size</span>
+      <label className="flex w-full items-center gap-2" title={`${toolName} size`}>
+        <span className="sr-only">{toolName} size</span>
         <input
           type="range"
           min={SIZE_MIN}
@@ -359,6 +404,8 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
         {sizeBits}
       </div>
     );
+  else if (p.pop === "eraser")
+    content = <div className="flex w-[15.5rem] flex-col items-center gap-2.5">{sizeBits}</div>;
   else if (p.pop === "paper")
     content = <PaperAsk paper={p.paper} asked={p.paperAsked} onAsk={p.pickPaper} />;
   else if (p.pop === "zoom") content = zoomGroup;

@@ -129,6 +129,7 @@ const at = (x: number, y: number, more: Record<string, unknown> = {}) => ({
 const key = (k: string, more: Record<string, unknown> = {}, target: Element | Window = window) =>
   fireEvent.keyDown(target, { key: k, ...more });
 const brushButton = () => screen.getByRole("button", { name: /^Brush \(/ });
+const eraserButton = () => screen.getByRole("button", { name: /^Eraser/ });
 
 describe("P2, P14: the room", () => {
   it("the page is labelled The page you both draw on, 1600 × 1200 of its own pixels; a heading Doodle", () => {
@@ -248,7 +249,7 @@ describe("P4, P6: drawing", () => {
     expect(sync.startStroke).toHaveBeenCalledTimes(1);
   });
 
-  it("P5: the eraser (E) rubs out with the same size", () => {
+  it("P5: the eraser (E) rubs out, starting on Medium 18", () => {
     const { sync, canvas } = setup();
     key("e");
     fireEvent.pointerDown(canvas, at(0.25, 0.75));
@@ -271,7 +272,7 @@ describe("P4, P6: drawing", () => {
   });
 });
 
-describe("P4: Recent (the last 6 colours that aren't presets, newest first, no repeats)", () => {
+describe("P4: Recent (9 slots from the start, the colours that aren't presets, newest first, no repeats)", () => {
   /** Picks a colour in the hex field, then draws a line with it. */
   function drawWith(canvas: HTMLElement, hex: string) {
     if (!screen.queryByRole("textbox", { name: "Hex code" })) fireEvent.click(brushButton());
@@ -285,6 +286,17 @@ describe("P4: Recent (the last 6 colours that aren't presets, newest first, no r
     screen
       .queryAllByRole("button", { name: /^Recent colour / })
       .map((b) => b.getAttribute("aria-label")!.replace("Recent colour ", ""));
+  /** How many of the 9 slots are still empty. */
+  const empty = () =>
+    screen.getByRole("group", { name: "Recent colours" }).querySelectorAll("[data-recent-empty]")
+      .length;
+
+  it("9 empty slots before your first line", () => {
+    setup();
+    fireEvent.click(brushButton());
+    expect(recent()).toEqual([]);
+    expect(empty()).toBe(9);
+  });
 
   it("your room colour goes in after your first line", () => {
     const { canvas } = setup();
@@ -293,19 +305,73 @@ describe("P4: Recent (the last 6 colours that aren't presets, newest first, no r
     // (The brush is picked already: a tap opens its pop-over.)
     fireEvent.click(brushButton());
     expect(recent()).toEqual(["#7c5cff"]);
+    expect(empty()).toBe(8);
   });
 
-  it("a 7th pushes out the oldest; a repeat moves to the front; a preset never goes in", () => {
+  it("the 9th fills the last slot; a 10th pushes out the oldest; a repeat moves to the front; a preset never goes in", () => {
     const { canvas } = setup();
-    for (const hex of ["#000001", "#000002", "#000003", "#000004", "#000005", "#000006"])
+    for (const hex of [
+      "#000001",
+      "#000002",
+      "#000003",
+      "#000004",
+      "#000005",
+      "#000006",
+      "#000007",
+      "#000008",
+    ])
       drawWith(canvas, hex);
-    expect(recent()).toEqual(["#000006", "#000005", "#000004", "#000003", "#000002", "#000001"]);
-    drawWith(canvas, "#000007");
-    expect(recent()).toEqual(["#000007", "#000006", "#000005", "#000004", "#000003", "#000002"]);
+    expect(empty()).toBe(1);
+    drawWith(canvas, "#000009");
+    expect(recent()).toEqual([
+      "#000009",
+      "#000008",
+      "#000007",
+      "#000006",
+      "#000005",
+      "#000004",
+      "#000003",
+      "#000002",
+      "#000001",
+    ]);
+    expect(empty()).toBe(0);
+    drawWith(canvas, "#00000a");
+    expect(recent()).toEqual([
+      "#00000a",
+      "#000009",
+      "#000008",
+      "#000007",
+      "#000006",
+      "#000005",
+      "#000004",
+      "#000003",
+      "#000002",
+    ]);
     drawWith(canvas, "#000004");
-    expect(recent()).toEqual(["#000004", "#000007", "#000006", "#000005", "#000003", "#000002"]);
+    expect(recent()).toEqual([
+      "#000004",
+      "#00000a",
+      "#000009",
+      "#000008",
+      "#000007",
+      "#000006",
+      "#000005",
+      "#000003",
+      "#000002",
+    ]);
     drawWith(canvas, "#EF4444");
-    expect(recent()).toEqual(["#000004", "#000007", "#000006", "#000005", "#000003", "#000002"]);
+    expect(recent()).toEqual([
+      "#000004",
+      "#00000a",
+      "#000009",
+      "#000008",
+      "#000007",
+      "#000006",
+      "#000005",
+      "#000003",
+      "#000002",
+    ]);
+    expect(empty()).toBe(0);
   });
 
   it("only what you draw goes in (picking a colour isn't enough), and the eraser's lines don't", () => {
@@ -379,7 +445,7 @@ describe("P14: the keys", () => {
   it("B and E pick the brush and the eraser", () => {
     setup();
     key("e");
-    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    expect(eraserButton()).toHaveAttribute("aria-pressed", "true");
     key("B");
     expect(brushButton()).toHaveAttribute("aria-pressed", "true");
   });
@@ -478,7 +544,7 @@ describe("P14: the keys", () => {
     key("y", { ctrlKey: true }, hex);
     key("=", { ctrlKey: true }, hex);
     expect(brushButton()).toHaveAccessibleName("Brush (#7C5CFF, size 18)");
-    expect(screen.getByRole("button", { name: "Eraser" })).not.toHaveAttribute("aria-pressed");
+    expect(eraserButton()).toHaveAttribute("aria-pressed", "false");
     expect(sync.undo).not.toHaveBeenCalled();
     expect(sync.redo).not.toHaveBeenCalled();
     expect(screen.queryByText(/on your screen only/)).toBeNull();
@@ -491,7 +557,7 @@ describe("P14: the keys", () => {
     key("z", { altKey: true, ctrlKey: true });
     key("y", { altKey: true, metaKey: true });
     key("=", { altKey: true, ctrlKey: true });
-    expect(screen.getByRole("button", { name: "Eraser" })).not.toHaveAttribute("aria-pressed");
+    expect(eraserButton()).toHaveAttribute("aria-pressed", "false");
     expect(brushButton()).toHaveAccessibleName(/size 18\)$/);
     expect(sync.undo).not.toHaveBeenCalled();
     expect(sync.redo).not.toHaveBeenCalled();
@@ -696,5 +762,118 @@ describe("part 1: the tools of parts 2 and 3 are shown but switched off", () => 
       "Finish",
     ])
       expect(screen.getByRole("button", { name })).toBeDisabled();
+  });
+});
+
+describe("P5: the eraser's own size", () => {
+  const draw = (canvas: HTMLElement) => {
+    fireEvent.pointerDown(canvas, at(0.4, 0.4));
+    fireEvent.pointerUp(canvas, at(0.4, 0.4));
+  };
+  /** The last line's tool and size. */
+  const lastSize = (sync: ReturnType<typeof setup>["sync"]) => {
+    const [ink, , size] = sync.startStroke.mock.calls.at(-1)!;
+    return [ink, size];
+  };
+
+  it("starts on Medium 18 even after the brush's size changed; each keeps its own when you switch back", () => {
+    const { sync, canvas } = setup();
+    key("]"); // the brush: Thick 48
+    key("e");
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 18)");
+    draw(canvas);
+    expect(lastSize(sync)).toEqual(["eraser", 18]);
+    key("["); // the eraser: Thin 6
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 6)");
+    expect(brushButton()).toHaveAccessibleName(/size 48\)$/);
+    draw(canvas);
+    expect(lastSize(sync)).toEqual(["eraser", 6]);
+    key("b");
+    expect(brushButton()).toHaveAccessibleName(/size 48\)$/);
+    draw(canvas);
+    expect(lastSize(sync)).toEqual(["brush", 48]);
+    key("e");
+    draw(canvas);
+    expect(lastSize(sync)).toEqual(["eraser", 6]);
+  });
+
+  it("[ and ] with the eraser picked change only the eraser's size", () => {
+    setup();
+    key("e");
+    key("]");
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 48)");
+    key("]");
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 48)");
+    expect(brushButton()).toHaveAccessibleName(/size 18\)$/);
+    key("[");
+    key("[");
+    key("[");
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 6)");
+    expect(brushButton()).toHaveAccessibleName(/size 18\)$/);
+  });
+
+  it("the first tap picks it, the next opens its sizes (Medium pressed); a size there is the eraser's", () => {
+    const { sync, canvas } = setup();
+    fireEvent.click(eraserButton());
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+    fireEvent.click(eraserButton());
+    const sizes = screen.getByRole("group", { name: "Eraser sizes" });
+    expect(within(sizes).getByRole("button", { name: /Medium/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(within(sizes).getByRole("button", { name: /Thick/ }));
+    // Each tool's label shows its own size, never the other's.
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 48)");
+    expect(brushButton()).toHaveAccessibleName("Brush (#7C5CFF, size 18)");
+    draw(canvas);
+    expect(lastSize(sync)).toEqual(["eraser", 48]);
+  });
+
+  it("the cursor is a ring the eraser's own size", () => {
+    const { canvas } = setup();
+    key("]"); // the brush: 48, about 27 px on screen
+    key("e"); // the eraser: 18, about 10 px
+    expect(canvas.style.cursor).toMatch(/\) 7 7, crosshair$/);
+    expect(decodeURIComponent(canvas.style.cursor)).toContain('fill="none"');
+  });
+
+  it("picking the other tool closes this one's pop-over, both ways (the keys and the buttons)", () => {
+    setup();
+    fireEvent.click(eraserButton());
+    fireEvent.click(eraserButton());
+    expect(screen.getByRole("group", { name: "Eraser sizes" })).toBeInTheDocument();
+    key("b");
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+    fireEvent.click(brushButton());
+    expect(screen.getByRole("group", { name: "Colours" })).toBeInTheDocument();
+    fireEvent.click(eraserButton());
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+    fireEvent.click(eraserButton());
+    expect(screen.getByRole("group", { name: "Eraser sizes" })).toBeInTheDocument();
+    fireEvent.click(brushButton());
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+    key("e");
+    fireEvent.click(brushButton());
+    fireEvent.click(brushButton());
+    expect(screen.getByRole("group", { name: "Colours" })).toBeInTheDocument();
+    key("e");
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+  });
+
+  it("a click outside or Esc closes it; a click on the page keeps it open", () => {
+    const { canvas } = setup();
+    fireEvent.click(eraserButton());
+    fireEvent.click(eraserButton());
+    fireEvent.pointerDown(canvas, at(0.5, 0.5));
+    expect(screen.getByRole("group", { name: "Eraser sizes" })).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+    fireEvent.click(eraserButton());
+    expect(screen.getByRole("group", { name: "Eraser sizes" })).toBeInTheDocument();
+    key("Escape");
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
   });
 });

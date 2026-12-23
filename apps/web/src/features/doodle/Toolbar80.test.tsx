@@ -11,7 +11,11 @@ function Harness(
   const { start = {}, ...rest } = over;
   const [tool, setTool] = useState<Tool>(start.tool ?? "brush");
   const [colour, setColour] = useState(start.colour ?? "#7c5cff");
-  const [size, setSize] = useState(18);
+  // (Doodle keeps the brush's size and the eraser's apart, P5; both start Medium, 18.)
+  const [brushSize, setBrushSize] = useState(18);
+  const [eraserSize, setEraserSize] = useState(18);
+  const size = tool === "eraser" ? eraserSize : brushSize;
+  const setSize = tool === "eraser" ? setEraserSize : setBrushSize;
   const [pop, setPop] = useState<Popover>(start.pop ?? null);
   const props: ToolbarProps = {
     kind: "stack",
@@ -28,6 +32,8 @@ function Harness(
     recent: [],
     size,
     setSize,
+    brushSize,
+    eraserSize,
     pop,
     setPop,
     paper: { tone: "white", pattern: "blank" },
@@ -65,7 +71,7 @@ describe("P14 / Matching the mockup: the toolbar", () => {
     expect(rows).toHaveLength(3);
     expect(names(rows[0]!)).toEqual([
       "Brush (#7C5CFF, size 18)",
-      "Eraser",
+      "Eraser (size 18)",
       "Select",
       "Undo",
       "Redo",
@@ -86,7 +92,7 @@ describe("P14 / Matching the mockup: the toolbar", () => {
     expect(rows).toHaveLength(2);
     expect(names(rows[0]!)).toEqual([
       "Brush (#7C5CFF, size 18)",
-      "Eraser",
+      "Eraser (size 18)",
       "Select",
       "Undo",
       "Redo",
@@ -104,7 +110,7 @@ describe("P14 / Matching the mockup: the toolbar", () => {
     const title = (name: string | RegExp) =>
       screen.getByRole("button", { name }).getAttribute("title");
     expect(title(/^Brush \(/)).toBe("Brush (B): tap again for colours and sizes");
-    expect(title("Eraser")).toBe("Eraser (E)");
+    expect(title(/^Eraser/)).toBe("Eraser (E): tap again for its size");
     expect(title("Paint bucket")).toBe("Paint bucket (G)");
     expect(title("Colour picker")).toBe("Colour picker (I)");
     expect(title("Magic wand")).toBe("Magic wand (W)");
@@ -138,7 +144,7 @@ describe("P14 / Matching the mockup: the toolbar", () => {
       "Finish",
     ])
       expect(screen.getByRole("button", { name })).toBeDisabled();
-    for (const name of [/^Brush/, "Eraser", "Zoom", "Save as picture"])
+    for (const name of [/^Brush/, /^Eraser/, "Zoom", "Save as picture"])
       expect(screen.getByRole("button", { name })).toBeEnabled();
   });
 
@@ -170,8 +176,10 @@ describe("P14 / Matching the mockup: the toolbar", () => {
 
   it("tools are one tap: the eraser, then the brush again", () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Eraser" }));
-    expect(screen.getByRole("button", { name: "Eraser" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: /^Eraser/ }));
+    expect(screen.getByRole("button", { name: /^Eraser/ })).toHaveAttribute("aria-pressed", "true");
+    // The first tap only picks it: not its pop-over yet.
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
     expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAttribute("aria-pressed", "false");
     // The brush picked again: not its pop-over yet.
     fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
@@ -251,19 +259,51 @@ describe("P4: the brush's pop-over", () => {
     expect(screen.getByRole("button", { name: /size 80\)$/ })).toBeInTheDocument();
   });
 
-  it("Recent: shown with its colours' labels, and a click picks one", () => {
-    render(<Harness recent={["#a78bfa", "#7cc4f5"]} />);
-    openBrush();
-    expect(screen.getByText("Recent")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Recent colour #7cc4f5" }));
-    expect(screen.getByRole("button", { name: "Brush (#7CC4F5, size 18)" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Recent colour #a78bfa" })).toBeInTheDocument();
-  });
+  /** Recent's 9 slots, in order: a colour's hex, or "empty". */
+  const slots = () =>
+    Array.from(screen.getByRole("group", { name: "Recent colours" }).children).map((el) =>
+      el.hasAttribute("data-recent-empty")
+        ? "empty"
+        : el.getAttribute("aria-label")!.replace("Recent colour ", ""),
+    );
 
-  it("no Recent row when there are none yet", () => {
+  it("Recent: 9 empty slots from the start, before any colour is used", () => {
     render(<Harness />);
     openBrush();
-    expect(screen.queryByText("Recent")).toBeNull();
+    expect(screen.getByText("Recent")).toBeInTheDocument();
+    expect(slots()).toEqual(Array(9).fill("empty"));
+    // (Empty slots are only outlines: nothing to press, nothing read out.)
+    expect(screen.queryAllByRole("button", { name: /^Recent colour/ })).toEqual([]);
+    for (const el of screen.getByRole("group", { name: "Recent colours" }).children)
+      expect(el).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("Recent: the colours fill the slots from the left, in order, the rest stay empty; a click picks one", () => {
+    render(<Harness recent={["#a78bfa", "#7cc4f5"]} />);
+    openBrush();
+    expect(slots()).toEqual(["#a78bfa", "#7cc4f5", ...Array(7).fill("empty")]);
+    fireEvent.click(screen.getByRole("button", { name: "Recent colour #7cc4f5" }));
+    expect(screen.getByRole("button", { name: "Brush (#7CC4F5, size 18)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Recent colour #7cc4f5" })).toHaveStyle({
+      background: "#7cc4f5",
+    });
+  });
+
+  it("Recent: all 9 slots full, none empty", () => {
+    const nine = [
+      "#000009",
+      "#000008",
+      "#000007",
+      "#000006",
+      "#000005",
+      "#000004",
+      "#000003",
+      "#000002",
+      "#000001",
+    ];
+    render(<Harness recent={nine} />);
+    openBrush();
+    expect(slots()).toEqual(nine);
   });
 
   it("the hex field: #RRGGBB is used straight away", () => {
@@ -370,3 +410,107 @@ describe("Part 3's paper pop-over (carried over, behind the switched-off Paper b
     expect(screen.getByRole("button", { name: "Not yet" })).toHaveAttribute("aria-pressed", "true");
   });
 });
+
+describe("P5: the eraser's own size", () => {
+  const eraserButton = () => screen.getByRole("button", { name: /^Eraser/ });
+  const badgeDot = () =>
+    eraserButton().querySelector("[data-eraser-badge]")!.firstElementChild as HTMLElement;
+
+  it("its label shows its size, Medium 18 to start; a small badge on its icon, in no colour", () => {
+    render(<Harness start={{ colour: "#2f62d6" }} />);
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 18)");
+    const badge = eraserButton().querySelector("[data-eraser-badge]");
+    expect(badge).toBeInTheDocument();
+    // (Colourless: never the brush's colour.)
+    expect(badge!.outerHTML).not.toMatch(/2f62d6|rgb\(47, 98, 214\)/i);
+  });
+
+  it("tapped again while it's picked: its sizes, the 3 presets and the 1–80 slider, and no colours", () => {
+    render(<Harness />);
+    fireEvent.click(eraserButton());
+    fireEvent.click(eraserButton());
+    expect(eraserButton()).toHaveAttribute("aria-expanded", "true");
+    const sizes = screen.getByRole("group", { name: "Eraser sizes" });
+    expect(
+      within(sizes)
+        .getAllByRole("button")
+        .map((b) => [b.getAttribute("title"), b.getAttribute("aria-pressed")]),
+    ).toEqual([
+      ["Thin (6)", "false"],
+      ["Medium (18)", "true"],
+      ["Thick (48)", "false"],
+    ]);
+    const slider = screen.getByRole("slider", { name: /^Eraser size/ });
+    expect(slider).toHaveAttribute("min", "1");
+    expect(slider).toHaveAttribute("max", "80");
+    expect(slider.closest("label")).toHaveAttribute("title", "Eraser size");
+    expect(screen.queryByRole("group", { name: "Colours" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Hex code" })).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Colour wheel" })).toBeNull();
+    expect(screen.queryByText("Recent")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Brush sizes" })).toBeNull();
+    // Tapped once more, it closes.
+    fireEvent.click(eraserButton());
+    expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
+  });
+
+  it("its sizes change only the eraser's: the brush's label keeps the brush's own size", () => {
+    render(<Harness />);
+    fireEvent.click(eraserButton());
+    fireEvent.click(eraserButton());
+    fireEvent.click(screen.getByRole("button", { name: /Thick/ }));
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 48)");
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAccessibleName(
+      "Brush (#7C5CFF, size 18)",
+    );
+    const slider = screen.getByRole("slider", { name: /^Eraser size/ });
+    fireEvent.change(slider, { target: { value: "1" } });
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 1)");
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 80)");
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAccessibleName(
+      "Brush (#7C5CFF, size 18)",
+    );
+  });
+
+  it("the brush's sizes leave the eraser's label alone", () => {
+    render(<Harness />);
+    openBrushPop();
+    fireEvent.click(screen.getByRole("button", { name: /Thin/ }));
+    expect(screen.getByRole("button", { name: /^Brush/ })).toHaveAccessibleName(/size 6\)$/);
+    expect(eraserButton()).toHaveAccessibleName("Eraser (size 18)");
+  });
+
+  it("the badge shows the size in 3 clear steps, Thin, Medium and Thick (slider sizes to the nearest)", () => {
+    render(<Harness />);
+    fireEvent.click(eraserButton());
+    fireEvent.click(eraserButton());
+    const slider = screen.getByRole("slider", { name: /^Eraser size/ });
+    const width = (v: string) => {
+      fireEvent.change(slider, { target: { value: v } });
+      return parseFloat(badgeDot().style.width);
+    };
+    const [one, thin, ten, eleven, medium, thirty, thirtyOne, thick, eighty] = [
+      "1",
+      "6",
+      "10",
+      "11",
+      "18",
+      "30",
+      "31",
+      "48",
+      "80",
+    ].map(width);
+    // Even the smallest is plain to see (the owner: the first badge's smallest was far too small).
+    expect(one).toBeGreaterThanOrEqual(5);
+    expect([one, ten]).toEqual([thin, thin]);
+    expect([eleven, thirty]).toEqual([medium, medium]);
+    expect([thirtyOne, eighty]).toEqual([thick, thick]);
+    expect(medium).toBeGreaterThan(thin!);
+    expect(thick).toBeGreaterThan(medium!);
+  });
+});
+
+function openBrushPop() {
+  fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
+}

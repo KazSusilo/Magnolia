@@ -660,6 +660,11 @@ Drawing together on one page (the promises in `docs/specs/80-doodle.md`; part 1 
   one PNG of the page (at most 8 MB); the host waits for the guest before numbering again.
 - **A copy on each device:** IndexedDB, at most 8 MB, written at most once a second, for this room, seat and page
   only; cleared on Leave, when the room ends, and on any visit for copies over 8 hours old or without a seat key.
+- **Recent and the eraser's size** (after the owner tried part 1): Recent is 9 slots from the start, a row the colour
+  boxes' width, empty ones faint dashed outlines (the text colour at 25 %), newest first, the oldest dropping off
+  after 9; presets never go in. The eraser keeps its own size apart from the brush's (starting Medium); a second tap
+  opens its sizes (the 3 presets and the slider, no colours); [ and ] change the picked tool's; a small colourless
+  badge on its icon shows it in 3 steps (`EraserBadge.tsx`, its look still to be picked by the owner).
 - **Limits both ways** (`doodleMeter.ts`): live 20 messages and 120 points a second, 20 actions a second, 20,000
   finished-stroke points every 10 s, 4 page catch-ups an hour; past twice any of them your browser stops listening to
   that partner's drawing for the connection.
@@ -1146,3 +1151,5 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 251 | Doodle's drawing goes over its own data-only connection between the browsers; the room only passes its setup messages, only in Doodle | Through the room; on the call's connection (needs the camera)             | The owner: no camera needed. Drawing for hours costs the room nothing (the free plan counts messages)                                                                                      |
 | 252 | The host's browser numbers every action; your own wait on top until numbered                                                          | Each browser draws in arrival order; a server orders                      | Both pages always end the same (P7); no server in the loop                                                                                                                                 |
 | 253 | A copy of the page on each device (IndexedDB, 8 MB, ≤ 1 write a second), cleared on Leave, room end, and after 8 h                    | Nothing kept; a copy on our servers                                       | The owner (D6): a reload keeps the page; nothing new on our side                                                                                                                           |
+| 254 | Doodle's Recent is 9 slots shown from the start, empty ones faint dashed outlines                                                     | Hidden until used, up to 6 (part 1 as first built)                        | The owner couldn't find Recent while trying part 1; the mockup's slots option                                                                                                              |
+| 255 | The eraser keeps its own size (starts Medium), with its own sizes pop-over and a small badge                                          | One size shared with the brush                                            | The owner, after trying part 1: rubbing out wants a different size from drawing                                                                                                            |

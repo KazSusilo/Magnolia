@@ -605,5 +605,12 @@ its own alarms before any test moves the clock (not by running them by hand: the
 found its alarm gone, once on CI: running one by hand can run one the runtime is already running). Seen once more on `main` in the same runs, not yet looked into: Suit Yourself's
 "the deck's order never reaches a browser" (`suitYourself59.test.ts`).
 
+**Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
+(the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in
+light and dark: both colours are painted over white on a small canvas and compared, so it holds whatever colour
+notation the browser reports. The eraser badge's tests check its 3 steps and where slider sizes land (up to 10, up to
+30, above), that even the smallest is at least 5 px, and that it has no colour; its final look is still the owner's
+pick.
+
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

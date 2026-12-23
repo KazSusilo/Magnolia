@@ -2225,10 +2225,23 @@ Behind the preview switch until part 3 makes Doodle live.
    12 px low (a sticky bar inside Doodle's padded window), fixed; the rest matched by measurement.
 7. The browser tests run on a second copy of the site with only Doodle switched on, as #71 did; the lane check
    holds it to the same lanes as a live game.
+8. The owner tried part 1 and couldn't find Recent: it stayed hidden until you'd drawn with a colour that isn't a
+   preset. Back to the mockup for two changes, both approved the same day: Recent is now 9 slots shown from the
+   start (empty ones faint dashed outlines, filling from the left, newest first), and the eraser has its own size,
+   with its own sizes pop-over (tap it again) and a small badge showing how big it rubs. The mockup had a bug worth
+   carrying a test for: the brush's label briefly showed the eraser's size; here each tool always shows its own. The
+   badge's look is the mockup's for now (the owner is still picking it), built as one small part to swap in. The
+   fidelity check caught it too small: the first badge was the mockup's first try, while its screenshots showed its
+   newer default, a dot in 3 clear steps; switched to that. The
+   screenshot script's brush shot had been tapping the brush twice (closing its pop-over): fixed, and an eraser shot
+   added.
 
 **Numbers:** shared 744 + the 99 statistics tests, realtime 939, web 1,784, all passing (`pnpm check`). Seen
 failing first: every slice's tests (slice c 79 of 83 against empty stubs; the 4 that passed are things a stub
 rightly doesn't do), the 4 browser tests (no page before the parts were joined up), the joining-up's 6, the review's
 fixes and the top bar. Mutations: 148 planted across the slices, the joining-up, the room and the review's fixes, 146
 caught; 1 equivalent (it can't change anything) and 1 in dead code (removed). Browser tests on the laptop in Chrome
-and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI.
+and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI. Recent's 9 slots and the eraser's own
+size: web 1,797 (13 more; the 20 new or changed ones seen failing first, and the new browser test failing on the old screen for having
+no slots); Doodle's browser tests 18 of 18 in Chrome and Firefox, 3 times each; mutations 26 planted, 26 caught (23
+against the unit tests, 3 on the slots' look against the browser test); two fresh fidelity checks.

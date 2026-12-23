@@ -199,4 +199,105 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       await sam.context().close();
     },
   );
+
+  test(
+    "P4, P5: Recent is 9 slots from the start, the presets' size and width; the eraser has its own size and pop-over",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inDoodle(page, browser);
+      const brush = page.getByRole("button", { name: /^Brush \(/ });
+      const eraser = page.getByRole("button", { name: /^Eraser/ });
+      const slots = page.getByRole("group", { name: "Recent colours" }).locator(":scope > *");
+      // P4: the brush is picked; a tap opens its pop-over, and Recent shows 9 empty slots before any line.
+      await brush.click();
+      await expect(slots).toHaveCount(9);
+      await expect(page.locator("[data-recent-empty]")).toHaveCount(9);
+      // One row as wide as the 9 boxes above, each slot a box's size.
+      const row = (await page.getByRole("group", { name: "Recent colours" }).boundingBox())!;
+      const boxes = (await page
+        .getByRole("group", { name: "Colours", exact: true })
+        .boundingBox())!;
+      expect(Math.abs(row.width - boxes.width)).toBeLessThanOrEqual(1);
+      const ink = (await page.getByRole("button", { name: "Ink", exact: true }).boundingBox())!;
+      const tops = new Set<number>();
+      for (const slot of await slots.all()) {
+        const b = (await slot.boundingBox())!;
+        expect(Math.abs(b.width - ink.width)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(b.height - ink.height)).toBeLessThanOrEqual(0.5);
+        tops.add(Math.round(b.y));
+      }
+      expect(tops.size).toBe(1);
+      // An empty slot: a faint dashed outline, the text colour at 25 % (light and dark).
+      const outline = () =>
+        page
+          .locator("[data-recent-empty]")
+          .first()
+          .evaluate((el) => {
+            const cs = getComputedStyle(el);
+            const fg = getComputedStyle(document.documentElement).getPropertyValue("--foreground");
+            // (Each painted over white, whatever notation the browser gives the colour in.)
+            const c = document.createElement("canvas").getContext("2d")!;
+            const over = (css: string, alpha: number) => {
+              c.globalAlpha = 1;
+              c.fillStyle = "#fff";
+              c.fillRect(0, 0, 1, 1);
+              c.globalAlpha = alpha;
+              c.fillStyle = css;
+              c.fillRect(0, 0, 1, 1);
+              return Array.from(c.getImageData(0, 0, 1, 1).data.slice(0, 3));
+            };
+            return {
+              style: cs.borderTopStyle,
+              border: over(cs.borderTopColor, 1),
+              quarter: over(fg, 0.25),
+            };
+          });
+      const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 3);
+      const light = await outline();
+      expect(light.style).toBe("dashed");
+      expect(near(light.border, light.quarter), JSON.stringify(light)).toBe(true);
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      const dark = await outline();
+      expect(near(dark.border, dark.quarter), JSON.stringify(dark)).toBe(true);
+      expect(near(dark.border, light.border)).toBe(false);
+      await page.evaluate(() => document.documentElement.classList.remove("dark"));
+      // A line in a colour that isn't a preset fills the first slot.
+      await page.getByRole("textbox", { name: "Hex code" }).fill("#123456");
+      // (On the page's right: the pop-over covers part of its left.)
+      await stroke(page, 0.7, 0.2, 0.95, 0.3);
+      await expect(slots.first()).toHaveAccessibleName("Recent colour #123456");
+      await expect(page.locator("[data-recent-empty]")).toHaveCount(8);
+
+      // P5: the eraser. The first tap picks it (and closes the brush's pop-over); the next opens its sizes.
+      await eraser.click();
+      await expect(eraser).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("group", { name: "Colours", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("group", { name: "Eraser sizes" })).toHaveCount(0);
+      await eraser.click();
+      const sizes = page.getByRole("group", { name: "Eraser sizes" });
+      await expect(sizes).toBeVisible();
+      await expect(sizes.getByRole("button", { name: /Medium/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(page.getByRole("slider", { name: /^Eraser size/ })).toBeVisible();
+      await expect(page.getByRole("textbox", { name: "Hex code" })).toHaveCount(0);
+      await sizes.getByRole("button", { name: /Thick/ }).click();
+      await expect(eraser).toHaveAccessibleName("Eraser (size 48)");
+      await expect(brush).toHaveAccessibleName("Brush (#123456, size 18)");
+      await expect(eraser.locator("[data-eraser-badge]")).toBeVisible();
+      // A click outside closes it; [ with the eraser picked changes only its size; the brush keeps its own.
+      await page.mouse.click(5, 790);
+      await expect(sizes).toHaveCount(0);
+      await page.keyboard.press("[");
+      await expect(eraser).toHaveAccessibleName("Eraser (size 18)");
+      await page.keyboard.press("b");
+      await expect(brush).toHaveAccessibleName("Brush (#123456, size 18)");
+      await page.keyboard.press("]");
+      await expect(brush).toHaveAccessibleName("Brush (#123456, size 48)");
+      await page.keyboard.press("e");
+      await expect(eraser).toHaveAccessibleName("Eraser (size 18)");
+      await sam.context().close();
+    },
+  );
 });

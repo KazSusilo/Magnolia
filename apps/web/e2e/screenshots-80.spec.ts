@@ -4,7 +4,7 @@ import { silence } from "./silentAudio";
 
 /**
  * Progress screenshots of #80 (Doodle part 1), on the website's preview copy (Doodle switched on): the lobby with
- * Doodle picked, a blank page, a page both have drawn on, the brush's pop-over; light and dark; 1280 × 800,
+ * Doodle picked, a blank page, a page both have drawn on, the brush's pop-over, the eraser's; light and dark; 1280 × 800,
  * 1200 × 800 and a phone. Not a test: skipped unless asked.
  *   SCREENSHOTS=<folder> pnpm exec playwright test screenshots-80 --project=chromium
  */
@@ -68,10 +68,15 @@ for (const theme of THEMES)
       await stroke(sam.page, 0.3, 0.7, 0.8, 0.6);
       await alex.page.waitForTimeout(800);
       await shot(alex.page, `drawn-${theme}-${size}`);
-      await alex.page.getByRole("button", { name: /^Brush \(/ }).click();
+      // (The brush is picked already: one tap opens its pop-over; a second would close it.)
       await alex.page.getByRole("button", { name: /^Brush \(/ }).click();
       await alex.page.waitForTimeout(400);
       await shot(alex.page, `brush-${theme}-${size}`);
+      // The eraser's own sizes: the first tap picks it, the next opens them.
+      await alex.page.getByRole("button", { name: /^Eraser/ }).click();
+      await alex.page.getByRole("button", { name: /^Eraser/ }).click();
+      await alex.page.waitForTimeout(400);
+      await shot(alex.page, `eraser-${theme}-${size}`);
       await sam.context.close();
       await alex.context.close();
     });

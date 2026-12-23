@@ -149,11 +149,11 @@ describe("#59 P1: one real deck, kept by the room", () => {
 
   it("attack: the deck's order never reaches a browser, in any message, all game long", async () => {
     const { room } = await playing();
-    for (let i = 0; i < 6; i++)
-      await pickNow(
-        room,
-        ["red", "higher", "between", "hearts"][game(await roomBooth(room.code)).run.length]!,
-      );
+    // (Six black cards, each guessed red: every pick misses and the turn passes, so the game can't end before the
+    // sixth. With a shuffled deck it sometimes did, the next pick was refused and the test hung: #82's CI, 1 in 25
+    // here. The rest of the deck stays shuffled and hidden, which is what's checked.)
+    await rig(room.code, ["2c", "3s", "4c", "5s", "6c", "7s"]);
+    for (let i = 0; i < 6; i++) await pickNow(room, "red");
     const own = game(await roomBooth(room.code));
     for (const who of [room.host, room.guest]) {
       const text = JSON.stringify(who.messages);

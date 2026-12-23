@@ -143,7 +143,8 @@ describe("#82 P15: the flood's tolerance is 48 (the sum of the four channels' di
     const d49 = rect(page(255 - 49), 0, 0, 800, H, [0, 0, 0, 255]);
     // From the fainter side the opaque half isn't a blend toward empty (t > 1.05): it stays out.
     expect(count(floodArea(d49, [1500, 10]).mask)).toBe(800 * H);
-  });
+    // (Two whole-page floods: 0.75 s here under coverage, about 3 s on CI; 15 s is 5 times that.)
+  }, 15_000);
 
   it("the flood joins through four sides; past a diagonal touch only the soft edge's 3 rings go on", () => {
     // A 10 × 10 block and a diagonal chain of the same colour off its corner: the flood can't follow a diagonal, and
@@ -188,7 +189,8 @@ describe("#82 P15: the soft edge (the mockup's growEdge), at its boundaries", ()
       );
     expect(count(floodArea(between(11), [10, 10]).mask)).toBe(801 * H);
     expect(count(floodArea(between(10), [10, 10]).mask)).toBe(800 * H);
-  });
+    // (Two whole-page floods: 0.5 s here under coverage, about 2 s on CI; 15 s is 7 times that.)
+  }, 15_000);
 
   it("at most 20 off the line between the two (19.6 in, 20.1 out)", () => {
     // Half-opaque, with a little red: premultiplied (39 × 128/255, 0, 0, 128) is 19.6 off black-toward-empty.
@@ -225,8 +227,9 @@ describe("#82 P15: the soft edge (the mockup's growEdge), at its boundaries", ()
 
 describe("#82 P15: under on an empty pixel, over on a drawn one (alpha under 128)", () => {
   it("alpha 127: under; 128: over", () => {
-    expect(floodArea(rect(blank(), 0, 0, W, H, [9, 9, 9, 127]), [5, 5]).empty).toBe(true);
-    expect(floodArea(rect(blank(), 0, 0, W, H, [9, 9, 9, 128]), [5, 5]).empty).toBe(false);
+    // (Under or over is the clicked pixel's alone: a 10 × 10 patch says it without flooding a whole page each time.)
+    expect(floodArea(rect(blank(), 0, 0, 10, 10, [9, 9, 9, 127]), [5, 5]).empty).toBe(true);
+    expect(floodArea(rect(blank(), 0, 0, 10, 10, [9, 9, 9, 128]), [5, 5]).empty).toBe(false);
     expect(floodArea(blank(), [5, 5]).empty).toBe(true);
   });
 });
@@ -477,7 +480,8 @@ describe("#82 P15: speed", () => {
     console.info(`[pixels82] flood between rings: ${ms.toFixed(1)} ms, ${count(mask)} px`);
     expect(count(mask)).toBeGreaterThan(10000);
     expect(ms).toBeLessThan(1000);
-  });
+    // (Drawing 12 rings on a whole page is most of it: 0.9 s here under coverage, about 3.5 s on CI; 15 s is 4 times.)
+  }, 15_000);
 });
 
 // --- Encoding an area (the smallest form, round-trips through the shared decodeArea) ---

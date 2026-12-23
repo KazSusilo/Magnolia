@@ -688,3 +688,10 @@ lifted, and Firefox can be a moment behind. In `Doodle82sel.test.tsx`, a line in
 it starts (`strokeWhenReady`): the selection's area is worked out in a moment, and a fixed wait was flaky under load.
 Its fake sync keeps a small stack of your action ids, so Undo's "which move made this selection" is tested as the real
 sync answers it (`sync82clip`'s "Undo says which of my actions it took back").
+
+**Fuzz and cost tests need explicit budgets.** CI runs the unit tests under coverage about 4 times slower than a
+laptop does, so a test taking 1.3 s here took 5.2 s there and hit vitest's default 5 s. Make a heavy test cheaper
+first (a small patch where the page's size doesn't matter, masks built only over their box, a seeded generator, fewer
+but well-chosen fuzz cases next to targeted edge cases), never asserting less. Where the work is inherently heavy (a
+whole page is the point), give it an explicit timeout, with a comment saying what it measured here and on CI. To find
+them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s.

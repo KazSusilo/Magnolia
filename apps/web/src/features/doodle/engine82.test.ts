@@ -583,7 +583,8 @@ describe("#82: areas read back aren't all kept", () => {
     );
     await small.engine.update(view({ entries: tiny }));
     expect((small.engine as unknown as { areas: Map<unknown, unknown> }).areas.size).toBe(12);
-  });
+    // (Whole-page areas are its point: 0.9 s here under coverage, about 3.5 s on CI; 15 s is 4 times that.)
+  }, 15_000);
 });
 
 describe("#82 P8: an undo of a pixel action draws again from the base, without it", () => {

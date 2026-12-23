@@ -297,23 +297,30 @@ describe("#82 the engine's cost: decodeAreaBox gives the mask and its box in one
         expect(equal(got!.mask, decodeArea(bytes)!), form).toBe(true);
       }
       expect(read).toBeGreaterThanOrEqual(3);
-    });
+      // (Each is a whole page in 4 forms; the checkerboard, the heaviest: 0.6 s here under coverage, 2.5 s on CI.)
+    }, 15_000);
 
   it("random areas (fuzzed): its box is always areaBox's", () => {
     let seed = 82;
     const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    // (Anywhere on the page; most boxes small, 2 of the 12 as big as the page allows. The page's corners, edges and the
+    // whole page are the cases above. Each mask is made only over its box, not by a whole-page scan.)
     for (let i = 0; i < 12; i++) {
       const x0 = Math.floor(rnd() * 1600);
       const y0 = Math.floor(rnd() * 1200);
-      const x1 = x0 + Math.floor(rnd() * (1600 - x0));
-      const y1 = y0 + Math.floor(rnd() * (1200 - y0));
-      const m = mask((x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && rnd() < 0.3);
+      const most = i < 2 ? 1 : 0.15;
+      const x1 = x0 + Math.floor(rnd() * most * (1600 - x0));
+      const y1 = y0 + Math.floor(rnd() * most * (1200 - y0));
+      const m = new Uint8Array(PIXELS);
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) if (rnd() < 0.3) m[y * 1600 + x] = 1;
       m[y0 * 1600 + x0] = 1;
       const want = areaBox(m);
       for (const [form, bytes] of Object.entries(forms(m)))
         if (bytes.byteLength <= 240 * 1024) expect(decodeAreaBox(bytes)?.box, form).toEqual(want);
     }
-  });
+    // (Still 12 whole pages in 4 forms each: 0.8 s here under coverage (1.3 s before), 5.2 s on CI before; 15 s.)
+  }, 15_000);
 
   it("refuses what decodeArea refuses (null), never a throw", () => {
     const bad = [

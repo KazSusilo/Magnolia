@@ -127,7 +127,8 @@ export async function preparePicture(
   if (file.size > LIMITS.doodleFileBytes) return null;
   // 3. Its size in pixels, by its header, before it's opened.
   let header = sniffPicture(first);
-  if (!header && kind === "jpeg" && file.size > first.byteLength) {
+  // (A JPEG's frame header, or a GIF's first frame, may come after big metadata: up to 1 MiB is read for it.)
+  if (!header && (kind === "jpeg" || kind === "gif") && file.size > first.byteLength) {
     try {
       header = sniffPicture(await head(file, JPEG_HEAD_BYTES));
     } catch {

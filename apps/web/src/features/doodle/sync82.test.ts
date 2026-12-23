@@ -1,4 +1,7 @@
 import {
+  DOODLE_W,
+  POINT_SCALE,
+  WHITE_PAPER,
   encodeAreaRaw,
   encodeDoodleMessage,
   type DoodleAction,
@@ -6,7 +9,7 @@ import {
 } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pump, world, type Side } from "@/test/doodleSyncWorld";
-import type { FakeChannel } from "@/test/fakeDoodle";
+import { fakeChannelPair, fakePng, type FakeChannel } from "@/test/fakeDoodle";
 
 /**
  * #82 (docs/specs/82-doodle-pixels.md "How the pixels travel", P12's heavy allowance, P19, P20): the pixel actions
@@ -60,6 +63,10 @@ const wire = (ch: FakeChannel) =>
       : `bytes:${(d as ArrayBuffer).byteLength}`,
   );
 const entries = (s: Side) => s.sync.getView().entries;
+/** Bytes as the wire carries them: whole 16 KiB pieces, the last one shorter. */
+function pieces(send: (d: Uint8Array) => void, bin: Uint8Array) {
+  for (let at = 0; at < bin.byteLength; at += 16 * KIB) send(bin.subarray(at, at + 16 * KIB));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({
@@ -321,13 +328,39 @@ describe("#82 attack: what arrives from a partner's browser", () => {
     for (let i = 0; i < 8; i++) {
       const a = pic(2 * MIB, i);
       send(encodeDoodleMessage({ t: "act", p: PAGE, id: 9001 + i, by: "guest", a }));
-      send(a.bin!);
+      pieces(send, a.bin!);
     }
     await pump();
     expect(w.host.sync.getView().cutOff).toBe(false);
     const a = pic(64 * KIB, 99);
     send(encodeDoodleMessage({ t: "act", p: PAGE, id: 9100, by: "guest", a }));
-    send(a.bin!);
+    pieces(send, a.bin!);
+    await pump();
+    expect(w.host.sync.getView().cutOff).toBe(true);
+  });
+
+  it("a hello saying I'm behind: the burst carries 24 MiB free (the tail's 16 and the waiting 8), then counting starts", async () => {
+    // (Only the host is a real sync; the guest is played by hand, so its hello can say it has 300 and I have 0.)
+    const w = world();
+    await pump();
+    const [h] = fakeChannelPair();
+    w.host.conn.set({ status: "connected", channel: h as unknown as RTCDataChannel });
+    await pump();
+    const send = (d: string | Uint8Array) =>
+      h.receive(typeof d === "string" ? d : (d.slice().buffer as ArrayBuffer));
+    send(encodeDoodleMessage({ t: "hello", p: PAGE, have: 300, caught: true }));
+    // Its tail, numbered (it's ahead): 24 MiB of pixels free, then 8 MiB counted (twice the 4 MiB at once): fine.
+    for (let i = 0; i < 16; i++) {
+      const a = pic(2 * MIB, i);
+      send(encodeDoodleMessage({ t: "act", p: PAGE, id: 9001 + i, by: "guest", seq: i + 1, a }));
+      pieces(send, a.bin!);
+    }
+    await pump();
+    expect(w.host.sync.getView().cutOff).toBe(false);
+    expect(entries(w.host)).toHaveLength(16);
+    const a = pic(64 * KIB, 99);
+    send(encodeDoodleMessage({ t: "act", p: PAGE, id: 9100, by: "guest", seq: 17, a }));
+    pieces(send, a.bin!);
     await pump();
     expect(w.host.sync.getView().cutOff).toBe(true);
   });
@@ -337,7 +370,7 @@ describe("#82 attack: what arrives from a partner's browser", () => {
     for (let i = 0; i < 12; i++) {
       const a = pic(i < 2 ? 2 * MIB : MIB, i);
       send(act(9001 + i, a));
-      send(a.bin!);
+      pieces(send, a.bin!);
       await pump(i < 2 ? 0 : 60_000);
     }
     expect(w.host.sync.getView().cutOff).toBe(false);
@@ -348,6 +381,143 @@ describe("#82 attack: what arrives from a partner's browser", () => {
     const { w } = await connected();
     for (let i = 0; i < 41; i++) w.host.sync.badPixels();
     expect(w.host.sync.getView().cutOff).toBe(true);
+  });
+});
+
+describe("#82 threat review: a whole page's bytes come in whole 16 KiB pieces too", () => {
+  /** The host catching up from a hand-played guest that says it has 300: a whole page is what it waits for. */
+  async function catchingHost() {
+    const w = world();
+    await pump();
+    const [h] = fakeChannelPair();
+    w.host.conn.set({ status: "connected", channel: h as unknown as RTCDataChannel });
+    await pump();
+    const send = (d: string | Uint8Array) =>
+      h.receive(typeof d === "string" ? d : (d.slice().buffer as ArrayBuffer));
+    send(encodeDoodleMessage({ t: "hello", p: PAGE, have: 300, caught: true }));
+    // (A page the pretend engine can read: a 1600 × 1200 PNG header, then its list, padded to 40 KiB.)
+    const page = new Uint8Array(await fakePng("[]".padEnd(40 * KIB - 33, " ")).arrayBuffer());
+    const announce = () =>
+      send(
+        encodeDoodleMessage({
+          t: "page",
+          p: PAGE,
+          seq: 300,
+          size: page.byteLength,
+          paper: WHITE_PAPER,
+        }),
+      );
+    return { w, send, page, announce };
+  }
+
+  it("an honest page in 16 KiB pieces, its last one shorter, goes in", async () => {
+    const { w, send, page, announce } = await catchingHost();
+    announce();
+    pieces(send, page);
+    await pump();
+    expect(w.host.sync.getView().base).not.toBeNull();
+  });
+
+  it("an empty or short piece breaks that page (it isn't used)", async () => {
+    const { w, send, page, announce } = await catchingHost();
+    announce();
+    send(new Uint8Array(0));
+    pieces(send, page);
+    await pump();
+    expect(w.host.sync.getView().base).toBeNull();
+    announce();
+    send(page.subarray(0, 100));
+    send(page.subarray(100, 16 * KIB));
+    pieces(send, page.subarray(16 * KIB));
+    await pump();
+    expect(w.host.sync.getView().base).toBeNull();
+  });
+
+  it("a flood of empty pieces is counted (cut off), never piled up", async () => {
+    const { w, send, announce } = await catchingHost();
+    announce();
+    for (let i = 0; i < 3000 && !w.host.sync.getView().cutOff; i++) send(new Uint8Array(0));
+    await pump();
+    expect(w.host.sync.getView().cutOff).toBe(true);
+  });
+});
+
+describe("#82 review: Redo of a pixel action is checked like a new one", () => {
+  it("a 2 MiB picture undone and redone: the heavy allowance counts each redo ('busy' when used up); the host isn't cut off", async () => {
+    const { w, g } = await connected();
+    // (Its pointer moves: the catch-up's free burst is over, so the host counts everything from here.)
+    w.guest.sync.pointer([0.5, 0.5], "#2f62d6", "brush");
+    await pump();
+    expect(w.guest.sync.pixels(pic(2 * MIB, 1))).toBe("ok");
+    await pump(500);
+    const results: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      w.guest.sync.undo();
+      await pump(500);
+      results.push(w.guest.sync.redo());
+      await pump(500);
+    }
+    expect(w.host.sync.getView().cutOff).toBe(false);
+    // 4 MiB at once: the picture and one redo. The rest wait for the allowance (nothing happens).
+    expect(results).toEqual(["ok", "busy", "busy", "busy"]);
+    expect(g.binaries.reduce((t, b) => t + b.byteLength, 0)).toBe(4 * MIB);
+    // Busy kept it on Redo: once the allowance is back, it goes.
+    expect(w.guest.sync.getView().canRedo).toBe(true);
+    await pump(120_000);
+    expect(w.guest.sync.redo()).toBe("ok");
+    await pump(500);
+    expect(entries(w.host)).toHaveLength(1);
+    expect(w.host.sync.getView().cutOff).toBe(false);
+  });
+
+  it("off line, a redo can't push the waiting pixels past 8 MiB: 'full', and the tools wait", async () => {
+    const w = world();
+    for (let i = 0; i < 4; i++) {
+      expect(w.guest.sync.pixels(pic(2 * MIB, i))).toBe("ok");
+      await pump(120_000);
+    }
+    w.guest.sync.undo();
+    expect(w.guest.sync.redo()).toBe("full");
+    expect(w.guest.sync.getView().pixelsFull).toBe(true);
+    // Back together, everything that waited goes, within the cap; the host isn't cut off.
+    w.open();
+    await pump(2000);
+    expect(w.host.sync.getView().cutOff).toBe(false);
+    expect(entries(w.host)).toHaveLength(3);
+  });
+
+  it("a redo of a stroke is 'ok' (no pixels: nothing to count)", async () => {
+    const { w } = await connected();
+    w.guest.sync.startStroke("brush", "#2f62d6", 18, [0.5, 0.5]);
+    w.guest.sync.endStroke();
+    await pump();
+    w.guest.sync.undo();
+    await pump();
+    expect(w.guest.sync.redo()).toBe("ok");
+    await pump();
+    expect(entries(w.host)).toHaveLength(1);
+  });
+});
+
+describe("#82 review: a bug guard in pixels(): what my partner would refuse never goes", () => {
+  it("a picture wider than 4 pages (w = 4 × 51,200 + 32): refused, nothing on either page, the allowance untouched", async () => {
+    const { w, g } = await connected();
+    const bad = { ...pic(2 * MIB, 1), w: 4 * DOODLE_W * POINT_SCALE + 32 } as HeavyAction;
+    expect(w.guest.sync.pixels(bad)).not.toBe("ok");
+    await pump();
+    expect(entries(w.guest)).toEqual([]);
+    expect(entries(w.host)).toEqual([]);
+    expect(g.binaries).toHaveLength(0);
+    // (Nothing was taken from the 4 MiB.)
+    expect(w.guest.sync.pixels(pic(2 * MIB, 2))).toBe("ok");
+    expect(w.guest.sync.pixels(pic(2 * MIB, 3))).toBe("ok");
+  });
+
+  it("bytes that aren't as many as the action says: refused", async () => {
+    const { w } = await connected();
+    const a = pic(64, 1);
+    expect(w.guest.sync.pixels({ ...a, img: 65 } as HeavyAction)).not.toBe("ok");
+    expect(entries(w.guest)).toEqual([]);
   });
 });
 

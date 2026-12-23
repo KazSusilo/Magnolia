@@ -1,4 +1,4 @@
-import type { DoodleAction } from "@magnolia/shared";
+import { encodePoints, type DoodleAction } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePng } from "@/test/fakeDoodle";
 import { DoodleCopies, memoryCopyStore, type DoodleCopy } from "./copy";
@@ -51,7 +51,7 @@ describe("#82 P10: waiting pictures in the device copy", () => {
     expect(a.k === "pic" && a.bin?.byteLength).toBe(1.75 * MB);
   });
 
-  it("over 8 MB with the page, the waiting ones are left out (the page never is)", async () => {
+  it("over 8 MB with the page, the newest waiting ones are left out (the page never is)", async () => {
     const store = memoryCopyStore();
     const copies = new DoodleCopies({ store });
     const waiting = [1, 2, 3, 4, 5].map((id) => ({ id, action: pic(1.75 * MB) }));
@@ -59,7 +59,49 @@ describe("#82 P10: waiting pictures in the device copy", () => {
     await copies.flush();
     const got = await copies.load("ABCDEF", "guest", 7);
     expect(got?.seq).toBe(3);
+    // (#82 review: before, all five were left out; now the oldest four that fit are kept.)
+    expect(got?.waiting?.map((w) => w.id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("a page that leaves no room: nothing but the page is kept", async () => {
+    const store = memoryCopyStore();
+    const copies = new DoodleCopies({ store });
+    const big = new Blob([new Uint8Array(8 * MB - 4)], { type: "image/png" });
+    copies.save(copy({ png: big, waiting: [{ id: 1, action: pic(10) }], numbered: [[9001, 1]] }));
+    await copies.flush();
+    const got = await copies.load("ABCDEF", "guest", 7);
+    expect(got?.png.size).toBe(8 * MB - 4);
     expect(got?.waiting).toBeUndefined();
+    expect(got?.numbered).toBeUndefined();
+  });
+
+  it("#82 review: over 8 MB, the oldest waiting ones that fit are kept and the newest pixels dropped; strokes kept", async () => {
+    const store = memoryCopyStore();
+    const copies = new DoodleCopies({ store });
+    const stroke = (x: number): DoodleAction => ({
+      k: "stroke",
+      tool: "brush",
+      colour: "#2f62d6",
+      size: 18,
+      pts: encodePoints([[x, 0.5]]),
+    });
+    const waiting = [
+      { id: 1, action: stroke(0.1) },
+      { id: 2, action: pic(3 * MB) },
+      { id: 3, action: pic(3 * MB) },
+      { id: 4, action: pic(3 * MB) }, // (doesn't fit: dropped)
+      { id: 5, action: pic(MB / 2) }, // (would fit, but it's newer than one dropped)
+      { id: 6, action: stroke(0.2) },
+      { id: 7, action: { k: "undo", targets: [] } as never, targetIds: [2] },
+      { id: 8, action: { k: "undo", targets: [] } as never, targetIds: [4] }, // (its target is gone)
+    ];
+    const numbered: Array<[number, number]> = [[9001, 1]];
+    copies.save(copy({ waiting, numbered }));
+    await copies.flush();
+    const got = await copies.load("ABCDEF", "guest", 7);
+    expect(got?.seq).toBe(3);
+    expect(got?.waiting?.map((w) => w.id)).toEqual([1, 2, 3, 6, 7]);
+    expect(got?.numbered).toEqual(numbered);
   });
 
   it("working out the size is quick (no 8 MB of bytes turned into text)", () => {

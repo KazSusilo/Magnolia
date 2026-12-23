@@ -121,18 +121,7 @@ export class DoodleCopies {
    */
   save(copy: DoodleCopy): boolean {
     if (copy.png.size > LIMITS.doodleCatchUpBytes) return false;
-    // The whole copy stays within 8 MB. The picture always fits (it's a catch-up's size); if the waiting actions and
-    // the numbered ids would take it over, it's saved without them: a reload then loses only those, never the page.
-    // (#82: a waiting pixel action's bytes count as bytes, never turned into text.)
-    const extra =
-      JSON.stringify([copy.waiting ?? [], copy.numbered ?? []], (k, v: unknown) =>
-        k === "bin" ? undefined : v,
-      ).length + (copy.waiting ?? []).reduce((n, w) => n + binBytes(w.action), 0);
-    if (copy.png.size + extra > LIMITS.doodleCatchUpBytes) {
-      copy = { ...copy };
-      delete copy.waiting;
-      delete copy.numbered;
-    }
+    copy = fitted(copy);
     const k = key(copy.code, copy.seat);
     this.waiting.set(k, copy);
     if (this.timers.has(k)) return true;
@@ -220,6 +209,43 @@ export function sweepDoodleCopiesOnVisit({
   hasSeatKey = (code: string) => getSeatKey(code, now) !== null,
 }: { store?: DoodleCopyStore; now?: number; hasSeatKey?: (code: string) => boolean } = {}) {
   return new DoodleCopies({ store }).sweep(now, hasSeatKey);
+}
+
+/**
+ * The whole copy stays within 8 MB. The picture always fits (it's a catch-up's size); the numbered ids next (small);
+ * then my waiting actions, oldest first, as many as fit (#82: a pixel action's bytes count as bytes, never turned into
+ * text). Once a pixel action doesn't fit, it and every newer pixel action are left out (never a newer one kept in an
+ * older one's place); the small ones (strokes, undos) are kept while they fit, but not an undo of one left out. A
+ * reload then loses only what was left out, never the page.
+ */
+function fitted(copy: DoodleCopy): DoodleCopy {
+  const noBin = (k: string, v: unknown) => (k === "bin" ? undefined : v);
+  const room = LIMITS.doodleCatchUpBytes - copy.png.size;
+  // (The two lists' brackets and the numbered ids; each waiting one adds itself and a comma.)
+  let used = JSON.stringify([[], copy.numbered ?? []]).length;
+  if (used > room) {
+    copy = { ...copy };
+    delete copy.waiting;
+    delete copy.numbered;
+    return copy;
+  }
+  const waiting = copy.waiting ?? [];
+  const kept: SavedWaiting[] = [];
+  const left = new Set<number>();
+  let pixelsFull = false;
+  for (const w of waiting) {
+    const size = JSON.stringify(w, noBin).length + 1 + binBytes(w.action);
+    const heavy = binBytes(w.action) > 0;
+    const gone = w.targetIds?.some((t) => left.has(t)) ?? false;
+    if (gone || (heavy && pixelsFull) || used + size > room) {
+      left.add(w.id);
+      if (heavy) pixelsFull = true;
+      continue;
+    }
+    kept.push(w);
+    used += size;
+  }
+  return kept.length === waiting.length ? copy : { ...copy, waiting: kept };
 }
 
 /** A waiting pixel action's bytes (#82). */

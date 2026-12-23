@@ -83,7 +83,11 @@ export interface DoodleSyncLike {
   /** Your pointer over the page (page units), or null when it leaves. */
   pointer(at: Pt | null, colour: string, tool: Ink): void;
   undo(): void;
-  redo(): void;
+  /**
+   * Puts back what you last undid. #82: a pixel action's redo is checked as a new one: "busy" (the heavy allowance:
+   * the toast) or "full" (8 MiB of your pixels or 300 actions waiting, or nothing to redo): nothing happens.
+   */
+  redo(): "ok" | "busy" | "full";
   /**
    * #82: a pixel action of yours (a fill, a cut, a picture, a move), its bytes worked out: "ok", "busy" (the heavy
    * allowance is used up: nothing happens, the toast "One moment, your last pictures are still on their way") or

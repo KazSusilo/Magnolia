@@ -45,6 +45,7 @@ function fakeSync(): DoodleSyncLike {
     status: "connected",
     cutOff: false,
     waitingFull: false,
+    pixelsFull: false,
     canUndo: false,
     canRedo: false,
   };
@@ -59,6 +60,8 @@ function fakeSync(): DoodleSyncLike {
     undo: vi.fn(),
     redo: vi.fn(),
     retry: vi.fn(),
+    pixels: vi.fn(() => "ok" as const),
+    badPixels: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
     flattened: vi.fn(),
@@ -70,6 +73,9 @@ const engine: PageEngineLike = {
   drawTo: vi.fn(),
   drawingPng: vi.fn(async () => new Blob()),
   savePng: vi.fn(async () => new Blob()),
+  drawingPixels: vi.fn(() => new Uint8ClampedArray(1600 * 1200 * 4)),
+  seenColourAt: vi.fn(() => "#ffffff"),
+  liftPng: vi.fn(async () => new Uint8Array(0)),
 };
 
 const realRect = Element.prototype.getBoundingClientRect;

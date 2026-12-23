@@ -9,7 +9,26 @@
 // is drawn by the page engine (slice b); this screen only shows it and takes your input. Left behind from the mockup:
 // the pretend partner, its panel, Jump to and the "only yours" select. Parts 2 and 3 switch on the rest of the tools
 // (the pixel tools and pictures; Paper, Clear and Finish).
-import { BRUSH_PRESETS, BRUSH_SIZES, DOODLE_H, DOODLE_W, INK, type Pt } from "@magnolia/shared";
+//
+// #82 part 2: the paint bucket, the colour picker, the magic wand, select (with its handles) and pictures in (Add
+// picture, paste, drop), carried over from the mockup (exp/doodle-mockups 0beead6). What they make is worked out here,
+// from the page as you see it, and goes to the sync as pixel actions (`sync.pixels`): the same pixels on both screens.
+import {
+  areaBox,
+  BRUSH_PRESETS,
+  BRUSH_SIZES,
+  DOODLE_H,
+  DOODLE_W,
+  INK,
+  LIMITS,
+  POINT_SCALE,
+  ROT_MAX,
+  ROT_SCALE,
+  type HeavyAction,
+  type PixelBox,
+  type Pt,
+} from "@magnolia/shared";
+import { Check, ImagePlus, Trash2, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -27,9 +46,12 @@ import { geometry, type Kind } from "./geometry";
 import { Pen } from "./Pen";
 import { e2eSignals } from "./e2e";
 import { Chip, hexToHsv, hsvToHex, type Hsv } from "./parts";
-import { PART1_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
+import { CANT_ADD, preparePicture } from "./picture";
+import { encodeArea, fillChanges, floodArea } from "./pixels";
+import { MIN_BOX, Placed, type Geom } from "./Placed";
+import { PART2_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 import { stepSize } from "./stepSize";
-import type { DoodleSyncLike, DoodleView, Ink, PageEngineLike } from "./types";
+import type { DoodleSyncLike, DoodleView, Ink, LiftedFrom, PageEngineLike } from "./types";
 
 /** Toasts show this long (the mockup's 3 s). */
 export const TOAST_MS = 3000;
@@ -48,11 +70,132 @@ const RECENT = 9;
 const START_SIZE = 18;
 const ERASER_START = BRUSH_SIZES[1][0];
 
+/** The page's shape (width ÷ height): a picture's height in page units is its width × this ÷ its own shape. */
+const RATIO = DOODLE_W / DOODLE_H;
+/** A new picture lands this wide (of the page), at most this tall (P19, the mockup's). */
+const PICTURE_W = 0.44;
+const PICTURE_MAX_H = 0.66;
+/** The wand's selection shows tinted in this, until it's lifted (the mockup's). */
+const WAND_TINT = [0x2f, 0x62, 0xd6] as const;
+const WAND_ALPHA = 0.45;
+/** The toasts the mockup didn't need (D11) and the part-2 tools' own (P15–P18). */
+export const BUSY = "One moment, your last pictures are still on their way";
+const NOTHING_TO_FILL = "Nothing to fill there";
+const NOTHING_TO_SELECT = "Nothing to select there";
+
 type View = { s: number; tx: number; ty: number };
+type Box = { x0: number; y0: number; x1: number; y1: number };
 type Gesture =
   | { kind: "pinch"; d0: number; m0: [number, number]; v0: View }
   | { kind: "pan"; x: number; y: number; v0: View }
+  | { kind: "marquee"; box: Box }
   | null;
+
+/**
+ * A picture or a selection being placed (in page units). A selection starts as just its box (`lifted` false: nothing
+ * has moved yet); its first drag (body, corner or turn handle) lifts what's inside into a picture (`png`), and its
+ * place shows empty on your screen until it's placed.
+ */
+type Placing = Geom & {
+  kind: "pic" | "sel";
+  lifted: boolean;
+  /** What it shows: the picture, or the lifted pixels (an object URL; null until lifted). */
+  src: string | null;
+  /** The picture's bytes (a picture's re-saved ones; a lifted selection's PNG). */
+  png?: Promise<Uint8Array>;
+  /** A selection's box, whole page px (a wand's: its area's box). */
+  box?: PixelBox;
+  /** A magic-wand selection: its pixels, and them as they travel. */
+  mask?: Uint8Array;
+  area?: Promise<Uint8Array | null>;
+  hint?: string;
+};
+
+const normBox = (b: Box): Box => ({
+  x0: Math.max(0, Math.min(b.x0, b.x1)),
+  y0: Math.max(0, Math.min(b.y0, b.y1)),
+  x1: Math.min(1, Math.max(b.x0, b.x1)),
+  y1: Math.min(1, Math.max(b.y0, b.y1)),
+});
+/** A box in page units as whole page pixels. */
+const pixelBox = (b: Box): PixelBox => {
+  const x = Math.round(b.x0 * DOODLE_W);
+  const y = Math.round(b.y0 * DOODLE_H);
+  return {
+    x,
+    y,
+    w: Math.max(1, Math.round(b.x1 * DOODLE_W) - x),
+    h: Math.max(1, Math.round(b.y1 * DOODLE_H) - y),
+  };
+};
+/** Is anything drawn in the box (or the area)? */
+function drawnIn(data: Uint8ClampedArray, b: PixelBox, mask?: Uint8Array): boolean {
+  for (let y = b.y; y < b.y + b.h; y++)
+    for (let x = b.x; x < b.x + b.w; x++) {
+      const i = y * DOODLE_W + x;
+      if ((!mask || mask[i]) && data[i * 4 + 3]! > 0) return true;
+    }
+  return false;
+}
+/** A turn as it travels: millionths of a radian, 0 to a whole turn. */
+const wireRot = (rad: number) => ((Math.round(rad * ROT_SCALE) % ROT_MAX) + ROT_MAX) % ROT_MAX;
+/** Where it was put, as it travels: its middle, width and height in 1/32 page px, and its turn. */
+const wirePlace = (g: Geom) => ({
+  x: Math.round((g.x + g.w / 2) * DOODLE_W * POINT_SCALE),
+  y: Math.round((g.y + g.h / 2) * DOODLE_H * POINT_SCALE),
+  w: Math.max(1, Math.round(g.w * DOODLE_W * POINT_SCALE)),
+  h: Math.max(1, Math.round(g.h * DOODLE_H * POINT_SCALE)),
+  rot: wireRot(g.rot),
+});
+function joined(...parts: (Uint8Array | null | undefined)[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + (p?.byteLength ?? 0), 0));
+  let o = 0;
+  for (const p of parts)
+    if (p) {
+      out.set(p, o);
+      o += p.byteLength;
+    }
+  return out;
+}
+const objectUrl = (bytes: Uint8Array, type: string) =>
+  URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+/** The wand's tinted picture of what it picked, cropped to its box (none where there's no canvas). */
+function tintOf(mask: Uint8Array, b: PixelBox): string | undefined {
+  try {
+    const c = document.createElement("canvas");
+    c.width = b.w;
+    c.height = b.h;
+    const g = c.getContext("2d");
+    if (!g) return undefined;
+    const img = g.createImageData(b.w, b.h);
+    for (let y = 0; y < b.h; y++)
+      for (let x = 0; x < b.w; x++) {
+        if (!mask[(b.y + y) * DOODLE_W + b.x + x]) continue;
+        const k = (y * b.w + x) * 4;
+        img.data[k] = WAND_TINT[0];
+        img.data[k + 1] = WAND_TINT[1];
+        img.data[k + 2] = WAND_TINT[2];
+        img.data[k + 3] = Math.round(WAND_ALPHA * 255);
+      }
+    g.putImageData(img, 0, 0);
+    return c.toDataURL();
+  } catch {
+    return undefined;
+  }
+}
+
+/** A touch screen (likely no keyboard): what's being placed gets its small bar of buttons (the mockup's). */
+function useTouch(): boolean {
+  return useSyncExternalStore(
+    (changed) => {
+      const m = matchMedia("(any-pointer: coarse)");
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    () => matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0,
+    () => false,
+  );
+}
 
 export interface DoodleProps {
   sync: DoodleSyncLike;
@@ -125,6 +268,7 @@ export function Doodle({
   const tag = partnerName || "Partner";
   const desktop = useMedia("(min-width: 1024px)");
   const kind: Kind = desktop ? "stack" : "phone";
+  const touch = useTouch();
 
   const [sv, setSv] = useState<DoodleView>(() => sync.getView());
   const [tool, setToolState] = useState<Tool>("brush");
@@ -144,6 +288,16 @@ export function Doodle({
   const [pop, setPop] = useState<Popover>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
+  // #82: what's being placed (a picture, or a selection), the angle chip while turning, a file dragged over the page,
+  // and the box being dragged out with Select.
+  const [placing, setPlacingState] = useState<Placing | null>(null);
+  const placingRef = useRef<Placing | null>(null);
+  const [turnShown, setTurnShown] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [marquee, setMarquee] = useState<Box | null>(null);
+  /** While a selection is lifted, its place shows empty on your screen (the engine's `drawTo` hide). */
+  const hide = useRef<LiftedFrom | undefined>(undefined);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const pageBox = useRef<HTMLDivElement>(null);
@@ -154,6 +308,10 @@ export function Doodle({
   const ready = main.w > 0;
 
   // --- The page: the sync's view, drawn by the engine (one update at a time; the latest wins) ---
+  const drawPage = useCallback(
+    (c: HTMLCanvasElement) => (hide.current ? engine.drawTo(c, hide.current) : engine.drawTo(c)),
+    [engine],
+  );
   const paintRef = useRef<() => void>(() => {});
   useEffect(() => {
     let busy = false;
@@ -170,7 +328,7 @@ export function Doodle({
           again = false;
           await engine.update(sync.getView());
           if (gone) return;
-          if (canvas.current) engine.drawTo(canvas.current);
+          if (canvas.current) drawPage(canvas.current);
         } while (again);
       } finally {
         busy = false;
@@ -191,23 +349,15 @@ export function Doodle({
       gone = true;
       off();
     };
-  }, [sync, engine]);
+  }, [sync, engine, drawPage]);
   // (The canvas comes once the room's area is measured: drawn then.)
   useEffect(() => {
     if (ready) paintRef.current();
   }, [ready]);
 
-  const remember = (hex: string) => {
+  const remember = useCallback((hex: string) => {
     if (!isPreset(hex)) setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, RECENT));
-  };
-  const setTool = useCallback(
-    (t: Tool) => {
-      setToolState(t);
-      // (A size pop-over belongs to its tool: switching closes it.)
-      if (t !== tool) setPop((k) => (k === "brush" || k === "eraser" ? null : k));
-    },
-    [tool],
-  );
+  }, []);
 
   // --- Toasts and save ---
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -222,6 +372,167 @@ export function Doodle({
     },
     [],
   );
+
+  // --- #82: what's being placed. Its picture's object URL goes when it does; a lifted one's place shows empty ---
+  const setPlacing = useCallback(
+    (next: Placing | null) => {
+      const was = placingRef.current;
+      if (was?.src && was.src !== next?.src) URL.revokeObjectURL(was.src);
+      placingRef.current = next;
+      setPlacingState(next);
+      if (!next) setTurnShown(false);
+      const h: LiftedFrom | undefined =
+        next?.kind === "sel" && next.lifted
+          ? next.mask
+            ? { mask: next.mask }
+            : { box: next.box! }
+          : undefined;
+      if (h !== hide.current) {
+        hide.current = h;
+        if (canvas.current) drawPage(canvas.current);
+      }
+    },
+    [drawPage],
+  );
+  useEffect(
+    () => () => {
+      if (placingRef.current?.src) URL.revokeObjectURL(placingRef.current.src);
+    },
+    [],
+  );
+  /**
+   * Sends a pixel action. Over the heavy allowance: D11's toast, and what's being placed stays (nothing lost). With
+   * 8 MiB of yours waiting, nothing goes: the notice already says so.
+   */
+  const sendPixels = useCallback(
+    (a: HeavyAction): boolean => {
+      const r = sync.pixels(a);
+      if (r === "busy") say(BUSY);
+      return r === "ok";
+    },
+    [sync, say],
+  );
+  /** Enter, a click outside, Place it, or another tool: a lifted selection is a `move`, a picture a `pic`. */
+  const commit = useCallback(async () => {
+    const p = placingRef.current;
+    if (!p) return;
+    if (!p.lifted || !p.png) return setPlacing(null);
+    const [img, area] = await Promise.all([p.png, p.area ?? Promise.resolve(null)]);
+    // (Still the same one: its picture may have shown meanwhile, so its latest place is the one sent.)
+    const cur = placingRef.current;
+    if (!cur || cur.png !== p.png) return;
+    const where = wirePlace(cur);
+    let a: HeavyAction;
+    if (p.kind === "pic") a = { k: "pic", img: img.byteLength, ...where, bin: img };
+    else {
+      // (A lifted selection over 2 MiB goes without its pixels: each screen lifts them from its own page, D10.)
+      const pic = img.byteLength > 0 && img.byteLength <= LIMITS.doodlePictureBytes ? img : null;
+      const from = p.mask && area ? { area: area.byteLength } : { box: p.box! };
+      a = {
+        k: "move",
+        ...from,
+        ...(pic ? { img: pic.byteLength } : {}),
+        ...where,
+        bin: joined(p.mask ? area : null, pic),
+      };
+    }
+    if (sendPixels(a)) setPlacing(null);
+  }, [sendPixels, setPlacing]);
+  /** Delete, Backspace, or the touch bar's: a selection is a `cut` (lifted or not); a picture just goes. */
+  const deleteSel = useCallback(async () => {
+    const p = placingRef.current;
+    if (!p) return;
+    if (p.kind === "pic") return setPlacing(null);
+    const area = p.mask ? await p.area : null;
+    if (placingRef.current?.box !== p.box) return;
+    const a: HeavyAction =
+      p.mask && area
+        ? { k: "cut", area: area.byteLength, bin: area }
+        : { k: "cut", box: p.box! };
+    if (sendPixels(a)) setPlacing(null);
+  }, [sendPixels, setPlacing]);
+  /** A selection's first drag lifts what's inside (a PNG of it, from your page as you see it). */
+  const lift = () => {
+    const p = placingRef.current;
+    if (!p || p.lifted || p.kind !== "sel") return;
+    const from: LiftedFrom = p.mask ? { mask: p.mask } : { box: p.box! };
+    const png = engine.liftPng(from);
+    const l: Placing = { ...p, lifted: true, png, hint: undefined };
+    setPlacing(l);
+    void png.then((bytes) => {
+      const cur = placingRef.current;
+      if (cur && cur.png === png) setPlacing({ ...cur, src: objectUrl(bytes, "image/png") });
+    });
+  };
+  const setTool = useCallback(
+    (t: Tool) => {
+      setToolState(t);
+      // (A size pop-over belongs to its tool: switching closes it.)
+      if (t !== tool) setPop((k) => (k === "brush" || k === "eraser" ? null : k));
+      if (t === "picker" && t !== tool) say("Click the page to take a colour");
+      const p = placingRef.current;
+      if (!p) return;
+      // A selection's box stays for the bucket (to fill it); anything lifted is placed; an unmoved box goes.
+      if (p.lifted) void commit();
+      else if (t !== "bucket" && t !== "select" && t !== "wand") setPlacing(null);
+    },
+    [tool, say, commit, setPlacing],
+  );
+
+  // --- #82 P19: pictures in (Add picture, paste, drop), checked and re-saved before anything shows ---
+  const placeFile = useCallback(
+    async (file: File | null | undefined) => {
+      if (!file) return;
+      const pic = await preparePicture(file);
+      if (!pic) return say(CANT_ADD);
+      if (placingRef.current?.lifted) await commit();
+      const ia = pic.w / pic.h;
+      let w = PICTURE_W;
+      let h = (w * RATIO) / ia;
+      if (h > PICTURE_MAX_H) {
+        h = PICTURE_MAX_H;
+        w = (h * ia) / RATIO;
+      }
+      setPlacing({
+        kind: "pic",
+        lifted: true,
+        src: objectUrl(pic.bytes, pic.type),
+        png: Promise.resolve(pic.bytes),
+        x: (1 - w) / 2,
+        y: (1 - h) / 2,
+        w,
+        h,
+        rot: 0,
+      });
+    },
+    [say, commit, setPlacing],
+  );
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const item = [...(e.clipboardData?.items ?? [])].find(
+        (i) => i.kind === "file" && i.type.startsWith("image/"),
+      );
+      if (!item) return;
+      e.preventDefault();
+      void placeFile(item.getAsFile());
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [placeFile]);
+
+  // --- A click outside what's being placed (the page's border too) places it; the toolbar and pop-overs don't ---
+  const hasPlacing = !!placing;
+  useEffect(() => {
+    if (!hasPlacing) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (t.closest?.("[data-placed], [data-toolbar], [data-pop], canvas[data-page], [data-chip]"))
+        return;
+      void commit();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [hasPlacing, commit]);
   const save = useCallback(() => {
     void engine.savePng().then((blob) => {
       saveFileInBrowser(blob, `magnolia-doodle-${today()}.png`);
@@ -308,8 +619,89 @@ export function Doodle({
     sync.dropStroke();
   };
 
+  /** Page units to the page pixel under them (whole numbers). */
+  const pixelAt = (p: Pt): [number, number] => [
+    Math.floor(p[0] * DOODLE_W),
+    Math.floor(p[1] * DOODLE_H),
+  ];
+  /** Your pixels can't go yet (P10's 300 waiting, or 8 MiB of pixels waiting): the notice says so. */
+  const pixelsWait = sv.waitingFull || sv.pixelsFull;
+
+  /** P15 the paint bucket: the flood at the pixel, from the page as you see it; only inside `clip`/`within`. */
+  const fillAt = async (p: Pt, clip?: PixelBox, within?: Uint8Array) => {
+    if (pixelsWait) return;
+    const data = engine.drawingPixels();
+    const { mask, empty } = floodArea(data, pixelAt(p), { clip, within });
+    const under = empty;
+    if (!fillChanges(data, mask, colour, under)) return say(NOTHING_TO_FILL);
+    const area = await encodeArea(mask);
+    if (!area) return say(NOTHING_TO_FILL);
+    if (sendPixels({ k: "fill", colour, under, area: area.byteLength, bin: area })) remember(colour);
+  };
+  /** P16 the colour picker: the colour you see there (the paper too) is your brush's; back to the brush. */
+  const pickAt = (p: Pt) => {
+    const hex = engine.seenColourAt(...pixelAt(p)).toLowerCase();
+    setColour(hex);
+    setHsv(hexToHsv(hex));
+    remember(hex);
+    setTool("brush");
+    say(`Picked ${hex.toUpperCase()}`);
+  };
+  /** P17 the magic wand: exactly the flood's pixels, a selection shown tinted until it's lifted. */
+  const wandAt = (p: Pt) => {
+    const data = engine.drawingPixels();
+    const { mask } = floodArea(data, pixelAt(p));
+    const box = areaBox(mask);
+    if (!box || !drawnIn(data, box, mask)) return say(NOTHING_TO_SELECT);
+    setPlacing({
+      kind: "sel",
+      lifted: false,
+      src: null,
+      x: box.x / DOODLE_W,
+      y: box.y / DOODLE_H,
+      w: box.w / DOODLE_W,
+      h: box.h / DOODLE_H,
+      rot: 0,
+      box,
+      mask,
+      area: encodeArea(mask),
+      hint: tintOf(mask, box),
+    });
+  };
+  /** P18 a box dragged out with Select: at least 1 % of the page each way, and something drawn in it. */
+  const selectBox = (b: Box) => {
+    const n = normBox(b);
+    if (!(n.x1 - n.x0 > MIN_BOX && n.y1 - n.y0 > MIN_BOX)) return;
+    const box = pixelBox(n);
+    if (!drawnIn(engine.drawingPixels(), box)) return say(NOTHING_TO_SELECT);
+    setPlacing({
+      kind: "sel",
+      lifted: false,
+      src: null,
+      x: box.x / DOODLE_W,
+      y: box.y / DOODLE_H,
+      w: box.w / DOODLE_W,
+      h: box.h / DOODLE_H,
+      rot: 0,
+      box,
+    });
+  };
+  const insideBox = (p: Pt, b: PixelBox) => {
+    const [x, y] = pixelAt(p);
+    return x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+  };
+
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = at(e);
+    const pl = placingRef.current;
+    if (pl) {
+      // The bucket inside a selection's box fills the selection (up to the lines in it); a click anywhere else
+      // places what's being placed (the mockup's).
+      if (tool === "bucket" && pl.kind === "sel" && !pl.lifted && insideBox(p, pl.box!))
+        return void fillAt(p, pl.box, pl.mask);
+      void commit();
+      if (tool !== "bucket" && tool !== "wand" && tool !== "picker") return;
+    }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -335,8 +727,16 @@ export function Doodle({
       gesture.current = { kind: "pan", x: e.clientX, y: e.clientY, v0: view };
       return;
     }
-    // (Part 2's tools draw nothing yet; P10: with 300 of yours waiting, the tools wait.)
-    if (tool !== "brush" && tool !== "eraser") return;
+    if (tool === "bucket") return void fillAt(p);
+    if (tool === "picker") return pickAt(p);
+    if (tool === "wand") return wandAt(p);
+    if (tool === "select") {
+      const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
+      gesture.current = { kind: "marquee", box };
+      setMarquee(box);
+      return;
+    }
+    // (P10: with 300 of yours waiting, the tools wait.)
     if (sv.waitingFull) return;
     stroke.current = { tool, colour, last: p };
     sync.startStroke(tool, colour, size, p);
@@ -365,6 +765,11 @@ export function Doodle({
       setView(clampView({ ...g.v0, tx: g.v0.tx + e.clientX - g.x, ty: g.v0.ty + e.clientY - g.y }));
       return;
     }
+    if (g?.kind === "marquee") {
+      g.box = { ...g.box, x1: p[0], y1: p[1] };
+      setMarquee(g.box);
+      return;
+    }
     if (g) return;
     const s = stroke.current;
     if (!s) return;
@@ -381,6 +786,10 @@ export function Doodle({
       return;
     }
     gesture.current = null;
+    if (g?.kind === "marquee") {
+      setMarquee(null);
+      return selectBox(g.box);
+    }
     if (g) return;
     const s = stroke.current;
     if (!s) return;
@@ -423,8 +832,18 @@ export function Doodle({
         e.preventDefault();
       } else if (k === "b") setTool("brush");
       else if (k === "e") setTool("eraser");
-      // (G, S, I and W pick part 2's tools, switched off in part 1.)
-      else if (e.key === "[" || e.key === "]") setSize(stepSize(size, e.key === "]" ? 1 : -1));
+      else if (k === "g") setTool("bucket");
+      else if (k === "s") setTool("select");
+      else if (k === "i") setTool("picker");
+      else if (k === "w") setTool("wand");
+      else if (e.key === "Enter" && placingRef.current) {
+        e.preventDefault();
+        void commit();
+      } else if (e.key === "Escape" && placingRef.current) setPlacing(null);
+      else if ((e.key === "Delete" || e.key === "Backspace") && placingRef.current) {
+        e.preventDefault();
+        void deleteSel();
+      } else if (e.key === "[" || e.key === "]") setSize(stepSize(size, e.key === "]" ? 1 : -1));
     };
     const onUpKey = (e: KeyboardEvent) => {
       if (e.key === " ") space.current = false;
@@ -435,7 +854,7 @@ export function Doodle({
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onUpKey);
     };
-  }, [sync, canUndo, canRedo, size, setSize, setTool, pop, pw, ph, zoomAt]);
+  }, [sync, canUndo, canRedo, size, setSize, setTool, pop, pw, ph, zoomAt, commit, deleteSel, setPlacing]);
 
   // --- What's on the page, above the drawing: the lines the mockup never needed (D11) ---
   const small = `${button.primary} h-8 px-3 py-0 text-sm`;
@@ -455,7 +874,7 @@ export function Doodle({
         </button>
       </Chip>
     ) : null,
-    sv.waitingFull ? <Chip key="waiting">Waiting for your partner to come back</Chip> : null,
+    pixelsWait ? <Chip key="waiting">Waiting for your partner to come back</Chip> : null,
     sv.cutOff ? (
       <Chip key="cut-off">Drawing paused: too much came from your partner&apos;s browser</Chip>
     ) : null,
@@ -469,8 +888,16 @@ export function Doodle({
   const ring = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(d) + 4}" height="${Math.ceil(d) + 4}"><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2}" fill="${tool === "eraser" ? "none" : colour}" fill-opacity="0.35" stroke="${INK}" stroke-width="1.5"/><circle cx="${(d + 4) / 2}" cy="${(d + 4) / 2}" r="${d / 2 + 1.2}" fill="none" stroke="white" stroke-width="1"/></svg>`,
   );
+  const bucketCursor = encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26"><path d="M4 4l2 0M3 3l4 4" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M3 3l4 4" stroke="${INK}" stroke-width="2" stroke-linecap="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M9 9l8-3 6 6-3 8-9-1z" fill="${colour}" stroke="${INK}" stroke-width="1.5" stroke-linejoin="round"/></svg>`,
+  );
   const half = Math.round((d + 4) / 2);
-  const pageCursor = `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair`;
+  const pageCursor =
+    tool === "select" || tool === "wand" || tool === "picker"
+      ? "crosshair"
+      : tool === "bucket"
+        ? `url("data:image/svg+xml,${bucketCursor}") 3 3, cell`
+        : `url("data:image/svg+xml,${ring}") ${half} ${half}, crosshair`;
 
   const page = (
     <div
@@ -478,6 +905,18 @@ export function Doodle({
       data-page-box
       className="relative shrink-0 overflow-hidden rounded-[18px] shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]"
       style={{ width: pw, height: ph }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
+        e.preventDefault();
+        setDragOver(false);
+        void placeFile(e.dataTransfer.files[0]);
+      }}
     >
       <div
         data-page-area
@@ -507,8 +946,78 @@ export function Doodle({
             drop();
           }}
         />
+        {placing && (
+          <Placed
+            p={placing}
+            sel={placing.kind === "sel"}
+            src={placing.src}
+            passThrough={tool === "bucket" && placing.kind === "sel" && !placing.lifted}
+            hint={placing.hint}
+            colour={ME.colour}
+            onStart={lift}
+            onChange={(g) => {
+              const cur = placingRef.current;
+              if (cur) setPlacing({ ...cur, ...g });
+            }}
+            angle={turnShown}
+            onTurning={setTurnShown}
+            rect={() => canvas.current!.getBoundingClientRect()}
+          />
+        )}
+        {marquee && (
+          <div
+            className="pointer-events-none absolute border-2 border-dashed"
+            style={{
+              left: `${Math.min(marquee.x0, marquee.x1) * 100}%`,
+              top: `${Math.min(marquee.y0, marquee.y1) * 100}%`,
+              width: `${Math.abs(marquee.x1 - marquee.x0) * 100}%`,
+              height: `${Math.abs(marquee.y1 - marquee.y0) * 100}%`,
+              borderColor: ME.colour,
+              background: "rgb(47 98 214 / 0.06)",
+            }}
+          />
+        )}
         <Pen pointer={sv.pointer} name={tag} ring={THEM.colour} ink={THEM.ink} now={now} />
       </div>
+      {/* On a computer there's no bar: Enter places, Delete deletes, Esc cancels, a click outside places. On a
+          touch screen (likely no keyboard), a small one: icons only (the mockup's). */}
+      {placing && touch && (
+        <div
+          data-placed
+          className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3 [&>*]:pointer-events-auto"
+        >
+          <span className="dd-pop inline-flex items-center gap-1.5 rounded-full bg-card p-1 shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
+            <button
+              type="button"
+              aria-label="Place it"
+              onClick={() => void commit()}
+              className="press press-primary grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"
+            >
+              <Check aria-hidden className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label={
+                placing.kind === "sel" ? "Delete what's selected" : "Take the picture away"
+              }
+              onClick={() => void deleteSel()}
+              className="grid size-9 place-items-center rounded-full bg-secondary"
+            >
+              <Trash2 aria-hidden className="size-4" />
+            </button>
+            {placing.kind === "sel" && (
+              <button
+                type="button"
+                aria-label="Leave it where it was"
+                onClick={() => setPlacing(null)}
+                className="grid size-9 place-items-center rounded-full bg-secondary"
+              >
+                <X aria-hidden className="size-4" />
+              </button>
+            )}
+          </span>
+        </div>
+      )}
       {view.s > 1 && (
         <div className="absolute top-3 left-3">
           <Chip>
@@ -519,6 +1028,13 @@ export function Doodle({
           </Chip>
         </div>
       )}
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-[14px] border-[3px] border-dashed border-[var(--ring)] bg-[color-mix(in_oklch,var(--ring)_12%,transparent)]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-bold shadow-[0_0_0_2px_var(--border),0_3px_0_var(--edge)]">
+            <ImagePlus aria-hidden className="size-4" /> Drop to add the picture
+          </span>
+        </div>
+      )}
       {notice && (
         <div
           data-chip
@@ -527,7 +1043,7 @@ export function Doodle({
           {notice}
         </div>
       )}
-      {toast && (
+      {toast && !(placing && touch) && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center px-3">
           <Chip>{toast}</Chip>
         </div>
@@ -564,14 +1080,14 @@ export function Doodle({
       redo={() => sync.redo()}
       onClear={() => {}}
       clearPressed={false}
-      onPicture={() => {}}
+      onPicture={() => fileInput.current?.click()}
       save={save}
       finishPressed={false}
       onFinish={() => {}}
       zoom={view.s}
       zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
       fit={fit}
-      unavailable={PART1_OFF}
+      unavailable={PART2_OFF}
     />
   );
 
@@ -610,6 +1126,20 @@ export function Doodle({
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">
         Doodle
       </h1>
+      {/* P19: Add picture's file chooser (images only; checked by their bytes, whatever the name or type says). */}
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/png, image/jpeg, image/gif, image/webp"
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          void placeFile(f);
+        }}
+      />
       <div
         ref={mainRef}
         data-testid="doodle"

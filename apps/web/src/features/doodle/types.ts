@@ -1,4 +1,12 @@
-import type { DoodleAction, Entry, HeavyAction, Paper, Pt, Role } from "@magnolia/shared";
+import type {
+  DoodleAction,
+  Entry,
+  HeavyAction,
+  Paper,
+  PixelBox,
+  Pt,
+  Role,
+} from "@magnolia/shared";
 
 /**
  * #80 part 1: what Doodle's three parts agree on (the engine draws, the sync keeps the two browsers together, the
@@ -114,8 +122,11 @@ export interface DoodleSyncLike {
 export interface PageEngineLike {
   /** Brings the page up to date with the view (its base, entries, flattening, live strokes, paper). */
   update(view: DoodleView): Promise<void>;
-  /** Draws the page (paper, drawing, live strokes) onto a canvas of any size (the shown one). */
-  drawTo(target: HTMLCanvasElement): void;
+  /**
+   * Draws the page (paper, drawing, live strokes) onto a canvas of any size (the shown one). With `hide` (#82 P18):
+   * a lifted selection's place is drawn empty, on your own screen only, until it's placed.
+   */
+  drawTo(target: HTMLCanvasElement, hide?: LiftedFrom): void;
   /**
    * The drawing alone (no paper), 1600 × 1200, as a PNG: the catch-up and the device copy (P10). With `entries`: the
    * base picture (as of the latest view given to `update`, once it's loaded), what's been merged into it, then only
@@ -124,6 +135,20 @@ export interface PageEngineLike {
   drawingPng(entries?: readonly Entry[]): Promise<Blob>;
   /** The page as you see it, paper included, 1600 × 1200, as a PNG: Save (P13). */
   savePng(): Promise<Blob>;
+  /**
+   * #82 (P15, P17, P18): the drawing alone (no paper), 1600 × 1200 RGBA, not premultiplied: everyone's numbered lines
+   * and your waiting ones, not a line still being drawn. The bucket's and the wand's flood read it.
+   */
+  drawingPixels(): Uint8ClampedArray;
+  /** #82 (P16): the colour you see at a page pixel (whole numbers), the paper included: "#rrggbb". */
+  seenColourAt(x: number, y: number): string;
+  /** #82 (P18): what a selection takes, as a PNG of its box (a wand's: outside its area see-through). */
+  liftPng(sel: LiftedFrom): Promise<Uint8Array>;
+  /** #82: a numbered pixel action that didn't read (its pixels broken): the screen's sync counts it. */
+  onBadPixels?: () => void;
 }
+
+/** #82: where a selection was lifted from: a box (whole page px) or a magic-wand area (1 a pixel, 1600 × 1200). */
+export type LiftedFrom = { box: PixelBox } | { mask: Uint8Array };
 
 export type { DoodleAction };

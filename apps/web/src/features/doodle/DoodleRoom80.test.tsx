@@ -102,6 +102,9 @@ function parts() {
     drawTo: () => {},
     drawingPng: async () => new Blob(),
     savePng: async () => new Blob(),
+    drawingPixels: () => new Uint8ClampedArray(1600 * 1200 * 4),
+    seenColourAt: () => "#ffffff",
+    liftPng: async () => new Uint8Array(0),
   };
   return { sync, engine };
 }

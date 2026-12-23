@@ -694,4 +694,8 @@ laptop does, so a test taking 1.3 s here took 5.2 s there and hit vitest's defau
 first (a small patch where the page's size doesn't matter, masks built only over their box, a seeded generator, fewer
 but well-chosen fuzz cases next to targeted edge cases), never asserting less. Where the work is inherently heavy (a
 whole page is the point), give it an explicit timeout, with a comment saying what it measured here and on CI. To find
-them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s.
+them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s. A test that
+times itself (`performance.now()`) is the same problem from the other side: CI's only run is under coverage, so its
+bound is multiplied by `SLOWER` (4 under coverage, from `MAGNOLIA_COVERAGE`, set by the web and shared vitest
+configs; 1 otherwise), keeping the plain run's bound as it was (#82: a whole-page flood, 15 ms plain, took 1.15 s on
+CI against its 1 s).

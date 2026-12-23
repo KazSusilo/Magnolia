@@ -11,6 +11,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // (Tests that time themselves allow for coverage's slower code: CI runs only with it, about 4 times slower.)
+    env: { MAGNOLIA_COVERAGE: process.argv.includes("--coverage") ? "1" : "" },
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

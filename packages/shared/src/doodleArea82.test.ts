@@ -2,6 +2,11 @@ import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { areaBox, decodeArea, decodeAreaBox, encodeAreaRaw, inflateRaw } from "./index";
 
+/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
+// (No Node types in this package: process reached through globalThis.)
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+const SLOWER = env?.MAGNOLIA_COVERAGE ? 4 : 1;
+
 /**
  * #82 (P15, P17, P18 and the wire rules in docs/specs/82-doodle-pixels.md, "How the pixels travel"): an area is the
  * 1600 × 1200 grid's pixels, sent as the smallest of alternating off/on counts (variable-length numbers, the first
@@ -182,7 +187,7 @@ describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {
     const t0 = performance.now();
     expect(decodeArea(bomb)).toBeNull();
     // (Read only up to the cap: about 2 MB of work, not 100 MB.)
-    expect(performance.now() - t0).toBeLessThan(400);
+    expect(performance.now() - t0).toBeLessThan(400 * SLOWER);
   });
 
   it("a squeezed mask that expands past 240,000 bytes is refused", () => {

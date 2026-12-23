@@ -2319,7 +2319,9 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
     the box itself (nothing to lift, nothing sent), and "Nothing to select there" is now only the wand's.
 11. CI's coverage run is about 4 times slower than the laptop, and three fuzz and cost tests in a row hit the 5 s
     default there. All of them were measured at once: the cheap ones made cheaper (asserting the same), the inherently
-    heavy ones given a budget with their measured cost in a comment, and the rule written in TESTING.
+    heavy ones given a budget with their measured cost in a comment, and the rule written in TESTING. Then a timed
+    bound failed the same way (a whole-page flood, 15 ms plain, 1.15 s on CI against 1 s): timed bounds are now 4
+    times as long under coverage only.
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and

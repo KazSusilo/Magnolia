@@ -10,6 +10,9 @@ import {
   TOLERANCE,
 } from "./pixels";
 
+/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
+const SLOWER = process.env.MAGNOLIA_COVERAGE ? 4 : 1;
+
 /**
  * #82 P15 (the bucket), P16 (the colour picker), P17 (the magic wand), from docs/specs/80-doodle.md P15–P17 and the
  * mockup's paint.ts (floodMask, growEdge, maskAt), on plain pixel arrays (tests written before the code). The
@@ -467,7 +470,8 @@ describe("#82 P15: speed", () => {
     const ms = performance.now() - t0;
     console.info(`[pixels82] whole-page flood: ${ms.toFixed(1)} ms`);
     expect(count(mask)).toBe(W * H);
-    expect(ms).toBeLessThan(1000);
+    // (1.15 s once on CI under coverage, against 1 s; about 0.4 s here under coverage, 15 ms without.)
+    expect(ms).toBeLessThan(1000 * SLOWER);
   });
 
   it("a page of drawn lines: the ring's inside, in well under a second", () => {
@@ -479,7 +483,7 @@ describe("#82 P15: speed", () => {
     const ms = performance.now() - t0;
     console.info(`[pixels82] flood between rings: ${ms.toFixed(1)} ms, ${count(mask)} px`);
     expect(count(mask)).toBeGreaterThan(10000);
-    expect(ms).toBeLessThan(1000);
+    expect(ms).toBeLessThan(1000 * SLOWER);
     // (Drawing 12 rings on a whole page is most of it: 0.9 s here under coverage, about 3.5 s on CI; 15 s is 4 times.)
   }, 15_000);
 });

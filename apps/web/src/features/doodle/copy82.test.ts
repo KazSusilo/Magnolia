@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePng } from "@/test/fakeDoodle";
 import { DoodleCopies, memoryCopyStore, type DoodleCopy } from "./copy";
 
+/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
+const SLOWER = process.env.MAGNOLIA_COVERAGE ? 4 : 1;
+
 /**
  * #82 (P10, P20): the device copy keeps your waiting pixel actions with their bytes (a pasted picture stays only in
  * each device's own copy, never our server), the whole copy at most 8 MB: the bytes count as bytes (not as text).
@@ -109,6 +112,6 @@ describe("#82 P10: waiting pictures in the device copy", () => {
     const waiting = [1, 2, 3, 4].map((id) => ({ id, action: pic(1.75 * MB) }));
     const t0 = performance.now();
     copies.save(copy({ waiting }));
-    expect(performance.now() - t0).toBeLessThan(200);
+    expect(performance.now() - t0).toBeLessThan(200 * SLOWER);
   });
 });

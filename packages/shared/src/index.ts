@@ -6,6 +6,7 @@ export * from "./dialedIn";
 export * from "./doodle";
 export * from "./doodleLedger";
 export * from "./doodleMeter";
+export * from "./doodlePicture";
 export * from "./lobby";
 export * from "./shoot";
 export * from "./pick";

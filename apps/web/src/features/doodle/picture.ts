@@ -16,7 +16,7 @@ import { LIMITS, isWirePicture, pictureType, sniffPicture } from "@magnolia/shar
 export const CANT_ADD = "That picture can't be added";
 
 export type PreparedPicture = {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   type: "image/png" | "image/jpeg";
   w: number;
   h: number;
@@ -100,7 +100,7 @@ function opaque(px: Uint8ClampedArray): boolean {
   return true;
 }
 
-async function bytesOf(blob: Blob): Promise<Uint8Array> {
+async function bytesOf(blob: Blob): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 

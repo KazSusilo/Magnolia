@@ -129,8 +129,8 @@ describe("#82 P19: a picture's kind by its first bytes", () => {
 
   it("a lossy WebP's two top bits are its scaling, not its size", () => {
     const b = webpLossy(100, 50);
-    b[27] |= 0xc0; // width's high byte: scale bits
-    b[29] |= 0x40; // height's
+    b[27] = b[27]! | 0xc0; // width's high byte: scale bits
+    b[29] = b[29]! | 0x40; // height's
     expect(sniffPicture(b)).toEqual({ type: "webp", w: 100, h: 50 });
   });
 
@@ -325,7 +325,7 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
         b = new Uint8Array(Math.floor(rnd() * 200));
         for (let k = 0; k < b.length; k++) b[k] = Math.floor(rnd() * 256);
       } else {
-        const base = seeds[i % seeds.length];
+        const base = seeds[i % seeds.length]!;
         b = base.slice(0, Math.floor(rnd() * (base.length + 1)));
         const flips = 1 + Math.floor(rnd() * 6);
         for (let f = 0; f < flips && b.length; f++)

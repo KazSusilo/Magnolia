@@ -17,7 +17,7 @@ const u32be = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 
 const u16be = (n: number) => [(n >> 8) & 0xff, n & 0xff];
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
 
-function png(w: number, h: number): Uint8Array {
+function png(w: number, h: number): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     0x89,
     0x50,
@@ -45,7 +45,7 @@ function png(w: number, h: number): Uint8Array {
 const seg = (m: number, payload: number[]) => [0xff, m, ...u16be(payload.length + 2), ...payload];
 const sof = (w: number, h: number) => seg(0xc0, [8, ...u16be(h), ...u16be(w), 1, 1, 0x11, 0]);
 /** A JPEG whose APP1 holds "Exif" and a GPS marker with a place in it, then its frame header. */
-function jpegWithGps(w: number, h: number, before: number[] = []): Uint8Array {
+function jpegWithGps(w: number, h: number, before: number[] = []): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     0xff,
     0xd8,
@@ -57,10 +57,10 @@ function jpegWithGps(w: number, h: number, before: number[] = []): Uint8Array {
     0xd9,
   ]);
 }
-function gif(w: number, h: number): Uint8Array {
+function gif(w: number, h: number): Uint8Array<ArrayBuffer> {
   return new Uint8Array([...ascii("GIF89a"), w & 0xff, w >> 8, h & 0xff, h >> 8, 0, 0, 0]);
 }
-function webpX(w: number, h: number): Uint8Array {
+function webpX(w: number, h: number): Uint8Array<ArrayBuffer> {
   const data = [
     0,
     0,
@@ -131,7 +131,7 @@ function deps(
   } = {},
 ) {
   const encoded: Encoded[] = [];
-  const outputs: Uint8Array[] = [];
+  const outputs: Uint8Array<ArrayBuffer>[] = [];
   const close = vi.fn();
   const d = {
     decode: vi.fn(async () => ({ ...(opts.opened ?? { width: 400, height: 300 }), close })),
@@ -156,7 +156,7 @@ function deps(
   };
   return { d: d as unknown as Partial<PictureDeps>, raw: d, encoded, outputs, close };
 }
-function jpegNoExif(w: number, h: number): Uint8Array {
+function jpegNoExif(w: number, h: number): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     0xff,
     0xd8,
@@ -169,6 +169,13 @@ function jpegNoExif(w: number, h: number): Uint8Array {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+/** The stand-ins with the real opening (createImageBitmap, stubbed per test). */
+function withoutDecode(raw: ReturnType<typeof deps>["raw"]): Partial<PictureDeps> {
+  const rest: Partial<typeof raw> = { ...raw };
+  delete rest.decode;
+  return rest;
+}
 
 describe("#82 P19: the toast's words", () => {
   it('a refused picture says "That picture can\'t be added"', () => {
@@ -412,7 +419,7 @@ describe("#82 P19 step 5: saved again, at most 2 MiB", () => {
     expect(encoded.length).toBeLessThan(60);
     // every step smaller than the one before
     for (let i = 5; i < encoded.length; i++)
-      expect(encoded[i].w * encoded[i].h).toBeLessThan(encoded[i - 1].w * encoded[i - 1].h);
+      expect(encoded[i]!.w * encoded[i]!.h).toBeLessThan(encoded[i - 1]!.w * encoded[i - 1]!.h);
     expect(close).toHaveBeenCalledTimes(1);
   });
 
@@ -439,7 +446,7 @@ describe("#82 P20: no hidden data out", () => {
     expect(new TextDecoder().decode(input)).toContain("SECRET-LOCATION");
     const out = await preparePicture(file(input).file, d);
     expect(out).not.toBeNull();
-    expect([...out!.bytes]).toEqual([...outputs[0]]);
+    expect([...out!.bytes]).toEqual([...outputs[0]!]);
     const text = new TextDecoder("latin1").decode(out!.bytes);
     expect(text).not.toContain("Exif");
     expect(text).not.toContain("GPS");
@@ -452,10 +459,9 @@ describe("#82 P19: the real browser's parts (the defaults)", () => {
     const close = vi.fn();
     const cib = vi.fn(async () => ({ width: 400, height: 300, close }));
     vi.stubGlobal("createImageBitmap", cib);
-    const { raw } = deps();
-    const { decode: _decode, ...rest } = raw;
+    const rest = withoutDecode(deps().raw);
     const f = file(png(400, 300));
-    await preparePicture(f.file, rest as unknown as Partial<PictureDeps>);
+    await preparePicture(f.file, rest);
     expect(cib).toHaveBeenCalledWith(f.file, { imageOrientation: "from-image" });
     expect(close).toHaveBeenCalled();
   });
@@ -466,11 +472,8 @@ describe("#82 P19: the real browser's parts (the defaults)", () => {
       .mockRejectedValueOnce(new TypeError("bad enum"))
       .mockResolvedValueOnce({ width: 400, height: 300, close: vi.fn() });
     vi.stubGlobal("createImageBitmap", cib);
-    const { raw } = deps();
-    const { decode: _decode, ...rest } = raw;
-    expect(
-      await preparePicture(file(png(400, 300)).file, rest as unknown as Partial<PictureDeps>),
-    ).not.toBeNull();
+    const rest = withoutDecode(deps().raw);
+    expect(await preparePicture(file(png(400, 300)).file, rest)).not.toBeNull();
     expect(cib).toHaveBeenCalledTimes(2);
     expect(cib.mock.calls[1]).toHaveLength(1);
   });
@@ -478,11 +481,8 @@ describe("#82 P19: the real browser's parts (the defaults)", () => {
   it("a broken picture (not a TypeError) isn't opened twice", async () => {
     const cib = vi.fn().mockRejectedValue(new DOMException("broken", "InvalidStateError"));
     vi.stubGlobal("createImageBitmap", cib);
-    const { raw } = deps();
-    const { decode: _decode, ...rest } = raw;
-    expect(
-      await preparePicture(file(png(400, 300)).file, rest as unknown as Partial<PictureDeps>),
-    ).toBeNull();
+    const rest = withoutDecode(deps().raw);
+    expect(await preparePicture(file(png(400, 300)).file, rest)).toBeNull();
     expect(cib).toHaveBeenCalledTimes(1);
   });
 });

@@ -61,7 +61,7 @@ function jpegSize(b: Uint8Array, v: DataView): PictureHeader | null {
     if (b[i] !== 0xff) return null; // garbage where a marker should be
     while (i < n && b[i] === 0xff) i++; // fill bytes
     if (i >= n) return null;
-    const m = b[i++];
+    const m = v.getUint8(i++);
     // Markers with no length: TEM, restarts, a second SOI. EOI or SOS before a frame: no size.
     if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) continue;
     if (m === 0xd9 || m === 0xda || m === 0x00) return null;
@@ -99,8 +99,8 @@ function webpSize(b: Uint8Array, v: DataView): PictureHeader | null {
   if (startsWith(b, 12, VP8X)) {
     // flags(1) reserved(3), then canvas width − 1 and height − 1, 24 bits each.
     if (b.byteLength < 30) return null;
-    const w = b[24] | (b[25] << 8) | (b[26] << 16);
-    const h = b[27] | (b[28] << 8) | (b[29] << 16);
+    const w = v.getUint16(24, true) | (v.getUint8(26) << 16);
+    const h = v.getUint16(27, true) | (v.getUint8(29) << 16);
     return sized("webp", w + 1, h + 1);
   }
   return null;

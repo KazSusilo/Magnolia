@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { RoomView } from "@/features/photobooth/RoomView";
 import { BadCodePage, parseCodeParam, roomPath } from "./roomLinks";
+import { sweepDoodleCopies } from "./storage";
 
 const subscribe = () => () => {};
 /** The address after /room/, read in the browser: the code, and anything after it (tidied away). */
@@ -18,6 +19,8 @@ export function RoomPage() {
   const router = useRouter();
   const raw = useSyncExternalStore(subscribe, rawPath, () => null);
   const code = raw === null ? null : parseCodeParam(raw.split("/")[0] ?? "");
+  // #80 P10: a visit tidies Doodle's old copies on this device.
+  useEffect(() => sweepDoodleCopies(), []);
   const tidy = raw !== null && code !== null && isValidRoomCode(code) && raw !== code;
   useEffect(() => {
     if (tidy && code) router.replace(roomPath(code));

@@ -69,6 +69,7 @@ describe("limits", () => {
       freeRowsWrittenPerDay: 100_000,
       // The shoot (#17)
       photoGraceMs: 1000, // a photo counts only if a stop came at least 1 s after it
+      cameraOffThenLeftMs: 2000, // #80: camera off, then gone within 2 s: told as leaving
       swapLockMs: 1000, // no Swap sides in the last 1 s before a photo
       // Photos sent to your partner (#18)
       maxPhotoBytes: 2_097_152, // 2 MB
@@ -92,6 +93,31 @@ describe("limits", () => {
       sizeLabelMs: 3_000,
       maxIceRestarts: 3,
       maxPartnerSessionsPerMinute: 5,
+      // Doodle (#80 P6, P8, P10, P12)
+      doodleLiveMessagesPerSecond: 20,
+      doodleLivePointsPerSecond: 120,
+      doodleMaxStrokePoints: 5000,
+      doodleActionsPerSecond: 20,
+      doodleActionPointsPerWindow: 20_000, // finished strokes' points, per 10 s (review)
+      doodleActionPointsWindowMs: 10_000,
+      doodleUndoDepth: 100,
+      doodleKeptActions: 200,
+      doodleKeptBytes: 16_777_216, // 16 MiB
+      doodleWaitingActions: 300,
+      doodleNumberedIdsKept: 500, // the guest ids the host remembers (review)
+      doodleCatchUpBytes: 8_388_608, // 8 MiB
+      doodleCatchUpsPerHour: 4,
+      doodleCatchUpStallMs: 15_000, // a catch-up that never comes: Try again (review)
+      doodleRequestsPerSecond: 1,
+      doodleCutOffFactor: 2,
+      doodleHeavyBurstBytes: 4_194_304, // 4 MiB (part 2)
+      doodleHeavyBytesPerMinute: 1_048_576, // 1 MiB (part 2)
+      doodleMessageChars: 32_768, // a 5,000-point stroke is ~26.7 KB of text
+      doodleChunkBytes: 16_384,
+      doodleBufferBytes: 1_048_576,
+      doodleCopyWriteGapMs: 1000,
+      doodleCopyMaxAgeMs: 28_800_000, // 8 h
+      doodlePointerPerSecond: 20,
       // Later PRs
       turnMonthlyCutoffGb: 900,
       turnCredentialTtlSeconds: 7200, // 2 h

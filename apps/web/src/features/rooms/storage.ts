@@ -141,12 +141,21 @@ function seatSavedAt(code: string): number | null {
   }
 }
 
+/**
+ * #80 P10: tidies Doodle's copies on this device (rooms with no seat key here any more, or older than 8 hours). Loaded
+ * only when needed (it reads seat keys from this file, so it can't be imported here directly).
+ */
+export function sweepDoodleCopies() {
+  void import("@/features/doodle/copy").then((m) => m.sweepDoodleCopiesOnVisit()).catch(() => {});
+}
+
 const listeners = new Set<() => void>();
 function notify() {
   listeners.forEach((fn) => fn());
 }
 function subscribe(onChange: () => void) {
   sweepExpiredSeatKeys(); // tidy up whenever the lobby (or anything showing Rejoin) opens
+  sweepDoodleCopies(); // (#80: and Doodle's copies with them)
   listeners.add(onChange);
   const onStorage = (event: StorageEvent) => {
     if (event.key === RECENT_KEY || event.key?.startsWith(SEAT_PREFIX)) onChange();

@@ -573,3 +573,90 @@ the caps, the brake) runs in Cloudflare's own runtime (`apps/realtime/test/stack
 year ahead, so the test runner's real alarms never go off by themselves and every alarm is run and counted by the
 test. Known gap: the CPU time of a slice on Cloudflare can't be measured in tests (the clock stands still); it's
 counted in checks, measured on the laptop (2.6 ms at the most), and checked on the preview deploy.
+
+## Two browsers drawing, on a preview copy of the site (#80)
+
+**The preview copy.** Doodle part 1 is behind the preview switch, so the browser tests build the site twice: the
+usual copy (Doodle "Coming soon", as everyone sees it) and a second one with only Doodle switched on (port 3102, its
+own room server on 8791), as #71 did for Stacked. Only `e2e/doodle80.spec.ts` and the progress screenshots
+(`screenshots-80`) use it. The lane check (#75) holds the games the preview copy switches on to the same lanes as
+live ones: Doodle's one `@smoke` test (two people draw, each one's stroke on both screens) runs in all four browsers,
+its `@game` tests (the fit at 1280 × 800, 1200 × 800 and a phone; undo on both and identical 1600 × 1200 saves; a
+reload of the guest then the host getting the page back) in Chrome only. No camera is needed, so none of them is in
+the `@media` lane.
+
+**What they read.** The page's own pixels: how many aren't the white paper (the brush starts in your room colour),
+on both screens. **The cost check:** every message both browsers send to the room is recorded from the start, and
+while they draw nothing but the keep-alive goes (drawing never wakes the room).
+
+**What only the unit tests check** (no real network can be made to misbehave on cue): a partner who floods, forges or
+cuts off, a lost number, a catch-up that never comes, the device copy's limits and sweep (IndexedDB isn't in jsdom:
+the same code runs against an in-memory store), and two real syncs talking over a pretend channel.
+
+## A flake from Stacked's slices, fixed at its cause (#80)
+
+CI failed twice in a row in `apps/realtime/test/stacked68.test.ts` ("a lock-in up to 1 s after the 60 s still
+counts": the round was already gone). It was there on `main` too (the whole room suite under coverage, as CI runs it,
+failed 2 of 5 times on the laptop). The cause: since #74 the room builds its piles one slice an alarm, chained "now";
+the tests' `playing()` returned as soon as the round showed, so on a slow machine some slices were still waiting when
+a test moved the clock 61 s on, and the next one ran the room's time-up and ended the round under the test (shown by
+running that alarm by hand there: the same error, every time). Seen once more on `main` in the same runs, not yet
+looked into: Suit Yourself's "the deck's order never reaches a browser" (`suitYourself59.test.ts`).
+
+Two fixes didn't hold, and the second failed on CI twice more (the same test, and "the 60 s wait too" finding no
+alarm). What was really wrong was the tests' pretend clock. It started at the real time, so every building alarm set
+for "now" was already due on the real clock, and the runtime ran it on its own whenever it got round to it. Sometimes
+that was after a test had moved the clock 61 s on: the alarm read the moved clock and ended the round. Running alarms by
+hand (the first fix) could run one the runtime was already running. Waiting for no alarm due by the pretend clock (the
+second) returned at once: the runtime keeps a past alarm at the real time, so it already looked later, before one slice
+had run. That was shown failing every time by the new test "#80: the tests' own clock" (9 piles still unbuilt), and
+the CI failure was seen on the laptop under coverage (1 of 12 runs of the file, 10 repeats each). It isn't the room's
+bug: a real clock doesn't jump. The file's clock now starts a year ahead, as `stackedRandom74.test.ts`'s always has,
+so no alarm goes off by itself; `playing()` runs the building by hand (`buildAll`), and the test checks every pile is
+built and the next alarm is past the real clock. One test had been passing thanks to the runtime's own alarm (it reset
+an earlier one): it now checks the room's alarm for round 1's 60 s is still set (the room only moves its alarm
+earlier), runs it, then checks round 2's.
+
+**Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
+(the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in
+light and dark: both colours are painted over white on a small canvas and compared, so it holds whatever colour
+notation the browser reports. The eraser badge's tests check its 3 steps and where slider sizes land (up to 10, up to
+30, above), with the owner's numbers (6, 8.5 and 11 px; 5, 7 and 9 on a phone), that it sits where the brush's badge does, and
+that it has no colour.
+
+**Doodle's connection in the browser tests (a local STUN).** Doodle needs no camera, and without camera access
+WebKit (desktop Safari's engine, and the iPhone lane's) hides a page's own network addresses. So on CI its two pages
+only ever connected through the addresses Cloudflare's STUN server reported, which depends on the machine's network
+looping traffic back: one CI machine failed the smoke test 3 of 3 while the same code passed on WebKit elsewhere. The
+preview build's Doodle now uses a local STUN stand-in (`e2e/fake-stun-server.mjs`: the one STUN answer browsers need,
+on 127.0.0.1 only, started and stopped with the other test servers; a short script, not a package, so there's nothing
+to install or pin), and the smoke test checks, from each page's own log, that no browser
+got an address from an outside STUN server, that WebKit went through the stand-in (its only such address is
+127.0.0.1, which only the stand-in reports), and that Chrome and Firefox connected from their own address (both skip
+a STUN server on 127.0.0.1, and don't need one). A count of the stand-in's answers was tried first and was wrong for
+Firefox (0, rightly), and can't tell browsers apart when tests run side by side. Its build also carries a test-only
+`data-e2e-link` with the connection's state: each Doodle test waits for "connected" first (missing counts as a
+failure), and its report notes each browser's candidate kinds and the pair it used, never addresses. A real build
+refuses both settings (`buildChecks.ts`), and a test keeps them out of every deploy file. Real connections are
+unchanged; desktop WebKit is confirmed on CI only (never run on the laptop).
+
+**The photobooth's P20 on CI (#80).** "your partner leaving mid-countdown stops it" failed on all 3 tries in two
+runs (camera lane, shard 1/4). Each time Alex's page showed "Sam's camera is off, so the shoot stopped" with "Sam
+left" under it. Only Sam's own page can send "camera off", and Sam never pressed it, so closing Sam's context ended
+the camera track before the socket closed. That's a product bug: a real tab closing can do the same. The room tests
+in `shoot.test.ts` reproduce it (camera off, then the connection closes): 2 failed first. The fix is in the room,
+because it can't rely on the browser's order: a camera off that stopped the shoot, then that person gone within 2 s,
+is told as a leave. There are also tests for the 2 s boundary, Stop, your partner's camera off, a camera off that
+stopped nothing, and a newer shoot stopped by someone else or for another reason. Mutations: 10 planted, 8 caught.
+The other 2 are equivalent: an unset time already compares false, and the sender's check of the reason is backed by
+the leave's. Whether the Playwright 1.66 upgrade (#77) changed the order can't be told. Every run of this branch had
+it, and `main` has had one camera-lane run on it (green). With the fix, the camera lane passed on CI with nothing retried (P20 on its first try).
+
+The same machine's `analytics52.spec.ts:42` timed out once at 120 s and passed on its retry. It's a different
+cause: Persephone's page shows Theodora's layout pick but "Waiting for Theodora", so Theodora's Select never
+counted, and "1 by 1" never appeared. Only the passing retry's trace was kept, so Theodora's page can't be seen. It's
+like #75 P9 (a Ready not counted, in the lobby), which the room was cleared of. Not fixed here; noted for the next
+look.
+
+**Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
+(Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

@@ -255,6 +255,8 @@ interface Attachment {
   usage?: Usage;
   /** #74: Stacked's building (see Maker). */
   stackedMaker?: Maker;
+  /** #80: when this connection's own "camera off" stopped the shoot (a closing page can send one just before it goes). */
+  cameraOffStopAt?: number;
   /**
    * When this person's partner's connection dropped (no Leave), until they're back (#42 P13): Back to lobby alone
    * waits `partnerDropWaitMs` from then, so a Wi-Fi blip doesn't wipe their photos.
@@ -883,11 +885,21 @@ export class Room extends DurableObject<Env> {
         );
         return this.scheduleAlarm();
       }
-      case "stop-shoot":
+      case "stop-shoot": {
         // No half-second gap: Stop must always work.
-        return this.changeBooth(ws, me, (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason), {
-          gap: false,
-        });
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason),
+          { gap: false },
+        );
+        // (#80: noted, so a leave straight after it is told as a leave. No storage write.)
+        if (result === "changed" && msg.reason === "camera-off") {
+          me.cameraOffStopAt = Date.now();
+          ws.serializeAttachment(me);
+        }
+        return;
+      }
       case "set-ready":
         // No half-second gap: two Readys at the same instant must both count.
         // (#74: Stacked's built piles, for a round that starts now; saved after, if one was taken.)
@@ -904,6 +916,8 @@ export class Room extends DurableObject<Env> {
             if (current.step === "dialed-in")
               return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
             if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
+            // Doodle (#80 P1): part 1 has no Finish or Lobby, so no Ready does anything in it.
+            if (current.step === "draw") return current;
             if (current.step === "suit-yourself") {
               // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
               const g = current.suitYourself;
@@ -1019,6 +1033,17 @@ export class Room extends DurableObject<Env> {
                   clash: false,
                   colourMatch: null,
                   dialedIn: DEFAULT_DIALED_IN,
+                };
+              // Doodle (#80 P1): straight to a blank page, with a new page number (never the last one).
+              if (b.picks.host === "draw")
+                return {
+                  ...b,
+                  activity: b.picks.host,
+                  step: "draw",
+                  ready: NOBODY_READY,
+                  clash: false,
+                  colourMatch: null,
+                  doodle: { page: newDoodlePage(b.doodle?.page), screen: "draw" },
                 };
               // Stacked (#68 P1): its settings screen with Normal.
               if (b.picks.host === "stacked")
@@ -1664,6 +1689,8 @@ export class Room extends DurableObject<Env> {
    * and only the parsed (validated, size-capped) fields. No storage, no reply: the cheapest path we have.
    */
   private relaySignal(ws: WebSocket, me: Attachment, signal: Signal) {
+    // Doodle's own connection (#80 P11): its setup messages only while the room is in Doodle; dropped otherwise.
+    if (signal.kind.startsWith("doodle-") && me.booth?.step !== "draw") return;
     const from = roleOf(me);
     for (const other of this.seated(ws)) {
       if (attachment(other).seat !== me.seat) send(other, { type: "signal", from, signal });
@@ -2157,6 +2184,20 @@ export class Room extends DurableObject<Env> {
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (
+        // #80: their own camera off stopped it just before they went (a page closing can end its camera first): told
+        // as what it was, a leave. Only the reason changes: both keep the 1 s rule, so the same photos.
+        me.cameraOffStopAt !== undefined &&
+        Date.now() - me.cameraOffStopAt <= LIMITS.cameraOffThenLeftMs &&
+        current.booth.shoot.stopped?.by === roleOf(me) &&
+        current.booth.shoot.stopped.reason === "camera-off"
+      ) {
+        const booth = {
+          ...current.booth,
+          shoot: { ...current.booth.shoot, stopped: { by: roleOf(me), reason: "left" as const } },
+        };
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (
         current.booth.step === "suit-yourself" &&
         current.booth.suitYourself?.timer &&
         current.booth.suitYourself.timer.pausedAt === null
@@ -2479,6 +2520,14 @@ function randomInt(n: number): number {
   for (;;) {
     const x = crypto.getRandomValues(new Uint32Array(1))[0]!;
     if (x < limit) return x % n;
+  }
+}
+
+/** #80 P1: a page number, 1..2^31-1, from the secure generator, never `last` (anything for another page is ignored). */
+function newDoodlePage(last?: number): number {
+  for (;;) {
+    const page = randomInt(2 ** 31 - 1) + 1;
+    if (page !== last) return page;
   }
 }
 

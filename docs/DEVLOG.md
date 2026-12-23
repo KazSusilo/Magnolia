@@ -2192,3 +2192,78 @@ took 40 (the give-up is 400). Mutations: 30 planted, 28 caught. Of the survivors
 test; and 1 can't make a difference today (rule 5 on a one-high block: none hid a cube in 30,651). An
 independent review: 1 high (the reload), 2 medium (two tests missing or too weak), 4 low; all fixed. Browser tests: Stacked's on the laptop in Chrome and Firefox (17 passed: whole games in Chrome, the smoke test in both, #75's lanes), the rest on CI. Still to do before merging: the preview deploy's check of the real alarm CPU time and the time between
 chained alarms (P11).
+
+## 51. Doodle, part 1: the shared page
+
+**When:** PR opened 2026-12-22 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+owner)
+
+**What:** Doodle's first part: once you've both pressed Ready on it, a blank page you both draw on, live, with the
+brush and eraser, sizes and colours, undo and redo (your own last 100), zoom and pan, your partner's pointer, and
+Save as picture. The drawing goes straight between your browsers over its own data-only connection (no camera
+needed), never through the room. Each browser keeps a copy of the page on the device, so a reload gets it back.
+Behind the preview switch until part 3 makes Doodle live.
+
+**Story beats:**
+
+1. The owner's answers to the spec: no camera needed ("No need to warn it's fine"), undo 100, drawing while your
+   partner is away; then, the same day, a copy on each device (IndexedDB, 8 MB, at most once a second, cleared on
+   Leave, when the room ends and after 8 hours).
+2. Built as a swarm: the shared rules (messages, the host-numbered list, the limits) first, then four slices at
+   once in their own branches (the page engine, the connection and sync with the device copy, the screen from the
+   mockup, the room), each tests first, joined up by the lead.
+3. One order for both: the host's browser numbers every action and your own sit on top until their number comes
+   back, so both pages always end the same; the two saved PNGs are byte-for-byte equal in the browser tests.
+4. Cost: drawing sends nothing to the room (the browser tests record every message: only the keep-alive while
+   drawing); setting up the connection is about 20 small messages. There's no relay yet, so nothing can bill.
+5. The independent review's high: the screen replaced the page picture with one that held your own waiting strokes,
+   so a reload could draw them twice. Seven more (a forged "own" Clear got past the checks, a catch-up could wait
+   forever, heavy finished strokes weren't limited, waiting actions were lost on a reload, a resent action could be
+   numbered twice, two lists grew without limit, a hello could reach a new person in an empty seat): all fixed, each
+   seen failing first.
+6. The fidelity check against the mockup, light and dark, 1280 × 800, 1200 × 800 and a phone: one bug, the top bar
+   12 px low (a sticky bar inside Doodle's padded window), fixed; the rest matched by measurement.
+7. The browser tests run on a second copy of the site with only Doodle switched on, as #71 did; the lane check
+   holds it to the same lanes as a live game.
+8. The owner tried part 1 and couldn't find Recent: it stayed hidden until you'd drawn with a colour that isn't a
+   preset. Back to the mockup for two changes, both approved the same day: Recent is now 9 slots shown from the
+   start (empty ones faint dashed outlines, filling from the left, newest first), and the eraser has its own size,
+   with its own sizes pop-over (tap it again) and a small badge showing how big it rubs. The mockup had a bug worth
+   carrying a test for: the brush's label briefly showed the eraser's size; here each tool always shows its own. The
+   badge's look is the mockup's for now (the owner is still picking it), built as one small part to swap in. The
+   fidelity check caught it too small: the first badge was the mockup's first try, while its screenshots showed its
+   newer default, a dot in 3 clear steps; switched to that, and the owner then picked it (Steps) from the mockup's three.
+9. Then CI failed the two-person smoke test on desktop WebKit, 3 of 3 on one machine: the drawer's page drew, the
+   partner's stayed blank. Not the new code (the same build had passed WebKit, and passed on another machine in the
+   same run). A test-only log of the connection, run on CI, showed the mechanism: without camera access WebKit hides
+   its own addresses, so its pages only ever met through what Cloudflare's STUN told them (srflx to srflx), which
+   depends on the machine's network looping back; Chrome and Firefox met directly. The owner picked the fix: the
+   browser tests now use a local STUN stand-in on 127.0.0.1, and their build carries the connection's state, so a
+   failure reads "never connected". A real build refuses both settings. The
+   screenshot script's brush shot had been tapping the brush twice (closing its pop-over): fixed, and an eraser shot
+   added.
+10. The room tests' Stacked flake failed CI twice more after the WebKit fix. The cause was the tests' clock, not the
+    room. It started at the real time, so the building alarms were due on the real clock and the runtime ran them by
+    itself, sometimes after a test had moved the clock past the 60 s. The earlier fix's wait didn't notice, because
+    the runtime keeps a past alarm at the real time. The clock now starts a year ahead, so the tests run every alarm
+    themselves.
+11. Then the photobooth's P20 failed on CI twice. Alex was told Sam's camera was off when Sam had closed the page,
+    because a closing page can end its camera before its connection. A real tab can do the same, so the room now
+    tells it as a leave when the camera off that stopped the shoot is followed by them going within 2 s.
+
+**Numbers:** shared 744 + the 99 statistics tests, realtime 939, web 1,784, all passing (`pnpm check`). Seen
+failing first: every slice's tests (slice c 79 of 83 against empty stubs; the 4 that passed are things a stub
+rightly doesn't do), the 4 browser tests (no page before the parts were joined up), the joining-up's 6, the review's
+fixes and the top bar. Mutations: 148 planted across the slices, the joining-up, the room and the review's fixes, 146
+caught; 1 equivalent (it can't change anything) and 1 in dead code (removed). Browser tests on the laptop in Chrome
+and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI. Recent's 9 slots and the eraser's own
+size: web 1,800 (16 more; the 23 new or changed ones seen failing first, and the new browser test failing on the old screen for having
+no slots); Doodle's browser tests 18 of 18 in Chrome and Firefox, 3 times each; mutations 29 planted, 29 caught (26
+against the unit tests, 3 on the slots' look against the browser test); three fresh fidelity checks (the last, the picked badge at 4 sizes, pixel for pixel). The WebKit fix: web 1,842 (42 more: the build guard,
+the address rules, the signal, the stand-in's answers, the deploy files; seen failing first); mutations 18 planted, 18
+caught; the browser test failing without the stand-in (ECONNREFUSED), and its per-browser check failing on Firefox,
+WebKit and the iPhone lane when applied to the CI run before the stand-in; desktop WebKit confirmed on CI only, two
+green runs. The Stacked flake: realtime 940 (1 more, "#80: the tests' own clock", failing every time before the fix with 9
+piles unbuilt); the CI failure seen on the laptop before (1 of 12 runs of the file under coverage, 10 repeats each),
+none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load. The P20 fix: realtime 949 (9 more, the 2 that show the bug seen failing first); mutations 10 planted, 8
+caught, 2 equivalent.

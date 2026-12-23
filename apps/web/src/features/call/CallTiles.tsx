@@ -702,7 +702,8 @@ type Step =
   | "colour-match"
   | "suit-yourself"
   | "dialed-in"
-  | "stacked";
+  | "stacked"
+  | "draw";
 
 /**
  * The bars and their note for one tile (#36 P10, P11): the bars in the tag; the note above the tag on hover or

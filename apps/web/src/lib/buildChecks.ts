@@ -41,6 +41,15 @@ export function checkBuildEnv(
         "Remove it from this deploy's settings.",
     );
   }
+  // #80: Doodle's test STUN stand-in and its connection signal are for the browser tests' own build only.
+  for (const name of ["NEXT_PUBLIC_E2E_STUN_URL", "NEXT_PUBLIC_E2E_SIGNALS"]) {
+    if (env[name] !== undefined && env[name] !== "") {
+      throw new Error(
+        `${name} is set: that's for the browser tests only (Doodle's local STUN stand-in and connection signal). ` +
+          "Remove it from this deploy's settings.",
+      );
+    }
+  }
   const url = env.NEXT_PUBLIC_TURNSTILE_SCRIPT_URL;
   if (url && !url.startsWith(`${CLOUDFLARE_TURNSTILE}?`) && url !== CLOUDFLARE_TURNSTILE) {
     throw new Error(

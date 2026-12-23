@@ -45,29 +45,32 @@ export const SeatKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
  */
 /** Which video session a setup message belongs to (a new one each time a browser starts over). */
 const CallSessionSchema = z.string().regex(/^[A-Za-z0-9]{8,32}$/);
+/** A session description (offer/answer) and a network-path candidate: the call's and Doodle's (#80 P11) alike. */
+const DescriptionSchema = z.object({
+  type: z.enum(["offer", "answer"]),
+  sdp: z.string().min(1).max(LIMITS.maxSdpBytes),
+});
+const CandidateSchema = z
+  .object({
+    candidate: z.string().max(LIMITS.maxCandidateLength),
+    sdpMid: z.string().max(64).nullable().optional(),
+    sdpMLineIndex: z.number().int().min(0).max(15).nullable().optional(),
+    usernameFragment: z.string().max(256).nullable().optional(),
+  })
+  .nullable();
 
 export const SignalSchema = z.discriminatedUnion("kind", [
   /** "Here's my video setup" (offer) / "here's mine back" (answer). */
   z.object({
     kind: z.literal("description"),
     session: CallSessionSchema,
-    description: z.object({
-      type: z.enum(["offer", "answer"]),
-      sdp: z.string().min(1).max(LIMITS.maxSdpBytes),
-    }),
+    description: DescriptionSchema,
   }),
   /** "You might reach me this way." `null` = no more paths. */
   z.object({
     kind: z.literal("candidate"),
     session: CallSessionSchema,
-    candidate: z
-      .object({
-        candidate: z.string().max(LIMITS.maxCandidateLength),
-        sdpMid: z.string().max(64).nullable().optional(),
-        sdpMLineIndex: z.number().int().min(0).max(15).nullable().optional(),
-        usernameFragment: z.string().max(256).nullable().optional(),
-      })
-      .nullable(),
+    candidate: CandidateSchema,
   }),
   /**
    * Whether my camera / mic are on (so your screen can show "camera off" or a muted icon). Also the first
@@ -80,6 +83,21 @@ export const SignalSchema = z.discriminatedUnion("kind", [
     mic: z.boolean(),
     /** False if they have no microphone (none, or blocked): show no mic icon for them. Missing = they have one. */
     hasMic: z.boolean().optional(),
+  }),
+  /**
+   * Doodle's own data-only connection (#80 P11), set up like the call: "I'm here, start one with me", then the
+   * same descriptions and candidates. The room passes these on only while you're both in Doodle.
+   */
+  z.object({ kind: z.literal("doodle-hello"), session: CallSessionSchema }),
+  z.object({
+    kind: z.literal("doodle-description"),
+    session: CallSessionSchema,
+    description: DescriptionSchema,
+  }),
+  z.object({
+    kind: z.literal("doodle-candidate"),
+    session: CallSessionSchema,
+    candidate: CandidateSchema,
   }),
 ]);
 export type Signal = z.infer<typeof SignalSchema>;

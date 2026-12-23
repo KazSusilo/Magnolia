@@ -3,6 +3,7 @@ CHANGELOG.md
 .release-please-manifest.json
 **/.next/
 **/.next-e2e/
+**/.next-e2e-preview/
 **/.wrangler/
 **/coverage/
 **/playwright-report/

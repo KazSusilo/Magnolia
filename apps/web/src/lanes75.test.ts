@@ -90,13 +90,20 @@ function listed(): Listed[] {
 const LIVE_GAMES = ROOM_ACTIVITIES.filter((a) => a.available && a.id !== "photobooth").map(
   (a) => a.id,
 );
+/** #80: the games the website's preview copy switches on for its own tests (playwright.config.ts's PREVIEW_BUILD):
+ * held to the same lanes as a live game. */
+const PREVIEW_GAMES = /NEXT_PUBLIC_PREVIEW_ACTIVITIES=([a-z,-]+)/
+  .exec(readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8"))![1]!
+  .split(",");
+const GAMES = [...LIVE_GAMES, ...PREVIEW_GAMES];
 
 describe("#75 P1: the lanes, as Playwright runs them", () => {
   it("positive: each live game's one smoke test in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {
     const tests = listed();
     expect(LIVE_GAMES).toEqual(["colour-match", "suit-yourself", "dialed-in", "stacked"]);
-    expect(laneProblems(tests, LIVE_GAMES)).toEqual([]);
-    for (const game of LIVE_GAMES) {
+    expect(PREVIEW_GAMES).toEqual(["draw"]);
+    expect(laneProblems(tests, GAMES)).toEqual([]);
+    for (const game of GAMES) {
       const smoke = tests.filter((t) => t.tags.includes(game) && t.tags.includes("smoke"));
       expect(smoke.map((t) => t.project).sort()).toEqual([...BROWSERS].sort());
       const long = tests.filter((t) => t.tags.includes(game) && t.tags.includes("game"));
@@ -104,7 +111,7 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
       expect(new Set(long.map((t) => t.project))).toEqual(new Set(["chromium"]));
     }
     // Everything else (the lobby, rooms, the photobooth, the "goes live" pages, accessibility) still everywhere.
-    const rest = tests.filter((t) => !t.tags.some((tag) => LIVE_GAMES.includes(tag as never)));
+    const rest = tests.filter((t) => !t.tags.some((tag) => GAMES.includes(tag)));
     for (const project of BROWSERS)
       expect(rest.filter((t) => t.project === project).length).toBeGreaterThan(100);
   }, 60_000);
@@ -113,11 +120,11 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
     const files = [
       ...new Set(
         listed()
-          .filter((t) => t.tags.some((tag) => LIVE_GAMES.includes(tag as never)))
+          .filter((t) => t.tags.some((tag) => GAMES.includes(tag)))
           .map((t) => t.file),
       ),
     ];
-    expect(files.length).toBe(LIVE_GAMES.length);
+    expect(files.length).toBe(GAMES.length);
     for (const file of files) {
       const text = readFileSync(join(__dirname, "..", "e2e", file.replace(/^.*e2e\//, "")), "utf8");
       expect(text, file).not.toMatch(/\btest\.(skip|fixme)\(|browserName/);

@@ -157,7 +157,8 @@ as part of its action.
   an area on your partner's screen).
 - A stroke has at most one of `clip` and `area`. Your partner's browser checks either like any input: the box inside
   the page and at least 1 × 1; the area like a fill's (it must read back as exactly the page, and the bytes must be
-  exactly as many as it says). A stroke whose area doesn't read draws nothing (it keeps its number), as a fill.
+  exactly as many as it says). A stroke whose area doesn't check out is handled exactly as a fill's would be (the same
+  checks, in the same place).
 - **While you draw**, your own line shows clipped exactly. Your partner's live view of it is clipped to its box (a
   wand's: the box round its pixels; `clip` on the live message), and exact once you lift the pen, when the action
   arrives.

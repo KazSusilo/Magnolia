@@ -608,3 +608,121 @@ describe("#82 P19: pictures in", () => {
     expect(sent()).toHaveLength(0);
   });
 });
+
+describe("#82 after the review: placing is safe", () => {
+  const prepared = { bytes: PNG, type: "image/png" as const, w: 400, h: 300 };
+  const file = () => new File([new Uint8Array(10)], "a.png", { type: "image/png" });
+  const addPicture = async () => {
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file()] } });
+    await waitFor(() => expect(placed()).not.toBeNull());
+  };
+  const lifted = async (
+    canvas: HTMLElement,
+    engine: { liftPng: { mock: { calls: unknown[] } } },
+  ) => {
+    key("s");
+    marquee(canvas, [300, 200], [500, 400]);
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(400, 300));
+    fireEvent.pointerMove(box, px(600, 500));
+    fireEvent.pointerUp(box, px(600, 500));
+    await waitFor(() => expect(engine.liftPng.mock.calls.length).toBe(1));
+  };
+
+  it("a picture resized or dragged far off the page is still one the wire takes (at most 4 pages, its middle within a page)", async () => {
+    preparePicture.mockResolvedValue(prepared);
+    const { sent } = setup();
+    await addPicture();
+    const corner = placed()!.querySelector("[data-corner='br']") as HTMLElement;
+    fireEvent.pointerDown(corner, px(1152, 864));
+    fireEvent.pointerMove(corner, px(200_000, 150_000));
+    fireEvent.pointerUp(corner, px(200_000, 150_000));
+    const img = placed()!.querySelector("img")!;
+    fireEvent.pointerDown(img, px(800, 600));
+    fireEvent.pointerMove(img, px(-90_000, -90_000));
+    fireEvent.pointerUp(img, px(-90_000, -90_000));
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const a = sent()[0]! as Extract<DoodleAction, { k: "pic" }>;
+    expect(a.w).toBeLessThanOrEqual(4 * 1600 * 32);
+    expect(a.h).toBeLessThanOrEqual(4 * 1200 * 32);
+    expect(a.x).toBeGreaterThanOrEqual(-1600 * 32);
+    expect(a.y).toBeGreaterThanOrEqual(-1200 * 32);
+    expect(a.x).toBeLessThanOrEqual(2 * 1600 * 32);
+  });
+
+  it("with a selection lifted, a wand click places it and does nothing else (the page has changed under it)", async () => {
+    const { canvas, sent, engine } = setup();
+    key("w");
+    click(canvas, 402, 450);
+    await waitFor(() => expect(placed()).not.toBeNull());
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(600, 450));
+    fireEvent.pointerMove(box, px(700, 450));
+    fireEvent.pointerUp(box, px(700, 450));
+    await waitFor(() => expect(engine.liftPng).toHaveBeenCalled());
+    engine.drawingPixels.mockClear();
+    click(canvas, 1500, 1100);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]!.k).toBe("move");
+    await new Promise((r) => setTimeout(r, 20));
+    // (No new flood on the page as it was before the move.)
+    expect(engine.drawingPixels).not.toHaveBeenCalled();
+    expect(placed()).toBeNull();
+  });
+
+  it("a lift that fails puts it back as it was, nothing sent, no unhandled error", async () => {
+    const { canvas, sent, engine } = setup();
+    engine.liftPng.mockRejectedValue(new Error("no canvas"));
+    key("s");
+    marquee(canvas, [300, 200], [500, 400]);
+    const box = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(box, px(400, 300));
+    fireEvent.pointerMove(box, px(600, 500));
+    fireEvent.pointerUp(box, px(600, 500));
+    await waitFor(() => expect(placed()).toBeNull());
+    key("Enter");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toHaveLength(0);
+    expect(engine.drawTo).toHaveBeenLastCalledWith(expect.anything());
+  });
+
+  it("a new picture while the last can't be placed (busy): the first stays, the new one doesn't replace it", async () => {
+    preparePicture.mockResolvedValue(prepared);
+    const { result } = setup();
+    await addPicture();
+    result.value = "busy";
+    preparePicture.mockResolvedValue({ ...prepared, w: 300, h: 1200 });
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file()] } });
+    await toast("One moment, your last pictures are still on their way");
+    // (Still the first one: 4:3, 44 % wide.)
+    expect(placed()!.style.width).toBe("44%");
+  });
+
+  it("Undo while something is being placed puts it back as it was (it doesn't undo an earlier action)", async () => {
+    const { canvas, sync, engine, set, sent } = setup();
+    set({ canUndo: true });
+    await lifted(canvas, engine);
+    key("z", { ctrlKey: true });
+    expect(placed()).toBeNull();
+    expect(sync.undo).not.toHaveBeenCalled();
+    expect(sent()).toHaveLength(0);
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+  });
+
+  it("P20: adding and placing a picture makes no network request and sends nothing to the stats", async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const beacon = vi.fn();
+    Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true });
+    preparePicture.mockResolvedValue(prepared);
+    const { sent } = setup();
+    await addPicture();
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(beacon).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});

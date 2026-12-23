@@ -222,3 +222,13 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
   - **The wand's tint and a selection box's faint wash are in your room colour**, as its outline and handles are
     (the fidelity check: the mockup hard-coded its own blue for all of them, so they matched there; carried over as
     they were, a pink outline held a blue tint).
+- 2026-12-23, after the review and the threat review (the screen):
+  - **Something lifted, then a click with the bucket, the wand or the picker:** the click only places it (the mockup
+    then also filled or picked, but from the page as it was before the move, which you no longer see). An unlifted
+    box still lets the click through (nothing has moved).
+  - **Undo while something is being placed** puts it back as it was (as Esc), instead of undoing an earlier action
+    that the lifted pixels still hold.
+  - **A picture or selection pulled far off** stays within what the wire takes: at most 4 pages wide or tall (its
+    shape kept), its middle within a page of the page. Before, your partner refused it and cut you off.
+  - **A new picture while the last can't be placed yet** (over the allowance): the last one stays, the new one isn't
+    added (nothing's lost). A lift that fails puts the selection back as it was.

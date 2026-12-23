@@ -63,6 +63,9 @@ function fakeEngine() {
     drawTo: vi.fn(),
     drawingPng: vi.fn(async () => png),
     savePng: vi.fn(async () => png),
+    drawingPixels: vi.fn(() => new Uint8ClampedArray(1600 * 1200 * 4)),
+    seenColourAt: vi.fn(() => "#ffffff"),
+    liftPng: vi.fn(async () => new Uint8Array(0)),
   } satisfies PageEngineLike;
 }
 

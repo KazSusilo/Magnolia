@@ -57,6 +57,11 @@ export function fakeContext(name: string, calls: CanvasCall[]) {
       record("getImageData", [x, y, w, h]);
       return { data: new Uint8ClampedArray(w * h * 4).fill(7), width: w, height: h };
     },
+    createImageData: (w: number, h: number) => ({
+      data: new Uint8ClampedArray(w * h * 4),
+      width: w,
+      height: h,
+    }),
   } as Record<string, unknown> & State;
   const record = (op: string, args: unknown[]) =>
     calls.push({
@@ -81,6 +86,10 @@ export function fakeContext(name: string, calls: CanvasCall[]) {
     "fillRect",
     "clearRect",
     "drawImage",
+    // (#82: pictures are placed turned round their middle; areas are put down as pixels.)
+    "translate",
+    "rotate",
+    "putImageData",
   ])
     ctx[op] = (...args: unknown[]) => record(op, args);
   return ctx as unknown as CanvasRenderingContext2D;

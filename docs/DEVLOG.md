@@ -2247,6 +2247,9 @@ Behind the preview switch until part 3 makes Doodle live.
     itself, sometimes after a test had moved the clock past the 60 s. The earlier fix's wait didn't notice, because
     the runtime keeps a past alarm at the real time. The clock now starts a year ahead, so the tests run every alarm
     themselves.
+11. Then the photobooth's P20 failed on CI twice. Alex was told Sam's camera was off when Sam had closed the page,
+    because a closing page can end its camera before its connection. A real tab can do the same, so the room now
+    tells it as a leave when the camera off that stopped the shoot is followed by them going within 2 s.
 
 **Numbers:** shared 744 + the 99 statistics tests, realtime 939, web 1,784, all passing (`pnpm check`). Seen
 failing first: every slice's tests (slice c 79 of 83 against empty stubs; the 4 that passed are things a stub
@@ -2262,4 +2265,5 @@ caught; the browser test failing without the stand-in (ECONNREFUSED), and its pe
 WebKit and the iPhone lane when applied to the CI run before the stand-in; desktop WebKit confirmed on CI only, two
 green runs. The Stacked flake: realtime 940 (1 more, "#80: the tests' own clock", failing every time before the fix with 9
 piles unbuilt); the CI failure seen on the laptop before (1 of 12 runs of the file under coverage, 10 repeats each),
-none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load.
+none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load. The P20 fix: realtime 949 (9 more, the 2 that show the bug seen failing first); mutations 10 planted, 8
+caught, 2 equivalent.

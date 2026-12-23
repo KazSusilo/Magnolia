@@ -392,6 +392,10 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   yet (its clock a little behind) takes it when the stop arrives, and one that took a photo the room didn't keep
   throws it away. Leaving, a dropout or a camera turned off keep the 1 s rule (`photoGraceMs`): that person's half
   may never come.
+- **Closing the tab mid-shoot is leaving (#80):** a page that's closing can end its camera a moment before its
+  connection to the room closes, so it says "camera off" first. If your own camera off stopped the shoot and you're
+  gone within 2 s (`cameraOffThenLeftMs`), the room tells your partner you left ("Sam left, so the shoot stopped").
+  Only the reason changes: both keep the 1 s rule, so the same photos. A Stop, or your partner's camera off, stands.
 - **CI:** the browser tests run in Playwright's own image (pinned by its sha256; a step checks its version matches
   `@playwright/test`), so nothing is installed from Ubuntu's package servers except the sound lane's small
   `pulseaudio`. The camera-and-sound lane is split across 4 machines and the main lane across 8 (#72; was 3 and 4). The look job stays on GitHub's machine (its

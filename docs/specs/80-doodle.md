@@ -692,3 +692,9 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   for Firefox, so the smoke test now checks each browser from its own log: no address from outside, WebKit through
   the stand-in, Chrome and Firefox from their own address. Applied to the run before the stand-in, it fails on
   Firefox, WebKit and the iPhone lane (each had an address from Cloudflare's STUN).
+- 2026-12-23: **the photobooth's P20 test failed on CI twice** (all 3 tries each time, the camera lane): Alex read
+  "Sam's camera is off, so the shoot stopped" when Sam had closed their page. The room can only hear "camera off"
+  from Sam's own page, and Sam never pressed it, so Sam's camera ended as the page closed, before its connection did.
+  A real person closing their tab can hit the same order, so it's the product's to fix: if your own camera off
+  stopped the shoot and you're gone within 2 s, the room tells your partner you left (the same photos). The words on
+  screen are unchanged.

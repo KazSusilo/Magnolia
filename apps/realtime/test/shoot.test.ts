@@ -54,6 +54,14 @@ type Booth =
       : never
     : never;
 
+/** Waits until one socket has been told a booth state matching `ok`. */
+async function until(who: Socket, ok: (b: Booth) => boolean): Promise<Booth> {
+  for (;;) {
+    const msg = await who.next("booth");
+    if (ok(msg.booth)) return msg.booth;
+  }
+}
+
 /** Waits until both sockets have been told a booth state matching `ok`; returns the host's. */
 async function untilBoth(room: PairRoom, ok: (b: Booth) => boolean): Promise<Booth> {
   let found: Booth | null = null;
@@ -458,6 +466,159 @@ describe("#17 P20: a dropout stops the shoot", () => {
     room.host.send({ type: "stop-shoot", reason: "camera-off" });
     const b = await untilBoth(room, (b) => b.shoot.run === null);
     expect(b.shoot.stopped).toEqual({ by: "host", reason: "camera-off" });
+  });
+
+  /**
+   * #80 (CI, twice): a page closing mid-shoot can end its camera before its connection to the room closes, so it says
+   * "camera off" first. Your partner then read "Sam's camera is off" when Sam had left. Camera off, then gone within
+   * 2 s: the room says they left (the same photos: both keep the 1 s rule).
+   */
+  async function cameraOffThenGone(gap: number) {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    const off = await until(room.host, (b) => b.shoot.run === null);
+    expect(off.shoot.stopped).toEqual({ by: "guest", reason: "camera-off" });
+    later(gap);
+    room.guest.ws.close(1001, "tab closed");
+    await room.host.next("peer-left");
+    await settle();
+    return { room, off };
+  }
+  /** The booth as the room has it now (the newest copy any connection holds). */
+  const roomBooth = (code: string) =>
+    runInDurableObject(roomStub(code), async (_i, state) => {
+      let best: { v: number; b: Booth } | null = null;
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { booth?: Booth; boothVersion?: number };
+        if (a.booth && (!best || (a.boothVersion ?? 0) > best.v))
+          best = { v: a.boothVersion ?? 0, b: a.booth };
+      }
+      return best!.b;
+    });
+
+  it("#80: camera off, then gone at once (a tab closing): the room says they left, with the same photos", async () => {
+    const { room, off } = await cameraOffThenGone(0);
+    const b = await roomBooth(room.code);
+    expect(b.shoot.stopped).toEqual({ by: "guest", reason: "left" });
+    expect(b.shoot.photos).toEqual(off.shoot.photos);
+    expect(b.shoot.screen).toBe(off.shoot.screen);
+  });
+
+  it("#80 boundary: gone 2 s after the camera off still counts as leaving", async () => {
+    const { room } = await cameraOffThenGone(2000);
+    expect((await roomBooth(room.code)).shoot.stopped).toEqual({ by: "guest", reason: "left" });
+  });
+
+  it("#80 boundary: gone later than that: the camera off stands (that's what stopped it)", async () => {
+    const { room } = await cameraOffThenGone(2001);
+    expect((await roomBooth(room.code)).shoot.stopped).toEqual({
+      by: "guest",
+      reason: "camera-off",
+    });
+  });
+
+  it("#80: a camera off with nothing running doesn't start the 2 s again (only the one that stopped the shoot)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await until(room.host, (b) => b.shoot.run === null);
+    later(5000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await settle();
+    later(1000);
+    room.guest.ws.close(1001, "tab closed");
+    await room.host.next("peer-left");
+    await settle();
+    expect((await roomBooth(room.code)).shoot.stopped).toEqual({
+      by: "guest",
+      reason: "camera-off",
+    });
+  });
+
+  /** Their camera off stops a shoot; within the 2 s a new one starts and `stopper` stops it with `reason`. */
+  async function anotherStopWithin2s(
+    stopper: "host" | "guest",
+    reason: "camera-off" | "connection",
+  ) {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await untilBoth(room, (b) => b.shoot.run === null);
+    later(300);
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(300);
+    room[stopper].send({ type: "stop-shoot", reason });
+    await untilBoth(room, (b) => b.shoot.run === null);
+    room.guest.ws.close(1001, "tab closed");
+    await room.host.next("peer-left");
+    await settle();
+    return (await roomBooth(room.code)).shoot.stopped;
+  }
+
+  it("#80: your partner's camera off stopped the newer shoot, then you go: theirs stands", async () => {
+    expect(await anotherStopWithin2s("host", "camera-off")).toEqual({
+      by: "host",
+      reason: "camera-off",
+    });
+  });
+
+  it("#80: the newer shoot stopped for another reason, then you go: that reason stands", async () => {
+    expect(await anotherStopWithin2s("guest", "connection")).toEqual({
+      by: "guest",
+      reason: "connection",
+    });
+  });
+
+  it("#80: Stop, then gone at once: Stop stands (only a camera off can be a side effect of closing)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "stop" });
+    await until(room.host, (b) => b.shoot.run === null);
+    room.guest.ws.close(1001, "tab closed");
+    await room.host.next("peer-left");
+    await settle();
+    expect((await roomBooth(room.code)).shoot.stopped).toEqual({ by: "guest", reason: "stop" });
+  });
+
+  it("#80: your partner's camera off, then you leave: their camera off stands (it's only the leaver's own)", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await until(room.guest, (b) => b.shoot.run === null);
+    room.host.ws.close(1001, "tab closed");
+    await room.guest.next("peer-left");
+    await settle();
+    expect((await roomBooth(room.code)).shoot.stopped).toEqual({
+      by: "guest",
+      reason: "camera-off",
+    });
+  });
+
+  it("#80: camera off, then a new shoot started, then gone: that shoot stops as a leave, as always", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await untilBoth(room, (b) => b.shoot.run === null);
+    later(600);
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    room.guest.ws.close(1001, "tab closed");
+    const b = await until(room.host, (x) => x.shoot.run === null);
+    expect(b.shoot.stopped).toEqual({ by: "guest", reason: "left" });
   });
 
   it("the video connection failing: the browser that stays reports it, and it stops for both", async () => {

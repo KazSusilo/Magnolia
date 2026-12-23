@@ -209,6 +209,11 @@ export const LIMITS = {
    * the click can't leave one of you with a photo the other doesn't have.
    */
   photoGraceMs: 1000,
+  /**
+   * #80: a camera off that stopped the shoot, then that person gone within this long, is told as them leaving (a page
+   * closing can end its camera a moment before its connection closes).
+   */
+  cameraOffThenLeftMs: 2000,
   /** No Swap sides in the last second before a photo (nobody caught mid-move; both screens agree on sides). */
   swapLockMs: 1000,
 

@@ -255,6 +255,8 @@ interface Attachment {
   usage?: Usage;
   /** #74: Stacked's building (see Maker). */
   stackedMaker?: Maker;
+  /** #80: when this connection's own "camera off" stopped the shoot (a closing page can send one just before it goes). */
+  cameraOffStopAt?: number;
   /**
    * When this person's partner's connection dropped (no Leave), until they're back (#42 P13): Back to lobby alone
    * waits `partnerDropWaitMs` from then, so a Wi-Fi blip doesn't wipe their photos.
@@ -883,11 +885,21 @@ export class Room extends DurableObject<Env> {
         );
         return this.scheduleAlarm();
       }
-      case "stop-shoot":
+      case "stop-shoot": {
         // No half-second gap: Stop must always work.
-        return this.changeBooth(ws, me, (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason), {
-          gap: false,
-        });
+        const result = await this.tryChangeBooth(
+          ws,
+          me,
+          (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason),
+          { gap: false },
+        );
+        // (#80: noted, so a leave straight after it is told as a leave. No storage write.)
+        if (result === "changed" && msg.reason === "camera-off") {
+          me.cameraOffStopAt = Date.now();
+          ws.serializeAttachment(me);
+        }
+        return;
+      }
       case "set-ready":
         // No half-second gap: two Readys at the same instant must both count.
         // (#74: Stacked's built piles, for a round that starts now; saved after, if one was taken.)
@@ -2169,6 +2181,20 @@ export class Room extends DurableObject<Env> {
           silentSince === undefined
             ? stopShoot(current.booth, Date.now(), roleOf(me), "left")
             : stopShoot(current.booth, silentSince, roleOf(me), "connection");
+        me.booth = booth;
+        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else if (
+        // #80: their own camera off stopped it just before they went (a page closing can end its camera first): told
+        // as what it was, a leave. Only the reason changes: both keep the 1 s rule, so the same photos.
+        me.cameraOffStopAt !== undefined &&
+        Date.now() - me.cameraOffStopAt <= LIMITS.cameraOffThenLeftMs &&
+        current.booth.shoot.stopped?.by === roleOf(me) &&
+        current.booth.shoot.stopped.reason === "camera-off"
+      ) {
+        const booth = {
+          ...current.booth,
+          shoot: { ...current.booth.shoot, stopped: { by: roleOf(me), reason: "left" as const } },
+        };
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else if (

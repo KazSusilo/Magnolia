@@ -69,6 +69,7 @@ describe("limits", () => {
       freeRowsWrittenPerDay: 100_000,
       // The shoot (#17)
       photoGraceMs: 1000, // a photo counts only if a stop came at least 1 s after it
+      cameraOffThenLeftMs: 2000, // #80: camera off, then gone within 2 s: told as leaving
       swapLockMs: 1000, // no Swap sides in the last 1 s before a photo
       // Photos sent to your partner (#18)
       maxPhotoBytes: 2_097_152, // 2 MB

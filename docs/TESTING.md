@@ -640,5 +640,23 @@ failure), and its report notes each browser's candidate kinds and the pair it us
 refuses both settings (`buildChecks.ts`), and a test keeps them out of every deploy file. Real connections are
 unchanged; desktop WebKit is confirmed on CI only (never run on the laptop).
 
+**The photobooth's P20 on CI (#80).** "your partner leaving mid-countdown stops it" failed on all 3 tries in two
+runs (camera lane, shard 1/4). Each time Alex's page showed "Sam's camera is off, so the shoot stopped" with "Sam
+left" under it. Only Sam's own page can send "camera off", and Sam never pressed it, so closing Sam's context ended
+the camera track before the socket closed. That's a product bug: a real tab closing can do the same. The room tests
+in `shoot.test.ts` reproduce it (camera off, then the connection closes): 2 failed first. The fix is in the room,
+because it can't rely on the browser's order: a camera off that stopped the shoot, then that person gone within 2 s,
+is told as a leave. There are also tests for the 2 s boundary, Stop, your partner's camera off, a camera off that
+stopped nothing, and a newer shoot stopped by someone else or for another reason. Mutations: 10 planted, 8 caught.
+The other 2 are equivalent: an unset time already compares false, and the sender's check of the reason is backed by
+the leave's. Whether the Playwright 1.66 upgrade (#77) changed the order can't be told. Every run of this branch had
+it, and `main` has had one camera-lane run on it (green).
+
+The same machine's `analytics52.spec.ts:42` timed out once at 120 s and passed on its retry. It's a different
+cause: Persephone's page shows Theodora's layout pick but "Waiting for Theodora", so Theodora's Select never
+counted, and "1 by 1" never appeared. Only the passing retry's trace was kept, so Theodora's page can't be seen. It's
+like #75 P9 (a Ready not counted, in the lobby), which the room was cleared of. Not fixed here; noted for the next
+look.
+
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

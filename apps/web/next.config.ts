@@ -20,7 +20,11 @@ export default function config(phase: string): NextConfig {
       }),
     );
   }
+  // #80 (review): a real build inlines Doodle's test-only settings empty, so the bundler drops their code (e2e.ts).
+  // The browser tests' own build (MAGNOLIA_E2E=1) keeps its values; checkBuildEnv above still refuses them here.
+  const realBuild = build && process.env.MAGNOLIA_E2E !== "1";
   return {
+    ...(realBuild ? { env: { NEXT_PUBLIC_E2E_SIGNALS: "", NEXT_PUBLIC_E2E_STUN_URL: "" } } : {}),
     // #44 P1: the website is plain files (no server per visit); Cloudflare serves them (see wrangler.jsonc).
     ...(build ? { output: "export" as const } : {}),
     // The shared package ships TypeScript source, so Next compiles it.

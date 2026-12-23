@@ -68,11 +68,21 @@ export async function startFakeStun(port) {
     http.once("error", reject);
     http.listen(bound, HOST, resolve);
   });
+  // Started: from here a socket error is logged, never a crash mid-run (#80 review: the once() above is used up by
+  // the first one, and a second with no listener would end the process).
+  for (const [name, s] of [
+    ["udp", udp],
+    ["http", http],
+  ]) {
+    s.removeAllListeners("error");
+    s.on("error", (err) => console.error(`fake STUN (${name}):`, err.message));
+  }
   const pick = (a) => ({ address: a.address, port: a.port });
   return {
     port: bound,
     udpAddress: () => pick(udp.address()),
     httpAddress: () => pick(http.address()),
+    sockets: { udp, http },
     stop: () =>
       new Promise((resolve) => {
         udp.close();

@@ -1,5 +1,5 @@
 import { createSocket } from "node:dgram";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bindingResponse, startFakeStun } from "../../e2e/fake-stun-server.mjs";
 
 /**
@@ -70,5 +70,24 @@ describe("the server: 127.0.0.1 only, and it counts what it answered", () => {
     expect(count).toEqual({ bindings: 1 });
     expect((await fetch(`http://127.0.0.1:${server.port}/health`)).status).toBe(200);
     expect((await fetch(`http://127.0.0.1:${server.port}/other`)).status).toBe(404);
+  });
+
+  it("#80 (review): a socket error after it started is logged, and it keeps answering (two in a row)", async () => {
+    const server = await startFakeStun(0);
+    stop = server.stop;
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const s of [server.sockets.udp, server.sockets.http]) {
+      s.emit("error", new Error("one"));
+      s.emit("error", new Error("two"));
+    }
+    expect(logged).toHaveBeenCalledTimes(4);
+    const sock = createSocket("udp4");
+    const reply = await new Promise<Buffer>((resolve) => {
+      sock.on("message", (m) => resolve(m));
+      sock.send(request(), server.port, "127.0.0.1");
+    });
+    sock.close();
+    expect(reply.readUInt16BE(0)).toBe(0x0101);
+    expect((await fetch(`http://127.0.0.1:${server.port}/health`)).status).toBe(200);
   });
 });

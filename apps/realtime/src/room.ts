@@ -2183,52 +2183,52 @@ export class Room extends DurableObject<Env> {
             : stopShoot(current.booth, silentSince, roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (
-        // #80: their own camera off stopped it just before they went (a page closing can end its camera first): told
-        // as what it was, a leave. Only the reason changes: both keep the 1 s rule, so the same photos.
-        me.cameraOffStopAt !== undefined &&
-        Date.now() - me.cameraOffStopAt <= LIMITS.cameraOffThenLeftMs &&
-        current.booth.shoot.stopped?.by === roleOf(me) &&
-        current.booth.shoot.stopped.reason === "camera-off"
-      ) {
-        const booth = {
-          ...current.booth,
-          shoot: { ...current.booth.shoot, stopped: { by: roleOf(me), reason: "left" as const } },
-        };
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (
-        current.booth.step === "suit-yourself" &&
-        current.booth.suitYourself?.timer &&
-        current.booth.suitYourself.timer.pausedAt === null
-      ) {
-        // Suit Yourself (#59 P8): the clock stands still while someone's away (a silent one: from when last heard).
-        const booth = {
-          ...current.booth,
-          suitYourself: suitPause(current.booth.suitYourself, this.game(silentSince ?? Date.now())),
-        };
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (stackedPlaying(current.booth)) {
-        // Stacked (#68 P9): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = stackedPause(current.booth, this.game(silentSince ?? Date.now()));
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (dialedPlaying(current.booth)) {
-        // Dialed In (#63 P8): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = dialedPause(current.booth, this.game(silentSince ?? Date.now()));
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (playingRound(current.booth)) {
-        // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
-        const booth = pauseRound(current.booth, this.game(silentSince ?? Date.now()));
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
-      } else if (current.booth.ready.host || current.booth.ready.guest || current.booth.clash) {
-        // (Your partner gone: no Selects, and no clash left on screen; review.)
-        const booth = { ...current.booth, ready: NOBODY_READY, clash: false };
-        me.booth = booth;
-        this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+      } else {
+        let base = current.booth;
+        if (
+          // #80: their own camera off stopped it just before they went (a page closing can end its camera first):
+          // told as what it was, a leave. Only the reason changes: both keep the 1 s rule, so the same photos. Then on
+          // down the rest, so a Ready pressed since is still cleared (#82 review).
+          me.cameraOffStopAt !== undefined &&
+          Date.now() - me.cameraOffStopAt <= LIMITS.cameraOffThenLeftMs &&
+          base.shoot.stopped?.by === roleOf(me) &&
+          base.shoot.stopped.reason === "camera-off"
+        ) {
+          base = {
+            ...base,
+            shoot: { ...base.shoot, stopped: { by: roleOf(me), reason: "left" as const } },
+          };
+        }
+        let booth: typeof base | undefined;
+        if (
+          base.step === "suit-yourself" &&
+          base.suitYourself?.timer &&
+          base.suitYourself.timer.pausedAt === null
+        ) {
+          // Suit Yourself (#59 P8): the clock stands still while someone's away (a silent one: from when last heard).
+          booth = {
+            ...base,
+            suitYourself: suitPause(base.suitYourself, this.game(silentSince ?? Date.now())),
+          };
+        } else if (stackedPlaying(base)) {
+          // Stacked (#68 P9): the round stands still while someone's away (a silent one: from when last heard).
+          booth = stackedPause(base, this.game(silentSince ?? Date.now()));
+        } else if (dialedPlaying(base)) {
+          // Dialed In (#63 P8): the round stands still while someone's away (a silent one: from when last heard).
+          booth = dialedPause(base, this.game(silentSince ?? Date.now()));
+        } else if (playingRound(base)) {
+          // Colour Match (#55 P7): the round stands still while someone's away (a silent one: from when last heard).
+          booth = pauseRound(base, this.game(silentSince ?? Date.now()));
+        } else if (base.ready.host || base.ready.guest || base.clash) {
+          // (Your partner gone: no Selects, and no clash left on screen; review.)
+          booth = { ...base, ready: NOBODY_READY, clash: false };
+        } else if (base !== current.booth) {
+          booth = base;
+        }
+        if (booth) {
+          me.booth = booth;
+          this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
+        }
       }
     }
     const meta = await this.meta();

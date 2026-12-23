@@ -698,3 +698,20 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   A real person closing their tab can hit the same order, so it's the product's to fix: if your own camera off
   stopped the shoot and you're gone within 2 s, the room tells your partner you left (the same photos). The words on
   screen are unchanged.
+- 2026-12-23 (after the review of the late changes): 7 small findings, each with a test seen failing first where
+  there's code:
+  - The room: a camera off then a leave within 2 s now goes on to the leave's other steps too, so a Ready your partner
+    pressed since is cleared (before, one Ready from the returning person could start the shoot), and the game pauses
+    still happen. The camera-off-then-gone tests now also check the message the partner who stays is sent, not only
+    what the room keeps (a mutant that saved it without sending passed the old ones).
+  - [ and ] step to the next of Thin 6, Medium 18 and Thick 48 from any slider size, for the brush and the eraser: ]
+    to the first one bigger, [ to the last one smaller (from 10, ] skipped Medium; from 60, ] went down to 48). Past the
+    last one in that direction (below 6 for [, above 48 for ]), the key leaves the size as it is, so it never goes the
+    wrong way (the closest reading of "they step through the three sizes").
+  - A real build inlines the two test-only settings (`NEXT_PUBLIC_E2E_SIGNALS`, `NEXT_PUBLIC_E2E_STUN_URL`) as empty,
+    so their code is switched off at build time, not by a runtime lookup; a real build with either one set still
+    refuses to build.
+  - The local STUN stand-in logs a socket error after it started, instead of crashing on the second.
+  - The smoke test waits for the pair it used to be logged (it comes after "connected"), not a single read.
+  - TESTING.md says plainly that no browser test connects Doodle through Cloudflare's real STUN, and lists two real
+    iPhones drawing on a preview deploy in its known gaps.

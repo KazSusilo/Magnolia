@@ -2318,9 +2318,9 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
 10. The owner's answer to the last question: an empty box is a selection too, to paint inside. A drag inside one moves
     the box itself (nothing to lift, nothing sent), and "Nothing to select there" is now only the wand's.
 
-**Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,106, all passing (`pnpm check`). Seen failing
-first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review
-fix. Mutations: 178 planted across the shared rules, the sync, the engine, the pictures, the screen, the review
-fixes and the owner's fill limit, 171 caught, 7 equivalent (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3
-times each: Doodle's 22, all passing but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome
-only on CI).
+**Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
+first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and
+the owner's selection changes. Mutations: 245 planted across the shared rules, the sync, the engine, the pictures, the
+screen, the review fixes, the owner's fill limit, the clipped strokes and the selection, 236 caught, 9 equivalent
+(they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 28, all passing
+but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome only on CI).

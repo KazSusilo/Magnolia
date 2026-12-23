@@ -367,7 +367,8 @@ describe("#82 P18: select", () => {
       rot: 0,
     });
     expect("bin" in a && a.bin).toEqual(PNG);
-    expect(placed()).toBeNull();
+    // (The owner, after part 2: the selection stays round the placed pixels.)
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
   });
 
   it("lifted pixels over 2 MiB go without them: the box and where it went (each screen lifts its own, D10)", async () => {
@@ -679,7 +680,8 @@ describe("#82 after the review: placing is safe", () => {
     await new Promise((r) => setTimeout(r, 20));
     // (No new flood on the page as it was before the move.)
     expect(engine.drawingPixels).not.toHaveBeenCalled();
-    expect(placed()).toBeNull();
+    // (Placed; the owner, after part 2: it stays selected round the placed pixels.)
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
   });
 
   it("a lift that fails puts it back as it was, nothing sent, no unhandled error", async () => {
@@ -715,7 +717,8 @@ describe("#82 after the review: placing is safe", () => {
     set({ canUndo: true });
     await lifted(canvas, engine);
     key("z", { ctrlKey: true });
-    expect(placed()).toBeNull();
+    // (Back where it was, still selected: the owner, after part 2.)
+    expect(placed()!.querySelector("img")).toBeNull();
     expect(sync.undo).not.toHaveBeenCalled();
     expect(sent()).toHaveLength(0);
     key("z", { ctrlKey: true });

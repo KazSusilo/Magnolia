@@ -1,0 +1,566 @@
+import { decodeArea, WHITE_PAPER, type DoodleAction, type HeavyAction } from "@magnolia/shared";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Doodle } from "./Doodle";
+import type { DoodleSyncLike, DoodleView, PageEngineLike } from "./types";
+
+/**
+ * (The harness is Doodle82.test.tsx's.) #82, the screen's part 2 (docs/specs/82-doodle-pixels.md "The tools (as the mockup)", #80 P15–P19 and "Matching
+ * the mockup"): the paint bucket (G), the colour picker (I), the magic wand (W), select (S) with its handles, and
+ * pictures in by Add picture, paste and drop. Driven by a pretend sync and engine; the pixel maths are the real ones.
+ * The page on screen is 800 × 600 at the top left (client px ÷ 800 = page units).
+ */
+
+const preparePicture = vi.fn();
+vi.mock("./picture", () => ({
+  CANT_ADD: "That picture can't be added",
+  preparePicture: (...a: unknown[]) => preparePicture(...a),
+}));
+
+const MINE = { colour: "#7c5cff", ink: "#4a2fd0", tint: "#ece7ff" };
+const THEIRS = { colour: "#e8579c", ink: "#a3245f", tint: "#fde7f1" };
+const W = 1600;
+const H = 1200;
+
+/** The drawing: an Ink square outline from (400, 300) to (800, 600), 6 px thick (no soft edge). */
+function drawing(): Uint8ClampedArray {
+  const d = new Uint8ClampedArray(W * H * 4);
+  const ink = [0x2a, 0x23, 0x40, 255];
+  for (let y = 300; y < 600; y++)
+    for (let x = 400; x < 800; x++) {
+      const edge = x < 406 || x >= 794 || y < 306 || y >= 594;
+      if (edge) d.set(ink, (y * W + x) * 4);
+    }
+  return d;
+}
+const PNG = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 1, 144, 0, 0,
+  1, 44,
+]);
+
+function setup(over: Partial<DoodleView> = {}) {
+  let view: DoodleView = {
+    page: 7,
+    paper: WHITE_PAPER,
+    base: null,
+    baseKey: 0,
+    entries: [],
+    flattenUpTo: 0,
+    live: [],
+    pointer: null,
+    status: "connected",
+    cutOff: false,
+    waitingFull: false,
+    pixelsFull: false,
+    canUndo: false,
+    canRedo: false,
+    ...over,
+  };
+  const listeners = new Set<() => void>();
+  const result = { value: "ok" as "ok" | "busy" | "full" };
+  const sync = {
+    getView: () => view,
+    subscribe: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)),
+    startStroke: vi.fn(),
+    addPoint: vi.fn(),
+    endStroke: vi.fn(),
+    dropStroke: vi.fn(),
+    pointer: vi.fn(),
+    undo: vi.fn(),
+    redo: vi.fn(),
+    pixels: vi.fn((a: HeavyAction) => (void a, result.value)),
+    badPixels: vi.fn(),
+    retry: vi.fn(),
+    drawWithThem: vi.fn(),
+    setPagePicture: vi.fn(),
+    flattened: vi.fn(),
+    destroy: vi.fn(),
+  } satisfies DoodleSyncLike;
+  const pixels = drawing();
+  const engine = {
+    update: vi.fn(async () => {}),
+    drawTo: vi.fn(),
+    drawingPng: vi.fn(async () => new Blob(["png"])),
+    savePng: vi.fn(async () => new Blob(["png"])),
+    drawingPixels: vi.fn(() => pixels),
+    seenColourAt: vi.fn((x: number, y: number) => (void [x, y], "#0f766e")),
+    liftPng: vi.fn(async () => PNG),
+  } satisfies PageEngineLike;
+  render(
+    <Doodle
+      sync={sync}
+      engine={engine}
+      partnerName=""
+      colours={{ mine: MINE, theirs: THEIRS }}
+      cameras={{ you: <div>You</div>, partner: <div>Partner</div> }}
+    />,
+  );
+  const canvas = screen.getByLabelText("The page you both draw on");
+  const set = (p: Partial<DoodleView>) => {
+    view = { ...view, ...p };
+    act(() => listeners.forEach((f) => f()));
+  };
+  /** What was sent, in order. */
+  const sent = () => sync.pixels.mock.calls.map((c) => c[0] as DoodleAction);
+  return { sync, engine, canvas, set, sent, result };
+}
+
+const AREA = { w: 1216, h: 674 };
+const BAR = { w: 300, h: 150 };
+const PAGE = { left: 0, top: 0, width: 800, height: 600 };
+let touch = false;
+const realRect = Element.prototype.getBoundingClientRect;
+const realMatch = window.matchMedia;
+beforeEach(() => {
+  touch = false;
+  // (jsdom's object URLs can't read a jsdom Blob: a stand-in.)
+  vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:doodle-test");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  preparePicture.mockReset();
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const r = (x: number, y: number, w: number, h: number) =>
+      ({ left: x, top: y, width: w, height: h, right: x + w, bottom: y + h, x, y }) as DOMRect;
+    if (this.matches("[data-testid='doodle']")) return r(0, 0, AREA.w, AREA.h);
+    if (this.matches("[data-toolbar]")) return r(0, 0, BAR.w, BAR.h);
+    if (this.matches("canvas, [data-page-box]"))
+      return r(PAGE.left, PAGE.top, PAGE.width, PAGE.height);
+    return r(0, 0, 0, 0);
+  };
+  window.matchMedia = ((q: string) => ({
+    matches: q === "(min-width: 1024px)" ? true : q === "(any-pointer: coarse)" ? touch : false,
+    media: q,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
+afterEach(() => {
+  Element.prototype.getBoundingClientRect = realRect;
+  window.matchMedia = realMatch;
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** A pointer at page px (x, y) on the 800 × 600 page (page px ÷ 2). */
+const px = (x: number, y: number, more: Record<string, unknown> = {}) => ({
+  clientX: x / 2,
+  clientY: y / 2,
+  pointerId: 1,
+  button: 0,
+  ...more,
+});
+const key = (k: string, more: Record<string, unknown> = {}) =>
+  fireEvent.keyDown(window, { key: k, ...more });
+const click = (canvas: HTMLElement, x: number, y: number) => {
+  fireEvent.pointerDown(canvas, px(x, y));
+  fireEvent.pointerUp(canvas, px(x, y));
+};
+const toast = (text: string) => screen.findByText(text);
+const placed = () => document.querySelector("[data-placed]") as HTMLElement | null;
+/** Drags a selection's box on the page from page px a to b. */
+function marquee(canvas: HTMLElement, a: [number, number], b: [number, number]) {
+  fireEvent.pointerDown(canvas, px(...a));
+  fireEvent.pointerMove(canvas, px(...b));
+  fireEvent.pointerUp(canvas, px(...b));
+}
+const pixelsOf = (a: DoodleAction) => {
+  const bin = "bin" in a ? a.bin : undefined;
+  const area = "area" in a ? a.area : undefined;
+  return bin && area ? decodeArea(bin.subarray(0, area)) : null;
+};
+
+/**
+ * #82, the owner after trying part 2 (docs/specs/82-doodle-pixels.md "Your selection"): a selection stays until a click
+ * outside it with Select, a new one, Esc or Ctrl/Cmd+D; while it's there your tools work only inside it; Select's drag
+ * inside moves it and outside makes a new one; placed, it stays round the placed pixels; Undo changes it only when it
+ * undoes what made it. (Tests written before the code.)
+ */
+const BOX = { x: 300, y: 200, w: 200, h: 200 };
+const boxed = (canvas: HTMLElement) => {
+  key("s");
+  marquee(canvas, [300, 200], [500, 400]);
+  expect(placed()).not.toBeNull();
+};
+/** Where the selection shows, in page px (rounded). */
+const shown = () => {
+  const p = placed()!;
+  const n = (v: string, of: number) => Math.round((parseFloat(v) / 100) * of);
+  return {
+    x: n(p.style.left, W),
+    y: n(p.style.top, H),
+    w: n(p.style.width, W),
+    h: n(p.style.height, H),
+  };
+};
+const AT_BOX = BOX;
+const lastClip = (sync: { startStroke: { mock: { calls: unknown[][] } } }) =>
+  sync.startStroke.mock.calls.at(-1)?.[4];
+/** Drags the selection's body from page px a to b. */
+function dragBody(a: [number, number], b: [number, number]) {
+  const body = placed()!.firstElementChild as HTMLElement;
+  fireEvent.pointerDown(body, px(...a));
+  fireEvent.pointerMove(body, px(...b));
+  fireEvent.pointerUp(body, px(...b));
+}
+
+describe("#82 the owner: a selection stays until you clear it", () => {
+  it("picking any other tool (by key or button), a colour, a size, a pop-over or zooming never clears it", async () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    for (const k of ["b", "e", "g", "w", "i", "s"]) {
+      key(k);
+      expect(placed()).not.toBeNull();
+    }
+    for (const name of [
+      /^Brush/,
+      /^Eraser/,
+      "Paint bucket",
+      "Magic wand",
+      "Colour picker",
+      "Select",
+    ]) {
+      fireEvent.click(screen.getAllByRole("button", { name })[0]!);
+      expect(placed()).not.toBeNull();
+    }
+    // (The brush again opens its pop-over: a colour from it.)
+    fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Red" }));
+    expect(placed()).not.toBeNull();
+    key("]");
+    key("=", { ctrlKey: true });
+    key("0", { ctrlKey: true });
+    expect(placed()).not.toBeNull();
+    expect(shown()).toEqual(AT_BOX);
+  });
+
+  it("Esc clears it; Ctrl+D and Cmd+D clear it too (the browser's own Ctrl+D is stopped)", () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    key("Escape");
+    expect(placed()).toBeNull();
+    boxed(canvas);
+    const e = new KeyboardEvent("keydown", { key: "d", ctrlKey: true, cancelable: true });
+    act(() => void window.dispatchEvent(e));
+    expect(e.defaultPrevented).toBe(true);
+    expect(placed()).toBeNull();
+    boxed(canvas);
+    key("d", { metaKey: true });
+    expect(placed()).toBeNull();
+  });
+
+  it("with Select, a click outside it clears it; Enter, Delete and a click off the page don't", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    key("Enter");
+    expect(placed()).not.toBeNull();
+    fireEvent.pointerDown(screen.getByText("You"));
+    expect(placed()).not.toBeNull();
+    key("Delete");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toEqual({ k: "cut", box: BOX });
+    expect(placed()).not.toBeNull();
+    expect(shown()).toEqual(AT_BOX);
+    click(canvas, 1500, 1100);
+    expect(placed()).toBeNull();
+  });
+
+  it("with Select, a drag that starts outside makes a new one there", () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    marquee(canvas, [700, 500], [900, 700]);
+    expect(placed()).not.toBeNull();
+    expect(shown()).toEqual({ x: 700, y: 500, w: 200, h: 200 });
+  });
+
+  it("with Select, a drag that starts inside moves it; with another tool its handles go and clicks go through", async () => {
+    const { canvas, engine, sync } = setup();
+    boxed(canvas);
+    expect(placed()!.querySelector("[data-corner]")).not.toBeNull();
+    key("b");
+    expect(placed()!.querySelector("[data-corner]")).toBeNull();
+    expect(placed()!.className).toContain("pointer-events-none");
+    fireEvent.pointerDown(canvas, px(400, 300));
+    expect(sync.startStroke).toHaveBeenCalled();
+    expect(engine.liftPng).not.toHaveBeenCalled();
+    fireEvent.pointerUp(canvas, px(400, 300));
+    key("s");
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(engine.liftPng).toHaveBeenCalledWith({ box: BOX }));
+  });
+
+  it("on a touch screen: 'Leave it where it was' clears it, and so does 'Place it' on one that hasn't moved", () => {
+    touch = true;
+    const { canvas } = setup();
+    boxed(canvas);
+    fireEvent.click(screen.getByRole("button", { name: "Leave it where it was" }));
+    expect(placed()).toBeNull();
+    boxed(canvas);
+    fireEvent.click(screen.getByRole("button", { name: "Place it" }));
+    expect(placed()).toBeNull();
+  });
+
+  it("a picture added replaces the selection (it's placed in its place)", async () => {
+    preparePicture.mockResolvedValue({ bytes: PNG, type: "image/png", w: 400, h: 300 });
+    const { canvas } = setup();
+    boxed(canvas);
+    fireEvent.change(document.querySelector("input[type=file]")!, {
+      target: { files: [new File([new Uint8Array(10)], "a.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    expect(placed()!.style.width).toBe("44%");
+  });
+});
+
+describe("#82 the owner: while there's a selection, your tools work only inside it", () => {
+  it("the brush and the eraser: each stroke goes with the box as its clip", () => {
+    const { canvas, sync } = setup();
+    boxed(canvas);
+    key("b");
+    fireEvent.pointerDown(canvas, px(100, 100));
+    fireEvent.pointerUp(canvas, px(100, 100));
+    expect(lastClip(sync)).toEqual({ box: BOX });
+    key("e");
+    fireEvent.pointerDown(canvas, px(400, 300));
+    fireEvent.pointerUp(canvas, px(400, 300));
+    expect(sync.startStroke.mock.calls.at(-1)![0]).toBe("eraser");
+    expect(lastClip(sync)).toEqual({ box: BOX });
+  });
+
+  it("no selection: strokes have no clip", () => {
+    const { canvas, sync } = setup();
+    fireEvent.pointerDown(canvas, px(100, 100));
+    fireEvent.pointerUp(canvas, px(100, 100));
+    expect(lastClip(sync)).toBeUndefined();
+  });
+
+  it("a wand selection: each stroke goes with its box and its area's bytes", async () => {
+    const { canvas, sync } = setup();
+    key("w");
+    click(canvas, 402, 450);
+    await waitFor(() => expect(placed()).not.toBeNull());
+    key("b");
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.pointerDown(canvas, px(402, 450));
+    fireEvent.pointerUp(canvas, px(402, 450));
+    const clip = lastClip(sync) as { box: unknown; area: Uint8Array };
+    expect(clip.box).toEqual({ x: 400, y: 300, w: 400, h: 300 });
+    const m = decodeArea(clip.area)!;
+    expect(m[450 * W + 402]).toBe(1);
+    expect(m[450 * W + 600]).toBe(0);
+  });
+
+  it("a stroke over the heavy allowance (a wand clip) doesn't start: D11's toast", async () => {
+    const { canvas, sync } = setup();
+    sync.startStroke.mockReturnValue("busy");
+    boxed(canvas);
+    key("b");
+    fireEvent.pointerDown(canvas, px(400, 300));
+    fireEvent.pointerMove(canvas, px(450, 350));
+    fireEvent.pointerUp(canvas, px(450, 350));
+    await toast("One moment, your last pictures are still on their way");
+    expect(sync.addPoint).not.toHaveBeenCalled();
+    expect(sync.endStroke).not.toHaveBeenCalled();
+  });
+
+  it("the bucket: inside fills only inside, and the selection stays; outside: 'Nothing to fill there'", async () => {
+    const { canvas, sent } = setup();
+    key("s");
+    marquee(canvas, [390, 400], [700, 500]); // (over the square's left side)
+    key("g");
+    click(canvas, 600, 450);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const m = pixelsOf(sent()[0]!)!;
+    expect(m[450 * W + 600]).toBe(1);
+    expect(m[350 * W + 600]).toBe(0);
+    expect(placed()).not.toBeNull();
+    click(canvas, 1200, 1000);
+    await toast("Nothing to fill there");
+    expect(sent()).toHaveLength(1);
+    expect(placed()).not.toBeNull();
+  });
+
+  it("the wand: only the pixels inside it, and that becomes the selection; outside: 'Nothing to select there', it stays", async () => {
+    const { canvas, sent } = setup();
+    key("s");
+    // (The square's left side, rows 350 to 450 only.)
+    marquee(canvas, [380, 350], [420, 450]);
+    key("w");
+    click(canvas, 402, 400);
+    await waitFor(() => expect(shown()).toEqual({ x: 400, y: 350, w: 6, h: 100 }));
+    key("Delete");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const m = pixelsOf(sent()[0]!)!;
+    expect(m[400 * W + 402]).toBe(1);
+    expect(m[320 * W + 402]).toBe(0);
+    expect(m[500 * W + 402]).toBe(0);
+    click(canvas, 402, 550);
+    await toast("Nothing to select there");
+    expect(placed()).not.toBeNull();
+  });
+
+  it("the colour picker works anywhere, and the selection stays", async () => {
+    const { canvas, engine } = setup();
+    boxed(canvas);
+    key("i");
+    click(canvas, 1500, 1100);
+    expect(engine.seenColourAt).toHaveBeenCalledWith(1500, 1100);
+    await toast("Picked #0F766E");
+    expect(placed()).not.toBeNull();
+  });
+});
+
+describe("#82 the owner: moved, and placed, it stays round the placed pixels", () => {
+  it("placed (Enter), the selection is the box where it went, and strokes are clipped there", async () => {
+    const { canvas, sent, sync } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]!.k).toBe("move");
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 });
+    key("b");
+    fireEvent.pointerDown(canvas, px(600, 500));
+    fireEvent.pointerUp(canvas, px(600, 500));
+    expect(lastClip(sync)).toEqual({ box: { x: 500, y: 400, w: 200, h: 200 } });
+  });
+
+  it("picking another tool places it, and it stays", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("b");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    expect(placed()).not.toBeNull();
+  });
+
+  it("turned a quarter, the selection is the pixels it now covers (a mask), its box round them", async () => {
+    const { canvas, sent, sync } = setup();
+    key("s");
+    marquee(canvas, [300, 200], [700, 400]); // 400 × 200
+    dragBody([500, 300], [500, 300]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    const turn = screen.getByRole("button", { name: "Turn the selection" });
+    // (The middle is (500, 300) page px = (250, 150) on screen; straight right of it is a quarter turn.)
+    fireEvent.pointerDown(turn, px(500, 100));
+    fireEvent.pointerMove(turn, px(900, 300));
+    fireEvent.pointerUp(turn, px(900, 300));
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    key("b");
+    await new Promise((r) => setTimeout(r, 20));
+    fireEvent.pointerDown(canvas, px(500, 300));
+    fireEvent.pointerUp(canvas, px(500, 300));
+    const clip = lastClip(sync) as {
+      box: { x: number; y: number; w: number; h: number };
+      area: Uint8Array;
+    };
+    expect(clip.box).toEqual({ x: 400, y: 100, w: 200, h: 400 });
+    const m = decodeArea(clip.area)!;
+    expect(m[300 * W + 500]).toBe(1);
+    expect(m[150 * W + 450]).toBe(1);
+    expect(m[300 * W + 350]).toBe(0);
+  });
+
+  it("Ctrl+D with something lifted places it, then clears it", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("d", { ctrlKey: true });
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(placed()).toBeNull());
+  });
+
+  it("Esc with something lifted: back where it was, nothing sent, cleared", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Escape");
+    expect(placed()).toBeNull();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("lifted, a click with the bucket on the page only places it (the owner kept it), and it stays round the placed pixels", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    // (G while lifted places it too: the click after it on the page is then a fill inside the placed box.)
+    fireEvent.pointerDown(canvas, px(1500, 1100));
+    fireEvent.pointerUp(canvas, px(1500, 1100));
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]!.k).toBe("move");
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 });
+  });
+});
+
+describe("#82 the owner: Undo changes the selection only when it undoes what made it", () => {
+  it("lifted and not placed: Undo puts it back where it was and the selection stays there; nothing undone", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("z", { ctrlKey: true });
+    expect(sync.undo).not.toHaveBeenCalled();
+    expect(sent()).toHaveLength(0);
+    expect(placed()).not.toBeNull();
+    expect(placed()!.querySelector("img")).toBeNull();
+    expect(shown()).toEqual(AT_BOX);
+  });
+
+  it("just placed: Undo takes the move back and the selection goes back where it was", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 }));
+    fireEvent.click(screen.getByRole("button", { name: /^Undo/ }));
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(AT_BOX);
+  });
+
+  it("placed, then a stroke inside: Undo takes the stroke back and the selection stays where it went", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 }));
+    key("b");
+    fireEvent.pointerDown(canvas, px(600, 500));
+    fireEvent.pointerUp(canvas, px(600, 500));
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 });
+  });
+
+  it("a fill inside, then Undo: the fill goes, the selection stays; Redo never changes it", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true, canRedo: true });
+    key("s");
+    marquee(canvas, [390, 400], [700, 500]); // (over the square's left side)
+    key("g");
+    click(canvas, 600, 450);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const before = shown();
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(before);
+    key("z", { ctrlKey: true, shiftKey: true });
+    expect(sync.redo).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(before);
+  });
+});

@@ -263,7 +263,10 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
   lines too. Its first drag lifts it into a picture (a cut and a picture: one undo). Then: move it; resize from a
   corner (round its middle, its shape kept, at least 3 % wide); turn it with the round handle, the angle chip showing
   ("9°") and clicking to square within 0.07 rad (about 4°) of 0°, 90°, 180° and 270°; Delete or Backspace; fill
-  inside it with the bucket; Enter or a click outside places it; Esc cancels. On a touch screen a small icon-only bar:
+  inside it with the bucket; Enter or a click outside places it; Esc cancels. (The owner, after trying part 2: a
+  selection stays until Esc, Ctrl/Cmd+D, a click outside it with Select or a new one; while it's there the brush,
+  eraser, bucket and wand work only inside it, and a drag inside moves it: no Move tool. Exact in
+  [82-doodle-pixels.md](82-doodle-pixels.md), "Your selection".) On a touch screen a small icon-only bar:
   "Place it", "Delete what's selected" (for a picture: "Take the picture away"), "Leave it where it was". An empty
   box: "Nothing to select there".
   - Sent as its pixels (a PNG, at most 2 MB). A bigger one (a box full of photos) is sent as the box or mask instead,

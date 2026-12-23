@@ -65,6 +65,8 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
 - **The catch-up's burst** (P12) carries its pixels free too, up to what an honest catch-up can hold: the kept tail
   (16 MiB) and your waiting actions' pixels (at most **8 MiB** waiting; past that the pixel tools and pictures wait,
   "Waiting for your partner to come back", as at 300 waiting actions).
+- **A stroke clipped to a wand selection** (below, "Your selection") is a pixel action too: its `area` follows it as
+  bytes, in the heavy allowance and the 5 a second. A box clip isn't (a few bytes in the message).
 - **A partner's fills, cuts and moves go on your page at most 5 a second** (the owner, 2026-12-23): each one reads
   an area on your screen, which a crafted one can make slow (a page-sized checkerboard, about 4 KB on the wire, takes
   about 36 ms to read here). A token bucket: a burst of 5 at once, then 5 a second (`doodlePartnerAreasPerSecond`,
@@ -93,20 +95,73 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
 - **P17 wand (W):** the bucket's flood and soft edge at the pixel; exactly those pixels selected, shown tinted until
   lifted. An empty pixel with nothing drawn around it: "Nothing to select there".
 - **P18 select (S):** drag a box at least 0.01 of the page each way; a box with nothing drawn in it: "Nothing to
-  select there". Its first drag (body, corner or turn handle) lifts it. Move; a corner resizes round its middle,
+  select there". **A drag that starts inside your selection moves it** (lifts it: body, corner or turn handle); **a
+  drag that starts outside makes a new one**; a click outside clears it. Move; a corner resizes round its middle,
   shape kept, at least 0.03 wide; the turn handle turns it, the chip shows the angle in whole degrees, and within
   0.07 rad of 0°, 90°, 180° or 270° it snaps there. Delete or Backspace: a `cut` (lifted or not: what was in the box
-  goes). Enter, a click outside, or picking another tool: placed (a `move`; an unlifted box changes nothing). Esc,
-  or "Leave it where it was": back as it was, nothing sent. The bucket inside an unlifted selection fills inside it.
-  **With something lifted (moved), a click with the bucket, the wand or the picker only places it**: nothing is
-  filled, selected or picked by that click (the mockup's "anything lifted is placed", its line 726; the owner,
-  2026-12-23).
+  goes; the selection stays where the cut was). Enter, a click outside the page, or picking another tool: placed (a
+  `move`). **With something lifted (moved), a click with the bucket, the wand or the picker only places it**: nothing
+  is filled, selected or picked by that click (the mockup's "anything lifted is placed", its line 726; the owner,
+  2026-12-23). There is **no Move tool**: Select does both (see "Your selection" below).
 - **P19 pictures:** Add picture (a file chooser, `image/png, image/jpeg, image/gif, image/webp`), Ctrl/Cmd+V of an
   image, or dropped on the page ("Drop to add the picture" while a file is dragged over). Checked and re-saved
   before anything shows (below); then placed like a lifted selection, in the middle, 44 % of the page wide, at most
   66 % tall, shape kept. Delete, Backspace or "Take the picture away": gone, nothing sent. Placed: a `pic`.
 - **The touch bar** (touch screens only): "Place it", "Delete what's selected" (a picture: "Take the picture away"),
   and for a selection "Leave it where it was"; icons only, as the mockup.
+
+### Your selection (the owner, 2026-12-23, after trying part 2: "like any other editing software")
+
+A **selection** is a Select box or a magic-wand selection (a box, or a box and a mask of its pixels). It's yours only:
+your partner never sees it and it never limits their tools.
+
+- **It stays until you clear it**: a click outside it with Select (a drag outside makes a new one instead), Esc, or
+  **Ctrl/Cmd+D** (new: deselect). On a touch screen, "Leave it where it was" (as Esc) and "Place it" on a selection
+  that hasn't moved. Picking another tool (brush, eraser, bucket, wand, picker), a colour or a size, opening a
+  pop-over, zooming and panning never clear it. Adding a picture does: the picture is placed in its place.
+- **While you have one, your tools work only inside it:**
+  - the brush and the eraser: each stroke is **clipped** to the box, or to the wand's pixels (what you draw outside
+    doesn't show, on either screen);
+  - the bucket fills only inside it (a click outside: "Nothing to fill there"), and the selection stays;
+  - the wand picks only pixels inside it (the flood, then only its part inside), and that becomes the selection (a
+    click outside: "Nothing to select there", and the selection stays);
+  - the colour picker works anywhere, as always.
+  - Only Select shows its handles; with any other tool the selection shows as its outline (and a wand's tint) and
+    clicks go through to the page.
+- **Moving it**: with Select, a drag inside lifts it (P18). With something lifted, a bucket, wand or picker click only
+  places it; picking another tool, Enter, or a click outside the page places it too. **Once placed, the selection
+  stays around the placed pixels**: the box where it went (or the moved wand pixels; a turned box: the pixels it
+  covers), so your tools keep working inside it. Ctrl/Cmd+D places it and clears it. Esc (or "Leave it where it
+  was") puts it back where it was, nothing sent, and clears it.
+- **Undo and redo** work as before, with one rule for the selection: **Undo changes your selection only when the
+  undone thing is what made it.**
+  - Something lifted and not yet placed: Undo puts it back where it was (nothing sent) and **the selection stays
+    there**, as it was before the drag.
+  - Your last action was placing this selection's move (and you've done nothing since): Undo takes the move back on
+    both screens and **the selection goes back to where it was before the move**.
+  - Anything else (a stroke, a fill or a Delete inside it, your partner's actions): Undo undoes it and the selection
+    stays exactly as it is. Redo never changes the selection.
+
+**How a clipped stroke travels** (the owner: "both screens must show identical pixels"): the clip goes with the stroke,
+as part of its action.
+
+- A **box** selection: the stroke action carries `clip`, the box in whole page pixels (as a `cut`'s box: x, y, w, h,
+  inside the page). About 40 bytes of text, nothing else. It isn't a pixel action: no bytes follow, it isn't in the
+  heavy allowance, and it isn't in the 5 a second (a box clip costs your partner's screen nothing: the line is drawn
+  inside a rectangle).
+- A **wand** selection: the stroke action carries `area`, its pixels as an area (the same format, checks and 240 KiB
+  cap as a fill's), sent as bytes straight after the message. Not a reference to an earlier one: the wand's selection
+  was never sent (only its `cut` or `move` is), and a reference could point to something one screen no longer keeps.
+  Typically 0.3–3 KB; at most 240 KiB. **It is a pixel action**: counted in the heavy allowance (over it: D11's toast,
+  "busy", and the stroke doesn't start), in the 8 MiB that may wait, and, arriving, it's one of the 5 a second (it reads
+  an area on your partner's screen).
+- A stroke has at most one of `clip` and `area`. Your partner's browser checks either like any input: the box inside
+  the page and at least 1 × 1; the area like a fill's (it must read back as exactly the page, and the bytes must be
+  exactly as many as it says). A stroke whose area doesn't read draws nothing (it keeps its number), as a fill.
+- **While you draw**, your own line shows clipped exactly. Your partner's live view of it is clipped to its box (a
+  wand's: the box round its pixels; `clip` on the live message), and exact once you lift the pen, when the action
+  arrives.
+- A stroke over 5,000 points carries on as a new one with the same clip.
 
 ### Pictures in: the checks, in order (P19, P20)
 
@@ -168,6 +223,9 @@ spec (each also in Changes):
   cut off. Fills are never worked out on arrival (only painted from the bytes), and a partner's fills, cuts and moves
   go on at most 5 a second after a burst of 5 (the owner, 2026-12-23): with the slowest area we could craft, that's at
   most about 0.2 s of reading in each second after the first (10 reads in the first), whatever they send.
+- **Clipped strokes** (the owner, after trying part 2): a box clip adds about 40 bytes to a stroke's message; a wand
+  clip adds its area (typically 0.3–3 KB, at most 240 KiB) in the heavy allowance, and arriving it's one of the 5 area
+  actions a second. A crafted clip is checked like any area or box; nothing new grows.
 - **Growth:** nothing on our server grows.
 - **Many at once:** both filling at once (numbered; the later on top, the same on both); a fill or a lift while your
   partner draws in the box (worked out on your screen; their newer line is under or cut by it in the order, the same
@@ -176,37 +234,54 @@ spec (each also in Changes):
 
 **Attack table** (part 2's rows, each tested before the code):
 
-| Risk                                                          | What stops it                                                                     | Tested by                                    |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
-| A squeezed area that expands to gigabytes (a bomb)            | Read only up to 1,920,001 / 240,000 bytes, then dropped                           | shared unit                                  |
-| Counts that don't add up, zero runs, too many                 | The area must be exactly 1,920,000 pixels, no zero run but the first              | shared unit, fuzzed                          |
-| An area or picture bigger than its limit                      | Sizes checked from the message before a byte is read: 240 KiB, 2 MiB              | shared + web unit                            |
-| Bytes that don't match the message (fewer, more, interleaved) | Dropped and counted                                                               | web unit (sync)                              |
-| A fake picture (SVG, HTML, a renamed file)                    | First bytes; never SVG                                                            | web unit                                     |
-| A 30,000 × 30,000 "bomb" picture                              | 40 MP (pasted) / 1600 × 1200 (arriving) by its header, before opening             | web unit                                     |
-| Where a photo was taken (hidden data)                         | Redrawn and re-saved: only pixels                                                 | web unit (a JPEG with EXIF GPS in, none out) |
-| A partner flooding pictures                                   | Heavy allowance counted on arrival; 2× cuts off                                   | shared + web unit                            |
-| Heavy bytes in a fake catch-up                                | The free burst is only 16 + 8 MiB                                                 | web unit (sync)                              |
-| A partner's fill freezing your screen                         | Fills are painted, never worked out, on arrival                                   | web unit (engine)                            |
-| A partner flooding crafted fills (slow to read)               | At most 5 a second after a burst of 5; more wait in order (≤ 300, ≤ 8 MiB)        | web unit (`sync82rate`)                      |
-| Out of memory from pictures                                   | 2 MiB each, at most 1600 × 1200, decoded one at a time, decoded pictures not kept | web unit                                     |
+| Risk                                                          | What stops it                                                                               | Tested by                                    |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| A squeezed area that expands to gigabytes (a bomb)            | Read only up to 1,920,001 / 240,000 bytes, then dropped                                     | shared unit                                  |
+| Counts that don't add up, zero runs, too many                 | The area must be exactly 1,920,000 pixels, no zero run but the first                        | shared unit, fuzzed                          |
+| An area or picture bigger than its limit                      | Sizes checked from the message before a byte is read: 240 KiB, 2 MiB                        | shared + web unit                            |
+| Bytes that don't match the message (fewer, more, interleaved) | Dropped and counted                                                                         | web unit (sync)                              |
+| A fake picture (SVG, HTML, a renamed file)                    | First bytes; never SVG                                                                      | web unit                                     |
+| A 30,000 × 30,000 "bomb" picture                              | 40 MP (pasted) / 1600 × 1200 (arriving) by its header, before opening                       | web unit                                     |
+| Where a photo was taken (hidden data)                         | Redrawn and re-saved: only pixels                                                           | web unit (a JPEG with EXIF GPS in, none out) |
+| A partner flooding pictures                                   | Heavy allowance counted on arrival; 2× cuts off                                             | shared + web unit                            |
+| Heavy bytes in a fake catch-up                                | The free burst is only 16 + 8 MiB                                                           | web unit (sync)                              |
+| A partner's fill freezing your screen                         | Fills are painted, never worked out, on arrival                                             | web unit (engine)                            |
+| A crafted clip on a stroke (a box off the page, a bomb area)  | The box must be inside the page; the area is checked as a fill's, heavy-counted, 5 a second | shared + web unit (`clip82`)                 |
+| A partner flooding crafted fills (slow to read)               | At most 5 a second after a burst of 5; more wait in order (≤ 300, ≤ 8 MiB)                  | web unit (`sync82rate`)                      |
+| Out of memory from pictures                                   | 2 MiB each, at most 1600 × 1200, decoded one at a time, decoded pictures not kept           | web unit                                     |
 
 ## Test plan
 
-| Promise      | Tests                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P15          | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo)                      |
-| P16          | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                                             |
-| P17          | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                                              |
-| P18          | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                                           |
-| P19          | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                                             |
-| P20          | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                                         |
-| P15–P18 rate | web unit `sync82rate` (a crafted burst of 50: 5 at once then 5 a second, evenly, at most 5 reads in any second after the first, in order, the last lands; fills at 4 a second never wait; your own never wait; cuts and moves count, pictures and lines don't; the guest keeps the host's order, my numbers wait behind held fills; a page waits its turn; 300 and 8 MiB waiting at most; a reconnect loses nothing) |
-| P12 heavy    | shared `doodleMeter82` (4 MiB at once, 1 MiB a minute, at, one over, after; 2× cuts); web unit (sync: the toast's state, counted on arrival, the free burst's 24 MiB)                                                                                                                                                                                                                                                |
+| Promise           | Tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P15               | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo)                                                                                                                                                                                                                                                                                                               |
+| P16               | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| P17               | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| P18               | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                                                                                                                                                                                                                                                                                                                                    |
+| P19               | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| P20               | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| P15–P18 rate      | web unit `sync82rate` (a crafted burst of 50: 5 at once then 5 a second, evenly, at most 5 reads in any second after the first, in order, the last lands; fills at 4 a second never wait; your own never wait; cuts and moves count, pictures and lines don't; the guest keeps the host's order, my numbers wait behind held fills; a page waits its turn; 300 and 8 MiB waiting at most; a reconnect loses nothing)                                                                                                                                                                                                                                                                                          |
+| Selection (owner) | web unit `Doodle82sel` (stays through tools, colours, sizes, pop-overs and zoom; Esc, Ctrl/Cmd+D, a click outside with Select; a drag inside moves, outside makes a new one; strokes clipped; bucket inside only and the selection stays; the wand intersects; the picker anywhere; placed then still around it; undo's three cases); shared and web unit `clip82` (the clip's schema and checks, the engine draws it clipped, the sync sends a box clip as text and an area clip as bytes, counted); e2e `@game` (a clipped stroke the same on both, the bucket then still selected, the wand inside a box, switching tools keeps it, Esc and Ctrl+D clear it, a drag inside moves, outside makes a new one) |
+| P12 heavy         | shared `doodleMeter82` (4 MiB at once, 1 MiB a minute, at, one over, after; 2× cuts); web unit (sync: the toast's state, counted on arrival, the free burst's 24 MiB)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Mutation testing: one planted bug per promise and per wire rule (scripted).
 
 ## Changes
+
+- 2026-12-23, the owner, after trying part 2 ("like any other editing software"):
+  - **A selection stays** until a click outside it with Select, a new one, Esc or the new **Ctrl/Cmd+D**; tools,
+    colours, sizes, pop-overs, zoom and pan never clear it (before: picking the brush, eraser or picker, a click
+    outside, Enter, or Delete cleared it).
+  - **Your tools work only inside it**: strokes are clipped (a box clip in the stroke's message; a wand clip as an
+    area after it, a pixel action), the bucket and the wand only inside; the picker anywhere.
+  - **No Move tool**: with Select, a drag inside moves and a drag outside makes a new selection.
+  - **Placed, the selection stays round the placed pixels.** Undo changes the selection only when it undoes what made
+    it (a lift not yet placed, or the move that placed it).
+  - Decided while specifying (the closest to the request, for the owner to see): Enter and a click outside the page
+    place what's lifted but keep the selection; Delete keeps the selection where the cut was; adding a picture
+    replaces the selection; on a touch screen "Place it" on a selection that hasn't moved clears it (no keyboard for
+    Ctrl/Cmd+D); your partner's live view of a wand-clipped line is clipped to its box until the pen lifts; an empty
+    box still says "Nothing to select there".
 
 - 2026-12-23, the owner (the two questions from the review):
   - **A partner's fills, cuts and moves go on at most 5 a second**, after a burst of 5 (a token bucket): more wait in

@@ -250,7 +250,21 @@ function DoodleRoom() {
   const [colour, setColour] = useState<string>(ME.colour);
   const [hsv, setHsv] = useState<Hsv>(hexToHsv(ME.colour));
   const [recent, setRecent] = useState<string[]>([]);
-  const [size, setSize] = useState(18);
+  // (After round 8, a panel switch: Recent as today's (hidden until used, 6), or 9 slots from the start, empty or
+  // with 4 filled. Newest first; the oldest drops off when it's full.)
+  const recentMode = useOption("recent");
+  const RECENT_MAX = recentMode === "today" ? 6 : 9;
+  const SAMPLE_RECENT = ["#a78bfa", "#7cc4f5", "#0f766e", "#f4a6c0"];
+  useEffect(() => {
+    if (recentMode === "slots4") setRecent(SAMPLE_RECENT);
+    else setRecent((r) => r.slice(0, recentMode === "today" ? 6 : 9));
+  }, [recentMode]);
+  // (After round 8: the brush and the eraser each keep their own size; the eraser starts on the middle preset. The
+  // size pop-over, the cursor, the keys [ and ] and a new line all use the size of whichever is picked.)
+  const [brushSize, setBrushSize] = useState(18);
+  const [eraserSize, setEraserSize] = useState<number>(SIZES[1][0]);
+  const size = tool === "eraser" ? eraserSize : brushSize;
+  const setSize = (n: number) => (tool === "eraser" ? setEraserSize(n) : setBrushSize(n));
   const [paper, setPaper] = useState<Paper>(WHITE_PAPER);
   const [pop, setPop] = useState<Popover>(null);
   const [placing, setPlacing] = useState<Placing | null>(null);
@@ -343,7 +357,7 @@ function DoodleRoom() {
     bump();
   }, []);
   const remember = (hex: string) => {
-    if (!isPreset(hex)) setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, 6));
+    if (!isPreset(hex)) setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, RECENT_MAX));
   };
 
   // --- The bucket: worked out on the filler's screen, sent as runs, painted from the runs on both ---
@@ -704,6 +718,8 @@ function DoodleRoom() {
 
   const setTool = (t: Tool) => {
     setToolState(t);
+    // (A size pop-over belongs to its tool: switching closes it.)
+    if (t !== tool) setPop((k) => (k === "brush" || k === "eraser" ? null : k));
     const p = placingRef.current;
     if (!p) return;
     // A selection's box stays for the bucket (to fill it); anything lifted is placed; an unmoved box goes.
@@ -1013,7 +1029,7 @@ function DoodleRoom() {
     const hex = `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
     setColour(hex);
     setHsv(hexToHsv(hex));
-    setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, 6));
+    setRecent((r) => [hex, ...r.filter((x) => x !== hex)].slice(0, RECENT_MAX));
     setToolState("brush");
     say(`Picked ${hex.toUpperCase()}`);
   };
@@ -1152,8 +1168,11 @@ function DoodleRoom() {
         };
       } else if (m === "brush") {
         setToolState("brush");
-        setRecent(["#a78bfa", "#7cc4f5"]);
+        setRecent(recentMode === "slots4" ? SAMPLE_RECENT : recentMode === "slots" ? [] : ["#a78bfa", "#7cc4f5"]);
         setPop("brush");
+      } else if (m === "eraser") {
+        setToolState("eraser");
+        setPop("eraser");
       } else if (m === "picker") {
         setToolState("picker");
         say("Click the page to take a colour");
@@ -1550,8 +1569,11 @@ function DoodleRoom() {
       hsv={hsv}
       pickHsv={pickHsv}
       recent={recent}
+      recentSlots={recentMode === "today" ? 0 : 9}
       size={size}
       setSize={setSize}
+      eraserSize={eraserSize}
+      brushSize={brushSize}
       pop={pop}
       setPop={setPop}
       paper={paper}

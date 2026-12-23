@@ -28,6 +28,16 @@ export const OPTIONS = {
     choices: COLOURS.map((c) => [c.id, c.name] as const),
     def: "pink",
   },
+  // (After round 8: how the brush pop-over shows Recent colours.)
+  recent: {
+    label: "Recent colours",
+    choices: [
+      ["today", "Today's: hidden until used, up to 6"],
+      ["slots", "9 slots from the start, empty"],
+      ["slots4", "9 slots, 4 filled (the mixed state)"],
+    ],
+    def: "today",
+  },
 } as const satisfies Record<
   string,
   { label: string; choices: ReadonlyArray<readonly [string, string]>; def: string }
@@ -102,6 +112,7 @@ export const MOMENTS = [
   // (Not in the panel's list since round 5, still there for ?at=…: the screenshots use them.)
   ["pen-still", "Your partner's pen, still for 3 s (dimmed)"],
   ["brush", "The brush pop-over (colours, wheel, hex, sizes)"],
+  ["eraser", "The eraser's own sizes (its pop-over)"],
   ["picker", "The colour picker over the page"],
   ["wand", "A magic-wand selection (the house's walls)"],
   ["wand-turn", "A magic-wand selection being turned"],

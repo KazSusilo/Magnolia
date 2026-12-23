@@ -1,4 +1,4 @@
-import type { DoodleAction, Entry, Paper, Pt, Role } from "@magnolia/shared";
+import type { DoodleAction, Entry, HeavyAction, Paper, Pt, Role } from "@magnolia/shared";
 
 /**
  * #80 part 1: what Doodle's three parts agree on (the engine draws, the sync keeps the two browsers together, the
@@ -64,6 +64,8 @@ export interface DoodleView {
   cutOff: boolean;
   /** P10: 300 of your actions are waiting to be sent: the tools wait. */
   waitingFull: boolean;
+  /** #82: 8 MiB of your pixels are waiting to be sent: the pixel tools and pictures wait. */
+  pixelsFull: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -82,6 +84,14 @@ export interface DoodleSyncLike {
   pointer(at: Pt | null, colour: string, tool: Ink): void;
   undo(): void;
   redo(): void;
+  /**
+   * #82: a pixel action of yours (a fill, a cut, a picture, a move), its bytes worked out: "ok", "busy" (the heavy
+   * allowance is used up: nothing happens, the toast "One moment, your last pictures are still on their way") or
+   * "full" (8 MiB of your pixels or 300 actions are waiting: the tools wait).
+   */
+  pixels(a: HeavyAction): "ok" | "busy" | "full";
+  /** #82: the engine couldn't draw a partner's pixels: counted toward the cut-off. */
+  badPixels(): void;
   /** After "failed". */
   retry(): void;
   /** After "new-person": connect to whoever is in the seat now. */

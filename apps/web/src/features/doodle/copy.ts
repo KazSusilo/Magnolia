@@ -123,7 +123,11 @@ export class DoodleCopies {
     if (copy.png.size > LIMITS.doodleCatchUpBytes) return false;
     // The whole copy stays within 8 MB. The picture always fits (it's a catch-up's size); if the waiting actions and
     // the numbered ids would take it over, it's saved without them: a reload then loses only those, never the page.
-    const extra = JSON.stringify([copy.waiting ?? [], copy.numbered ?? []]).length;
+    // (#82: a waiting pixel action's bytes count as bytes, never turned into text.)
+    const extra =
+      JSON.stringify([copy.waiting ?? [], copy.numbered ?? []], (k, v: unknown) =>
+        k === "bin" ? undefined : v,
+      ).length + (copy.waiting ?? []).reduce((n, w) => n + binBytes(w.action), 0);
     if (copy.png.size + extra > LIMITS.doodleCatchUpBytes) {
       copy = { ...copy };
       delete copy.waiting;
@@ -216,4 +220,9 @@ export function sweepDoodleCopiesOnVisit({
   hasSeatKey = (code: string) => getSeatKey(code, now) !== null,
 }: { store?: DoodleCopyStore; now?: number; hasSeatKey?: (code: string) => boolean } = {}) {
   return new DoodleCopies({ store }).sweep(now, hasSeatKey);
+}
+
+/** A waiting pixel action's bytes (#82). */
+function binBytes(a: SavedWaiting["action"]): number {
+  return "bin" in a && a.bin instanceof Uint8Array ? a.bin.byteLength : 0;
 }

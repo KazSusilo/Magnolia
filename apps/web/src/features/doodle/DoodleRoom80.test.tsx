@@ -75,6 +75,7 @@ function parts() {
     status: "connecting",
     cutOff: false,
     waitingFull: false,
+    pixelsFull: false,
     canUndo: false,
     canRedo: false,
   };
@@ -88,6 +89,8 @@ function parts() {
     pointer: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
+    pixels: vi.fn(() => "ok" as const),
+    badPixels: vi.fn(),
     retry: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),

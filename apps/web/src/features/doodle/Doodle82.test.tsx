@@ -561,6 +561,17 @@ describe("#82 P19: pictures in", () => {
     expect(sent()[0]).toMatchObject({ h: 792 * 32, w: 198 * 32 });
   });
 
+  it("a picture a little too tall at 44 % wide (it would be 80 %) is capped at 66 % too", async () => {
+    preparePicture.mockResolvedValue({ ...prepared, w: 220, h: 300 });
+    const { sent } = setup();
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file()] } });
+    await waitFor(() => expect(placed()).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    // (792 px tall; 792 × 220 ÷ 300 = 580.8 px wide, in 1/32 px.)
+    expect(sent()[0]).toMatchObject({ h: 792 * 32, w: Math.round(580.8 * 32) });
+  });
+
   it("a file that fails the checks: 'That picture can't be added', nothing placed", async () => {
     preparePicture.mockResolvedValue(null);
     setup();

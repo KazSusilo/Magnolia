@@ -136,21 +136,23 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 ## Known gaps and when they get covered
 
-| Gap                                                                                                             | Covered by                                                    | When                       |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------- |
-| Video on Safari / iPhone                                                                                        | Hand-testing (Playwright's Safari has no test camera)         | Deploy PR (real devices)   |
-| Layouts changing by accident                                                                                    | Screenshot comparison tests                                   | Once the booth UI settles  |
-| Real iPhones, mobile data, strict networks                                                                      | Manual release checklist on real devices                      | Before v1.0                |
-| Many users at once                                                                                              | Load test against the realtime server                         | Before v1.0                |
-| Attacks on the live site                                                                                        | OWASP ZAP scan + manual attack pass                           | Deploy PR                  |
-| Bugs nobody thought of                                                                                          | Error monitoring in production                                | At launch                  |
-| Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out | Hand-testing on an iPhone and a laptop (the deploy checklist) | Deploy PR (preview deploy) |
-| Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
-| In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
-| The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
-| Doodle over Cloudflare's real STUN (the browser tests use a local stand-in instead, #80)                        | Two real iPhones (Safari) drawing on a preview deploy         | Before Doodle is live      |
-| The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                     | Checking it against the real account                          | Deploy PR (#42)            |
-| The rate-limit counters' (`Limiter` objects') own awake time (#40)                                              | Cloudflare's dashboard (not measurable locally)               | Deploy PR (#42)            |
+| Gap                                                                                                                  | Covered by                                                      | When                       |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------- |
+| Video on Safari / iPhone                                                                                             | Hand-testing (Playwright's Safari has no test camera)           | Deploy PR (real devices)   |
+| Layouts changing by accident                                                                                         | Screenshot comparison tests                                     | Once the booth UI settles  |
+| Real iPhones, mobile data, strict networks                                                                           | Manual release checklist on real devices                        | Before v1.0                |
+| Many users at once                                                                                                   | Load test against the realtime server                           | Before v1.0                |
+| Attacks on the live site                                                                                             | OWASP ZAP scan + manual attack pass                             | Deploy PR                  |
+| Bugs nobody thought of                                                                                               | Error monitoring in production                                  | At launch                  |
+| Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out      | Hand-testing on an iPhone and a laptop (the deploy checklist)   | Deploy PR (preview deploy) |
+| Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                      | Hand-testing on real phones                                     | Deploy PR                  |
+| In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                     | Hand-testing                                                    | Deploy PR                  |
+| The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                               | Hand-testing                                                    | Deploy PR                  |
+| Doodle over Cloudflare's real STUN (the browser tests use a local stand-in instead, #80)                             | Two real iPhones (Safari) drawing on a preview deploy           | Before Doodle is live      |
+| Doodle's pictures on real phones (#82): HEIC-shot photos saved as JPEG, iOS canvas memory, paste on a phone          | Hand-testing on an iPhone and an Android phone (preview deploy) | Before Doodle is live      |
+| Doodle's two saves byte-for-byte in Firefox (#80's test, Chrome-only on CI): two Firefox windows save one byte apart | Looking at why (Firefox's PNG encoder, or the drawing)          | Part 3                     |
+| The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                          | Checking it against the real account                            | Deploy PR (#42)            |
+| The rate-limit counters' (`Limiter` objects') own awake time (#40)                                                   | Cloudflare's dashboard (not measurable locally)                 | Deploy PR (#42)            |
 
 ### #17 (the Shoot step)
 
@@ -664,3 +666,13 @@ look.
 
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.
+
+**Doodle's pixel tools in the browser tests (#82).** `e2e/doodlePixels82.spec.ts` (`@draw @game`, Chrome on CI)
+draws on one screen and reads both pages' pixels in a 64 × 48 grid of counts and checksums: a fill, a pick, a move
+and three pictures (Add picture's file chooser, a paste and a drop) must leave the two screens the same. The fill's
+check for a halo counts near-white pixels inside the filled square (0). P20: every request and web-socket frame from
+the drawer's page is watched while pictures go in; none may be over 8 KB or start like a PNG or JPEG. Each test was
+seen failing on a deliberately broken build (no fill, small letters in "Picked", the corner sent instead of the
+middle, every picture refused). Firefox ran them too on the laptop (3 times each, through a temporary config: its
+lane skips `@game`). `e2e/doodlePicture82.spec.ts` runs our re-saving on a real JPEG with a GPS block in. A paste is
+made up in the page (`ClipboardEvent` with the data put on it directly: Firefox leaves a made-up one's empty).

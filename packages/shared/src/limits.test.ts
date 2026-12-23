@@ -126,6 +126,8 @@ describe("limits", () => {
       doodleFileBytes: 20 * 1024 * 1024,
       doodleFilePixels: 40_000_000,
       doodleWaitingHeavyBytes: 8 * 1024 * 1024,
+      doodlePartnerAreasPerSecond: 5, // the owner, 2026-12-23
+      doodlePartnerAreaBurst: 5,
       // Later PRs
       turnMonthlyCutoffGb: 900,
       turnCredentialTtlSeconds: 7200, // 2 h

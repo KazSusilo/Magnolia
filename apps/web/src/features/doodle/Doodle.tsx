@@ -75,6 +75,8 @@ const RATIO = DOODLE_W / DOODLE_H;
 /** A new picture lands this wide (of the page), at most this tall (P19, the mockup's). */
 const PICTURE_W = 0.44;
 const PICTURE_MAX_H = 0.66;
+/** At most this many pages wide or tall, placed (the wire's limit). */
+const PLACE_MAX = 4;
 /**
  * The wand's selection shows tinted, until it's lifted, at the mockup's 45 % (in your room colour, as the box and its
  * handles: the mockup's were all its one blue).
@@ -138,6 +140,18 @@ function drawnIn(data: Uint8ClampedArray, b: PixelBox, mask?: Uint8Array): boole
       if ((!mask || mask[i]) && data[i * 4 + 3]! > 0) return true;
     }
   return false;
+}
+/**
+ * Kept to what the wire takes (#82 review): at most 4 pages wide and tall (its shape kept), its middle within a page
+ * of the page, so a picture pulled far off is still one your partner accepts.
+ */
+function withinWire<T extends Geom>(g: T): T {
+  const f = Math.min(1, PLACE_MAX / g.w, PLACE_MAX / g.h);
+  const w = g.w * f;
+  const h = g.h * f;
+  const mx = Math.min(2, Math.max(-1, g.x + g.w / 2));
+  const my = Math.min(2, Math.max(-1, g.y + g.h / 2));
+  return { ...g, w, h, x: mx - w / 2, y: my - h / 2 };
 }
 /** A turn as it travels: millionths of a radian, 0 to a whole turn. */
 const wireRot = (rad: number) => ((Math.round(rad * ROT_SCALE) % ROT_MAX) + ROT_MAX) % ROT_MAX;
@@ -397,12 +411,15 @@ export function Doodle({
     },
     [drawPage],
   );
-  useEffect(
-    () => () => {
+  /** Gone from the screen: nothing more is shown (no object URL made after the last is revoked). */
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
       if (placingRef.current?.src) URL.revokeObjectURL(placingRef.current.src);
-    },
-    [],
-  );
+    };
+  }, []);
   /**
    * Sends a pixel action. Over the heavy allowance: D11's toast, and what's being placed stays (nothing lost). With
    * 8 MiB of yours waiting, nothing goes: the notice already says so.
@@ -416,14 +433,26 @@ export function Doodle({
     [sync, say],
   );
   /** Enter, a click outside, Place it, or another tool: a lifted selection is a `move`, a picture a `pic`. */
-  const commit = useCallback(async () => {
+  /** Placed (or nothing to place): true; still being placed (over the allowance, or waiting): false. */
+  const commit = useCallback(async (): Promise<boolean> => {
     const p = placingRef.current;
-    if (!p) return;
-    if (!p.lifted || !p.png) return setPlacing(null);
-    const [img, area] = await Promise.all([p.png, p.area ?? Promise.resolve(null)]);
+    if (!p) return true;
+    if (!p.lifted || !p.png) {
+      setPlacing(null);
+      return true;
+    }
+    let img: Uint8Array;
+    let area: Uint8Array | null;
+    try {
+      [img, area] = await Promise.all([p.png, p.area ?? Promise.resolve(null)]);
+    } catch {
+      // (Its pixels couldn't be lifted: back as it was.)
+      if (placingRef.current === p) setPlacing(null);
+      return true;
+    }
     // (Still the same one: its picture may have shown meanwhile, so its latest place is the one sent.)
     const cur = placingRef.current;
-    if (!cur || cur.png !== p.png) return;
+    if (!cur || cur.png !== p.png) return true;
     const where = wirePlace(cur);
     let a: HeavyAction;
     if (p.kind === "pic") a = { k: "pic", img: img.byteLength, ...where, bin: img };
@@ -439,7 +468,9 @@ export function Doodle({
         bin: joined(p.mask ? area : null, pic),
       };
     }
-    if (sendPixels(a)) setPlacing(null);
+    if (!sendPixels(a)) return false;
+    setPlacing(null);
+    return true;
   }, [sendPixels, setPlacing]);
   /** Delete, Backspace, or the touch bar's: a selection is a `cut` (lifted or not); a picture just goes. */
   const deleteSel = useCallback(async () => {
@@ -460,10 +491,17 @@ export function Doodle({
     const png = engine.liftPng(from);
     const l: Placing = { ...p, lifted: true, png, hint: undefined };
     setPlacing(l);
-    void png.then((bytes) => {
-      const cur = placingRef.current;
-      if (cur && cur.png === png) setPlacing({ ...cur, src: objectUrl(bytes, "image/png") });
-    });
+    png.then(
+      (bytes) => {
+        const cur = placingRef.current;
+        if (!gone.current && cur && cur.png === png)
+          setPlacing({ ...cur, src: objectUrl(bytes, "image/png") });
+      },
+      () => {
+        // (Its pixels couldn't be lifted: back as it was.)
+        if (!gone.current && placingRef.current?.png === png) setPlacing(null);
+      },
+    );
   };
   const setTool = useCallback(
     (t: Tool) => {
@@ -485,8 +523,10 @@ export function Doodle({
     async (file: File | null | undefined) => {
       if (!file) return;
       const pic = await preparePicture(file);
+      if (gone.current) return;
       if (!pic) return say(CANT_ADD);
-      if (placingRef.current?.lifted) await commit();
+      // (What's being placed goes first; if it can't yet, it stays and the new one isn't added.)
+      if (placingRef.current?.lifted && !(await commit())) return;
       const ia = pic.w / pic.h;
       let w = PICTURE_W;
       let h = (w * RATIO) / ia;
@@ -702,7 +742,9 @@ export function Doodle({
       if (tool === "bucket" && pl.kind === "sel" && !pl.lifted && insideBox(p, pl.box!))
         return void fillAt(p, pl.box, pl.mask);
       void commit();
-      if (tool !== "bucket" && tool !== "wand" && tool !== "picker") return;
+      // (Something lifted: this click only places it; the page under it is about to change. An unlifted box
+      // changed nothing, so the bucket, the wand and the picker carry on.)
+      if (pl.lifted || (tool !== "bucket" && tool !== "wand" && tool !== "picker")) return;
     }
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -820,6 +862,8 @@ export function Doodle({
       }
       if (mod && k === "z") {
         e.preventDefault();
+        // (Something being placed: Undo puts it back as it was, as Esc.)
+        if (placingRef.current) return setPlacing(null);
         if (canUndo) sync.undo();
         return;
       }
@@ -973,7 +1017,7 @@ export function Doodle({
             onStart={lift}
             onChange={(g) => {
               const cur = placingRef.current;
-              if (cur) setPlacing({ ...cur, ...g });
+              if (cur) setPlacing(withinWire({ ...cur, ...g }));
             }}
             angle={turnShown}
             onTurning={setTurnShown}
@@ -1092,7 +1136,7 @@ export function Doodle({
       paperAsked={null}
       canUndo={sv.canUndo}
       canRedo={sv.canRedo}
-      undo={() => sync.undo()}
+      undo={() => (placingRef.current ? setPlacing(null) : sync.undo())}
       redo={() => sync.redo()}
       onClear={() => {}}
       clearPressed={false}

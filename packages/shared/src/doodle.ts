@@ -153,6 +153,70 @@ export type DoodleState = z.infer<typeof DoodleStateSchema>;
 const ToolSchema = z.enum(["brush", "eraser"]);
 const SizeSchema = z.number().int().min(SIZE_MIN).max(SIZE_MAX);
 
+// --- Part 2 (#82): the pixel actions. Their heavy part (an area, a picture) travels as bytes straight after the
+// message (`area` and `img` say how many); in memory it's the action's `bin` (the area's bytes, then the picture's). ---
+
+/** A turn, in millionths of a radian: 0 up to (not including) a whole turn. */
+export const ROT_SCALE = 1_000_000;
+export const ROT_MAX = Math.round(2 * Math.PI * ROT_SCALE);
+/** A box of whole page pixels, on the page. */
+export const PixelBoxSchema = z
+  .object({
+    x: z
+      .number()
+      .int()
+      .min(0)
+      .max(DOODLE_W - 1),
+    y: z
+      .number()
+      .int()
+      .min(0)
+      .max(DOODLE_H - 1),
+    w: z.number().int().min(1).max(DOODLE_W),
+    h: z.number().int().min(1).max(DOODLE_H),
+  })
+  .refine((b) => b.x + b.w <= DOODLE_W && b.y + b.h <= DOODLE_H);
+/** How many bytes of area follow (the smallest area is 2 bytes), at most 240 KiB. */
+const AreaLenSchema = z.number().int().min(2).max(LIMITS.doodleAreaBytes);
+/** How many bytes of picture follow, at most 2 MiB. */
+const ImgLenSchema = z.number().int().min(1).max(LIMITS.doodlePictureBytes);
+/** (In memory only: JSON never makes one, so a message carrying `bin` is refused.) */
+const BinSchema = z.custom<Uint8Array>((v) => v instanceof Uint8Array).optional();
+/**
+ * Where a picture goes: its middle (x, y) and its width and height, in 1/32 page px (its middle may be off the page,
+ * up to a page beyond; at most 4 pages wide or tall), and its turn.
+ */
+const PlaceShape = {
+  x: z
+    .number()
+    .int()
+    .min(-UNITS_X)
+    .max(2 * UNITS_X),
+  y: z
+    .number()
+    .int()
+    .min(-UNITS_Y)
+    .max(2 * UNITS_Y),
+  w: z
+    .number()
+    .int()
+    .min(1)
+    .max(4 * UNITS_X),
+  h: z
+    .number()
+    .int()
+    .min(1)
+    .max(4 * UNITS_Y),
+  rot: z
+    .number()
+    .int()
+    .min(0)
+    .max(ROT_MAX - 1),
+};
+/** A cut or a move takes a box or an area: exactly one. */
+const oneOf = (a: { box?: unknown; area?: unknown }) =>
+  (a.box === undefined) !== (a.area === undefined);
+
 export const DoodleActionSchema = z.discriminatedUnion("k", [
   /** A finished stroke: the brush or the eraser, its colour and width (page px), its points. */
   z.object({
@@ -167,9 +231,59 @@ export const DoodleActionSchema = z.discriminatedUnion("k", [
   /** Clear the page and change the paper: both need agreeing (part 3); refused from a partner until then. */
   z.object({ k: z.literal("clear") }),
   z.object({ k: z.literal("paper"), paper: PaperSchema }),
-  // Part 2 adds fill, cut and pic.
+  /** The paint bucket (P15): its colour, under the lines (an empty pixel) or over, and its area's byte count. */
+  z.object({
+    k: z.literal("fill"),
+    colour: HexColourSchema,
+    under: z.boolean(),
+    area: AreaLenSchema,
+    bin: BinSchema,
+  }),
+  /** Delete on a selection (P18): what was in a box, or a magic-wand area, is rubbed out. */
+  z
+    .object({
+      k: z.literal("cut"),
+      box: PixelBoxSchema.optional(),
+      area: AreaLenSchema.optional(),
+      bin: BinSchema,
+    })
+    .refine(oneOf),
+  /** A picture placed (P19): a re-saved PNG or JPEG of `img` bytes, and where it goes. */
+  z.object({ k: z.literal("pic"), img: ImgLenSchema, ...PlaceShape, bin: BinSchema }),
+  /**
+   * A selection lifted and placed (P18: one action, one undo): what it took (a box or an area) is cut, and the lifted
+   * pixels (a PNG of the box, `img` bytes) go where it was put. Without `img` (over 2 MiB), each screen lifts the
+   * same pixels from its own page at this point in the order (D10).
+   */
+  z
+    .object({
+      k: z.literal("move"),
+      box: PixelBoxSchema.optional(),
+      area: AreaLenSchema.optional(),
+      img: ImgLenSchema.optional(),
+      ...PlaceShape,
+      bin: BinSchema,
+    })
+    .refine(oneOf),
 ]);
 export type DoodleAction = z.infer<typeof DoodleActionSchema>;
+export type HeavyAction = Extract<DoodleAction, { k: "fill" | "cut" | "pic" | "move" }>;
+
+/** How many bytes follow the action's message (its area's, then its picture's): 0 for the rest. */
+export function heavyLength(a: DoodleAction): number {
+  switch (a.k) {
+    case "fill":
+      return a.area;
+    case "cut":
+      return a.area ?? 0;
+    case "pic":
+      return a.img;
+    case "move":
+      return (a.area ?? 0) + (a.img ?? 0);
+    default:
+      return 0;
+  }
+}
 
 // --- The channel's messages (P6, P7, P10) ---
 
@@ -249,6 +363,7 @@ export function parseDoodleMessage(text: string): DoodleMessage | null {
   }
 }
 
+/** The message as text: an action's bytes (`bin`) never go in it (they follow it, as binary). */
 export function encodeDoodleMessage(m: DoodleMessage): string {
-  return JSON.stringify(m);
+  return JSON.stringify(m, (k, v: unknown) => (k === "bin" ? undefined : v));
 }

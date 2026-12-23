@@ -1,5 +1,7 @@
 import { LIMITS } from "./limits";
+import { actionBytes, checkHeavy } from "./doodleHeavy";
 import {
+  heavyLength,
   DoodleActionSchema,
   WHITE_PAPER,
   type DoodleAction,
@@ -80,10 +82,10 @@ interface Waiting {
   sent: boolean;
 }
 
-/** What Undo can take back (part 2 adds fill, cut and pic). */
-const UNDOABLE = new Set<DoodleAction["k"]>(["stroke"]);
+/** What Undo can take back (#82 adds the pixel actions: a fill, a cut, a picture, a move). */
+const UNDOABLE = new Set<DoodleAction["k"]>(["stroke", "fill", "cut", "pic", "move"]);
 /** What's drawn on the page (an undo, a clear or the paper aren't drawn themselves). */
-const DRAWN = new Set<DoodleAction["k"]>(["stroke"]);
+const DRAWN = UNDOABLE;
 
 const MAX_ID = 2 ** 31 - 1;
 
@@ -156,6 +158,9 @@ export class DoodleLedger {
     if (a.k === "undo") return null;
     if ((a.k === "clear" || a.k === "paper") && !(this.role === "host" && this.caught)) return null;
     if (this.pending.length >= LIMITS.doodleWaitingActions) return null;
+    // (#82: my waiting pixels, at most 8 MiB: then the pixel tools wait.)
+    const heavy = heavyLength(a);
+    if (heavy && this.waitingHeavyBytes() + heavy > LIMITS.doodleWaitingHeavyBytes) return null;
     // A new action empties Redo (P8).
     this.redoStack = [];
     return this.add(a);
@@ -390,6 +395,12 @@ export class DoodleLedger {
   waiting(): number {
     return this.pending.length;
   }
+  /** The bytes of my waiting actions' pixels (#82: at most 8 MiB). */
+  waitingHeavyBytes(): number {
+    let n = 0;
+    for (const w of this.pending) n += heavyLength(w.action);
+    return n;
+  }
   isCaught(): boolean {
     return this.caught;
   }
@@ -449,7 +460,9 @@ export class DoodleLedger {
         continue;
       }
       const a = DoodleActionSchema.safeParse(w.action);
-      if (a.success) this.pending.push({ id: w.id, action: a.data, sent: false });
+      // (#82: a pixel action's bytes must check out too: a copy is only as good as what's in it.)
+      if (a.success && a.data.k !== "undo" && !checkHeavy(a.data))
+        this.pending.push({ id: w.id, action: a.data, sent: false });
     }
   }
 
@@ -593,7 +606,7 @@ export class DoodleLedger {
       this.redoStack = [];
     }
     if (ok && action.k === "paper") this.currentPaper = action.paper;
-    const bytes = JSON.stringify(action).length;
+    const bytes = actionBytes(action);
     const own = trust === "own";
     this.list.push({ seq, by, id, action, n, ok, own, bytes });
     this.listBytes += bytes;
@@ -625,7 +638,7 @@ export class DoodleLedger {
   ): string | null {
     if (a.k === "clear" || a.k === "paper")
       return from === "self" ? null : "a clear or paper needs agreeing";
-    if (a.k !== "undo") return null;
+    if (a.k !== "undo") return checkHeavy(a);
     if (new Set(a.targets).size !== a.targets.length) return "the same action twice";
     for (const t of a.targets) {
       const e = this.get(t);
@@ -715,11 +728,19 @@ export class DoodleLedger {
 const isId = (n: unknown): n is number =>
   typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_ID;
 
-/** The same action (as sent and as echoed back: key order aside). */
+/** The same action (as sent and as echoed back: key order aside; a pixel action's bytes too, byte for byte). */
 function same(a: DoodleAction, b: DoodleAction): boolean {
-  return canon(a) === canon(b);
+  return canon(a) === canon(b) && sameBytes(binOf(a), binOf(b));
+}
+const binOf = (a: DoodleAction) => ("bin" in a ? a.bin : undefined);
+function sameBytes(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
+  if (!a || !b) return a === b;
+  if (a.byteLength !== b.byteLength) return false;
+  for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 function canon(v: unknown): string {
+  if (v instanceof Uint8Array) return "bin";
   if (Array.isArray(v)) return `[${v.map(canon).join(",")}]`;
   if (v && typeof v === "object")
     return `{${Object.keys(v)

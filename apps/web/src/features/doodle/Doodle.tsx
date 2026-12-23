@@ -682,7 +682,20 @@ export function Doodle({
     return () => window.removeEventListener("paste", onPaste);
   }, [placeFile]);
 
-  // --- A click outside what's being placed (the page's border too) places it; the toolbar and pop-overs don't ---
+  /** Deselect: Ctrl/Cmd+D, or a click off the page with Select or the wand. Something lifted is placed first (that's
+   * the one Undo step); over the heavy allowance it stays lifted (nothing lost). */
+  const deselect = useCallback(() => {
+    const p = placingRef.current;
+    if (!p) return;
+    if (!p.lifted) return setPlacing(null);
+    void commit().then((ok) => {
+      if (ok && placingRef.current?.kind === "sel") setPlacing(null);
+    });
+  }, [commit, setPlacing]);
+
+  // --- A click off the page (the grey round it, or anywhere but the bar and pop-overs): with Select or the wand it
+  // clears your selection (the owner, 2026-12-23, after trying part 2); with another tool what's lifted is placed and
+  // a selection stays ---
   const hasPlacing = !!placing;
   useEffect(() => {
     if (!hasPlacing) return;
@@ -690,12 +703,13 @@ export function Doodle({
       const t = e.target as Element;
       if (t.closest?.("[data-placed], [data-toolbar], [data-pop], canvas[data-page], [data-chip]"))
         return;
-      // (Something lifted is placed; a selection stays: the owner, after part 2.)
-      if (placingRef.current?.lifted) void commit();
+      const p = placingRef.current;
+      if (p?.kind === "sel" && (tool === "select" || tool === "wand")) return deselect();
+      if (p?.lifted) void commit();
     };
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [hasPlacing, commit]);
+  }, [hasPlacing, commit, deselect, tool]);
   const save = useCallback(() => {
     void engine.savePng().then((blob) => {
       saveFileInBrowser(blob, `magnolia-doodle-${today()}.png`);
@@ -1009,13 +1023,7 @@ export function Doodle({
       if (mod && k === "d") {
         // Deselect (the owner, after part 2): something lifted is placed first.
         e.preventDefault();
-        const p = placingRef.current;
-        if (!p) return;
-        if (!p.lifted) return setPlacing(null);
-        void commit().then((ok) => {
-          if (ok && placingRef.current?.kind === "sel") setPlacing(null);
-        });
-        return;
+        return deselect();
       }
       if (mod && (k === "=" || k === "+" || k === "-" || k === "0")) {
         e.preventDefault();
@@ -1063,6 +1071,7 @@ export function Doodle({
     zoomAt,
     commit,
     deleteSel,
+    deselect,
     setPlacing,
   ]);
 

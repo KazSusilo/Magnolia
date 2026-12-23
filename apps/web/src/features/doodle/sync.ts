@@ -6,6 +6,7 @@ import {
   DoodleMeter,
   HexColourSchema,
   LIMITS,
+  PixelBoxSchema,
   POINT_SCALE,
   SIZE_MAX,
   SIZE_MIN,
@@ -28,7 +29,14 @@ import type { RoomConnection } from "@/features/rooms/connection";
 import { getSeatKey } from "@/features/rooms/storage";
 import { DoodleCopies } from "./copy";
 import { DoodleConnection, type DoodleConnectionLike, type DoodleRoom } from "./doodleConnection";
-import type { DoodleSyncLike, DoodleView, Ink, LiveStroke, PartnerPointer } from "./types";
+import type {
+  DoodleSyncLike,
+  DoodleView,
+  Ink,
+  LiveStroke,
+  PartnerPointer,
+  StrokeClip,
+} from "./types";
 
 /**
  * Keeps the two browsers' pages together (#80 P6, P7, P8, P10, P12): the numbered list (`DoodleLedger`), the
@@ -93,6 +101,8 @@ interface MyStroke {
   pts: Pt[];
   /** How many of its points have gone (on this connection). */
   sent: number;
+  /** #82: the selection it's clipped to (checked as it started). */
+  clip?: StrokeClip | undefined;
 }
 
 /** #82: a pixel action's message, waiting for its bytes (exactly `need` of them, before anything else). */
@@ -111,8 +121,9 @@ type Held =
   | { act: Extract<DoodleMessage, { t: "act" }> }
   | { num: Extract<DoodleMessage, { t: "num" }> }
   | { page: { seq: number; paper: Paper; png: Uint8Array<ArrayBuffer> } };
-/** The pixel-area actions: each one reads an area on my screen (a fill's, a wand's cut or move). */
-const readsArea = (a: DoodleAction) => a.k === "fill" || a.k === "cut" || a.k === "move";
+/** The pixel-area actions: each one reads an area on my screen (a fill's, a wand's cut or move, a wand-clipped line). */
+const readsArea = (a: DoodleAction) =>
+  a.k === "fill" || a.k === "cut" || a.k === "move" || (a.k === "stroke" && a.area !== undefined);
 const heldBytes = (h: Held) =>
   "act" in h ? heavyLength(h.act.a) : "page" in h ? h.page.png.byteLength : 0;
 
@@ -243,15 +254,24 @@ export class DoodleSync implements DoodleSyncLike {
     return () => this.listeners.delete(fn);
   };
 
-  startStroke(tool: Ink, colour: string, size: number, at: Pt) {
-    if (this.destroyed || this.ledger.waiting() >= LIMITS.doodleWaitingActions) return;
+  startStroke(
+    tool: Ink,
+    colour: string,
+    size: number,
+    at: Pt,
+    clip?: StrokeClip,
+  ): "ok" | "busy" | "full" {
+    if (this.destroyed || this.ledger.waiting() >= LIMITS.doodleWaitingActions) return "full";
     // Only what my partner's browser would take (P7): anything else would leave our pages different.
     const width = Math.round(size);
     if (!HexColourSchema.safeParse(colour).success || !(width >= SIZE_MIN && width <= SIZE_MAX))
-      return;
+      return "full";
+    const c = clip === undefined ? undefined : checkedClip(clip);
+    if (c === null) return "full";
     if (this.stroke) this.finishStroke();
-    this.begin(tool, colour, width, roundDoodlePoint(at));
+    const r = this.begin(tool, colour, width, roundDoodlePoint(at), c);
     this.emit();
+    return r;
   }
 
   addPoint(at: Pt) {
@@ -262,7 +282,8 @@ export class DoodleSync implements DoodleSyncLike {
       // A stroke is at most 5,000 points: this one is finished, and a new one carries on from its last point.
       const last = s.pts[s.pts.length - 1]!;
       this.finishStroke();
-      if (!this.begin(s.tool, s.colour, s.size, last)) return this.emit();
+      // (With the same clip; a wand's is weighed again: if it can't go, the line stops here.)
+      if (this.begin(s.tool, s.colour, s.size, last, s.clip) !== "ok") return this.emit();
     }
     this.stroke!.pts.push(p);
     this.scheduleLive();
@@ -697,6 +718,8 @@ export class DoodleSync implements DoodleSyncLike {
           colour: m.colour,
           size: m.size,
           pts: all,
+          // (#82: its selection's box, to preview it clipped; exact once the action arrives.)
+          ...(m.clip ? { clip: { box: m.clip } } : {}),
         });
         while (this.partnerLive.size > PARTNER_LIVE_MAX)
           this.partnerLive.delete(this.partnerLive.keys().next().value!);
@@ -1074,12 +1097,25 @@ export class DoodleSync implements DoodleSyncLike {
 
   // --- My stroke ---
 
-  /** A new live stroke with my next id (false when 300 are waiting). */
-  private begin(tool: Ink, colour: string, size: number, at: Pt): boolean {
-    if (this.ledger.waiting() >= LIMITS.doodleWaitingActions) return false;
-    this.stroke = { id: this.nextId, tool, colour, size, pts: [at], sent: 0 };
+  /**
+   * A new live stroke with my next id: "full" when 300 are waiting. #82: a wand's clip is a pixel action, weighed now
+   * as `pixels()` weighs one (the heavy allowance, taken if it fits: "busy"; 8 MiB of my pixels waiting: "full").
+   */
+  private begin(
+    tool: Ink,
+    colour: string,
+    size: number,
+    at: Pt,
+    clip?: StrokeClip,
+  ): "ok" | "busy" | "full" {
+    if (this.ledger.waiting() >= LIMITS.doodleWaitingActions) return "full";
+    if (clip?.area) {
+      const room = this.roomFor(clip.area.byteLength);
+      if (room !== "ok") return room;
+    }
+    this.stroke = { id: this.nextId, tool, colour, size, pts: [at], sent: 0, clip };
     this.scheduleLive();
-    return true;
+    return "ok";
   }
 
   /** The stroke becomes an action (P6): numbered by a caught-up host at once, else waiting for its number. */
@@ -1093,6 +1129,12 @@ export class DoodleSync implements DoodleSyncLike {
       colour: s.colour,
       size: s.size,
       pts: encodePoints(s.pts),
+      // #82: its clip goes with it: a box in the message; a wand's area as its pixels, straight after it.
+      ...(s.clip?.area
+        ? { area: s.clip.area.byteLength, bin: s.clip.area }
+        : s.clip
+          ? { clip: s.clip.box }
+          : {}),
     };
     const r = this.ledger.local(action);
     if (!r) {
@@ -1149,6 +1191,8 @@ export class DoodleSync implements DoodleSyncLike {
       size: s.size,
       pts: encodePoints(s.pts.slice(s.sent, s.sent + n)),
       from: s.sent,
+      // (#82: the box it's clipped to, a wand's too: my partner previews it clipped.)
+      ...(s.clip ? { clip: s.clip.box } : {}),
     });
     s.sent += n;
     if (s.sent < s.pts.length) this.scheduleLive();
@@ -1191,6 +1235,7 @@ export class DoodleSync implements DoodleSyncLike {
             colour: this.stroke.colour,
             size: this.stroke.size,
             pts: [...this.stroke.pts],
+            ...(this.stroke.clip ? { clip: this.stroke.clip } : {}),
           },
         ]
       : [];
@@ -1225,6 +1270,26 @@ export class DoodleSync implements DoodleSyncLike {
     this.view = this.makeView();
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/**
+ * #82: a stroke's clip as my partner's browser would take it (P7), or null: its box whole page pixels inside the page,
+ * at least 1 × 1; a wand's area bytes, 2 bytes to 240 KiB (whether they read is checked where a fill's are: an area
+ * that doesn't read draws nothing, on both screens). The bytes are kept as given (not copied: the screen must not
+ * change them), so the engine reads a selection's area once however many strokes use it.
+ */
+function checkedClip(clip: StrokeClip): StrokeClip | null {
+  const box = PixelBoxSchema.safeParse((clip as { box?: unknown } | null)?.box);
+  if (!box.success) return null;
+  const area: unknown = clip.area;
+  if (area === undefined) return { box: box.data };
+  if (
+    !(area instanceof Uint8Array) ||
+    area.byteLength < 2 ||
+    area.byteLength > LIMITS.doodleAreaBytes
+  )
+    return null;
+  return { box: box.data, area };
 }
 
 /** The size the next piece of bytes must be: a whole 16 KiB, or what's left if less (as `sendBytes` sends them). */

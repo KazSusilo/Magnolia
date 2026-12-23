@@ -14,7 +14,14 @@ import {
   type PixelBox,
   type Pt,
 } from "@magnolia/shared";
-import type { DoodleView, Ink, LiveStroke, PageEngineLike, PixelSelection } from "./types";
+import type {
+  DoodleView,
+  Ink,
+  LiveStroke,
+  PageEngineLike,
+  PixelSelection,
+  StrokeClip,
+} from "./types";
 
 /**
  * #80 P3, P5, P7, P8, P10, P13: the page engine. The page's own pixels are always 1600 × 1200, whatever the screen.
@@ -121,7 +128,9 @@ export type CanvasPurpose =
   | "lift"
   | "pick"
   | "hide"
-  | "redraw";
+  | "redraw"
+  // #82: a stroke clipped to a wand's area, drawn aside and kept only on the area's pixels.
+  | "clip";
 
 /** A picture opened to draw (an ImageBitmap: closed when it's no longer kept). */
 export type OpenPicture = CanvasImageSource & { close?: () => void };
@@ -246,6 +255,10 @@ export class PageEngine implements PageEngineLike {
   private redrawLayer: HTMLCanvasElement | null = null;
   /** Areas hidden while placing, read (the same one, frame after frame). */
   private readonly hiddenAreas = new WeakMap<Uint8Array, Area | null>();
+  /** The page-sized canvas a wand-clipped stroke is drawn on before it's kept to its area (one, reused). */
+  private clipLayer: HTMLCanvasElement | null = null;
+  /** My own live stroke's wand area, read once by its bytes (the same bytes for the whole stroke, and the selection). */
+  private readonly liveAreas = new WeakMap<Uint8Array, Area | null>();
 
   constructor(options: PageEngineOptions = {}) {
     this.opts = {
@@ -456,7 +469,15 @@ export class PageEngine implements PageEngineLike {
     switch (a.k) {
       case "stroke": {
         const s = this.strokeOf(e);
-        if (s) drawStroke(ctx, s, DOODLE_W, DOODLE_H);
+        if (!s) return;
+        // #82: clipped to a selection: a box, or a wand's area (read like a fill's; one that doesn't: nothing, reported).
+        if (a.clip) return this.strokeInBox(ctx, s, a.clip);
+        if (a.area !== undefined) {
+          const area = this.areaOf(a, a.bin?.subarray(0, a.area), a.area);
+          if (!area) return this.bad(a);
+          return this.strokeInArea(ctx, s, area);
+        }
+        drawStroke(ctx, s, DOODLE_W, DOODLE_H);
         return;
       }
       case "fill": {
@@ -528,6 +549,55 @@ export class PageEngine implements PageEngineLike {
     if (a.box) return { box: a.box };
     const area = this.areaOf(a, a.bin?.subarray(0, a.area), a.area ?? -1);
     return area && { box: area.box, area };
+  }
+
+  /** #82: a stroke drawn only inside a box of whole page pixels. */
+  private strokeInBox(ctx: CanvasRenderingContext2D, s: StrokeLike, b: PixelBox) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(b.x, b.y, b.w, b.h);
+    ctx.clip();
+    drawStroke(ctx, s, DOODLE_W, DOODLE_H);
+    ctx.restore();
+  }
+
+  /**
+   * #82: a stroke drawn only on an area's pixels: on the scratch canvas (its box emptied; the eraser's line opaque, as
+   * nothing is there to rub out), kept only on the area (destination-in with the area, opaque), then put on the page
+   * over (the brush) or rubbing out (the eraser: so only inside the area). Only the area's box is touched.
+   */
+  private strokeInArea(ctx: CanvasRenderingContext2D, s: StrokeLike, area: Area) {
+    const c = (this.clipLayer ??= this.opts.makeCanvas(DOODLE_W, DOODLE_H, "clip"));
+    const cc = this.ctx(c);
+    const { x, y, w, h } = area.box;
+    const eraser = s.tool === "eraser";
+    cc.save();
+    cc.beginPath();
+    cc.rect(x, y, w, h);
+    cc.clip();
+    cc.clearRect(x, y, w, h);
+    drawStroke(cc, eraser ? { ...s, tool: "brush", colour: "#000000" } : s, DOODLE_W, DOODLE_H);
+    cc.globalCompositeOperation = "destination-in";
+    cc.drawImage(this.patchOf(area, "#000000"), x, y, w, h, x, y, w, h);
+    cc.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = eraser ? "destination-out" : "source-over";
+    ctx.drawImage(c, x, y, w, h, x, y, w, h);
+    ctx.restore();
+  }
+
+  /** #82: a live stroke, clipped as its clip says (my own wand's area read once by its bytes; unreadable: nothing). */
+  private drawLive(ctx: CanvasRenderingContext2D, s: LiveStroke) {
+    const clip: StrokeClip | undefined = s.clip;
+    if (!clip) return drawStroke(ctx, s, DOODLE_W, DOODLE_H);
+    if (!clip.area) return this.strokeInBox(ctx, s, clip.box);
+    let area = this.liveAreas.get(clip.area);
+    if (area === undefined) {
+      const read = decodeAreaBox(clip.area);
+      area = read && cropped(read.mask, read.box);
+      this.liveAreas.set(clip.area, area);
+    }
+    if (area) this.strokeInArea(ctx, s, area);
   }
 
   /** A selection the screen gives (a box, or a mask). */
@@ -668,7 +738,7 @@ export class PageEngine implements PageEngineLike {
       const c = this.ctx(l);
       c.clearRect(0, 0, DOODLE_W, DOODLE_H);
       c.drawImage(this.drawing, 0, 0);
-      for (const s of this.liveStrokes) drawStroke(c, s, DOODLE_W, DOODLE_H);
+      for (const s of this.liveStrokes) this.drawLive(c, s);
       this.liveDirty = false;
     }
     return l;

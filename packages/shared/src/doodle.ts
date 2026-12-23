@@ -217,15 +217,28 @@ const PlaceShape = {
 const oneOf = (a: { box?: unknown; area?: unknown }) =>
   (a.box === undefined) !== (a.area === undefined);
 
+/** A stroke is clipped to a box or an area, or neither: never both. */
+const atMostOne = (a: { clip?: unknown; area?: unknown }) =>
+  a.clip === undefined || a.area === undefined;
+
 export const DoodleActionSchema = z.discriminatedUnion("k", [
-  /** A finished stroke: the brush or the eraser, its colour and width (page px), its points. */
-  z.object({
-    k: z.literal("stroke"),
-    tool: ToolSchema,
-    colour: HexColourSchema,
-    size: SizeSchema,
-    pts: PointsSchema,
-  }),
+  /**
+   * A finished stroke: the brush or the eraser, its colour and width (page px), its points. #82: with a selection,
+   * clipped to it: `clip`, a box of whole page pixels (nothing follows), or `area`, a wand's pixels as an area (its
+   * bytes follow, as a fill's). At most one of them.
+   */
+  z
+    .object({
+      k: z.literal("stroke"),
+      tool: ToolSchema,
+      colour: HexColourSchema,
+      size: SizeSchema,
+      pts: PointsSchema,
+      clip: PixelBoxSchema.optional(),
+      area: AreaLenSchema.optional(),
+      bin: BinSchema,
+    })
+    .refine(atMostOne),
   /** Takes back the sender's own actions, by number (several: one multi-step action, part 2). */
   z.object({ k: z.literal("undo"), targets: z.array(PositiveInt).min(1).max(8) }),
   /** Clear the page and change the paper: both need agreeing (part 3); refused from a partner until then. */
@@ -272,6 +285,8 @@ export type HeavyAction = Extract<DoodleAction, { k: "fill" | "cut" | "pic" | "m
 /** How many bytes follow the action's message (its area's, then its picture's): 0 for the rest. */
 export function heavyLength(a: DoodleAction): number {
   switch (a.k) {
+    case "stroke":
+      return a.area ?? 0;
     case "fill":
       return a.area;
     case "cut":
@@ -308,6 +323,8 @@ const MainMessageSchema = z.discriminatedUnion("t", [
     colour: HexColourSchema,
     size: SizeSchema,
     pts: PointsSchema,
+    /** #82: the stroke's selection, as a box (a wand's: the box round its pixels), to preview it clipped. */
+    clip: PixelBoxSchema.optional(),
     from: z
       .number()
       .int()

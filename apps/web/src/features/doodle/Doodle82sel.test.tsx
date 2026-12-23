@@ -1,7 +1,7 @@
 import { decodeArea, WHITE_PAPER, type DoodleAction, type HeavyAction } from "@magnolia/shared";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Doodle } from "./Doodle";
+import { Doodle, placedFootprint } from "./Doodle";
 import type { DoodleSyncLike, DoodleView, PageEngineLike } from "./types";
 
 /**
@@ -562,5 +562,52 @@ describe("#82 the owner: Undo changes the selection only when it undoes what mad
     key("z", { ctrlKey: true, shiftKey: true });
     expect(sync.redo).toHaveBeenCalledTimes(1);
     expect(shown()).toEqual(before);
+  });
+});
+
+describe("#82 the owner: where a placed selection's pixels went", () => {
+  it("a box turned 30° covers the turned rectangle (not its mirror image)", () => {
+    // 400 × 200 round (500, 300) page px, turned 30° clockwise on screen.
+    const g = { x: 300 / W, y: 200 / H, w: 400 / W, h: 200 / H, rot: Math.PI / 6 };
+    const f = placedFootprint(g, BOX)!;
+    const at = (x: number, y: number) => f.mask![y * W + x];
+    expect(at(630, 375)).toBe(1);
+    expect(at(630, 225)).toBe(0);
+    // (Just past its far end along the turned side, 210 px from the middle: outside.)
+    expect(at(682, 405)).toBe(0);
+    expect(at(664, 395)).toBe(1);
+    expect(at(500, 300)).toBe(1);
+  });
+
+  it("a wand's pixels moved go with it; a box not turned is just its box", () => {
+    const mask = new Uint8Array(W * H);
+    for (let y = 200; y < 300; y++) mask.fill(1, y * W + 300, y * W + 350); // its left quarter only
+    const from = { x: 300, y: 200, w: 200, h: 100 };
+    const g = { x: 700 / W, y: 600 / H, w: 200 / W, h: 100 / H, rot: 0 };
+    const f = placedFootprint(g, from, mask)!;
+    expect(f.box).toEqual({ x: 700, y: 600, w: 50, h: 100 });
+    expect(placedFootprint(g, from)).toEqual({ box: { x: 700, y: 600, w: 200, h: 100 } });
+  });
+});
+
+describe("#82 the owner: Undo after a fill inside a placed selection", () => {
+  it("placed, then a fill inside: Undo takes the fill back and the selection stays where it went", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    key("s");
+    marquee(canvas, [390, 400], [700, 500]);
+    dragBody([500, 450], [500, 650]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    const at = shown();
+    expect(at.y).toBe(600);
+    key("g");
+    click(canvas, 600, 650);
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual(at);
   });
 });

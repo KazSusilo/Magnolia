@@ -65,6 +65,8 @@ export interface ToolbarProps {
   setSize: (n: number) => void;
   /** The eraser's own size (for its badge while another tool is picked). */
   eraserSize: number;
+  /** (Round 9b: how its badge shows the size.) */
+  eraserBadge: "steps" | "number" | "scale";
   /** The brush's own size (for its label while the eraser is picked). */
   brushSize: number;
   pop: Popover;
@@ -156,6 +158,45 @@ export function Toolbar(p: ToolbarProps) {
   // The eraser (after round 8): its own size. The first tap picks it, the next opens its sizes; a small badge shows
   // how big it rubs (no colour). (Its size shows on the badge whichever tool is picked: the brush's is on its own.)
   const eSize = p.tool === "eraser" ? p.size : p.eraserSize;
+  // Round 9b: the badge, colourless, at the brush badge's place and with its edge (the two read as a pair). Three
+  // looks to pick from: a dot in 3 clear steps (slider values go to the nearest), the size as a number, or a ring
+  // that grows from a size you can see.
+  const step = eSize <= 10 ? 0 : eSize <= 30 ? 1 : 2;
+  const badgeEdge = "shadow-[0_0_0_1.5px_rgb(0_0_0/0.25)] ring-2 ring-card";
+  const badgeBox = phone ? "size-3" : "size-3.5";
+  const eraserBadge =
+    p.eraserBadge === "number" ? (
+      <span
+        aria-hidden
+        data-eraser-badge="number"
+        className={`absolute -right-1.5 -bottom-1 grid ${phone ? "h-3.5 min-w-3.5 text-[8px]" : "h-4 min-w-4 text-[9px]"} place-items-center rounded-full bg-card px-[3px] leading-none font-extrabold text-foreground tabular-nums ${badgeEdge}`}
+      >
+        {eSize}
+      </span>
+    ) : p.eraserBadge === "scale" ? (
+      <span
+        aria-hidden
+        data-eraser-badge="scale"
+        className={`absolute rounded-full border-[2.5px] border-foreground/75 bg-card ${badgeEdge}`}
+        style={(() => {
+          // (From 9 px, so even the smallest is plain to see, to 17 px; centred on the brush badge's middle.)
+          const d = Math.round((phone ? 8 : 9) + (eSize / SIZE_MAX) * (phone ? 6 : 8));
+          const c = phone ? 4 : 5;
+          return { width: d, height: d, right: c - d / 2 - 2, bottom: c - d / 2 - 2 };
+        })()}
+      />
+    ) : (
+      <span
+        aria-hidden
+        data-eraser-badge="steps"
+        className={`absolute -right-0.5 -bottom-0.5 grid ${badgeBox} place-items-center rounded-full bg-card ${badgeEdge}`}
+      >
+        <span
+          className="rounded-full bg-foreground/75"
+          style={{ width: (phone ? [5, 7, 9] : [6, 8.5, 11])[step], height: (phone ? [5, 7, 9] : [6, 8.5, 11])[step] }}
+        />
+      </span>
+    );
   const eraser = (
     <button
       type="button"
@@ -168,16 +209,7 @@ export function Toolbar(p: ToolbarProps) {
       className={`press relative grid ${btn} shrink-0 place-items-center rounded-full ${p.tool === "eraser" || on("eraser") ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
     >
       <Eraser aria-hidden className={ico} />
-      <span
-        aria-hidden
-        data-eraser-badge
-        className={`absolute -right-0.5 -bottom-0.5 grid ${phone ? "size-3" : "size-3.5"} place-items-center rounded-full bg-card shadow-[0_0_0_1.5px_rgb(0_0_0/0.18)] ring-2 ring-card`}
-      >
-        <span
-          className="rounded-full bg-muted-foreground"
-          style={{ width: 2 + (eSize / SIZE_MAX) * (phone ? 7 : 9), height: 2 + (eSize / SIZE_MAX) * (phone ? 7 : 9) }}
-        />
-      </span>
+      {eraserBadge}
     </button>
   );
   const bucket = icon("Paint bucket", PaintBucket, () => p.setTool("bucket"), {

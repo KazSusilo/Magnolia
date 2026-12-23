@@ -253,6 +253,7 @@ function DoodleRoom() {
   // (After round 8, a panel switch: Recent as today's (hidden until used, 6), or 9 slots from the start, empty or
   // with 4 filled. Newest first; the oldest drops off when it's full.)
   const recentMode = useOption("recent");
+  const eraserBadge = useOption("eraserBadge");
   const RECENT_MAX = recentMode === "today" ? 6 : 9;
   const SAMPLE_RECENT = ["#a78bfa", "#7cc4f5", "#0f766e", "#f4a6c0"];
   useEffect(() => {
@@ -1573,6 +1574,7 @@ function DoodleRoom() {
       size={size}
       setSize={setSize}
       eraserSize={eraserSize}
+      eraserBadge={eraserBadge}
       brushSize={brushSize}
       pop={pop}
       setPop={setPop}

@@ -36,7 +36,18 @@ export const OPTIONS = {
       ["slots", "9 slots from the start, empty"],
       ["slots4", "9 slots, 4 filled (the mixed state)"],
     ],
-    def: "today",
+    // (Round 9b: the owner picked the 9 empty slots.)
+    def: "slots",
+  },
+  // (Round 9b: how the eraser's icon shows its size. Colourless, a pair with the brush's colour badge.)
+  eraserBadge: {
+    label: "Eraser badge",
+    choices: [
+      ["steps", "A dot in 3 clear steps (S, M, L)"],
+      ["number", "The size as a small number"],
+      ["scale", "A ring that grows from a clear minimum"],
+    ],
+    def: "steps",
   },
 } as const satisfies Record<
   string,

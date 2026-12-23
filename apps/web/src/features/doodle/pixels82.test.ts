@@ -245,10 +245,13 @@ describe("#82 P15, P18: inside a selection, only inside its box or the wand's ar
   });
 
   it("the soft edge stays in the box too", () => {
-    // Black up to x 150, the box's right edge; a soft column just outside it.
+    // Black up to x 150, the box's right edge; a soft column just outside it; and a hole on the box's edge, so the
+    // area's edge reaches the box's (the pixels below the hole look out past the box).
     const d = rect(rect(blank(), 0, 0, 150, H, [0, 0, 0, 255]), 150, 0, 151, H, [0, 0, 0, 120]);
+    d.fill(0, (220 * W + 149) * 4, (220 * W + 150) * 4);
     const { mask } = floodArea(d, [120, 210], { clip: box });
-    expect(count(mask)).toBe(50 * 40);
+    expect(count(mask)).toBe(50 * 40 - 1);
+    expect(at(mask, 150, 221)).toBe(0);
     // Without the box, the column is the edge's.
     expect(at(floodArea(d, [120, 210]).mask, 150, 210)).toBe(1);
   });

@@ -517,8 +517,9 @@ describe("#82 P19: pictures are opened one at a time and not kept (at most 4)", 
   it("never two opening at once, even with a PNG being made at the same time", async () => {
     const r = await ready({ manual: true });
     const entries = [pic(1, 1, png(1)), pic(2, 2, png(2)), pic(3, 3, png(3))];
-    const u = r.engine.update(view({ entries }));
+    // (The PNG first: it starts at once, and the update then runs beside it.)
     const p = r.engine.drawingPng([pic(4, 4, png(4)), pic(5, 5, png(5))]);
+    const u = r.engine.update(view({ entries }));
     for (let k = 0; k < 40; k++) {
       await new Promise((res) => setTimeout(res, 0));
       expect(r.pending.length).toBeLessThanOrEqual(1);
@@ -556,6 +557,17 @@ describe("#82 P19: pictures are opened one at a time and not kept (at most 4)", 
     expect(r.calls.filter((c) => c.op === "drawImage" && c.args[0] === r.images[0])).toHaveLength(
       2,
     );
+  });
+});
+
+describe("#82: areas read back aren't all kept", () => {
+  it("at most 8 at once (each is 1.9 MB), however many fills", async () => {
+    const r = await ready();
+    const fills = Array.from({ length: 12 }, (_, n) =>
+      fill(n + 1, n + 1, rectMask({ x: n, y: 0, w: 1, h: 1 }), "#ef4444", false),
+    );
+    await r.engine.update(view({ entries: fills }));
+    expect((r.engine as unknown as { areas: Map<unknown, unknown> }).areas.size).toBe(8);
   });
 });
 

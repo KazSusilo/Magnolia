@@ -57,8 +57,37 @@ function jpegWithGps(w: number, h: number, before: number[] = []): Uint8Array<Ar
     0xd9,
   ]);
 }
-function gif(w: number, h: number): Uint8Array<ArrayBuffer> {
-  return new Uint8Array([...ascii("GIF89a"), w & 0xff, w >> 8, h & 0xff, h >> 8, 0, 0, 0]);
+/** A GIF: its screen (no colour table), then its first frame's image descriptor (the screen's size unless said). */
+function gif(
+  w: number,
+  h: number,
+  frame: { w: number; h: number } = { w, h },
+  before: number[] = [],
+): Uint8Array<ArrayBuffer> {
+  const u16 = (n: number) => [n & 0xff, (n >> 8) & 0xff];
+  return new Uint8Array([
+    ...ascii("GIF89a"),
+    ...u16(w),
+    ...u16(h),
+    0,
+    0,
+    0,
+    ...before,
+    0x2c,
+    0,
+    0,
+    0,
+    0,
+    ...u16(frame.w),
+    ...u16(frame.h),
+    0,
+    2,
+    2,
+    0x4c,
+    0x01,
+    0,
+    0x3b,
+  ]);
 }
 function webpX(w: number, h: number): Uint8Array<ArrayBuffer> {
   const data = [
@@ -259,11 +288,27 @@ describe("#82 P19 step 3: at most 40 megapixels by the header, before it's opene
     ["PNG", png(30_000, 30_000)],
     ["JPEG", jpegWithGps(30_000, 30_000)],
     ["GIF", gif(30_000, 30_000)],
+    ["GIF (a 1 × 1 screen, its first frame 30,000 × 30,000)", gif(1, 1, { w: 30_000, h: 30_000 })],
     ["WebP", webpX(30_000, 30_000)],
   ])("a 30,000 × 30,000 %s 'bomb' (a few bytes): refused, never opened", async (_, head) => {
     const { d, raw } = deps();
     expect(await preparePicture(file(head).file, d)).toBeNull();
     expect(raw.decode).not.toHaveBeenCalled();
+  });
+
+  it("#82 review: a GIF whose first frame comes after 200 KB of comments still has its size read (and checked)", async () => {
+    const comment: number[] = [0x21, 0xfe];
+    for (let i = 0; i < 800; i++) comment.push(255, ...new Array(255).fill(0x41));
+    comment.push(0);
+    const ok = deps();
+    expect(
+      await preparePicture(file(gif(400, 300, { w: 400, h: 300 }, comment)).file, ok.d),
+    ).not.toBeNull();
+    const bomb = deps();
+    expect(
+      await preparePicture(file(gif(1, 1, { w: 30_000, h: 30_000 }, comment)).file, bomb.d),
+    ).toBeNull();
+    expect(bomb.raw.decode).not.toHaveBeenCalled();
   });
 
   it("a JPEG whose frame header comes after 200 KB of other segments still has its size read", async () => {

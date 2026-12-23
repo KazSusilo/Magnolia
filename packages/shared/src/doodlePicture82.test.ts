@@ -67,9 +67,49 @@ function jpeg(w: number, h: number, sof = 0xc0, total?: number): Uint8Array {
   ];
   return bytes(all, total ?? all.length);
 }
-function gif(w: number, h: number, version = "GIF89a"): Uint8Array {
-  return bytes([...ascii(version), ...u16le(w), ...u16le(h), 0xf7, 0, 0, ...new Array(20).fill(0)]);
+/** Where a GIF's first frame goes, and what comes before it (each extension: its label and its sub-blocks). */
+type GifFrame = { left?: number; top?: number; w?: number; h?: number; exts?: number[][] };
+/** A GIF's blocks: an extension (0x21) with its label and data in sub-blocks of at most 255, then the 0 end. */
+function gifExt(label: number, data: number[]): number[] {
+  const out = [0x21, label];
+  for (let at = 0; at < data.length; at += 255) {
+    const part = data.slice(at, at + 255);
+    out.push(part.length, ...part);
+  }
+  return [...out, 0];
 }
+/**
+ * A GIF: its logical screen (w × h) with a 256-colour global table (0xF7), a graphic control extension and any
+ * others, then the first frame's image descriptor (its own place and size: the screen's unless said), a little
+ * image data and the trailer.
+ */
+function gif(w: number, h: number, version = "GIF89a", f: GifFrame = {}): Uint8Array {
+  const exts = f.exts ?? [gifExt(0xf9, [0, 0, 0, 0])];
+  return bytes([
+    ...ascii(version),
+    ...u16le(w),
+    ...u16le(h),
+    0xf7,
+    0,
+    0,
+    ...new Array(768).fill(0),
+    ...exts.flat(),
+    0x2c,
+    ...u16le(f.left ?? 0),
+    ...u16le(f.top ?? 0),
+    ...u16le(f.w ?? w),
+    ...u16le(f.h ?? h),
+    0,
+    2,
+    2,
+    0x4c,
+    0x01,
+    0,
+    0x3b,
+  ]);
+}
+/** The bytes up to the end of a GIF's first image descriptor (what's needed for its size). */
+const GIF_HEAD = 6 + 7 + 768 + 8 + 10;
 function riff(chunk: string, data: number[]): Uint8Array {
   const body = [...ascii("WEBP"), ...ascii(chunk), ...u32le(data.length), ...data];
   return bytes([...ascii("RIFF"), ...u32le(body.length), ...body]);
@@ -187,7 +227,7 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
   it("every header cut short, at every length: null (the kind alone is still known)", () => {
     const cases: Array<[Uint8Array, number]> = [
       [png(10, 10), 24],
-      [gif(10, 10), 10],
+      [gif(10, 10), GIF_HEAD],
       [webpLossy(10, 10), 30],
       [webpLossless(10, 10), 25],
       [webpExtended(10, 10), 30],
@@ -402,5 +442,66 @@ describe("#82 P19: a picture on the wire (what arrives from a partner)", () => {
     expect(isWirePicture(new Uint8Array())).toBe(false);
     expect(isWirePicture(png(0, 5))).toBe(false);
     expect(isWirePicture(png(5, 5).slice(0, 20))).toBe(false);
+  });
+});
+
+describe("#82 review: a GIF's size is its screen's or its first frame's, whichever is bigger", () => {
+  it("a 1 × 1 screen with a 30,000 × 30,000 first frame: 30,000 × 30,000 (over 40 MP)", () => {
+    const b = gif(1, 1, "GIF89a", { w: 30_000, h: 30_000 });
+    expect(sniffPicture(b)).toEqual({ type: "gif", w: 30_000, h: 30_000 });
+  });
+
+  it("the frame's place counts: a 100 × 100 frame at (50, 20) on a 100 × 100 screen is 150 × 120", () => {
+    const b = gif(100, 100, "GIF89a", { left: 50, top: 20, w: 100, h: 100 });
+    expect(sniffPicture(b)).toEqual({ type: "gif", w: 150, h: 120 });
+  });
+
+  it("a frame inside a bigger screen: the screen's size", () => {
+    expect(sniffPicture(gif(640, 480, "GIF89a", { left: 5, top: 5, w: 10, h: 10 }))).toEqual({
+      type: "gif",
+      w: 640,
+      h: 480,
+    });
+  });
+
+  it("no global colour table, and the extensions skipped (a comment of many sub-blocks, NETSCAPE's loop)", () => {
+    const exts = [
+      gifExt(0xfe, new Array(1000).fill(0x41)),
+      gifExt(0xff, [...ascii("NETSCAPE2.0")])
+        .slice(0, -1)
+        .concat([3, 1, 0, 0, 0]),
+      gifExt(0xf9, [0, 0, 0, 0]),
+    ];
+    const b = gif(1, 1, "GIF89a", { w: 9000, h: 8000, exts });
+    expect(sniffPicture(b)).toEqual({ type: "gif", w: 9000, h: 8000 });
+    // (Without its 768-byte table: the packed byte says none.)
+    const noTable = [...b.slice(0, 13), ...b.slice(13 + 768)];
+    noTable[10] = 0x00;
+    expect(sniffPicture(new Uint8Array(noTable))).toEqual({ type: "gif", w: 9000, h: 8000 });
+  });
+
+  it("the table's size comes from its packed byte (a 2-colour table is 6 bytes)", () => {
+    const b = gif(4, 4, "GIF89a", { w: 5000, h: 5000 });
+    const small = [...b.slice(0, 13), 0, 0, 0, 1, 1, 1, ...b.slice(13 + 768)];
+    small[10] = 0x80;
+    expect(sniffPicture(new Uint8Array(small))).toEqual({ type: "gif", w: 5000, h: 5000 });
+  });
+
+  it("no image descriptor within the bytes: null (cut before it, the trailer first, or a block that isn't one)", () => {
+    const b = gif(10, 10);
+    for (let n = 13; n < GIF_HEAD; n++) expect(sniffPicture(b.slice(0, n))).toBeNull();
+    expect(sniffPicture(b.slice(0, GIF_HEAD))).toEqual({ type: "gif", w: 10, h: 10 });
+    expect(sniffPicture(gif(10, 10, "GIF89a", { exts: [[0x3b]] }))).toBeNull();
+    expect(sniffPicture(gif(10, 10, "GIF89a", { exts: [[0x99]] }))).toBeNull();
+    // An extension whose sub-block says more than there is.
+    const runOff = [...b.slice(0, 13 + 768), 0x21, 0xfe, 200, 1, 2, 3];
+    expect(sniffPicture(new Uint8Array(runOff))).toBeNull();
+  });
+
+  it("thousands of empty extensions: walked quickly, never a hang", () => {
+    const exts = Array.from({ length: 20_000 }, () => [0x21, 0xfe, 0]);
+    const t0 = Date.now();
+    expect(sniffPicture(gif(2, 2, "GIF89a", { exts }))).toEqual({ type: "gif", w: 2, h: 2 });
+    expect(Date.now() - t0).toBeLessThan(500);
   });
 });

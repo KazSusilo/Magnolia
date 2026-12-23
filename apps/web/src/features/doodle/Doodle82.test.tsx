@@ -737,3 +737,31 @@ describe("#82 after the review: placing is safe", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("#82 review: Redo over the heavy allowance says so", () => {
+  it.each([
+    ["the Redo button", () => fireEvent.click(screen.getByRole("button", { name: "Redo" }))],
+    ["Ctrl+Shift+Z", () => key("Z", { ctrlKey: true, shiftKey: true })],
+    ["Ctrl+Y", () => key("y", { ctrlKey: true })],
+  ])(
+    "%s: 'busy' shows 'One moment, your last pictures are still on their way'",
+    async (_, press) => {
+      const { sync } = setup({ canRedo: true });
+      sync.redo.mockReturnValue("busy");
+      press();
+      expect(sync.redo).toHaveBeenCalledTimes(1);
+      await toast("One moment, your last pictures are still on their way");
+    },
+  );
+
+  it("'ok' and 'full' say nothing (full: the waiting notice already does)", async () => {
+    const { sync } = setup({ canRedo: true });
+    sync.redo.mockReturnValue("ok");
+    key("y", { ctrlKey: true });
+    sync.redo.mockReturnValue("full");
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(sync.redo).toHaveBeenCalledTimes(2);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("One moment, your last pictures are still on their way")).toBeNull();
+  });
+});

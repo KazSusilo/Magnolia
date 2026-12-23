@@ -167,6 +167,26 @@ describe("#82 waiting pixels: at most 8 MiB (then the pixel tools wait)", () => 
     expect(g.local(st(1))).not.toBeNull();
   });
 
+  it("#82 review: a redo can't push them past 8 MiB either (it stays on Redo); a stroke's redo still can", () => {
+    const g = guest();
+    for (let i = 0; i < 4; i++) expect(g.local(pic(2 * MiB))).not.toBeNull();
+    g.undo();
+    expect(g.waiting()).toBe(5);
+    expect(g.nextRedo()?.k).toBe("pic");
+    expect(g.redo()).toEqual([]);
+    expect(g.waiting()).toBe(5);
+    expect(g.waitingHeavyBytes()).toBe(8 * MiB);
+    expect(g.canRedo()).toBe(true);
+    // A stroke undone and redone: nothing to weigh.
+    const s = guest();
+    s.local(st(1));
+    s.undo();
+    expect(s.nextRedo()?.k).toBe("stroke");
+    s.redo();
+    expect(s.waiting()).toBe(3);
+    expect(s.nextRedo()).toBeNull();
+  });
+
   it("once they're numbered there's room again", () => {
     const p = new Pair(host(), guest());
     for (let i = 0; i < 4; i++) p.guest.local(pic(2 * MiB));

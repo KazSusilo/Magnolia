@@ -596,6 +596,8 @@ export function Doodle({
   const lift = () => {
     const p = placingRef.current;
     if (!p || p.lifted || p.kind !== "sel") return;
+    // (Nothing in it: the drag moves the empty box and lifts nothing; see `moveEmpty`. The owner, 2026-12-23.)
+    if (!drawnIn(engine.drawingPixels(), p.box!, p.mask)) return;
     const from: PixelSelection = p.mask ? { mask: p.mask } : { box: p.box! };
     const png = engine.liftPng(from);
     const l: Placing = { ...p, lifted: true, png, hint: undefined, before: p };
@@ -611,6 +613,19 @@ export function Doodle({
         if (!gone.current && placingRef.current?.png === png) setPlacing(null);
       },
     );
+  };
+  /**
+   * A drag on a selection with nothing in it (it didn't lift): the box itself moves or resizes, kept upright and whole
+   * on the page (a clip must be inside it). Nothing is sent: it's only your selection (the owner, 2026-12-23).
+   */
+  const moveEmpty = (cur: Placing, g: Partial<Geom>) => {
+    if (g.x === undefined && g.w === undefined) return; // (a turn: an empty box stays upright)
+    const w = Math.min(1, g.w ?? cur.w);
+    const h = Math.min(1, g.h ?? cur.h);
+    const x0 = Math.min(1 - w, Math.max(0, g.x ?? cur.x));
+    const y0 = Math.min(1 - h, Math.max(0, g.y ?? cur.y));
+    const box = pixelBox({ x0, y0, x1: x0 + w, y1: y0 + h });
+    setPlacing(selectionOf({ box }, { undoTo: cur.undoTo, madeBy: cur.madeBy }));
   };
   const setTool = useCallback(
     (t: Tool) => {
@@ -823,12 +838,8 @@ export function Doodle({
     const n = normBox(b);
     // (Smaller: a click, which clears the selection: the owner, after part 2.)
     if (!(n.x1 - n.x0 > MIN_BOX && n.y1 - n.y0 > MIN_BOX)) return setPlacing(null);
-    const box = pixelBox(n);
-    if (!drawnIn(engine.drawingPixels(), box)) {
-      setPlacing(null);
-      return say(NOTHING_TO_SELECT);
-    }
-    setPlacing(selectionOf({ box }));
+    // (An empty box is a selection too, to paint inside: the owner, 2026-12-23.)
+    setPlacing(selectionOf({ box: pixelBox(n) }));
   };
   const insideBox = (p: Pt, b: PixelBox) => {
     const [x, y] = pixelAt(p);
@@ -1156,7 +1167,8 @@ export function Doodle({
             onStart={lift}
             onChange={(g) => {
               const cur = placingRef.current;
-              if (cur) setPlacing(withinWire({ ...cur, ...g }));
+              if (cur?.kind === "sel" && !cur.lifted) moveEmpty(cur, g);
+              else if (cur) setPlacing(withinWire({ ...cur, ...g }));
             }}
             angle={turnShown}
             onTurning={setTurnShown}

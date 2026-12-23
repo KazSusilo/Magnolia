@@ -2317,6 +2317,9 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
    add. The fidelity check: no new look, but a placed turned box now shows as a wand selection does, now in the spec.
 10. The owner's answer to the last question: an empty box is a selection too, to paint inside. A drag inside one moves
     the box itself (nothing to lift, nothing sent), and "Nothing to select there" is now only the wand's.
+11. CI's coverage run is about 4 times slower than the laptop, and three fuzz and cost tests in a row hit the 5 s
+    default there. All of them were measured at once: the cheap ones made cheaper (asserting the same), the inherently
+    heavy ones given a budget with their measured cost in a comment, and the rule written in TESTING.
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and

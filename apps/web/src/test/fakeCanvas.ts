@@ -90,6 +90,9 @@ export function fakeContext(name: string, calls: CanvasCall[]) {
     "translate",
     "rotate",
     "putImageData",
+    // (#82: a stroke clipped to a selection's box.)
+    "rect",
+    "clip",
   ])
     ctx[op] = (...args: unknown[]) => record(op, args);
   return ctx as unknown as CanvasRenderingContext2D;

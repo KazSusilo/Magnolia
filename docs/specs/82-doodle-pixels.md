@@ -98,7 +98,7 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
 1. The file's first bytes say PNG, JPEG, GIF or WebP (never SVG, whatever its name or type says).
 2. At most **20 MB** (20 × 1024 × 1024 bytes).
 3. Its header's width × height at most **40 megapixels** (40,000,000), read from the bytes before it's opened
-   (PNG IHDR, JPEG's frame header, GIF's screen, WebP's VP8/VP8L/VP8X). No size found: refused.
+   (PNG IHDR, JPEG's frame header, GIF's screen and first frame, WebP's VP8/VP8L/VP8X). No size found: refused.
 4. Opened (the first frame of a GIF), turned upright by its own orientation, redrawn into a new picture fitted
    inside 1600 × 1200 (never enlarged).
 5. Saved again: JPEG at 0.9 when nothing is see-through (then 0.8, 0.7, 0.6, 0.5, then 80 % smaller each time,
@@ -232,3 +232,22 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
     shape kept), its middle within a page of the page. Before, your partner refused it and cut you off.
   - **A new picture while the last can't be placed yet** (over the allowance): the last one stays, the new one isn't
     added (nothing's lost). A lift that fails puts the selection back as it was.
+- 2026-12-23, after the review and the threat review (the sync and the checks; no product decisions, each the
+  closest to the spec):
+  - **Bytes come in whole 16 KiB pieces** (an action's and a whole page's): each piece is exactly 16 KiB, or what's
+    left if less, as they're sent. An empty or short piece breaks that action (it keeps its number, does nothing) or
+    that page, and is counted toward the cut-off, so a stream of tiny pieces is cut off instead of piling up. Tests
+    that sent a whole picture as one piece now send the real 16 KiB pieces.
+  - **Redo of a pixel action is checked as a new one**: 300 or 8 MiB waiting gives "full", over the heavy allowance
+    "busy" (D11's toast, from the Redo button and Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y); either way nothing happens and it
+    stays on Redo. Before, undo and redo of a 2 MiB picture could reach a partner's 8 MiB cut-off, and redo off line
+    could pass the 8 MiB waiting. Redo with nothing to redo also says "full" (nothing happened).
+  - **A bug guard on your own pixel actions**: one the wire wouldn't take (by the schema, or bytes not as many as it
+    says) is refused before anything happens ("full": nothing sent, nothing taken from the allowance).
+  - **The device copy over 8 MB keeps what fits** instead of dropping every waiting action: the page first, then the
+    host's numbered ids, then the waiting actions oldest first. Once a pixel action doesn't fit, it and every newer
+    one are left out; strokes and undos are kept while they fit, but not an undo of something left out.
+  - **A GIF's size** is its screen's or its first frame's (its place and size), whichever is bigger, for the 40 MP
+    check: a 1 × 1 screen can't hide a 30,000 × 30,000 frame. The frame's descriptor is found past the colour table
+    and extensions; none in the bytes read is refused. As for a JPEG, up to 1 MiB is read to find it.
+  - **The catch-up's 24 MiB free burst** (a hello saying you're behind) has its own test.

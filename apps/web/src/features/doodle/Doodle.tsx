@@ -28,6 +28,7 @@ import { Pen } from "./Pen";
 import { e2eSignals } from "./e2e";
 import { Chip, hexToHsv, hsvToHex, type Hsv } from "./parts";
 import { PART1_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
+import { stepSize } from "./stepSize";
 import type { DoodleSyncLike, DoodleView, Ink, PageEngineLike } from "./types";
 
 /** Toasts show this long (the mockup's 3 s). */
@@ -423,17 +424,7 @@ export function Doodle({
       } else if (k === "b") setTool("brush");
       else if (k === "e") setTool("eraser");
       // (G, S, I and W pick part 2's tools, switched off in part 1.)
-      else if (e.key === "[" || e.key === "]") {
-        const i = BRUSH_SIZES.findIndex(([s]) => s >= size);
-        const next =
-          BRUSH_SIZES[
-            Math.max(
-              0,
-              Math.min(BRUSH_SIZES.length - 1, (i < 0 ? 2 : i) + (e.key === "]" ? 1 : -1)),
-            )
-          ]!;
-        setSize(next[0]);
-      }
+      else if (e.key === "[" || e.key === "]") setSize(stepSize(size, e.key === "]" ? 1 : -1));
     };
     const onUpKey = (e: KeyboardEvent) => {
       if (e.key === " ") space.current = false;

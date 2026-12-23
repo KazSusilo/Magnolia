@@ -34,7 +34,8 @@ const webEnv = {
 // #80: the same, with Doodle (`draw`) switched on early (never in production), built into its own folder. The other
 // tests see the lobby as it is today (Doodle "Coming soon": part 3 makes it live).
 const PREVIEW_BUILD = [
-  `NEXT_PUBLIC_PREVIEW_ACTIVITIES=draw NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
+  // (#80: and Doodle's test-only connection signal, e2e.ts: a real build refuses it, buildChecks.ts.)
+  `NEXT_PUBLIC_PREVIEW_ACTIVITIES=draw NEXT_PUBLIC_E2E_SIGNALS=1 NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
   "touch .next-e2e-preview/.built",
 ].join(" && ");
 

@@ -1,5 +1,5 @@
 import { LIMITS, type Signal } from "@magnolia/shared";
-import { DEFAULT_ICE_SERVERS } from "@/features/call/peer";
+import { candidateKind, doodleIceServers, e2eSignals, recordE2E } from "./e2e";
 
 /**
  * Doodle's own direct connection (#80 P11): data only (no camera or mic slots, ever), one channel for the drawing,
@@ -45,13 +45,14 @@ export class DoodleLink {
     this.remoteSession = opts.remoteSession;
     this.offerer = !opts.polite;
     const create = opts.createPeerConnection ?? ((c) => new RTCPeerConnection(c));
-    this.pc = create({ iceServers: opts.iceServers ?? DEFAULT_ICE_SERVERS });
+    this.pc = create({ iceServers: opts.iceServers ?? doodleIceServers() });
     opts.onState("connecting");
 
     this.pc.onnegotiationneeded = () => void this.offer();
     this.pc.onicecandidate = ({ candidate }) => {
       if (this.closed) return;
       const json = candidate?.toJSON();
+      if (json?.candidate) recordE2E({ kind: "local", ...candidateKind(json.candidate) });
       this.opts.send({
         kind: "doodle-candidate",
         session: this.session,
@@ -102,6 +103,8 @@ export class DoodleLink {
       return;
     }
     if (signal.kind !== "doodle-candidate") return; // (the call's own setup messages are never this link's)
+    if (signal.candidate?.candidate)
+      recordE2E({ kind: "remote", ...candidateKind(signal.candidate.candidate) });
     if (!this.pc.remoteDescription) {
       if (this.pendingCandidates.length < MAX_PENDING_CANDIDATES)
         this.pendingCandidates.push(signal.candidate);
@@ -129,6 +132,27 @@ export class DoodleLink {
   }
 
   // --- inside ---
+
+  /** (Test-only, e2e.ts: which kinds of candidate the connection went through.) */
+  private async recordPair() {
+    try {
+      const stats = await this.pc.getStats();
+      const all = new Map<string, Record<string, unknown>>();
+      stats.forEach((s: Record<string, unknown>) => all.set(s.id as string, s));
+      for (const s of all.values()) {
+        if (s.type !== "candidate-pair" || s.state !== "succeeded" || !s.nominated) continue;
+        const local = all.get(s.localCandidateId as string);
+        const remote = all.get(s.remoteCandidateId as string);
+        recordE2E({
+          kind: "pair",
+          local: String(local?.candidateType ?? "?"),
+          remote: String(remote?.candidateType ?? "?"),
+        });
+      }
+    } catch {
+      // (No stats: nothing to record.)
+    }
+  }
 
   /** The host's offer (also after a restart). The guest never offers. */
   private async offer() {
@@ -165,7 +189,11 @@ export class DoodleLink {
 
   private onConnectionState() {
     const state = this.pc.connectionState;
-    if (state === "connected") return this.opts.onState("connected");
+    recordE2E({ kind: "state", state, ice: this.pc.iceConnectionState ?? null });
+    if (state === "connected") {
+      if (e2eSignals()) void this.recordPair();
+      return this.opts.onState("connected");
+    }
     if (state === "failed") {
       // A few new searches for a way through (the host starts them; the guest waits), then "Try again".
       if (this.restarts < LIMITS.maxIceRestarts) {

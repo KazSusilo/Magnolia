@@ -45,7 +45,51 @@ async function inDoodle(
     await p.getByRole("button", { name: "Ready" }).click();
   }
   for (const p of [page, sam]) await expect(sheet(p)).toBeVisible();
+  // The drawing connection itself, first (the build's test-only signal, e2e.ts): a failure says so, not "0 inked".
+  // Absent (a build without the signal) fails too.
+  try {
+    for (const p of [page, sam])
+      await expect(
+        p.getByTestId("doodle"),
+        "Doodle's drawing connection never connected",
+      ).toHaveAttribute("data-e2e-link", "connected", { timeout: 20_000 });
+  } finally {
+    await noteLink({ Alex: page, Sam: sam });
+  }
   return { code, sam };
+}
+
+/**
+ * What each browser's connection went through (e2e.ts's log: the candidates' kinds, never their addresses, the
+ * states, the pair it used), in the test's report: how a connection that never came up can be told apart.
+ */
+async function noteLink(pages: Record<string, Page>) {
+  for (const [who, p] of Object.entries(pages)) {
+    const log = await p
+      .evaluate(
+        () => (window as { __doodleE2E?: Array<Record<string, unknown>> }).__doodleE2E ?? null,
+      )
+      .catch(() => null);
+    const kinds = (side: string) => {
+      const n: Record<string, number> = {};
+      for (const e of log ?? [])
+        if (e.kind === side) {
+          const k = `${e.type}/${e.protocol}${e.hidden ? "/hidden" : ""}${e.loopback ? "/loopback" : ""}`;
+          n[k] = (n[k] ?? 0) + 1;
+        }
+      return n;
+    };
+    const summary = {
+      browser: p.context().browser()?.browserType().name(),
+      local: kinds("local"),
+      remote: kinds("remote"),
+      states: (log ?? []).filter((e) => e.kind === "state").map((e) => `${e.state}/${e.ice}`),
+      pair: (log ?? []).filter((e) => e.kind === "pair").map((e) => `${e.local}-${e.remote}`),
+    };
+    test
+      .info()
+      .annotations.push({ type: `doodle-link ${who}`, description: JSON.stringify(summary) });
+  }
 }
 
 const sheet = (p: Page) => p.getByLabel("The page you both draw on");

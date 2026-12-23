@@ -877,3 +877,23 @@ describe("P5: the eraser's own size", () => {
     expect(screen.queryByRole("group", { name: "Eraser sizes" })).toBeNull();
   });
 });
+
+describe("#80: the connection's test-only signal (the browser tests' build only)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("absent in a real build: nothing on the page says how the connection is", () => {
+    setup({ status: "connected" });
+    expect(screen.getByTestId("doodle")).not.toHaveAttribute("data-e2e-link");
+    expect(document.querySelector("[data-e2e-link]")).toBeNull();
+  });
+
+  it("with the tests' signal on: the connection's state, kept up to date", () => {
+    vi.stubEnv("NEXT_PUBLIC_E2E_SIGNALS", "1");
+    const { set } = setup({ status: "connecting" });
+    expect(screen.getByTestId("doodle")).toHaveAttribute("data-e2e-link", "connecting");
+    set({ status: "connected" });
+    expect(screen.getByTestId("doodle")).toHaveAttribute("data-e2e-link", "connected");
+    set({ status: "failed" });
+    expect(screen.getByTestId("doodle")).toHaveAttribute("data-e2e-link", "failed");
+  });
+});

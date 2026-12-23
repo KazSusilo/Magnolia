@@ -25,6 +25,7 @@ import type { Palette } from "@/features/call/CallTiles";
 import { saveFileInBrowser } from "@/features/photobooth/cardImage";
 import { geometry, type Kind } from "./geometry";
 import { Pen } from "./Pen";
+import { e2eSignals } from "./e2e";
 import { Chip, hexToHsv, hsvToHex, type Hsv } from "./parts";
 import { PART1_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 import type { DoodleSyncLike, DoodleView, Ink, PageEngineLike } from "./types";
@@ -621,6 +622,8 @@ export function Doodle({
       <div
         ref={mainRef}
         data-testid="doodle"
+        // (Test-only, e2e.ts: absent in a real build.)
+        data-e2e-link={e2eSignals() ? sv.status : undefined}
         className={`relative flex min-h-0 flex-1 ${kind === "phone" ? "mt-4 flex-col gap-3" : "mt-6 items-start justify-center gap-4"}`}
       >
         {ready && body}

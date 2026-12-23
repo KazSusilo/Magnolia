@@ -1,5 +1,5 @@
 import type { Signal } from "@magnolia/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakePc, settle } from "@/test/fakeDoodle";
 import { DoodleLink, type DoodleLinkState } from "./link";
 
@@ -70,6 +70,16 @@ describe("#80 P11: a data-only connection", () => {
   it("uses Cloudflare's STUN only, as the call does", () => {
     const h = makeLink(false, HOST, GUEST);
     expect(h.pc().config.iceServers).toEqual([{ urls: "stun:stun.cloudflare.com:3478" }]);
+  });
+
+  it("in the browser tests' build only, the local STUN stand-in instead (and nothing else)", () => {
+    vi.stubEnv("NEXT_PUBLIC_E2E_STUN_URL", "stun:127.0.0.1:3479");
+    try {
+      const h = makeLink(false, HOST, GUEST);
+      expect(h.pc().config.iceServers).toEqual([{ urls: "stun:127.0.0.1:3479" }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("the host offers with Doodle's own setup messages, naming its session", async () => {

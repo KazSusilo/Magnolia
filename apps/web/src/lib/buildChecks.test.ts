@@ -111,3 +111,24 @@ describe("#75 P4: a real build can't follow a fast game clock", () => {
     expect(() => checkBuildEnv({ NEXT_PUBLIC_FAST_CLOCK: "true" }, false)).not.toThrow();
   });
 });
+
+describe("#80: a real build can't carry Doodle's test STUN stand-in or its test-only signal", () => {
+  it.each([
+    ["NEXT_PUBLIC_E2E_STUN_URL", "stun:127.0.0.1:3479"],
+    ["NEXT_PUBLIC_E2E_STUN_URL", "stun:stun.example.com:3478"],
+    ["NEXT_PUBLIC_E2E_SIGNALS", "1"],
+    ["NEXT_PUBLIC_E2E_SIGNALS", "0"],
+  ])("a production build with %s=%s fails, saying why", (name, value) => {
+    expect(() => checkBuildEnv({ ...REAL, [name]: value }, true)).toThrow(new RegExp(name));
+  });
+
+  it("the browser tests' own build may set them; development isn't checked; a real build without them is fine", () => {
+    const test = {
+      NEXT_PUBLIC_E2E_STUN_URL: "stun:127.0.0.1:3479",
+      NEXT_PUBLIC_E2E_SIGNALS: "1",
+    };
+    expect(() => checkBuildEnv({ ...test, MAGNOLIA_E2E: "1" }, true)).not.toThrow();
+    expect(() => checkBuildEnv(test, false)).not.toThrow();
+    expect(() => checkBuildEnv(REAL, true)).not.toThrow();
+  });
+});

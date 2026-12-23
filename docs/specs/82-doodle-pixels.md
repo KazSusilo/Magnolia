@@ -222,3 +222,12 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
   - **The wand's tint and a selection box's faint wash are in your room colour**, as its outline and handles are
     (the fidelity check: the mockup hard-coded its own blue for all of them, so they matched there; carried over as
     they were, a pink outline held a blue tint).
+- 2026-12-23, after the review and the threat review (the engine):
+  - **An area is read once, with its box** (`decodeAreaBox` works the box out from the counts or the mask's bytes
+    as it reads them: no second scan of the page), and **kept as only its box's pixels**, up to 16 MiB in all
+    (was: 8 whole-page masks). An undo on a page of 150 small fills reads none of them again: 1,667 ms to under
+    1 ms in jsdom. The sync's own check of the bytes still reads each area once on arrival.
+  - **A move without a picture uses one lift canvas** (the box's size each time), not a new one each time it's
+    painted.
+  - **An update that throws** (a canvas that couldn't be made) no longer stops the ones after it: the next one draws
+    the page again from the base.

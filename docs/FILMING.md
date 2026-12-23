@@ -999,7 +999,8 @@ with both pages still ending exactly the same.
 - The owner's two answers: a gentle limit on a partner's fills (5 a second, nothing dropped), and keeping "a click on
   something lifted only places it".
 - After trying it: "like any other editing software". A selection stays, your brush is clipped to it on both
-  screens, and there's no Move tool: Select moves with a drag inside.
+  screens, and there's no Move tool: Select moves with a drag inside. Even an empty box is a selection you can paint
+  inside.
 
 **Show on screen:** two browsers: a house filled in yellow on one, appearing on the other; the wand picking a line,
 dragged and turned with the angle chip; a box selected, then a line drawn right across it showing only inside, on

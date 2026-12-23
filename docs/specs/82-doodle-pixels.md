@@ -94,8 +94,8 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
   (the mockup's).
 - **P17 wand (W):** the bucket's flood and soft edge at the pixel; exactly those pixels selected, shown tinted until
   lifted. An empty pixel with nothing drawn around it: "Nothing to select there".
-- **P18 select (S):** drag a box at least 0.01 of the page each way; a box with nothing drawn in it: "Nothing to
-  select there". **A drag that starts inside your selection moves it** (lifts it: body, corner or turn handle); **a
+- **P18 select (S):** drag a box at least 0.01 of the page each way; a box with nothing drawn in it is a selection
+  too, to paint inside (the owner, 2026-12-23). **A drag that starts inside your selection moves it** (lifts it: body, corner or turn handle); **a
   drag that starts outside makes a new one**; a click outside clears it. Move; a corner resizes round its middle,
   shape kept, at least 0.03 wide; the turn handle turns it, the chip shows the angle in whole degrees, and within
   0.07 rad of 0°, 90°, 180° or 270° it snaps there. Delete or Backspace: a `cut` (lifted or not: what was in the box
@@ -126,6 +126,11 @@ your partner never sees it and it never limits their tools.
   - the wand picks only pixels inside it (the flood, then only its part inside), and that becomes the selection (a
     click outside: "Nothing to select there", and the selection stays);
   - the colour picker works anywhere, as always.
+  - **An empty box** (nothing drawn in it) is a selection like any other (the owner, 2026-12-23): the brush, eraser,
+    bucket and wand work only inside it. A drag inside it moves the box itself and lifts nothing (nothing is sent, no
+    Undo step: it's only your selection); a corner resizes it the same way; the turn does nothing (it stays upright);
+    it's kept whole on the page. "Nothing to select there" is now only the wand's (on the empty paper, or outside your
+    selection).
   - Only Select shows its handles; with any other tool the selection shows as its outline (and a wand's tint) and
     clicks go through to the page.
 - **Moving it**: with Select, a drag inside lifts it (P18); a press that hasn't moved 3 px yet lifts nothing (a click
@@ -271,7 +276,7 @@ spec (each also in Changes):
 | P15               | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo)                                                                                                                                                                                                                                                                                                               |
 | P16               | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | P17               | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| P18               | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                                                                                                                                                                                                                                                                                                                                    |
+| P18               | web unit (box minimum 0.01, an empty box a selection, lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                                                                                                                                                                                                                                                                                                                                     |
 | P19               | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | P20               | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | P15–P18 rate      | web unit `sync82rate` (a crafted burst of 50: 5 at once then 5 a second, evenly, at most 5 reads in any second after the first, in order, the last lands; fills at 4 a second never wait; your own never wait; cuts and moves count, pictures and lines don't; the guest keeps the host's order, my numbers wait behind held fills; a page waits its turn; 300 and 8 MiB waiting at most; a reconnect loses nothing)                                                                                                                                                                                                                                                                                          |
@@ -294,8 +299,10 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
   - Decided while specifying (the closest to the request, for the owner to see): Enter and a click outside the page
     place what's lifted but keep the selection; Delete keeps the selection where the cut was; adding a picture
     replaces the selection; on a touch screen "Place it" on a selection that hasn't moved clears it (no keyboard for
-    Ctrl/Cmd+D); your partner's live view of a wand-clipped line is clipped to its box until you let go; an empty
-    box still says "Nothing to select there".
+    Ctrl/Cmd+D); your partner's live view of a wand-clipped line is clipped to its box until you let go.
+  - The owner's answer, 2026-12-23: **an empty box is a selection** you can paint inside ("Nothing to select there"
+    is now only the wand's). Decided for it: a drag inside moves the empty box and lifts nothing, a corner resizes
+    it, the turn does nothing, and it stays whole on the page.
   - After the reviews: Undo follows the move by its id (two moves then two Undos, or a pinch between, used to leave the
     selection behind); a click with no drag no longer lifts (it used to send a `move` that went nowhere); a placed
     turned box shows as a wand selection does (its pixels tinted, in an upright box), with no new look.
@@ -331,7 +338,7 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
     toast.
   - **The heavy allowance is checked before the action is made**, so a refused one leaves nothing behind.
   - **The wand's "Nothing to select there"** shows when what it would pick holds no drawn pixel (the empty paper);
-    Select's when its box holds none.
+    (Select's, when its box held none, until the owner's answer of 2026-12-23: an empty box is now a selection.)
   - **The picker's toast** shows when the tool is picked, by its button or by I.
   - **`]` at the biggest preset stays there** (the fold-ins, "after the review of the late changes" in #80's
     Changes).

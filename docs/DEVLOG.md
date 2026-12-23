@@ -2315,6 +2315,8 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
    with no drag lifted the selection, so placing it sent a move that went nowhere; now only a real drag lifts. The
    threat review found nothing to fix (a crafted clip is checked like a fill's; nothing can bill) and two tests to
    add. The fidelity check: no new look, but a placed turned box now shows as a wand selection does, now in the spec.
+10. The owner's answer to the last question: an empty box is a selection too, to paint inside. A drag inside one moves
+    the box itself (nothing to lift, nothing sent), and "Nothing to select there" is now only the wand's.
 
 **Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,106, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review

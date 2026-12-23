@@ -268,7 +268,7 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
   eraser, bucket and wand work only inside it, and a drag inside moves it: no Move tool. Exact in
   [82-doodle-pixels.md](82-doodle-pixels.md), "Your selection".) On a touch screen a small icon-only bar:
   "Place it", "Delete what's selected" (for a picture: "Take the picture away"), "Leave it where it was". An empty
-  box: "Nothing to select there".
+  box is a selection too, to paint inside (the owner, 2026-12-23; was "Nothing to select there").
   - Sent as its pixels (a PNG, at most 2 MB). A bigger one (a box full of photos) is sent as the box or mask instead,
     and each screen cuts it from its own page at that point in the order (identical except P7's stroke edges).
 - **P19. Pictures in: Add picture, paste, drop.** Add picture (a file chooser for images), Ctrl/Cmd+V of an image, or a

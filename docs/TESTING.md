@@ -650,7 +650,7 @@ is told as a leave. There are also tests for the 2 s boundary, Stop, your partne
 stopped nothing, and a newer shoot stopped by someone else or for another reason. Mutations: 10 planted, 8 caught.
 The other 2 are equivalent: an unset time already compares false, and the sender's check of the reason is backed by
 the leave's. Whether the Playwright 1.66 upgrade (#77) changed the order can't be told. Every run of this branch had
-it, and `main` has had one camera-lane run on it (green).
+it, and `main` has had one camera-lane run on it (green). With the fix, the camera lane passed on CI with nothing retried (P20 on its first try).
 
 The same machine's `analytics52.spec.ts:42` timed out once at 120 s and passed on its retry. It's a different
 cause: Persephone's page shows Theodora's layout pick but "Waiting for Theodora", so Theodora's Select never

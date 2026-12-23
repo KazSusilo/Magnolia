@@ -2323,10 +2323,12 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
     bound failed the same way (a whole-page flood, 15 ms plain, 1.15 s on CI against 1 s). Wall-clock checks were the
     root problem, so every one this PR added is now a count of work (pixels read, pixels put down, text made, bytes
     inflated, header steps), the same on any machine, each shown to catch a planted second scan or quadratic loop.
+12. The owner tried it again: a click off the page (the grey round it) with Select or the wand now clears the
+    selection, placing anything lifted first as one action. With the other tools it's as before.
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and
-the owner's selection changes. Mutations: 252 planted across the shared rules, the sync, the engine, the pictures, the
-screen, the review fixes, the owner's fill limit, the clipped strokes, the selection and the work bounds, 243 caught, 9 equivalent
-(they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 28, all passing
+the owner's selection changes. Mutations: 259 planted across the shared rules, the sync, the engine, the pictures, the
+screen, the review fixes, the owner's fill limit, the clipped strokes, the selection and the work bounds, 250 caught, 9 equivalent
+(they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 30, all passing
 but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome only on CI).

@@ -103,6 +103,19 @@ interface IncomingPixels {
   parts: Uint8Array[];
 }
 
+/**
+ * #82, the owner (2026-12-23): what my partner sent, waiting to go on my page because their fills, cuts and moves are
+ * over 5 a second. Everything after the first one waits behind it (actions, numbers, a page), so nothing changes order.
+ */
+type Held =
+  | { act: Extract<DoodleMessage, { t: "act" }> }
+  | { num: Extract<DoodleMessage, { t: "num" }> }
+  | { page: { seq: number; paper: Paper; png: Uint8Array<ArrayBuffer> } };
+/** The pixel-area actions: each one reads an area on my screen (a fill's, a wand's cut or move). */
+const readsArea = (a: DoodleAction) => a.k === "fill" || a.k === "cut" || a.k === "move";
+const heldBytes = (h: Held) =>
+  "act" in h ? heavyLength(h.act.a) : "page" in h ? h.page.png.byteLength : 0;
+
 interface IncomingPage {
   seq: number;
   paper: Paper;
@@ -163,6 +176,15 @@ export class DoodleSync implements DoodleSyncLike {
   private freeHeavyIn = 0;
   /** #82: my waiting pixels were full (8 MiB) at this many bytes: the pixel tools wait until it drops. */
   private fullAt: number | null = null;
+  /**
+   * #82, the owner: my partner's fills, cuts and moves go on at most 5 a second after a burst of 5 (a token bucket,
+   * kept across connections); what's over waits here, in order (at most 300 things and 8 MiB).
+   */
+  private held: Held[] = [];
+  private heldSize = 0;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private areaTokens: number = LIMITS.doodlePartnerAreaBurst;
+  private tokensAt = -Infinity;
 
   // My stroke and pointer.
   private stroke: MyStroke | null = null;
@@ -541,6 +563,7 @@ export class DoodleSync implements DoodleSyncLike {
     this.outbox = [];
     this.incoming = null;
     this.pixelsIn = null;
+    this.dropHeld();
     this.early = [];
     this.earlyBytes = 0;
     this.earlyDropped = 0;
@@ -721,20 +744,10 @@ export class DoodleSync implements DoodleSyncLike {
           this.pixelsIn = { m, need, got: 0, parts: [] };
           return this.progress();
         }
-        return this.takeAct(m);
+        return this.land({ act: m });
       }
-      case "num": {
-        // (Numbers for my own actions come no faster than I make them; ones that change nothing are counted.)
-        const r = this.ledger.receive(m);
-        if (!r.changed) {
-          if (this.freeIn > 0) this.freeIn--;
-          else if (this.count("live") === "cut") return;
-        }
-        this.out(...r.send);
-        this.progress();
-        if (r.changed) this.changed();
-        return;
-      }
+      case "num":
+        return this.land({ num: m });
       case "page": {
         const verdict = this.count("catchUp");
         if (verdict === "cut") return;
@@ -749,6 +762,79 @@ export class DoodleSync implements DoodleSyncLike {
         return this.progress();
       }
     }
+  }
+
+  /**
+   * #82, the owner: what changes my page arrives here, in order. My partner's fills, cuts and moves go on at most 5 a
+   * second after a burst of 5; anything after one that's waiting waits too. Past 300 waiting, or 8 MiB, the oldest
+   * goes on at once (so what waits stays bounded; nothing is dropped, and it falls back to the 20 a second limit).
+   */
+  private land(h: Held) {
+    this.held.push(h);
+    this.heldSize += heldBytes(h);
+    while (
+      this.held.length > LIMITS.doodleWaitingActions ||
+      this.heldSize > LIMITS.doodleWaitingHeavyBytes
+    )
+      this.apply(this.held.shift()!);
+    this.release();
+  }
+
+  /** Puts on my page what the budget allows, in order; then waits for the next token. */
+  private release() {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    while (this.held.length) {
+      const h = this.held[0]!;
+      if ("act" in h && readsArea(h.act.a) && !this.takeToken()) {
+        const wait = ((1 - this.areaTokens) * 1000) / LIMITS.doodlePartnerAreasPerSecond;
+        this.heldTimer = setTimeout(() => this.release(), Math.max(1, Math.ceil(wait)));
+        // (Still catching up: what's waiting is on its way, so it isn't a stall.)
+        return this.progress();
+      }
+      this.apply(this.held.shift()!);
+    }
+  }
+
+  private takeToken(): boolean {
+    const now = this.deps.now();
+    const rate = LIMITS.doodlePartnerAreasPerSecond / 1000;
+    this.areaTokens = Math.min(
+      LIMITS.doodlePartnerAreaBurst,
+      this.areaTokens + Math.max(0, now - this.tokensAt) * rate,
+    );
+    this.tokensAt = now;
+    if (this.areaTokens < 1) return false;
+    this.areaTokens--;
+    return true;
+  }
+
+  private apply(h: Held) {
+    this.heldSize -= heldBytes(h);
+    if ("act" in h) return this.takeAct(h.act);
+    if ("num" in h) return this.takeNum(h.num);
+    return this.takePage(h.page.seq, h.page.paper, h.page.png);
+  }
+
+  /** What's waiting is for this connection: a new one starts with hellos, and it all comes again. */
+  private dropHeld() {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    this.held = [];
+    this.heldSize = 0;
+  }
+
+  /** A number for one of my own actions. */
+  private takeNum(m: Extract<DoodleMessage, { t: "num" }>) {
+    // (Numbers for my own actions come no faster than I make them; ones that change nothing are counted.)
+    const r = this.ledger.receive(m);
+    if (!r.changed) {
+      if (this.freeIn > 0) this.freeIn--;
+      else if (this.count("live") === "cut") return;
+    }
+    this.out(...r.send);
+    this.progress();
+    if (r.changed) this.changed();
   }
 
   /** A finished action from my partner (with its bytes, for a pixel action), into the numbered list. */
@@ -776,7 +862,7 @@ export class DoodleSync implements DoodleSyncLike {
       bin.set(p, at);
       at += p.byteLength;
     }
-    this.takeAct({ ...inc.m, a: { ...inc.m.a, bin } as DoodleAction });
+    this.land({ act: { ...inc.m, a: { ...inc.m.a, bin } as DoodleAction } });
   }
 
   /**
@@ -787,7 +873,7 @@ export class DoodleSync implements DoodleSyncLike {
     const inc = this.pixelsIn!;
     this.pixelsIn = null;
     if (this.count("live") === "cut") return;
-    this.takeAct({ ...inc.m, a: { ...inc.m.a, bin: new Uint8Array(0) } as DoodleAction });
+    this.land({ act: { ...inc.m, a: { ...inc.m.a, bin: new Uint8Array(0) } as DoodleAction } });
   }
 
   private pageBytes(bytes: Uint8Array) {
@@ -809,6 +895,13 @@ export class DoodleSync implements DoodleSyncLike {
       at += p.byteLength;
     }
     if (!isPagePng(all) || !this.ledger.wantsPage(inc.seq)) return void this.count("live");
+    this.land({ page: { seq: inc.seq, paper: inc.paper, png: all } });
+  }
+
+  /** A whole page from my partner, in its turn (#82: after anything of theirs waiting before it). */
+  private takePage(seq: number, paper: Paper, all: Uint8Array<ArrayBuffer>) {
+    if (!this.ledger.wantsPage(seq)) return;
+    const inc = { seq, paper };
     const sends = this.ledger.loadPage(inc.seq, inc.paper);
     const png = new Blob([all], { type: "image/png" });
     this.setBase(png);

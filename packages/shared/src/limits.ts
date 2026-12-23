@@ -332,6 +332,13 @@ export const LIMITS = {
   doodleFilePixels: 40_000_000,
   /** Your waiting actions' pixels (areas and pictures), at most: then the pixel tools wait (#82). */
   doodleWaitingHeavyBytes: 8 * 1024 * 1024,
+  /**
+   * A partner's pixel-area actions (fills, cuts and moves: each one reads an area on your screen) go on your page at
+   * most this many a second, after a burst of this many at once (a token bucket); more wait in order and go on as the
+   * budget allows (the owner, 2026-12-23). What waits is at most `doodleWaitingActions` and `doodleWaitingHeavyBytes`.
+   */
+  doodlePartnerAreasPerSecond: 5,
+  doodlePartnerAreaBurst: 5,
 
   // --- Later PRs ---
   /** Stop handing out TURN relay credentials past this much monthly egress. */

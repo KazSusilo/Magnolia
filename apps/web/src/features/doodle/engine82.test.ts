@@ -562,13 +562,27 @@ describe("#82 P19: pictures are opened one at a time and not kept (at most 4)", 
 });
 
 describe("#82: areas read back aren't all kept", () => {
-  it("at most 8 at once (each is 1.9 MB), however many fills", async () => {
+  it("at most 8 whole-page ones at once (each is 1.9 MB), however many fills; small ones are all kept", async () => {
+    // (After the review: kept by their bytes, 16 MiB, not by how many; engine82cost.test.ts has the rest.)
     const r = await ready();
+    const page = areaBytes(rectMask({ x: 0, y: 0, w: W, h: H }));
     const fills = Array.from({ length: 12 }, (_, n) =>
-      fill(n + 1, n + 1, rectMask({ x: n, y: 0, w: 1, h: 1 }), "#ef4444", false),
+      entry(n + 1, n + 1, {
+        k: "fill",
+        colour: "#ef4444",
+        under: false,
+        area: page.byteLength,
+        bin: page,
+      }),
     );
     await r.engine.update(view({ entries: fills }));
     expect((r.engine as unknown as { areas: Map<unknown, unknown> }).areas.size).toBe(8);
+    const small = await ready();
+    const tiny = Array.from({ length: 12 }, (_, n) =>
+      fill(n + 1, n + 1, rectMask({ x: n, y: 0, w: 1, h: 1 }), "#ef4444", false),
+    );
+    await small.engine.update(view({ entries: tiny }));
+    expect((small.engine as unknown as { areas: Map<unknown, unknown> }).areas.size).toBe(12);
   });
 });
 

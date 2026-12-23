@@ -1,6 +1,6 @@
 import {
   areaBox,
-  decodeArea,
+  decodeAreaBox,
   decodePoints,
   DOODLE_H,
   DOODLE_W,
@@ -147,8 +147,13 @@ export interface PageEngineOptions {
 
 /** #82 P19: at most this many opened pictures are kept (the rest are closed; a redraw opens them again). */
 export const PICTURES_KEPT = 4;
-/** And at most this many areas read back (1.9 MB each). */
-export const AREAS_KEPT = 8;
+/**
+ * And at most this many bytes of areas read back, each kept as only its box's pixels (one byte each): a page of many
+ * small fills stays kept (an undo reads none of them again); a whole-page one is 1.9 MB, so 8 of those.
+ */
+export const AREA_BYTES_KEPT = 16 * 1024 * 1024;
+/** What a kept area costs besides its pixels (so even many tiny or unreadable ones are bounded). */
+const AREA_OVERHEAD = 64;
 
 const defaultCanvas = (w: number, h: number) => {
   const c = document.createElement("canvas");
@@ -173,7 +178,7 @@ const defaultToPng = (c: HTMLCanvasElement) =>
 
 type StrokeAction = Extract<DoodleAction, { k: "stroke" }>;
 type PlacedAction = Extract<DoodleAction, { k: "pic" | "move" }>;
-/** An area read back: its pixels and their box. */
+/** An area read back: its box, and its pixels in the box (1 = in it, one byte a pixel, `box.w` a row). */
 interface Area {
   mask: Uint8Array;
   box: PixelBox;
@@ -183,6 +188,19 @@ type Taken = { box: PixelBox; area?: undefined } | { box: PixelBox; area: Area }
 /** Whether painting the entry may wait for a picture to open. */
 const opensPicture = (a: DoodleAction) => a.k === "pic" || (a.k === "move" && a.img !== undefined);
 const keyOf = (e: Entry) => `${e.by}:${e.id}`;
+/** No entry's key: what's drawn after an update that threw, so the next one draws from the base again. */
+const BROKEN = "broken";
+
+/** A full-page mask's pixels in its box only (what's kept: `box.w × box.h` bytes, not the page's 1.9 MB). */
+function cropped(mask: Uint8Array, box: PixelBox): Area {
+  const out = new Uint8Array(box.w * box.h);
+  for (let yy = 0; yy < box.h; yy++) {
+    const from = (box.y + yy) * DOODLE_W + box.x;
+    out.set(mask.subarray(from, from + box.w), yy * box.w);
+  }
+  return { mask: out, box };
+}
+const keptBytes = (a: Area | null) => AREA_OVERHEAD + (a ? a.mask.byteLength : 0);
 
 export class PageEngine implements PageEngineLike {
   /** Merged-in picture: never re-drawn from entries. */
@@ -213,18 +231,21 @@ export class PageEngine implements PageEngineLike {
   private readonly pictures = new Map<DoodleAction, OpenPicture>();
   /** Pictures open one at a time: each waits for the one before. */
   private pictureTurn: Promise<unknown> = Promise.resolve();
-  /** Areas read back, the most recently used last (at most AREAS_KEPT). */
+  /** Areas read back, the most recently used last (at most AREA_BYTES_KEPT of them). */
   private readonly areas = new Map<DoodleAction, Area | null>();
+  private areaBytes = 0;
   /** Actions already reported as bad (once each). */
   private readonly reported = new WeakSet<DoodleAction>();
   /** The page-sized canvas an area is put down on in its colour, and what's on it now. */
   private patch: HTMLCanvasElement | null = null;
   private patchHolds: { mask: Uint8Array; colour: string } | null = null;
+  /** A move's copy of what it takes (one, the box's size each time). */
+  private liftLayer: HTMLCanvasElement | null = null;
   private pick: HTMLCanvasElement | null = null;
   private hideLayer: HTMLCanvasElement | null = null;
   private redrawLayer: HTMLCanvasElement | null = null;
-  /** The boxes of areas hidden while placing (the same one, frame after frame). */
-  private readonly hiddenBoxes = new WeakMap<Uint8Array, PixelBox | null>();
+  /** Areas hidden while placing, read (the same one, frame after frame). */
+  private readonly hiddenAreas = new WeakMap<Uint8Array, Area | null>();
 
   constructor(options: PageEngineOptions = {}) {
     this.opts = {
@@ -246,7 +267,14 @@ export class PageEngine implements PageEngineLike {
       const v = this.wanted;
       if (!v) return;
       this.wanted = null;
-      await this.apply(v);
+      try {
+        await this.apply(v);
+      } catch {
+        // Something that can't happen with real canvases did (one couldn't be made): the drawing may be half done,
+        // so the next update draws it again from the base; and the updates after this one still come.
+        this.drawn = [BROKEN];
+        this.liveDirty = true;
+      }
     });
     return this.queue;
   }
@@ -313,7 +341,8 @@ export class PageEngine implements PageEngineLike {
     await this.queue;
     const taken = this.taken(sel);
     if (!taken) return new Uint8Array(0);
-    const blob = await this.opts.toPng(this.lift(this.drawing, taken));
+    const c = this.opts.makeCanvas(taken.box.w, taken.box.h, "lift");
+    const blob = await this.opts.toPng(this.lift(this.drawing, taken, c));
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -451,7 +480,7 @@ export class PageEngine implements PageEngineLike {
         if (!taken) return this.bad(a);
         if (a.img === undefined) {
           // D10: lifted from this page, at this point in the order, before it's cut.
-          const copy = this.lift(c, taken);
+          const copy = this.lift(c, taken, this.liftCanvas(taken.box));
           this.cut(ctx, taken);
           drawPlaced(ctx, copy, a);
           return;
@@ -482,14 +511,15 @@ export class PageEngine implements PageEngineLike {
       this.areas.set(a, kept);
       return kept;
     }
-    let area: Area | null = null;
-    if (bytes && bytes.byteLength === len) {
-      const mask = decodeArea(bytes);
-      const box = mask && areaBox(mask);
-      if (mask && box) area = { mask, box };
-    }
+    const read = bytes && bytes.byteLength === len ? decodeAreaBox(bytes) : null;
+    const area = read && cropped(read.mask, read.box);
     this.areas.set(a, area);
-    while (this.areas.size > AREAS_KEPT) this.areas.delete(this.areas.keys().next().value!);
+    this.areaBytes += keptBytes(area);
+    while (this.areaBytes > AREA_BYTES_KEPT && this.areas.size > 1) {
+      const [old, kept] = this.areas.entries().next().value!;
+      this.areas.delete(old);
+      this.areaBytes -= keptBytes(kept);
+    }
     return area;
   }
 
@@ -503,17 +533,13 @@ export class PageEngine implements PageEngineLike {
   /** A selection the screen gives (a box, or a mask). */
   private taken(sel: PixelSelection): Taken | null {
     if ("box" in sel) return { box: sel.box };
-    const box = this.boxOfHidden(sel.mask);
-    return box && { box, area: { mask: sel.mask, box } };
-  }
-
-  private boxOfHidden(mask: Uint8Array) {
-    let box = this.hiddenBoxes.get(mask);
-    if (box === undefined) {
-      box = areaBox(mask);
-      this.hiddenBoxes.set(mask, box);
+    let area = this.hiddenAreas.get(sel.mask);
+    if (area === undefined) {
+      const box = areaBox(sel.mask);
+      area = box && cropped(sel.mask, box);
+      this.hiddenAreas.set(sel.mask, area);
     }
-    return box;
+    return area && { box: area.box, area };
   }
 
   /** Puts an area's pixels on the patch in a colour, fully opaque (only its box; the same one isn't put down twice). */
@@ -528,17 +554,15 @@ export class PageEngine implements PageEngineLike {
     const g = parseInt(colour.slice(3, 5), 16);
     const b = parseInt(colour.slice(5, 7), 16);
     const d = img.data;
-    for (let yy = 0; yy < bh; yy++) {
-      const row = (y + yy) * DOODLE_W + x;
-      for (let xx = 0; xx < w; xx++)
-        if (area.mask[row + xx]) {
-          const k = (yy * w + xx) * 4;
-          d[k] = r;
-          d[k + 1] = g;
-          d[k + 2] = b;
-          d[k + 3] = 255;
-        }
-    }
+    const m = area.mask;
+    for (let i = 0; i < m.length; i++)
+      if (m[i]) {
+        const k = i * 4;
+        d[k] = r;
+        d[k + 1] = g;
+        d[k + 2] = b;
+        d[k + 3] = 255;
+      }
     pc.putImageData(img, x, y);
     this.patchHolds = { mask: area.mask, colour };
     return p;
@@ -565,10 +589,21 @@ export class PageEngine implements PageEngineLike {
     else ctx.clearRect(t.box.x, t.box.y, t.box.w, t.box.h);
   }
 
-  /** A copy of a canvas's pixels in a selection's box (an area: only its pixels), the box's size. */
-  private lift(from: HTMLCanvasElement, t: Taken): HTMLCanvasElement {
+  /** The one canvas a move's copy is made on, the box's size and empty. */
+  private liftCanvas(box: PixelBox): HTMLCanvasElement {
+    const l = this.liftLayer;
+    if (!l) return (this.liftLayer = this.opts.makeCanvas(box.w, box.h, "lift"));
+    // (A new size empties it.)
+    if (l.width !== box.w || l.height !== box.h) {
+      l.width = box.w;
+      l.height = box.h;
+    } else this.ctx(l).clearRect(0, 0, box.w, box.h);
+    return l;
+  }
+
+  /** A copy of a canvas's pixels in a selection's box (an area: only its pixels), on `l` (empty, the box's size). */
+  private lift(from: HTMLCanvasElement, t: Taken, l: HTMLCanvasElement): HTMLCanvasElement {
     const { x, y, w, h } = t.box;
-    const l = this.opts.makeCanvas(w, h, "lift");
     const lc = this.ctx(l);
     lc.drawImage(from, x, y, w, h, 0, 0, w, h);
     if (t.area) {

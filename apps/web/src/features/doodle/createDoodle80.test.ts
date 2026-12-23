@@ -54,4 +54,19 @@ describe("#80: createDoodle, the sync and the engine joined up", () => {
     expect(png).toHaveBeenCalledWith(entries);
     made.sync.destroy();
   });
+
+  it("#82: pixels from your partner that the engine can't draw are counted by the sync (toward the cut-off)", () => {
+    const bad = vi.spyOn(DoodleSync.prototype, "badPixels");
+    const room = fakeDoodleRoom("host", { partner: false });
+    const made = createDoodle({
+      code: "ABCDEF",
+      you: "host",
+      page: 7,
+      connection: asConnection(room),
+    })!;
+    expect(bad).not.toHaveBeenCalled();
+    made.engine.onBadPixels?.();
+    expect(bad).toHaveBeenCalledTimes(1);
+    made.sync.destroy();
+  });
 });

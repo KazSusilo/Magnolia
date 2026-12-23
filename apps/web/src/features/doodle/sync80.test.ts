@@ -1563,7 +1563,7 @@ describe("#80 review: what arrives before the device copy has loaded is capped",
     expect(w.guest.sync.earlyQueued().messages).toBe(0);
   });
 
-  it("at most an honest catch-up's worth of messages wait (about 1,350)", async () => {
+  it("at most an honest catch-up's worth of messages wait (about 3,390 since #82: the pixels' 16 KiB pieces too)", async () => {
     const gate = new Promise<void>(() => {});
     const inner = memoryCopyStore();
     const slow: DoodleCopyStore = { ...inner, get: async () => (await gate, null) };
@@ -1571,8 +1571,8 @@ describe("#80 review: what arrives before the device copy has loaded is capped",
     for (let i = 0; i < 5000; i++) send("x");
     await settle();
     const q = w.guest.sync.earlyQueued();
-    expect(q.messages).toBeGreaterThanOrEqual(1300);
-    expect(q.messages).toBeLessThanOrEqual(1400);
+    expect(q.messages).toBeGreaterThanOrEqual(3300);
+    expect(q.messages).toBeLessThanOrEqual(3400);
   });
 
   it("an honest catch-up's burst that arrives before the copy loads is all used, never cut off", async () => {

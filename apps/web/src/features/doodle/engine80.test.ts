@@ -301,6 +301,7 @@ function view(over: Partial<DoodleView> = {}): DoodleView {
     status: "connected",
     cutOff: false,
     waitingFull: false,
+    pixelsFull: false,
     canUndo: false,
     canRedo: false,
     ...over,

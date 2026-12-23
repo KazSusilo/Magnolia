@@ -136,20 +136,23 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 
 ## Known gaps and when they get covered
 
-| Gap                                                                                                             | Covered by                                                    | When                       |
-| --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | -------------------------- |
-| Video on Safari / iPhone                                                                                        | Hand-testing (Playwright's Safari has no test camera)         | Deploy PR (real devices)   |
-| Layouts changing by accident                                                                                    | Screenshot comparison tests                                   | Once the booth UI settles  |
-| Real iPhones, mobile data, strict networks                                                                      | Manual release checklist on real devices                      | Before v1.0                |
-| Many users at once                                                                                              | Load test against the realtime server                         | Before v1.0                |
-| Attacks on the live site                                                                                        | OWASP ZAP scan + manual attack pass                           | Deploy PR                  |
-| Bugs nobody thought of                                                                                          | Error monitoring in production                                | At launch                  |
-| Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out | Hand-testing on an iPhone and a laptop (the deploy checklist) | Deploy PR (preview deploy) |
-| Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
-| In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
-| The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
-| The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                     | Checking it against the real account                          | Deploy PR (#42)            |
-| The rate-limit counters' (`Limiter` objects') own awake time (#40)                                              | Cloudflare's dashboard (not measurable locally)               | Deploy PR (#42)            |
+| Gap                                                                                                                  | Covered by                                                      | When                       |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -------------------------- |
+| Video on Safari / iPhone                                                                                             | Hand-testing (Playwright's Safari has no test camera)           | Deploy PR (real devices)   |
+| Layouts changing by accident                                                                                         | Screenshot comparison tests                                     | Once the booth UI settles  |
+| Real iPhones, mobile data, strict networks                                                                           | Manual release checklist on real devices                        | Before v1.0                |
+| Many users at once                                                                                                   | Load test against the realtime server                           | Before v1.0                |
+| Attacks on the live site                                                                                             | OWASP ZAP scan + manual attack pass                             | Deploy PR                  |
+| Bugs nobody thought of                                                                                               | Error monitoring in production                                  | At launch                  |
+| Video, sound and the glow on Safari / iPhone; Safari's camera prompt; "Tap to hear"; the camera light going out      | Hand-testing on an iPhone and a laptop (the deploy checklist)   | Deploy PR (preview deploy) |
+| Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                      | Hand-testing on real phones                                     | Deploy PR                  |
+| In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                     | Hand-testing                                                    | Deploy PR                  |
+| The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                               | Hand-testing                                                    | Deploy PR                  |
+| Doodle over Cloudflare's real STUN (the browser tests use a local stand-in instead, #80)                             | Two real iPhones (Safari) drawing on a preview deploy           | Before Doodle is live      |
+| Doodle's pictures on real phones (#82): HEIC-shot photos saved as JPEG, iOS canvas memory, paste on a phone          | Hand-testing on an iPhone and an Android phone (preview deploy) | Before Doodle is live      |
+| Doodle's two saves byte-for-byte in Firefox (#80's test, Chrome-only on CI): two Firefox windows save one byte apart | Looking at why (Firefox's PNG encoder, or the drawing)          | Part 3                     |
+| The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                          | Checking it against the real account                            | Deploy PR (#42)            |
+| The rate-limit counters' (`Limiter` objects') own awake time (#40)                                                   | Cloudflare's dashboard (not measurable locally)                 | Deploy PR (#42)            |
 
 ### #17 (the Shoot step)
 
@@ -638,7 +641,10 @@ Firefox (0, rightly), and can't tell browsers apart when tests run side by side.
 `data-e2e-link` with the connection's state: each Doodle test waits for "connected" first (missing counts as a
 failure), and its report notes each browser's candidate kinds and the pair it used, never addresses. A real build
 refuses both settings (`buildChecks.ts`), and a test keeps them out of every deploy file. Real connections are
-unchanged; desktop WebKit is confirmed on CI only (never run on the laptop).
+unchanged; desktop WebKit is confirmed on CI only (never run on the laptop). **The gap, plainly:** no browser test
+connects Doodle through Cloudflare's real STUN any more (by design), so the way real people connect, Safari above
+all, is covered only by two real iPhones drawing together on a preview deploy, on one Wi-Fi and on mobile data (the
+Known gaps table above).
 
 **The photobooth's P20 on CI (#80).** "your partner leaving mid-countdown stops it" failed on all 3 tries in two
 runs (camera lane, shard 1/4). Each time Alex's page showed "Sam's camera is off, so the shoot stopped" with "Sam
@@ -660,3 +666,53 @@ look.
 
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.
+
+**Doodle's pixel tools in the browser tests (#82).** `e2e/doodlePixels82.spec.ts` (`@draw @game`, Chrome on CI)
+draws on one screen and reads both pages' pixels in a 64 × 48 grid of counts and checksums: a fill, a pick, a move
+and three pictures (Add picture's file chooser, a paste and a drop) must leave the two screens the same. The fill's
+check for a halo counts near-white pixels inside the filled square (0). P20: every request and web-socket frame from
+the drawer's page is watched while pictures go in; none may be over 8 KB or start like a PNG or JPEG. Each test was
+seen failing on a deliberately broken build (no fill, small letters in "Picked", the corner sent instead of the
+middle, every picture refused). Firefox ran them too on the laptop (3 times each, through a temporary config: its
+lane skips `@game`). `e2e/doodlePicture82.spec.ts` runs our re-saving on a real JPEG with a GPS block in. A paste is
+made up in the page (`ClipboardEvent` with the data put on it directly: Firefox leaves a made-up one's empty).
+
+**Doodle's selection and fill limit (#82, the owner's answers).** The same file's "your selection" tests check that a
+line drawn right across a selected box shows only inside it on both screens, the bucket fills only inside and the box
+stays, the wand inside a box picks only the line's part inside, switching tools keeps it, Esc and Ctrl+D clear it, a
+drag inside moves it and one outside makes a new one. `sync82rate.test.ts` sends a crafted burst of 50 slow-to-read
+fills through two real syncs on fake timers: it counts what lands each second (5, evenly), never timing the reads,
+so it holds under coverage on CI (an earlier version that timed them took 98 s there). In the browser tests, wait for a
+dragged selection to show its lifted pixels ("What you selected") before pressing Enter: Enter only places something
+lifted, and Firefox can be a moment behind. In `Doodle82sel.test.tsx`, a line inside a wand selection is tried until
+it starts (`strokeWhenReady`): the selection's area is worked out in a moment, and a fixed wait was flaky under load.
+Its fake sync keeps a small stack of your action ids, so Undo's "which move made this selection" is tested as the real
+sync answers it (`sync82clip`'s "Undo says which of my actions it took back").
+
+**Fuzz and cost tests need explicit budgets.** CI runs the unit tests under coverage about 4 times slower than a
+laptop does, so a test taking 1.3 s here took 5.2 s there and hit vitest's default 5 s. Make a heavy test cheaper
+first (a small patch where the page's size doesn't matter, masks built only over their box, a seeded generator, fewer
+but well-chosen fuzz cases next to targeted edge cases), never asserting less. Where the work is inherently heavy (a
+whole page is the point), give it an explicit timeout, with a comment saying what it measured here and on CI. To find
+them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s. **Never assert wall-clock
+time** (`performance.now()` or `Date.now()` against a number) in a unit test: CI runs them only under coverage, and
+a whole-page flood that takes 15 ms plainly took 1.15 s there against its 1 s. Say the cost as **work** instead,
+counted through a small test hook, so it's the same on any machine and still catches a second scan or anything
+quadratic (each was mutation-tested by planting one):
+
+- the flood (`floodArea`'s `work.reads`): pixels read, at most 3.25 a page pixel for a whole-page flood (3.0
+  measured) and 1.25 for one inside a ring on a page of lines (1.10);
+- an undo on 150 small fills: the pixels put down (`putImageData`) are exactly their boxes', 150 × 30 × 20, each
+  drawn by its box, nothing read again;
+- the device copy's size: the text `JSON.stringify` makes, under 4 KB for 7 MB of pictures (371 measured);
+- a squeezed bomb (`inflateWork.bytes`): at most the cap, 1,920,001 bytes, inflated;
+- picture headers (`pictureWork.steps`): never more steps than bytes, so never a hang.
+
+**A test that plays a random game rigs the cards it depends on.** #59's "the deck's order never reaches a browser"
+made 6 picks from a shuffled deck; about 1 time in 25 the game ended within them, the room refused the next pick, and
+the test waited until its 15 s timeout (seen on #82's CI). It now rigs six black cards and guesses red, so each pick
+misses and the turn passes; the rest of the deck stays shuffled, which is what it checks. A timeout in a test that
+waits for messages is a hang to find, not a budget to raise.
+
+There's no separate speed lane: nothing here needs a real-speed number that the work bound doesn't already promise.
+The time budgets above are only so a heavy test isn't cut off, never what a test checks.

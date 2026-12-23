@@ -75,6 +75,7 @@ function parts() {
     status: "connecting",
     cutOff: false,
     waitingFull: false,
+    pixelsFull: false,
     canUndo: false,
     canRedo: false,
   };
@@ -86,8 +87,11 @@ function parts() {
     endStroke: vi.fn(),
     dropStroke: vi.fn(),
     pointer: vi.fn(),
-    undo: vi.fn(),
+    undo: vi.fn((): number | null => null),
+    undoNext: vi.fn((): number | null => null),
     redo: vi.fn(),
+    pixels: vi.fn(() => "ok" as const),
+    badPixels: vi.fn(),
     retry: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
@@ -99,6 +103,9 @@ function parts() {
     drawTo: () => {},
     drawingPng: async () => new Blob(),
     savePng: async () => new Blob(),
+    drawingPixels: () => new Uint8ClampedArray(1600 * 1200 * 4),
+    seenColourAt: () => "#ffffff",
+    liftPng: async () => new Uint8Array(0),
   };
   return { sync, engine };
 }

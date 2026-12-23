@@ -2267,3 +2267,69 @@ green runs. The Stacked flake: realtime 940 (1 more, "#80: the tests' own clock"
 piles unbuilt); the CI failure seen on the laptop before (1 of 12 runs of the file under coverage, 10 repeats each),
 none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load. The P20 fix: realtime 949 (9 more, the 2 that show the bug seen failing first); mutations 10 planted, 8
 caught, 2 equivalent.
+
+## 52. Doodle, part 2: the pixel tools and pictures
+
+**When:** PR opened 2026-12-23 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+owner)
+
+**What:** Doodle's paint bucket, colour picker, magic wand and Select (move, resize, turn, Delete), and pictures in by
+Add picture, paste or drop, as the mockup. What they make is worked out once on your screen and sent to your
+partner as pixels (the filled area, the picture), so both pages stay the same, pixel for pixel. Pictures are
+checked and re-saved first (only pixels leave), at most 2 MB, and go only between your two browsers.
+
+**Story beats:**
+
+1. No new product decisions: P15 to P20 were agreed in #80's spec. Writing part 2's spec made them exact: four new
+   kinds in the numbered list (fill, cut, pic, move), their bytes straight after their message, an area as counts
+   or a 1-bit mask (either squeezed), and a heavy allowance (4 MB at once, then 1 MB a minute).
+2. Built as a swarm again: the shared rules and the sync by the lead; the bucket's flood and the engine's painting,
+   and the picture checks, each by its own builder, test-first; the screen carried over from the mockup by the lead.
+   Seven findings from the review of #80's late changes were folded in first.
+3. A small inflate of our own: the browser's can't be stopped part-way, so a squeezed "bomb" could cost a lot to
+   read; ours stops at the real size (about 2 MB of work at most).
+4. The fidelity check found the wand's tint and the selection's wash still the mockup's blue under your own (pink)
+   outline: now all your room colour. The rest matched.
+5. The independent review's high: Redo sent a 2 MB picture again without counting it, so four undo/redos by an honest
+   partner cut the drawing off. Fixed (Redo is counted, and says "One moment" when it has to). Also: a picture pulled
+   far off the page was one the wire refused; a wand click after a move worked on the page as it was before; the
+   device copy dropped everything waiting when pictures filled it.
+6. The threat review: empty or tiny pieces of bytes were kept and never counted (now every piece must be a whole
+   16 KiB); a crafted fill cost the other screen tens of milliseconds and an honest undo on a page of 150 fills took
+   1.7 s (now each area is read once and kept small: 0.7 ms); a GIF could claim a tiny size with a huge first frame.
+   Nothing in part 2 can bill: there's still no relay.
+7. The owner answered the two questions. Yes to a limit on a partner's fills, but gentler than suggested (no
+   cut-off): their fills, cuts and moves now go on your page at most 5 a second after a burst of 5, and the rest wait
+   in order (with everything after them) and go on as the budget allows. Nothing is dropped or reordered; at most 300
+   things and 8 MB wait. A crafted burst of 50 slow-to-read fills now costs at most 10 reads in its first second and
+   5 a second after; fills at 4 a second never wait. And a click on something lifted only places it, as built and as
+   the mockup said.
+8. Then the owner tried it: "like any other editing software". A selection now stays until you clear it (a click
+   outside it with Select, a new one, Esc, or the new Ctrl/Cmd+D), and while it's there the brush, eraser, bucket
+   and wand work only inside it. A line clipped to a box carries the box (a few bytes); one clipped to a wand
+   selection carries its pixels as an area, a pixel action like a fill. No Move tool: with Select a drag inside
+   moves it, and once placed it stays selected round the placed pixels. Undo changes the selection only when it
+   undoes what made it.
+9. The fresh reviews of that: the independent one found Undo kept count by hand, so two moves then two Undos (or a
+   pinch in between) left the selection behind; it now asks the sync which action Undo takes, by its id. And a click
+   with no drag lifted the selection, so placing it sent a move that went nowhere; now only a real drag lifts. The
+   threat review found nothing to fix (a crafted clip is checked like a fill's; nothing can bill) and two tests to
+   add. The fidelity check: no new look, but a placed turned box now shows as a wand selection does, now in the spec.
+10. The owner's answer to the last question: an empty box is a selection too, to paint inside. A drag inside one moves
+    the box itself (nothing to lift, nothing sent), and "Nothing to select there" is now only the wand's.
+11. CI's coverage run is about 4 times slower than the laptop, and three fuzz and cost tests in a row hit the 5 s
+    default there. All of them were measured at once: the cheap ones made cheaper (asserting the same), the inherently
+    heavy ones given a budget with their measured cost in a comment, and the rule written in TESTING. Then a timed
+    bound failed the same way (a whole-page flood, 15 ms plain, 1.15 s on CI against 1 s). Wall-clock checks were the
+    root problem, so every one this PR added is now a count of work (pixels read, pixels put down, text made, bytes
+    inflated, header steps), the same on any machine, each shown to catch a planted second scan or quadratic loop.
+12. The owner tried it again: a click off the page (the grey round it) with Select or the wand now clears the
+    selection, placing anything lifted first as one action. With the other tools it's as before. CI then hit #59's
+    deck test hanging about 1 time in 25 (a shuffled game could end within its 6 picks); it now rigs its cards.
+
+**Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
+first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and
+the owner's selection changes. Mutations: 259 planted across the shared rules, the sync, the engine, the pictures, the
+screen, the review fixes, the owner's fill limit, the clipped strokes, the selection and the work bounds, 250 caught, 9 equivalent
+(they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 30, all passing
+but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome only on CI).

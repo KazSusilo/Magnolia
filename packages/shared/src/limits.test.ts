@@ -118,6 +118,16 @@ describe("limits", () => {
       doodleCopyWriteGapMs: 1000,
       doodleCopyMaxAgeMs: 28_800_000, // 8 h
       doodlePointerPerSecond: 20,
+      // Doodle part 2 (#82): the pixels
+      doodleAreaBytes: 240 * 1024,
+      doodlePictureBytes: 2 * 1024 * 1024,
+      doodlePictureMaxW: 1600,
+      doodlePictureMaxH: 1200,
+      doodleFileBytes: 20 * 1024 * 1024,
+      doodleFilePixels: 40_000_000,
+      doodleWaitingHeavyBytes: 8 * 1024 * 1024,
+      doodlePartnerAreasPerSecond: 5, // the owner, 2026-12-23
+      doodlePartnerAreaBurst: 5,
       // Later PRs
       turnMonthlyCutoffGb: 900,
       turnCredentialTtlSeconds: 7200, // 2 h

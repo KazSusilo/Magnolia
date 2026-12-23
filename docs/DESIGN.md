@@ -673,6 +673,31 @@ Drawing together on one page (the promises in `docs/specs/80-doodle.md`; part 1 
   finished-stroke points every 10 s, 4 page catch-ups an hour; past twice any of them your browser stops listening to
   that partner's drawing for the connection.
 
+### Doodle (#82, part 2)
+
+The pixel tools and pictures (`docs/specs/82-doodle-pixels.md`; still behind the preview switch):
+
+- **Worked out on your screen, sent as pixels:** the paint bucket (tolerance 48 and the mockup's 3 rings of soft
+  edge), the magic wand and Select are worked out from the page as you see it; what they make travels as **pixel
+  actions** (`fill`, `cut`, `pic`, `move`), each one number and one undo. Your partner's browser only paints them,
+  never works them out again, so both screens end the same, pixel for pixel.
+- **Bytes after their message:** an action's heavy part (an area, a picture) follows it on the data channel in whole
+  16 KiB pieces, exactly as many bytes as it said. An area is counts or a 1-bit mask, either squeezed (deflate),
+  at most 240 KiB, read by our own small inflate that stops at the real size (bombs). A picture is a PNG or JPEG,
+  at most 2 MiB and 1600 × 1200.
+- **Pictures are checked and re-saved before anything shows:** PNG, JPEG, GIF or WebP by their first bytes (never
+  SVG), at most 20 MB and 40 megapixels by the header, then redrawn and re-saved (only pixels leave: no place, time
+  or camera), fitted inside 1600 × 1200, at most 2 MiB.
+- **The heavy allowance:** 4 MiB at once, then 1 MiB a minute, per person, counted when you make the action; past
+  twice it your partner's browser stops listening. At most 8 MiB of pixels wait while your partner is away.
+- **Select, as the mockup:** a box or the wand's area; its first drag lifts it into a picture; move, resize from a
+  corner (round its middle, at least 3 % wide), turn (snapping within 0.07 rad of square), Delete, Enter, Esc; a
+  small icon bar on touch screens. The box, its handles and the wand's tint are in your room colour.
+- **Your selection stays** (the owner, after trying part 2) until a click outside it with Select, a new one, Esc or
+  Ctrl/Cmd+D, and while it's there your tools work only inside it: strokes are clipped (a box clip in the stroke's
+  message; a wand clip as its area after it, a pixel action), the bucket and the wand only inside, the picker
+  anywhere. No Move tool: with Select a drag inside moves it; placed, it stays round the placed pixels.
+
 ## 7. Hosting and cost
 
 | Service                                    | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
@@ -1157,3 +1182,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 253 | A copy of the page on each device (IndexedDB, 8 MB, ≤ 1 write a second), cleared on Leave, room end, and after 8 h                    | Nothing kept; a copy on our servers                                       | The owner (D6): a reload keeps the page; nothing new on our side                                                                                                                           |
 | 254 | Doodle's Recent is 9 slots shown from the start, empty ones faint dashed outlines                                                     | Hidden until used, up to 6 (part 1 as first built)                        | The owner couldn't find Recent while trying part 1; the mockup's slots option                                                                                                              |
 | 255 | The eraser keeps its own size (starts Medium), with its own sizes pop-over and a small badge                                          | One size shared with the brush                                            | The owner, after trying part 1: rubbing out wants a different size from drawing                                                                                                            |
+| 256 | Doodle's fills, cuts, pictures and moves travel as pixels (areas and pictures), worked out once on the maker's screen                 | Each screen works out the fill itself                                     | Both screens identical, pixel for pixel; a partner's fill is only painted, never worked out (it can't freeze your screen)                                                                  |
+| 257 | A squeezed area is read by our own small inflate that stops at the real size                                                          | The browser's DecompressionStream; a library                              | It can be stopped part-way, so a bomb costs at most about 2 MB of work; no new package                                                                                                     |
+| 258 | Pictures are re-saved (redrawn) before they show or leave, at most 1600 × 1200 and 2 MiB                                              | Send the file as it is                                                    | No hidden data leaves (a photo's place); the size and kind on the wire are ours                                                                                                            |
+| 259 | The heavy allowance: 4 MiB at once, then 1 MiB a minute, counted when the action is made; cut off past twice it                       | No separate allowance (the action rate only)                              | A relay, when built, carries every byte; honest use is about 2 MB an hour                                                                                                                  |
+| 260 | No Move tool: with Select a drag inside your selection moves it; the selection stays and your tools work inside it                    | A Move tool; a selection that goes with another tool                      | The owner, after trying part 2: "like any other editing software", one tool fewer                                                                                                          |

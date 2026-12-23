@@ -61,6 +61,8 @@ export const PART1_OFF: readonly Unavailable[] = [
   "picture",
   "finish",
 ];
+/** #82: part 2 switches on the pixel tools and pictures; Paper, Clear and Finish wait for part 3. */
+export const PART2_OFF: readonly Unavailable[] = ["paper", "clear", "finish"];
 
 export interface ToolbarProps {
   kind: Kind;

@@ -25,6 +25,7 @@ function fakeSync(over: Partial<DoodleView> = {}) {
     status: "connected",
     cutOff: false,
     waitingFull: false,
+    pixelsFull: false,
     canUndo: false,
     canRedo: false,
     ...over,
@@ -41,8 +42,11 @@ function fakeSync(over: Partial<DoodleView> = {}) {
     endStroke: vi.fn(),
     dropStroke: vi.fn(),
     pointer: vi.fn(),
-    undo: vi.fn(),
+    undo: vi.fn((): number | null => null),
+    undoNext: vi.fn((): number | null => null),
     redo: vi.fn(),
+    pixels: vi.fn(() => "ok" as const),
+    badPixels: vi.fn(),
     retry: vi.fn(),
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
@@ -63,6 +67,9 @@ function fakeEngine() {
     drawTo: vi.fn(),
     drawingPng: vi.fn(async () => png),
     savePng: vi.fn(async () => png),
+    drawingPixels: vi.fn(() => new Uint8ClampedArray(1600 * 1200 * 4)),
+    seenColourAt: vi.fn(() => "#ffffff"),
+    liftPng: vi.fn(async () => new Uint8Array(0)),
   } satisfies PageEngineLike;
 }
 
@@ -564,13 +571,7 @@ describe("P14: the keys", () => {
     expect(screen.queryByText(/on your screen only/)).toBeNull();
   });
 
-  it("part 1: G, S, I and W do nothing (their tools are parts 2's)", () => {
-    const { sync, canvas } = setup();
-    for (const k of ["g", "s", "i", "w"]) key(k);
-    expect(brushButton()).toHaveAttribute("aria-pressed", "true");
-    fireEvent.pointerDown(canvas, at(0.5, 0.5));
-    expect(sync.startStroke).toHaveBeenCalledWith("brush", "#7c5cff", 18, [0.5, 0.5]);
-  });
+  // (Part 1's "G, S, I and W do nothing" went with #82: they pick their tools, Doodle82.test.tsx.)
 });
 
 describe("P8: Undo and Redo, from the view", () => {
@@ -748,19 +749,10 @@ describe("P13: Save as picture", () => {
   });
 });
 
-describe("part 1: the tools of parts 2 and 3 are shown but switched off", () => {
-  it("Select, the bucket, the colour picker, the wand, Paper, Clear, Add picture and Finish", () => {
+describe("the tools of part 3 are shown but switched off (part 2's came on with #82)", () => {
+  it("Paper, Clear and Finish", () => {
     setup();
-    for (const name of [
-      "Select",
-      "Paint bucket",
-      "Colour picker",
-      "Magic wand",
-      "Paper",
-      "Clear the page",
-      "Add picture",
-      "Finish",
-    ])
+    for (const name of ["Paper", "Clear the page", "Finish"])
       expect(screen.getByRole("button", { name })).toBeDisabled();
   });
 });

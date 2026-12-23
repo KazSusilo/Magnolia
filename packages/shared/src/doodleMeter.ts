@@ -9,13 +9,16 @@ import { LIMITS } from "./limits";
  * finished action is one "action" (and a stroke's points are "actionPoints", per 10 s); a whole page is one "catchUp"; a request (part 3) is one "request". Anything that
  * doesn't even parse should be counted as one "live", so a stream of garbage gets cut off too.
  */
-export type DoodleMeterKind = "live" | "points" | "action" | "actionPoints" | "catchUp" | "request";
+export type DoodleMeterKind =
+  "live" | "points" | "action" | "actionPoints" | "catchUp" | "request" | "heavy";
+/** The kinds counted in sliding windows (the heavy allowance is a bucket: so much at once, then so much a minute). */
+type WindowKind = Exclude<DoodleMeterKind, "heavy">;
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * 1000;
 
 /** Each kind's allowance: so many in a sliding window. */
-const RULES: Record<DoodleMeterKind, { limit: number; windowMs: number }> = {
+const RULES: Record<WindowKind, { limit: number; windowMs: number }> = {
   live: { limit: LIMITS.doodleLiveMessagesPerSecond, windowMs: SECOND },
   points: { limit: LIMITS.doodleLivePointsPerSecond, windowMs: SECOND },
   action: { limit: LIMITS.doodleActionsPerSecond, windowMs: SECOND },
@@ -28,6 +31,44 @@ const RULES: Record<DoodleMeterKind, { limit: number; windowMs: number }> = {
 };
 /** On top of 4 an hour, a whole page at most once each time the channel opens. */
 const CATCH_UPS_PER_CONNECTION = 1;
+
+/**
+ * The heavy allowance (#82 P12): the bytes of areas and pictures, at most 4 MiB at once, then 1 MiB a minute (a
+ * bucket that holds 4 MiB and fills again at 1 MiB a minute). `factor` 2 is the cut-off's twice.
+ */
+class Bucket {
+  private tokens: number;
+  private at: number;
+  constructor(
+    now: number,
+    private readonly factor = 1,
+  ) {
+    this.tokens = this.cap();
+    this.at = now;
+  }
+  private cap() {
+    return LIMITS.doodleHeavyBurstBytes * this.factor;
+  }
+  private fill(now: number) {
+    const rate = (LIMITS.doodleHeavyBytesPerMinute * this.factor) / 60_000;
+    this.tokens = Math.min(this.cap(), this.tokens + Math.max(0, now - this.at) * rate);
+    this.at = now;
+  }
+  /** Takes n if there's room (true); otherwise takes nothing (false). */
+  take(now: number, n: number): boolean {
+    this.fill(now);
+    if (n > this.tokens) return false;
+    this.tokens -= n;
+    return true;
+  }
+  /** Takes n, as far as there's room (what arrived arrived). True if it all fitted. */
+  drain(now: number, n: number): boolean {
+    this.fill(now);
+    const fits = n <= this.tokens;
+    this.tokens = Math.max(0, this.tokens - n);
+    return fits;
+  }
+}
 
 /** A sliding window: what happened when, and how much. */
 class Window {
@@ -46,15 +87,21 @@ class Window {
 
 export class DoodleMeter {
   private readonly now: () => number;
-  private readonly mine = new Map<DoodleMeterKind, Window>();
-  private readonly theirs = new Map<DoodleMeterKind, Window>();
+  private readonly mine = new Map<WindowKind, Window>();
+  private readonly theirs = new Map<WindowKind, Window>();
   /** Whole pages this connection (mine and theirs). */
   private myPagesNow = 0;
   private theirPagesNow = 0;
   private cut = false;
+  private readonly myHeavy: Bucket;
+  private readonly theirHeavy: Bucket;
+  private readonly theirHeavyCut: Bucket;
 
   constructor({ now }: { now: () => number }) {
     this.now = now;
+    this.myHeavy = new Bucket(now());
+    this.theirHeavy = new Bucket(now());
+    this.theirHeavyCut = new Bucket(now(), LIMITS.doodleCutOffFactor);
   }
 
   /** The channel (re)opened: a new connection, so a cut-off partner is listened to again, and 1 more page each. */
@@ -75,6 +122,7 @@ export class DoodleMeter {
    */
   canSend(kind: DoodleMeterKind, n = 1): boolean {
     if (!Number.isFinite(n) || n < 0) return false;
+    if (kind === "heavy") return this.myHeavy.take(this.now(), n);
     const { limit, windowMs } = RULES[kind];
     const w = windowOf(this.mine, kind);
     const now = this.now();
@@ -89,7 +137,7 @@ export class DoodleMeter {
   canSendAll(items: ReadonlyArray<readonly [DoodleMeterKind, number]>): boolean {
     const now = this.now();
     for (const [kind, n] of items) {
-      if (!Number.isFinite(n) || n < 0) return false;
+      if (!Number.isFinite(n) || n < 0 || kind === "heavy") return false;
       const { limit, windowMs } = RULES[kind];
       if (windowOf(this.mine, kind).total(now, windowMs) + n > limit) return false;
       if (kind === "catchUp" && this.myPagesNow + n > CATCH_UPS_PER_CONNECTION) return false;
@@ -101,6 +149,16 @@ export class DoodleMeter {
   /** Something arrived from my partner: fine, over the limit (ignore it), or past twice it (cut them off). */
   arrived(kind: DoodleMeterKind, n = 1): "ok" | "over" | "cut" {
     if (this.cut) return "cut";
+    if (kind === "heavy") {
+      const amount = Number.isFinite(n) && n >= 0 ? n : Infinity;
+      const now = this.now();
+      const fits = this.theirHeavy.drain(now, amount);
+      if (!this.theirHeavyCut.drain(now, amount)) {
+        this.cut = true;
+        return "cut";
+      }
+      return fits ? "ok" : "over";
+    }
     const { limit, windowMs } = RULES[kind];
     const w = windowOf(this.theirs, kind);
     const now = this.now();
@@ -120,7 +178,7 @@ export class DoodleMeter {
   }
 }
 
-function windowOf(map: Map<DoodleMeterKind, Window>, kind: DoodleMeterKind): Window {
+function windowOf(map: Map<WindowKind, Window>, kind: WindowKind): Window {
   let w = map.get(kind);
   if (!w) map.set(kind, (w = new Window()));
   return w;

@@ -1,22 +1,26 @@
 import {
   DOODLE_H,
   DOODLE_W,
+  DoodleActionSchema,
   DoodleLedger,
   DoodleMeter,
   HexColourSchema,
   LIMITS,
+  PixelBoxSchema,
   POINT_SCALE,
   SIZE_MAX,
   SIZE_MIN,
   decodePoints,
   encodeDoodleMessage,
   encodePoints,
+  heavyLength,
   parseDoodleMessage,
   roundDoodlePoint,
   type DoodleAction,
   type DoodleMessage,
   type DoodleMeterKind,
   type Entry,
+  type HeavyAction,
   type Paper,
   type Pt,
   type Role,
@@ -25,7 +29,14 @@ import type { RoomConnection } from "@/features/rooms/connection";
 import { getSeatKey } from "@/features/rooms/storage";
 import { DoodleCopies } from "./copy";
 import { DoodleConnection, type DoodleConnectionLike, type DoodleRoom } from "./doodleConnection";
-import type { DoodleSyncLike, DoodleView, Ink, LiveStroke, PartnerPointer } from "./types";
+import type {
+  DoodleSyncLike,
+  DoodleView,
+  Ink,
+  LiveStroke,
+  PartnerPointer,
+  StrokeClip,
+} from "./types";
 
 /**
  * Keeps the two browsers' pages together (#80 P6, P7, P8, P10, P12): the numbered list (`DoodleLedger`), the
@@ -65,7 +76,12 @@ const EARLY_MAX_MESSAGES =
   LIMITS.doodleKeptActions +
   2 * LIMITS.doodleWaitingActions +
   Math.ceil(LIMITS.doodleCatchUpBytes / LIMITS.doodleChunkBytes) +
+  // (#82: the pixels of the tail and the waiting actions, in 16 KiB pieces, one more piece each at most.)
+  Math.ceil((LIMITS.doodleKeptBytes + LIMITS.doodleWaitingHeavyBytes) / LIMITS.doodleChunkBytes) +
+  LIMITS.doodleKeptActions +
+  LIMITS.doodleWaitingActions +
   2 * LIMITS.doodleLiveMessagesPerSecond;
+// (#82: the tail's 16 MiB counts its pixels, and the waiting ones' 8 MiB fit in the rest.)
 const EARLY_MAX_BYTES = LIMITS.doodleKeptBytes + 2 * LIMITS.doodleCatchUpBytes;
 /** A partner draws one stroke at a time; a second (a quick new one) may overlap for a moment. */
 const PARTNER_LIVE_MAX = 2;
@@ -85,7 +101,31 @@ interface MyStroke {
   pts: Pt[];
   /** How many of its points have gone (on this connection). */
   sent: number;
+  /** #82: the selection it's clipped to (checked as it started). */
+  clip?: StrokeClip | undefined;
 }
+
+/** #82: a pixel action's message, waiting for its bytes (exactly `need` of them, before anything else). */
+interface IncomingPixels {
+  m: Extract<DoodleMessage, { t: "act" }>;
+  need: number;
+  got: number;
+  parts: Uint8Array[];
+}
+
+/**
+ * #82, the owner (2026-12-23): what my partner sent, waiting to go on my page because their fills, cuts and moves are
+ * over 5 a second. Everything after the first one waits behind it (actions, numbers, a page), so nothing changes order.
+ */
+type Held =
+  | { act: Extract<DoodleMessage, { t: "act" }> }
+  | { num: Extract<DoodleMessage, { t: "num" }> }
+  | { page: { seq: number; paper: Paper; png: Uint8Array<ArrayBuffer> } };
+/** The pixel-area actions: each one reads an area on my screen (a fill's, a wand's cut or move, a wand-clipped line). */
+const readsArea = (a: DoodleAction) =>
+  a.k === "fill" || a.k === "cut" || a.k === "move" || (a.k === "stroke" && a.area !== undefined);
+const heldBytes = (h: Held) =>
+  "act" in h ? heavyLength(h.act.a) : "page" in h ? h.page.png.byteLength : 0;
 
 interface IncomingPage {
   seq: number;
@@ -142,6 +182,20 @@ export class DoodleSync implements DoodleSyncLike {
   private draining = false;
   private wakers = new Set<() => void>();
   private incoming: IncomingPage | null = null;
+  private pixelsIn: IncomingPixels | null = null;
+  /** #82: the pixels the catch-up's burst carries free (the kept tail's, if I'm behind, and the waiting ones'). */
+  private freeHeavyIn = 0;
+  /** #82: my waiting pixels were full (8 MiB) at this many bytes: the pixel tools wait until it drops. */
+  private fullAt: number | null = null;
+  /**
+   * #82, the owner: my partner's fills, cuts and moves go on at most 5 a second after a burst of 5 (a token bucket,
+   * kept across connections); what's over waits here, in order (at most 300 things and 8 MiB).
+   */
+  private held: Held[] = [];
+  private heldSize = 0;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
+  private areaTokens: number = LIMITS.doodlePartnerAreaBurst;
+  private tokensAt = -Infinity;
 
   // My stroke and pointer.
   private stroke: MyStroke | null = null;
@@ -200,15 +254,24 @@ export class DoodleSync implements DoodleSyncLike {
     return () => this.listeners.delete(fn);
   };
 
-  startStroke(tool: Ink, colour: string, size: number, at: Pt) {
-    if (this.destroyed || this.ledger.waiting() >= LIMITS.doodleWaitingActions) return;
+  startStroke(
+    tool: Ink,
+    colour: string,
+    size: number,
+    at: Pt,
+    clip?: StrokeClip,
+  ): "ok" | "busy" | "full" {
+    if (this.destroyed || this.ledger.waiting() >= LIMITS.doodleWaitingActions) return "full";
     // Only what my partner's browser would take (P7): anything else would leave our pages different.
     const width = Math.round(size);
     if (!HexColourSchema.safeParse(colour).success || !(width >= SIZE_MIN && width <= SIZE_MAX))
-      return;
+      return "full";
+    const c = clip === undefined ? undefined : checkedClip(clip);
+    if (c === null) return "full";
     if (this.stroke) this.finishStroke();
-    this.begin(tool, colour, width, roundDoodlePoint(at));
+    const r = this.begin(tool, colour, width, roundDoodlePoint(at), c);
     this.emit();
+    return r;
   }
 
   addPoint(at: Pt) {
@@ -219,7 +282,8 @@ export class DoodleSync implements DoodleSyncLike {
       // A stroke is at most 5,000 points: this one is finished, and a new one carries on from its last point.
       const last = s.pts[s.pts.length - 1]!;
       this.finishStroke();
-      if (!this.begin(s.tool, s.colour, s.size, last)) return this.emit();
+      // (With the same clip; a wand's is weighed again: if it can't go, the line stops here.)
+      if (this.begin(s.tool, s.colour, s.size, last, s.clip) !== "ok") return this.emit();
     }
     this.stroke!.pts.push(p);
     this.scheduleLive();
@@ -251,19 +315,78 @@ export class DoodleSync implements DoodleSyncLike {
     this.schedulePointer();
   }
 
-  undo() {
+  undo(): number | null {
     // (Not halfway through a line.)
-    if (this.stroke || !this.ledger.canUndo()) return;
+    const id = this.undoNext();
+    if (id === null) return null;
     this.takeId();
     this.out(...this.ledger.undo());
     this.changed();
+    return id;
   }
 
-  redo() {
-    if (this.stroke || !this.ledger.canRedo()) return;
+  undoNext(): number | null {
+    return this.stroke ? null : this.ledger.nextUndoId();
+  }
+
+  /**
+   * Puts back what I last undid. #82: a pixel action's redo is checked exactly as a new one (`pixels()`): "busy" over
+   * the heavy allowance, "full" with 8 MiB of my pixels (or 300 actions) waiting; either way nothing happens and it
+   * stays on Redo. Nothing to redo, or halfway through a line: "full" too (nothing happened, nothing to say).
+   */
+  redo(): "ok" | "busy" | "full" {
+    const next = this.ledger.nextRedo();
+    if (this.destroyed || this.stroke || !this.ledger.canRedo() || !next) return "full";
+    const room = this.roomFor(heavyLength(next));
+    if (room !== "ok") return room;
     this.takeId();
     this.out(...this.ledger.redo());
     this.changed();
+    return "ok";
+  }
+
+  /**
+   * #82: a pixel action of mine (a fill, a cut, a picture, a move), its bytes worked out already: "ok" (it's on the
+   * page and on its way), "busy" (the heavy allowance, 4 MiB at once then 1 MiB a minute, is used up: nothing
+   * happens) or "full" (8 MiB of my pixels, or 300 actions, are waiting for my partner: the tools wait).
+   */
+  pixels(a: HeavyAction): "ok" | "busy" | "full" {
+    if (this.destroyed) return "full";
+    // A bug guard: only what my partner's browser would take (the action as the wire allows it, and exactly its
+    // bytes), else our pages would differ. Refused as "full" (nothing happens, nothing taken from the allowance).
+    if (!DoodleActionSchema.safeParse(a).success) return "full";
+    const n = heavyLength(a);
+    if (("bin" in a && a.bin instanceof Uint8Array ? a.bin.byteLength : 0) !== n) return "full";
+    const room = this.roomFor(n);
+    if (room !== "ok") return room;
+    const r = this.ledger.local(a);
+    if (!r) return "full";
+    this.nextId = r.id >= MAX_ID ? 1 : r.id + 1;
+    this.out(...r.send);
+    this.changed();
+    return "ok";
+  }
+
+  /**
+   * #82: whether an action of mine with `n` bytes of pixels may go now: "full" (300 actions, or 8 MiB of pixels,
+   * waiting: the tools wait), "busy" (over the heavy allowance; checking takes them from it when they fit) or "ok".
+   */
+  private roomFor(n: number): "ok" | "busy" | "full" {
+    if (
+      this.ledger.waiting() >= LIMITS.doodleWaitingActions ||
+      this.ledger.waitingHeavyBytes() + n > LIMITS.doodleWaitingHeavyBytes
+    ) {
+      this.fullAt = this.ledger.waitingHeavyBytes();
+      this.emit();
+      return "full";
+    }
+    if (n > 0 && !this.meter.canSend("heavy", n)) return "busy";
+    return "ok";
+  }
+
+  /** #82: the engine couldn't draw a partner's pixels (they didn't open): counted toward the cut-off (P12). */
+  badPixels() {
+    if (!this.cutOff) this.count("live");
   }
 
   retry() {
@@ -450,6 +573,8 @@ export class DoodleSync implements DoodleSyncLike {
     this.clearStall();
     this.freeIn = 0;
     this.freeOut = 0;
+    this.freeHeavyIn = 0;
+    this.pixelsIn = null;
     this.ptSentKey = "away";
     if (this.stroke) this.stroke.sent = 0;
     if (this.restored) this.sayHello();
@@ -464,6 +589,8 @@ export class DoodleSync implements DoodleSyncLike {
     this.ledger.connected(false);
     this.outbox = [];
     this.incoming = null;
+    this.pixelsIn = null;
+    this.dropHeld();
     this.early = [];
     this.earlyBytes = 0;
     this.earlyDropped = 0;
@@ -531,6 +658,12 @@ export class DoodleSync implements DoodleSyncLike {
       return;
     }
     if (this.cutOff) return;
+    if (this.pixelsIn) {
+      if (data instanceof ArrayBuffer) return this.pixelBytes(new Uint8Array(data));
+      // Something else before all of an action's bytes came: that action is broken.
+      this.brokenPixels();
+      if (this.cutOff) return;
+    }
     if (this.incoming) {
       if (data instanceof ArrayBuffer) return this.pageBytes(new Uint8Array(data));
       // Something else in the middle of a page's bytes: that page is broken.
@@ -553,6 +686,8 @@ export class DoodleSync implements DoodleSyncLike {
         const tail = (n: number) => Math.min(Math.max(n, 0), LIMITS.doodleKeptActions);
         this.freeIn = tail(gap) + LIMITS.doodleWaitingActions;
         this.freeOut = tail(-gap) + LIMITS.doodleWaitingActions;
+        // (#82: and their pixels: the kept tail's 16 MiB if I'm behind, the waiting ones' 8 MiB.)
+        this.freeHeavyIn = (gap > 0 ? LIMITS.doodleKeptBytes : 0) + LIMITS.doodleWaitingHeavyBytes;
         const r = this.ledger.onHello(m);
         // A whole page only if it can really go (P10): decided before anything changes here. If it can't (the 5th
         // in an hour), nothing changes on my page, and my partner stops waiting and offers Try again.
@@ -574,6 +709,7 @@ export class DoodleSync implements DoodleSyncLike {
       }
       case "live": {
         this.freeIn = 0; // (my partner's catch-up burst is over)
+        this.freeHeavyIn = 0;
         const pts = decodePoints(m.pts) ?? [];
         if (this.count("live") !== "ok" || this.count("points", pts.length) !== "ok") return;
         if (m.p !== this.page) return;
@@ -588,6 +724,8 @@ export class DoodleSync implements DoodleSyncLike {
           colour: m.colour,
           size: m.size,
           pts: all,
+          // (#82: its selection's box, to preview it clipped; exact once the action arrives.)
+          ...(m.clip ? { clip: { box: m.clip } } : {}),
         });
         while (this.partnerLive.size > PARTNER_LIVE_MAX)
           this.partnerLive.delete(this.partnerLive.keys().next().value!);
@@ -598,11 +736,13 @@ export class DoodleSync implements DoodleSyncLike {
       }
       case "drop":
         this.freeIn = 0;
+        this.freeHeavyIn = 0;
         if (this.count("live") !== "ok" || m.p !== this.page) return;
         this.partnerLive.delete(m.id);
         return this.emit();
       case "pt":
         this.freeIn = 0;
+        this.freeHeavyIn = 0;
         if (this.count("live") !== "ok" || m.p !== this.page) return;
         this.partnerPointer =
           "away" in m
@@ -624,24 +764,19 @@ export class DoodleSync implements DoodleSyncLike {
           this.count("actionPoints", pointsOf(m.a)) === "cut"
         )
           return;
-        if (m.by === this.partner && m.p === this.page) this.partnerLive.delete(m.id);
-        const r = this.ledger.receive(m);
-        this.out(...r.send);
-        this.progress();
-        return r.changed ? this.changed() : this.emit();
-      }
-      case "num": {
-        // (Numbers for my own actions come no faster than I make them; ones that change nothing are counted.)
-        const r = this.ledger.receive(m);
-        if (!r.changed) {
-          if (this.freeIn > 0) this.freeIn--;
-          else if (this.count("live") === "cut") return;
+        // #82: a pixel action's bytes come next (exactly this many): counted before a byte is read.
+        const need = heavyLength(m.a);
+        if (need > 0) {
+          const free = Math.min(need, this.freeHeavyIn);
+          this.freeHeavyIn -= free;
+          if (need > free && this.count("heavy", need - free) === "cut") return;
+          this.pixelsIn = { m, need, got: 0, parts: [] };
+          return this.progress();
         }
-        this.out(...r.send);
-        this.progress();
-        if (r.changed) this.changed();
-        return;
+        return this.land({ act: m });
       }
+      case "num":
+        return this.land({ num: m });
       case "page": {
         const verdict = this.count("catchUp");
         if (verdict === "cut") return;
@@ -658,10 +793,122 @@ export class DoodleSync implements DoodleSyncLike {
     }
   }
 
+  /**
+   * #82, the owner: what changes my page arrives here, in order. My partner's fills, cuts and moves go on at most 5 a
+   * second after a burst of 5; anything after one that's waiting waits too. Past 300 waiting, or 8 MiB, the oldest
+   * goes on at once (so what waits stays bounded; nothing is dropped, and it falls back to the 20 a second limit).
+   */
+  private land(h: Held) {
+    this.held.push(h);
+    this.heldSize += heldBytes(h);
+    while (
+      this.held.length > LIMITS.doodleWaitingActions ||
+      this.heldSize > LIMITS.doodleWaitingHeavyBytes
+    )
+      this.apply(this.held.shift()!);
+    this.release();
+  }
+
+  /** Puts on my page what the budget allows, in order; then waits for the next token. */
+  private release() {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    while (this.held.length) {
+      const h = this.held[0]!;
+      if ("act" in h && readsArea(h.act.a) && !this.takeToken()) {
+        const wait = ((1 - this.areaTokens) * 1000) / LIMITS.doodlePartnerAreasPerSecond;
+        this.heldTimer = setTimeout(() => this.release(), Math.max(1, Math.ceil(wait)));
+        // (Still catching up: what's waiting is on its way, so it isn't a stall.)
+        return this.progress();
+      }
+      this.apply(this.held.shift()!);
+    }
+  }
+
+  private takeToken(): boolean {
+    const now = this.deps.now();
+    const rate = LIMITS.doodlePartnerAreasPerSecond / 1000;
+    this.areaTokens = Math.min(
+      LIMITS.doodlePartnerAreaBurst,
+      this.areaTokens + Math.max(0, now - this.tokensAt) * rate,
+    );
+    this.tokensAt = now;
+    if (this.areaTokens < 1) return false;
+    this.areaTokens--;
+    return true;
+  }
+
+  private apply(h: Held) {
+    this.heldSize -= heldBytes(h);
+    if ("act" in h) return this.takeAct(h.act);
+    if ("num" in h) return this.takeNum(h.num);
+    return this.takePage(h.page.seq, h.page.paper, h.page.png);
+  }
+
+  /** What's waiting is for this connection: a new one starts with hellos, and it all comes again. */
+  private dropHeld() {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    this.held = [];
+    this.heldSize = 0;
+  }
+
+  /** A number for one of my own actions. */
+  private takeNum(m: Extract<DoodleMessage, { t: "num" }>) {
+    // (Numbers for my own actions come no faster than I make them; ones that change nothing are counted.)
+    const r = this.ledger.receive(m);
+    if (!r.changed) {
+      if (this.freeIn > 0) this.freeIn--;
+      else if (this.count("live") === "cut") return;
+    }
+    this.out(...r.send);
+    this.progress();
+    if (r.changed) this.changed();
+  }
+
+  /** A finished action from my partner (with its bytes, for a pixel action), into the numbered list. */
+  private takeAct(m: Extract<DoodleMessage, { t: "act" }>) {
+    if (m.by === this.partner && m.p === this.page) this.partnerLive.delete(m.id);
+    const r = this.ledger.receive(m);
+    this.out(...r.send);
+    this.progress();
+    return r.changed ? this.changed() : this.emit();
+  }
+
+  /** #82: the next piece of a pixel action's bytes; once they're all here, the action goes in. */
+  private pixelBytes(bytes: Uint8Array) {
+    const inc = this.pixelsIn!;
+    // (Exactly as they're sent: whole 16 KiB pieces, the last one shorter. An empty or short piece, or one too
+    // many bytes, breaks the action: never kept, and counted.)
+    if (bytes.byteLength !== nextPiece(inc.need - inc.got)) return this.brokenPixels();
+    inc.parts.push(bytes);
+    inc.got += bytes.byteLength;
+    if (inc.got < inc.need) return this.progress();
+    this.pixelsIn = null;
+    const bin = new Uint8Array(inc.need);
+    let at = 0;
+    for (const p of inc.parts) {
+      bin.set(p, at);
+      at += p.byteLength;
+    }
+    this.land({ act: { ...inc.m, a: { ...inc.m.a, bin } as DoodleAction } });
+  }
+
+  /**
+   * #82: a pixel action whose bytes broke off (something else came first, or more than it said): counted, and it
+   * goes in with no bytes, so it keeps its number (if it had one) but does nothing, on both screens.
+   */
+  private brokenPixels() {
+    const inc = this.pixelsIn!;
+    this.pixelsIn = null;
+    if (this.count("live") === "cut") return;
+    this.land({ act: { ...inc.m, a: { ...inc.m.a, bin: new Uint8Array(0) } as DoodleAction } });
+  }
+
   private pageBytes(bytes: Uint8Array) {
     const inc = this.incoming!;
-    if (inc.got + bytes.byteLength > inc.size) {
-      // More than it said: refused.
+    if (bytes.byteLength !== nextPiece(inc.size - inc.got)) {
+      // Not a whole 16 KiB piece (the last one shorter), or more than it said: refused, and counted.
       this.incoming = null;
       return void this.count("live");
     }
@@ -677,6 +924,13 @@ export class DoodleSync implements DoodleSyncLike {
       at += p.byteLength;
     }
     if (!isPagePng(all) || !this.ledger.wantsPage(inc.seq)) return void this.count("live");
+    this.land({ page: { seq: inc.seq, paper: inc.paper, png: all } });
+  }
+
+  /** A whole page from my partner, in its turn (#82: after anything of theirs waiting before it). */
+  private takePage(seq: number, paper: Paper, all: Uint8Array<ArrayBuffer>) {
+    if (!this.ledger.wantsPage(seq)) return;
+    const inc = { seq, paper };
     const sends = this.ledger.loadPage(inc.seq, inc.paper);
     const png = new Blob([all], { type: "image/png" });
     this.setBase(png);
@@ -707,6 +961,7 @@ export class DoodleSync implements DoodleSyncLike {
     if (r === "cut" && !this.cutOff) {
       this.cutOff = true;
       this.incoming = null;
+      this.pixelsIn = null;
       this.partnerLive.clear();
       this.partnerPointer = null;
       this.emit();
@@ -743,6 +998,9 @@ export class DoodleSync implements DoodleSyncLike {
         }
         this.outbox.shift();
         ch.send(encodeDoodleMessage(item.m));
+        // #82: a pixel action's bytes straight after it, in 16 KiB pieces (nothing else in between).
+        if (item.m.t === "act" && heavyLength(item.m.a) > 0 && "bin" in item.m.a && item.m.a.bin)
+          await this.sendBytes(ch, item.m.a.bin);
       }
     } catch {
       // The channel closed: the next one starts with hellos and sends what's missing.
@@ -798,6 +1056,11 @@ export class DoodleSync implements DoodleSyncLike {
         paper: page.paper,
       }),
     );
+    await this.sendBytes(ch, bytes);
+  }
+
+  /** Bytes in 16 KiB pieces, never more than 1 MiB waiting in the channel. */
+  private async sendBytes(ch: RTCDataChannel, bytes: Uint8Array) {
     for (let at = 0; at < bytes.byteLength; at += LIMITS.doodleChunkBytes) {
       const chunk = bytes.slice(at, at + LIMITS.doodleChunkBytes);
       while (this.ch === ch && ch.bufferedAmount + chunk.byteLength > LIMITS.doodleBufferBytes)
@@ -840,12 +1103,25 @@ export class DoodleSync implements DoodleSyncLike {
 
   // --- My stroke ---
 
-  /** A new live stroke with my next id (false when 300 are waiting). */
-  private begin(tool: Ink, colour: string, size: number, at: Pt): boolean {
-    if (this.ledger.waiting() >= LIMITS.doodleWaitingActions) return false;
-    this.stroke = { id: this.nextId, tool, colour, size, pts: [at], sent: 0 };
+  /**
+   * A new live stroke with my next id: "full" when 300 are waiting. #82: a wand's clip is a pixel action, weighed now
+   * as `pixels()` weighs one (the heavy allowance, taken if it fits: "busy"; 8 MiB of my pixels waiting: "full").
+   */
+  private begin(
+    tool: Ink,
+    colour: string,
+    size: number,
+    at: Pt,
+    clip?: StrokeClip,
+  ): "ok" | "busy" | "full" {
+    if (this.ledger.waiting() >= LIMITS.doodleWaitingActions) return "full";
+    if (clip?.area) {
+      const room = this.roomFor(clip.area.byteLength);
+      if (room !== "ok") return room;
+    }
+    this.stroke = { id: this.nextId, tool, colour, size, pts: [at], sent: 0, clip };
     this.scheduleLive();
-    return true;
+    return "ok";
   }
 
   /** The stroke becomes an action (P6): numbered by a caught-up host at once, else waiting for its number. */
@@ -859,6 +1135,12 @@ export class DoodleSync implements DoodleSyncLike {
       colour: s.colour,
       size: s.size,
       pts: encodePoints(s.pts),
+      // #82: its clip goes with it: a box in the message; a wand's area as its pixels, straight after it.
+      ...(s.clip?.area
+        ? { area: s.clip.area.byteLength, bin: s.clip.area }
+        : s.clip
+          ? { clip: s.clip.box }
+          : {}),
     };
     const r = this.ledger.local(action);
     if (!r) {
@@ -915,6 +1197,8 @@ export class DoodleSync implements DoodleSyncLike {
       size: s.size,
       pts: encodePoints(s.pts.slice(s.sent, s.sent + n)),
       from: s.sent,
+      // (#82: the box it's clipped to, a wand's too: my partner previews it clipped.)
+      ...(s.clip ? { clip: s.clip.box } : {}),
     });
     s.sent += n;
     if (s.sent < s.pts.length) this.scheduleLive();
@@ -957,6 +1241,7 @@ export class DoodleSync implements DoodleSyncLike {
             colour: this.stroke.colour,
             size: this.stroke.size,
             pts: [...this.stroke.pts],
+            ...(this.stroke.clip ? { clip: this.stroke.clip } : {}),
           },
         ]
       : [];
@@ -972,9 +1257,18 @@ export class DoodleSync implements DoodleSyncLike {
       status: this.stalled ? "failed" : this.deps.connection.getState().status,
       cutOff: this.cutOff,
       waitingFull: this.ledger.waiting() >= LIMITS.doodleWaitingActions,
+      pixelsFull: this.isPixelsFull(),
       canUndo: this.ledger.canUndo(),
       canRedo: this.ledger.canRedo(),
     };
+  }
+
+  /** #82: my waiting pixels were full, and haven't gone down since. */
+  private isPixelsFull(): boolean {
+    if (this.fullAt === null) return false;
+    if (this.ledger.waitingHeavyBytes() < this.fullAt || this.ledger.waitingHeavyBytes() === 0)
+      this.fullAt = null;
+    return this.fullAt !== null;
   }
 
   private emit() {
@@ -982,6 +1276,31 @@ export class DoodleSync implements DoodleSyncLike {
     this.view = this.makeView();
     this.listeners.forEach((fn) => fn());
   }
+}
+
+/**
+ * #82: a stroke's clip as my partner's browser would take it (P7), or null: its box whole page pixels inside the page,
+ * at least 1 × 1; a wand's area bytes, 2 bytes to 240 KiB (whether they read is checked where a fill's are: an area
+ * that doesn't read draws nothing, on both screens). The bytes are kept as given (not copied: the screen must not
+ * change them), so the engine reads a selection's area once however many strokes use it.
+ */
+function checkedClip(clip: StrokeClip): StrokeClip | null {
+  const box = PixelBoxSchema.safeParse((clip as { box?: unknown } | null)?.box);
+  if (!box.success) return null;
+  const area: unknown = clip.area;
+  if (area === undefined) return { box: box.data };
+  if (
+    !(area instanceof Uint8Array) ||
+    area.byteLength < 2 ||
+    area.byteLength > LIMITS.doodleAreaBytes
+  )
+    return null;
+  return { box: box.data, area };
+}
+
+/** The size the next piece of bytes must be: a whole 16 KiB, or what's left if less (as `sendBytes` sends them). */
+function nextPiece(left: number): number {
+  return Math.min(LIMITS.doodleChunkBytes, left);
 }
 
 /** How many points a finished action carries (a stroke's; nothing else has any in part 1). */

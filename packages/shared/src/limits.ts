@@ -319,6 +319,26 @@ export const LIMITS = {
   doodleCopyMaxAgeMs: 8 * 60 * 60 * 1000,
   /** Your pointer's position, a second, at most (it counts as live, above). */
   doodlePointerPerSecond: 20,
+  // --- Doodle part 2 (#82): the pixels ---
+  /** An area (a fill's or a wand's pixels) on the wire, at most (a 1-bit mask of the page is 240,000 bytes). */
+  doodleAreaBytes: 240 * 1024,
+  /** A picture on the wire (pasted, or a lifted selection), at most (P18, P19). */
+  doodlePictureBytes: 2 * 1024 * 1024,
+  /** A picture arriving: its header's size at most the page's own (P19). */
+  doodlePictureMaxW: 1600,
+  doodlePictureMaxH: 1200,
+  /** A file you add: at most 20 MB, at most 40 megapixels by its header, before it's opened (P19). */
+  doodleFileBytes: 20 * 1024 * 1024,
+  doodleFilePixels: 40_000_000,
+  /** Your waiting actions' pixels (areas and pictures), at most: then the pixel tools wait (#82). */
+  doodleWaitingHeavyBytes: 8 * 1024 * 1024,
+  /**
+   * A partner's pixel-area actions (fills, cuts and moves: each one reads an area on your screen) go on your page at
+   * most this many a second, after a burst of this many at once (a token bucket); more wait in order and go on as the
+   * budget allows (the owner, 2026-12-23). What waits is at most `doodleWaitingActions` and `doodleWaitingHeavyBytes`.
+   */
+  doodlePartnerAreasPerSecond: 5,
+  doodlePartnerAreaBurst: 5,
 
   // --- Later PRs ---
   /** Stop handing out TURN relay credentials past this much monthly egress. */

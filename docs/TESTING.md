@@ -682,4 +682,9 @@ line drawn right across a selected box shows only inside it on both screens, the
 stays, the wand inside a box picks only the line's part inside, switching tools keeps it, Esc and Ctrl+D clear it, a
 drag inside moves it and one outside makes a new one. `sync82rate.test.ts` sends a crafted burst of 50 slow-to-read
 fills through two real syncs on fake timers: it counts what lands each second (5, evenly), never timing the reads,
-so it holds under coverage on CI (an earlier version that timed them took 98 s there).
+so it holds under coverage on CI (an earlier version that timed them took 98 s there). In the browser tests, wait for a
+dragged selection to show its lifted pixels ("What you selected") before pressing Enter: Enter only places something
+lifted, and Firefox can be a moment behind. In `Doodle82sel.test.tsx`, a line inside a wand selection is tried until
+it starts (`strokeWhenReady`): the selection's area is worked out in a moment, and a fixed wait was flaky under load.
+Its fake sync keeps a small stack of your action ids, so Undo's "which move made this selection" is tested as the real
+sync answers it (`sync82clip`'s "Undo says which of my actions it took back").

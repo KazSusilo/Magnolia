@@ -292,6 +292,15 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
     for (let i = 6; i < g.length; i++) g[i] = (i * 37) & 0x7f; // never an FF where a marker should be
     expect(sniffPicture(g)).toBeNull();
     expect(pictureType(g)).toBe("jpeg");
+    // Garbage between segments, even with a real frame header after it: no searching ahead for one.
+    const hidden = new Uint8Array([
+      0xff,
+      0xd8,
+      ...seg(0xe0, ascii("JFIF\0")),
+      0x12,
+      ...seg(0xc0, frame(10, 10)),
+    ]);
+    expect(sniffPicture(hidden)).toBeNull();
   });
 
   it("a JPEG made only of empty segments ends (no endless walk), as does one of all FFs", () => {

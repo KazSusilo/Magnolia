@@ -129,7 +129,7 @@ function resaveInPage(page: Page, w: number, h: number, orientation: number): Pr
   );
 }
 
-test.describe("#82 P19, P20: a picture re-saved in a real browser", () => {
+test.describe("#82 P19, P20: a picture re-saved in a real browser", { tag: "@draw" }, () => {
   test(
     "P20: a photo's hidden data (EXIF, its GPS place) never comes out; a JPEG a partner accepts does",
     { tag: "@game" },

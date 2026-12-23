@@ -211,6 +211,43 @@ describe("#82 attack: what arrives from a partner's browser", () => {
     expect(entries(w.host)).toHaveLength(1);
   });
 
+  it("#82 threat review: empty or short pieces in the middle of an action's bytes break it (and count): never piled up", async () => {
+    const { w, send, act } = await hostFacing();
+    const a = pic(40 * KIB, 1);
+    send(act(9001, a));
+    // (Honest pieces are 16 KiB each but the last: an empty one, or a short one before the end, isn't.)
+    send(new Uint8Array(0));
+    send(a.bin!.subarray(0, 16 * KIB));
+    send(a.bin!.subarray(16 * KIB, 32 * KIB));
+    send(a.bin!.subarray(32 * KIB));
+    await pump();
+    expect(entries(w.host)).toEqual([]);
+    const b = pic(40 * KIB, 2);
+    send(act(9002, b));
+    send(b.bin!.subarray(0, 100));
+    send(b.bin!.subarray(100, 16 * KIB));
+    await pump();
+    expect(entries(w.host)).toEqual([]);
+    // Many of them cut the drawing off (each one is counted), rather than being kept.
+    for (let i = 0; i < 2000 && !w.host.sync.getView().cutOff; i++) {
+      const c = pic(40 * KIB, 3 + i);
+      send(act(9100 + i, c));
+      send(new Uint8Array(0));
+    }
+    await pump();
+    expect(w.host.sync.getView().cutOff).toBe(true);
+  });
+
+  it("an honest picture in 16 KiB pieces, its last one shorter, goes in", async () => {
+    const { w, send, act } = await hostFacing();
+    const a = pic(40 * KIB, 1);
+    send(act(9001, a));
+    for (let at = 0; at < a.bin!.byteLength; at += 16 * KIB)
+      send(a.bin!.subarray(at, at + 16 * KIB));
+    await pump();
+    expect(entries(w.host)).toHaveLength(1);
+  });
+
   it("more bytes than the message said: that action is dropped", async () => {
     const { w, send, act } = await hostFacing();
     const a = fill();

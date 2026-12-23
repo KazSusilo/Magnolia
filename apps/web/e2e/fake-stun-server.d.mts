@@ -5,4 +5,6 @@ export function startFakeStun(port: number): Promise<{
   udpAddress: () => { address: string; port: number };
   httpAddress: () => { address: string; port: number };
   stop: () => Promise<void>;
+  /** The two sockets (for the unit tests: an error after it started). */
+  sockets: { udp: import("node:events").EventEmitter; http: import("node:events").EventEmitter };
 }>;

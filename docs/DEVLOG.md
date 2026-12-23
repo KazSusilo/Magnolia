@@ -2232,7 +2232,7 @@ Behind the preview switch until part 3 makes Doodle live.
    carrying a test for: the brush's label briefly showed the eraser's size; here each tool always shows its own. The
    badge's look is the mockup's for now (the owner is still picking it), built as one small part to swap in. The
    fidelity check caught it too small: the first badge was the mockup's first try, while its screenshots showed its
-   newer default, a dot in 3 clear steps; switched to that. The
+   newer default, a dot in 3 clear steps; switched to that, and the owner then picked it (Steps) from the mockup's three. The
    screenshot script's brush shot had been tapping the brush twice (closing its pop-over): fixed, and an eraser shot
    added.
 
@@ -2242,6 +2242,6 @@ rightly doesn't do), the 4 browser tests (no page before the parts were joined u
 fixes and the top bar. Mutations: 148 planted across the slices, the joining-up, the room and the review's fixes, 146
 caught; 1 equivalent (it can't change anything) and 1 in dead code (removed). Browser tests on the laptop in Chrome
 and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI. Recent's 9 slots and the eraser's own
-size: web 1,797 (13 more; the 20 new or changed ones seen failing first, and the new browser test failing on the old screen for having
-no slots); Doodle's browser tests 18 of 18 in Chrome and Firefox, 3 times each; mutations 26 planted, 26 caught (23
-against the unit tests, 3 on the slots' look against the browser test); two fresh fidelity checks.
+size: web 1,800 (16 more; the 23 new or changed ones seen failing first, and the new browser test failing on the old screen for having
+no slots); Doodle's browser tests 18 of 18 in Chrome and Firefox, 3 times each; mutations 29 planted, 29 caught (26
+against the unit tests, 3 on the slots' look against the browser test); three fresh fidelity checks (the last, the picked badge at 4 sizes, pixel for pixel).

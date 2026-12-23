@@ -511,6 +511,52 @@ describe("P5: the eraser's own size", () => {
   });
 });
 
+describe("P5: the eraser's badge, the owner's pick (Steps, 2026-12-22)", () => {
+  const dotAt = (size: number, kind: "stack" | "phone") => {
+    const { unmount, container } = render(<Harness kind={kind} eraserSize={size} brushSize={18} />);
+    const badge = container.querySelector("[data-eraser-badge]")!;
+    const dot = badge.firstElementChild as HTMLElement;
+    const out = {
+      w: dot.style.width,
+      h: dot.style.height,
+      cls: badge.className,
+      dotCls: dot.className,
+    };
+    unmount();
+    return out;
+  };
+
+  it("a computer: 6 px up to 10, 8.5 px from 11 to 30, 11 px above 30", () => {
+    expect([1, 6, 10].map((n) => dotAt(n, "stack").w)).toEqual(["6px", "6px", "6px"]);
+    expect([11, 18, 30].map((n) => dotAt(n, "stack").w)).toEqual(["8.5px", "8.5px", "8.5px"]);
+    expect([31, 48, 80].map((n) => dotAt(n, "stack").w)).toEqual(["11px", "11px", "11px"]);
+    expect(dotAt(18, "stack").h).toBe("8.5px");
+  });
+
+  it("a phone: 5, 7 and 9 px, on the same boundaries", () => {
+    expect([10, 11, 30, 31].map((n) => dotAt(n, "phone").w)).toEqual(["5px", "7px", "7px", "9px"]);
+  });
+
+  it("a disc the brush badge's size, in its corner, with its thin edge; the dot in no colour", () => {
+    const brushBadge = (kind: "stack" | "phone") => {
+      const { unmount, container } = render(<Harness kind={kind} />);
+      const cls = container.querySelector("[data-brush-badge]")!.className;
+      unmount();
+      return cls;
+    };
+    for (const kind of ["stack", "phone"] as const) {
+      const words = (c: string) =>
+        c
+          .split(" ")
+          .filter((w) => /^(-?right|-?bottom|size-|shadow-|ring-)/.test(w))
+          .sort();
+      expect(words(dotAt(18, kind).cls)).toEqual(words(brushBadge(kind)));
+      expect(dotAt(18, kind).cls).toContain("bg-card");
+      expect(dotAt(18, kind).dotCls).toContain("bg-foreground/75");
+    }
+  });
+});
+
 function openBrushPop() {
   fireEvent.click(screen.getByRole("button", { name: /^Brush/ }));
 }

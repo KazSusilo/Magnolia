@@ -664,7 +664,7 @@ Drawing together on one page (the promises in `docs/specs/80-doodle.md`; part 1 
   boxes' width, empty ones faint dashed outlines (the text colour at 25 %), newest first, the oldest dropping off
   after 9; presets never go in. The eraser keeps its own size apart from the brush's (starting Medium); a second tap
   opens its sizes (the 3 presets and the slider, no colours); [ and ] change the picked tool's; a small colourless
-  badge on its icon shows it in 3 steps (`EraserBadge.tsx`, its look still to be picked by the owner).
+  badge on its icon shows it in 3 steps, 6, 8.5 and 11 px (`EraserBadge.tsx`, the owner's pick, Steps).
 - **Limits both ways** (`doodleMeter.ts`): live 20 messages and 120 points a second, 20 actions a second, 20,000
   finished-stroke points every 10 s, 4 page catch-ups an hour; past twice any of them your browser stops listening to
   that partner's drawing for the connection.

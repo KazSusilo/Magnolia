@@ -609,8 +609,8 @@ found its alarm gone, once on CI: running one by hand can run one the runtime is
 (the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in
 light and dark: both colours are painted over white on a small canvas and compared, so it holds whatever colour
 notation the browser reports. The eraser badge's tests check its 3 steps and where slider sizes land (up to 10, up to
-30, above), that even the smallest is at least 5 px, and that it has no colour; its final look is still the owner's
-pick.
+30, above), with the owner's numbers (6, 8.5 and 11 px; 5, 7 and 9 on a phone), that it sits where the brush's badge does, and
+that it has no colour.
 
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

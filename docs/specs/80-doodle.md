@@ -123,10 +123,12 @@ name ("Your partner" at the start of a sentence, "your partner" inside one; "Par
   opens a small pop-over with the same 3 sizes (Thin 6, Medium 18, Thick 48) and the 1 to 80 slider, and no colours.
   It starts on the middle one, Medium 18. The brush and the eraser each keep their own size, back when you switch to
   it again. Picking the other tool closes this one's pop-over; a click outside or Esc closes it, as the brush's. A
-  small badge on the eraser's icon, with no colour, shows its size; its label is "Eraser (size N)", always the
-  eraser's own size (and the brush's label always the brush's).
+  small badge on the eraser's icon shows its size (the owner's pick, "Steps"): a white disc the brush's colour badge's
+  size, in the same corner with the same thin edge, holding a dark dot (no colour) in 3 clear steps, small 6 px,
+  medium 8.5 px and large 11 px (5, 7 and 9 px on a phone); a size of 10 or below is small, 11 to 30 medium, above 30
+  large. Its label is "Eraser (size N)", always the eraser's own size (and the brush's label always the brush's).
   - Boundary: the eraser at 1 and at 80 leaves the brush's size as it was, and the other way round; [ and ] with the
-    eraser picked change only the eraser's size.
+    eraser picked change only the eraser's size; the badge at 10 and 11, and at 30 and 31.
 - **P6. Drawing together, live.** Your stroke streams while you draw (points in batches, at most 20 a second), so
   your partner sees it grow, not only when you lift the pen; it joins the numbered list when you lift it. A stroke
   that a second finger interrupts (a pinch) is dropped on both screens (the mockup).
@@ -669,3 +671,7 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   up to 30, above), with the brush badge's edge. Built as that, closest to the mockup; still in its own
   `EraserBadge.tsx` for the owner's final pick (the mockup also offers the size as a number, and a growing ring).
   Everything else matched.
+- 2026-12-22 (**the badge picked by the owner**): of the mockup's three badges (`0beead6`: a dot in 3 steps, the size
+  as a number, a growing ring), the owner picked **Steps**: a white disc the brush badge's size, in its corner with its
+  edge, holding a dark dot of 6, 8.5 or 11 px (5, 7 or 9 on a phone); 10 or below small, 11 to 30 medium, above 30
+  large. Tested with those numbers and the 10/11 and 30/31 boundaries.

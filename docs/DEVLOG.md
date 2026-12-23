@@ -2251,4 +2251,8 @@ caught; 1 equivalent (it can't change anything) and 1 in dead code (removed). Br
 and Firefox: 289 passed (Doodle's 5 among them); Safari and iPhone on CI. Recent's 9 slots and the eraser's own
 size: web 1,800 (16 more; the 23 new or changed ones seen failing first, and the new browser test failing on the old screen for having
 no slots); Doodle's browser tests 18 of 18 in Chrome and Firefox, 3 times each; mutations 29 planted, 29 caught (26
-against the unit tests, 3 on the slots' look against the browser test); three fresh fidelity checks (the last, the picked badge at 4 sizes, pixel for pixel).
+against the unit tests, 3 on the slots' look against the browser test); three fresh fidelity checks (the last, the picked badge at 4 sizes, pixel for pixel). The WebKit fix: web 1,842 (42 more: the build guard,
+the address rules, the signal, the stand-in's answers, the deploy files; seen failing first); mutations 18 planted, 18
+caught; the browser test failing without the stand-in (ECONNREFUSED), and its per-browser check failing on Firefox,
+WebKit and the iPhone lane when applied to the CI run before the stand-in; desktop WebKit confirmed on CI only, two
+green runs.

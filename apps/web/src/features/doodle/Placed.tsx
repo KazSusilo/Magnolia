@@ -138,7 +138,9 @@ export function Placed({
             className={`size-full border-2 border-dashed ${passThrough ? "" : "cursor-move"}`}
             style={{
               borderColor: colour,
-              background: hint ? `url(${hint}) 0 0 / 100% 100%` : "rgb(47 98 214 / 0.05)",
+              background: hint
+                ? `url(${hint}) 0 0 / 100% 100%`
+                : `color-mix(in srgb, ${colour} 5%, transparent)`,
             }}
           />
         )}

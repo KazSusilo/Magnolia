@@ -75,8 +75,10 @@ const RATIO = DOODLE_W / DOODLE_H;
 /** A new picture lands this wide (of the page), at most this tall (P19, the mockup's). */
 const PICTURE_W = 0.44;
 const PICTURE_MAX_H = 0.66;
-/** The wand's selection shows tinted in this, until it's lifted (the mockup's). */
-const WAND_TINT = [0x2f, 0x62, 0xd6] as const;
+/**
+ * The wand's selection shows tinted, until it's lifted, at the mockup's 45 % (in your room colour, as the box and its
+ * handles: the mockup's were all its one blue).
+ */
 const WAND_ALPHA = 0.45;
 /** The toasts the mockup didn't need (D11) and the part-2 tools' own (P15–P18). */
 export const BUSY = "One moment, your last pictures are still on their way";
@@ -160,7 +162,8 @@ function joined(...parts: (Uint8Array | null | undefined)[]): Uint8Array {
 const objectUrl = (bytes: Uint8Array, type: string) =>
   URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
 /** The wand's tinted picture of what it picked, cropped to its box (none where there's no canvas). */
-function tintOf(mask: Uint8Array, b: PixelBox): string | undefined {
+function tintOf(mask: Uint8Array, b: PixelBox, hex: string): string | undefined {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   try {
     const c = document.createElement("canvas");
     c.width = b.w;
@@ -172,9 +175,9 @@ function tintOf(mask: Uint8Array, b: PixelBox): string | undefined {
       for (let x = 0; x < b.w; x++) {
         if (!mask[(b.y + y) * DOODLE_W + b.x + x]) continue;
         const k = (y * b.w + x) * 4;
-        img.data[k] = WAND_TINT[0];
-        img.data[k + 1] = WAND_TINT[1];
-        img.data[k + 2] = WAND_TINT[2];
+        img.data[k] = rgb[0]!;
+        img.data[k + 1] = rgb[1]!;
+        img.data[k + 2] = rgb[2]!;
         img.data[k + 3] = Math.round(WAND_ALPHA * 255);
       }
     g.putImageData(img, 0, 0);
@@ -664,7 +667,7 @@ export function Doodle({
       box,
       mask,
       area: encodeArea(mask),
-      hint: tintOf(mask, box),
+      hint: tintOf(mask, box, ME.colour),
     });
   };
   /** P18 a box dragged out with Select: at least 1 % of the page each way, and something drawn in it. */
@@ -986,7 +989,7 @@ export function Doodle({
               width: `${Math.abs(marquee.x1 - marquee.x0) * 100}%`,
               height: `${Math.abs(marquee.y1 - marquee.y0) * 100}%`,
               borderColor: ME.colour,
-              background: "rgb(47 98 214 / 0.06)",
+              background: `color-mix(in srgb, ${ME.colour} 6%, transparent)`,
             }}
           />
         )}

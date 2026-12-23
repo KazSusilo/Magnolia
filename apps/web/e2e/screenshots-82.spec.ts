@@ -139,10 +139,13 @@ for (const theme of THEMES)
       await p.keyboard.press("g");
       await tap(p, 0.5, 0.6);
       await shot(p, `bucket-${size}-${theme}`);
-      // The colour picker: Sam's colour taken.
+      // The colour picker, picked up ("Click the page to take a colour"); then Sam's colour taken.
       await p.keyboard.press("i");
-      await tap(p, 0.92, 0.2);
       await shot(p, `picker-${size}-${theme}`);
+      await tap(p, 0.92, 0.2);
+      await shot(p, `picked-${size}-${theme}`);
+      // (Each shot after this one without the last toast.)
+      await p.waitForTimeout(3200);
       // The wand: the roof, tinted.
       await p.keyboard.press("w");
       await tap(p, 0.4, 0.35);
@@ -159,7 +162,8 @@ for (const theme of THEMES)
       await shot(p, `select-turn-${size}-${theme}`);
       await p.mouse.up();
       await p.keyboard.press("Escape");
-      // A picture: placed in the middle; then turning it.
+      // A picture: placed in the middle (the brush picked, as in the mockup's); then turning it.
+      await p.keyboard.press("b");
       const chooser = p.waitForEvent("filechooser");
       await p.getByRole("button", { name: "Add picture" }).click();
       await (
@@ -170,6 +174,7 @@ for (const theme of THEMES)
         buffer: await picturePng(p),
       });
       await expect(p.getByAltText("The picture you're adding")).toBeVisible();
+      await p.mouse.move(2, 2);
       await shot(p, `picture-${size}-${theme}`);
       await holdTurn(p, "Turn the picture", 24);
       await shot(p, `picture-turn-${size}-${theme}`);

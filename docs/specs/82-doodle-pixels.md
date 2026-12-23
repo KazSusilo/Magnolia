@@ -219,3 +219,6 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
     mockup dropped the first).
   - **#80's tests of part 1's switched-off tools** now say what's true with part 2: G, S, I and W pick their tools,
     and only Paper, Clear and Finish wait for part 3.
+  - **The wand's tint and a selection box's faint wash are in your room colour**, as its outline and handles are
+    (the fidelity check: the mockup hard-coded its own blue for all of them, so they matched there; carried over as
+    they were, a pink outline held a blue tint).

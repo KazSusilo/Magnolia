@@ -2267,3 +2267,41 @@ green runs. The Stacked flake: realtime 940 (1 more, "#80: the tests' own clock"
 piles unbuilt); the CI failure seen on the laptop before (1 of 12 runs of the file under coverage, 10 repeats each),
 none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load. The P20 fix: realtime 949 (9 more, the 2 that show the bug seen failing first); mutations 10 planted, 8
 caught, 2 equivalent.
+
+## 52. Doodle, part 2: the pixel tools and pictures
+
+**When:** PR opened 2026-12-23 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+owner)
+
+**What:** Doodle's paint bucket, colour picker, magic wand and Select (move, resize, turn, Delete), and pictures in by
+Add picture, paste or drop, as the mockup. What they make is worked out once on your screen and sent to your
+partner as pixels (the filled area, the picture), so both pages stay the same, pixel for pixel. Pictures are
+checked and re-saved first (only pixels leave), at most 2 MB, and go only between your two browsers.
+
+**Story beats:**
+
+1. No new product decisions: P15 to P20 were agreed in #80's spec. Writing part 2's spec made them exact: four new
+   kinds in the numbered list (fill, cut, pic, move), their bytes straight after their message, an area as counts
+   or a 1-bit mask (either squeezed), and a heavy allowance (4 MB at once, then 1 MB a minute).
+2. Built as a swarm again: the shared rules and the sync by the lead; the bucket's flood and the engine's painting,
+   and the picture checks, each by its own builder, test-first; the screen carried over from the mockup by the lead.
+   Seven findings from the review of #80's late changes were folded in first.
+3. A small inflate of our own: the browser's can't be stopped part-way, so a squeezed "bomb" could cost a lot to
+   read; ours stops at the real size (about 2 MB of work at most).
+4. The fidelity check found the wand's tint and the selection's wash still the mockup's blue under your own (pink)
+   outline: now all your room colour. The rest matched.
+5. The independent review's high: Redo sent a 2 MB picture again without counting it, so four undo/redos by an honest
+   partner cut the drawing off. Fixed (Redo is counted, and says "One moment" when it has to). Also: a picture pulled
+   far off the page was one the wire refused; a wand click after a move worked on the page as it was before; the
+   device copy dropped everything waiting when pictures filled it.
+6. The threat review: empty or tiny pieces of bytes were kept and never counted (now every piece must be a whole
+   16 KiB); a crafted fill cost the other screen tens of milliseconds and an honest undo on a page of 150 fills took
+   1.7 s (now each area is read once and kept small: 0.7 ms); a GIF could claim a tiny size with a huge first frame.
+   Nothing in part 2 can bill: there's still no relay.
+
+**Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,094, all passing (`pnpm check`). Seen failing
+first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review
+fix. Mutations: 153 planted across the shared rules, the sync, the engine, the pictures, the screen and the review
+fixes, 149 caught, 4 equivalent (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3
+times each: Doodle's 22, all passing but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome
+only on CI).

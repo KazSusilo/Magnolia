@@ -983,3 +983,23 @@ back; the brush's pop-over with Recent's 9 empty slots, then the eraser's own si
 Recent options side by side); the two saved PNGs being byte-for-byte the same; `docs/progress/80-doodle/` next to the mockup.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/80-doodle.md`; the `progress/80-doodle` tag when it merges.
+
+## Chapter 42: Doodle, part 2: fills, selections and pictures (#82)
+
+**Goal:** the rest of the drawing tools, as the mockup: fill, pick a colour, select and move, and bring in pictures,
+with both pages still ending exactly the same.
+
+**Key moments**
+
+- A fill worked out once, on the screen that made it, then sent as pixels: the other screen only paints it.
+- A small inflate of our own, so a squeezed "bomb" is dropped after a couple of megabytes of work.
+- A photo with its location in it goes in; what comes out the other side has only its pixels.
+- The review's high: Redo resending a big picture uncounted, enough to cut an honest partner off.
+- The threat review: tiny pieces of bytes that were kept forever; an undo that took 1.7 s, now under a millisecond.
+
+**Show on screen:** two browsers: a house filled in yellow on one, appearing on the other; the wand picking a line,
+dragged and turned with the angle chip; a picture dropped on the page ("Drop to add the picture"); the phone's
+small bar of icons; `docs/progress/82-doodle-pixels/` next to the mockup's screenshots.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/82-doodle-pixels.md`; the `progress/82-doodle-pixels` tag when
+it merges.

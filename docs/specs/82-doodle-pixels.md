@@ -1,6 +1,6 @@
 # 82: Doodle, the pixel tools and pictures (part 2 of 3)
 
-**Status:** Agreed (the owner approved P15–P20 in [#80's spec](80-doodle.md), 2026-12-22) · **PR:** #82 ·
+**Status:** Built, in review (the owner approved P15–P20 in [#80's spec](80-doodle.md), 2026-12-22) · **PR:** #82 ·
 **Title:** `feat: Doodle: the pixel tools and pictures` · **Version:** 1.5.0 when part 3 ships · **Tag:**
 `progress/82-doodle-pixels`
 

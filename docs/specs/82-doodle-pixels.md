@@ -1,0 +1,192 @@
+# 82: Doodle, the pixel tools and pictures (part 2 of 3)
+
+**Status:** Agreed (the owner approved P15–P20 in [#80's spec](80-doodle.md), 2026-12-22) · **PR:** #82 ·
+**Title:** `feat: Doodle: the pixel tools and pictures` · **Version:** 1.5.0 when part 3 ships · **Tag:**
+`progress/82-doodle-pixels`
+
+## Goal
+
+Part 2 of Doodle: everything that sends pixels. The paint bucket, the colour picker, the magic wand, select with
+its handles, and your own pictures in by button, paste and drop, with the checks that keep a stranger's file and a
+partner's flood harmless. Still behind the preview switch (`PREVIEW_ACTIVITIES=draw`); part 3 makes Doodle live.
+
+The promises are **P15–P20 of [80-doodle.md](80-doodle.md)**, agreed by the owner with the rest of Doodle; they
+aren't repeated here. This file adds what building them needs: how the pixels travel, the exact limits, the cost
+of pictures over a relay, and the test plan in detail. Anything visible is the mockup's (`exp/doodle-mockups`,
+`0beead6`; "Matching the mockup" in 80-doodle.md).
+
+## Sketches
+
+The same screen as part 1; these buttons switch on: Select, Paint bucket, Colour picker, Magic wand and Add
+picture. Paper, Clear and Finish stay greyed until part 3.
+
+```
+ ┌────────────┐  ┌──────────────────────────────────────────┐
+ │    You     │  │          ┌ ─ ─ ⟳ ─ ─ ┐  ← the turn handle  │
+ ├────────────┤  │          ▢  picture  ▢  ← corners resize   │
+ │  Partner   │  │          └ ─ ─ ─ ─ ─ ┘      (9°) chip      │
+ ├────────────┤  │                                            │
+ │ B E S ↶ ↷  │  │     [ ✓ ] [ 🗑 ] [ ✕ ]  ← touch screens only │
+ │ G I W P Z  │  │          [Nothing to fill there]  ← toasts │
+ │ C A V [Fin]│  └──────────────────────────────────────────┘
+ └────────────┘   S G I W and A now work; P C Finish still greyed
+```
+
+## Promises
+
+P15–P20 as written in [80-doodle.md](80-doodle.md#the-pixel-tools-and-pictures-p15p20-part-2), plus P12's heavy
+allowance (4 MB at once, then 1 MB a minute, per person). What follows makes each one exact.
+
+### How the pixels travel (P15, P17, P18, P19)
+
+- **Four new kinds in the numbered list**, each one action and one undo (P8):
+  - `fill`: the bucket. Its colour, whether it goes under (P15), and its **area** (the filled pixels).
+  - `cut`: Delete or Backspace on a selection. A box (whole page pixels), or a wand selection's area.
+  - `pic`: a picture placed (P19). The picture (a JPEG or PNG) and where it goes: its middle, width and height
+    (page units, rounded to 1/32 of a page pixel) and its turn (radians, rounded to a millionth).
+  - `move`: a selection lifted and placed (P18: "a cut and a picture: one undo"). The box (and a wand's area), the
+    lifted pixels as a PNG, and where they go. Over 2 MB, no PNG: each screen lifts the same box or area from its
+    own page at that point in the order (D10).
+- **The heavy part travels as bytes, straight after its action's message**, in the same 16 KiB pieces as a
+  whole-page catch-up: the message says how many bytes follow (`area`, `img`), and exactly that many must come
+  next, before anything else. Anything else in between, or more bytes than it said, and that action is dropped and
+  counted toward the cut-off (P12).
+- **An area** is the 1600 × 1200 grid's pixels, in the smallest of: alternating off/on counts (each a variable-length
+  number, the first count may be 0, no other), or a 1-bit mask (240,000 bytes); either one may be squeezed
+  (deflate). **At most 240 KiB** on the wire. Read back, the counts must add up to exactly 1,920,000 pixels, and a
+  squeezed one is read only up to what a real area can be (1,920,001 bytes of counts, 240,000 of mask): anything
+  bigger is a bomb and is dropped as soon as it's seen (P12's cut-off counts it).
+- **A picture** on the wire: at most **2 MiB**, a real PNG or JPEG by its first bytes, its header's size at most
+  1600 × 1200 (read before it's opened), opened one at a time (P19).
+- **The heavy allowance** (P12): the bytes of areas and pictures you make, at most **4 MiB at once, then 1 MiB a
+  minute**, counted when you make the action (filling, deleting, placing), on or off line. Over it: the action
+  doesn't happen and the toast "One moment, your last pictures are still on their way" (D11's line). Your
+  partner's browser counts what arrives; over twice it (8 MiB at once, 2 MiB a minute) cuts the drawing off (P12).
+- **The catch-up's burst** (P12) carries its pixels free too, up to what an honest catch-up can hold: the kept tail
+  (16 MiB) and your waiting actions' pixels (at most **8 MiB** waiting; past that the pixel tools and pictures wait,
+  "Waiting for your partner to come back", as at 300 waiting actions).
+- **Your own screen draws from the same bytes your partner gets** (the re-saved picture, the encoded area), so
+  both are identical (P19, P7).
+
+### The tools (as the mockup)
+
+- **P15 bucket (G):** worked out on your screen from the page as you see it (everyone's numbered lines and your
+  waiting ones; not a line still being drawn), tolerance 48, the 3 rings of soft edge (the mockup's `growEdge`,
+  carried over), under on an empty pixel, over on a drawn one; inside a selection that hasn't been lifted, only inside
+  its box or the wand's area. "Nothing to fill there" when nothing would change.
+- **P16 colour picker (I):** the colour you see at the pixel, paper included; the brush takes it and Recent gets it
+  (as any colour you use: a preset's colour never goes in Recent, P4; the mockup's picker skipped that check);
+  "Picked #RRGGBB" (capitals); back to the brush. Picking the tool shows the toast "Click the page to take a colour"
+  (the mockup's).
+- **P17 wand (W):** the bucket's flood and soft edge at the pixel; exactly those pixels selected, shown tinted until
+  lifted. An empty pixel with nothing drawn around it: "Nothing to select there".
+- **P18 select (S):** drag a box at least 0.01 of the page each way; a box with nothing drawn in it: "Nothing to
+  select there". Its first drag (body, corner or turn handle) lifts it. Move; a corner resizes round its middle,
+  shape kept, at least 0.03 wide; the turn handle turns it, the chip shows the angle in whole degrees, and within
+  0.07 rad of 0°, 90°, 180° or 270° it snaps there. Delete or Backspace: a `cut` (lifted or not: what was in the box
+  goes). Enter, a click outside, or picking another tool: placed (a `move`; an unlifted box changes nothing). Esc,
+  or "Leave it where it was": back as it was, nothing sent. The bucket inside an unlifted selection fills inside it.
+- **P19 pictures:** Add picture (a file chooser, `image/png, image/jpeg, image/gif, image/webp`), Ctrl/Cmd+V of an
+  image, or dropped on the page ("Drop to add the picture" while a file is dragged over). Checked and re-saved
+  before anything shows (below); then placed like a lifted selection, in the middle, 44 % of the page wide, at most
+  66 % tall, shape kept. Delete, Backspace or "Take the picture away": gone, nothing sent. Placed: a `pic`.
+- **The touch bar** (touch screens only): "Place it", "Delete what's selected" (a picture: "Take the picture away"),
+  and for a selection "Leave it where it was"; icons only, as the mockup.
+
+### Pictures in: the checks, in order (P19, P20)
+
+1. The file's first bytes say PNG, JPEG, GIF or WebP (never SVG, whatever its name or type says).
+2. At most **20 MB** (20 × 1024 × 1024 bytes).
+3. Its header's width × height at most **40 megapixels** (40,000,000), read from the bytes before it's opened
+   (PNG IHDR, JPEG's frame header, GIF's screen, WebP's VP8/VP8L/VP8X). No size found: refused.
+4. Opened (the first frame of a GIF), turned upright by its own orientation, redrawn into a new picture fitted
+   inside 1600 × 1200 (never enlarged).
+5. Saved again: JPEG at 0.9 when nothing is see-through (then 0.8, 0.7, 0.6, 0.5, then 80 % smaller each time,
+   until it's at most **2 MiB**), PNG when something is (80 % smaller each time until it fits). Only pixels survive.
+6. Anything failing a step: "That picture can't be added", nothing sent.
+
+Your partner's browser checks it again on arrival (the wire rules above). A pasted picture goes only over the
+direct channel and into each device's own copy (P20).
+
+## Not in scope
+
+As 80-doodle.md. Also: undoing a fill your partner drew under (D7); pictures from links or text (only image files
+and pasted images); animated GIFs (first frame only).
+
+## Decisions
+
+All the product decisions are #80's (D7, D8, D9, D10, D11). Made while writing this, closest to the mockup and the
+spec (each also in Changes):
+
+| Question                                  | Answer                                                                                                                                                     |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lift and place: two actions, or one?      | One `move` action: one number, one undo, both screens apply it at once (P8's "as one").                                                                    |
+| When is the heavy allowance counted?      | When you make the action, so it holds off line too; the toast is D11's "One moment, your last pictures are still on their way".                            |
+| How many pixels may wait off line?        | 8 MiB (the device copy's size), so a reconnect's free burst stays bounded.                                                                                 |
+| The picker and a preset colour            | P4 wins: a preset never goes in Recent (the mockup's picker added it).                                                                                     |
+| A placed picture that's resized or turned | Each screen draws it from the same bytes and numbers: the same in the same browser; between browsers, within about a pixel on its edges (as D8's strokes). |
+
+## Cost and abuse (the 5 questions)
+
+- **Cost, the room:** nothing new. Pixels never touch the room (a drawing message to it is refused as today).
+- **Cost, the relay (TURN), the only thing that can bill.** There is still no relay (#38, not built): **nothing in
+  part 2 can bill today**. For when it's built, pictures and pixels per person:
+
+  | What                                | Size                                      | Limit                                    | Worst an hour |
+  | ----------------------------------- | ----------------------------------------- | ---------------------------------------- | ------------- |
+  | Fills and wand cuts                 | ~0.3 KB typical, 240 KiB at most          | the heavy allowance                      | in the 64 MB  |
+  | Pictures and lifts                  | ≤ 2 MiB each (a re-saved photo ~0.3–1 MB) | the heavy allowance                      | in the 64 MB  |
+  | All heavy, at the allowance nonstop | 4 MiB, then 1 MiB a minute                | over 2× cut off                          | 64 MB         |
+  | A reconnect's free burst            | tail ≤ 16 MiB + waiting ≤ 8 MiB           | per connection (only when one is behind) | ~24 MB each   |
+
+  #80's totals already counted the 64 MB an hour; the free burst is new: an honest reconnect sends only what was
+  missed (typically under 1 MB). A modified browser can lie in its hello for a 24 MiB burst per new connection; a new
+  connection costs room setup messages (rate-limited by the room) and only the relay's own server-side rules (#38:
+  R5's 60 MB a minute, R6, R8) guarantee no bill. **Typical:** 3 photos (~0.5 MB each), 10 fills, 5 moves: about
+  2 MB each, an hour.
+
+- **Finding things:** pictures go only to your partner's browser over the encrypted direct channel, and into each
+  device's own copy (P20). Never the server, never the stats (only part 3's counts).
+- **Bothering the partner:** a partner can paste anything (accepted, #80); a modified one can send malformed or
+  huge pixels: everything is checked by size before it's read, a squeezed area is read only up to its real size,
+  a picture's header before it's opened, pictures opened one at a time, and past twice the allowance the drawing is
+  cut off. Fills are never worked out on arrival (only painted from the bytes), so a fill can't freeze your screen.
+- **Growth:** nothing on our server grows.
+- **Many at once:** both filling at once (numbered; the later on top, the same on both); a fill or a lift while your
+  partner draws in the box (worked out on your screen; their newer line is under or cut by it in the order, the same
+  on both); you lift, your partner draws where it was, then you place: the move cuts the box at its point in the
+  order (their line inside the box goes with it, on both); undo of a move puts both the cut and the picture back.
+
+**Attack table** (part 2's rows, each tested before the code):
+
+| Risk                                                          | What stops it                                                                     | Tested by                                    |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------- |
+| A squeezed area that expands to gigabytes (a bomb)            | Read only up to 1,920,001 / 240,000 bytes, then dropped                           | shared unit                                  |
+| Counts that don't add up, zero runs, too many                 | The area must be exactly 1,920,000 pixels, no zero run but the first              | shared unit, fuzzed                          |
+| An area or picture bigger than its limit                      | Sizes checked from the message before a byte is read: 240 KiB, 2 MiB              | shared + web unit                            |
+| Bytes that don't match the message (fewer, more, interleaved) | Dropped and counted                                                               | web unit (sync)                              |
+| A fake picture (SVG, HTML, a renamed file)                    | First bytes; never SVG                                                            | web unit                                     |
+| A 30,000 × 30,000 "bomb" picture                              | 40 MP (pasted) / 1600 × 1200 (arriving) by its header, before opening             | web unit                                     |
+| Where a photo was taken (hidden data)                         | Redrawn and re-saved: only pixels                                                 | web unit (a JPEG with EXIF GPS in, none out) |
+| A partner flooding pictures                                   | Heavy allowance counted on arrival; 2× cuts off                                   | shared + web unit                            |
+| Heavy bytes in a fake catch-up                                | The free burst is only 16 + 8 MiB                                                 | web unit (sync)                              |
+| A partner's fill freezing your screen                         | Fills are painted, never worked out, on arrival                                   | web unit (engine)                            |
+| Out of memory from pictures                                   | 2 MiB each, at most 1600 × 1200, decoded one at a time, decoded pictures not kept | web unit                                     |
+
+## Test plan
+
+| Promise   | Tests                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P15       | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo) |
+| P16       | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                        |
+| P17       | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                         |
+| P18       | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                      |
+| P19       | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                        |
+| P20       | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                    |
+| P12 heavy | shared `doodleMeter82` (4 MiB at once, 1 MiB a minute, at, one over, after; 2× cuts); web unit (sync: the toast's state, counted on arrival, the free burst's 24 MiB)                                                                                                                                                                                                                           |
+
+Mutation testing: one planted bug per promise and per wire rule (scripted).
+
+## Changes
+
+- 2026-12-23: written for part 2; P15–P20 were already agreed in #80's spec.

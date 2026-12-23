@@ -64,6 +64,14 @@ export const squeezedFormat = (raw: number) => raw | SQUEEZED;
 
 /** An area read back as a mask (1 = in it, one byte a pixel), or null when it's malformed or a bomb. */
 export function decodeArea(bytes: Uint8Array): Uint8Array | null {
+  return decodeAreaBox(bytes)?.mask ?? null;
+}
+
+/**
+ * An area read back as a mask and the whole pixels it covers (worked out while it's read, from its counts or its
+ * mask's bytes: never a second scan of the page), or null when it's malformed or a bomb.
+ */
+export function decodeAreaBox(bytes: Uint8Array): { mask: Uint8Array; box: PixelBox } | null {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 2) return null;
   if (bytes.byteLength > LIMITS.doodleAreaBytes) return null;
   const f = bytes[0]!;
@@ -75,12 +83,37 @@ export function decodeArea(bytes: Uint8Array): Uint8Array | null {
   return kind === RUNS ? readRuns(body) : readMask(body);
 }
 
-function readRuns(b: Uint8Array): Uint8Array | null {
+/** The box being worked out as an area is read: its rows and columns so far. */
+class BoxSoFar {
+  x0 = DOODLE_W;
+  y0 = DOODLE_H;
+  x1 = -1;
+  y1 = -1;
+  /** Pixels `from` to `to` (inclusive, page order) are in the area. */
+  add(from: number, to: number) {
+    const ya = Math.floor(from / DOODLE_W);
+    const yb = Math.floor(to / DOODLE_W);
+    if (ya < this.y0) this.y0 = ya;
+    if (yb > this.y1) this.y1 = yb;
+    // (Over a row's end: from the left edge in the next row, to the right edge in this one.)
+    const xa = ya === yb ? from - ya * DOODLE_W : 0;
+    const xb = ya === yb ? to - yb * DOODLE_W : DOODLE_W - 1;
+    if (xa < this.x0) this.x0 = xa;
+    if (xb > this.x1) this.x1 = xb;
+  }
+  box(): PixelBox | null {
+    return this.x1 < 0
+      ? null
+      : { x: this.x0, y: this.y0, w: this.x1 - this.x0 + 1, h: this.y1 - this.y0 + 1 };
+  }
+}
+
+function readRuns(b: Uint8Array): { mask: Uint8Array; box: PixelBox } | null {
   const mask = new Uint8Array(AREA_PIXELS);
+  const seen = new BoxSoFar();
   let at = 0;
   let i = 0;
   let on = false;
-  let any = false;
   let first = true;
   while (i < b.length) {
     let n = 0;
@@ -101,26 +134,30 @@ function readRuns(b: Uint8Array): Uint8Array | null {
     if (at + n > AREA_PIXELS) return null;
     if (on && n) {
       mask.fill(1, at, at + n);
-      any = true;
+      seen.add(at, at + n - 1);
     }
     at += n;
     on = !on;
     first = false;
   }
-  return at === AREA_PIXELS && any ? mask : null;
+  const box = seen.box();
+  return at === AREA_PIXELS && box ? { mask, box } : null;
 }
 
-function readMask(b: Uint8Array): Uint8Array | null {
+function readMask(b: Uint8Array): { mask: Uint8Array; box: PixelBox } | null {
   if (b.length !== MASK_BYTES) return null;
   const mask = new Uint8Array(AREA_PIXELS);
-  let any = false;
+  const seen = new BoxSoFar();
   for (let j = 0; j < MASK_BYTES; j++) {
     const v = b[j]!;
     if (!v) continue;
-    any = true;
+    // (A row is 200 whole bytes, so a byte's 8 pixels are in one row: its first set bit and its last.)
+    // (Pixel k is bit 0x80 >> k: the highest set bit is the first pixel, the lowest the last.)
+    seen.add(j * 8 + Math.clz32(v) - 24, j * 8 + Math.clz32(v & -v) - 24);
     for (let k = 0; k < 8; k++) if (v & (0x80 >> k)) mask[j * 8 + k] = 1;
   }
-  return any ? mask : null;
+  const box = seen.box();
+  return box ? { mask, box } : null;
 }
 
 /** The whole pixels an area covers, or null for none. */

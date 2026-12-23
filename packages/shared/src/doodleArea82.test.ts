@@ -1,6 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { areaBox, decodeArea, encodeAreaRaw, inflateRaw } from "./index";
+import { areaBox, decodeArea, decodeAreaBox, encodeAreaRaw, inflateRaw } from "./index";
 
 /**
  * #82 (P15, P17, P18 and the wire rules in docs/specs/82-doodle-pixels.md, "How the pixels travel"): an area is the
@@ -246,6 +246,86 @@ describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {
         b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256);
       const cut = i % 5 === 0 ? b.subarray(0, Math.floor(rnd() * b.length)) : b;
       expect(() => inflateRaw(cut, 4000)).not.toThrow();
+    }
+  });
+});
+
+describe("#82 the engine's cost: decodeAreaBox gives the mask and its box in one read (no second full-page scan)", () => {
+  /** Every form an area can travel in. */
+  const forms = (m: Uint8Array) => {
+    const raw = encodeAreaRaw(m);
+    return {
+      runs: raw.runs,
+      mask: raw.mask,
+      squeezedRuns: squeeze(RUNS_Z, raw.runs),
+      squeezedMask: squeeze(MASK_Z, raw.mask),
+    };
+  };
+  const cases: [string, Uint8Array][] = [
+    ["the top-left pixel", mask((x, y) => x === 0 && y === 0)],
+    ["the bottom-right pixel", mask((x, y) => x === 1599 && y === 1199)],
+    [
+      "the top-right and bottom-left pixels",
+      mask((x, y) => (x === 1599 && y === 0) || (x === 0 && y === 1199)),
+    ],
+    ["the left edge, one column", mask((x) => x === 0)],
+    ["the right edge, one column", mask((x) => x === 1599)],
+    ["the top row", mask((_, y) => y === 0)],
+    ["the bottom row", mask((_, y) => y === 1199)],
+    ["the whole page", mask(() => true)],
+    // (One count of on pixels running from the end of a row into the next: the box is the page's width.)
+    ["a count across a row's end", mask((x, y) => (y === 5 && x >= 1590) || (y === 6 && x < 3))],
+    ["two pixels of one byte's 8, mid-row", mask((x, y) => y === 300 && (x === 803 || x === 805))],
+    ["the house", house],
+    ["a checkerboard", mask((x, y) => (x + y) % 2 === 0)],
+  ];
+  for (const [name, m] of cases)
+    it(`${name}: the same mask as decodeArea and the same box as areaBox, in every form`, () => {
+      const want = areaBox(m)!;
+      let read = 0;
+      for (const [form, bytes] of Object.entries(forms(m))) {
+        // (A form over the wire's 240 KiB, the checkerboard's raw counts, is refused by both.)
+        if (bytes.byteLength > 240 * 1024) {
+          expect(decodeAreaBox(bytes), form).toBeNull();
+          continue;
+        }
+        read++;
+        const got = decodeAreaBox(bytes);
+        expect(got, form).not.toBeNull();
+        expect(got!.box, form).toEqual(want);
+        expect(equal(got!.mask, decodeArea(bytes)!), form).toBe(true);
+      }
+      expect(read).toBeGreaterThanOrEqual(3);
+    });
+
+  it("random areas (fuzzed): its box is always areaBox's", () => {
+    let seed = 82;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    for (let i = 0; i < 12; i++) {
+      const x0 = Math.floor(rnd() * 1600);
+      const y0 = Math.floor(rnd() * 1200);
+      const x1 = x0 + Math.floor(rnd() * (1600 - x0));
+      const y1 = y0 + Math.floor(rnd() * (1200 - y0));
+      const m = mask((x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && rnd() < 0.3);
+      m[y0 * 1600 + x0] = 1;
+      const want = areaBox(m);
+      for (const [form, bytes] of Object.entries(forms(m)))
+        if (bytes.byteLength <= 240 * 1024) expect(decodeAreaBox(bytes)?.box, form).toEqual(want);
+    }
+  });
+
+  it("refuses what decodeArea refuses (null), never a throw", () => {
+    const bad = [
+      new Uint8Array(0),
+      Uint8Array.from([RUNS]),
+      runsBytes([PIXELS]), // (no pixel in it)
+      runsBytes([PIXELS - 1]), // (short)
+      Uint8Array.from([MASK, ...new Uint8Array(240_000)]),
+      Uint8Array.from([0x07, 1, 2]),
+    ];
+    for (const b of bad) {
+      expect(decodeArea(b)).toBeNull();
+      expect(decodeAreaBox(b)).toBeNull();
     }
   });
 });

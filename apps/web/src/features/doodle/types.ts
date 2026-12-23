@@ -29,7 +29,20 @@ export interface LiveStroke {
   size: number;
   /** Page units (0–1), already rounded to 1/32 page px (P3). */
   pts: Pt[];
+  /**
+   * #82: the selection it's clipped to. My partner's: only its box (a wand's: the box round its pixels), the live
+   * message's `clip`. Mine: my whole clip, a wand's area bytes too, so my own screen draws it exactly (the engine reads
+   * the area once and keeps it by the bytes' identity: the sync gives the same bytes for the whole stroke).
+   */
+  clip?: StrokeClip;
 }
+
+/**
+ * #82 "Your selection": what a stroke is clipped to. A Select box (`box`, whole page px); or a magic-wand selection:
+ * `box` is the box round its pixels and `area` its encoded area bytes (`encodeArea`, as a fill's), which go with the
+ * stroke as its pixels.
+ */
+export type StrokeClip = { box: PixelBox; area?: undefined } | { box: PixelBox; area: Uint8Array };
 
 /** Your partner's pointer over the page (P6), or null when it's not there. */
 export interface PartnerPointer {
@@ -74,8 +87,20 @@ export interface DoodleView {
 export interface DoodleSyncLike {
   getView(): DoodleView;
   subscribe(fn: () => void): () => void;
-  /** A new stroke (P6): it streams while you draw and becomes an action when you lift the pen. */
-  startStroke(tool: Ink, colour: string, size: number, at: Pt): void;
+  /**
+   * A new stroke (P6): it streams while you draw and becomes an action when you lift the pen. #82: with `clip` (a
+   * selection), it's drawn only inside it, on both screens. "ok": it started. A wand's clip is a pixel action, weighed
+   * as it starts: "busy" (the heavy allowance: the toast) or "full" (8 MiB of your pixels waiting: the tools wait).
+   * "full" too with 300 actions waiting, or a colour, size or clip your partner's browser wouldn't take. Not "ok": no
+   * stroke started (`addPoint` and `endStroke` do nothing).
+   */
+  startStroke(
+    tool: Ink,
+    colour: string,
+    size: number,
+    at: Pt,
+    clip?: StrokeClip,
+  ): "ok" | "busy" | "full";
   addPoint(at: Pt): void;
   endStroke(): void;
   /** A stroke a second finger interrupted (a pinch): dropped on both screens. */

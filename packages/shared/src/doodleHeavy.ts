@@ -23,8 +23,6 @@ export function checkHeavy(a: DoodleAction): string | null {
 export function actionBytes(a: DoodleAction): number {
   return (
     JSON.stringify(a, (k, v: unknown) => (k === "bin" ? undefined : v)).length +
-    (a.k === "fill" || a.k === "cut" || a.k === "pic" || a.k === "move"
-      ? (a.bin?.byteLength ?? 0)
-      : 0)
+    ("bin" in a && a.bin instanceof Uint8Array ? a.bin.byteLength : 0)
   );
 }

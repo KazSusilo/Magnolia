@@ -240,6 +240,9 @@ function fixed() {
   return FIXED;
 }
 
+/** (Tests: every byte `inflateRaw` has written, so a bomb's cost is checked as work, not time.) */
+export const inflateWork = { bytes: 0 };
+
 /** Inflates raw deflate data into at most `max` bytes; null if it's malformed, cut off or would be longer. */
 export function inflateRaw(src: Uint8Array, max: number): Uint8Array | null {
   const out = new Uint8Array(max);
@@ -345,6 +348,8 @@ export function inflateRaw(src: Uint8Array, max: number): Uint8Array | null {
   } catch (e) {
     if (e instanceof Bad) return null;
     throw e;
+  } finally {
+    inflateWork.bytes += o;
   }
   return out.subarray(0, o);
 }

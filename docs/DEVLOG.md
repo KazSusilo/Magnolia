@@ -2320,8 +2320,9 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
 11. CI's coverage run is about 4 times slower than the laptop, and three fuzz and cost tests in a row hit the 5 s
     default there. All of them were measured at once: the cheap ones made cheaper (asserting the same), the inherently
     heavy ones given a budget with their measured cost in a comment, and the rule written in TESTING. Then a timed
-    bound failed the same way (a whole-page flood, 15 ms plain, 1.15 s on CI against 1 s): timed bounds are now 4
-    times as long under coverage only.
+    bound failed the same way (a whole-page flood, 15 ms plain, 1.15 s on CI against 1 s). Wall-clock checks were the
+    root problem, so every one this PR added is now a count of work (pixels read, pixels put down, text made, bytes
+    inflated, header steps), the same on any machine, each shown to catch a planted second scan or quadratic loop.
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and

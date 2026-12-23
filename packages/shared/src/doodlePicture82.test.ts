@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isWirePicture, pictureType, sniffPicture } from "./index";
+import { isWirePicture, pictureType, pictureWork, sniffPicture } from "./index";
+
+/** The header walk's steps for one picture (work, not time: the same on any machine). */
+function steps(b: Uint8Array) {
+  pictureWork.steps = 0;
+  const got = sniffPicture(b);
+  return { got, steps: pictureWork.steps };
+}
 
 /**
  * #82 Doodle part 2, P19: a picture's kind and size by its own bytes, before anything opens it (tests written from
@@ -346,10 +353,14 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
   it("a JPEG made only of empty segments ends (no endless walk), as does one of all FFs", () => {
     const many: number[] = [0xff, 0xd8];
     for (let i = 0; i < 30_000; i++) many.push(0xff, 0xe2, 0, 2);
-    const t0 = Date.now();
-    expect(sniffPicture(new Uint8Array(many))).toBeNull();
-    expect(sniffPicture(new Uint8Array(100_000).fill(0xff))).toBeNull();
-    expect(Date.now() - t0).toBeLessThan(1000);
+    // (Each step moves on at least a byte: never more steps than bytes, so never a hang or a walk back.)
+    const a = steps(new Uint8Array(many));
+    expect(a.got).toBeNull();
+    expect(a.steps).toBeGreaterThanOrEqual(30_000);
+    expect(a.steps).toBeLessThanOrEqual(many.length);
+    const ff = steps(new Uint8Array(100_000).fill(0xff));
+    expect(ff.got).toBeNull();
+    expect(ff.steps).toBeLessThanOrEqual(100_000);
   });
 
   it("fuzz: thousands of random and mutated headers never throw, never hang", () => {
@@ -367,7 +378,6 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
       webpLossless(7, 7),
       webpExtended(9, 9),
     ];
-    const t0 = Date.now();
     for (let i = 0; i < 5000; i++) {
       let b: Uint8Array;
       if (i % 5 === 0) {
@@ -380,14 +390,15 @@ describe("#82 P19: no size, no picture (null, never a throw)", () => {
         for (let f = 0; f < flips && b.length; f++)
           b[Math.floor(rnd() * b.length)] = Math.floor(rnd() * 256);
       }
-      const s = sniffPicture(b);
+      const { got: s, steps: n } = steps(b);
+      // (Never more steps than bytes: it never hangs, whatever the bytes.)
+      expect(n).toBeLessThanOrEqual(b.length);
       if (s) {
         expect(s.w).toBeGreaterThanOrEqual(1);
         expect(s.h).toBeGreaterThanOrEqual(1);
       }
       expect(typeof isWirePicture(b)).toBe("boolean");
     }
-    expect(Date.now() - t0).toBeLessThan(5000);
   });
 
   it("reads a view into a bigger buffer by its own offset", () => {
@@ -502,8 +513,11 @@ describe("#82 review: a GIF's size is its screen's or its first frame's, whichev
 
   it("thousands of empty extensions: walked quickly, never a hang", () => {
     const exts = Array.from({ length: 20_000 }, () => [0x21, 0xfe, 0]);
-    const t0 = Date.now();
-    expect(sniffPicture(gif(2, 2, "GIF89a", { exts }))).toEqual({ type: "gif", w: 2, h: 2 });
-    expect(Date.now() - t0).toBeLessThan(500);
+    const b = gif(2, 2, "GIF89a", { exts });
+    const r = steps(b);
+    expect(r.got).toEqual({ type: "gif", w: 2, h: 2 });
+    // (A step or two an extension, never more steps than bytes.)
+    expect(r.steps).toBeGreaterThanOrEqual(20_000);
+    expect(r.steps).toBeLessThanOrEqual(b.length);
   });
 });

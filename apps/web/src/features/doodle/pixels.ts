@@ -39,7 +39,12 @@ interface Clip {
 export function floodArea(
   data: Uint8ClampedArray,
   at: readonly [number, number],
-  opts: { clip?: PixelBox; within?: Uint8Array } = {},
+  opts: {
+    clip?: PixelBox;
+    within?: Uint8Array;
+    /** (Tests: counts every pixel read, so its cost is checked as work, not time.) */
+    work?: { reads: number };
+  } = {},
 ): { mask: Uint8Array; empty: boolean } {
   const sx = Math.floor(at[0]);
   const sy = Math.floor(at[1]);
@@ -54,7 +59,7 @@ export function floodArea(
     : { x0: 0, y0: 0, x1: W, y1: H };
   const mask = new Uint8Array(W * H);
   if (!(sx >= c.x0 && sy >= c.y0 && sx < c.x1 && sy < c.y1)) return { mask, empty: true };
-  floodMask(data, mask, sx, sy, c, opts.within);
+  floodMask(data, mask, sx, sy, c, opts.within, opts.work);
   return { mask, empty: data[(sy * W + sx) * 4 + 3]! < 128 };
 }
 
@@ -65,10 +70,12 @@ function floodMask(
   sy: number,
   c: Clip,
   within?: Uint8Array,
+  work?: { reads: number },
 ) {
   const i0 = (sy * W + sx) * 4;
   const [r, g, b, a] = [data[i0]!, data[i0 + 1]!, data[i0 + 2]!, data[i0 + 3]!];
   const like = (i: number) => {
+    if (work) work.reads++;
     if (within && !within[i]) return false;
     const k = i * 4;
     return (
@@ -104,7 +111,7 @@ function floodMask(
       }
     }
   }
-  growEdge(data, mask, i0, c, within);
+  growEdge(data, mask, i0, c, within, work);
 }
 
 /** A line's soft edge: the browser draws the outermost pixel or two of every line as a blend of the line's colour and
@@ -119,6 +126,7 @@ function growEdge(
   seedK: number,
   c: Clip,
   within?: Uint8Array,
+  work?: { reads: number },
 ) {
   const pm = (k: number, o: number[]) => {
     const al = data[k + 3]! / 255;
@@ -133,6 +141,7 @@ function growEdge(
   const B = [0, 0, 0, 0];
   const ok = (x: number, y: number) => x >= c.x0 && y >= c.y0 && x < c.x1 && y < c.y1;
   let front: number[] = [];
+  if (work) work.reads += (c.x1 - c.x0) * (c.y1 - c.y0);
   for (let y = c.y0; y < c.y1; y++)
     for (let x = c.x0; x < c.x1; x++) {
       const i = y * W + x;
@@ -146,6 +155,7 @@ function growEdge(
         front.push(i);
     }
   const blendsIn = (i: number) => {
+    if (work) work.reads++;
     pm(i * 4, P);
     const x = i % W;
     const y = (i - x) / W;
@@ -157,6 +167,7 @@ function growEdge(
         const nx = x + (n % 3) - 1;
         const ny = y + Math.floor(n / 3) - 1;
         if (!ok(nx, ny) || mask[ny * W + nx]) continue;
+        if (work) work.reads++;
         pm((ny * W + nx) * 4, B);
       }
       let vv = 0;

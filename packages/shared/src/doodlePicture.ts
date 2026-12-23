@@ -49,6 +49,9 @@ function pngSize(b: Uint8Array, v: DataView): PictureHeader | null {
   return sized("png", v.getUint32(16), v.getUint32(20));
 }
 
+/** (Tests: every step of the header walks, so "it never hangs" is checked as work, not time.) */
+export const pictureWork = { steps: 0 };
+
 /** JPEG's frame headers: SOF0–SOF15 except DHT (C4), JPG (C8) and DAC (CC). */
 function isFrame(m: number): boolean {
   return m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
@@ -58,8 +61,13 @@ function jpegSize(b: Uint8Array, v: DataView): PictureHeader | null {
   let i = 2; // after SOI
   const n = b.byteLength;
   while (i < n) {
+    pictureWork.steps++;
     if (b[i] !== 0xff) return null; // garbage where a marker should be
-    while (i < n && b[i] === 0xff) i++; // fill bytes
+    // Fill bytes.
+    while (i < n && b[i] === 0xff) {
+      pictureWork.steps++;
+      i++;
+    }
     if (i >= n) return null;
     const m = v.getUint8(i++);
     // Markers with no length: TEM, restarts, a second SOI. EOI or SOS before a frame: no size.
@@ -92,6 +100,7 @@ function gifSize(b: Uint8Array, v: DataView): PictureHeader | null {
   // The global colour table, if its flag says so: 3 × 2^(size + 1) bytes.
   let i = 13 + (packed & 0x80 ? 3 * 2 ** ((packed & 0x07) + 1) : 0);
   while (i < n) {
+    pictureWork.steps++;
     const block = b[i]!;
     if (block === 0x2c) {
       // Image descriptor: left(2) top(2) width(2) height(2) packed(1).
@@ -109,6 +118,7 @@ function gifSize(b: Uint8Array, v: DataView): PictureHeader | null {
     // An extension: its label, then sub-blocks (a length byte, that many bytes) up to a 0.
     i += 2;
     for (;;) {
+      pictureWork.steps++;
       if (i >= n) return null;
       const len = b[i]!;
       i += 1 + len;

@@ -694,8 +694,19 @@ laptop does, so a test taking 1.3 s here took 5.2 s there and hit vitest's defau
 first (a small patch where the page's size doesn't matter, masks built only over their box, a seeded generator, fewer
 but well-chosen fuzz cases next to targeted edge cases), never asserting less. Where the work is inherently heavy (a
 whole page is the point), give it an explicit timeout, with a comment saying what it measured here and on CI. To find
-them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s. A test that
-times itself (`performance.now()`) is the same problem from the other side: CI's only run is under coverage, so its
-bound is multiplied by `SLOWER` (4 under coverage, from `MAGNOLIA_COVERAGE`, set by the web and shared vitest
-configs; 1 otherwise), keeping the plain run's bound as it was (#82: a whole-page flood, 15 ms plain, took 1.15 s on
-CI against its 1 s).
+them: `vitest run --coverage --reporter=json --outputFile=d.json`, then list the tests over about 1 s. **Never assert wall-clock
+time** (`performance.now()` or `Date.now()` against a number) in a unit test: CI runs them only under coverage, and
+a whole-page flood that takes 15 ms plainly took 1.15 s there against its 1 s. Say the cost as **work** instead,
+counted through a small test hook, so it's the same on any machine and still catches a second scan or anything
+quadratic (each was mutation-tested by planting one):
+
+- the flood (`floodArea`'s `work.reads`): pixels read, at most 3.25 a page pixel for a whole-page flood (3.0
+  measured) and 1.25 for one inside a ring on a page of lines (1.10);
+- an undo on 150 small fills: the pixels put down (`putImageData`) are exactly their boxes', 150 × 30 × 20, each
+  drawn by its box, nothing read again;
+- the device copy's size: the text `JSON.stringify` makes, under 4 KB for 7 MB of pictures (371 measured);
+- a squeezed bomb (`inflateWork.bytes`): at most the cap, 1,920,001 bytes, inflated;
+- picture headers (`pictureWork.steps`): never more steps than bytes, so never a hang.
+
+There's no separate speed lane: nothing here needs a real-speed number that the work bound doesn't already promise.
+The time budgets above are only so a heavy test isn't cut off, never what a test checks.

@@ -6,9 +6,6 @@ import { AREA_BYTES_KEPT, PageEngine, type CanvasPurpose } from "./engine";
 import { encodeArea } from "./pixels";
 import type { DoodleView } from "./types";
 
-/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
-const SLOWER = process.env.MAGNOLIA_COVERAGE ? 4 : 1;
-
 /**
  * #82, after the review and the threat review (the attack table's "A partner's fill freezing your screen: fills are
  * painted, never worked out"): what painting the pixel actions costs. An area is read once (its mask and its box in
@@ -168,15 +165,27 @@ describe("#82 cost: a fill's area is read once, with its box, and kept small", (
     expect(decodes()).toBe(0);
   });
 
-  it("an undo on a page of 150 small fills is quick (it was 1.7 s in jsdom; a generous bound, for coverage too)", async () => {
+  it("an undo on a page of 150 small fills puts down only their boxes' pixels (work, not time: 150 × 30 × 20)", async () => {
+    // (It was 1.7 s in jsdom: every fill read again and painted through a whole page. Counted as pixels put down,
+    // the same on any machine: a page-sized patch per fill would be 150 × 1,920,000.)
     const r = rig();
     await r.engine.update(view({ entries: [stroke(1, 1), ...page150] }));
-    const t0 = performance.now();
+    vi.mocked(shared.decodeArea).mockClear();
+    vi.mocked(shared.decodeAreaBox).mockClear();
+    r.reset();
     await r.engine.update(view({ entries: page150 }));
-    await r.engine.update(view({ entries: [stroke(1, 1), ...page150] }));
-    await r.engine.update(view({ entries: page150 }));
-    const ms = (performance.now() - t0) / 3;
-    expect(ms).toBeLessThan(250 * SLOWER);
+    const put = r.calls.filter((c) => c.op === "putImageData");
+    const pixels = put.reduce((n, c) => {
+      const img = c.args[0] as { width: number; height: number };
+      return n + img.width * img.height;
+    }, 0);
+    expect(put).toHaveLength(150);
+    expect(pixels).toBe(150 * 30 * 20);
+    // (And each is drawn onto the page by its box, not as a whole page: after the base, 150 draws of 30 × 20.)
+    const drawn = r.calls.filter((c) => c.on === "drawing" && c.op === "drawImage").slice(1);
+    expect(drawn).toHaveLength(150);
+    for (const c of drawn) expect(c.args.slice(3, 5)).toEqual([30, 20]);
+    expect(decodes()).toBe(0);
   });
 
   it("a kept area is only its box's pixels; what's kept is at most 16 MiB, however big the fills", async () => {

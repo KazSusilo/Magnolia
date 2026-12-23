@@ -10,9 +10,6 @@ import {
   TOLERANCE,
 } from "./pixels";
 
-/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
-const SLOWER = process.env.MAGNOLIA_COVERAGE ? 4 : 1;
-
 /**
  * #82 P15 (the bucket), P16 (the colour picker), P17 (the magic wand), from docs/specs/80-doodle.md P15–P17 and the
  * mockup's paint.ts (floodMask, growEdge, maskAt), on plain pixel arrays (tests written before the code). The
@@ -461,30 +458,24 @@ describe("#82 P15: a tap on a line's own colour still gives an area; whether pai
   });
 });
 
-describe("#82 P15: speed", () => {
-  it("a whole-page flood in well under a second (about 15 ms; slower under coverage)", () => {
-    const d = blank();
-    floodArea(d, [800, 600]); // (warm up)
-    const t0 = performance.now();
-    const { mask } = floodArea(d, [800, 600]);
-    const ms = performance.now() - t0;
-    console.info(`[pixels82] whole-page flood: ${ms.toFixed(1)} ms`);
+describe("#82 P15: speed, as work (pixels read), not time: the same on any machine, with or without coverage", () => {
+  it("a whole-page flood reads each pixel about 3 times (its row, the rows above and below), never more than 3.25", () => {
+    const work = { reads: 0 };
+    const { mask } = floodArea(blank(), [800, 600], { work });
     expect(count(mask)).toBe(W * H);
-    // (1.15 s once on CI under coverage, against 1 s; about 0.4 s here under coverage, 15 ms without.)
-    expect(ms).toBeLessThan(1000 * SLOWER);
+    // (Measured: 3.0 a pixel. A second scan of the page adds 1 a pixel, so it's caught; anything quadratic, by far.)
+    expect(work.reads / (W * H)).toBeLessThanOrEqual(3.25);
   });
 
-  it("a page of drawn lines: the ring's inside, in well under a second", () => {
+  it("a page of drawn lines: the ring's inside, at most 1.25 reads a page pixel (its edge's one look at the page, and the ring)", () => {
     const r = new Raster();
     for (let k = 0; k < 12; k++) r.draw(INK, ring(800, 600, 40 + k * 45), 6, [0, 0, W, H]);
-    const d = r.data();
-    const t0 = performance.now();
-    const { mask } = floodArea(d, [800 + 40 + 6 * 45 + 20, 600]);
-    const ms = performance.now() - t0;
-    console.info(`[pixels82] flood between rings: ${ms.toFixed(1)} ms, ${count(mask)} px`);
+    const work = { reads: 0 };
+    const { mask } = floodArea(r.data(), [800 + 40 + 6 * 45 + 20, 600], { work });
     expect(count(mask)).toBeGreaterThan(10000);
-    expect(ms).toBeLessThan(1000 * SLOWER);
-    // (Drawing 12 rings on a whole page is most of it: 0.9 s here under coverage, about 3.5 s on CI; 15 s is 4 times.)
+    // (Measured: 1.10. A second look at the page adds 1, so it's caught.)
+    expect(work.reads / (W * H)).toBeLessThanOrEqual(1.25);
+    // (Drawing 12 rings on a whole page is most of this test's time: 0.9 s here under coverage; a 15 s budget.)
   }, 15_000);
 });
 

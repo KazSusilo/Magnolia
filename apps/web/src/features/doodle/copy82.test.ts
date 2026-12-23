@@ -3,9 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakePng } from "@/test/fakeDoodle";
 import { DoodleCopies, memoryCopyStore, type DoodleCopy } from "./copy";
 
-/** Timed bounds are for plain runs; under coverage (CI's only run, about 4 times slower) they're 4 times as long. */
-const SLOWER = process.env.MAGNOLIA_COVERAGE ? 4 : 1;
-
 /**
  * #82 (P10, P20): the device copy keeps your waiting pixel actions with their bytes (a pasted picture stays only in
  * each device's own copy, never our server), the whole copy at most 8 MB: the bytes count as bytes (not as text).
@@ -107,11 +104,23 @@ describe("#82 P10: waiting pictures in the device copy", () => {
     expect(got?.numbered).toEqual(numbered);
   });
 
-  it("working out the size is quick (no 8 MB of bytes turned into text)", () => {
+  it("working out the size turns no bytes into text (work, not time: at most a few KB of text for 7 MB of pictures)", () => {
     const copies = new DoodleCopies({ store: memoryCopyStore() });
     const waiting = [1, 2, 3, 4].map((id) => ({ id, action: pic(1.75 * MB) }));
-    const t0 = performance.now();
-    copies.save(copy({ waiting }));
-    expect(performance.now() - t0).toBeLessThan(200 * SLOWER);
+    const real = JSON.stringify;
+    let text = 0;
+    const spy = vi.spyOn(JSON, "stringify").mockImplementation((...a: Parameters<typeof real>) => {
+      const out = real(...a);
+      text += out?.length ?? 0;
+      return out;
+    });
+    try {
+      copies.save(copy({ waiting }));
+    } finally {
+      spy.mockRestore();
+    }
+    // (Measured: 371 characters. One picture's bytes as text would be millions.)
+    expect(text).toBeGreaterThan(0);
+    expect(text).toBeLessThan(4096);
   });
 });

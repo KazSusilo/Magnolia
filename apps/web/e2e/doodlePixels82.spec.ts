@@ -215,7 +215,8 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await page.mouse.move(...(await onPage(page, 0.3, 0.7)), { steps: 8 });
     await page.mouse.up();
     await page.keyboard.press("Enter");
-    await expect(page.locator("[data-placed]")).toHaveCount(0);
+    // (Placed: it stays selected round the placed pixels, the owner after trying part 2.)
+    await expect(page.getByAltText("What you selected")).toHaveCount(0);
     for (const p of [page, sam]) {
       await expect
         .poll(async () => (await region(p, 0.15, 0.12, 0.45, 0.28)).inked, { timeout: 20_000 })
@@ -330,3 +331,122 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await sam.context().close();
   });
 });
+
+/** A Select box dragged from (x0, y0) to (x1, y1), fractions of the page. */
+async function selectBox(p: Page, x0: number, y0: number, x1: number, y1: number) {
+  await p.bringToFront();
+  await p.keyboard.press("s");
+  await p.mouse.move(...(await onPage(p, x0, y0)));
+  await p.mouse.down();
+  await p.mouse.move(...(await onPage(p, x1, y1)), { steps: 6 });
+  await p.mouse.up();
+  await expect(p.locator("[data-placed]")).toBeVisible();
+}
+
+test.describe(
+  "#82 Doodle, your selection (the owner, after trying part 2)",
+  { tag: ["@draw", "@game"] },
+  () => {
+    test("a brush line clipped to a box is clipped the same on both screens; the bucket fills only inside and it stays selected", async ({
+      page,
+      browser,
+    }) => {
+      const sam = await inDoodle(page, browser);
+      // (Something drawn in the box, so it can be selected.)
+      await stroke(page, 0.45, 0.35, 0.55, 0.35);
+      await same(page, sam);
+      await selectBox(page, 0.4, 0.3, 0.6, 0.7);
+      await page.keyboard.press("b");
+      await expect(page.locator("[data-placed]")).toBeVisible();
+      // Right across the page: only its part inside the box shows, on both screens.
+      await stroke(page, 0.1, 0.5, 0.9, 0.5);
+      for (const p of [page, sam]) {
+        await expect
+          .poll(async () => (await region(p, 0.42, 0.47, 0.58, 0.53)).inked, { timeout: 20_000 })
+          .toBeGreaterThan(500);
+        expect((await region(p, 0.05, 0.45, 0.38, 0.55)).inked).toBe(0);
+        expect((await region(p, 0.62, 0.45, 0.95, 0.55)).inked).toBe(0);
+      }
+      await same(page, sam);
+      // The bucket under the line: only inside the box (up to the line), and the box is still selected.
+      await page.keyboard.press("g");
+      await tap(page, 0.5, 0.62);
+      for (const p of [page, sam])
+        await expect
+          .poll(async () => (await region(p, 0.41, 0.56, 0.59, 0.69)).white, { timeout: 20_000 })
+          .toBe(0);
+      expect((await region(sam, 0.05, 0.56, 0.38, 0.69)).inked).toBe(0);
+      await expect(page.locator("[data-placed]")).toBeVisible();
+      await same(page, sam);
+      await sam.context().close();
+    });
+
+    test("the wand inside a box picks only the line's part inside it; Delete cuts just that, the same on both", async ({
+      page,
+      browser,
+    }) => {
+      const sam = await inDoodle(page, browser);
+      await stroke(page, 0.1, 0.5, 0.9, 0.5);
+      await same(page, sam);
+      await selectBox(page, 0.4, 0.4, 0.6, 0.6);
+      await page.keyboard.press("w");
+      await tap(page, 0.5, 0.5);
+      await page.keyboard.press("Delete");
+      for (const p of [page, sam])
+        await expect
+          .poll(async () => (await region(p, 0.42, 0.46, 0.58, 0.54)).inked, { timeout: 20_000 })
+          .toBe(0);
+      expect((await region(sam, 0.12, 0.47, 0.36, 0.53)).inked).toBeGreaterThan(500);
+      expect((await region(sam, 0.64, 0.47, 0.88, 0.53)).inked).toBeGreaterThan(500);
+      await same(page, sam);
+      await sam.context().close();
+    });
+
+    test("switching tools keeps it; Esc and Ctrl+D clear it; with Select a drag inside moves it and one outside makes a new one", async ({
+      page,
+      browser,
+    }) => {
+      const sam = await inDoodle(page, browser);
+      await stroke(page, 0.2, 0.2, 0.3, 0.2);
+      await stroke(page, 0.7, 0.7, 0.8, 0.7);
+      await same(page, sam);
+      await selectBox(page, 0.15, 0.15, 0.35, 0.25);
+      for (const k of ["b", "e", "g", "i", "w", "s"]) {
+        await page.keyboard.press(k);
+        await expect(page.locator("[data-placed]")).toBeVisible();
+      }
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-placed]")).toHaveCount(0);
+      await selectBox(page, 0.15, 0.15, 0.35, 0.25);
+      await page.keyboard.press("Control+d");
+      await expect(page.locator("[data-placed]")).toHaveCount(0);
+      // A drag inside moves it (half a page down), placed with Enter, the same on both screens.
+      await selectBox(page, 0.15, 0.15, 0.35, 0.25);
+      await page.mouse.move(...(await onPage(page, 0.25, 0.2)));
+      await page.mouse.down();
+      await page.mouse.move(...(await onPage(page, 0.25, 0.45)), { steps: 8 });
+      await page.mouse.up();
+      await page.keyboard.press("Enter");
+      for (const p of [page, sam]) {
+        await expect
+          .poll(async () => (await region(p, 0.15, 0.15, 0.35, 0.25)).inked, { timeout: 20_000 })
+          .toBe(0);
+        await expect
+          .poll(async () => (await region(p, 0.15, 0.4, 0.35, 0.5)).inked, { timeout: 20_000 })
+          .toBeGreaterThan(500);
+      }
+      await same(page, sam);
+      // A drag outside makes a new one, round the other line.
+      const was = await page.locator("[data-placed]").boundingBox();
+      await page.mouse.move(...(await onPage(page, 0.65, 0.65)));
+      await page.mouse.down();
+      await page.mouse.move(...(await onPage(page, 0.85, 0.75)), { steps: 6 });
+      await page.mouse.up();
+      const now = await page.locator("[data-placed]").boundingBox();
+      const [ex] = await onPage(page, 0.65, 0.65);
+      expect(Math.abs(now!.x - ex)).toBeLessThan(4);
+      expect(now!.x).not.toBeCloseTo(was!.x, 0);
+      await sam.context().close();
+    });
+  },
+);

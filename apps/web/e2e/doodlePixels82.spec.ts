@@ -185,7 +185,7 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await page.keyboard.press("i");
     await expect(page.getByText("Click the page to take a colour")).toBeVisible();
     await tap(page, 0.5, 0.5);
-    await expect(page.getByText(`Picked ${samHex}`)).toBeVisible();
+    await expect(page.getByText(`Picked ${samHex}`, { exact: true })).toBeVisible();
     expect(await brushHex(page)).toBe(samHex);
     await expect(page.getByRole("button", { name: /^Brush \(/ })).toHaveAttribute(
       "aria-pressed",
@@ -220,7 +220,13 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
       await expect
         .poll(async () => (await region(p, 0.15, 0.12, 0.45, 0.28)).inked, { timeout: 20_000 })
         .toBe(0);
-      expect((await region(p, 0.15, 0.62, 0.45, 0.78)).inked).toBeGreaterThan(1000);
+      // Exactly half a page down: the line from 0.2 to 0.4 across, nothing beside it.
+      // (Its picture opens on each screen after the cut: waited for.)
+      await expect
+        .poll(async () => (await region(p, 0.2, 0.66, 0.4, 0.74)).inked, { timeout: 20_000 })
+        .toBeGreaterThan(1000);
+      expect((await region(p, 0, 0.6, 0.18, 0.8)).inked).toBe(0);
+      expect((await region(p, 0.42, 0.6, 1, 0.8)).inked).toBe(0);
     }
     await same(page, sam);
     await sam.context().close();
@@ -272,7 +278,10 @@ test.describe("#82 Doodle, the pixel tools and pictures", { tag: ["@draw", "@gam
     await page.evaluate(async (bytes) => {
       const dt = new DataTransfer();
       dt.items.add(new File([new Uint8Array(bytes)], "pasted.png", { type: "image/png" }));
-      window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+      // (Firefox leaves a made-up ClipboardEvent's clipboardData empty: the paste's data put on it directly.)
+      const e = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "clipboardData", { value: dt });
+      window.dispatchEvent(e);
     }, Array.from(png));
     await expect(page.getByAltText("The picture you're adding")).toBeVisible();
     // (Dragged to the top left, out of the first one's way, then a tap outside it places it.)

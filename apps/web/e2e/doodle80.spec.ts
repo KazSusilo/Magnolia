@@ -16,8 +16,6 @@ test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:31
 test.beforeEach(async ({ context }) => silence(context));
 
 type Size = { width: number; height: number };
-/** The browser tests' STUN stand-in (its health and count, over TCP on the same 127.0.0.1 port; playwright.config.ts). */
-const FAKE_STUN_URL = "http://127.0.0.1:3479";
 const LAPTOP = { width: 1280, height: 800 };
 
 /** Alex makes a room, Sam joins in their own browser, both pick Doodle and press Ready: the page (P1). */
@@ -49,6 +47,7 @@ async function inDoodle(
   for (const p of [page, sam]) await expect(sheet(p)).toBeVisible();
   // The drawing connection itself, first (the build's test-only signal, e2e.ts): a failure says so, not "0 inked".
   // Absent (a build without the signal) fails too.
+  let links: Record<string, LinkSummary> = {};
   try {
     for (const p of [page, sam])
       await expect(
@@ -56,16 +55,25 @@ async function inDoodle(
         "Doodle's drawing connection never connected",
       ).toHaveAttribute("data-e2e-link", "connected", { timeout: 20_000 });
   } finally {
-    await noteLink({ Alex: page, Sam: sam });
+    links = await noteLink({ Alex: page, Sam: sam });
   }
-  return { code, sam };
+  return { code, sam, links };
 }
+
+type LinkSummary = {
+  browser: string | undefined;
+  local: Record<string, number>;
+  remote: Record<string, number>;
+  states: string[];
+  pair: string[];
+};
 
 /**
  * What each browser's connection went through (e2e.ts's log: the candidates' kinds, never their addresses, the
  * states, the pair it used), in the test's report: how a connection that never came up can be told apart.
  */
 async function noteLink(pages: Record<string, Page>) {
+  const out: Record<string, LinkSummary> = {};
   for (const [who, p] of Object.entries(pages)) {
     const log = await p
       .evaluate(
@@ -81,7 +89,7 @@ async function noteLink(pages: Record<string, Page>) {
         }
       return n;
     };
-    const summary = {
+    const summary: LinkSummary = {
       browser: p.context().browser()?.browserType().name(),
       local: kinds("local"),
       remote: kinds("remote"),
@@ -91,7 +99,9 @@ async function noteLink(pages: Record<string, Page>) {
     test
       .info()
       .annotations.push({ type: `doodle-link ${who}`, description: JSON.stringify(summary) });
+    out[who] = summary;
   }
+  return out;
 }
 
 const sheet = (p: Page) => p.getByLabel("The page you both draw on");
@@ -151,15 +161,29 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
     "P1, P11: two people draw together with no camera: a blank page, then each one's stroke on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
-      const { sam } = await inDoodle(page, browser);
+      const { sam, links } = await inDoodle(page, browser);
       // P1: a blank page on both.
       expect(await inked(page)).toBe(0);
       expect(await inked(sam)).toBe(0);
-      // The test build's STUN is the local stand-in (e2e/fake-stun-server.mjs), never the internet: it answered both.
-      const stun = await fetch(`${FAKE_STUN_URL}/count`).then(
-        (r) => r.json() as Promise<{ bindings: number }>,
-      );
-      expect(stun.bindings).toBeGreaterThanOrEqual(2);
+      // Connected without the internet, each browser the way it's meant to (from each page's own log, e2e.ts):
+      // no address from an outside STUN server, ever (the test build's is the stand-in on 127.0.0.1, the only one
+      // that reports 127.0.0.1); WebKit, which hides its own addresses without a camera, through the stand-in;
+      // Chrome and Firefox from their own address (they skip a loopback STUN server, and don't need one).
+      for (const [who, l] of Object.entries(links)) {
+        const srflx = Object.keys(l.local).filter((k) => k.startsWith("srflx/"));
+        expect(
+          srflx.filter((k) => !k.endsWith("/loopback")),
+          `${who}: an address from outside`,
+        ).toEqual([]);
+        expect(l.pair.length, `${who}: no pair recorded`).toBeGreaterThan(0);
+        if (l.browser === "webkit")
+          expect(srflx, `${who}: WebKit didn't go through the local STUN stand-in`).toEqual([
+            "srflx/udp/loopback",
+          ]);
+        else
+          for (const pair of l.pair)
+            expect(pair, `${who}: not from its own address`).toMatch(/^host-/);
+      }
       // P11: no camera asked for, and the drawing gets through.
       await stroke(page);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);

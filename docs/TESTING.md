@@ -612,5 +612,21 @@ notation the browser reports. The eraser badge's tests check its 3 steps and whe
 30, above), with the owner's numbers (6, 8.5 and 11 px; 5, 7 and 9 on a phone), that it sits where the brush's badge does, and
 that it has no colour.
 
+**Doodle's connection in the browser tests (a local STUN).** Doodle needs no camera, and without camera access
+WebKit (desktop Safari's engine, and the iPhone lane's) hides a page's own network addresses. So on CI its two pages
+only ever connected through the addresses Cloudflare's STUN server reported, which depends on the machine's network
+looping traffic back: one CI machine failed the smoke test 3 of 3 while the same code passed on WebKit elsewhere. The
+preview build's Doodle now uses a local STUN stand-in (`e2e/fake-stun-server.mjs`: the one STUN answer browsers need,
+on 127.0.0.1 only, started and stopped with the other test servers; a short script, not a package, so there's nothing
+to install or pin), and the smoke test checks, from each page's own log, that no browser
+got an address from an outside STUN server, that WebKit went through the stand-in (its only such address is
+127.0.0.1, which only the stand-in reports), and that Chrome and Firefox connected from their own address (both skip
+a STUN server on 127.0.0.1, and don't need one). A count of the stand-in's answers was tried first and was wrong for
+Firefox (0, rightly), and can't tell browsers apart when tests run side by side. Its build also carries a test-only
+`data-e2e-link` with the connection's state: each Doodle test waits for "connected" first (missing counts as a
+failure), and its report notes each browser's candidate kinds and the pair it used, never addresses. A real build
+refuses both settings (`buildChecks.ts`), and a test keeps them out of every deploy file. Real connections are
+unchanged; desktop WebKit is confirmed on CI only (never run on the laptop).
+
 **Doodle on the iPhone lane.** Each screen is brought to the front before a stroke and before its pixels are read
 (Safari doesn't draw a page behind another, as #75 found), with a frame to draw in.

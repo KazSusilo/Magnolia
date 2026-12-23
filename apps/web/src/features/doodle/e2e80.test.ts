@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { doodleIceServers, e2eSignals, recordE2E, testStunUrl } from "./e2e";
 
 /**
@@ -70,5 +72,29 @@ describe("the connection's test-only signal: off unless exactly 1", () => {
     expect(log).toHaveLength(200);
     expect(log[0]!.state).toBe("s50");
     expect(log.at(-1)!.state).toBe("s249");
+  });
+});
+
+describe("the settings are never in a deploy", () => {
+  const web = join(__dirname, "../../..");
+  const read = (...p: string[]) => readFileSync(join(web, ...p), "utf8");
+  const flows = join(web, "../../.github/workflows");
+  const workflows = readdirSync(flows)
+    .filter((f) => f.endsWith(".yml"))
+    .map((f) => readFileSync(join(flows, f), "utf8"));
+
+  it("not in the website's wrangler.jsonc, any workflow, or the example settings people copy", () => {
+    expect(workflows.length).toBeGreaterThanOrEqual(3);
+    for (const text of [read("wrangler.jsonc"), read(".env.example"), ...workflows])
+      expect(text).not.toMatch(/E2E_STUN|E2E_SIGNALS/);
+  });
+
+  it("only the browser tests' preview build sets them, the STUN on 127.0.0.1, and the stand-in listens there only", () => {
+    const config = read("playwright.config.ts");
+    expect(config).toMatch(/NEXT_PUBLIC_E2E_SIGNALS=1 /);
+    expect(config).toMatch(/NEXT_PUBLIC_E2E_STUN_URL=stun:127\.0\.0\.1:\$\{FAKE_STUN_PORT\}/);
+    const server = read("e2e/fake-stun-server.mjs");
+    expect(server).toMatch(/const HOST = "127\.0\.0\.1";/);
+    expect(server).not.toMatch(/0\.0\.0\.0|"::"/);
   });
 });

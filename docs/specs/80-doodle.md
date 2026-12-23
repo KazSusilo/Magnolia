@@ -675,3 +675,20 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   as a number, a growing ring), the owner picked **Steps**: a white disc the brush badge's size, in its corner with its
   edge, holding a dark dot of 6, 8.5 or 11 px (5, 7 or 9 on a phone); 10 or below small, 11 to 30 medium, above 30
   large. Tested with those numbers and the 10/11 and 30/31 boundaries.
+- 2026-12-22 (a WebKit failure on CI, **the owner chose the fix**): the two-person smoke test failed 3 of 3 on desktop
+  WebKit on one CI machine (the drawer's page drew; the partner's stayed blank) while the same code passed on WebKit
+  elsewhere. A test-only log of the connection, run on CI, showed why: without camera access WebKit hides its own
+  addresses, so its pages only ever connected through the addresses Cloudflare's STUN reported (srflx to srflx),
+  which depends on the machine's network sending traffic back to itself; Chrome and Firefox connected directly. The
+  failing machine's own log wasn't captured (it came before the log), so that run is explained, not replayed. The fix,
+  for the browser tests only: their preview build points Doodle's STUN at a local stand-in on 127.0.0.1
+  (`e2e/fake-stun-server.mjs`, `NEXT_PUBLIC_E2E_STUN_URL`) and carries the connection's state as a test-only signal
+  (`data-e2e-link`, `NEXT_PUBLIC_E2E_SIGNALS`), so a failure reads "never connected". A real build refuses both
+  settings. Nothing changes for people using Doodle: real connections still use Cloudflare's STUN, and Safari on one
+  shared network stays on the real-device check list.
+- 2026-12-22 (the local STUN, checked on CI): with the stand-in, desktop WebKit and the iPhone lane connect through
+  it (their only STUN-reported address is now 127.0.0.1); Chrome and Firefox skip a STUN server on 127.0.0.1 and
+  connect from their own addresses, as before. The first check (the stand-in answered at least 2 requests) was wrong
+  for Firefox, so the smoke test now checks each browser from its own log: no address from outside, WebKit through
+  the stand-in, Chrome and Firefox from their own address. Applied to the run before the stand-in, it fails on
+  Firefox, WebKit and the iPhone lane (each had an address from Cloudflare's STUN).

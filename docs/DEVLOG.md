@@ -2232,7 +2232,14 @@ Behind the preview switch until part 3 makes Doodle live.
    carrying a test for: the brush's label briefly showed the eraser's size; here each tool always shows its own. The
    badge's look is the mockup's for now (the owner is still picking it), built as one small part to swap in. The
    fidelity check caught it too small: the first badge was the mockup's first try, while its screenshots showed its
-   newer default, a dot in 3 clear steps; switched to that, and the owner then picked it (Steps) from the mockup's three. The
+   newer default, a dot in 3 clear steps; switched to that, and the owner then picked it (Steps) from the mockup's three.
+9. Then CI failed the two-person smoke test on desktop WebKit, 3 of 3 on one machine: the drawer's page drew, the
+   partner's stayed blank. Not the new code (the same build had passed WebKit, and passed on another machine in the
+   same run). A test-only log of the connection, run on CI, showed the mechanism: without camera access WebKit hides
+   its own addresses, so its pages only ever met through what Cloudflare's STUN told them (srflx to srflx), which
+   depends on the machine's network looping back; Chrome and Firefox met directly. The owner picked the fix: the
+   browser tests now use a local STUN stand-in on 127.0.0.1, and their build carries the connection's state, so a
+   failure reads "never connected". A real build refuses both settings. The
    screenshot script's brush shot had been tapping the brush twice (closing its pop-over): fixed, and an eraser shot
    added.
 

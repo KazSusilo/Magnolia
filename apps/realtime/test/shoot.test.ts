@@ -484,6 +484,8 @@ describe("#17 P20: a dropout stops the shoot", () => {
     later(gap);
     room.guest.ws.close(1001, "tab closed");
     await room.host.next("peer-left");
+    // (#82 review: what the partner who stays is SENT, not only what the room keeps.)
+    if (gap <= 2000) await until(room.host, (b) => b.shoot.stopped?.reason === "left");
     await settle();
     return { room, off };
   }
@@ -518,6 +520,26 @@ describe("#17 P20: a dropout stops the shoot", () => {
       by: "guest",
       reason: "camera-off",
     });
+  });
+
+  it("#80 (review): camera off, your partner presses Ready, then you go within 2 s: told as a leave, and their Ready cleared", async () => {
+    const room = await atGetReady();
+    await bothReady(room);
+    await untilBoth(room, (b) => b.shoot.run !== null);
+    later(12_000);
+    room.guest.send({ type: "stop-shoot", reason: "camera-off" });
+    await untilBoth(room, (b) => b.shoot.run === null);
+    later(600);
+    room.host.send({ type: "set-ready", ready: true, layout: room.layout, shoot: SETTINGS });
+    await until(room.host, (b) => b.ready.host);
+    later(600);
+    room.guest.ws.close(1001, "tab closed");
+    await room.host.next("peer-left");
+    const told = await until(room.host, (b) => b.shoot.stopped?.reason === "left");
+    expect(told.shoot.stopped).toEqual({ by: "guest", reason: "left" });
+    expect(told.ready).toEqual({ host: false, guest: false });
+    await settle();
+    expect((await roomBooth(room.code)).ready).toEqual({ host: false, guest: false });
   });
 
   it("#80: a camera off with nothing running doesn't start the 2 s again (only the one that stopped the shoot)", async () => {

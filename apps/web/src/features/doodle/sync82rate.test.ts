@@ -1,7 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import {
   LIMITS,
-  decodeAreaBox,
   encodeAreaRaw,
   encodeDoodleMessage,
   encodePoints,
@@ -36,10 +35,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** The slowest area to read we could make: a page-sized checkerboard's counts, squeezed (about 4 KB). */
+/**
+ * A crafted slow-to-read area: a checkerboard's counts, squeezed (a few KB). The whole page's is the slowest we could
+ * make (~36 ms a read here); this is its top quarter, so the test stays quick under coverage on CI.
+ */
 function checkerboard(): Uint8Array {
   const m = new Uint8Array(1600 * 1200);
-  for (let i = 0; i < m.length; i++) m[i] = (i + Math.floor(i / 1600)) & 1;
+  for (let i = 0; i < m.length / 4; i++) m[i] = (i + Math.floor(i / 1600)) & 1;
   const runs = encodeAreaRaw(m).runs;
   return Uint8Array.from([squeezedFormat(runs[0]!), ...deflateRawSync(runs.subarray(1))]);
 }
@@ -129,19 +131,9 @@ describe(
       expect(ids()).toEqual(Array.from({ length: 50 }, (_, i) => 9001 + i));
       expect(landed[8]).toBe(50);
       expect(w.host.sync.getView().cutOff).toBe(false);
-      // What the screen reads in any second after the first: at most 5 of these areas (here ~36 ms each, so about
-      // 0.2 s a second). Timed against reading all 50 at once (what landed before the limit), so it holds on a slow
-      // machine or under coverage too: a second's reading is a small part of it (5/50, with room to spare).
-      const read = (n: number) => {
-        const t0 = performance.now();
-        for (let k = 0; k < n; k++) expect(decodeAreaBox(bin)).not.toBeNull();
-        return performance.now() - t0;
-      };
-      const all = read(50);
-      let worst = 0;
-      for (let s = 1; s < landed.length; s++)
-        worst = Math.max(worst, read(landed[s]! - landed[s - 1]!));
-      expect(worst).toBeLessThan(all / 3);
+      // So the screen reads at most 5 of these areas in any second after the first (10 in the first): each read is
+      // what's slow (a whole-page checkerboard took ~36 ms here), so that's about 0.2 s of each second, whatever comes.
+      expect(Math.max(...landed.slice(1).map((n, s) => n - landed[s]!))).toBe(5);
     });
 
     it("honest: fills at 4 a second for 20 seconds are never held back, each lands as it arrives", async () => {

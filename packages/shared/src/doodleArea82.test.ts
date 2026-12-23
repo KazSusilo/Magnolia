@@ -170,7 +170,8 @@ describe("#82 attack: malformed areas are refused (null), never a throw", () => 
       }
       expect(() => decodeArea(b)).not.toThrow();
     }
-  });
+    // (3,000 reads, each making a whole page's mask: about 5 s on CI under coverage, so a generous bound.)
+  }, 30_000);
 });
 
 describe("#82 attack: a squeezed bomb is dropped as soon as it's seen", () => {

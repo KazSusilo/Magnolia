@@ -104,6 +104,15 @@ async function noteLink(pages: Record<string, Page>) {
   return out;
 }
 
+/** How many pairs the page's log has (e2e.ts). */
+const pairsLogged = (p: Page) =>
+  p.evaluate(
+    () =>
+      ((window as { __doodleE2E?: Array<Record<string, unknown>> }).__doodleE2E ?? []).filter(
+        (e) => e.kind === "pair",
+      ).length,
+  );
+
 const sheet = (p: Page) => p.getByLabel("The page you both draw on");
 
 /** Draws a stroke across the page, from (x0, y0) to (x1, y1) as fractions of it. */
@@ -161,7 +170,14 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
     "P1, P11: two people draw together with no camera: a blank page, then each one's stroke on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
-      const { sam, links } = await inDoodle(page, browser);
+      const { sam } = await inDoodle(page, browser);
+      // (The pair it used is logged after "connected", once the browser's stats come back: waited for, not read once.)
+      const pages = { Alex: page, Sam: sam };
+      for (const [who, p] of Object.entries(pages))
+        await expect
+          .poll(() => pairsLogged(p), { message: `${who}: no pair recorded`, timeout: 10_000 })
+          .toBeGreaterThan(0);
+      const links = await noteLink(pages);
       // P1: a blank page on both.
       expect(await inked(page)).toBe(0);
       expect(await inked(sam)).toBe(0);

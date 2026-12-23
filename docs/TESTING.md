@@ -148,6 +148,7 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 | Phones switching Wi-Fi ↔ mobile data mid-date; a phone locked over 90 s coming back to its seat                 | Hand-testing on real phones                                   | Deploy PR                  |
 | In-app browsers (Instagram, WhatsApp) that block storage: the creator stays host                                | Hand-testing                                                  | Deploy PR                  |
 | The real Cloudflare human check on Safari/iPhone (the real-widget test is Chrome only)                          | Hand-testing                                                  | Deploy PR                  |
+| Doodle over Cloudflare's real STUN (the browser tests use a local stand-in instead, #80)                        | Two real iPhones (Safari) drawing on a preview deploy         | Before Doodle is live      |
 | The brake's analytics query (#40): its field names are unverified (tests use a fake answer)                     | Checking it against the real account                          | Deploy PR (#42)            |
 | The rate-limit counters' (`Limiter` objects') own awake time (#40)                                              | Cloudflare's dashboard (not measurable locally)               | Deploy PR (#42)            |
 
@@ -638,7 +639,10 @@ Firefox (0, rightly), and can't tell browsers apart when tests run side by side.
 `data-e2e-link` with the connection's state: each Doodle test waits for "connected" first (missing counts as a
 failure), and its report notes each browser's candidate kinds and the pair it used, never addresses. A real build
 refuses both settings (`buildChecks.ts`), and a test keeps them out of every deploy file. Real connections are
-unchanged; desktop WebKit is confirmed on CI only (never run on the laptop).
+unchanged; desktop WebKit is confirmed on CI only (never run on the laptop). **The gap, plainly:** no browser test
+connects Doodle through Cloudflare's real STUN any more (by design), so the way real people connect, Safari above
+all, is covered only by two real iPhones drawing together on a preview deploy, on one Wi-Fi and on mobile data (the
+Known gaps table above).
 
 **The photobooth's P20 on CI (#80).** "your partner leaving mid-countdown stops it" failed on all 3 tries in two
 runs (camera lane, shard 1/4). Each time Alex's page showed "Sam's camera is off, so the shoot stopped" with "Sam

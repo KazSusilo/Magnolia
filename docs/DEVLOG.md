@@ -2324,7 +2324,8 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
     root problem, so every one this PR added is now a count of work (pixels read, pixels put down, text made, bytes
     inflated, header steps), the same on any machine, each shown to catch a planted second scan or quadratic loop.
 12. The owner tried it again: a click off the page (the grey round it) with Select or the wand now clears the
-    selection, placing anything lifted first as one action. With the other tools it's as before.
+    selection, placing anything lifted first as one action. With the other tools it's as before. CI then hit #59's
+    deck test hanging about 1 time in 25 (a shuffled game could end within its 6 picks); it now rigs its cards.
 
 **Numbers:** shared 936 + the 99 statistics tests, realtime 950, web 2,193, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's, the browser tests (on a deliberately broken build), each review fix and

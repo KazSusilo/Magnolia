@@ -708,5 +708,11 @@ quadratic (each was mutation-tested by planting one):
 - a squeezed bomb (`inflateWork.bytes`): at most the cap, 1,920,001 bytes, inflated;
 - picture headers (`pictureWork.steps`): never more steps than bytes, so never a hang.
 
+**A test that plays a random game rigs the cards it depends on.** #59's "the deck's order never reaches a browser"
+made 6 picks from a shuffled deck; about 1 time in 25 the game ended within them, the room refused the next pick, and
+the test waited until its 15 s timeout (seen on #82's CI). It now rigs six black cards and guesses red, so each pick
+misses and the turn passes; the rest of the deck stays shuffled, which is what it checks. A timeout in a test that
+waits for messages is a hang to find, not a budget to raise.
+
 There's no separate speed lane: nothing here needs a real-speed number that the work bound doesn't already promise.
 The time budgets above are only so a heavy test isn't cut off, never what a test checks.

@@ -2242,6 +2242,11 @@ Behind the preview switch until part 3 makes Doodle live.
    failure reads "never connected". A real build refuses both settings. The
    screenshot script's brush shot had been tapping the brush twice (closing its pop-over): fixed, and an eraser shot
    added.
+10. The room tests' Stacked flake failed CI twice more after the WebKit fix. The cause was the tests' clock, not the
+    room. It started at the real time, so the building alarms were due on the real clock and the runtime ran them by
+    itself, sometimes after a test had moved the clock past the 60 s. The earlier fix's wait didn't notice, because
+    the runtime keeps a past alarm at the real time. The clock now starts a year ahead, so the tests run every alarm
+    themselves.
 
 **Numbers:** shared 744 + the 99 statistics tests, realtime 939, web 1,784, all passing (`pnpm check`). Seen
 failing first: every slice's tests (slice c 79 of 83 against empty stubs; the 4 that passed are things a stub
@@ -2255,4 +2260,6 @@ against the unit tests, 3 on the slots' look against the browser test); three fr
 the address rules, the signal, the stand-in's answers, the deploy files; seen failing first); mutations 18 planted, 18
 caught; the browser test failing without the stand-in (ECONNREFUSED), and its per-browser check failing on Firefox,
 WebKit and the iPhone lane when applied to the CI run before the stand-in; desktop WebKit confirmed on CI only, two
-green runs.
+green runs. The Stacked flake: realtime 940 (1 more, "#80: the tests' own clock", failing every time before the fix with 9
+piles unbuilt); the CI failure seen on the laptop before (1 of 12 runs of the file under coverage, 10 repeats each),
+none after in 60 repeats of the whole file under coverage and 100 of the three tests under full CPU load.

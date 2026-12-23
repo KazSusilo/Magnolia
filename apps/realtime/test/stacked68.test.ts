@@ -11,10 +11,14 @@ import { joined, mockTurnstile, roomWithHost, worstMaker, type PairRoom } from "
  * for its round's time; counts 0-99; 60 s of counting, then locked in, with 1 s of grace; the browser's time kept
  * unless under 0 or over what the room saw + 1 s; 0.5 s early; 5 s a cube off; ties to one decimal.
  */
+/** The real clock (Date.now is pretend in these tests). */
+const realNow = Date.now.bind(Date);
 let now = 0;
 beforeEach(() => {
   mockTurnstile(true);
-  now = Date.now();
+  // (#80, as stackedRandom74's: a year ahead, so the room's alarms for "now" never go off by themselves on the real
+  // clock; only the ones a test runs do.)
+  now = Date.now() + 365 * 24 * 3_600_000;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
 afterEach(() => {
@@ -121,16 +125,6 @@ async function buildAll(code: string, max = 300) {
   throw new Error("still building after " + max + " alarms");
 }
 
-/** Waits (real time) until the room has no alarm due by the test's clock: its chained "now" slices all run. */
-async function builtOnItsOwn(code: string) {
-  for (let i = 0; i < 1000; i++) {
-    const at = await alarmAt(code);
-    if (at === null || at > now) return;
-    await new Promise((r) => setTimeout(r, 10));
-  }
-  throw new Error("still building after 10 s");
-}
-
 /** Makes a seat's connection look silent (nothing heard from it for ages). */
 async function goSilent(code: string, seat: number) {
   await runInDurableObject(roomStub(code), async (_i, state) => {
@@ -184,11 +178,10 @@ async function playing(level: Level = "normal") {
   const pressed = now;
   ready(room.guest, level);
   const started = await untilBoth(room, (b) => game(b).screen === "round");
-  // (#80, a flake since #74: the piles are built one slice an alarm, chained "now". On a slow machine some were still
-  // waiting when a test moved the clock 61 s on; the next one then ran the room's time-up and ended the round
-  // underneath the test. So the room finishes building here, on its own alarms, before any test moves the clock.
-  // Not by running them by hand: that can run one the runtime is already running.)
-  await builtOnItsOwn(room.code);
+  // (#80, a flake since #74: the piles are built one slice an alarm, chained "now". With the clock a year ahead none
+  // goes off by itself, so they're all run here, by hand, before any test moves the clock: nothing can end a round
+  // under a test. See "#80: the tests' own clock" below.)
+  await buildAll(room.code);
   // (#73, the owner: the 3-2-1 starts 0.5 s after both Ready; the tests count from there.)
   later(500);
   return { room, started, pressed };
@@ -496,6 +489,30 @@ describe("#68 P4: a new game every time, the same on both screens", () => {
       seen.add(encodePile(game(started.host).round!.pile as never));
     }
     expect(seen.size).toBeGreaterThan(1);
+  });
+});
+
+describe("#80: the tests' own clock (a flake since #74)", () => {
+  // (The room builds its piles one slice an alarm, each set for "now". This file's pretend clock started at the real
+  // time, so every one of those alarms was already due on the real clock and the runtime ran it on its own, whenever
+  // it got round to it: sometimes after a test had moved the clock 61 s on, when it found the 60 s up and ended the
+  // round under the test. `playing()` thought building was done as soon as the alarm was past the pretend clock, but
+  // the runtime keeps a past alarm at the real time: it returned before one slice had run.)
+  it("playing() hands over a room with every pile built, and no alarm the runtime would run on its own", async () => {
+    const { room } = await playing();
+    const s = await runInDurableObject(roomStub(room.code), async (_i, state) => {
+      type Made = { v: number; game: { piles: Array<string | null> } | null; first: object };
+      let best: Made | null = null;
+      for (const ws of state.getWebSockets()) {
+        const a = ws.deserializeAttachment() as { stackedMaker?: Made };
+        if (a.stackedMaker && (!best || a.stackedMaker.v > best.v)) best = a.stackedMaker;
+      }
+      return { alarm: await state.storage.getAlarm(), maker: best };
+    });
+    expect(s.maker!.game!.piles.slice(1).filter((p) => p === null)).toEqual([]);
+    expect(Object.keys(s.maker!.first).sort()).toEqual(["easy", "hard", "normal"]);
+    expect(s.alarm).not.toBeNull();
+    expect(s.alarm!).toBeGreaterThan(realNow() + 3_600_000);
   });
 });
 
@@ -905,7 +922,7 @@ describe("#68 P7: rounds and the end", () => {
     });
 
     it("the pile, the 60 s and the alarm all count from the later start (0.72 s + 3 s + its pile + 60 s + 1 s)", async () => {
-      const { room } = await playing();
+      const { room, started } = await playing();
       await playRound(room, 0);
       later(2000);
       const pressed = now;
@@ -913,6 +930,12 @@ describe("#68 P7: rounds and the end", () => {
       // (Past the joins' own 10 s hello deadlines, which come first.)
       later(10_000);
       await buildAll(room.code);
+      // (#80: round 1's own alarm, for its 60 s, is still set: the room only moves its alarm earlier, and one that goes
+      // off early just sets the next. Before, a building alarm the runtime ran by itself had set it again.)
+      const first = game(started.host).round!.startedAt + 67_000;
+      expect(await alarmAt(room.code)).toBe(first);
+      later(first - now);
+      await runDurableObjectAlarm(roomStub(room.code));
       expect(await alarmAt(room.code)).toBe(pressed + 720 + 3000 + SHOW_MS.normal[1]! + 61_000);
     });
 

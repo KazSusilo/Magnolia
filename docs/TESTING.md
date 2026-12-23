@@ -600,10 +600,22 @@ counts": the round was already gone). It was there on `main` too (the whole room
 failed 2 of 5 times on the laptop). The cause: since #74 the room builds its piles one slice an alarm, chained "now";
 the tests' `playing()` returned as soon as the round showed, so on a slow machine some slices were still waiting when
 a test moved the clock 61 s on, and the next one ran the room's time-up and ended the round under the test (shown by
-running that alarm by hand there: the same error, every time). `playing()` now waits for the room to finish building on
-its own alarms before any test moves the clock (not by running them by hand: the first try did, and a test then
-found its alarm gone, once on CI: running one by hand can run one the runtime is already running). Seen once more on `main` in the same runs, not yet looked into: Suit Yourself's
-"the deck's order never reaches a browser" (`suitYourself59.test.ts`).
+running that alarm by hand there: the same error, every time). Seen once more on `main` in the same runs, not yet
+looked into: Suit Yourself's "the deck's order never reaches a browser" (`suitYourself59.test.ts`).
+
+Two fixes didn't hold, and the second failed on CI twice more (the same test, and "the 60 s wait too" finding no
+alarm). What was really wrong was the tests' pretend clock. It started at the real time, so every building alarm set
+for "now" was already due on the real clock, and the runtime ran it on its own whenever it got round to it. Sometimes
+that was after a test had moved the clock 61 s on: the alarm read the moved clock and ended the round. Running alarms by
+hand (the first fix) could run one the runtime was already running. Waiting for no alarm due by the pretend clock (the
+second) returned at once: the runtime keeps a past alarm at the real time, so it already looked later, before one slice
+had run. That was shown failing every time by the new test "#80: the tests' own clock" (9 piles still unbuilt), and
+the CI failure was seen on the laptop under coverage (1 of 12 runs of the file, 10 repeats each). It isn't the room's
+bug: a real clock doesn't jump. The file's clock now starts a year ahead, as `stackedRandom74.test.ts`'s always has,
+so no alarm goes off by itself; `playing()` runs the building by hand (`buildAll`), and the test checks every pile is
+built and the next alarm is past the real clock. One test had been passing thanks to the runtime's own alarm (it reset
+an earlier one): it now checks the room's alarm for round 1's 60 s is still set (the room only moves its alarm
+earlier), runs it, then checks round 2's.
 
 **Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
 (the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in

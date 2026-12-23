@@ -13,6 +13,8 @@ const PREVIEW_PORT = 3102;
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
 const PREVIEW_REALTIME_PORT = 8791;
 const PREVIEW_REALTIME_URL = `http://127.0.0.1:${PREVIEW_REALTIME_PORT}`;
+/** #80: the STUN stand-in for Doodle's test build (e2e/fake-stun-server.mjs): UDP, and TCP for its health. */
+const FAKE_STUN_PORT = 3479;
 
 /** Public test-only settings for the website build (Cloudflare's always-pass Turnstile test key). */
 const webEnv = {
@@ -34,8 +36,8 @@ const webEnv = {
 // #80: the same, with Doodle (`draw`) switched on early (never in production), built into its own folder. The other
 // tests see the lobby as it is today (Doodle "Coming soon": part 3 makes it live).
 const PREVIEW_BUILD = [
-  // (#80: and Doodle's test-only connection signal, e2e.ts: a real build refuses it, buildChecks.ts.)
-  `NEXT_PUBLIC_PREVIEW_ACTIVITIES=draw NEXT_PUBLIC_E2E_SIGNALS=1 NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
+  // (#80: and Doodle's test-only connection signal and local STUN, e2e.ts: a real build refuses both, buildChecks.ts.)
+  `NEXT_PUBLIC_PREVIEW_ACTIVITIES=draw NEXT_PUBLIC_E2E_SIGNALS=1 NEXT_PUBLIC_E2E_STUN_URL=stun:127.0.0.1:${FAKE_STUN_PORT} NEXT_PUBLIC_REALTIME_URL=${PREVIEW_REALTIME_URL} E2E_DIST_DIR=.next-e2e-preview pnpm exec next build`,
   "touch .next-e2e-preview/.built",
 ].join(" && ");
 
@@ -166,6 +168,14 @@ export default defineConfig({
     },
   ],
   webServer: [
+    {
+      // #80: Doodle's test build connects through this, never the internet (see the file for why). 127.0.0.1 only.
+      command: `node e2e/fake-stun-server.mjs`,
+      env: { FAKE_STUN_PORT: String(FAKE_STUN_PORT) },
+      url: `http://127.0.0.1:${FAKE_STUN_PORT}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     {
       command: `node e2e/fake-turnstile-server.mjs`,
       env: { FAKE_TURNSTILE_PORT: String(FAKE_TURNSTILE_PORT) },

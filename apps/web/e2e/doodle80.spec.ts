@@ -16,6 +16,8 @@ test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:31
 test.beforeEach(async ({ context }) => silence(context));
 
 type Size = { width: number; height: number };
+/** The browser tests' STUN stand-in (its health and count, over TCP on the same 127.0.0.1 port; playwright.config.ts). */
+const FAKE_STUN_URL = "http://127.0.0.1:3479";
 const LAPTOP = { width: 1280, height: 800 };
 
 /** Alex makes a room, Sam joins in their own browser, both pick Doodle and press Ready: the page (P1). */
@@ -153,6 +155,11 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       // P1: a blank page on both.
       expect(await inked(page)).toBe(0);
       expect(await inked(sam)).toBe(0);
+      // The test build's STUN is the local stand-in (e2e/fake-stun-server.mjs), never the internet: it answered both.
+      const stun = await fetch(`${FAKE_STUN_URL}/count`).then(
+        (r) => r.json() as Promise<{ bindings: number }>,
+      );
+      expect(stun.bindings).toBeGreaterThanOrEqual(2);
       // P11: no camera asked for, and the drawing gets through.
       await stroke(page);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);

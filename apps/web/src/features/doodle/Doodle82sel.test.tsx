@@ -2,7 +2,7 @@ import { decodeArea, WHITE_PAPER, type DoodleAction, type HeavyAction } from "@m
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Doodle, placedFootprint } from "./Doodle";
-import type { DoodleSyncLike, DoodleView, PageEngineLike } from "./types";
+import type { DoodleSyncLike, DoodleView, PageEngineLike, StrokeStart } from "./types";
 
 /**
  * (The harness is Doodle82.test.tsx's.) #82, the screen's part 2 (docs/specs/82-doodle-pixels.md "The tools (as the mockup)", #80 P15–P19 and "Matching
@@ -58,17 +58,24 @@ function setup(over: Partial<DoodleView> = {}) {
   };
   const listeners = new Set<() => void>();
   const result = { value: "ok" as "ok" | "busy" | "full" };
+  // (My actions' ids, newest last, as Undo would take them back: a dropped stroke is gone again.)
+  const mineIds: number[] = [];
+  let nextId = 1;
   const sync = {
     getView: () => view,
     subscribe: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)),
-    startStroke: vi.fn(),
+    startStroke: vi.fn((...a: unknown[]): StrokeStart => (void a, mineIds.push(nextId++), "ok")),
     addPoint: vi.fn(),
     endStroke: vi.fn(),
-    dropStroke: vi.fn(),
+    dropStroke: vi.fn(() => void mineIds.pop()),
     pointer: vi.fn(),
-    undo: vi.fn(),
+    undo: vi.fn((): number | null => mineIds.pop() ?? null),
+    undoNext: vi.fn((): number | null => mineIds.at(-1) ?? null),
     redo: vi.fn(),
-    pixels: vi.fn((a: HeavyAction) => (void a, result.value)),
+    pixels: vi.fn((a: HeavyAction) => {
+      if (result.value === "ok") mineIds.push(nextId++);
+      return (void a, result.value);
+    }),
     badPixels: vi.fn(),
     retry: vi.fn(),
     drawWithThem: vi.fn(),
@@ -441,13 +448,12 @@ describe("#82 the owner: moved, and placed, it stays round the placed pixels", (
     const { canvas, sent, sync } = setup();
     key("s");
     marquee(canvas, [300, 200], [700, 400]); // 400 × 200
-    dragBody([500, 300], [500, 300]);
-    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
     const turn = screen.getByRole("button", { name: "Turn the selection" });
-    // (The middle is (500, 300) page px = (250, 150) on screen; straight right of it is a quarter turn.)
+    // (The middle is (500, 300) page px = (250, 150) on screen; straight right of it is a quarter turn. Turning lifts it.)
     fireEvent.pointerDown(turn, px(500, 100));
     fireEvent.pointerMove(turn, px(900, 300));
     fireEvent.pointerUp(turn, px(900, 300));
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
     key("Enter");
     await waitFor(() => expect(sent()).toHaveLength(1));
     await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
@@ -587,6 +593,65 @@ describe("#82 the owner: where a placed selection's pixels went", () => {
     const f = placedFootprint(g, from, mask)!;
     expect(f.box).toEqual({ x: 700, y: 600, w: 50, h: 100 });
     expect(placedFootprint(g, from)).toEqual({ box: { x: 700, y: 600, w: 200, h: 100 } });
+  });
+});
+
+describe("#82 the independent review: Undo follows the action that made the selection, whatever came between", () => {
+  it("two moves, two Undos: the selection goes back after each, to where it first was", async () => {
+    const { canvas, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 }));
+    dragBody([600, 500], [800, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await waitFor(() => expect(shown()).toEqual({ x: 700, y: 400, w: 200, h: 200 }));
+    key("z", { ctrlKey: true });
+    expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 });
+    key("z", { ctrlKey: true });
+    expect(shown()).toEqual(AT_BOX);
+  });
+
+  it("a pinch after a move (a stroke started and dropped): Undo still takes the move back, and the selection", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(shown()).toEqual({ x: 500, y: 400, w: 200, h: 200 }));
+    key("b");
+    fireEvent.pointerDown(canvas, px(600, 500, { pointerId: 1 }));
+    fireEvent.pointerDown(canvas, px(650, 550, { pointerId: 2 }));
+    fireEvent.pointerUp(canvas, px(650, 550, { pointerId: 2 }));
+    fireEvent.pointerUp(canvas, px(600, 500, { pointerId: 1 }));
+    expect(sync.dropStroke).toHaveBeenCalled();
+    key("z", { ctrlKey: true });
+    expect(shown()).toEqual(AT_BOX);
+  });
+
+  it("a click inside with Select, no drag: nothing lifts, so nothing is sent and Undo isn't spent", async () => {
+    const { canvas, engine, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    const body = placed()!.firstElementChild as HTMLElement;
+    fireEvent.pointerDown(body, px(500, 400));
+    fireEvent.pointerMove(body, px(501, 401));
+    fireEvent.pointerUp(body, px(501, 401));
+    expect(engine.liftPng).not.toHaveBeenCalled();
+    key("Enter");
+    key("b");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toHaveLength(0);
+    expect(shown()).toEqual(AT_BOX);
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
   });
 });
 

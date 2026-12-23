@@ -403,6 +403,28 @@ describe("#82 the owner's 5 a second: an area-clipped stroke reads an area, so i
     expect(ids()).toEqual([9001, 9002, 9003, 9004, 9005, 9006]);
   });
 
+  it("in the catch-up (the threat review): 10 area strokes land 5, then the rest at 5 a second, none dropped, no cut-off", async () => {
+    const { w, act, ids } = await hostFacing(false);
+    const a = areaOf(BOX);
+    for (let i = 0; i < 10; i++) act(9001 + i, strokeJson({ area: a.byteLength }, i / 20), a);
+    await pump(0);
+    expect(ids()).toHaveLength(5);
+    await pump(1000);
+    expect(ids()).toEqual(Array.from({ length: 10 }, (_, i) => 9001 + i));
+    expect(w.host.sync.getView().cutOff).toBe(false);
+  });
+
+  it("attack (the threat review): the same area stroke sent twice goes on my page once", async () => {
+    const { w, act, ids } = await hostFacing();
+    const a = areaOf(BOX);
+    act(9001, strokeJson({ area: a.byteLength }), a);
+    act(9001, strokeJson({ area: a.byteLength }), a);
+    await pump(1000);
+    // (Numbered once: the second "num" is the same number said again, as for any action, #80.)
+    expect(new Set(ids())).toEqual(new Set([9001]));
+    expect(entries(w.host)).toHaveLength(1);
+  });
+
   it("box-clipped ones don't: 6 at once all land", async () => {
     const { act, ids } = await hostFacing(false);
     for (let i = 0; i < 6; i++) act(9001 + i, strokeJson({ clip: BOX }, i / 10));
@@ -474,5 +496,36 @@ describe("#82 a stroke over 5,000 points carries on as a new one with the same c
     await pump(2000);
     const strokes = entries(w.host).filter((e) => e.action.k === "stroke");
     expect(strokes).toHaveLength(1);
+  });
+});
+
+describe("#82 the review: Undo says which of my actions it took back (the selection follows its own move)", () => {
+  it("the id Undo would take is the one it takes; then the one before; nothing: null", async () => {
+    const { w } = await connected();
+    const s = w.host.sync;
+    expect(s.undoNext()).toBeNull();
+    expect(s.undo()).toBeNull();
+    expect(s.pixels(pic(64, 1))).toBe("ok");
+    const first = s.undoNext();
+    expect(line(w.host, undefined)).toBe("ok");
+    const second = s.undoNext();
+    expect(first).not.toBeNull();
+    expect(second).not.toBe(first);
+    expect(s.undo()).toBe(second);
+    expect(s.undoNext()).toBe(first);
+    expect(s.undo()).toBe(first);
+    expect(s.undoNext()).toBeNull();
+    expect(s.undo()).toBeNull();
+  });
+
+  it("halfway through a line: nothing to undo (null), and nothing undone", async () => {
+    const { w } = await connected();
+    const s = w.host.sync;
+    expect(s.pixels(pic(64, 2))).toBe("ok");
+    expect(s.startStroke("brush", BLUE, 18, [0.5, 0.5])).toBe("ok");
+    expect(s.undoNext()).toBeNull();
+    expect(s.undo()).toBeNull();
+    s.endStroke();
+    expect(s.undoNext()).not.toBeNull();
   });
 });

@@ -451,5 +451,26 @@ test.describe(
       expect(now!.x).not.toBeCloseTo(was!.x, 0);
       await sam.context().close();
     });
+
+    test("a click off the page with the wand clears your selection; nothing changes on your partner's screen (the owner, after trying part 2)", async ({
+      page,
+      browser,
+    }) => {
+      const sam = await inDoodle(page, browser);
+      await stroke(page, 0.1, 0.5, 0.9, 0.5);
+      await same(page, sam);
+      await page.keyboard.press("w");
+      await tap(page, 0.5, 0.5);
+      await expect(page.locator("[data-placed]")).toBeVisible();
+      // (The grey just off the page's left edge.)
+      const box = (await page.locator("[data-page-box]").boundingBox())!;
+      await page.mouse.click(box.x - 4, box.y + box.height / 2);
+      await expect(page.locator("[data-placed]")).toHaveCount(0);
+      await expect(sam.locator("[data-placed]")).toHaveCount(0);
+      // (Nothing sent: the line is whole and the two pages are the same.)
+      expect((await region(sam, 0.12, 0.47, 0.88, 0.53)).inked).toBeGreaterThan(2000);
+      await same(page, sam);
+      await sam.context().close();
+    });
   },
 );

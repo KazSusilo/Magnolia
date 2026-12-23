@@ -268,12 +268,10 @@ describe("#82 the owner: a selection stays until you clear it", () => {
     expect(placed()).toBeNull();
   });
 
-  it("with Select, a click outside it clears it; Enter, Delete and a click off the page don't", async () => {
+  it("with Select, a click outside it clears it; Enter and Delete don't", async () => {
     const { canvas, sent } = setup();
     boxed(canvas);
     key("Enter");
-    expect(placed()).not.toBeNull();
-    fireEvent.pointerDown(screen.getByText("You"));
     expect(placed()).not.toBeNull();
     key("Delete");
     await waitFor(() => expect(sent()).toHaveLength(1));
@@ -766,6 +764,112 @@ describe("#82 the owner, 2026-12-23: an empty box is a selection you can paint i
     boxed(canvas); // (over the square's corner)
     dragBody([400, 300], [600, 500]);
     expect(engine.liftPng).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("#82 the owner, 2026-12-23, after trying part 2: a click off the page with Select or the wand clears it", () => {
+  /** Off the page: the grey round the page (inside its frame, not the page itself), or anywhere else that isn't the bar. */
+  const grey = () => document.querySelector("[data-page-box]") as HTMLElement;
+  const offPage = (where: HTMLElement, more: Record<string, unknown> = {}) =>
+    fireEvent.pointerDown(where, px(10, 10, more));
+
+  it("with Select: a click on the grey round the page clears it, and nothing is sent", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    offPage(grey());
+    expect(placed()).toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("with Select: anywhere else off the page too (a camera); but not the tool bar", () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: /^Brush/ }).closest("[data-toolbar]")!,
+    );
+    expect(placed()).not.toBeNull();
+    offPage(screen.getByText("You"));
+    expect(placed()).toBeNull();
+  });
+
+  it("with the wand: a wand selection is cleared by a click off the page", async () => {
+    const { canvas } = setup();
+    key("w");
+    click(canvas, 402, 450);
+    await waitFor(() => expect(placed()).not.toBeNull());
+    offPage(grey());
+    expect(placed()).toBeNull();
+  });
+
+  it("a touch screen: a tap off the page with Select clears it too", () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    offPage(grey(), { pointerType: "touch" });
+    expect(placed()).toBeNull();
+  });
+
+  it("lifted: it's placed first (one move, the one Undo step), then cleared", async () => {
+    const { canvas, sync, set, sent } = setup();
+    set({ canUndo: true });
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    offPage(grey());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]!.k).toBe("move");
+    await waitFor(() => expect(placed()).toBeNull());
+    key("z", { ctrlKey: true });
+    expect(sync.undo).toHaveBeenCalledTimes(1);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("lifted but over the heavy allowance: nothing is lost (it stays lifted, D11's toast)", async () => {
+    const { canvas, sent, result } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    result.value = "busy";
+    offPage(grey());
+    await toast("One moment, your last pictures are still on their way");
+    expect(sent()).toHaveLength(1);
+    expect(placed()!.querySelector("img")).not.toBeNull();
+  });
+
+  it("with another tool, a click off the page still places what's lifted (a picture), as before", async () => {
+    preparePicture.mockResolvedValue({ bytes: PNG, type: "image/png", w: 400, h: 300 });
+    const { sent } = setup();
+    key("b");
+    const file = new File([new Uint8Array(10)], "a.png", { type: "image/png" });
+    fireEvent.change(document.querySelector("input[type=file]")!, { target: { files: [file] } });
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    offPage(grey());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]!.k).toBe("pic");
+    await waitFor(() => expect(placed()).toBeNull());
+  });
+
+  it("with the brush, eraser, bucket or picker: a click off the page keeps the selection (as before)", () => {
+    const { canvas } = setup();
+    boxed(canvas);
+    for (const k of ["b", "e", "g", "i"]) {
+      key(k);
+      offPage(grey());
+      expect(placed()).not.toBeNull();
+    }
+  });
+
+  it("Enter still places and keeps it; Esc and Ctrl/Cmd+D still clear it", async () => {
+    const { canvas, sent } = setup();
+    boxed(canvas);
+    dragBody([400, 300], [600, 500]);
+    await waitFor(() => expect(placed()!.querySelector("img")).not.toBeNull());
+    key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
+    expect(placed()).not.toBeNull();
+    key("Escape");
+    expect(placed()).toBeNull();
   });
 });
 

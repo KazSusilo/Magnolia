@@ -128,19 +128,29 @@ your partner never sees it and it never limits their tools.
   - the colour picker works anywhere, as always.
   - Only Select shows its handles; with any other tool the selection shows as its outline (and a wand's tint) and
     clicks go through to the page.
-- **Moving it**: with Select, a drag inside lifts it (P18). With something lifted, a bucket, wand or picker click only
+- **Moving it**: with Select, a drag inside lifts it (P18); a press that hasn't moved 3 px yet lifts nothing (a click
+  alone sends nothing and adds no Undo step). A turn or a corner lifts it the same way. With something lifted, a bucket, wand or picker click only
   places it; picking another tool, Enter, or a click outside the page places it too. **Once placed, the selection
   stays around the placed pixels**: the box where it went (or the moved wand pixels; a turned box: the pixels it
-  covers), so your tools keep working inside it. Ctrl/Cmd+D places it and clears it. Esc (or "Leave it where it
+  covers, shown as a wand selection is: its pixels tinted, in an upright dashed box round them), so your tools keep
+  working inside it. Ctrl/Cmd+D places it and clears it. Esc (or "Leave it where it
   was") puts it back where it was, nothing sent, and clears it.
 - **Undo and redo** work as before, with one rule for the selection: **Undo changes your selection only when the
   undone thing is what made it.**
   - Something lifted and not yet placed: Undo puts it back where it was (nothing sent) and **the selection stays
     there**, as it was before the drag.
-  - Your last action was placing this selection's move (and you've done nothing since): Undo takes the move back on
-    both screens and **the selection goes back to where it was before the move**.
+  - The action Undo takes back is the very move that placed this selection: Undo takes the move back on both screens
+    and **the selection goes back to where it was before the move** (so two moves and two Undos go back twice). The
+    screen asks the sync which of your actions Undo will take (by its id), so a pinch, a dropped line or a long line
+    carried on in two parts never confuses it.
   - Anything else (a stroke, a fill or a Delete inside it, your partner's actions): Undo undoes it and the selection
-    stays exactly as it is. Redo never changes the selection.
+    stays exactly as it is. Redo never changes the selection (a redone move puts the pixels back; the selection
+    stays where Undo left it: for the owner to see).
+- **Edges:** with something lifted, a click on the page with Select places it and keeps the selection round it (rule
+  6), rather than clearing it. Just after a wand selection is made or placed, its area takes a moment to be worked out
+  (milliseconds): a line started in that moment doesn't start (an area always fits: a page's 1-bit mask is 240,000
+  bytes, under the 240 KiB cap). A wand-clipped line takes its bytes from the heavy allowance when it starts, so one
+  dropped by a pinch has still used them (it comes back with time, as always).
 
 **How a clipped stroke travels** (the owner: "both screens must show identical pixels"): the clip goes with the stroke,
 as part of its action.
@@ -160,7 +170,7 @@ as part of its action.
   exactly as many as it says). A stroke whose area doesn't check out is handled exactly as a fill's would be (the same
   checks, in the same place).
 - **While you draw**, your own line shows clipped exactly. Your partner's live view of it is clipped to its box (a
-  wand's: the box round its pixels; `clip` on the live message), and exact once you lift the pen, when the action
+  wand's: the box round its pixels; `clip` on the live message), and exact once you let go, when the action
   arrives.
 - A stroke over 5,000 points carries on as a new one with the same clip.
 
@@ -226,7 +236,10 @@ spec (each also in Changes):
   most about 0.2 s of reading in each second after the first (10 reads in the first), whatever they send.
 - **Clipped strokes** (the owner, after trying part 2): a box clip adds about 40 bytes to a stroke's message; a wand
   clip adds its area (typically 0.3–3 KB, at most 240 KiB) in the heavy allowance, and arriving it's one of the 5 area
-  actions a second. A crafted clip is checked like any area or box; nothing new grows.
+  actions a second. A crafted clip is checked like any area or box; nothing new grows. A known cost, accepted (the
+  threat review): an undo redraws the page from its base, and each area-clipped line on it is clipped again (as each
+  fill is painted again), so many large area lines then many undos can make a slow phone stutter; the 20 actions a
+  second and the 5 areas a second bound how fast they can be added. No money, no lasting harm.
 - **Growth:** nothing on our server grows.
 - **Many at once:** both filling at once (numbered; the later on top, the same on both); a fill or a lift while your
   partner draws in the box (worked out on your screen; their newer line is under or cut by it in the order, the same
@@ -281,8 +294,11 @@ Mutation testing: one planted bug per promise and per wire rule (scripted).
   - Decided while specifying (the closest to the request, for the owner to see): Enter and a click outside the page
     place what's lifted but keep the selection; Delete keeps the selection where the cut was; adding a picture
     replaces the selection; on a touch screen "Place it" on a selection that hasn't moved clears it (no keyboard for
-    Ctrl/Cmd+D); your partner's live view of a wand-clipped line is clipped to its box until the pen lifts; an empty
+    Ctrl/Cmd+D); your partner's live view of a wand-clipped line is clipped to its box until you let go; an empty
     box still says "Nothing to select there".
+  - After the reviews: Undo follows the move by its id (two moves then two Undos, or a pinch between, used to leave the
+    selection behind); a click with no drag no longer lifts (it used to send a `move` that went nowhere); a placed
+    turned box shows as a wand selection does (its pixels tinted, in an upright box), with no new look.
 
 - 2026-12-23, the owner (the two questions from the review):
   - **A partner's fills, cuts and moves go on at most 5 a second**, after a burst of 5 (a token bucket): more wait in

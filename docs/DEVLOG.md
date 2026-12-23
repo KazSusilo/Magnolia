@@ -2310,6 +2310,11 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
    selection carries its pixels as an area, a pixel action like a fill. No Move tool: with Select a drag inside
    moves it, and once placed it stays selected round the placed pixels. Undo changes the selection only when it
    undoes what made it.
+9. The fresh reviews of that: the independent one found Undo kept count by hand, so two moves then two Undos (or a
+   pinch in between) left the selection behind; it now asks the sync which action Undo takes, by its id. And a click
+   with no drag lifted the selection, so placing it sent a move that went nowhere; now only a real drag lifts. The
+   threat review found nothing to fix (a crafted clip is checked like a fill's; nothing can bill) and two tests to
+   add. The fidelity check: no new look, but a placed turned box now shows as a wand selection does, now in the spec.
 
 **Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,106, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review

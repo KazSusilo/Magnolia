@@ -201,6 +201,19 @@ const shown = () => {
 const AT_BOX = BOX;
 const lastClip = (sync: { startStroke: { mock: { calls: unknown[][] } } }) =>
   sync.startStroke.mock.calls.at(-1)?.[4];
+/** A wand selection's area is worked out in a moment: a stroke there starts once it's ready (tried until it does). */
+async function strokeWhenReady(
+  canvas: HTMLElement,
+  sync: { startStroke: { mock: { calls: unknown[][] } } },
+  x: number,
+  y: number,
+) {
+  await waitFor(() => {
+    fireEvent.pointerDown(canvas, px(x, y));
+    fireEvent.pointerUp(canvas, px(x, y));
+    expect(lastClip(sync)).toHaveProperty("area");
+  });
+}
 /** Drags the selection's body from page px a to b. */
 function dragBody(a: [number, number], b: [number, number]) {
   const body = placed()!.firstElementChild as HTMLElement;
@@ -346,9 +359,7 @@ describe("#82 the owner: while there's a selection, your tools work only inside 
     click(canvas, 402, 450);
     await waitFor(() => expect(placed()).not.toBeNull());
     key("b");
-    await new Promise((r) => setTimeout(r, 20));
-    fireEvent.pointerDown(canvas, px(402, 450));
-    fireEvent.pointerUp(canvas, px(402, 450));
+    await strokeWhenReady(canvas, sync, 402, 450);
     const clip = lastClip(sync) as { box: unknown; area: Uint8Array };
     expect(clip.box).toEqual({ x: 400, y: 300, w: 400, h: 300 });
     const m = decodeArea(clip.area)!;
@@ -458,9 +469,7 @@ describe("#82 the owner: moved, and placed, it stays round the placed pixels", (
     await waitFor(() => expect(sent()).toHaveLength(1));
     await waitFor(() => expect(placed()!.querySelector("img")).toBeNull());
     key("b");
-    await new Promise((r) => setTimeout(r, 20));
-    fireEvent.pointerDown(canvas, px(500, 300));
-    fireEvent.pointerUp(canvas, px(500, 300));
+    await strokeWhenReady(canvas, sync, 500, 300);
     const clip = lastClip(sync) as {
       box: { x: number; y: number; w: number; h: number };
       area: Uint8Array;
@@ -652,6 +661,111 @@ describe("#82 the independent review: Undo follows the action that made the sele
     expect(shown()).toEqual(AT_BOX);
     key("z", { ctrlKey: true });
     expect(sync.undo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("#82 the owner, 2026-12-23: an empty box is a selection you can paint inside", () => {
+  const EMPTY = { x: 1000, y: 800, w: 400, h: 300 };
+  const emptyBox = (canvas: HTMLElement) => {
+    key("s");
+    marquee(canvas, [1000, 800], [1400, 1100]);
+    expect(placed()).not.toBeNull();
+  };
+
+  it("it stays, where it was drawn, with no 'Nothing to select there'", async () => {
+    const { canvas } = setup();
+    emptyBox(canvas);
+    expect(shown()).toEqual(EMPTY);
+    key("b");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Nothing to select there")).toBeNull();
+    expect(placed()).not.toBeNull();
+  });
+
+  it("the brush and the eraser are clipped to it", () => {
+    const { canvas, sync } = setup();
+    emptyBox(canvas);
+    for (const k of ["b", "e"]) {
+      key(k);
+      click(canvas, 1200, 900);
+      expect(lastClip(sync)).toEqual({ box: EMPTY });
+    }
+  });
+
+  it("the bucket fills inside it (only inside), and it stays", async () => {
+    const { canvas, sent } = setup();
+    emptyBox(canvas);
+    key("g");
+    click(canvas, 1200, 900);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    const m = pixelsOf(sent()[0]!)!;
+    expect(m[900 * W + 1200]).toBe(1);
+    expect(m[700 * W + 1200]).toBe(0);
+    expect(placed()).not.toBeNull();
+  });
+
+  it("a drag inside moves the empty box: nothing lifted, nothing sent, and the tools follow it", async () => {
+    const { canvas, engine, sync, sent } = setup();
+    emptyBox(canvas);
+    dragBody([1200, 900], [1000, 700]);
+    expect(engine.liftPng).not.toHaveBeenCalled();
+    expect(shown()).toEqual({ x: 800, y: 600, w: 400, h: 300 });
+    key("Enter");
+    key("b");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toHaveLength(0);
+    click(canvas, 900, 700);
+    expect(lastClip(sync)).toEqual({ box: { x: 800, y: 600, w: 400, h: 300 } });
+  });
+
+  it("boundary: dragged past the page's edge, it stays whole on the page (a clip must be inside it)", () => {
+    const { canvas, sync } = setup();
+    emptyBox(canvas);
+    dragBody([1200, 900], [1590, 1190]);
+    expect(shown()).toEqual({ x: 1200, y: 900, w: 400, h: 300 });
+    key("b");
+    click(canvas, 1300, 1000);
+    expect(lastClip(sync)).toEqual({ box: { x: 1200, y: 900, w: 400, h: 300 } });
+  });
+
+  it("boundary: dragged past the top left, it stays whole on the page too", () => {
+    const { canvas } = setup();
+    emptyBox(canvas);
+    dragBody([1200, 900], [100, 50]);
+    expect(shown()).toEqual({ x: 0, y: 0, w: 400, h: 300 });
+  });
+
+  it("a corner resizes the empty box (round its middle, its shape kept), and the tools follow it", () => {
+    const { canvas, engine, sync } = setup();
+    emptyBox(canvas);
+    const br = placed()!.querySelector('[data-corner="br"]') as HTMLElement;
+    fireEvent.pointerDown(br, px(1400, 1100));
+    fireEvent.pointerMove(br, px(1500, 1175));
+    fireEvent.pointerUp(br, px(1500, 1175));
+    expect(engine.liftPng).not.toHaveBeenCalled();
+    expect(shown()).toEqual({ x: 900, y: 725, w: 600, h: 450 });
+    key("b");
+    click(canvas, 1000, 800);
+    expect(lastClip(sync)).toEqual({ box: { x: 900, y: 725, w: 600, h: 450 } });
+  });
+
+  it("the turn does nothing to an empty box (it stays upright); nothing lifts", () => {
+    const { canvas, engine } = setup();
+    emptyBox(canvas);
+    const turn = screen.getByRole("button", { name: "Turn the selection" });
+    fireEvent.pointerDown(turn, px(1200, 700));
+    fireEvent.pointerMove(turn, px(1600, 950));
+    fireEvent.pointerUp(turn, px(1600, 950));
+    expect(engine.liftPng).not.toHaveBeenCalled();
+    expect(placed()!.style.transform).toBe("rotate(0rad)");
+    expect(shown()).toEqual(EMPTY);
+  });
+
+  it("a box with something in it still lifts as before (only an empty one moves without lifting)", async () => {
+    const { canvas, engine } = setup();
+    boxed(canvas); // (over the square's corner)
+    dragBody([400, 300], [600, 500]);
+    expect(engine.liftPng).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -319,12 +319,13 @@ describe("#82 P18: select", () => {
     expect(placed()).not.toBeNull();
   });
 
-  it("a box with nothing drawn in it: 'Nothing to select there'", async () => {
+  it("a box with nothing drawn in it is a selection too (the owner, 2026-12-23): no 'Nothing to select there'", async () => {
     const { canvas } = setup();
     key("s");
     marquee(canvas, [1000, 800], [1400, 1100]);
-    await toast("Nothing to select there");
-    expect(placed()).toBeNull();
+    expect(placed()).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText("Nothing to select there")).toBeNull();
   });
 
   it("Delete on a box: a cut of its whole pixels (your partner's lines too)", async () => {

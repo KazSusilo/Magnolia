@@ -1,4 +1,6 @@
+import { isWirePicture, sniffPicture } from "@magnolia/shared";
 import { DEFAULT_ICE_SERVERS } from "@/features/call/peer";
+import { preparePicture } from "./picture";
 
 /**
  * #80, test-only: two build-time settings of the browser tests' preview build (playwright.config.ts), nothing else.
@@ -56,3 +58,17 @@ export function candidateKind(line: string): E2EEvent {
     loopback: address === "127.0.0.1" || address === "::1",
   };
 }
+
+/**
+ * #82 P19: our real re-saving, reachable from the page only in the tests' build (the signal on), so the browser tests
+ * (e2e/doodlePicture82.spec.ts) run it on a real picture with real hidden data in it. Never in a real build.
+ */
+export function exposePictureE2E(): void {
+  if (!e2eSignals() || typeof window === "undefined") return;
+  (window as { __doodlePictureE2E?: unknown }).__doodlePictureE2E = {
+    preparePicture,
+    isWirePicture,
+    sniffPicture,
+  };
+}
+exposePictureE2E();

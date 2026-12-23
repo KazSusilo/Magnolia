@@ -9,6 +9,7 @@ export * from "./doodleHeavy";
 export * from "./doodlePicture";
 export * from "./doodleLedger";
 export * from "./doodleMeter";
+export * from "./doodlePicture";
 export * from "./lobby";
 export * from "./shoot";
 export * from "./pick";

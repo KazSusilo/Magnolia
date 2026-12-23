@@ -124,7 +124,8 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
           .map((t) => t.file),
       ),
     ];
-    expect(files.length).toBe(GAMES.length);
+    // (at least one file a game; #82: Doodle has two, its part 1 and its pictures)
+    expect(files.length).toBeGreaterThanOrEqual(GAMES.length);
     for (const file of files) {
       const text = readFileSync(join(__dirname, "..", "e2e", file.replace(/^.*e2e\//, "")), "utf8");
       expect(text, file).not.toMatch(/\btest\.(skip|fixme)\(|browserName/);

@@ -70,12 +70,20 @@ export interface DoodleView {
   canRedo: boolean;
 }
 
+/**
+ * #82, the owner after part 2: a stroke clipped to your selection. A box (whole page px), or a wand's box and its area
+ * as it travels (its pixels, a pixel action).
+ */
+export type StrokeClip = { box: PixelBox } | { box: PixelBox; area: Uint8Array };
+/** Whether a stroke started: "busy" (a wand clip over the heavy allowance), "full" (too much waiting). */
+export type StrokeStart = "ok" | "busy" | "full";
+
 /** The sync (slice c) as the screen (slice d) uses it. */
 export interface DoodleSyncLike {
   getView(): DoodleView;
   subscribe(fn: () => void): () => void;
   /** A new stroke (P6): it streams while you draw and becomes an action when you lift the pen. */
-  startStroke(tool: Ink, colour: string, size: number, at: Pt): void;
+  startStroke(tool: Ink, colour: string, size: number, at: Pt, clip?: StrokeClip): StrokeStart;
   addPoint(at: Pt): void;
   endStroke(): void;
   /** A stroke a second finger interrupted (a pinch): dropped on both screens. */

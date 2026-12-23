@@ -51,7 +51,14 @@ import { encodeArea, fillChanges, floodArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
 import { PART2_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 import { stepSize } from "./stepSize";
-import type { DoodleSyncLike, DoodleView, Ink, PixelSelection, PageEngineLike } from "./types";
+import type {
+  DoodleSyncLike,
+  DoodleView,
+  Ink,
+  PixelSelection,
+  PageEngineLike,
+  StrokeClip,
+} from "./types";
 
 /** Toasts show this long (the mockup's 3 s). */
 export const TOAST_MS = 3000;
@@ -113,7 +120,76 @@ type Placing = Geom & {
   mask?: Uint8Array;
   area?: Promise<Uint8Array | null>;
   hint?: string;
+  /** Lifted: the selection as it was before the drag (Esc and Undo put it back; the owner, after trying part 2). */
+  before?: Placing;
+  /** Placed by a move: the selection before it, and how many of your actions there were then (Undo's rule). */
+  undoTo?: Placing;
+  madeAt?: number;
 };
+
+/** A wand selection's area as it travels, once it's ready (a clipped stroke carries it: the owner, after part 2). */
+const areaBytes = new WeakMap<Uint8Array, Uint8Array | null>();
+function selectionArea(mask: Uint8Array): Promise<Uint8Array | null> {
+  const a = encodeArea(mask);
+  void a.then(
+    (b) => areaBytes.set(mask, b),
+    () => areaBytes.set(mask, null),
+  );
+  return a;
+}
+
+/**
+ * Where a placed selection's pixels went (the owner, after part 2: it stays round them): the box they cover, and, when
+ * that isn't just a box (turned, or a wand's), exactly which pixels. A pixel is in it when its middle, taken back
+ * through the turn and the resize, lands in the old box (or on one of the wand's pixels).
+ */
+export function placedFootprint(
+  g: Geom,
+  from: PixelBox,
+  mask?: Uint8Array,
+): { box: PixelBox; mask?: Uint8Array } | null {
+  const cx = (g.x + g.w / 2) * DOODLE_W;
+  const cy = (g.y + g.h / 2) * DOODLE_H;
+  const hw = (g.w * DOODLE_W) / 2;
+  const hh = (g.h * DOODLE_H) / 2;
+  const turned = Math.abs(Math.sin(g.rot)) > 1e-9 || Math.cos(g.rot) < 0;
+  if (!turned && !mask) {
+    const x0 = Math.max(0, Math.round(cx - hw));
+    const y0 = Math.max(0, Math.round(cy - hh));
+    const x1 = Math.min(DOODLE_W, Math.round(cx + hw));
+    const y1 = Math.min(DOODLE_H, Math.round(cy + hh));
+    return x1 > x0 && y1 > y0 ? { box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } } : null;
+  }
+  const c = Math.cos(g.rot);
+  const sn = Math.sin(g.rot);
+  const ex = Math.abs(hw * c) + Math.abs(hh * sn);
+  const ey = Math.abs(hw * sn) + Math.abs(hh * c);
+  const bx0 = Math.max(0, Math.floor(cx - ex));
+  const by0 = Math.max(0, Math.floor(cy - ey));
+  const bx1 = Math.min(DOODLE_W, Math.ceil(cx + ex));
+  const by1 = Math.min(DOODLE_H, Math.ceil(cy + ey));
+  const out = new Uint8Array(DOODLE_W * DOODLE_H);
+  let any = false;
+  for (let y = by0; y < by1; y++)
+    for (let x = bx0; x < bx1; x++) {
+      const dx = x + 0.5 - cx;
+      const dy = y + 0.5 - cy;
+      // (Turned back, then as a share of the placed size: -0.5 to 0.5 is inside.)
+      const u = (dx * c + dy * sn) / (2 * hw);
+      const v = (-dx * sn + dy * c) / (2 * hh);
+      if (u < -0.5 || u >= 0.5 || v < -0.5 || v >= 0.5) continue;
+      if (mask) {
+        const sx = from.x + Math.floor((u + 0.5) * from.w);
+        const sy = from.y + Math.floor((v + 0.5) * from.h);
+        if (!mask[sy * DOODLE_W + sx]) continue;
+      }
+      out[y * DOODLE_W + x] = 1;
+      any = true;
+    }
+  if (!any) return null;
+  const box = areaBox(out);
+  return box ? { box, mask: out } : null;
+}
 
 const normBox = (b: Box): Box => ({
   x0: Math.max(0, Math.min(b.x0, b.x1)),
@@ -411,6 +487,25 @@ export function Doodle({
     },
     [drawPage],
   );
+  /** A selection of these pixels (a box, or a box and a mask: a wand's, or a placed one's), not lifted. */
+  const selectionOf = useCallback(
+    (at: { box: PixelBox; mask?: Uint8Array }, more: Partial<Placing> = {}): Placing => ({
+      kind: "sel",
+      lifted: false,
+      src: null,
+      x: at.box.x / DOODLE_W,
+      y: at.box.y / DOODLE_H,
+      w: at.box.w / DOODLE_W,
+      h: at.box.h / DOODLE_H,
+      rot: 0,
+      box: at.box,
+      ...(at.mask
+        ? { mask: at.mask, area: selectionArea(at.mask), hint: tintOf(at.mask, at.box, ME.colour) }
+        : {}),
+      ...more,
+    }),
+    [ME.colour],
+  );
   /** Gone from the screen: nothing more is shown (no object URL made after the last is revoked). */
   const gone = useRef(false);
   useEffect(() => {
@@ -424,17 +519,22 @@ export function Doodle({
    * Sends a pixel action. Over the heavy allowance: D11's toast, and what's being placed stays (nothing lost). With
    * 8 MiB of yours waiting, nothing goes: the notice already says so.
    */
+  /** How many actions of yours this screen has made (sent, undone, redone): Undo's selection rule. */
+  const mine = useRef(0);
   const sendPixels = useCallback(
     (a: HeavyAction): boolean => {
       const r = sync.pixels(a);
       if (r === "busy") say(BUSY);
+      if (r === "ok") mine.current++;
       return r === "ok";
     },
     [sync, say],
   );
   /** Redo (its button, Ctrl/Cmd+Shift+Z, Ctrl/Cmd+Y): a pixel action's over the heavy allowance says so (D11). */
   const redo = useCallback(() => {
-    if (sync.redo() === "busy") say(BUSY);
+    const r = sync.redo();
+    if (r === "busy") say(BUSY);
+    if (r === "ok") mine.current++;
   }, [sync, say]);
   /** Enter, a click outside, Place it, or another tool: a lifted selection is a `move`, a picture a `pic`. */
   /** Placed (or nothing to place): true; still being placed (over the allowance, or waiting): false. */
@@ -473,9 +573,16 @@ export function Doodle({
       };
     }
     if (!sendPixels(a)) return false;
-    setPlacing(null);
+    if (p.kind === "pic") {
+      setPlacing(null);
+      return true;
+    }
+    // (The owner, after part 2: the selection stays round the placed pixels; Undo of this move puts it back.)
+    const before = p.before ?? null;
+    const at = placedFootprint(cur, p.box!, p.mask);
+    setPlacing(at && before ? selectionOf(at, { undoTo: before, madeAt: mine.current }) : null);
     return true;
-  }, [sendPixels, setPlacing]);
+  }, [sendPixels, setPlacing, selectionOf]);
   /** Delete, Backspace, or the touch bar's: a selection is a `cut` (lifted or not); a picture just goes. */
   const deleteSel = useCallback(async () => {
     const p = placingRef.current;
@@ -485,7 +592,8 @@ export function Doodle({
     if (placingRef.current?.box !== p.box) return;
     const a: HeavyAction =
       p.mask && area ? { k: "cut", area: area.byteLength, bin: area } : { k: "cut", box: p.box! };
-    if (sendPixels(a)) setPlacing(null);
+    // (The selection stays where the cut was: a lifted one goes back there, unlifted.)
+    if (sendPixels(a)) setPlacing(p.lifted ? (p.before ?? null) : p);
   }, [sendPixels, setPlacing]);
   /** A selection's first drag lifts what's inside (a PNG of it, from your page as you see it). */
   const lift = () => {
@@ -493,7 +601,7 @@ export function Doodle({
     if (!p || p.lifted || p.kind !== "sel") return;
     const from: PixelSelection = p.mask ? { mask: p.mask } : { box: p.box! };
     const png = engine.liftPng(from);
-    const l: Placing = { ...p, lifted: true, png, hint: undefined };
+    const l: Placing = { ...p, lifted: true, png, hint: undefined, before: p };
     setPlacing(l);
     png.then(
       (bytes) => {
@@ -513,13 +621,10 @@ export function Doodle({
       // (A size pop-over belongs to its tool: switching closes it.)
       if (t !== tool) setPop((k) => (k === "brush" || k === "eraser" ? null : k));
       if (t === "picker" && t !== tool) say("Click the page to take a colour");
-      const p = placingRef.current;
-      if (!p) return;
-      // A selection's box stays for the bucket (to fill it); anything lifted is placed; an unmoved box goes.
-      if (p.lifted) void commit();
-      else if (t !== "bucket" && t !== "select" && t !== "wand") setPlacing(null);
+      // Anything lifted is placed (the mockup's); a selection stays, whatever the tool (the owner, after part 2).
+      if (placingRef.current?.lifted) void commit();
     },
-    [tool, say, commit, setPlacing],
+    [tool, say, commit],
   );
 
   // --- #82 P19: pictures in (Add picture, paste, drop), checked and re-saved before anything shows ---
@@ -573,7 +678,8 @@ export function Doodle({
       const t = e.target as Element;
       if (t.closest?.("[data-placed], [data-toolbar], [data-pop], canvas[data-page], [data-chip]"))
         return;
-      void commit();
+      // (Something lifted is placed; a selection stays: the owner, after part 2.)
+      if (placingRef.current?.lifted) void commit();
     };
     document.addEventListener("pointerdown", onDown, true);
     return () => document.removeEventListener("pointerdown", onDown, true);
@@ -693,63 +799,57 @@ export function Doodle({
     setTool("brush");
     say(`Picked ${hex.toUpperCase()}`);
   };
-  /** P17 the magic wand: exactly the flood's pixels, a selection shown tinted until it's lifted. */
-  const wandAt = (p: Pt) => {
+  /**
+   * P17 the magic wand: exactly the flood's pixels, a selection shown tinted until it's lifted. With a selection, only
+   * the flood's pixels inside it (the owner, after part 2), and a click outside it selects nothing (it stays).
+   */
+  const wandAt = (p: Pt, within?: Placing) => {
+    if (within && !insideSel(p, within)) return say(NOTHING_TO_SELECT);
     const data = engine.drawingPixels();
     const { mask } = floodArea(data, pixelAt(p));
+    if (within) {
+      const b = within.box!;
+      for (let i = 0; i < mask.length; i++) {
+        if (!mask[i]) continue;
+        const x = i % DOODLE_W;
+        const y = (i - x) / DOODLE_W;
+        const inBox = x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+        if (!inBox || (within.mask && !within.mask[i])) mask[i] = 0;
+      }
+    }
     const box = areaBox(mask);
     if (!box || !drawnIn(data, box, mask)) return say(NOTHING_TO_SELECT);
-    setPlacing({
-      kind: "sel",
-      lifted: false,
-      src: null,
-      x: box.x / DOODLE_W,
-      y: box.y / DOODLE_H,
-      w: box.w / DOODLE_W,
-      h: box.h / DOODLE_H,
-      rot: 0,
-      box,
-      mask,
-      area: encodeArea(mask),
-      hint: tintOf(mask, box, ME.colour),
-    });
+    setPlacing(selectionOf({ box, mask }));
   };
   /** P18 a box dragged out with Select: at least 1 % of the page each way, and something drawn in it. */
   const selectBox = (b: Box) => {
     const n = normBox(b);
-    if (!(n.x1 - n.x0 > MIN_BOX && n.y1 - n.y0 > MIN_BOX)) return;
+    // (Smaller: a click, which clears the selection: the owner, after part 2.)
+    if (!(n.x1 - n.x0 > MIN_BOX && n.y1 - n.y0 > MIN_BOX)) return setPlacing(null);
     const box = pixelBox(n);
-    if (!drawnIn(engine.drawingPixels(), box)) return say(NOTHING_TO_SELECT);
-    setPlacing({
-      kind: "sel",
-      lifted: false,
-      src: null,
-      x: box.x / DOODLE_W,
-      y: box.y / DOODLE_H,
-      w: box.w / DOODLE_W,
-      h: box.h / DOODLE_H,
-      rot: 0,
-      box,
-    });
+    if (!drawnIn(engine.drawingPixels(), box)) {
+      setPlacing(null);
+      return say(NOTHING_TO_SELECT);
+    }
+    setPlacing(selectionOf({ box }));
   };
   const insideBox = (p: Pt, b: PixelBox) => {
     const [x, y] = pixelAt(p);
     return x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
   };
+  /** In the selection: its box, and its mask's pixels if it has one. */
+  function insideSel(p: Pt, sel: Placing) {
+    const [x, y] = pixelAt(p);
+    return insideBox(p, sel.box!) && (!sel.mask || sel.mask[y * DOODLE_W + x] === 1);
+  }
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = at(e);
     const pl = placingRef.current;
-    if (pl) {
-      // The bucket inside a selection's box fills the selection (up to the lines in it); a click anywhere else
-      // places what's being placed (the mockup's).
-      if (tool === "bucket" && pl.kind === "sel" && !pl.lifted && insideBox(p, pl.box!))
-        return void fillAt(p, pl.box, pl.mask);
-      void commit();
-      // (Something lifted: this click only places it; the page under it is about to change. An unlifted box
-      // changed nothing, so the bucket, the wand and the picker carry on.)
-      if (pl.lifted || (tool !== "bucket" && tool !== "wand" && tool !== "picker")) return;
-    }
+    // Something lifted (or a picture): this click only places it; the page under it is about to change.
+    if (pl?.lifted) return void commit();
+    /** Your selection (the owner, after part 2): your tools work only inside it. */
+    const sel = pl?.kind === "sel" ? pl : undefined;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -775,9 +875,14 @@ export function Doodle({
       gesture.current = { kind: "pan", x: e.clientX, y: e.clientY, v0: view };
       return;
     }
-    if (tool === "bucket") return void fillAt(p);
+    if (tool === "bucket")
+      return void (sel
+        ? insideSel(p, sel)
+          ? fillAt(p, sel.box, sel.mask)
+          : say(NOTHING_TO_FILL)
+        : fillAt(p));
     if (tool === "picker") return pickAt(p);
-    if (tool === "wand") return wandAt(p);
+    if (tool === "wand") return wandAt(p, sel);
     if (tool === "select") {
       const box = { x0: p[0], y0: p[1], x1: p[0], y1: p[1] };
       gesture.current = { kind: "marquee", box };
@@ -786,8 +891,22 @@ export function Doodle({
     }
     // (P10: with 300 of yours waiting, the tools wait.)
     if (sv.waitingFull) return;
+    // (A selection: the stroke is clipped to it, on both screens. A wand's goes with its pixels, once they're ready.)
+    let clip: StrokeClip | undefined;
+    if (sel) {
+      if (sel.mask) {
+        const area = areaBytes.get(sel.mask);
+        if (!area) return;
+        clip = { box: sel.box!, area };
+      } else clip = { box: sel.box! };
+    }
+    const r = clip
+      ? sync.startStroke(tool, colour, size, p, clip)
+      : sync.startStroke(tool, colour, size, p);
+    if (r === "busy") return say(BUSY);
+    if (r === "full") return;
+    mine.current++;
     stroke.current = { tool, colour, last: p };
-    sync.startStroke(tool, colour, size, p);
   };
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pointers.current.has(e.pointerId))
@@ -849,6 +968,19 @@ export function Doodle({
   // --- Keys (P14): all ignored while typing in a box and with Alt ---
   const canUndo = sv.canUndo;
   const canRedo = sv.canRedo;
+  /**
+   * Undo (Ctrl/Cmd+Z, its button). Your selection changes only when what's undone made it (the owner, after part 2):
+   * something lifted goes back where it was, still selected (nothing undone); the move that just placed it is undone and
+   * it goes back where it was before; anything else is undone and the selection stays.
+   */
+  const undo = useCallback(() => {
+    const p = placingRef.current;
+    if (p?.lifted) return setPlacing(p.kind === "sel" ? (p.before ?? null) : null);
+    if (!canUndo) return;
+    sync.undo();
+    if (p?.undoTo && p.madeAt === mine.current) setPlacing(p.undoTo);
+    mine.current++;
+  }, [canUndo, sync, setPlacing]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey) return;
@@ -866,9 +998,17 @@ export function Doodle({
       }
       if (mod && k === "z") {
         e.preventDefault();
-        // (Something being placed: Undo puts it back as it was, as Esc.)
-        if (placingRef.current) return setPlacing(null);
-        if (canUndo) sync.undo();
+        return undo();
+      }
+      if (mod && k === "d") {
+        // Deselect (the owner, after part 2): something lifted is placed first.
+        e.preventDefault();
+        const p = placingRef.current;
+        if (!p) return;
+        if (!p.lifted) return setPlacing(null);
+        void commit().then((ok) => {
+          if (ok && placingRef.current?.kind === "sel") setPlacing(null);
+        });
         return;
       }
       if (mod && (k === "=" || k === "+" || k === "-" || k === "0")) {
@@ -886,7 +1026,7 @@ export function Doodle({
       else if (k === "s") setTool("select");
       else if (k === "i") setTool("picker");
       else if (k === "w") setTool("wand");
-      else if (e.key === "Enter" && placingRef.current) {
+      else if (e.key === "Enter" && placingRef.current?.lifted) {
         e.preventDefault();
         void commit();
       } else if (e.key === "Escape" && placingRef.current) setPlacing(null);
@@ -905,10 +1045,9 @@ export function Doodle({
       window.removeEventListener("keyup", onUpKey);
     };
   }, [
-    sync,
-    canUndo,
     canRedo,
     redo,
+    undo,
     size,
     setSize,
     setTool,
@@ -1016,7 +1155,7 @@ export function Doodle({
             p={placing}
             sel={placing.kind === "sel"}
             src={placing.src}
-            passThrough={tool === "bucket" && placing.kind === "sel" && !placing.lifted}
+            passThrough={placing.kind === "sel" && !placing.lifted && tool !== "select"}
             hint={placing.hint}
             colour={ME.colour}
             onStart={lift}
@@ -1055,7 +1194,7 @@ export function Doodle({
             <button
               type="button"
               aria-label="Place it"
-              onClick={() => void commit()}
+              onClick={() => (placing.lifted ? void commit() : setPlacing(null))}
               className="press press-primary grid size-9 place-items-center rounded-full bg-primary text-primary-foreground"
             >
               <Check aria-hidden className="size-4" />
@@ -1141,7 +1280,7 @@ export function Doodle({
       paperAsked={null}
       canUndo={sv.canUndo}
       canRedo={sv.canRedo}
-      undo={() => (placingRef.current ? setPlacing(null) : sync.undo())}
+      undo={undo}
       redo={redo}
       onClear={() => {}}
       clearPressed={false}

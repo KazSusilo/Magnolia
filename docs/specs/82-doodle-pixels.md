@@ -65,6 +65,18 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
 - **The catch-up's burst** (P12) carries its pixels free too, up to what an honest catch-up can hold: the kept tail
   (16 MiB) and your waiting actions' pixels (at most **8 MiB** waiting; past that the pixel tools and pictures wait,
   "Waiting for your partner to come back", as at 300 waiting actions).
+- **A partner's fills, cuts and moves go on your page at most 5 a second** (the owner, 2026-12-23): each one reads
+  an area on your screen, which a crafted one can make slow (a page-sized checkerboard, about 4 KB on the wire, takes
+  about 36 ms to read here). A token bucket: a burst of 5 at once, then 5 a second (`doodlePartnerAreasPerSecond`,
+  `doodlePartnerAreaBurst`). More wait **in order**, with everything after them (lines, numbers, a whole page), and go
+  on as the budget allows: nothing is dropped, cut off or put out of order in the numbered list. Pictures and lines
+  aren't counted (a picture opens off the page's own work, and the heavy allowance already holds pictures to two at
+  once); your own actions never wait. What waits is held to the offline limits, **at most 300 things and 8 MiB**;
+  past either, the oldest goes on at once, so it can't grow (only a modified browser gets there: it then falls back
+  to the 20 actions a second of #80, cut off past 40). A dropped connection forgets what was waiting: the catch-up
+  sends it all again. A burst of 5 is a quick run of clicks (a person rarely fills more than 2 or 3 a second), and
+  keeps a crafted burst's first second to 10 reads. **Honest use never waits**: fills at 4 a second land as they
+  come; a catch-up with many of your partner's fills shows the first 5 at once and the rest at 5 a second.
 - **Your own screen draws from the same bytes your partner gets** (the re-saved picture, the encoded area), so
   both are identical (P19, P7).
 
@@ -86,6 +98,9 @@ allowance (4 MB at once, then 1 MB a minute, per person). What follows makes eac
   0.07 rad of 0°, 90°, 180° or 270° it snaps there. Delete or Backspace: a `cut` (lifted or not: what was in the box
   goes). Enter, a click outside, or picking another tool: placed (a `move`; an unlifted box changes nothing). Esc,
   or "Leave it where it was": back as it was, nothing sent. The bucket inside an unlifted selection fills inside it.
+  **With something lifted (moved), a click with the bucket, the wand or the picker only places it**: nothing is
+  filled, selected or picked by that click (the mockup's "anything lifted is placed", its line 726; the owner,
+  2026-12-23).
 - **P19 pictures:** Add picture (a file chooser, `image/png, image/jpeg, image/gif, image/webp`), Ctrl/Cmd+V of an
   image, or dropped on the page ("Drop to add the picture" while a file is dragged over). Checked and re-saved
   before anything shows (below); then placed like a lifted selection, in the middle, 44 % of the page wide, at most
@@ -150,7 +165,9 @@ spec (each also in Changes):
 - **Bothering the partner:** a partner can paste anything (accepted, #80); a modified one can send malformed or
   huge pixels: everything is checked by size before it's read, a squeezed area is read only up to its real size,
   a picture's header before it's opened, pictures opened one at a time, and past twice the allowance the drawing is
-  cut off. Fills are never worked out on arrival (only painted from the bytes), so a fill can't freeze your screen.
+  cut off. Fills are never worked out on arrival (only painted from the bytes), and a partner's fills, cuts and moves
+  go on at most 5 a second after a burst of 5 (the owner, 2026-12-23): with the slowest area we could craft, that's at
+  most about 0.2 s of reading in each second after the first (10 reads in the first), whatever they send.
 - **Growth:** nothing on our server grows.
 - **Many at once:** both filling at once (numbered; the later on top, the same on both); a fill or a lift while your
   partner draws in the box (worked out on your screen; their newer line is under or cut by it in the order, the same
@@ -171,23 +188,34 @@ spec (each also in Changes):
 | A partner flooding pictures                                   | Heavy allowance counted on arrival; 2× cuts off                                   | shared + web unit                            |
 | Heavy bytes in a fake catch-up                                | The free burst is only 16 + 8 MiB                                                 | web unit (sync)                              |
 | A partner's fill freezing your screen                         | Fills are painted, never worked out, on arrival                                   | web unit (engine)                            |
+| A partner flooding crafted fills (slow to read)               | At most 5 a second after a burst of 5; more wait in order (≤ 300, ≤ 8 MiB)        | web unit (`sync82rate`)                      |
 | Out of memory from pictures                                   | 2 MiB each, at most 1600 × 1200, decoded one at a time, decoded pictures not kept | web unit                                     |
 
 ## Test plan
 
-| Promise   | Tests                                                                                                                                                                                                                                                                                                                                                                                           |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P15       | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo) |
-| P16       | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                        |
-| P17       | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                         |
-| P18       | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                      |
-| P19       | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                        |
-| P20       | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                    |
-| P12 heavy | shared `doodleMeter82` (4 MiB at once, 1 MiB a minute, at, one over, after; 2× cuts); web unit (sync: the toast's state, counted on arrival, the free burst's 24 MiB)                                                                                                                                                                                                                           |
+| Promise      | Tests                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P15          | web unit `pixels82` (the flood at tolerance 48 and 49; the soft edge's rings and thresholds; no halo and the soft edge kept, measured on drawn lines; under on empty, over on drawn; inside a box and a mask; "nothing to fill"); shared `doodleArea82` (counts and mask both ways, the smallest chosen, 240 KiB, bombs, malformed); e2e `@game` (a fill is identical on both screens; no halo)                           |
+| P16          | web unit (Doodle: picks the pixel's colour with the paper, Recent, "Picked #RRGGBB", back to the brush) ; e2e `@game` (pick from a line)                                                                                                                                                                                                                                                                                  |
+| P17          | web unit (the wand's area; Delete leaves no ring on White, Night and where lines cross)                                                                                                                                                                                                                                                                                                                                   |
+| P18          | web unit (box minimum 0.01, "Nothing to select there", lift and place as one undo on both, resize 0.03 minimum, snap within 0.07 rad, Delete, Esc, Enter, click outside, the touch bar's labels, the 2 MiB fallback); shared (the new kinds' schema, undo of a move); e2e `@game` (select, move, place: identical on both)                                                                                                |
+| P19          | web unit `picture82` (first bytes, SVG refused, 20 MB, 40 MP before opening, upright, fitted, never enlarged, JPEG/PNG and 2 MiB, no hidden data out, the arrival checks); e2e `@game` (button, paste and drop; the picture arrives on the other screen)                                                                                                                                                                  |
+| P20          | web unit (a picture goes only into the channel and the device copy: no fetch, no stats); e2e (no network request carries it)                                                                                                                                                                                                                                                                                              |
+| P15–P18 rate | web unit `sync82rate` (a crafted burst of 50: 5 at once then 5 a second, evenly, a second's reading under a third of reading all 50, in order, the last lands; fills at 4 a second never wait; your own never wait; cuts and moves count, pictures and lines don't; the guest keeps the host's order, my numbers wait behind held fills; a page waits its turn; 300 and 8 MiB waiting at most; a reconnect loses nothing) |
+| P12 heavy    | shared `doodleMeter82` (4 MiB at once, 1 MiB a minute, at, one over, after; 2× cuts); web unit (sync: the toast's state, counted on arrival, the free burst's 24 MiB)                                                                                                                                                                                                                                                     |
 
 Mutation testing: one planted bug per promise and per wire rule (scripted).
 
 ## Changes
+
+- 2026-12-23, the owner (the two questions from the review):
+  - **A partner's fills, cuts and moves go on at most 5 a second**, after a burst of 5 (a token bucket): more wait in
+    order and go on as the budget allows, never dropped, cut off or reordered; what waits is at most 300 things and
+    8 MiB, and past that the oldest goes on at once. Gentler than the cap I'd suggested (5 a second, cut off past
+    10). Pictures and lines aren't counted; undo and redo aren't either (they draw from areas already read, kept up
+    to 16 MiB). New in `LIMITS`: `doodlePartnerAreasPerSecond` 5 and `doodlePartnerAreaBurst` 5.
+  - **A click with the bucket, the wand or the picker on something lifted only places it** (kept as built; the
+    mockup's "anything lifted is placed"), now stated plainly in P18 above.
 
 - 2026-12-23: written for part 2; P15–P20 were already agreed in #80's spec.
 - 2026-12-23, while building (no product decisions; each the closest to the mockup and the spec, for the owner to

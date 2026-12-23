@@ -2298,10 +2298,16 @@ checked and re-saved first (only pixels leave), at most 2 MB, and go only betwee
    16 KiB); a crafted fill cost the other screen tens of milliseconds and an honest undo on a page of 150 fills took
    1.7 s (now each area is read once and kept small: 0.7 ms); a GIF could claim a tiny size with a huge first frame.
    Nothing in part 2 can bill: there's still no relay.
+7. The owner answered the two questions. Yes to a limit on a partner's fills, but gentler than suggested (no
+   cut-off): their fills, cuts and moves now go on your page at most 5 a second after a burst of 5, and the rest wait
+   in order (with everything after them) and go on as the budget allows. Nothing is dropped or reordered; at most 300
+   things and 8 MB wait. A crafted burst of 50 slow-to-read fills now costs at most 10 reads in its first second and
+   5 a second after; fills at 4 a second never wait. And a click on something lifted only places it, as built and as
+   the mockup said.
 
-**Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,094, all passing (`pnpm check`). Seen failing
+**Numbers:** shared 907 + the 99 statistics tests, realtime 950, web 2,106, all passing (`pnpm check`). Seen failing
 first: every builder's tests, the screen's 46, the browser tests (on a deliberately broken build) and each review
-fix. Mutations: 153 planted across the shared rules, the sync, the engine, the pictures, the screen and the review
-fixes, 149 caught, 4 equivalent (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3
+fix. Mutations: 178 planted across the shared rules, the sync, the engine, the pictures, the screen, the review
+fixes and the owner's fill limit, 171 caught, 7 equivalent (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3
 times each: Doodle's 22, all passing but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome
 only on CI).

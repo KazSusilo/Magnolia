@@ -2372,7 +2372,7 @@ never the drawing.
    pick on the last look was too dark on the dark card, and on a phone the last look sat 12 px low. Both fixed.
 8. #80 and #82 were both merged on 2026-12-23.
 
-**Numbers:** shared 982 + the 99 statistics tests, realtime 981, web 2,354, all passing (`pnpm check`). Mutations: 99
+**Numbers:** shared 982 + the 99 statistics tests, realtime 981, web 2,354, all passing (`pnpm check`). Mutations: 101
 planted across the requests, the surfaces, the room's Finish and last look, the stats, the screen's wiring and the
-review fixes, 97 caught, 2 equivalent (second guards whose first already holds). Browser tests on the laptop in Chrome
+review and fidelity fixes, 99 caught, 2 equivalent (second guards whose first already holds). Browser tests on the laptop in Chrome
 and Firefox, 3 times each: Doodle's and the touched specs, all passing.

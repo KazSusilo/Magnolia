@@ -620,6 +620,18 @@ built and the next alarm is past the real clock. One test had been passing thank
 an earlier one): it now checks the room's alarm for round 1's 60 s is still set (the room only moves its alarm
 earlier), runs it, then checks round 2's.
 
+**The card's date near midnight UTC (#83).** `main`'s CI after #82 failed 4 of the room's "#19 P9: the card's date
+is the host's" tests at 23:58 UTC ("expected '2026-12-24' to be '2026-12-25'"). The room wasn't wrong, and it didn't
+read a different clock: the tests fake `Date.now` for the room too. The file's pretend clock started at the real time,
+and each test read "today" (`utcDay()`) both before a pretend shoot (which moves the clock about 45 s on) and after it,
+so a run just before midnight UTC expected two different days. Pinning the start to 23:59:59.9 UTC failed the same 4,
+every time. The file's clock now starts at **noon UTC on a fixed day** and `utcDay()` is that day's date, so nothing
+depends on the time of day the tests run; the two tests about midnight move the clock past it themselves (one new: a
+date before the shoot still changes after midnight). The other tests that make a UTC date (`doodle80.test.ts`'s
+ignored Ready, `style.test.ts` in `packages/shared`) don't depend on the time of day: the first expects the date
+ignored, the second uses fixed times. Rule: **a test's pretend clock starts at a fixed time** (or a year ahead when the
+runtime's own alarms must never fire), never at the real one, unless the test is about the real clock.
+
 **Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
 (the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in
 light and dark: both colours are painted over white on a small canvas and compared, so it holds whatever colour

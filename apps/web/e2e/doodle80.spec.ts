@@ -207,14 +207,30 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
           `${who}: an address from outside`,
         ).toEqual([]);
         expect(l.pair.length, `${who}: no pair recorded`).toBeGreaterThan(0);
-        if (l.browser === "webkit")
-          expect(srflx, `${who}: WebKit didn't go through the local STUN stand-in`).toEqual([
-            "srflx/udp/loopback",
-          ]);
-        else
+        if (l.browser === "webkit") {
+          // #84: the pair it used has an address from the stand-in at one end (WebKit's own addresses are hidden, so
+          // it can't connect without one). Not "each page has its own": WebKit stops looking for addresses once it's
+          // connected, and on one machine the first page's stand-in address can connect them both before the second
+          // page's answer arrives (CI, 1 in 10: Sam had none, and connected through Alex's).
+          for (const pair of l.pair)
+            expect(pair, `${who}: WebKit didn't go through the local STUN stand-in`).toMatch(
+              /(^|-)srflx(-|$)/,
+            );
+          expect(
+            Object.keys(l.remote).filter((k) => k.startsWith("srflx/") && !k.endsWith("/loopback")),
+            `${who}: the other page had an address from outside`,
+          ).toEqual([]);
+        } else
           for (const pair of l.pair)
             expect(pair, `${who}: not from its own address`).toMatch(/^host-/);
       }
+      // ...and at least one WebKit page had the stand-in's address (the one the pair used).
+      const webkit = Object.values(links).filter((l) => l.browser === "webkit");
+      if (webkit.length)
+        expect(
+          webkit.some((l) => Object.keys(l.local).includes("srflx/udp/loopback")),
+          "no WebKit page had an address from the stand-in",
+        ).toBe(true);
       // P11: no camera asked for, and the drawing gets through.
       await stroke(page);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);

@@ -43,7 +43,30 @@ test.describe("#38 call quality", { tag: "@media" }, () => {
       baseURL: use.baseURL,
       permissions: ["camera", "microphone"],
     });
+    // #84 (it missed 1080p once on CI, a busy machine): what Sam's browser said while sending, read where the app
+    // reads it, kept with the test's results; only watched, nothing changed.
+    await context.addInitScript(() => {
+      const w = window as unknown as { __sent: unknown[] };
+      w.__sent = [];
+      const real = RTCPeerConnection.prototype.getStats;
+      RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args: unknown[]) {
+        const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+        const row: Record<string, unknown> = { at: Math.round(performance.now()) };
+        report.forEach((r: Record<string, unknown>) => {
+          if (r.type === "candidate-pair" && r.availableOutgoingBitrate) row.bps = r.availableOutgoingBitrate;
+          if (r.type === "outbound-rtp" && r.kind === "video")
+            Object.assign(row, { h: r.frameHeight, fps: r.framesPerSecond, why: r.qualityLimitationReason });
+        });
+        if ("bps" in row && w.__sent.length < 400) w.__sent.push(row);
+        return report;
+      } as typeof real;
+    });
     const sam = { context, page: await context.newPage() };
+    const sent = async () =>
+      test.info().attach("what Sam's browser said it could send", {
+        body: JSON.stringify(await sam.page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent)),
+        contentType: "application/json",
+      });
     const code = await createBooth(page, "Alex");
     await joinBooth(sam.page, code, "Sam");
     await page.getByRole("button", { name: "Turn on camera" }).click();
@@ -57,7 +80,11 @@ test.describe("#38 call quality", { tag: "@media" }, () => {
 
     // Within ~20 s (6 s settle + Chrome's estimate climbing): Sam's picture arrives at 1080p, labelled.
     const label = page.getByTestId("size-label");
-    await expect(label).toHaveText("1080p", { timeout: 45_000 });
+    try {
+      await expect(label).toHaveText("1080p", { timeout: 45_000 });
+    } finally {
+      await sent();
+    }
     expect(await partnerShort(page)).toBe(1080);
     // Looks like the local time pill: dark glass, white text, top left of Sam's video.
     const look = await label.evaluate((el) => {

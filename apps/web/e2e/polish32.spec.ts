@@ -214,6 +214,63 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   await sienna.context.close();
 });
 
+/**
+ * #84 (seen on CI's camera lane: the test above failed when a busy machine made the connection "okay"): on a phone,
+ * the connection note stays inside its tile, opened by a tap in the lobby or by itself on Get ready. Sienna's
+ * browser is made to say her partner's picture arrives small (180p), so the bars and their note always show.
+ */
+test("@media #84: on a phone (390 px), the connection note stays on its tile and the screen", async ({
+  browser,
+}) => {
+  const phone = { viewport: { width: 390, height: 844 } };
+  const noah = await browser.newContext(phone);
+  const page = await noah.newPage();
+  const sienna = await browser.newContext(phone);
+  await sienna.addInitScript(() => {
+    const real = RTCPeerConnection.prototype.getStats;
+    RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args: unknown[]) {
+      const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+      const small = new Map<string, unknown>();
+      report.forEach((v: { type?: string; kind?: string }, k: string) =>
+        small.set(
+          k,
+          v.type === "inbound-rtp" && v.kind === "video" ? { ...v, frameWidth: 320, frameHeight: 180 } : v,
+        ),
+      );
+      return small as unknown as RTCStatsReport;
+    } as typeof real;
+  });
+  const her = await sienna.newPage();
+  const code = await createBooth(page, "Alexandra-Catherine Rose");
+  await joinBooth(her, code, "Sienna-Marguerite Annabe");
+  for (const p of [page, her]) await p.getByRole("button", { name: "Turn on camera" }).click();
+  /** The note's box is inside its tile's, and the page never scrolls sideways. */
+  const onItsTile = async (note: ReturnType<Page["getByText"]>) => {
+    await expect(note).toBeVisible();
+    const fit = await note.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const t = el.closest("[data-role]")!.getBoundingClientRect();
+      return { left: b.left - t.left, right: t.right - b.right };
+    });
+    expect(fit.left).toBeGreaterThanOrEqual(0);
+    expect(fit.right).toBeGreaterThanOrEqual(0);
+    expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+      false,
+    );
+  };
+  const bars = her.getByRole("button", { name: /connection: weak$/ });
+  await expect(bars).toBeVisible({ timeout: 15_000 });
+  await bars.click();
+  await onItsTile(her.getByRole("status").filter({ hasText: /connection is weak$/ }));
+  await bars.click();
+  for (const p of [page, her]) await p.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, her]) await p.getByRole("button", { name: "Select" }).click();
+  await expect(her.getByRole("heading", { name: "Get ready" })).toBeVisible();
+  await onItsTile(her.getByText(/connection is weak, photos aren't affected$/));
+  await noah.close();
+  await sienna.close();
+});
+
 test("@media review: on a phone (390 px), Get ready never scrolls sideways, even waiting for a 24-character name", async ({
   browser,
 }) => {

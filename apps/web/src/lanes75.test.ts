@@ -220,12 +220,13 @@ describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as
     expect(phoneSmoke.length).toBe(GAMES.length + 1);
   }, 60_000);
 
-  it("P3: one retry on CI, never on the laptop, and a test that needed it fails the run; no lane has its own", () => {
+  it("P3 (final): no retries anywhere, a failure's trace kept; no lane has its own", () => {
     const config = readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8");
-    expect(config).toMatch(/^ {2}retries: process\.env\.CI \? 1 : 0,$/m);
+    expect(config).toMatch(/^ {2}retries: 0,$/m);
+    // (A guard if a retry is ever added back: a test that needed it still fails the run.)
     expect(config).toMatch(/^ {2}failOnFlakyTests: !!process\.env\.CI,$/m);
     expect(config.match(/\bretries:/g)).toHaveLength(1);
-    expect(config).toMatch(/trace: "retain-on-first-failure"/);
+    expect(config).toMatch(/trace: "retain-on-failure"/);
   });
 });
 

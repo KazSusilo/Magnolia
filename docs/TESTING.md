@@ -844,3 +844,12 @@ the camera lane on CI through a temporary job):
   and Stacked's fit check waits for its screen coming in (`cc-enter`) only.
 - The heavy unit tests (Stacked's rounds, Doodle's sync and area): the three packages now run side by side, so these
   get explicit time budgets, as the fuzz rule above says, with what they took on CI written next to them.
+- The room's flood tests (`join.test`, `limits40`; the unit job, once): the burst limit refills 20 a second on the
+  room's clock, and on a machine busy running three packages at once, sending 51 messages took long enough for the
+  bucket to refill, so the "one over" never came and the test timed out. Shown first with a clock that moves 60 ms per
+  read. The clock now stands still for the burst (a fixed time), so the test counts messages, not seconds.
+
+**Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
+could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the
+Playwright version (a new lockfile is a new cache). A cache must never hide a real failure: both are keyed on the
+lockfile, and clearing one is deleting it under the repo's Actions → Caches.

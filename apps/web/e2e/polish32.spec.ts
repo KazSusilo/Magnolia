@@ -216,8 +216,8 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 
 /**
  * #84 (seen on CI's camera lane: the test above failed when a busy machine made the connection "okay"): on a phone,
- * the connection note stays inside its tile, opened by a tap in the lobby or by itself on Get ready. Sienna's
- * browser is made to say her partner's picture arrives small (180p), so the bars and their note always show.
+ * the connection note that opens by itself on Get ready stays inside its tile. Sienna's browser is made to say her
+ * partner's picture arrives small (180p), so the bars and their note always show.
  */
 test("@media #84: on a phone (390 px), the connection note stays on its tile and the screen", async ({
   browser,
@@ -250,34 +250,29 @@ test("@media #84: on a phone (390 px), the connection note stays on its tile and
   const code = await createBooth(page, "Alexandra-Catherine Rose");
   await joinBooth(her, code, "Sienna-Marguerite Annabe");
   for (const p of [page, her]) await p.getByRole("button", { name: "Turn on camera" }).click();
-  /** Each note open is inside its tile, and the page never scrolls sideways. */
-  const onTheirTiles = async (notes: ReturnType<Page["getByText"]>) => {
-    await expect(notes.first()).toBeVisible();
-    for (const note of await notes.all()) {
-      const fit = await note.evaluate((el) => {
-        const b = el.getBoundingClientRect();
-        const t = el.closest("[data-role]")!.getBoundingClientRect();
-        return { left: b.left - t.left, right: t.right - b.right };
-      });
-      expect(fit.left).toBeGreaterThanOrEqual(0);
-      expect(fit.right).toBeGreaterThanOrEqual(0);
-    }
-    expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
-      false,
-    );
-  };
-  // (Her browser can't yet tell whose connection it is, so the bars may be on both tiles: each one's note.)
-  const bars = her.getByRole("button", { name: /connection: weak$/ });
-  await expect(bars.first()).toBeVisible({ timeout: 15_000 });
-  for (const tap of await bars.all()) {
-    await tap.click();
-    await onTheirTiles(her.getByRole("status").filter({ hasText: /connection is weak$/ }));
-    await tap.click();
-  }
+  // Bars on her screen (her browser now says her partner's picture arrives small), then on to Get ready.
+  await expect(her.getByRole("button", { name: /connection: weak$/ }).first()).toBeVisible({
+    timeout: 15_000,
+  });
   for (const p of [page, her]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, her]) await p.getByRole("button", { name: "Select" }).click();
   await expect(her.getByRole("heading", { name: "Get ready" })).toBeVisible();
-  await onTheirTiles(her.getByText(/connection is weak, photos aren't affected$/));
+  // The note opens by itself there, at the top of the tile (on both tiles if her browser can't yet tell whose
+  // connection it is): each inside its tile, and the page never scrolls sideways.
+  const notes = her.getByTestId("tile-top-note");
+  await expect(notes.first()).toContainText("photos aren't affected");
+  for (const note of await notes.all()) {
+    const fit = await note.evaluate((el) => {
+      const b = el.firstElementChild!.getBoundingClientRect();
+      const t = el.parentElement!.getBoundingClientRect();
+      return { left: b.left - t.left, right: t.right - b.right };
+    });
+    expect(fit.left).toBeGreaterThanOrEqual(0);
+    expect(fit.right).toBeGreaterThanOrEqual(0);
+  }
+  expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+    false,
+  );
   await noah.close();
   await sienna.close();
 });

@@ -250,7 +250,8 @@ function main(args: string[]) {
     return;
   }
   if (command === "durations") {
-    // From a CI run: its reports downloaded (each `playwright-report-*` holds a results.json).
+    // From a CI run: the required browser jobs' reports downloaded (each holds a results.json; never a temporary
+    // repeat job's, whose repeats would skew the times).
     const [run] = rest;
     if (!run) throw new Error("usage: durations <CI run id | folder of downloaded reports>");
     let dir = run;
@@ -258,9 +259,23 @@ function main(args: string[]) {
     if (/^\d+$/.test(run)) {
       dir = mkdtempSync(join(tmpdir(), "magnolia-durations-"));
       made = true;
-      execFileSync("gh", ["run", "download", run, "-p", "playwright-report-*", "-D", dir], {
-        stdio: "inherit",
-      });
+      execFileSync(
+        "gh",
+        [
+          "run",
+          "download",
+          run,
+          "-p",
+          "playwright-report-[0-9]*",
+          "-p",
+          "playwright-report-media-*",
+          "-D",
+          dir,
+        ],
+        {
+          stdio: "inherit",
+        },
+      );
     }
     try {
       const files = findReports(dir);

@@ -267,8 +267,8 @@ jobs:
           - name: 1080p step-up beside Firefox x30
             list: "true"
             run: '--project=chromium-media --project=firefox-media "--grep=steps up to 1080p|P46" --repeat-each=30'
-          - name: camera lane 2/2 x3
-            list: node e2e/shards.ts list 2 2 shard.txt --per-project --project=chromium-media --project=firefox-media
+          - name: camera lane 1/2 x3
+            list: node e2e/shards.ts list 1 2 shard.txt --per-project --project=chromium-media --project=firefox-media
             run: --test-list=shard.txt --project=chromium-media --project=firefox-media --repeat-each=3
     steps:
       - uses: actions/checkout@v7

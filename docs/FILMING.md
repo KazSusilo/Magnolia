@@ -1036,3 +1036,31 @@ page's Doodle card to `/doodle` and its loop; `docs/progress/83-doodle-live/` ne
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/83-doodle-live.md`; the `progress/83-doodle-live` tag when it
 merges.
+
+## Chapter 44: No more flaky tests, faster runs (#84)
+
+**Goal:** a test that passes only on its second try hides real bugs. Fix every flaky test at its cause, never by
+waiting longer or retrying, then make a run faster on fewer machines.
+
+**Key moments**
+
+- The audit: 35 of 64 CI runs needed a retry. The list of flaky tests, and the rule: find the cause, never loosen.
+- Flaky tests that were really app bugs:
+  - a partner whose connection had gone quiet at the second Ready left both screens waiting;
+  - two quick clicks on a game's setting left your partner seeing the first;
+  - a quick change the room refused was simply lost;
+  - on a phone, the connection note ran off the screen.
+- The 1080p mystery: Chrome guesses your upload speed once, at the start, and never looks again, so a fast call could
+  stay at 720p for good. The test kept a passive record of Chrome's own numbers, the fix asked Chrome to measure
+  again, and the first fix wasn't enough (it only measures up to the cap you give it).
+- Retries cut to one, and a test that needed it turns the run red. A quarantine with a 7-day expiry that a unit test
+  enforces, empty at merge.
+- Shards balanced by measured time instead of by count; the iPhone run at the iPhone's own size; the look folded into
+  the unit job.
+
+**Show on screen:** the before and after table (machines, minutes, retries); a test failing on purpose against the
+old code and passing after; the 30-times repeat job on CI; `e2e/durations.json` and the balancer's "All shards" line;
+two browsers on a phone-sized window with the connection note inside its tile.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/84-no-flakes-faster-ci.md`; TESTING.md's "No retries, a
+quarantine, and shards by time"; the `progress/84-no-flakes-faster-ci` tag when it merges.

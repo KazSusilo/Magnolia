@@ -1,6 +1,6 @@
 # 84: No more flaky tests, faster runs
 
-**Status:** Draft · **PR:** #84 · **PR title:** `ci: no more flaky tests, faster runs` (a `ci:` change: no release) ·
+**Status:** Built, in review · **PR:** #84 · **PR title:** `ci: no more flaky tests, faster runs` (a `ci:` change: no release) ·
 **Tag:** `progress/84-no-flakes-faster-ci`
 
 ## Goal
@@ -70,10 +70,11 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   - `deploy44`'s flood tests stop waiting for a fresh clock minute (up to 45 s today, and an unmerged branch waited up
     to 60 s). Instead they flood until the first refusal, note each response's clock minute, and check that exactly
     the limit (60 a minute per address; 300 per IPv6 /48) was accepted in the refusal's minute. No waiting.
-- **P3. Retries: 1, and a flake fails the run.** After step 1: `retries: 1` with `failOnFlakyTests: true` everywhere
+- **P3. Retries: 1, and a flake fails the run, then 0.** After step 1: `retries: 1` with `failOnFlakyTests: true` everywhere
   on CI (the camera/sound lane too): a test that needed its retry turns the run red, and the retry's trace is kept
-  (`trace: "on-first-retry"`, the report uploaded on every run). If three runs in a row hold with no flake, it goes
-  to `retries: 0` with traces kept on failure (`retain-on-failure`). The final choice is stated in this spec.
+  (`trace: "retain-on-first-failure"`: the first failure's trace, the one that says why; the report uploaded on every
+  run). If three runs in a row hold with no flake, it goes to `retries: 0`. **Final: `retries: 0`** (traces kept on
+  failure, `failOnFlakyTests` kept as a guard), the last three runs passing with it.
 - **P4. The quarantine, an escape hatch enforced by code.** `apps/web/e2e/quarantine.ts` holds a list of
   `{ test, issue, added, expires }` (the test's file and title, the GitHub issue tracking its fix, and dates).
   - A listed test doesn't run in the required browser jobs; it runs in a separate **non-required** job, only when the
@@ -117,6 +118,21 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   the iPhone **at its real size** instead (new phone-size coverage). The lane check enforces both. What's lost, said
   plainly: the touch / no-hover checks inside those laptop-size tests (`polish32r4:74`, `polishR5`'s `mouse()`
   branch) move to a phone-size test or are listed as lost.
+- **P11. A fast call stuck at 720p asks again** (added by the owner, 2026-12-24, after `quality38`'s step-up test
+  missed 1080p on CI). Chrome's estimate of your upload settles once, early, and then stays put while the call sends
+  less than its cap allows; if it settles under the 4.5 Mbit/s step-up, the call stays at 720p for good (measured:
+  3 calls in 30). So, from 10 s into a call at 720p with the estimate between the 720p cap (2.5 Mbit/s) and the
+  step-up, the 720p cap goes up to 6 Mbit/s for 3 s at the same size, so Chrome measures again; the usual rule (over
+  4.5 for 5 s) then decides. `stepUpOverBps` is unchanged.
+  - Bounded: at most 3 probes a call (at 10 s, then 20 s and 40 s after the last ended); ended early when the
+    estimate leaves that range or goes missing; a new call or the camera back on starts again.
+  - Skipped: phones; a relay, or a route not known yet; an estimate under the 720p cap (a poor connection); after a
+    step down in this call; once the camera refused 1080p.
+  - Never steps a slow connection up: a probe never changes the size; only the usual rule does.
+  - Cost: at most (6 − 2.5) Mbit/s × 3 s ≈ 1.3 MB more per probe, under 4 MB a call, directly between the browsers
+    (free). No relay exists yet; if one did, these bytes would bill, which is why probes skip it.
+  - Tested first in `quality.test.ts` (when it fires, its limits, what it skips, boundaries), `peer38.test.ts` (the
+    cap, the route), `call.test.ts` (the wiring), and `quality38.spec.ts`'s step-up with `--repeat-each=30` on CI.
 
 ## Not in scope
 
@@ -128,20 +144,22 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
 
 ## Decisions
 
-| Question                            | Answer (and who decided)                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One PR or several?                  | **One PR, built in two steps** (flakes, then speed), CI measured after each, so the numbers are clear. (owner-approved)                                                                                                                                                                                                                                     |
-| The goals                           | **No test ever needs a retry; a whole run about 5 min or less; at most 8–10 CI machines** (CodeQL's 2 extra is fine; its `actions` analysis only when `.github/` changes, if possible). (owner-approved)                                                                                                                                                    |
-| How are flakes fixed?               | **At the cause, never by loosening or retrying.** (owner-approved)                                                                                                                                                                                                                                                                                          |
-| Retries                             | **`retries: 1` with `failOnFlakyTests: true` after step 1** (a flake turns the run red but leaves a trace); traces kept on failure; **`retries: 0` if it holds**. The final choice is written here. (owner-approved)                                                                                                                                        |
-| A test that can't be fixed in time? | **Quarantine, enforced by code**: a checked-in list with an issue and an expiry ≤ 7 days; skipped in the required jobs, run in a non-required job (`--repeat-each=5`, no retries); a unit test fails every PR once an entry has expired; **empty at merge**; documented in TESTING.md. (owner-approved)                                                     |
-| iPhone at laptop size               | **Dropped**; the iPhone smoke tests run at the iPhone's real size instead; a touch/no-hover check kept somewhere covered, or what's lost said plainly. (owner-approved)                                                                                                                                                                                     |
-| `quality38` (720p within 3 s)       | **Investigate; if a busy machine really starts low, fix the app** (start at 720p), never loosen the 3 s. If test-only, explain with evidence. (owner-approved)                                                                                                                                                                                              |
-| The camera/sound lane               | **Stays on every PR**; fuller shards (Chrome and Firefox together), proven with `--repeat-each` on CI first (it can't run on the laptop). (owner-approved)                                                                                                                                                                                                  |
-| M2                                  | **Fix it**, test-first in the room tests: when a quiet seat comes back, re-check both-Ready (and any other correct fix). (owner-approved)                                                                                                                                                                                                                   |
-| `deploy44`'s minute                 | **No waiting for a fresh minute**: flood until the first refusal and count the refusal's minute exactly. (owner-approved)                                                                                                                                                                                                                                   |
-| Speed items                         | Drop `^test:coverage`, run `stackedMaker` alongside; balance shards by measured time; fake clock for the picture loops; real-event waits; Random's landing in Chrome only (roll display everywhere); the look folded into the unit job; the dead `stacked71` branch removed. **Not** done: build once and share; cache Playwright's image. (owner-approved) |
-| Coverage                            | **No loss beyond what's stated; no seeded-state shortcuts.** (owner-approved)                                                                                                                                                                                                                                                                               |
+| Question                                | Answer (and who decided)                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One PR or several?                      | **One PR, built in two steps** (flakes, then speed), CI measured after each, so the numbers are clear. (owner-approved)                                                                                                                                                                                                                                     |
+| The goals                               | **No test ever needs a retry; a whole run about 5 min or less; at most 8–10 CI machines** (CodeQL's 2 extra is fine; its `actions` analysis only when `.github/` changes, if possible). (owner-approved)                                                                                                                                                    |
+| How are flakes fixed?                   | **At the cause, never by loosening or retrying.** (owner-approved)                                                                                                                                                                                                                                                                                          |
+| Retries                                 | **`retries: 1` with `failOnFlakyTests: true` after step 1** (a flake turns the run red but leaves a trace); traces kept on failure; **`retries: 0` if it holds**. The final choice is written here. (owner-approved)                                                                                                                                        |
+| A test that can't be fixed in time?     | **Quarantine, enforced by code**: a checked-in list with an issue and an expiry ≤ 7 days; skipped in the required jobs, run in a non-required job (`--repeat-each=5`, no retries); a unit test fails every PR once an entry has expired; **empty at merge**; documented in TESTING.md. (owner-approved)                                                     |
+| iPhone at laptop size                   | **Dropped**; the iPhone smoke tests run at the iPhone's real size instead; a touch/no-hover check kept somewhere covered, or what's lost said plainly. (owner-approved)                                                                                                                                                                                     |
+| `quality38` (720p within 3 s)           | **Investigate; if a busy machine really starts low, fix the app** (start at 720p), never loosen the 3 s. If test-only, explain with evidence. (owner-approved)                                                                                                                                                                                              |
+| The camera/sound lane                   | **Stays on every PR**; fuller shards (Chrome and Firefox together), proven with `--repeat-each` on CI first (it can't run on the laptop). (owner-approved)                                                                                                                                                                                                  |
+| M2                                      | **Fix it**, test-first in the room tests: when a quiet seat comes back, re-check both-Ready (and any other correct fix). (owner-approved)                                                                                                                                                                                                                   |
+| `deploy44`'s minute                     | **No waiting for a fresh minute**: flood until the first refusal and count the refusal's minute exactly. (owner-approved)                                                                                                                                                                                                                                   |
+| Speed items                             | Drop `^test:coverage`, run `stackedMaker` alongside; balance shards by measured time; fake clock for the picture loops; real-event waits; Random's landing in Chrome only (roll display everywhere); the look folded into the unit job; the dead `stacked71` branch removed. **Not** done: build once and share; cache Playwright's image. (owner-approved) |
+| Coverage                                | **No loss beyond what's stated; no seeded-state shortcuts.** (owner-approved)                                                                                                                                                                                                                                                                               |
+| The games' settings lost inside the gap | **Fix it in the app, test-first**: paced and resent after the room's 250 ms gap like the other choices, the latest only; check every other client path to a gap-limited message. (owner-approved, 2026-12-24)                                                                                                                                               |
+| `quality38`'s step-up (1080p)           | **Fix the app (option c)**: a call stuck at 720p briefly raises its cap so Chrome measures again, bounded, never on a relay, a phone or a poor connection; `stepUpOverBps` unchanged. (the owner, 2026-12-24)                                                                                                                                               |
 
 ## Cost and abuse (the 5 questions)
 
@@ -166,8 +184,47 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
 | P4      | `apps/web/src/quarantine84.test.ts` (expiry, the 7 days, the issue link, the test exists; the config skips listed tests in the required projects and runs only them in the quarantine mode) |
 | P5–P7   | the three final CI runs, measured from GitHub's API and the Playwright reports (the table in the PR)                                                                                        |
 | P8, P10 | `lanes75.test.ts` (every test still in at least the browsers it was in, except P10's stated change; laptop-size files not on iPhone; smoke tests on iPhone at its size)                     |
-| P9      | `apps/web/scripts/shards84.test.ts` (every test exactly once, balance within a bound, unknown tests included, deterministic); `lanes75.test.ts` (Random's landing in Chrome only)           |
+| P9      | `apps/web/src/shards84.test.ts` (every test exactly once, balance within a bound, unknown tests included, deterministic); `lanes75.test.ts` (Random's landing in Chrome only)               |
+| P11     | `apps/web/src/features/call/quality.test.ts`, `peer38.test.ts`, `call.test.ts`; `e2e/quality38.spec.ts` `--repeat-each=30` on CI                                                            |
 
 ## Changes
 
 - 2026-12-24: drafted.
+- 2026-12-24, step 1 (each cause in TESTING.md): M2 fixed in the room (`recheckReady`). Two more app bugs found and
+  fixed: the website timed the room's 250 ms gap from when it queued a change, not when it left, and a change the
+  room refused as too quick was lost (`lobby67`, `polishR5`'s halo); `quality38`'s 180p start (the call kept its size
+  only once connected; now from the first frame). Doodle saves only the picture's own PNG chunks (Firefox added a
+  private one per page). The style tests' pretend clock moved a year ahead (it started at noon on the day it ran,
+  and became the past that afternoon). WebKit's Doodle check asks for the stand-in on the pair used (WebKit stops
+  gathering once connected). Proof: 14 machines, 396 s, zero flaky; the temporary job's WebKit, iPhone and camera
+  runs 10 times each, all passing.
+- 2026-12-24, **a real bug players could hit** (the owner: "fix it in the app"): in Colour Match, Dialed In and
+  Stacked, two quick clicks on a setting inside the room's 250 ms gap left your partner seeing the first. The
+  settings are now paced and resent like the other choices, the latest only; your local time too (the room dropped
+  it without a word; it now says "too quickly" with `about: "time"`, and the website sends it again). Shown failing
+  first (unit, room and a browser test: Best of 3 then Best of 7, Sam sees 7), then the tests' 300 ms waits that hid
+  it were removed. **Every client path to a gap-limited room message, checked:** the activity pick, layout, frame
+  and colour (paced, resent); names (resent since #75); the games' settings and time (now paced, resent); Ready,
+  Select, Done, the games' locks, Suit Yourself's picks and Stop (no gap, by design: two at the same instant must
+  both count); Random (a 3 s gap, refused with a notice: an action, not a choice, so never resent); Swap sides and
+  Back (dropped inside the gap on purpose: a toggle and an action, against double clicks).
+- 2026-12-24, step 2: 7 browser shards balanced by time, 2 camera/sound shards holding Chrome and Firefox; the look
+  in the unit job; the three packages' unit tests side by side (three heavy tests got time budgets, 30 s, their CI
+  times written beside them); CodeQL's workflow analysis only when `.github/` changes; the iPhone at its size
+  (`@phone` and smoke tests; a new touch check: a tap leaves no hover behind). Kept on purpose, said in comments:
+  Random's waits that prove nothing happens for a while, the room's deliberate gaps. Dialed In's fixed 700 ms and
+  Stacked's waits now wait for the screen coming in (`settled`, which leaves out a countdown or the reveal's pops:
+  waiting for those made Stacked's smoke test 60 s instead of 37).
+- 2026-12-24, step 2's CI found three more, each fixed at its cause: a Select sent before the other screen showed
+  both picks (the tests wait for "You both picked" on every screen); **on a phone the connection note ran off the
+  screen** on a narrow tile (an app bug: now at most its tile's width; a test makes the connection weak on purpose,
+  seen failing by 64 px first); and `quality38`'s step-up, P11 above (the owner chose the fix). A first probe at
+  1080p's 4 Mbit/s cap didn't help (30 runs: the 3 calls stuck at 4.2–4.3 stayed stuck, Chrome measuring only up to
+  a cap above its estimate), so the probe's cap is 6 Mbit/s.
+- 2026-12-24, the independent review: no test weakened without saying so. Acted on: P1 now tested in every
+  photobooth step (Shoot, Pick, Style, Done's Go again) and a game's Next round, and "never twice" checked after
+  more messages from both; the spec's trace setting and test path corrected; the times refresh takes only the
+  required jobs' reports. Accepted: a second Ready that doesn't fit, sent while you're already Ready, replaces the
+  remembered one, so that case doesn't recover (the real screens send Not ready between); a quarantined test is
+  skipped in every browser; the lane check doesn't compare with `main`'s list (no test moved lanes here); "Your
+  Doodle" is checked by the unit tests only (the browser helper waits for the picture so it works on phones).

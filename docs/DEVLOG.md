@@ -2376,3 +2376,41 @@ never the drawing.
 planted across the requests, the surfaces, the room's Finish and last look, the stats, the screen's wiring and the
 review and fidelity fixes, 99 caught, 2 equivalent (second guards whose first already holds). Browser tests on the laptop in Chrome
 and Firefox, 3 times each: Doodle's and the touched specs, all passing.
+
+## 54. No more flaky tests, faster runs
+
+**When:** PR opened 2026-12-24 (#83 merged 2026-12-24) · **Version:** none (a `ci:` change; its app fixes go out
+with the next release)
+
+**What:** every flaky browser test fixed at its cause, never by waiting longer or retrying; then the run made faster
+on fewer machines. Since #75, 35 of 64 CI runs needed a retry. Now no retries at all (one that failed the run while
+fixing, then none); a quarantine with a 7-day expiry, enforced by a unit test and empty at merge; browser shards balanced by
+measured time; the look in the unit job; the iPhone at its own size.
+
+**Story beats:**
+
+1. A read-only audit of every CI run since #75 (job times, each shard's report, five full traces) listed the flaky
+   tests, and the owner set the rule: the cause, never a looser test. Built in two steps, measured after each.
+2. Flaky tests that were really app bugs, each shown failing first:
+   - a partner whose connection had gone quiet at the second Ready left both screens waiting (M2, now re-checked when
+     they're heard from);
+   - the website timed the room's 250 ms gap from when a change was queued, not sent, and a change refused as too
+     quick was lost;
+   - **a real bug players could hit:** in Colour Match, Dialed In and Stacked, two quick clicks on a setting left your
+     partner seeing the first; your local time could be dropped the same way. Found by removing the tests' 300 ms
+     waits that hid it;
+   - the call started tiny on a busy machine; a saved Doodle differed per browser (Firefox's private PNG chunk);
+   - on a phone the connection note ran off the screen.
+3. The 1080p mystery: the step-up test missed 1080p 3 times in 30. A passive record of what Chrome said showed its
+   upload estimate settles once and stays put while the call sends under its cap. The owner chose the fix: a call
+   stuck at 720p raises its cap for 3 s, a few times at most, never on a relay or a phone. The first try (4 Mbit/s)
+   didn't help, because Chrome only measures up to a cap above its estimate; at 6 Mbit/s it does.
+4. Test-only causes, each written in TESTING: names that matched two buttons, reads mid-transition, a Select before
+   the other screen showed both picks, WebKit stopping its address search once connected, a pretend clock that
+   became the past one afternoon, flood tests that waited for a fresh minute.
+5. Speed: the unit packages side by side (three heavy tests got time budgets), the look in the unit job, 7 browser
+   shards by measured time plus 2 for camera and sound, CodeQL's workflow scan only when `.github/` changes,
+   Random's landing rolls in Chrome only, picture loops on a fake clock, and fixed waits replaced by waiting for the
+   real thing (a wait for "every animation" first waited out Stacked's reveal: it now waits for the screen coming in).
+6. The independent review found no weakened test; its gaps (the quiet-seat fix in every photobooth step, "never
+   twice", the spec's drift) were closed.

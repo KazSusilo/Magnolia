@@ -748,10 +748,11 @@ The time budgets above are only so a heavy test isn't cut off, never what a test
 
 ## No retries, a quarantine, and shards by time (#84)
 
-**Retries: one, and it fails the run.** On CI each browser test gets one retry (`retries: 1`), and
-`failOnFlakyTests` turns the run red when a test needed it: a flake is a bug to find, never something a retry hides.
-The first failure's trace is kept (`trace: "retain-on-first-failure"`), so a test that passed on its retry still shows
-why it failed. On the laptop, none. No lane has its own retries (`lanes75.test.ts` checks all of this).
+**No retries.** A browser test runs once, on CI and on the laptop (`retries: 0`): a flake is a bug to find, never
+something a retry hides. A failing test's trace is kept (`trace: "retain-on-failure"`). `failOnFlakyTests` stays on
+CI as a guard: if a retry is ever added back, a test that needed it still turns the run red. No lane has its own
+retries (`lanes75.test.ts` checks all of this). (#84 went there in two steps: one retry that failed the run after its
+flakes were fixed, then none once they held.)
 
 **The quarantine, an escape hatch with an expiry.** When a flaky test can't be fixed in the PR that finds it, it goes in
 `apps/web/e2e/quarantine.ts`: the test's full name (as Playwright names it: file › describe › title), the GitHub issue
@@ -832,5 +833,14 @@ the camera lane on CI through a temporary job):
 - Get ready on a phone scrolled sideways (camera lane, both browsers, when a busy machine made the connection
   "okay"): **the app's bug.** The connection note was up to 14rem wide on a tile narrower than that. It's capped at
   its tile's width now; a test makes the connection weak on purpose so the note always shows.
+- `quality38`'s step-up to 1080p (Chrome's camera lane, 3 calls in 30): **the app's bug.** Chrome's estimate of your
+  upload settles once, a second into the call, and stays put while the call sends less than its cap allows (the test
+  now keeps a record of what Chrome said, read where the app reads it, watched only). Settled under the 4.5 Mbit/s
+  step-up, a fast call stayed at 720p for good. A call stuck at 720p now raises its cap for 3 s so Chrome measures
+  again, a few times at most (DESIGN, P11 of the spec). At 1080p's 4 Mbit/s that didn't help: Chrome only measures up
+  to a cap above its estimate, so the probe's cap is 6. Proven with `--repeat-each=30` on CI.
+- Stacked's and Dialed In's fit checks: waiting for "every animation finished" waited out a round's countdown and the
+  reveal's pops (Stacked's smoke test 60 s instead of 37). `settled()` leaves out anything with more than 2 s to run,
+  and Stacked's fit check waits for its screen coming in (`cc-enter`) only.
 - The heavy unit tests (Stacked's rounds, Doodle's sync and area): the three packages now run side by side, so these
   get explicit time budgets, as the fuzz rule above says, with what they took on CI written next to them.

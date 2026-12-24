@@ -143,8 +143,8 @@ const PositiveInt = z.number().int().min(1).max(MAX_INT);
 /** Doodle in the room (P1): its page number (new each time you come in from the lobby) and the screen. */
 export const DoodleStateSchema = z.object({
   page: PositiveInt,
-  // Part 3 adds "done" (the last look).
-  screen: z.enum(["draw"]),
+  /** The page, or the last look (#83, P24). The page number stays the same across both. */
+  screen: z.enum(["draw", "done"]),
 });
 export type DoodleState = z.infer<typeof DoodleStateSchema>;
 

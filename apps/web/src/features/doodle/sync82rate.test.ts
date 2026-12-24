@@ -93,7 +93,7 @@ async function hostFacing(counted = true) {
       const id = m.id as number;
       return m.t === "num" && (id > 9000 || id === 1) ? [id] : [];
     });
-  return { w, h, act, ids };
+  return { w, h, act, ids, send };
 }
 
 // (Generous: these send hundreds of actions through two real syncs, slower under coverage.)
@@ -361,3 +361,23 @@ describe(
     });
   },
 );
+
+describe("#83 review M1: a partner's asks waiting behind its fills", { timeout: 60_000 }, () => {
+  it("counted as they arrive (1.1 s apart), not all at once when the fills let them through: never cut off, the newest shows", async () => {
+    const { w, act, send } = await hostFacing();
+    const ask = (id: number, what: { k: "clear" } | { k: "paper"; paper: typeof WHITE_PAPER }) =>
+      send(encodeDoodleMessage({ t: "ask", p: PAGE, id, what }));
+    // 30 fills: 5 at once, then 5 a second, so what comes after them waits about 5 s.
+    for (let i = 0; i < 30; i++) act(9001 + i, fill(small(10 + i * 30)));
+    ask(70, { k: "paper", paper: { tone: "night", pattern: "blank" } });
+    await pump(1100);
+    ask(71, { k: "paper", paper: { tone: "night", pattern: "grid" } });
+    await pump(1100);
+    ask(72, { k: "clear" });
+    for (let s = 0; s < 8; s++) await pump(1000);
+    const v = w.host.sync.getView();
+    expect(v.cutOff).toBe(false);
+    expect(v.requests.paper.theirs).toEqual({ tone: "night", pattern: "grid" });
+    expect(v.requests.clear.theirs).toBe(true);
+  });
+});

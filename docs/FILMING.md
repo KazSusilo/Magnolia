@@ -1011,3 +1011,28 @@ small bar of icons; `docs/progress/82-doodle-pixels/` next to the mockup's scree
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/82-doodle-pixels.md`; the `progress/82-doodle-pixels` tag when
 it merges.
+
+## Chapter 43: Doodle, part 3: agreeing, the end, and live (#83)
+
+**Goal:** finish Doodle and switch it on for everyone: the things that change the page for both of you need both of
+you, a last look at what you drew, and Doodle on the home page, its own page and the lobby.
+
+**Key moments**
+
+- "Alex wants to clear the page": one asks, the other agrees, over the drawing's own direct connection; the server
+  never sees it, and a modified browser still can't clear your page without your Agree.
+- Finish through the room, both of you; the last look: the picture, Save, Keep drawing or Lobby, and "How was your
+  date?".
+- The browser test of the end finding a blank page after Keep drawing, on its first run.
+- The review's two request bugs: a partner who reloaded being ignored half the time, and honest asks bunched up behind
+  fills cutting the drawing off.
+- A test that failed only just before midnight UTC, and the rule it left: a test's pretend clock starts at a fixed time.
+- Doodle's second smoke test, because Safari takes a different path when there's no camera.
+- Going live: the home card, `/doodle` and its looping picture, Doodle in the lobby.
+
+**Show on screen:** two browsers: Clear asked on one, the tinted "wants to clear the page" on the other, Agree, both
+pages empty; Finish pressed ("Not yet"), then the last look side by side; Keep drawing back to the same page; the home
+page's Doodle card to `/doodle` and its loop; `docs/progress/83-doodle-live/` next to the mockup's screenshots.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/83-doodle-live.md`; the `progress/83-doodle-live` tag when it
+merges.

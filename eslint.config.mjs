@@ -10,7 +10,6 @@ export default tseslint.config(
       "**/.wrangler/**",
       "**/.next/**",
       "**/.next-e2e/**",
-      "**/.next-e2e-preview/**",
       "**/coverage/**",
       "apps/web/**",
       // Third-party skills, vendored unchanged (.claude/skills/README.md).

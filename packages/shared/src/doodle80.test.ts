@@ -473,7 +473,9 @@ describe("#80 P1: the booth knows Doodle's page number and screen", () => {
     expect(DoodleStateSchema.safeParse({ page: 0, screen: "draw" }).success).toBe(false);
     expect(DoodleStateSchema.safeParse({ page: 2147483648, screen: "draw" }).success).toBe(false);
     expect(DoodleStateSchema.safeParse({ page: 1.5, screen: "draw" }).success).toBe(false);
-    expect(DoodleStateSchema.safeParse({ page: 1, screen: "done" }).success).toBe(false);
+    // (#83: the last look is its second screen, P24; anything else is still refused.)
+    expect(DoodleStateSchema.safeParse({ page: 1, screen: "done" }).success).toBe(true);
+    expect(DoodleStateSchema.safeParse({ page: 1, screen: "end" }).success).toBe(false);
   });
 });
 

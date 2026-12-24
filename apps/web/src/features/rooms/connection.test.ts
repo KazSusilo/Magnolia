@@ -1378,3 +1378,44 @@ describe("#20 review: the step change is told the right way round", () => {
     expect(change()).toBe("step");
   });
 });
+
+describe("#83 (#80 P21, P24): Doodle's Finish, Keep drawing and Lobby", () => {
+  const inDoodle = (screen: "draw" | "done") => ({
+    booth: { ...DEFAULT_BOOTH, step: "draw", activity: "draw", doodle: { page: 9, screen } },
+  });
+  const readies = (ws: FakeSocket) =>
+    ws.messages.filter((m) => (m as { type?: string }).type === "set-ready");
+
+  it("on the page: Finish (and taking it back) is a Ready naming it; Keep drawing and Lobby send nothing", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, inDoodle("draw"));
+    conn.doodleReady("finish", true);
+    conn.doodleReady("finish", false);
+    conn.doodleReady("keep", true);
+    conn.doodleReady("lobby", true);
+    expect(readies(ws)).toEqual([
+      { type: "set-ready", ready: true, layout: DEFAULT_BOOTH.layout, doodle: "finish" },
+      { type: "set-ready", ready: false, layout: DEFAULT_BOOTH.layout, doodle: "finish" },
+    ]);
+  });
+
+  it("on the last look: Keep drawing and Lobby; Finish sends nothing", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn, inDoodle("done"));
+    conn.doodleReady("finish", true);
+    conn.doodleReady("keep", true);
+    conn.doodleReady("lobby", false);
+    expect(readies(ws)).toEqual([
+      { type: "set-ready", ready: true, layout: DEFAULT_BOOTH.layout, doodle: "keep" },
+      { type: "set-ready", ready: false, layout: DEFAULT_BOOTH.layout, doodle: "lobby" },
+    ]);
+  });
+
+  it("outside Doodle (the lobby): nothing", async () => {
+    const conn = connect();
+    const ws = await inRoom(conn);
+    conn.doodleReady("finish", true);
+    conn.doodleReady("lobby", true);
+    expect(readies(ws)).toEqual([]);
+  });
+});

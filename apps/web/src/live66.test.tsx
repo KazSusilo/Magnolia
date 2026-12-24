@@ -96,7 +96,7 @@ describe("#66 P17: on the home page", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "dialed-in")?.available).toBe(true);
   });
 
-  it("fourth: Photobooth, Colour Match, Suit Yourself, Dialed In, then Stacked (#73), then Doodle (Coming soon)", () => {
+  it("fourth: Photobooth, Colour Match, Suit Yourself, Dialed In, then Stacked (#73), then Doodle (live since #83)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     // (#73: Stacked fifth, Doodle sixth.)
@@ -105,7 +105,9 @@ describe("#66 P17: on the home page", () => {
       0, 1, 2, 3, 4, 5,
     ]);
     expect(items).toHaveLength(6);
-    expect(within(items[5]!).getByText("Coming soon")).toBeTruthy();
+    // (#83: Doodle is live, so nothing is Coming soon.)
+    expect(within(items[5]!).queryByText("Coming soon")).toBeNull();
+    expect(within(items[5]!).getByRole("link", { name: /Doodle/ })).toBeTruthy();
   });
 
   it("its card: “A listening game with all the twists and tunes”, the sound bars, linking to its own page", () => {

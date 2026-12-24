@@ -228,6 +228,12 @@ export const ClientMessageSchema = z.discriminatedUnion("type", [
     dialedIn: DialedSettingsSchema.optional(),
     /** Stacked's settings screen (#68 P1): the level you saw. */
     stacked: StackedSettingsSchema.optional(),
+    /**
+     * Doodle (#83, #80 P21 and P24): Finish on the page; Keep drawing or Lobby on the last look. A Ready names its
+     * screen, so a late one for the other screen does nothing. `ready: false` takes yours back or turns down your
+     * partner's (Cancel and Not now: it's dropped on both screens).
+     */
+    doodle: z.enum(["finish", "keep", "lobby"]).optional(),
   }),
   /** Colour Match (#55 P1): your own settings (both see them); the match starts on them once you agree. */
   ColourSettingsSchema.extend({ type: z.literal("set-colour-settings") }),

@@ -99,15 +99,18 @@ export const ACTIVITIES: readonly Activity[] = [
     group: "play",
   },
   {
+    // #83 (#80 P25): sixth, live; its page is /doodle (D13), its id stays `draw`.
     id: "draw",
     name: "Doodle",
-    description: "Draw on the same page at the same time",
-    status: "coming-soon",
-    href: "/draw",
+    // #80 P25 (the owner, mockup round 8).
+    description: "Draw on the same canvas to your heart's content",
+    status: "available",
+    href: "/doodle",
     // #73 (#68 P15): blue now (Stacked is pink), so the colours still alternate.
     accent: "blue",
     icon: Brush,
-    about: "Draw on the same page at the same time",
+    // #80 P28 (the owner, mockup round 8).
+    about: "Draw, colour, and create together on one shared canvas",
     time: "As long as you like",
     group: "make",
   },

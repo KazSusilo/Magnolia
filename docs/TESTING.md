@@ -538,7 +538,13 @@ test, run in Chrome, Firefox, Safari and iPhone: two people start the game, play
 and reach who won, on both screens. Every other test in those files is `@game` and runs in Chrome only. A lane check
 in `pnpm check` (`apps/web/src/lanes75.test.ts`) reads Playwright's own list of what each browser runs and fails on
 a test in a game's file with neither tag (or both), a `@game` test outside Chrome, a live game with no smoke test (or
-two), or a skip inside a game's file (the list can't see one).
+two), or a skip inside a game's file (the list can't see one). **Doodle has two** (#83, `SMOKE_TESTS` in the lane
+check): drawing together (`doodle80`) and its end (`doodleEnd83`: Finish by both, the last look with "How was your
+date?", Keep drawing back to the same page, Finish again, Lobby). It's the only activity whose drawing goes directly
+between the browsers without the camera, so WebKit's path differs (where Doodle broke before: Safari's hidden local
+addresses), and the end has to be proved on Safari and iPhone too. It uses the local STUN stand-in and waits for the
+connected signal, as `doodle80`'s does. **What it adds:** one test per browser, about 3 s in Chrome and 5 s in Firefox
+on the laptop, so roughly 10 s per browser lane on CI (an estimate: CI's machines are about twice as slow).
 
 **What only Chrome checks now** (a known, written gap): in the four games, every round after the first, every screen
 size, reloads mid-round, time's up, Again, the fit at each moment, and the accessibility checks of each game screen.
@@ -577,16 +583,20 @@ year ahead, so the test runner's real alarms never go off by themselves and ever
 test. Known gap: the CPU time of a slice on Cloudflare can't be measured in tests (the clock stands still); it's
 counted in checks, measured on the laptop (2.6 ms at the most), and checked on the preview deploy.
 
-## Two browsers drawing, on a preview copy of the site (#80)
+## Two browsers drawing (#80; on the normal copy of the site since #83)
 
-**The preview copy.** Doodle part 1 is behind the preview switch, so the browser tests build the site twice: the
-usual copy (Doodle "Coming soon", as everyone sees it) and a second one with only Doodle switched on (port 3102, its
-own room server on 8791), as #71 did for Stacked. Only `e2e/doodle80.spec.ts` and the progress screenshots
-(`screenshots-80`) use it. The lane check (#75) holds the games the preview copy switches on to the same lanes as
-live ones: Doodle's one `@smoke` test (two people draw, each one's stroke on both screens) runs in all four browsers,
+**The copy they run on.** Until Doodle went live (#83), the browser tests built the site twice: the usual copy and a
+second one with only Doodle switched on (ports 3102 and 8791), as #71 did for Stacked. #83 removed it: Doodle's tests
+(`doodle80`, `doodlePixels82`, `doodlePicture82`, the screenshots) run on the normal copy, whose build now carries
+Doodle's two test-only settings (the connection signal and the local STUN stand-in, `NEXT_PUBLIC_E2E_SIGNALS` and
+`NEXT_PUBLIC_E2E_STUN_URL`, in `playwright.config.ts`'s `webEnv`), so WebKit still connects through the stand-in; a
+real build still refuses both (`buildChecks.ts`). The lane check (#75) holds Doodle to the same lanes as every live
+game: its one `@smoke` test (two people draw, each one's stroke on both screens) runs in all four browsers,
 its `@game` tests (the fit at 1280 × 800, 1200 × 800 and a phone; undo on both and identical 1600 × 1200 saves; a
 reload of the guest then the host getting the page back) in Chrome only. No camera is needed, so none of them is in
-the `@media` lane.
+the `@media` lane. Doodle's "goes live" pages (`e2e/live83.spec.ts`: the card to `/doodle` to a room on Doodle, on a
+phone too; the loop on Playwright's paused clock; the lobby's tabs and Random) aren't one game's file, so they run in
+every browser, as #73's.
 
 **What they read.** The page's own pixels: how many aren't the white paper (the brush starts in your room colour),
 on both screens. **The cost check:** every message both browsers send to the room is recorded from the start, and
@@ -619,6 +629,25 @@ so no alarm goes off by itself; `playing()` runs the building by hand (`buildAll
 built and the next alarm is past the real clock. One test had been passing thanks to the runtime's own alarm (it reset
 an earlier one): it now checks the room's alarm for round 1's 60 s is still set (the room only moves its alarm
 earlier), runs it, then checks round 2's.
+
+**The card's date near midnight UTC (#83).** `main`'s CI after #82 failed 4 of the room's "#19 P9: the card's date
+is the host's" tests at 23:58 UTC ("expected '2026-12-24' to be '2026-12-25'"). The room wasn't wrong, and it didn't
+read a different clock: the tests fake `Date.now` for the room too. The file's pretend clock started at the real time,
+and each test read "today" (`utcDay()`) both before a pretend shoot (which moves the clock about 45 s on) and after it,
+so a run just before midnight UTC expected two different days. Pinning the start to 23:59:59.9 UTC failed the same 4,
+every time. The file's clock now starts at **noon UTC on a fixed day** and `utcDay()` is that day's date, so nothing
+depends on the time of day the tests run; the two tests about midnight move the clock past it themselves (one new: a
+date before the shoot still changes after midnight). The other tests that make a UTC date (`doodle80.test.ts`'s
+ignored Ready, `style.test.ts` in `packages/shared`) don't depend on the time of day: the first expects the date
+ignored, the second uses fixed times. Rule: **a test's pretend clock starts at a fixed time** (or a year ahead when the
+runtime's own alarms must never fire), never at the real one, unless the test is about the real clock.
+
+**A known cross-game issue: a stale seat on the second Ready (#83 review, not fixed).** Every game's both-Ready step
+(the lobby, Colour Match, Dialed In, Stacked, the photobooth's Done, and Doodle's Finish) needs both seats fresh
+(`isStale` in `room.ts`) when the second Ready arrives. If your partner's connection has gone quiet (not yet left) at
+that moment, both Readys are kept but nothing starts, and nothing checks again when they come back: both screens wait
+until someone takes theirs back and presses again. No test covers the comeback, as no fix is chosen yet. It's for the
+after-games security and consistency review (all games at once), not one game's PR.
 
 **Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
 (the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in

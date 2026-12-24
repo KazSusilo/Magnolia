@@ -54,6 +54,12 @@ function setup(over: Partial<DoodleView> = {}) {
     pixelsFull: false,
     canUndo: false,
     canRedo: false,
+    requests: {
+      clear: { mine: false, theirs: false },
+      paper: { mine: null, theirs: null },
+      ready: true,
+    },
+    agreed: null,
     ...over,
   };
   const listeners = new Set<() => void>();
@@ -81,6 +87,16 @@ function setup(over: Partial<DoodleView> = {}) {
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
     flattened: vi.fn(),
+    request: vi.fn(() => "ok" as const),
+    agree: vi.fn(),
+    notNow: vi.fn(),
+    cancel: vi.fn(),
+    stats: vi.fn(() => ({
+      actions: { host: 0, guest: 0 },
+      pictures: { host: 0, guest: 0 },
+      clears: 0,
+      paper: WHITE_PAPER,
+    })),
     destroy: vi.fn(),
   } satisfies DoodleSyncLike;
   const pixels = drawing();

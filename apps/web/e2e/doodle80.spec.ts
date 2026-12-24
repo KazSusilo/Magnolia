@@ -5,12 +5,12 @@ import { silence } from "./silentAudio";
 
 /**
  * #80 Doodle part 1 in real browsers (tests written from docs/specs/80-doodle.md before the parts were joined up):
- * two people, real servers, no camera (D2), from the lobby to a shared page. (Switched on for these tests by the
- * preview switch until part 3 makes it live: the website's preview copy, see playwright.config.ts.)
+ * two people, real servers, no camera (D2), from the lobby to a shared page. (#83: Doodle is live, so these run on
+ * the normal copy of the site; until then, on a preview copy with Doodle switched on.)
  *
  * #75's lanes: the one @smoke test (two people draw) runs in every browser; the rest (@game) in Chrome only.
  */
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

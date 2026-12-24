@@ -129,6 +129,11 @@ export class DoodleLedger {
     { by: DoodleRole; id: number; action: DoodleAction; mine: boolean }
   >();
 
+  /** #83: whether a partner's numbered clear or paper settles a request I agreed to (the requests' check). */
+  private readonly settles: ((a: DoodleAction) => boolean) | undefined;
+  /** #83 P28: what was numbered on this page since this browser opened it (for `doodle_done`). */
+  private tally = { actions: { host: 0, guest: 0 }, pictures: { host: 0, guest: 0 }, clears: 0 };
+
   /** Whether I've caught up with my partner. The host numbers only once it has (P10). */
   private caught = false;
   private isConnected = false;
@@ -141,8 +146,23 @@ export class DoodleLedger {
    * `firstId`: where my ids start. Random by default, so a reloaded browser's new ids don't look like copies of its
    * old ones to the host.
    */
-  constructor({ role, page, firstId }: { role: DoodleRole; page: number; firstId?: number }) {
+  constructor({
+    role,
+    page,
+    firstId,
+    settles,
+  }: {
+    role: DoodleRole;
+    page: number;
+    firstId?: number;
+    /**
+     * #83: the guest's check that a partner's numbered clear or paper settles a request it agreed to (it settles it).
+     * Without it (or on the host, where only the host numbers), a partner's clear or paper is always refused.
+     */
+    settles?: (a: DoodleAction) => boolean;
+  }) {
     this.role = role;
+    this.settles = settles;
     this.page = page;
     this.nextId = firstId ?? 1 + Math.floor(Math.random() * 2 ** 30);
   }
@@ -481,6 +501,28 @@ export class DoodleLedger {
     }
   }
 
+  /**
+   * #83 P28: finished drawing actions (strokes, fills, cuts, pictures, moves; not undos, clears or paper) and pictures
+   * numbered on this page since this browser opened it, by who made them, each counted once as it got its number; and
+   * how many clears.
+   */
+  stats(): {
+    actions: { host: number; guest: number };
+    pictures: { host: number; guest: number };
+    clears: number;
+  } {
+    return {
+      actions: { ...this.tally.actions },
+      pictures: { ...this.tally.pictures },
+      clears: this.tally.clears,
+    };
+  }
+
+  /** Every numbered action still kept, refused ones too (`ok` false), in order (for tests). */
+  history(): Array<Entry & { seq: number; ok: boolean }> {
+    return this.list.map((e) => ({ seq: e.seq, by: e.by, id: e.id, action: e.action, ok: e.ok }));
+  }
+
   /** How much is kept (for tests: everything stays bounded over a long page). */
   memory() {
     return {
@@ -612,7 +654,13 @@ export class DoodleLedger {
           : null;
     const ok = why === null;
     let n = 0;
-    if (ok && UNDOABLE.has(action.k)) n = ++this.count[by];
+    if (ok && UNDOABLE.has(action.k)) {
+      n = ++this.count[by];
+      // #83 P28: counted once, as it gets its number (an undone one stays counted).
+      this.tally.actions[by]++;
+      if (action.k === "pic") this.tally.pictures[by]++;
+    }
+    if (ok && action.k === "clear") this.tally.clears++;
     if (ok && action.k === "undo") for (const t of action.targets) this.undone.add(t);
     if (ok && action.k === "clear") {
       // A clear starts both undo lists again (P22).
@@ -651,8 +699,12 @@ export class DoodleLedger {
     a: DoodleAction,
     from: "partner" | "claimed" | "self",
   ): string | null {
-    if (a.k === "clear" || a.k === "paper")
-      return from === "self" ? null : "a clear or paper needs agreeing";
+    if (a.k === "clear" || a.k === "paper") {
+      if (from === "self") return null;
+      // #83 P21: only the host numbers one; the guest takes it only for a request it agreed to (its own check).
+      if (this.role === "host") return "only the host numbers a clear or paper";
+      return this.settles?.(a) ? null : "a clear or paper needs agreeing";
+    }
     if (a.k !== "undo") return checkHeavy(a);
     if (new Set(a.targets).size !== a.targets.length) return "the same action twice";
     for (const t of a.targets) {
@@ -727,6 +779,14 @@ export class DoodleLedger {
     const first = this.list[0]?.seq ?? this.last + 1;
     if (have < this.base.seq || have < first - 1) return false;
     if (this.last - have > LIMITS.doodleKeptActions) return false;
+    // #83: a clear or paper change goes in a whole page: my partner can't check a request it missed (P10 trusts the
+    // page, as before).
+    if (
+      this.list.some(
+        (e) => e.seq > have && e.ok && (e.action.k === "clear" || e.action.k === "paper"),
+      )
+    )
+      return false;
     let bytes = 0;
     for (const e of this.list) if (e.seq > have) bytes += e.bytes;
     return bytes <= LIMITS.doodleKeptBytes;

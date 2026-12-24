@@ -201,7 +201,7 @@ test.describe("P3: the cards as wide as the cameras", () => {
 });
 
 test.describe("P4: Random picks from the open tab and stays in it", () => {
-  test("Random in Co-op lands on Photobooth for you both; your partner's screen goes to Co-op too, and stays", async ({
+  test("Random in Co-op lands on a Co-op one for you both (the Photobooth or, since #83, Doodle); your partner's screen goes to Co-op too, and stays", async ({
     page,
     browser,
   }) => {
@@ -215,12 +215,17 @@ test.describe("P4: Random picks from the open tab and stays in it", () => {
     await page.waitForTimeout(3100);
     await page.getByRole("button", { name: "Random" }).click();
     await expect(openTab(sam)).toHaveText(/Co-op/);
+    const status = page.getByRole("status", { name: "Random" });
+    await expect(status).toHaveText(/^Random picked (Photobooth|Doodle) for you both$/, {
+      timeout: 6000,
+    });
+    const landed = /Doodle/.test((await status.textContent())!) ? "Doodle" : "Photobooth";
     for (const p of [page, sam]) {
       await expect(p.getByRole("status", { name: "Random" })).toHaveText(
-        "Random picked Photobooth for you both",
+        `Random picked ${landed} for you both`,
         { timeout: 6000 },
       );
-      await expect(p.getByRole("radio", { name: /^Photobooth/ })).toHaveAttribute(
+      await expect(p.getByRole("radio", { name: new RegExp(`^${landed}`) })).toHaveAttribute(
         "aria-checked",
         "true",
       );

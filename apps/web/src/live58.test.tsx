@@ -266,7 +266,8 @@ describe("#58 P13: a room made from an activity's page starts on that activity",
     const ws = await arrive(lobby);
     expect(picks(ws)).toEqual([]);
     document.body.innerHTML = "";
-    sessionStorage.setItem("magnolia:start:ABCDEF", "draw");
+    // (#83: Doodle is live; Word Chain is the room's one still Coming soon.)
+    sessionStorage.setItem("magnolia:start:ABCDEF", "word-chain");
     const ws2 = await arrive(lobby);
     expect(picks(ws2)).toEqual([]);
   });

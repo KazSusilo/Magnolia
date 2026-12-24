@@ -1,7 +1,8 @@
 # 80: Doodle (draw together)
 
-**Status:** Agreed (the owner, 2026-12-22); part 1 built in #80 · **PRs:** part 1 (#80: the shared page), part
-2 (the pixel tools and pictures), part 3 (agreeing, the end, live); their numbers are set when they open ·
+**Status:** Agreed (the owner, 2026-12-22); part 1 built in #80 and part 2 in #82 (both merged 2026-12-23), part 3
+built in #83 · **PRs:** part 1 (#80: the shared page), part 2 (#82: the pixel tools and pictures), part 3 (#83:
+agreeing, the end, live; [its spec](83-doodle-live.md)) ·
 **Version:** 1.5.0 when part 3 ships (the owner; each part's title starts `feat:`)
 
 ## Goal
@@ -719,3 +720,6 @@ the test-only fast clock isn't needed (the 30 s "Lobby alone" is the existing ru
   - The smoke test waits for the pair it used to be logged (it comes after "connected"), not a single read.
   - TESTING.md says plainly that no browser test connects Doodle through Cloudflare's real STUN, and lists two real
     iPhones drawing on a preview deploy in its known gaps.
+- 2026-12-23 (#83, part 3): built as [83-doodle-live.md](83-doodle-live.md) says; its Changes list the choices made
+  while building (no toast on the last look, a keepsake on any Save, Finish off while the drawing isn't connected as
+  P21 says, the request fixes from its review).

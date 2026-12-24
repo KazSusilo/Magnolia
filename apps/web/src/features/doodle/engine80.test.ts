@@ -304,6 +304,12 @@ function view(over: Partial<DoodleView> = {}): DoodleView {
     pixelsFull: false,
     canUndo: false,
     canRedo: false,
+    requests: {
+      clear: { mine: false, theirs: false },
+      paper: { mine: null, theirs: null },
+      ready: true,
+    },
+    agreed: null,
     ...over,
   };
 }

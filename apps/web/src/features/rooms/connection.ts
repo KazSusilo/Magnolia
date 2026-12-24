@@ -682,6 +682,18 @@ export class RoomConnection {
     });
   }
 
+  /**
+   * Doodle (#83, #80 P21 and P24): Finish on the page, Keep drawing or Lobby on the last look; `ready` false takes
+   * yours back or turns down your partner's (Cancel, Not now). Only on the screen it belongs to.
+   */
+  doodleReady(choice: "finish" | "keep" | "lobby", ready: boolean): void {
+    const s = this.state;
+    const d = s.phase === "in-room" && s.booth.step === "draw" ? s.booth.doodle : null;
+    if (s.phase !== "in-room" || !d) return;
+    if ((choice === "finish") !== (d.screen === "draw")) return;
+    this.send({ type: "set-ready", ready, layout: s.booth.layout, doodle: choice });
+  }
+
   /** On the Done screen: Back to lobby, or take it back (#25 P2). Its own Ready, saying so. */
   backToLobby(ready: boolean): void {
     const s = this.state;

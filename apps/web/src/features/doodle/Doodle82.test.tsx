@@ -54,6 +54,12 @@ function setup(over: Partial<DoodleView> = {}) {
     pixelsFull: false,
     canUndo: false,
     canRedo: false,
+    requests: {
+      clear: { mine: false, theirs: false },
+      paper: { mine: null, theirs: null },
+      ready: true,
+    },
+    agreed: null,
     ...over,
   };
   const listeners = new Set<() => void>();
@@ -75,6 +81,16 @@ function setup(over: Partial<DoodleView> = {}) {
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
     flattened: vi.fn(),
+    request: vi.fn(() => "ok" as const),
+    agree: vi.fn(),
+    notNow: vi.fn(),
+    cancel: vi.fn(),
+    stats: vi.fn(() => ({
+      actions: { host: 0, guest: 0 },
+      pictures: { host: 0, guest: 0 },
+      clears: 0,
+      paper: WHITE_PAPER,
+    })),
     destroy: vi.fn(),
   } satisfies DoodleSyncLike;
   const pixels = drawing();
@@ -169,13 +185,12 @@ const pixelsOf = (a: DoodleAction) => {
   return bin && area ? decodeArea(bin.subarray(0, area)) : null;
 };
 
-describe("#82 the part-2 buttons work; Paper, Clear and Finish wait for part 3", () => {
-  it("Select, Paint bucket, Colour picker, Magic wand and Add picture are on; Paper, Clear the page and Finish greyed", () => {
+describe("#82 the part-2 buttons work (#83: Paper and Clear too; Finish waits for the room's part)", () => {
+  it("Select, Paint bucket, Colour picker, Magic wand and Add picture are on", () => {
     setup();
     for (const name of ["Select", "Paint bucket", "Colour picker", "Magic wand", "Add picture"])
       expect(screen.getByRole("button", { name })).toBeEnabled();
-    for (const name of ["Paper", "Clear the page", /^Finish/])
-      expect(screen.getByRole("button", { name })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Finish/ })).toBeDisabled();
   });
 
   it("P14: G, I, W and S pick their tools", () => {

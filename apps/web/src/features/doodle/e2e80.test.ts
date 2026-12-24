@@ -89,10 +89,18 @@ describe("the settings are never in a deploy", () => {
       expect(text).not.toMatch(/E2E_STUN|E2E_SIGNALS/);
   });
 
-  it("only the browser tests' preview build sets them, the STUN on 127.0.0.1, and the stand-in listens there only", () => {
+  it("only the browser tests' build sets them (#83: the normal test build's settings, the preview copy gone), the STUN on 127.0.0.1, and the stand-in listens there only", () => {
     const config = read("playwright.config.ts");
-    expect(config).toMatch(/NEXT_PUBLIC_E2E_SIGNALS=1 /);
-    expect(config).toMatch(/NEXT_PUBLIC_E2E_STUN_URL=stun:127\.0\.0\.1:\$\{FAKE_STUN_PORT\}/);
+    // (In webEnv, the one test build's settings, beside MAGNOLIA_E2E.)
+    const webEnv = /const webEnv = \{([\s\S]*?)\n\};/.exec(config)![1]!;
+    expect(webEnv).toMatch(/MAGNOLIA_E2E: "1"/);
+    expect(webEnv).toMatch(/NEXT_PUBLIC_E2E_SIGNALS: "1",/);
+    expect(webEnv).toMatch(/NEXT_PUBLIC_E2E_STUN_URL: `stun:127\.0\.0\.1:\$\{FAKE_STUN_PORT\}`,/);
+    expect(config).toMatch(/const FAKE_STUN_PORT = 3479;/);
+    // (Set nowhere else in it.)
+    expect(config.match(/E2E_SIGNALS/g)).toHaveLength(1);
+    expect(config.match(/E2E_STUN_URL/g)).toHaveLength(1);
+    expect(config).not.toMatch(/next-e2e-preview|E2E_DIST_DIR/);
     const server = read("e2e/fake-stun-server.mjs");
     expect(server).toMatch(/const HOST = "127\.0\.0\.1";/);
     expect(server).not.toMatch(/0\.0\.0\.0|"::"/);

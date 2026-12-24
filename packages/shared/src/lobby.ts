@@ -14,7 +14,8 @@ export const ROOM_ACTIVITIES = [
   { id: "dialed-in", available: true, group: "play" },
   // #68: Stacked (live since #73).
   { id: "stacked", available: true, group: "play" },
-  { id: "draw", available: false, group: "make" },
+  // #80: Doodle (live since #83).
+  { id: "draw", available: true, group: "make" },
   { id: "word-chain", available: false, group: "play" },
 ] as const;
 

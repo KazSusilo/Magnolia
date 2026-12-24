@@ -8,7 +8,7 @@ import { silence } from "./silentAudio";
  * "SECRET-LOCATION". What comes out must be a JPEG a partner accepts, with none of it left; and a photo stored on its
  * side (EXIF orientation 6) comes out upright. Chrome only on CI (@game, #75's lanes).
  */
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 test.beforeEach(async ({ context }) => silence(context));
 

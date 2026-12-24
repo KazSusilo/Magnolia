@@ -10,12 +10,16 @@ import {
 
 /**
  * #19: Style and Done, with the room as the referee (tests written from docs/specs/19-style.md before the code).
- * The clock is faked.
+ * The clock is faked, and starts at a fixed time far from midnight UTC (#83: it used to start from the real time, so a
+ * run near midnight UTC crossed into the next day during a test's pretend shoot and the expected dates moved; main's
+ * CI after #82). The tests that need midnight move the clock there themselves.
  */
+/** Noon UTC on a fixed day: the pretend shoots (about 45 s) never reach midnight. */
+const START = Date.UTC(2026, 11, 24, 12, 0, 0);
 let now = 0;
 beforeEach(() => {
   mockTurnstile(true);
-  now = Date.now();
+  now = START;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
 afterEach(() => {
@@ -98,8 +102,11 @@ const done = (layout: Layout, frame: string, ready = true) =>
 
 const frame = (f: string) => ({ type: "set-frame", frame: f }) as never;
 
-/** Today's UTC date by the faked clock (YYYY-MM-DD), or `days` either side. */
-const utcDay = (days = 0) => new Date(now + days * 86_400_000).toISOString().slice(0, 10);
+/**
+ * The UTC date (YYYY-MM-DD) of the day the tests start on, or `days` either side: fixed, so an expected date never
+ * depends on how far the faked clock has moved by the time it's read.
+ */
+const utcDay = (days = 0) => new Date(START + days * 86_400_000).toISOString().slice(0, 10);
 
 /** Through the shoot and Pick (2 cut: photos 3 and 0) to Style. The host's Next carries `hostDate`. */
 async function styling(hostDate?: string, layoutDate?: string) {
@@ -425,8 +432,26 @@ describe("#19 P9: the card's date is the host's", () => {
   });
 
   it("it's the day of the shoot: once the shoot has started, a new date (Pick's Next after midnight) doesn't count", async () => {
-    const room = await styling(utcDay(1), utcDay());
+    const room = await shot("2-cut", utcDay());
+    // The shoot's over; then it's past midnight UTC, and the host's Next carries the new day.
+    now = START + 12 * 3_600_000 + 30_000; // (00:00:30 the next day)
+    room.host.send({ type: "set-pick", slot: 0, photo: 3, was: null });
+    room.host.send({ type: "set-pick", slot: 1, photo: 0, was: null });
+    await untilBoth(room, (b) => b.pick[1] === 0);
+    room.host.send(next("2-cut", [3, 0], { date: utcDay(1) }));
+    await untilBoth(room, (b) => b.ready.host);
+    room.guest.send(next("2-cut", [3, 0]));
+    await untilBoth(room, (b) => b.step === "style");
     expect((await roomBooth(room.code)).date).toBe(utcDay());
+  });
+
+  it("…but before the shoot, the host's latest date counts, past midnight too", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-ready", ready: false, layout: "4-cut", date: utcDay() } as never);
+    expect((await untilBoth(room, (b) => b.date === utcDay())).date).toBe(utcDay());
+    now = START + 12 * 3_600_000 + 30_000; // (00:00:30 the next day)
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", date: utcDay(1) } as never);
+    expect((await untilBoth(room, (b) => b.ready.host)).date).toBe(utcDay(1));
   });
 
   it("from Style on it never changes (a later date from the host doesn't count)", async () => {

@@ -29,13 +29,22 @@ const PAGES = [
   "suit-yourself",
   "dialed-in",
   "stacked",
+  "doodle",
   "room",
   "privacy",
   "other",
 ] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
-const activity = oneOf("photobooth", "colour-match", "suit-yourself", "dialed-in", "stacked");
+// (#83: Doodle's id is `draw`; its page is `doodle`.)
+const activity = oneOf(
+  "photobooth",
+  "colour-match",
+  "suit-yourself",
+  "dialed-in",
+  "stacked",
+  "draw",
+);
 const BIG = 10_000_000;
 
 /** P4: exactly these events, each with exactly these properties (and the values each may have). */
@@ -72,7 +81,19 @@ const EVENTS = {
     booth,
     activity,
     // (Suit Yourself's: "game", #62; Dialed In's and Stacked's are Colour Match's four, #66, #73.)
-    step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal", "game"),
+    // (#83: Doodle's page, "draw".)
+    step: oneOf(
+      "layout",
+      "shoot",
+      "pick",
+      "style",
+      "done",
+      "settings",
+      "round",
+      "reveal",
+      "game",
+      "draw",
+    ),
   },
   played_again: { booth, activity },
   photobooth_done: {
@@ -135,7 +156,20 @@ const EVENTS = {
     timeouts: whole(0, 10_000),
     result: oneOf("win", "draw"),
   },
-  keepsake_saved: { booth, activity, format: oneOf("strip", "card") },
+  /**
+   * #83 (#80 P28, D14): one per last look, from the host: how long, the finished drawing actions and pictures (the
+   * host's first), the paper at the end and the clears. Never colours, points, pictures, names or codes.
+   */
+  doodle_done: {
+    booth,
+    minutes: whole(0, 480),
+    actions: matches(/^(0|[1-9]\d{0,3})-(0|[1-9]\d{0,3})$/),
+    pictures: matches(/^(0|[1-9]\d{0,3})-(0|[1-9]\d{0,3})$/),
+    paper: oneOf("white", "white-grid", "white-lined", "night", "night-grid", "night-lined"),
+    clears: whole(0, 100),
+  },
+  // (#83: Doodle's Save, "picture".)
+  keepsake_saved: { booth, activity, format: oneOf("strip", "card", "picture") },
   keepsake_failed: { booth, activity, reason: oneOf("drawing", "saving") },
   date_feedback: { booth, thumb: oneOf("up", "down") },
   problem_shown: { problem: matches(/^[a-z0-9-]{1,40}$/) },
@@ -237,6 +271,7 @@ export function pageName(pathname: string): PageName {
   if (p === "/suit-yourself") return "suit-yourself";
   if (p === "/dialed-in") return "dialed-in";
   if (p === "/stacked") return "stacked";
+  if (p === "/doodle") return "doodle";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

@@ -78,6 +78,12 @@ function parts() {
     pixelsFull: false,
     canUndo: false,
     canRedo: false,
+    requests: {
+      clear: { mine: false, theirs: false },
+      paper: { mine: null, theirs: null },
+      ready: true,
+    },
+    agreed: null,
   };
   const sync: DoodleSyncLike = {
     getView: () => view,
@@ -96,6 +102,16 @@ function parts() {
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
     flattened: vi.fn(),
+    request: vi.fn(() => "ok" as const),
+    agree: vi.fn(),
+    notNow: vi.fn(),
+    cancel: vi.fn(),
+    stats: vi.fn(() => ({
+      actions: { host: 0, guest: 0 },
+      pictures: { host: 0, guest: 0 },
+      clears: 0,
+      paper: WHITE_PAPER,
+    })),
     destroy: vi.fn(),
   };
   const engine: PageEngineLike = {
@@ -206,7 +222,7 @@ describe("P1, P2: the room's Doodle step", () => {
   });
 });
 
-describe("P1: the lobby's Doodle, behind the preview switch", () => {
+describe("P1: the lobby's Doodle, behind the preview switch (until #83: live since)", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -217,15 +233,16 @@ describe("P1: the lobby's Doodle, behind the preview switch", () => {
     return (await import("@/features/activities/activities")).LOBBY_ACTIVITIES;
   }
 
-  it("switched on (draw): Doodle is choosable in the lobby, in Co-op, with the brush", async () => {
+  // (#83: Doodle is live, so the switch changes nothing: choosable either way, never shown as a preview.)
+  it("switched on (draw): Doodle is choosable in the lobby, in Co-op, with the brush (live since #83: not a preview)", async () => {
     const d = (await lobbyList("draw")).find((a) => a.id === "draw")!;
-    expect(d).toMatchObject({ name: "Doodle", available: true, preview: true, group: "make" });
+    expect(d).toMatchObject({ name: "Doodle", available: true, preview: false, group: "make" });
     expect(d.icon).toBe(Brush);
   });
 
-  it("switched off: Coming soon (not choosable)", async () => {
+  it("switched off: choosable all the same (live since #83; it was Coming soon until part 3)", async () => {
     expect((await lobbyList("")).find((a) => a.id === "draw")).toMatchObject({
-      available: false,
+      available: true,
       preview: false,
     });
   });

@@ -916,8 +916,10 @@ export class Room extends DurableObject<Env> {
             if (current.step === "dialed-in")
               return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
             if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
-            // Doodle (#80 P1): part 1 has no Finish or Lobby, so no Ready does anything in it.
-            if (current.step === "draw") return current;
+            // Doodle (#83: #80 P21, P24): Finish, and the last look's Keep drawing and Lobby; nothing else.
+            if (current.step === "draw") return this.doodleReady(current, me, msg, Date.now());
+            // (A Ready naming Doodle's screens anywhere else does nothing.)
+            if (msg.doodle) return current;
             if (current.step === "suit-yourself") {
               // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
               const g = current.suitYourself;
@@ -1390,6 +1392,69 @@ export class Room extends DurableObject<Env> {
     } else if (job.state === "failed") makerRecord(m, want, "x");
     else m.job = job;
     this.saveMaker(m);
+  }
+
+  /**
+   * Doodle's Readys (#83: #80 P21, P24). On the page, Finish: both of you (here) and it's the last look, the same page
+   * number; `ready: false` from either of you (Cancel, or Not now) drops it on both screens. On the last look, Keep
+   * drawing and Lobby as the other games' Again and Lobby (the clash, Lobby alone: `doneChoice`), and `ready: false`
+   * for the pick on the table (taking yours back, or Not now to your partner's) clears it on both. Keep drawing: back
+   * to the same page. A Ready names its screen: anything else does nothing.
+   */
+  private doodleReady(
+    b: BoothState,
+    me: Attachment,
+    msg: Extract<ClientMessage, { type: "set-ready" }>,
+    now: number,
+  ): BoothState {
+    const d = b.doodle;
+    if (!d || !msg.doodle) return b;
+    if (
+      msg.activity !== undefined ||
+      msg.lobby ||
+      msg.again ||
+      msg.frame !== undefined ||
+      msg.round !== undefined ||
+      msg.colourMatch ||
+      msg.dialedIn ||
+      msg.stacked ||
+      msg.shoot ||
+      msg.pick ||
+      msg.date !== undefined
+    )
+      return b;
+    const role = roleOf(me);
+    if (d.screen === "draw") {
+      if (msg.doodle !== "finish") return b;
+      if (!msg.ready) return { ...b, ready: NOBODY_READY, clash: false };
+      const ready = { ...b.ready, [role]: true };
+      const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+      if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+      return {
+        ...b,
+        ready: NOBODY_READY,
+        choice: null,
+        clash: false,
+        doodle: { ...d, screen: "done" },
+      };
+    }
+    if (msg.doodle === "finish") return b;
+    const choice = msg.doodle === "keep" ? "again" : "lobby";
+    if (!msg.ready) {
+      if (b.choice !== choice || !(b.ready.host || b.ready.guest)) return b;
+      return { ...b, ready: NOBODY_READY, choice: null, clash: false };
+    }
+    const next = this.doneChoice(b, me, choice, true, now);
+    // Keep drawing, agreed: back to the same page (doneChoice's new round would be the photobooth's Layout).
+    if (next.step === "layout")
+      return {
+        ...b,
+        ready: NOBODY_READY,
+        choice: null,
+        clash: false,
+        doodle: { ...d, screen: "draw" },
+      };
+    return next;
   }
 
   /**
@@ -3028,6 +3093,8 @@ function atEnd(b: BoothState | undefined): boolean {
     (b?.step === "colour-match" && b.colourMatch?.screen === "end") ||
     (b?.step === "suit-yourself" && !!b.suitYourself?.outcome) ||
     (b?.step === "dialed-in" && b.dialedIn?.screen === "end") ||
-    (b?.step === "stacked" && b.stacked?.screen === "end")
+    (b?.step === "stacked" && b.stacked?.screen === "end") ||
+    // (#83: Doodle's last look.)
+    (b?.step === "draw" && b.doodle?.screen === "done")
   );
 }

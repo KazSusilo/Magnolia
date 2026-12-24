@@ -15,6 +15,26 @@ export function noteArrivedByCode(): void {
   arrivedByCode = true;
 }
 
+/** #83 (#80 P28): doodle_done's counts are held to these (a room lasts 8 hours: 480 minutes). */
+const DOODLE_COUNT_MAX = 9999;
+const DOODLE_CLEARS_MAX = 100;
+const DOODLE_MINUTES_MAX = 480;
+
+/** #83: what doodle_done counts, from the host's Doodle screen (its sync's numbered list). */
+export interface DoodleStats {
+  /** Finished drawing actions (strokes, fills, cuts, pictures, moves), by who made them. */
+  actions: { host: number; guest: number };
+  /** Pictures placed, by who placed them. */
+  pictures: { host: number; guest: number };
+  clears: number;
+  paper: { tone: "white" | "night"; pattern: "blank" | "grid" | "lined" };
+}
+let doodleSource: (() => DoodleStats) | null = null;
+/** #83: Doodle's screen says where its counts are while it's open (null when it closes). */
+export function setDoodleStatsSource(fn: (() => DoodleStats) | null): void {
+  doodleSource = fn;
+}
+
 /** Booths this page has already said these for (once each). */
 const joinedSent = new Set<string>();
 const apartSent = new Set<string>();
@@ -25,6 +45,7 @@ type Step = BoothState["step"];
  */
 type Where =
   | Exclude<Step, "colour-match" | "suit-yourself" | "dialed-in" | "stacked">
+  // (#83: Doodle's page is `draw`, its last look `end`, as the games' who-won screens.)
   | "settings"
   | "round"
   | "reveal"
@@ -42,7 +63,9 @@ const whereIn = (b: BoothState): Where =>
         ? (b.dialedIn?.screen ?? "settings")
         : b.step === "stacked"
           ? (b.stacked?.screen ?? "settings")
-          : b.step;
+          : b.step === "draw" && b.doodle?.screen === "done"
+            ? "end"
+            : b.step;
 
 function waitBucket(ms: number) {
   if (ms < 30_000) return "under 30 s";
@@ -128,6 +151,7 @@ export class RoomStats {
     else if (b.step === "suit-yourself") this.suitYourself(b, from, here);
     else if (b.step === "dialed-in") this.dialedIn(b, from, here);
     else if (b.step === "stacked") this.stacked(b, from, here);
+    else if (b.step === "draw") this.doodle(here);
     else if (from === "done" && b.step === "layout") {
       track("played_again", { activity: b.activity });
       this.start();
@@ -244,6 +268,32 @@ export class RoomStats {
       auto_locked: g.rounds.filter((r) => r.auto.host || r.auto.guest).length,
       // #74 P7: rounds whose pile came from the bank (the room's wasn't built in time).
       banked: g.rounds.filter((r) => r.from === "bank").length,
+    });
+  }
+
+  /**
+   * #83 (#80 P28, D14): Doodle: finished when the last look opens (Keep drawing goes back to the same page: no new
+   * start); one doodle_done per last look, from the host, with the counts its Doodle screen keeps.
+   */
+  private doodle(here: Where) {
+    if (here !== "end") return;
+    track("activity_finished", {
+      activity: "draw",
+      seconds: this.startedAt
+        ? Math.max(0, Math.round((this.now() - this.startedAt) / 1000))
+        : undefined,
+    });
+    if (this.role !== "host" || !doodleSource) return;
+    const d = doodleSource();
+    const n = (x: number) => Math.max(0, Math.min(DOODLE_COUNT_MAX, Math.floor(x)));
+    track("doodle_done", {
+      minutes: this.startedAt
+        ? Math.min(DOODLE_MINUTES_MAX, Math.floor((this.now() - this.startedAt) / 60_000))
+        : undefined,
+      actions: `${n(d.actions.host)}-${n(d.actions.guest)}`,
+      pictures: `${n(d.pictures.host)}-${n(d.pictures.guest)}`,
+      paper: d.paper.pattern === "blank" ? d.paper.tone : `${d.paper.tone}-${d.paper.pattern}`,
+      clears: Math.max(0, Math.min(DOODLE_CLEARS_MAX, Math.floor(d.clears))),
     });
   }
 

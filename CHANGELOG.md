@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.0](https://github.com/KazSusilo/Magnolia/compare/v1.4.2...v1.5.0) (2026-12-24)
+
+
+### Features
+
+* Doodle, draw together ([#80](https://github.com/KazSusilo/Magnolia/issues/80)) ([cf7ed64](https://github.com/KazSusilo/Magnolia/commit/cf7ed6489ccf9a51863e5a28bb79d10ecc24e85c))
+* Doodle: agreeing, the end, and live ([#83](https://github.com/KazSusilo/Magnolia/issues/83)) ([24b0e16](https://github.com/KazSusilo/Magnolia/commit/24b0e1686d0bd5e4fefb123f9475df3096055b8a))
+* Doodle: the pixel tools and pictures ([#82](https://github.com/KazSusilo/Magnolia/issues/82)) ([a9159cf](https://github.com/KazSusilo/Magnolia/commit/a9159cf77dba0edb11839a618f6eb7ffa8eeefb0))
+
 ## [1.4.2](https://github.com/KazSusilo/Magnolia/compare/v1.4.1...v1.4.2) (2026-12-21)
 
 

@@ -2195,7 +2195,7 @@ chained alarms (P11).
 
 ## 51. Doodle, part 1: the shared page
 
-**When:** PR opened 2026-12-22 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+**When:** PR opened 2026-12-22, merged 2026-12-23 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
 owner)
 
 **What:** Doodle's first part: once you've both pressed Ready on it, a blank page you both draw on, live, with the
@@ -2270,7 +2270,7 @@ caught, 2 equivalent.
 
 ## 52. Doodle, part 2: the pixel tools and pictures
 
-**When:** PR opened 2026-12-23 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
+**When:** PR opened 2026-12-23, merged 2026-12-23 · **Version:** none yet (behind the preview switch; 1.5.0 when part 3 ships, the
 owner)
 
 **What:** Doodle's paint bucket, colour picker, magic wand and Select (move, resize, turn, Delete), and pictures in by
@@ -2333,3 +2333,44 @@ the owner's selection changes. Mutations: 259 planted across the shared rules, t
 screen, the review fixes, the owner's fill limit, the clipped strokes, the selection and the work bounds, 250 caught, 9 equivalent
 (they can't change a result). Browser tests on the laptop in Chrome and Firefox, 3 times each: Doodle's 30, all passing
 but #80's "both saves are the same PNG" in Firefox (it fails on `main` too; Chrome only on CI).
+
+## 53. Doodle, part 3: agreeing, the end, and live
+
+**When:** PR opened 2026-12-23 · **Version:** 1.5.0 (a new activity; release-please's #81 is merged after this)
+
+**What:** Doodle is finished and live for everyone. Clear the page and Paper need both of you (one asks, the other
+agrees, Not now or Cancel); Finish needs both too, and opens the last look: the picture of what you drew, Save, Keep
+drawing (back to the same page) or Lobby, each needing both, and "How was your date?". Doodle has its card on the home
+page ("Draw on the same canvas to your heart's content"), its own page with a looping picture of two people drawing,
+and its place in the lobby. The host's browser sends one `doodle_done` stat when the last look opens: counts only,
+never the drawing.
+
+**Story beats:**
+
+1. No new product decisions: P21 to P28 were agreed in #80's spec. The part 3 spec made them exact: Clear and Paper
+   travel over the drawing's own direct connection (the host's order decides every race, and the guest's browser
+   checks it agreed to any clear or paper the host numbers), while Finish, Keep drawing and Lobby go through the room
+   as Readys that name their screen, so a late one does nothing. No storage writes and no new alarms.
+2. Built as a swarm of three: the requests over the channel, the public surfaces and the switch, and the lead's part
+   (the room's Finish and last look, the stats, the screen's wiring). Each test-first, seen failing.
+3. The browser test of the end found a real bug at once: after Keep drawing the page came back blank until the next
+   change (the page's canvas is a new one). Now drawn straight away. The threat review found a cost one: a flood of
+   changes on the last look could pile up 1600 × 1200 picture encodes on a phone; now one at a time.
+4. The independent review's two real bugs, both in the requests: after your partner reloaded, about half the time
+   their Clear and Paper asks were ignored for the rest of the page (their numbers start again at random; they now
+   only need to grow on one connection), and an honest partner could be cut off when asks waited behind their fills
+   or a busy connection and then arrived together (asks are now counted as they arrive, and leave at least 1.25 s
+   apart). Also: Finish now needs the drawing connected, as the spec said, and a paper picked too soon keeps the
+   pop-over open. Not fixed, written down for the after-games review: in every game, a partner's connection going
+   quiet at the moment of the second Ready leaves both Ready and waiting.
+5. The lanes: Doodle has two smoke tests in every browser (drawing, and the end), the only game with two, because its
+   drawing goes directly between browsers without the camera and WebKit's path differs.
+6. CI on `main` after #82 failed the room's "the card's date is the host's" tests at 23:58 UTC: their pretend clock
+   started at the real time, so a run just before midnight expected two different days. The clock now starts at noon
+   on a fixed day (shown failing first by pinning it to 23:59:59.9), and the rule is in TESTING.
+7. #80 and #82 were both merged on 2026-12-23.
+
+**Numbers:** shared 982 + the 99 statistics tests, realtime 981, web 2,353, all passing (`pnpm check`). Mutations: 99
+planted across the requests, the surfaces, the room's Finish and last look, the stats, the screen's wiring and the
+review fixes, 97 caught, 2 equivalent (second guards whose first already holds). Browser tests on the laptop in Chrome
+and Firefox, 3 times each: Doodle's and the touched specs, all passing.

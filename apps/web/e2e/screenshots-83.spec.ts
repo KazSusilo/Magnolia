@@ -99,3 +99,70 @@ for (const theme of THEMES)
       await a.context.close();
       await s.context.close();
     });
+
+/**
+ * #83's end, as the mockup's round 8: Finish pressed (yours: "finish"; your partner's: "ask-finish"), the last look
+ * ("done"), Keep drawing pressed ("done-keep"), and your partner's pick ("done-partner"). Two people, cameras on, a
+ * line drawn by each.
+ */
+for (const theme of THEMES)
+  for (const size of Object.keys(SIZES) as Size[])
+    test(`end ${size} ${theme}`, async ({ browser }) => {
+      const a = await open(browser, size, theme);
+      const s = await open(browser, size, theme);
+      const code = await createBooth(a.page, "Alex");
+      await joinBooth(s.page, code, "Sam");
+      await expect(a.page.getByTestId("room-status")).toHaveText("Sam is here!");
+      for (const p of [a.page, s.page])
+        await p.getByRole("button", { name: "Turn on camera" }).click();
+      for (const p of [a.page, s.page]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+      for (const p of [a.page, s.page]) {
+        await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
+        await p.getByRole("button", { name: "Ready" }).click();
+      }
+      for (const p of [a.page, s.page])
+        await expect(p.getByTestId("doodle")).toHaveAttribute("data-e2e-link", "connected", {
+          timeout: 20_000,
+        });
+      const line = async (p: Page, y: number) => {
+        const box = (await p.getByLabel("The page you both draw on").boundingBox())!;
+        await p.bringToFront();
+        await p.mouse.move(box.x + box.width * 0.2, box.y + box.height * y);
+        await p.mouse.down();
+        for (let i = 1; i <= 12; i++)
+          await p.mouse.move(
+            box.x + box.width * (0.2 + i * 0.05),
+            box.y + box.height * (y + (i % 3) * 0.03),
+            { steps: 2 },
+          );
+        await p.mouse.up();
+      };
+      await line(a.page, 0.35);
+      await line(s.page, 0.6);
+      await a.page.waitForTimeout(800);
+      await a.page.bringToFront();
+      await a.page.getByRole("button", { name: "Finish" }).click();
+      await expect(a.page.getByText(/to agree to finish/)).toBeVisible();
+      await a.page.waitForTimeout(400);
+      await shot(a.page, `finish-${size}-${theme}`);
+      await s.page.bringToFront();
+      await expect(s.page.locator("[data-ask]")).toContainText("Alex wants to finish");
+      await s.page.waitForTimeout(400);
+      await shot(s.page, `ask-finish-${size}-${theme}`);
+      await s.page.locator("[data-ask]").getByRole("button", { name: "Agree" }).click();
+      for (const p of [a.page, s.page])
+        await expect(p.getByRole("img", { name: "What you drew together" })).toBeVisible();
+      await a.page.bringToFront();
+      await a.page.waitForTimeout(600);
+      await shot(a.page, `done-${size}-${theme}`);
+      await a.page.getByRole("button", { name: "Keep drawing" }).click();
+      await expect(a.page.getByRole("button", { name: "Not yet" })).toBeVisible();
+      await a.page.waitForTimeout(400);
+      await shot(a.page, `done-keep-${size}-${theme}`);
+      await s.page.bringToFront();
+      await expect(s.page.getByText("Alex wants to keep drawing")).toBeVisible();
+      await s.page.waitForTimeout(400);
+      await shot(s.page, `done-partner-${size}-${theme}`);
+      await a.context.close();
+      await s.context.close();
+    });

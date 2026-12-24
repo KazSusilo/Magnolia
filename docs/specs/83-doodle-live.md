@@ -1,6 +1,6 @@
 # 83: Doodle: agreeing, the end, and live (part 3 of 3)
 
-**Status:** Agreed (P21–P28 in [#80's spec](80-doodle.md), the owner, 2026-12-22); building · **PR:** #83 · **Title:**
+**Status:** Agreed (P21–P28 in [#80's spec](80-doodle.md), the owner, 2026-12-22); built, in review · **PR:** #83 · **Title:**
 `feat: Doodle: agreeing, the end, and live` · **Version:** 1.5.0 when this ships (release-please's #81 is merged
 after this) · **Tag:** `progress/83-doodle-live`
 
@@ -194,17 +194,17 @@ to the mockup and the spec (each also in Changes; none changes what you see):
 
 **Attack table** (part 3's rows, each tested before the code):
 
-| Risk                                                             | What stops it                                                                        | Tested by                        |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------- |
-| A modified host clearing your page or changing the paper         | The guest's own check: only a request it saw and agreed to, or its own, settled once | shared unit (requests, ledger)   |
-| A modified guest numbering a clear or paper                      | Only the host numbers; a guest's clear or paper is refused (#80)                     | shared unit (existing + new)     |
-| An Agree replayed for an old, replaced or taken-back request     | Settled once; only the waiting request of its kind can be agreed                     | shared unit                      |
-| Request spam (pop-up flicker)                                    | 1 ask a second, sender and receiver; past 2× cut off; a newer paper request replaces | shared + web unit                |
-| Answers for requests that don't exist                            | Ignored and counted toward the cut-off                                               | shared unit                      |
-| Finish spam through the room                                     | The seat's budget and the awake brake (#40)                                          | realtime (existing budget tests) |
-| A late Finish on the last look, a late Keep drawing on the page  | A Ready names its screen                                                             | realtime                         |
-| The stats carrying the drawing (colours, pictures, names, codes) | The allow-list's exact keys and values                                               | web unit                         |
-| Going live: Doodle picked or rolled without the switch           | Available in both lists                                                              | realtime, shared, web unit       |
+| Risk                                                                 | What stops it                                                                                                                                                                                          | Tested by                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| A modified host settling a clear or paper change you never agreed to | The guest's own check: only a request it saw and agreed to, or its own, settled once (a determined modified host can still paint over the page, or send a whole page after a reconnect: P10 trusts it) | shared unit (requests, ledger)   |
+| A modified guest numbering a clear or paper                          | Only the host numbers; a guest's clear or paper is refused (#80)                                                                                                                                       | shared unit (existing + new)     |
+| An Agree replayed for an old, replaced or taken-back request         | Settled once; only the waiting request of its kind can be agreed                                                                                                                                       | shared unit                      |
+| Request spam (pop-up flicker)                                        | 1 ask a second, sender and receiver; past 2× cut off; a newer paper request replaces                                                                                                                   | shared + web unit                |
+| Answers for requests that don't exist                                | Ignored and counted toward the cut-off                                                                                                                                                                 | shared unit                      |
+| Finish spam through the room                                         | The seat's budget and the awake brake (#40)                                                                                                                                                            | realtime (existing budget tests) |
+| A late Finish on the last look, a late Keep drawing on the page      | A Ready names its screen                                                                                                                                                                               | realtime                         |
+| The stats carrying the drawing (colours, pictures, names, codes)     | The allow-list's exact keys and values                                                                                                                                                                 | web unit                         |
+| Going live: Doodle picked or rolled without the switch               | Available in both lists                                                                                                                                                                                | realtime, shared, web unit       |
 
 ## Test plan
 
@@ -284,3 +284,24 @@ the last look, both picks and the clash; the home card; `/doodle` and its loop's
     has five others).
   - The look pictures (`e2e/look.spec.ts`, Linux) that show the home page or the lobby's list change with Doodle live
     (its card's link and line; its pill no longer "Soon"): to be redone with the Update screenshots workflow.
+- 2026-12-23 (Finish, the last look and the stats, as built): closest to the spec and the mockup:
+  - **No toast on the last look:** Save there shows none (the mockup's toasts sit on the page, which the last look
+    replaces); the saved picture is the same 1600 × 1200 PNG as the toolbar's Save.
+  - **`keepsake_saved` (format `picture`) on any Save,** the toolbar's and the last look's: each is a picture kept.
+  - **The last look's picture** is made again whenever the page changes (what's still arriving lands on it), one at a
+    time: changes while one is being made ask for one more, once (a flood of them never piles up 1600 × 1200 encodes on
+    a phone). Only the newest is kept.
+  - **A stroke still on its way when Finish is agreed** lands on both last looks, but the host's `doodle_done` is sent
+    as the last look opens, so it may not count it (a small undercount, never a wrong page).
+  - **Finish needs your partner** (80-doodle.md P21, "Clear, Paper and Finish need your partner"): while the drawing
+    isn't connected, Finish and the Agree on your partner's Finish are off, titled "Your partner needs to be here"; a
+    Finish you've pressed can still be taken back (Not yet, Cancel), and Not now always works. (Review L4: without it
+    both could finish with the drawing down, and the two last looks could differ.)
+- 2026-12-23 (the independent review's fixes): a partner that reloaded had its requests ignored about half the time
+  (its ids start again at a random number: they now only need to grow on one connection); asks are counted as they
+  arrive (not again when they go on after a partner's held fills), and leave at least 1.25 s apart (so asks that waited
+  behind your own actions never go back to back and cut you off); a paper picked too soon after your last ask keeps the
+  pop-over open with your pick. Not changed: a stale seat on the second Ready (every game's both-Ready step; see
+  TESTING.md, for the after-games review).
+- 2026-12-23 (the lanes): Doodle has two `@smoke` tests (drawing, and its end), the only game with two: its drawing goes
+  directly between the browsers without the camera, so WebKit's path differs (TESTING.md).

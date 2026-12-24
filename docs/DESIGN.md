@@ -707,12 +707,17 @@ Agreeing, the end, and live (`docs/specs/83-doodle-live.md`; P21–P28 of `80-do
   replaces the waiting one; both asking the same thing is agreed. The host's browser referees: it numbers the
   `clear` or `paper` that settles the request at the point it was agreed, so both pages clear or change paper at the
   same place in the list. The guest's browser checks it itself agreed (a request it saw and agreed to, or its own),
-  so a modified host can't clear your page. At most 1 ask a second each way.
+  so a modified host can't settle a clear or paper you never agreed to. At most 1 ask a second each way: counted by
+  the receiver as each arrives, and sent at least 1.25 s apart (asks waiting behind your own actions never go back to
+  back). Request ids only need to grow on one connection (a reloaded partner starts again).
 - **Finish, Keep drawing and Lobby go through the room**, as the other games' Ready, Again and Lobby: the room's
   Doodle state has a second screen, `done` (the last look); a Ready names its screen. Cancel and Not now drop it on
   both screens. Keep drawing goes back to the same page (the channel and the drawing stay); Lobby ends the page.
+  Finish (and the Agree on your partner's) needs the drawing connected, as Clear and Paper do, so both last looks end
+  the same; one you've pressed can always be taken back.
 - **The last look** (the mockup's `Cards.tsx`): the page as it is, live, so both end the same; "Your Doodle", Save,
-  Keep drawing (yellow), Lobby (lilac), the status line in your partner's colour's ink and "How was your date?".
+  Keep drawing (yellow), Lobby (lilac), the status line in your partner's colour's ink and "How was your date?". Its
+  picture is made one at a time (a change while one is being made asks for one more, once).
 - **Live:** Doodle is in both activity lists (no preview switch), its home card is sixth and links to `/doodle` (its
   own page with the mockup's loop), and the lobby lists it under All and Co-op. `doodle_done` (one per last look,
   from the host) carries only counts, the paper and the minutes.

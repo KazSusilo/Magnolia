@@ -46,6 +46,7 @@ spec is the agreement for one PR.
 | #75                     | [Faster, steadier browser tests (games in Chrome, a test-only fast clock, the flaky tests fixed)](75-faster-tests.md) | Implemented in #75                          |
 | #80                     | [Doodle (draw together)](80-doodle.md)                                                                                | Agreed; part 1 in #80                       |
 | #82                     | [Doodle, the pixel tools and pictures (part 2 of 3)](82-doodle-pixels.md)                                             | Agreed (P15–P20 in #80); building           |
+| #83                     | [Doodle: agreeing, the end, and live (part 3 of 3)](83-doodle-live.md)                                                | Agreed (P21–P28 in #80); building           |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

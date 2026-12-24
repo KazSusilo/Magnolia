@@ -28,6 +28,12 @@ function fakeSync(over: Partial<DoodleView> = {}) {
     pixelsFull: false,
     canUndo: false,
     canRedo: false,
+    requests: {
+      clear: { mine: false, theirs: false },
+      paper: { mine: null, theirs: null },
+      ready: true,
+    },
+    agreed: null,
     ...over,
   };
   const listeners = new Set<() => void>();
@@ -51,6 +57,16 @@ function fakeSync(over: Partial<DoodleView> = {}) {
     drawWithThem: vi.fn(),
     setPagePicture: vi.fn(),
     flattened: vi.fn(),
+    request: vi.fn(() => "ok" as const),
+    agree: vi.fn(),
+    notNow: vi.fn(),
+    cancel: vi.fn(),
+    stats: vi.fn(() => ({
+      actions: { host: 0, guest: 0 },
+      pictures: { host: 0, guest: 0 },
+      clears: 0,
+      paper: WHITE_PAPER,
+    })),
     destroy: vi.fn(),
   } satisfies DoodleSyncLike;
   const set = (p: Partial<DoodleView>) => {
@@ -749,11 +765,12 @@ describe("P13: Save as picture", () => {
   });
 });
 
-describe("the tools of part 3 are shown but switched off (part 2's came on with #82)", () => {
-  it("Paper, Clear and Finish", () => {
+describe("part 3's tools (#83: Paper and Clear came on with the requests; Finish with the room's)", () => {
+  it("Paper and Clear are on with your partner here; Finish waits for the room's part", () => {
     setup();
-    for (const name of ["Paper", "Clear the page", "Finish"])
-      expect(screen.getByRole("button", { name })).toBeDisabled();
+    for (const name of ["Paper", "Clear the page"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Finish" })).toBeDisabled();
   });
 });
 

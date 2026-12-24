@@ -4,6 +4,7 @@
 // brightness bar and a chip (the page's lines, toasts and, in part 3, the request pop-up). The mockup's camera
 // placeholders are the real call tiles here. The colour maths (hue, saturation, brightness) is the mockup's paint.ts.
 import { useRef, type CSSProperties, type ReactNode } from "react";
+import { button } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 
 // --- Colours (the wheel works in hue, saturation and brightness) ---
@@ -144,5 +145,70 @@ export function Chip({
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * #83 P21 (the mockup's `waiting`): your own request, one line: "Waiting for {who} to agree to {what}" and Cancel.
+ * (Clear and Paper here; the room's Finish uses it too: "finish".)
+ */
+export function WaitingLine({
+  who,
+  what,
+  onCancel,
+}: {
+  /** "your partner", or their name. */
+  who: string;
+  what: string;
+  onCancel: () => void;
+}) {
+  return (
+    <Chip>
+      Waiting for {who} to agree to {what}
+      <button type="button" className="text-ink-soft underline" onClick={onCancel}>
+        Cancel
+      </button>
+    </Chip>
+  );
+}
+
+/**
+ * #83 P21 (the mockup's `asked`, round 8): your partner's request, two lines: "{Who} wants to {what}", then Not now
+ * and Agree, Agree on the right, tinted in the asker's room colour. A newer one just replaces it (key it by its words,
+ * so the pop-up comes again).
+ */
+export function AskedLine({
+  who,
+  what,
+  pal,
+  onAgree,
+  onNotNow,
+}: {
+  /** "Your partner", or their name. */
+  who: string;
+  what: string;
+  pal: Palette;
+  onAgree: () => void;
+  onNotNow: () => void;
+}) {
+  return (
+    <Chip ask={pal}>
+      <span data-ask-text>
+        {who} wants to {what}
+      </span>
+      {/* (The two buttons stay together, Agree on the right, when a narrow screen wraps the line.) */}
+      <span className="flex shrink-0 gap-2">
+        <button type="button" className={`${button.secondary} h-8 px-3 py-0`} onClick={onNotNow}>
+          Not now
+        </button>
+        <button
+          type="button"
+          className={`${button.primary} h-8 px-3 py-0 text-sm`}
+          onClick={onAgree}
+        >
+          Agree
+        </button>
+      </span>
+    </Chip>
   );
 }

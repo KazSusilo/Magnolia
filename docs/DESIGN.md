@@ -698,6 +698,25 @@ The pixel tools and pictures (`docs/specs/82-doodle-pixels.md`; still behind the
   message; a wand clip as its area after it, a pixel action), the bucket and the wand only inside, the picker
   anywhere. No Move tool: with Select a drag inside moves it; placed, it stays round the placed pixels.
 
+### Doodle (#83, part 3: live)
+
+Agreeing, the end, and live (`docs/specs/83-doodle-live.md`; P21–P28 of `80-doodle.md`):
+
+- **Clear and Paper need both of you, over the direct channel.** You ask (`ask`), your partner answers (`agree`, `no`
+  for Not now) or you take it back (`cancel`). One request of each kind at a time each way; a newer paper request
+  replaces the waiting one; both asking the same thing is agreed. The host's browser referees: it numbers the
+  `clear` or `paper` that settles the request at the point it was agreed, so both pages clear or change paper at the
+  same place in the list. The guest's browser checks it itself agreed (a request it saw and agreed to, or its own),
+  so a modified host can't clear your page. At most 1 ask a second each way.
+- **Finish, Keep drawing and Lobby go through the room**, as the other games' Ready, Again and Lobby: the room's
+  Doodle state has a second screen, `done` (the last look); a Ready names its screen. Cancel and Not now drop it on
+  both screens. Keep drawing goes back to the same page (the channel and the drawing stay); Lobby ends the page.
+- **The last look** (the mockup's `Cards.tsx`): the page as it is, live, so both end the same; "Your Doodle", Save,
+  Keep drawing (yellow), Lobby (lilac), the status line in your partner's colour's ink and "How was your date?".
+- **Live:** Doodle is in both activity lists (no preview switch), its home card is sixth and links to `/doodle` (its
+  own page with the mockup's loop), and the lobby lists it under All and Co-op. `doodle_done` (one per last look,
+  from the host) carries only counts, the paper and the minutes.
+
 ## 7. Hosting and cost
 
 | Service                                    | Free allowance (verified 2026-11-29)                                                                                                                                                                                                                                                                                                   | When it costs                       |
@@ -1187,3 +1206,6 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 258 | Pictures are re-saved (redrawn) before they show or leave, at most 1600 × 1200 and 2 MiB                                              | Send the file as it is                                                    | No hidden data leaves (a photo's place); the size and kind on the wire are ours                                                                                                            |
 | 259 | The heavy allowance: 4 MiB at once, then 1 MiB a minute, counted when the action is made; cut off past twice it                       | No separate allowance (the action rate only)                              | A relay, when built, carries every byte; honest use is about 2 MB an hour                                                                                                                  |
 | 260 | No Move tool: with Select a drag inside your selection moves it; the selection stays and your tools work inside it                    | A Move tool; a selection that goes with another tool                      | The owner, after trying part 2: "like any other editing software", one tool fewer                                                                                                          |
+| 261 | Clear and Paper agreed over the direct channel, refereed by the host and checked by the guest                                         | Through the room, as Finish                                               | Ordered with the strokes, so both pages clear at the same point; the room never sees them (cost 0)                                                                                         |
+| 262 | Finish, Keep drawing and Lobby as room Readys naming their screen                                                                     | Over the channel                                                          | They change the room's screen: a reload lands on the right one; about 6 messages a session                                                                                                 |
+| 263 | `doodle_done` from the host only, counts and the paper                                                                                | Both browsers; the drawing's colours                                      | One per last look; nothing about what was drawn (#52)                                                                                                                                      |

@@ -1,7 +1,15 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { LIMITS } from "@magnolia/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joined, mockTurnstile, person, roomWithHost, type PairRoom } from "./helpers";
+import {
+  bothPickFrame,
+  bothPickLayout,
+  joined,
+  mockTurnstile,
+  person,
+  roomWithHost,
+  type PairRoom,
+} from "./helpers";
 
 /**
  * #84 P1 (M2): a stale seat at the second Ready. If your partner's connection has gone quiet (nothing heard for 90 s,
@@ -99,6 +107,63 @@ async function intoGame(activity: string): Promise<PairRoom> {
 }
 const game = (b: Loose, key: string) => b[key] as { picks: { host: unknown }; screen: string };
 
+/** The photobooth to Shoot, in 2 cut, with its settings agreed (the Ready to start the shoot is next). */
+const SHOOT = { timer: 10, oneByOne: false } as const;
+async function atShoot(): Promise<PairRoom> {
+  const room = await roomWithHost({ guest: true });
+  await bothPickLayout(room, "2-cut");
+  for (const who of [room.host, room.guest])
+    who.send({ type: "set-ready", ready: true, layout: "2-cut" } as never);
+  await untilBoth(room, (b) => b.step === "shoot");
+  room.host.send({ type: "set-shoot", ...SHOOT } as never);
+  await untilBoth(room, (b) => !(b as unknown as { shoot: { oneByOne: boolean } }).shoot.oneByOne);
+  now += 600;
+  return room;
+}
+/** …shot (both Ready, the shoot run to its end), on Pick with photos 3 and 0 picked. */
+async function atPick(): Promise<PairRoom> {
+  const room = await atShoot();
+  for (const who of [room.host, room.guest])
+    who.send({ type: "set-ready", ready: true, layout: "2-cut", shoot: SHOOT } as never);
+  const started = await untilBoth(
+    room,
+    (b) => loose(b).shoot !== undefined && (loose(b).shoot as { run: unknown }).run !== null,
+  );
+  now += (loose(started.host).shoot as { run: { count: number } }).run.count * 10_000 + 1_000;
+  room.host.send({ type: "set-pick", slot: 0, photo: 3, was: null } as never);
+  room.host.send({ type: "set-pick", slot: 1, photo: 0, was: null } as never);
+  await untilBoth(room, (b) => (loose(b).pick as Array<number | null>)[1] === 0);
+  return room;
+}
+const nextOnPick = { type: "set-ready", ready: true, layout: "2-cut", pick: [3, 0] };
+/** …on Style, both on Gradient. */
+async function atStyle(): Promise<PairRoom> {
+  const room = await atPick();
+  for (const who of [room.host, room.guest]) who.send(nextOnPick as never);
+  await untilBoth(room, (b) => b.step === "style");
+  await bothPickFrame(room, "gradient");
+  return room;
+}
+const doneOnStyle = { type: "set-ready", ready: true, layout: "2-cut", frame: "gradient" };
+/** Colour Match, its first round played to its reveal. */
+async function atColourReveal(): Promise<PairRoom> {
+  const room = await intoGame("colour-match");
+  const settings = game(await roomBooth(room.code), "colourMatch").picks.host;
+  for (const who of [room.host, room.guest])
+    who.send({ type: "set-ready", ready: true, layout: "4-cut", colourMatch: settings } as never);
+  await untilBoth(room, (b) => game(loose(b), "colourMatch").screen === "round");
+  const target = (
+    game(await roomBooth(room.code), "colourMatch") as unknown as { round: { target: unknown } }
+  ).round.target;
+  now += (settings as { see: number }).see * 1000;
+  for (const who of [room.host, room.guest])
+    who.send({ type: "colour-lock", round: 0, guess: target } as never);
+  await untilBoth(room, (b) => game(loose(b), "colourMatch").screen === "reveal");
+  return room;
+}
+const rounds = (b: Loose, key: string) =>
+  (b[key] as { rounds?: unknown[] } | undefined)?.rounds?.length;
+
 /** One both-Ready step: how to get there, the Ready to press, and how to tell it moved on. */
 interface Step {
   name: string;
@@ -123,6 +188,41 @@ const STEPS: Step[] = [
     setup: () => roomWithHost({ guest: true }),
     ready: async () => ({ type: "set-ready", ready: true, layout: "4-cut" }),
     moved: (b) => b.step === "shoot",
+  },
+  {
+    name: "Shoot (starting the shoot)",
+    setup: atShoot,
+    ready: async () => ({ type: "set-ready", ready: true, layout: "2-cut", shoot: SHOOT }),
+    moved: (b) => (b.shoot as { run: unknown } | undefined)?.run != null,
+  },
+  {
+    name: "Pick's Next",
+    setup: atPick,
+    ready: async () => nextOnPick,
+    moved: (b) => b.step === "style",
+  },
+  {
+    name: "Style's Done",
+    setup: atStyle,
+    ready: async () => doneOnStyle,
+    moved: (b) => b.step === "done",
+  },
+  {
+    name: "Done's Go again",
+    setup: async () => {
+      const room = await atStyle();
+      for (const who of [room.host, room.guest]) who.send(doneOnStyle as never);
+      await untilBoth(room, (b) => b.step === "done");
+      return room;
+    },
+    ready: async () => ({ type: "set-ready", ready: true, layout: "2-cut", again: true }),
+    moved: (b) => b.step === "layout",
+  },
+  {
+    name: "Colour Match's Next round, after a reveal",
+    setup: atColourReveal,
+    ready: async () => ({ type: "set-ready", ready: true, layout: "4-cut", round: 0 }),
+    moved: (b) => rounds(b, "colourMatch") === 1 && game(b, "colourMatch").screen === "round",
   },
   {
     name: "Colour Match's settings",
@@ -177,6 +277,17 @@ const STEPS: Step[] = [
   },
 ];
 
+/** Where the room has got to: the step, each game's screen and rounds played, the shoot's run. */
+const progress = (b: Loose) => ({
+  step: b.step,
+  ready: b.ready,
+  shoot: (b.shoot as { run: unknown } | undefined)?.run ?? null,
+  games: ["colourMatch", "dialedIn", "stacked", "doodle"].map((k) => [
+    (b[k] as { screen?: string } | undefined)?.screen ?? null,
+    rounds(b, k) ?? null,
+  ]),
+});
+
 /** Whether the room moved on within about 2 s (polled, so a failure says so instead of timing out). */
 async function movedSoon(code: string, step: Step): Promise<boolean> {
   for (let i = 0; i < 40; i++) {
@@ -222,6 +333,13 @@ describe("#84 P1 (M2): a quiet seat coming back starts what both agreed to", () 
         expect(told.slice(0, firstMoved).some((b) => step.moved(b))).toBe(false);
         expect(told[firstMoved]!.ready).toEqual({ host: false, guest: false });
       }
+      // And never again: more messages from both (each one re-checks) don't start anything more.
+      const after = progress(await roomBooth(room.code));
+      room.guest.send({ type: "set-name", name: "Sam" });
+      room.host.send({ type: "set-name", name: "Alexa" });
+      await untilBoth(room, () => true); // (both told of the new names)
+      for (let i = 0; i < 10; i++) await settle();
+      expect(progress(await roomBooth(room.code))).toEqual(after);
     });
   }
 

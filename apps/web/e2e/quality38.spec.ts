@@ -49,13 +49,24 @@ test.describe("#38 call quality", { tag: "@media" }, () => {
       const w = window as unknown as { __sent: unknown[] };
       w.__sent = [];
       const real = RTCPeerConnection.prototype.getStats;
-      RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args: unknown[]) {
-        const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+      RTCPeerConnection.prototype.getStats = async function (
+        this: RTCPeerConnection,
+        ...args: unknown[]
+      ) {
+        const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(
+          this,
+          args,
+        );
         const row: Record<string, unknown> = { at: Math.round(performance.now()) };
         report.forEach((r: Record<string, unknown>) => {
-          if (r.type === "candidate-pair" && r.availableOutgoingBitrate) row.bps = r.availableOutgoingBitrate;
+          if (r.type === "candidate-pair" && r.availableOutgoingBitrate)
+            row.bps = r.availableOutgoingBitrate;
           if (r.type === "outbound-rtp" && r.kind === "video")
-            Object.assign(row, { h: r.frameHeight, fps: r.framesPerSecond, why: r.qualityLimitationReason });
+            Object.assign(row, {
+              h: r.frameHeight,
+              fps: r.framesPerSecond,
+              why: r.qualityLimitationReason,
+            });
         });
         if ("bps" in row && w.__sent.length < 400) w.__sent.push(row);
         return report;
@@ -64,7 +75,9 @@ test.describe("#38 call quality", { tag: "@media" }, () => {
     const sam = { context, page: await context.newPage() };
     const sent = async () =>
       test.info().attach("what Sam's browser said it could send", {
-        body: JSON.stringify(await sam.page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent)),
+        body: JSON.stringify(
+          await sam.page.evaluate(() => (window as unknown as { __sent: unknown[] }).__sent),
+        ),
         contentType: "application/json",
       });
     const code = await createBooth(page, "Alex");

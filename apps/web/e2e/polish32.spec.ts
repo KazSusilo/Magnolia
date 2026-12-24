@@ -228,13 +228,18 @@ test("@media #84: on a phone (390 px), the connection note stays on its tile and
   const sienna = await browser.newContext(phone);
   await sienna.addInitScript(() => {
     const real = RTCPeerConnection.prototype.getStats;
-    RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args: unknown[]) {
+    RTCPeerConnection.prototype.getStats = async function (
+      this: RTCPeerConnection,
+      ...args: unknown[]
+    ) {
       const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
       const small = new Map<string, unknown>();
       report.forEach((v: { type?: string; kind?: string }, k: string) =>
         small.set(
           k,
-          v.type === "inbound-rtp" && v.kind === "video" ? { ...v, frameWidth: 320, frameHeight: 180 } : v,
+          v.type === "inbound-rtp" && v.kind === "video"
+            ? { ...v, frameWidth: 320, frameHeight: 180 }
+            : v,
         ),
       );
       return small as unknown as RTCStatsReport;
@@ -244,29 +249,34 @@ test("@media #84: on a phone (390 px), the connection note stays on its tile and
   const code = await createBooth(page, "Alexandra-Catherine Rose");
   await joinBooth(her, code, "Sienna-Marguerite Annabe");
   for (const p of [page, her]) await p.getByRole("button", { name: "Turn on camera" }).click();
-  /** The note's box is inside its tile's, and the page never scrolls sideways. */
-  const onItsTile = async (note: ReturnType<Page["getByText"]>) => {
-    await expect(note).toBeVisible();
-    const fit = await note.evaluate((el) => {
-      const b = el.getBoundingClientRect();
-      const t = el.closest("[data-role]")!.getBoundingClientRect();
-      return { left: b.left - t.left, right: t.right - b.right };
-    });
-    expect(fit.left).toBeGreaterThanOrEqual(0);
-    expect(fit.right).toBeGreaterThanOrEqual(0);
+  /** Each note open is inside its tile, and the page never scrolls sideways. */
+  const onTheirTiles = async (notes: ReturnType<Page["getByText"]>) => {
+    await expect(notes.first()).toBeVisible();
+    for (const note of await notes.all()) {
+      const fit = await note.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        const t = el.closest("[data-role]")!.getBoundingClientRect();
+        return { left: b.left - t.left, right: t.right - b.right };
+      });
+      expect(fit.left).toBeGreaterThanOrEqual(0);
+      expect(fit.right).toBeGreaterThanOrEqual(0);
+    }
     expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
       false,
     );
   };
+  // (Her browser can't yet tell whose connection it is, so the bars may be on both tiles: each one's note.)
   const bars = her.getByRole("button", { name: /connection: weak$/ });
-  await expect(bars).toBeVisible({ timeout: 15_000 });
-  await bars.click();
-  await onItsTile(her.getByRole("status").filter({ hasText: /connection is weak$/ }));
-  await bars.click();
+  await expect(bars.first()).toBeVisible({ timeout: 15_000 });
+  for (const tap of await bars.all()) {
+    await tap.click();
+    await onTheirTiles(her.getByRole("status").filter({ hasText: /connection is weak$/ }));
+    await tap.click();
+  }
   for (const p of [page, her]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, her]) await p.getByRole("button", { name: "Select" }).click();
   await expect(her.getByRole("heading", { name: "Get ready" })).toBeVisible();
-  await onItsTile(her.getByText(/connection is weak, photos aren't affected$/));
+  await onTheirTiles(her.getByText(/connection is weak, photos aren't affected$/));
   await noah.close();
   await sienna.close();
 });

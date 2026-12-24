@@ -6,13 +6,20 @@ test.describe("home page", () => {
     await expect(page).toHaveTitle("Magnolia");
     await expect(page.getByRole("heading", { level: 1, name: "Magnolia" })).toBeVisible();
 
-    for (const name of ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Doodle"]) {
+    for (const name of [
+      "Photobooth",
+      "Colour Match",
+      "Suit Yourself",
+      "Dialed In",
+      "Stacked",
+      "Doodle",
+    ]) {
       await expect(page.getByText(name, { exact: true })).toBeVisible();
     }
-    // Doodle's "Coming soon" badge only (#32 P2; changed by #58: Colour Match is live; by #62: Suit Yourself is live,
-    // in Word Chain's place; by #66: Dialed In is live).
+    // No "Coming soon" badge (#32 P2; changed by #58: Colour Match is live; by #62: Suit Yourself is live, in Word
+    // Chain's place; by #66: Dialed In is live; by #83: Doodle, the last one, is live).
     await expect(page.getByText("Word Chain", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(0);
   });
 
   test("Photobooth card opens the photobooth page", async ({ page }) => {
@@ -25,11 +32,12 @@ test.describe("home page", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("coming-soon cards are not clickable links (changed by #32 P2: Draw Together is Doodle)", async ({
+  test("every card is a link now (changed by #32 P2: Draw Together is Doodle; by #83: Doodle is live, to /doodle; a Coming soon card's not being a link is the unit tests', ActivityCard.test.tsx)", async ({
     page,
   }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: /doodle/i })).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link")).toHaveCount(6);
+    await expect(page.getByRole("link", { name: /doodle/i })).toHaveAttribute("href", "/doodle");
   });
 
   test("lays out in 2 columns on a phone", async ({ page }) => {

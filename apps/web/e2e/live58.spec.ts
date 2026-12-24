@@ -62,9 +62,9 @@ test("P15: Random: the panel keeps the pick until the roll lands", async ({ page
   await page.getByRole("button", { name: "Random" }).click();
   await page.waitForTimeout(800);
   // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #66, Dialed In too; since
-  // #73, Stacked.)
+  // #73, Stacked; since #83, Doodle.)
   await expect(title).toContainText("Colour Match");
-  await expect(title).toContainText(/Photobooth|Suit Yourself|Dialed In|Stacked/, {
+  await expect(title).toContainText(/Photobooth|Suit Yourself|Dialed In|Stacked|Doodle/, {
     timeout: 4000,
   });
   await context.close();

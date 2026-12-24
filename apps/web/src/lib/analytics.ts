@@ -29,12 +29,14 @@ const PAGES = [
   "suit-yourself",
   "dialed-in",
   "stacked",
+  "doodle",
   "room",
   "privacy",
   "other",
 ] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
+// (#83: Doodle's id is `draw`; its page is `doodle`.)
 const activity = oneOf(
   "photobooth",
   "colour-match",
@@ -269,6 +271,7 @@ export function pageName(pathname: string): PageName {
   if (p === "/suit-yourself") return "suit-yourself";
   if (p === "/dialed-in") return "dialed-in";
   if (p === "/stacked") return "stacked";
+  if (p === "/doodle") return "doodle";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

@@ -157,9 +157,9 @@ describe("#55 P10: off until it's finished", () => {
     await untilBoth(room, (b) => b.step === ("colour-match" as never));
   });
 
-  it("a game still Coming soon (Doodle) can't be started", async () => {
+  it("a game still Coming soon (Word Chain; #83: Doodle is live) can't be started", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send({ type: "set-activity", activity: "draw" });
+    room.host.send({ type: "set-activity", activity: "word-chain" });
     const err = await room.host.next("error");
     expect(err.about).toBe("activity");
     expect((await roomBooth(room.code)).picks.host).toBe("photobooth");

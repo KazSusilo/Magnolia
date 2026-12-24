@@ -187,10 +187,10 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
       .mockImplementation(((a: Uint32Array) => a.fill(Math.floor(u * 2 ** 32))) as never);
 
   it.each([
-    // (From the Photobooth, Random chooses among the other four, in the lobby's order: #73 added Stacked.)
+    // (From the Photobooth, Random chooses among the other five, in the lobby's order: #73 added Stacked, #83 Doodle.)
     ["photobooth", 0.1, "colour-match"],
-    ["photobooth", 0.4, "suit-yourself"],
-    ["photobooth", 0.7, "dialed-in"],
+    ["photobooth", 0.3, "suit-yourself"],
+    ["photobooth", 0.5, "dialed-in"],
     // (From Colour Match, the first of the others is the Photobooth.)
     ["colour-match", 0.1, "photobooth"],
   ])("from %s, a roll of %s lands on %s (#66: live, no switch needed)", async (from, u, to) => {
@@ -206,13 +206,13 @@ describe("#63 P19: Random can land on it (the owner, learning from Suit Yourself
     expect(b.picks).toEqual({ host: to, guest: to });
   });
 
-  it("and only live games: never on Doodle or Word Chain (Coming soon), even on the highest roll", async () => {
+  it("and only live games: never on Word Chain (Coming soon), even on the highest roll (changed by #83: Doodle is live)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     rigRandom(0.999);
     room.host.send({ type: "roll" });
     const b = await until(room.host, (x) => x.roll !== null);
-    // (#73: the last live one is Stacked now.)
-    expect(b.roll!.activity).toBe("stacked");
+    // (#73: the last live one was Stacked; #83: it's Doodle now.)
+    expect(b.roll!.activity).toBe("draw");
   });
 });
 

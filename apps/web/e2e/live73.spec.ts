@@ -33,7 +33,8 @@ test("P15: the home page: six cards, at most 4 a row, split evenly (3 and 3), St
   await expect(cards.nth(4)).toContainText("Stacked");
   await expect(cards.nth(4)).toContainText("A counting game that piles on the pressure");
   await expect(cards.nth(5)).toContainText("Doodle");
-  await expect(cards.nth(5)).toContainText("Coming soon");
+  // (#83: live.)
+  await expect(cards.nth(5)).not.toContainText("Coming soon");
 });
 
 test("P15–P17: from the home page's card to its page; a room made there starts on Stacked for both, and plays", async ({

@@ -103,28 +103,27 @@ describe("#20 P1, P2: the lobby", () => {
     expect(screen.queryByRole("heading", { name: "Choose layout" })).not.toBeInTheDocument();
   });
 
-  it("P2: the home page's 6, in order; the Photobooth chosen, the rest 'coming soon' (changed by #30 P22: shown, but not pickable) (changed by #32 P2: Doodle, Word Chain, Colour Match)", async () => {
+  it("P2: the home page's 6, in order; the Photobooth chosen (changed by #30 P22: Coming soon shown, but not pickable; by #32 P2: Doodle, Word Chain, Colour Match; by #83: none Coming soon, Doodle pickable)", async () => {
     const ws = await renderRoom(lobby());
     const names = within(activities())
       .getAllByRole("radio")
       .map((b) => b.getAttribute("aria-label"));
     // (Changed by #58: Colour Match live, second; by #62: Suit Yourself live, third, in Word Chain's place; by #66:
-    // Dialed In live, fourth; by #73: Stacked live, fifth.)
+    // Dialed In live, fourth; by #73: Stacked live, fifth; by #83: Doodle live, sixth.)
     expect(names).toEqual([
       "Photobooth, Sam's pick", // (you both start on it)
       "Colour Match",
       "Suit Yourself",
       "Dialed In",
       "Stacked",
-      "Doodle, coming soon",
+      "Doodle",
     ]);
     expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
-    // A "coming soon" one is shown but can't be picked (#30 P22): disabled, and clicking it sends nothing.
-    expect(card(/^Doodle/)).toHaveAttribute("aria-disabled", "true");
+    // (#83: Doodle is live: picked, it asks the room. A Coming soon one is still shown and not pickable: #30 P22's
+    // own test, revamp30.test.tsx, with its own list.)
+    expect(card(/^Doodle/)).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(card(/^Doodle/));
-    expect(sent(ws, "set-activity")).toEqual([]);
-    expect(card(/^Doodle/)).toHaveAttribute("aria-checked", "false");
-    expect(card(/^Photobooth/)).toHaveAttribute("aria-checked", "true");
+    expect(sent(ws, "set-activity")).toEqual([{ type: "set-activity", activity: "draw" }]);
   });
 
   it("P2: clicking the Photobooth when it's already chosen sends nothing", async () => {

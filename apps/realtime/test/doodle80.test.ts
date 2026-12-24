@@ -219,17 +219,19 @@ describe("#80 P1: straight in", () => {
     }
   });
 
-  it("attack: without the preview switch, Doodle can't be picked (refused, as today)", async () => {
+  it("without the preview switch, Doodle is picked and started all the same (changed by #83: live; it was refused until part 3)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     pickDraw(room.host);
-    expect((await room.host.next("error")).code).toBeDefined();
+    pickDraw(room.guest);
+    await untilBoth(
+      room,
+      (b) => b.picks.host === ("draw" as never) && b.picks.guest === ("draw" as never),
+    );
     readyDraw(room.host);
     readyDraw(room.guest);
-    await settle();
-    const b = await roomBooth(room.code);
-    expect(b.step).toBe("lobby");
-    expect(b.picks.host).not.toBe("draw");
-    expect(doodle(b)).toBeNull();
+    const { host } = await untilBoth(room, (b) => b.step === ("draw" as never));
+    expect(doodle(host)!.screen).toBe("draw");
+    expect(room.host.messages.filter((m) => m.type === "error")).toEqual([]);
   });
 
   it("attack: a Ready naming Doodle while you're both on something else doesn't start it", async () => {

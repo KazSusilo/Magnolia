@@ -1,11 +1,12 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activityRules } from "@magnolia/shared";
 import { mockTurnstile, roomWithHost, type PairRoom } from "./helpers";
 
 /**
  * #67 the lobby: Random picks from the open tab and keeps both screens on it (tests written from
  * docs/specs/67-lobby-versus-coop.md P4 before the code). The room as the referee, with today's real activities
- * (Versus: Colour Match, Suit Yourself, Dialed In; Co-op: Photobooth, Doodle coming soon). The clock is faked.
+ * (Versus: Colour Match, Suit Yourself, Dialed In, Stacked; Co-op: Photobooth, Doodle, live since #83). The clock is faked.
  */
 let now = 0;
 beforeEach(() => {
@@ -46,6 +47,8 @@ const roll = (tab?: unknown) => (tab === undefined ? { type: "roll" } : { type: 
 const pick = (activity: string) => ({ type: "set-activity", activity });
 // (#73: Stacked joins Versus.)
 const VERSUS = ["colour-match", "suit-yourself", "dialed-in", "stacked"];
+// (#83: Doodle joins Co-op, live.)
+const COOP = ["photobooth", "draw"];
 type Roll = NonNullable<Booth["roll"]> & { tab?: string };
 
 describe("P4: Random picks from the open tab", () => {
@@ -77,7 +80,27 @@ describe("P4: Random picks from the open tab", () => {
     }
   });
 
-  it("boundary: Co-op (one available, Photobooth): it lands on it, even when you're both on it already", async () => {
+  it("Co-op (#83: the Photobooth and Doodle): never the one you're on", async () => {
+    const room = await roomWithHost({ guest: true, lobby: true });
+    // (A new room: both on Photobooth.)
+    room.host.send(roll("make"));
+    const b = await until(room.host, (b) => b.roll !== null);
+    expect(b.roll).toMatchObject({ activity: "draw", tab: "make", at: now });
+    expect(b.picks).toEqual({ host: "draw", guest: "draw" });
+    later(3000);
+    room.guest.send(roll("make"));
+    const c = await until(room.host, (b) => b.roll?.at === now);
+    expect(c.roll!.activity).toBe("photobooth");
+  });
+
+  it("boundary: Co-op with one available (the Photobooth, as before #83: Doodle pretended off): it lands on it, even when you're both on it already", async () => {
+    vi.spyOn(activityRules, "availableIds").mockReturnValue([
+      "photobooth",
+      "colour-match",
+      "suit-yourself",
+      "dialed-in",
+      "stacked",
+    ]);
     const room = await roomWithHost({ guest: true, lobby: true });
     // (A new room: both on Photobooth.)
     room.host.send(roll("make"));
@@ -98,7 +121,8 @@ describe("P4: Random picks from the open tab", () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     room.host.send(roll("all"));
     const b = await until(room.host, (b) => b.roll !== null);
-    expect(VERSUS).toContain(b.roll!.activity);
+    // (From the Photobooth: any of the others, Versus and Co-op.)
+    expect([...VERSUS, ...COOP.filter((id) => id !== "photobooth")]).toContain(b.roll!.activity);
     expect((b.roll as Roll).tab).toBe("all");
   });
 

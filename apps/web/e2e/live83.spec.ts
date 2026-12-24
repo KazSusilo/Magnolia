@@ -111,7 +111,9 @@ test("P27: its picture plays on its clock: in one fixed-size box (28 rem), ticki
   page,
 }) => {
   test.setTimeout(60_000);
+  // (The clock stopped before the page opens: the picture moves only as the test moves it, tick by tick.)
   await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
   await page.goto("/doodle");
   const pic = page.getByTestId("doodle-picture");
   const h = async () => Math.round((await pic.boundingBox())!.height);
@@ -119,6 +121,9 @@ test("P27: its picture plays on its clock: in one fixed-size box (28 rem), ticki
   await expect(pic).toHaveAttribute("data-tick", "0");
   // (The fake clock: 10 s on, it's 10,000 ms into the loop, a drawing on it; the box never changes size.)
   await page.clock.runFor(10_000);
+  await expect(pic).toHaveAttribute("data-tick", "10000");
+  // (Stopped, it stays put.)
+  await page.waitForTimeout(500);
   await expect(pic).toHaveAttribute("data-tick", "10000");
   expect(await pic.locator("svg path[stroke]").count()).toBeGreaterThan(5);
   expect(await h()).toBe(448);

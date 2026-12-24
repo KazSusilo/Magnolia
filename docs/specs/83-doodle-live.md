@@ -230,3 +230,20 @@ the last look, both picks and the clash; the home card; `/doodle` and its loop's
 ## Changes
 
 - 2026-12-23: written for part 3; P21–P28 were already agreed in #80's spec (the owner: approved, carry straight on).
+- 2026-12-23 (going live and the public surfaces, as built): the choices made while building, closest to the mockup:
+  - The loop is the mockup's `Picture.tsx` as it is, split in two: its script and hands in `features/doodle/loop.ts`
+    (with the picture's own colours, a drawing's and not the site's, so the components stay free of raw colours as
+    #30 P1 asks) and its drawing in `DoodlePicture.tsx`. Left behind: only the mockup panel's `?pic=` moment (the
+    tests and screenshots move Playwright's clock instead). You Blue, your partner Pink, the mockup's defaults (as
+    Stacked's picture).
+  - The pointer's "about 4 % overshoot" is the mockup's: a 4 % bump added near the end of the hand's own curve, which
+    shows as about 1.7 % past the spot at its furthest (tested as both: the bump is 4 %, the furthest point 1.5–4 %).
+  - The last frame equals the first as drawn (the white page, nobody on it); the page's hidden mask differs (the
+    ripple's wipe is still defined while nothing is drawn under it), which changes no pixel.
+  - Older tests that used Doodle as the "not available" example now use Word Chain, the one still Coming soon (the
+    room's refusals, Random never landing on it). The website has nothing Coming soon now, so "a Coming soon card isn't
+    a link / can't be picked" is held by the unit tests' own lists (ActivityCard, revamp30), not the real home page or
+    lobby. A Random-in-All browser test that rolled until it landed on Dialed In now rolls in Versus (with six live, All
+    has five others).
+  - The look pictures (`e2e/look.spec.ts`, Linux) that show the home page or the lobby's list change with Doodle live
+    (its card's link and line; its pill no longer "Soon"): to be redone with the Update screenshots workflow.

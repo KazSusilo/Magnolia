@@ -29,13 +29,22 @@ const PAGES = [
   "suit-yourself",
   "dialed-in",
   "stacked",
+  "doodle",
   "room",
   "privacy",
   "other",
 ] as const;
 export type PageName = (typeof PAGES)[number];
 const page = oneOf(...PAGES);
-const activity = oneOf("photobooth", "colour-match", "suit-yourself", "dialed-in", "stacked");
+// (#83: Doodle's id is `draw`; its page is `doodle`.)
+const activity = oneOf(
+  "photobooth",
+  "colour-match",
+  "suit-yourself",
+  "dialed-in",
+  "stacked",
+  "draw",
+);
 const BIG = 10_000_000;
 
 /** P4: exactly these events, each with exactly these properties (and the values each may have). */
@@ -71,8 +80,20 @@ const EVENTS = {
   activity_left: {
     booth,
     activity,
-    // (Suit Yourself's: "game", #62; Dialed In's and Stacked's are Colour Match's four, #66, #73.)
-    step: oneOf("layout", "shoot", "pick", "style", "done", "settings", "round", "reveal", "game"),
+    // (Suit Yourself's: "game", #62; Dialed In's and Stacked's are Colour Match's four, #66, #73; Doodle's page:
+    // "draw", #83.)
+    step: oneOf(
+      "layout",
+      "shoot",
+      "pick",
+      "style",
+      "done",
+      "settings",
+      "round",
+      "reveal",
+      "game",
+      "draw",
+    ),
   },
   played_again: { booth, activity },
   photobooth_done: {
@@ -237,6 +258,7 @@ export function pageName(pathname: string): PageName {
   if (p === "/suit-yourself") return "suit-yourself";
   if (p === "/dialed-in") return "dialed-in";
   if (p === "/stacked") return "stacked";
+  if (p === "/doodle") return "doodle";
   if (p === "/privacy") return "privacy";
   if (p.startsWith("/room/") || p === "/room") return "room";
   return "other";

@@ -353,6 +353,17 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   the video sender keeps the picture's size (`degradationPreference: "maintain-resolution"`), then goes back to
   the browser's usual `"maintain-framerate"`. Chrome otherwise starts every call at 180p and takes ~12 s to reach
   720p; measured: 720p from the first half second, the same data either way (a weak start looks blocky, not tiny).
+- **Asking again (#84 P11, the owner, 2026-12-24):** Chrome's estimate of your upload settles once, a second or two
+  into the call, then stays put while the call sends less than its cap allows (measured on CI over 10 calls: 4.3 to
+  9.5 Mbit/s, flat for the whole call). Settling under 4.5 kept a fast call at 720p for good. So a call stuck at
+  720p, with the estimate between the 720p cap (2.5) and the step-up (4.5), raises its cap to 6 Mbit/s for 3 s at
+  the same 720p size, which makes Chrome measure again (it only measures up to a cap above its current estimate:
+  1080p's 4 Mbit/s left estimates of 4.2–4.3 stuck, 3 calls in 30 on CI); the usual rule (over 4.5 for 5 s) then decides, so a
+  probe never steps up by itself. From 10 s in, at most 3 times a call (each 20 s, then 40 s, after the last ended),
+  stopped early when the estimate leaves that range or goes missing. Never on a phone, on a relay (or before the route
+  is known), on a connection under the 720p cap, after a step down in this call, or once the camera refused 1080p. At
+  most (6 − 2.5) Mbit/s × 3 s ≈ 1.3 MB more each time, under 4 MB a call, directly between your browsers (free).
+  A relay would bill for those bytes, so probes skip it.
 - **"Photos aren't affected"** is added to the bars' note only on Shoot, where photos are taken (was every
   photobooth step, #36); elsewhere the note just names whose connection it is.
 - **Testing aid:** on the development server only, `localStorage["magnolia:dev:uploadMbps"]` pretends your upload
@@ -858,6 +869,27 @@ are off.
 - **The privacy page** (`/privacy`): four lines in the owner's words, no contact details, linked only from the home
   page, under the version.
 
+### Since #84 (no flaky tests)
+
+Fixing every flaky test at its cause (`docs/specs/84-no-flakes-faster-ci.md`) found these in the app:
+
+- **A quiet seat at the second Ready (M2).** If your partner's connection had gone quiet (nothing heard for 90 s, not
+  yet closed) when the second Ready arrived, both Readys were kept but nothing started, and nothing checked again.
+  The room now remembers each connection's last Ready it holds (`lastReady`) and, after any message and after
+  sitting back down, checks both-Ready again (`recheckReady`) with exactly those Readys, each checked against the
+  current step like any Ready. So a returning partner can't start anything the other didn't agree to, and it starts
+  once. No alarm, no new message, no storage write unless a step moves on.
+- **Quick changes the room refused are sent again.** The room takes a pick, a layout, a style, a colour, a game's
+  settings or your local time at most once per 250 ms per person, timed by when each arrives. The browser now counts
+  that gap from when a change really leaves, and a change refused as too quick goes again after the gap (the latest
+  only, at most 3 times). The games' settings (Colour Match, Dialed In, Stacked) used to be sent straight away, so of
+  two quick clicks your partner saw the first; your local time was dropped without a word. Both are now paced and
+  resent like the others, and the room says "too quickly" for them (`about: "settings"` or `"time"`).
+- **A call starts at full size** ("keep the size" from the first frame, not from when it connects), and **a saved
+  Doodle is only the picture** (Firefox added a private chunk that differed per page).
+- **On a phone the connection note fits its tile** (at most the tile's width less its margins), instead of running
+  off the screen on a narrow tile.
+
 ## 9. Testing
 
 [`docs/TESTING.md`](TESTING.md): unit, component, Workers-runtime integration, e2e in 4 browsers, accessibility,
@@ -882,6 +914,14 @@ In a fast room the room keeps a game clock (`origin + (real − origin) × speed
 game moment, and sets its alarms back on the real clock; limits, staleness, the photobooth and the 8-hour cap stay
 real. At real speed every game time is the real time, exactly as before. Each game keeps one real-speed game in
 Chrome (Decision 4 of the spec), plus the real-speed timing tests.
+
+### No retries, a quarantine, shards by time (#84)
+
+On CI a browser test gets one retry, and a test that needed it fails the run. A test that can't be fixed in the PR
+that finds it can go in a quarantine list for at most 7 days; a unit test fails every PR once one expires. The
+browser shards are balanced by measured time (`apps/web/e2e/shards.ts`, `durations.json`) on 7 machines plus 2 for
+the camera and sound lane; the screenshot comparisons run in the unit job; the iPhone lane runs at the iPhone's own
+size. Details in TESTING.md.
 
 ### Deploy checklist (from the 5-question review)
 
@@ -1214,3 +1254,9 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 261 | Clear and Paper agreed over the direct channel, refereed by the host and checked by the guest                                         | Through the room, as Finish                                               | Ordered with the strokes, so both pages clear at the same point; the room never sees them (cost 0)                                                                                         |
 | 262 | Finish, Keep drawing and Lobby as room Readys naming their screen                                                                     | Over the channel                                                          | They change the room's screen: a reload lands on the right one; about 6 messages a session                                                                                                 |
 | 263 | `doodle_done` from the host only, counts and the paper                                                                                | Both browsers; the drawing's colours                                      | One per last look; nothing about what was drawn (#52)                                                                                                                                      |
+| 264 | A quiet seat heard from again re-checks both-Ready with the Readys the room holds                                                     | A timer; ask both to press again                                          | No alarm or new message; only what both agreed to counts (#84 M2)                                                                                                                          |
+| 265 | Games' settings and local time paced and resent after the room's 250 ms gap, the latest only                                          | A shorter room gap; drop them                                             | Two quick clicks lost the second; same as picks and layouts since #75                                                                                                                      |
+| 266 | A call stuck at 720p raises its cap to 6 Mbit/s for 3 s, at most 3 times a call, so Chrome measures again                             | Lower the 4.5 Mbit/s step-up; leave it                                    | Chrome's estimate settles once and stays; a lower step-up only makes it rarer (the owner, #84)                                                                                             |
+| 267 | On CI one retry that fails the run, and a 7-day quarantine enforced by a unit test                                                    | Two retries; no quarantine                                                | A flake is a bug to fix, never hidden (#84)                                                                                                                                                |
+| 268 | Browser shards balanced by measured time, from a checked-in file                                                                      | Playwright's count-based shards                                           | One machine got 6 minutes and another 2 (#84)                                                                                                                                              |
+| 269 | The iPhone lane at the iPhone's size: smoke and @phone tests                                                                          | Laptop-size tests on the iPhone engine                                    | At a laptop's size it was Safari again (#84)                                                                                                                                               |

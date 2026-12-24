@@ -150,6 +150,18 @@ describe("#80 P28, D14: doodle_done, one per last look, from the host", () => {
     expect(events("doodle_done")).toHaveLength(2);
   });
 
+  it("replay: the host reloading on the last look sends nothing again (it was counted when it opened)", async () => {
+    setDoodleStatsSource(() => STATS);
+    const s = new RoomStats(() => now);
+    s.welcome({ you: host, boothId: BOOTH, openedAt: 1000, at: 2000 });
+    const before = room("done");
+    s.update({ ...before, phase: "connecting" } as unknown as RoomState, before);
+    s.update(before, room("done"));
+    await flush();
+    expect(events("doodle_done")).toHaveLength(0);
+    expect(events("activity_finished")).toHaveLength(0);
+  });
+
   it("the paper's names: each of the six", async () => {
     const names: string[] = [];
     for (const tone of ["white", "night"] as const)

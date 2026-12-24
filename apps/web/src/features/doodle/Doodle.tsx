@@ -818,16 +818,33 @@ export function Doodle({
   const lookUrl = useRef<string | null>(null);
   const lookRun = useRef(0);
   useEffect(() => {
-    lookRef.current = () => {
+    // One picture at a time (a 1600 × 1200 PNG takes a moment): changes while one is made ask for one more, once.
+    let making = false;
+    let again = false;
+    const make = () => {
+      if (making) {
+        again = true;
+        return;
+      }
+      making = true;
+      again = false;
       const run = ++lookRun.current;
-      void engine.savePng().then((blob) => {
-        if (run !== lookRun.current || !doneRef.current) return;
-        const url = URL.createObjectURL(blob);
-        if (lookUrl.current) URL.revokeObjectURL(lookUrl.current);
-        lookUrl.current = url;
-        setLookSrc(url);
-      });
+      void engine
+        .savePng()
+        .then((blob) => {
+          if (run !== lookRun.current || !doneRef.current) return;
+          const url = URL.createObjectURL(blob);
+          if (lookUrl.current) URL.revokeObjectURL(lookUrl.current);
+          lookUrl.current = url;
+          setLookSrc(url);
+        })
+        .catch(() => {})
+        .finally(() => {
+          making = false;
+          if (again && doneRef.current) make();
+        });
     };
+    lookRef.current = make;
   }, [engine]);
   useEffect(() => {
     // Keep drawing: the page's canvas is a new one, drawn now (not left blank until the next change).

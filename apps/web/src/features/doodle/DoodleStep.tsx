@@ -100,8 +100,8 @@ export default function DoodleStep({
 
 const noSubscribe = () => () => {};
 
-/** The room's side of Doodle's Finish and last look, from its booth (undefined when it isn't on Doodle). */
-function doodleRoom(
+/** The room's side of Doodle's Finish and last look, from its booth (undefined off Doodle). Exported for tests. */
+export function doodleRoom(
   state: RoomState | null,
   connection: RoomConnection | null,
 ): DoodleRoom | undefined {

@@ -1,6 +1,12 @@
 import { COLOURS, contrast, WHITE_PAPER, type Paper } from "@magnolia/shared";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { track } from "@/lib/analytics";
+
+vi.mock("@/lib/analytics", async (real) => ({
+  ...(await real<typeof import("@/lib/analytics")>()),
+  track: vi.fn(),
+}));
 import { Doodle, type DoodleProps, type DoodleRoom } from "./Doodle";
 import type { DoodleSyncLike, DoodleView, PageEngineLike } from "./types";
 
@@ -283,6 +289,38 @@ describe("#80 P24: the last look", () => {
     await vi.waitFor(() => expect(engine.savePng.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it("cost: only the newest picture is kept (the one before is let go); leaving lets go of the last", async () => {
+    const { set, unmount } = setup({}, { room: room({ screen: "done" }) });
+    const img = await screen.findByRole("img", { name: "What you drew together" });
+    const first = img.getAttribute("src")!;
+    set({ entries: [{ seq: 1, id: 5, by: "guest", a: { k: "clear" } } as never] });
+    await vi.waitFor(() => expect(img.getAttribute("src")).not.toBe(first));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(first);
+    const second = img.getAttribute("src")!;
+    unmount();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(second);
+  });
+
+  it("cost and attack: a flood of changes on the last look makes one picture at a time, and one more after (never a pile)", async () => {
+    const { engine, set } = setup({}, { room: room({ screen: "done" }) });
+    await screen.findByRole("img", { name: "What you drew together" });
+    // The next picture is slow (a 1600 × 1200 PNG takes a moment on a phone) while 50 changes arrive.
+    let finish: (b: Blob) => void = () => {};
+    engine.savePng.mockImplementation(() => new Promise<Blob>((r) => (finish = r)));
+    const before = engine.savePng.mock.calls.length;
+    for (let i = 1; i <= 50; i++)
+      set({ entries: [{ seq: i, id: i, by: "guest", a: { k: "clear" } } as never] });
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(engine.update.mock.calls.length).toBeGreaterThan(1);
+    // Budget: one in progress; the rest wait as a single "once more".
+    expect(engine.savePng.mock.calls.length - before).toBe(1);
+    engine.savePng.mockImplementation(async () => new Blob(["png"], { type: "image/png" }));
+    await act(async () => finish(new Blob(["png"], { type: "image/png" })));
+    await vi.waitFor(() => expect(engine.savePng.mock.calls.length - before).toBe(2));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(engine.savePng.mock.calls.length - before).toBe(2);
+  });
+
   it("Save saves the picture (the page's own 1600 × 1200 PNG); no toast on the last look (the mockup's toasts sit on the page)", async () => {
     const { engine } = setup({}, { room: room({ screen: "done" }) });
     await screen.findByRole("heading", { name: "Your Doodle" });
@@ -290,6 +328,22 @@ describe("#80 P24: the last look", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(engine.savePng.mock.calls.length).toBe(calls + 1));
     expect(screen.queryByText("Saved as a picture (1600×1200)")).toBeNull();
+  });
+
+  it("P28: Save on the last look is a keepsake, a picture (Doodle's)", async () => {
+    setup({}, { room: room({ screen: "done" }) });
+    await screen.findByRole("heading", { name: "Your Doodle" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() =>
+      expect(track).toHaveBeenCalledWith("keepsake_saved", { activity: "draw", format: "picture" }),
+    );
+  });
+
+  it("the last look never shows Finish's lines (a Ready there is Keep drawing's or Lobby's)", async () => {
+    setup({}, { room: room({ screen: "done", finish: { me: true, partner: true } }) });
+    await screen.findByRole("heading", { name: "Your Doodle" });
+    expect(screen.queryByText(/to agree to finish/)).toBeNull();
+    expect(screen.queryByText(/wants to finish/)).toBeNull();
   });
 
   it("Keep drawing and Lobby go to the room; pressed again takes it back", async () => {

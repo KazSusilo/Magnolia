@@ -6,7 +6,7 @@ import { silence } from "./silentAudio";
  * #83 Doodle part 3's end in real browsers (docs/specs/80-doodle.md P21, P24, P28; written before the screen was
  * joined to the room): Finish needs both (a pressed one lilac "Not yet"), the last look with Save, Keep drawing back to
  * the same page, Lobby, and the stats seen by the local stand-in (never PostHog), with nothing drawn in them. Two
- * people, real servers, no camera. The @smoke test runs in every browser; the @game ones in Chrome (#75's lanes).
+ * people, real servers, no camera. All @game (Chrome; #75: Doodle's one @smoke test is doodle80's two people drawing).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -93,7 +93,7 @@ async function finishBoth(page: Page, sam: Page) {
 test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw" }, () => {
   test(
     "P21, P24: Finish asked and agreed, the last look on both (the picture, Save), then Lobby, both",
-    { tag: "@smoke" },
+    { tag: "@game" },
     async ({ page, browser }) => {
       const sam = await inDoodle(page, browser);
       await stroke(page);
@@ -159,8 +159,23 @@ test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw"
     async ({ page, browser }) => {
       const sam = await inDoodle(page, browser);
       await stroke(page);
+      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(200);
+      const alexOnly = await inked(page);
       await stroke(sam, 0.3, 0.7, 0.7, 0.8);
-      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(200);
+      // (Sam's line has reached the host, who counts it, before Finish.)
+      await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(alexOnly);
+      // Night, lined, asked by Sam and agreed: this test's own doodle_done (other tests finish at the same time).
+      await sam.bringToFront();
+      await sam.getByRole("button", { name: "Paper" }).click();
+      await sam.getByRole("button", { name: "Night" }).click();
+      await sam.getByRole("button", { name: "Lined" }).click();
+      await sam.getByRole("button", { name: "Change the paper" }).click();
+      await page.bringToFront();
+      await page.locator("[data-ask]").getByRole("button", { name: "Agree" }).click();
+      for (const p of [page, sam])
+        await expect(
+          p.getByText("Changed the paper to Night, lined for both of you"),
+        ).toBeVisible();
       await finishBoth(page, sam);
       await page.bringToFront();
       const download = page.waitForEvent("download");
@@ -171,20 +186,33 @@ test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw"
       await expect
         .poll(
           async () => {
-            const done = (await all()).filter((e) => e.event === "doodle_done");
+            const done = (await all()).filter(
+              (e) => e.event === "doodle_done" && e.properties?.paper === "night-lined",
+            );
             booth = String(done.at(-1)?.properties?.booth ?? "");
             return done.length;
           },
           { timeout: 15_000 },
         )
         .toBeGreaterThan(0);
-      const mine = (await all()).filter((e) => e.properties?.booth === booth);
+      const ofBooth = async () => (await all()).filter((e) => e.properties?.booth === booth);
+      // (Each event is sent on its own: Save's may land after the last look's.)
+      await expect
+        .poll(
+          async () =>
+            (await ofBooth()).some(
+              (e) => e.event === "keepsake_saved" && e.properties?.format === "picture",
+            ),
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+      const mine = await ofBooth();
       const done = mine.filter((e) => e.event === "doodle_done");
       expect(done).toHaveLength(1);
       expect(done[0]!.properties).toMatchObject({
         actions: "1-1",
         pictures: "0-0",
-        paper: "white",
+        paper: "night-lined",
         clears: 0,
       });
       expect([0, 1, 2]).toContain(done[0]!.properties?.minutes);
@@ -192,9 +220,6 @@ test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw"
       expect(
         mine.filter((e) => e.event === "activity_finished").map((e) => e.properties?.activity),
       ).toContain("draw");
-      expect(
-        mine.some((e) => e.event === "keepsake_saved" && e.properties?.format === "picture"),
-      ).toBe(true);
       // Nothing about the drawing, the room or who: no colours, codes or names in any of them.
       const text = JSON.stringify(mine);
       expect(text).not.toMatch(/#[0-9a-f]{6}/i);

@@ -151,6 +151,14 @@ describe("#38 P2: how fast the browser says it can send", () => {
 });
 
 describe("#38 P12: keep the size at the start (full size, squeezed harder, instead of shrunk)", () => {
+  it("#84 P2 (quality38 on CI): a new link keeps the size from its very first parameters, before it connects (the encoder starts at full size; it used to start shrinkable and stay at 180p on a busy machine)", async () => {
+    const { pc } = setup();
+    await flush();
+    expect(pc.connectionState).toBe("new");
+    expect(pc.params.degradationPreference).toBe("maintain-resolution");
+    expect(sent(pc).scaleResolutionDownBy).toBe(1.5); // (720p from the 1080p camera, as before)
+  });
+
   it("on: the video keeps its size; off: the browser's usual way (smooth first)", async () => {
     const { link, pc } = setup();
     link.setKeepSize(true);

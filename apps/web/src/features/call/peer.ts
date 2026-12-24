@@ -92,8 +92,13 @@ export class PeerLink {
   private closed = false;
   /** The size the call is sent at (#38): 720p to start, 1080p when the upload has room. */
   private size: CallSize = 720;
-  /** Keep the picture at full size, squeezed harder rather than shrunk (#38 P12: the first seconds). */
-  private keepSize = false;
+  /**
+   * Keep the picture at full size, squeezed harder rather than shrunk (#38 P12: the first seconds). #84: on from the
+   * link's very first parameters, before any frame is made (call.ts turns it off 10 s after the call connects). It used
+   * to be switched on only once connected, the instant the frames start: on a busy machine the encoder won, started
+   * shrinkable at the low starting rate and stayed at 180p (quality38 on CI).
+   */
+  private keepSize = true;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
   /** Which of our tracks is on each slot. */

@@ -330,6 +330,42 @@ describe("#80 P24: the last look", () => {
     expect(screen.queryByText("Saved as a picture (1600×1200)")).toBeNull();
   });
 
+  it("P21: Finish needs your partner (as Clear and Paper): off while the drawing isn't connected; yours can still be taken back (review L4)", () => {
+    const off = {
+      requests: {
+        clear: { mine: false, theirs: false },
+        paper: { mine: null, theirs: null },
+        ready: false,
+      },
+    } as Partial<DoodleView>;
+    const { rerender, sync, engine } = setup(off, { room: room() });
+    expect(finishBtn()).toBeDisabled();
+    expect(finishBtn()).toHaveAttribute("title", "Your partner needs to be here");
+    const again = (r: DoodleRoom) =>
+      rerender(
+        <Doodle
+          sync={sync}
+          engine={engine}
+          partnerName=""
+          colours={{ mine: MINE, theirs: THEIRS }}
+          cameras={{ you: <div />, partner: <div /> }}
+          room={r}
+        />,
+      );
+    const pressed = room({ finish: { me: true, partner: false } });
+    again(pressed);
+    expect(finishBtn()).toBeEnabled();
+    fireEvent.click(finishBtn());
+    expect(pressed.onFinish).toHaveBeenCalledWith(false);
+    // Your partner's Finish: Agree waits for the drawing too (both last looks the same); Not now doesn't.
+    const theirs = room({ finish: { me: false, partner: true } });
+    again(theirs);
+    const ask = document.querySelector("[data-ask]") as HTMLElement;
+    expect(within(ask).getByRole("button", { name: "Agree" })).toBeDisabled();
+    fireEvent.click(within(ask).getByRole("button", { name: "Not now" }));
+    expect(theirs.onFinish).toHaveBeenCalledWith(false);
+  });
+
   it("P28: Save on the last look is a keepsake, a picture (Doodle's)", async () => {
     setup({}, { room: room({ screen: "done" }) });
     await screen.findByRole("heading", { name: "Your Doodle" });

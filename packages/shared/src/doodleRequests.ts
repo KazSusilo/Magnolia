@@ -69,7 +69,7 @@ export class DoodleRequests {
   readonly role: Role;
   readonly page: number;
   private nextId: number;
-  /** The partner's ask ids only grow: the last one seen. */
+  /** The partner's ask ids only grow (on one connection): the last one seen. */
   private lastTheirs = 0;
   private mine: Record<RequestKind, Req | null> = { clear: null, paper: null };
   private theirs: Record<RequestKind, Req | null> = { clear: null, paper: null };
@@ -249,6 +249,8 @@ export class DoodleRequests {
 
   /** The channel dropped, my partner left, or the page changed: every request goes (each browser its own copy). */
   drop() {
+    // (A new connection may be a reloaded partner, its ids starting anywhere: they only grow within one. Review H1.)
+    this.lastTheirs = 0;
     for (const k of KINDS) {
       this.mine[k] = null;
       this.theirs[k] = null;

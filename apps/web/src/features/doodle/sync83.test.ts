@@ -262,7 +262,10 @@ describe("#83 P21: a modified host, and spam", () => {
     expect(w.guest.sync.getView().requests.paper.mine).toEqual(NIGHT);
     await pump(1000);
     expect(w.guest.sync.request({ k: "paper", paper: NIGHT_GRID })).toBe("ok");
-    await pump();
+    // (It leaves 1.25 s after the first: asks go at least that far apart, review M1.)
+    await pump(100);
+    expect(texts(w.guest.ch).filter((m: DoodleMessage) => m.t === "ask")).toHaveLength(1);
+    await pump(200);
     expect(texts(w.guest.ch).filter((m: DoodleMessage) => m.t === "ask")).toHaveLength(2);
     // An Agree, Not now or Cancel is never held back.
     w.guest.sync.cancel("paper");
@@ -282,6 +285,25 @@ describe("#83 P21: a modified host, and spam", () => {
     ask(12, WHITE);
     await pump(0);
     expect(w.guest.sync.getView().cutOff).toBe(true);
+  });
+});
+
+describe("#83 P12: honest asks behind a busy channel (review M1)", () => {
+  it("asks 1.1 s apart, queued behind 60 strokes: none dropped, never cut off; the newest of each shows", async () => {
+    const w = await joined();
+    // (Past the catch-up: 60 strokes go at most 20 a second, so the guest's outbox holds them about 3 s.)
+    for (let i = 0; i < 60; i++) tap(w.guest, 0.1 + i / 100);
+    await pump(0);
+    expect(w.guest.sync.request({ k: "paper", paper: NIGHT })).toBe("ok");
+    await pump(1100);
+    expect(w.guest.sync.request({ k: "paper", paper: NIGHT_GRID })).toBe("ok");
+    await pump(1100);
+    expect(w.guest.sync.request({ k: "clear" })).toBe("ok");
+    for (let i = 0; i < 10; i++) await pump(1000);
+    expect(w.host.sync.getView().cutOff).toBe(false);
+    expect(w.host.sync.getView().requests.paper.theirs).toEqual(NIGHT_GRID);
+    expect(w.host.sync.getView().requests.clear.theirs).toBe(true);
+    expect(await same(w)).toHaveLength(60);
   });
 });
 

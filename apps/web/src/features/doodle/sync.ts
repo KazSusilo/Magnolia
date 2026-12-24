@@ -74,6 +74,8 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const IHDR = [0x49, 0x48, 0x44, 0x52];
 /** Live batches go at most this often (20 a second). */
 const LIVE_GAP_MS = 1000 / LIMITS.doodleLiveMessagesPerSecond;
+/** Asks leave at least this far apart: 1 a second, and a quarter of a second for the network's unevenness (M1). */
+const ASK_GAP_MS = 1250;
 const POINTER_GAP_MS = 1000 / LIMITS.doodlePointerPerSecond;
 /**
  * Before the device copy has loaded (a moment), what arrives waits, up to an honest catch-up's worth: the hello, a
@@ -196,6 +198,8 @@ export class DoodleSync implements DoodleSyncLike {
   private stallTimer: ReturnType<typeof setTimeout> | null = null;
   private outbox: Out[] = [];
   private draining = false;
+  /** When my last ask left (asks leave at least ASK_GAP_MS apart). */
+  private askOutAt = -Infinity;
   private wakers = new Set<() => void>();
   private incoming: IncomingPage | null = null;
   private pixelsIn: IncomingPixels | null = null;
@@ -494,7 +498,6 @@ export class DoodleSync implements DoodleSyncLike {
   private takeReq(m: RequestMessage) {
     // (Only once we've both caught up: an honest partner asks only then.)
     if (!this.ledger.joined()) return void this.count("live");
-    if (m.t === "ask" && this.count("request") !== "ok") return;
     const r = this.requests.receive(m);
     if (r.rejected && this.count("live") === "cut") return;
     this.handle(r);
@@ -895,6 +898,9 @@ export class DoodleSync implements DoodleSyncLike {
       case "no":
       case "cancel":
         if (m.p !== this.page) return void this.count("live");
+        // (1 ask a second, counted as it arrives: one waiting behind fills isn't counted again when it goes on.
+        // Review M1.)
+        if (m.t === "ask" && this.ledger.joined() && this.count("request") !== "ok") return;
         return this.land({ req: m });
       case "page": {
         const verdict = this.count("catchUp");
@@ -1118,6 +1124,16 @@ export class DoodleSync implements DoodleSyncLike {
         if (item.m.t === "act" && !this.actionAllowed(item.m.a, item.free === true)) {
           await this.sleep(LIVE_GAP_MS);
           continue;
+        }
+        // An ask leaves at least ASK_GAP_MS after the last (asks that waited behind actions don't go back to back:
+        // my partner's browser counts 1 a second as they arrive. Review M1).
+        if (item.m.t === "ask") {
+          const wait = this.askOutAt + ASK_GAP_MS - this.deps.now();
+          if (wait > 0) {
+            await this.sleep(wait);
+            continue;
+          }
+          this.askOutAt = this.deps.now();
         }
         this.outbox.shift();
         ch.send(encodeDoodleMessage(item.m));

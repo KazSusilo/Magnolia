@@ -717,6 +717,23 @@ describe("#83 P21: everything dropped when it waits for nothing", () => {
   });
 });
 
+describe("#83 P21: after a reload (review H1)", () => {
+  it("the partner reloads and its ids start lower: its asks still show (ids only grow within one connection)", () => {
+    const host = new DoodleRequests({ role: "host", page: PAGE, firstId: 1 });
+    // Before: the guest's ids were high.
+    host.receive({ t: "ask", p: PAGE, id: 900_000, what: { k: "clear" } });
+    host.receive({ t: "cancel", p: PAGE, id: 900_000 });
+    // The guest's tab reloads (a new channel, so the old one drops), and its new start is lower.
+    host.drop();
+    const r = host.receive({ t: "ask", p: PAGE, id: 12, what: { k: "clear" } });
+    expect(r.rejected).toBeUndefined();
+    expect(host.shown().clear.theirs).toBe(true);
+    // Within the new connection, an id that goes back is still ignored.
+    host.receive({ t: "ask", p: PAGE, id: 13, what: { k: "paper", paper: NIGHT } });
+    expect(host.receive({ t: "ask", p: PAGE, id: 12, what: { k: "clear" } }).rejected).toBeTruthy();
+  });
+});
+
 describe("#83 P12: 1 ask a second, 3 cut off (the meter's request allowance)", () => {
   it("P12: 1 ask a second is fine; a second within the second is over; past twice it (3) cuts off; after the second, fine", () => {
     let t = 0;

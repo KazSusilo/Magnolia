@@ -112,7 +112,7 @@ export interface ToolbarProps {
   fit: () => void;
   /** What's switched off in this part (shown, disabled). */
   unavailable?: readonly Unavailable[];
-  /** #83 D11: your partner isn't connected: Clear and Paper are disabled, titled "Your partner needs to be here". */
+  /** #83 D11: your partner isn't connected: Clear, Paper and Finish (P21) are disabled, titled "Your partner needs to be here". */
   needPartner?: boolean;
 }
 
@@ -287,7 +287,9 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
     <button
       type="button"
       aria-pressed={p.finishPressed}
-      disabled={off("finish")}
+      // (Finish needs your partner too, P21; a pressed one can always be taken back.)
+      disabled={off("finish") || (p.needPartner && !p.finishPressed)}
+      {...(p.needPartner && !p.finishPressed ? { title: NEED_PARTNER } : {})}
       onClick={p.onFinish}
       className={`${p.finishPressed && p.notYet === "lilac" ? button.secondary : button.primary} ${phone ? "h-8" : "h-10"} min-w-0 flex-1 px-2 py-0 text-sm whitespace-nowrap`}
     >

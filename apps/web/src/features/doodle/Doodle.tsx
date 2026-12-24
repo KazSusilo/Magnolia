@@ -807,8 +807,9 @@ export function Doodle({
   const pickPaper = useCallback(
     (p: Paper) => {
       const now = sync.getView().paper;
-      if (!(p.tone === now.tone && p.pattern === now.pattern)) setPop(null);
-      sync.request({ k: "paper", paper: p });
+      // (Too soon after your last ask, "busy": the pop-over stays, your pick in it, to ask again. Review L3.)
+      const r = sync.request({ k: "paper", paper: p });
+      if (r !== "busy" && !(p.tone === now.tone && p.pattern === now.pattern)) setPop(null);
     },
     [sync],
   );
@@ -1284,6 +1285,7 @@ export function Doodle({
       pal={THEM}
       onAgree={() => room!.onFinish(true)}
       onNotNow={() => room!.onFinish(false)}
+      agreeOff={!sv.requests.ready}
     />
   ) : null;
   const notices = [

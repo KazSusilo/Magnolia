@@ -183,6 +183,7 @@ export function AskedLine({
   pal,
   onAgree,
   onNotNow,
+  agreeOff,
 }: {
   /** "Your partner", or their name. */
   who: string;
@@ -190,6 +191,8 @@ export function AskedLine({
   pal: Palette;
   onAgree: () => void;
   onNotNow: () => void;
+  /** Agree off, titled "Your partner needs to be here" (Finish's, while the drawing isn't connected). */
+  agreeOff?: boolean;
 }) {
   return (
     <Chip ask={pal}>
@@ -205,6 +208,8 @@ export function AskedLine({
           type="button"
           className={`${button.primary} h-8 px-3 py-0 text-sm`}
           onClick={onAgree}
+          disabled={agreeOff}
+          {...(agreeOff ? { title: "Your partner needs to be here" } : {})}
         >
           Agree
         </button>

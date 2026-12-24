@@ -336,6 +336,19 @@ describe("#83 P21, D11: Clear and Paper", () => {
     expect(screen.getByRole("button", { name: "Asked" })).toBeDisabled();
   });
 
+  it("P12: asked within a second of your last ask (busy): the pop-over stays open with your pick, to ask again (review L3)", () => {
+    const { sync } = setup();
+    sync.request.mockReturnValueOnce("busy" as never);
+    fireEvent.click(screen.getByRole("button", { name: "Paper" }));
+    fireEvent.click(screen.getByRole("button", { name: "Night" }));
+    fireEvent.click(screen.getByRole("button", { name: "Grid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change the paper" }));
+    expect(document.querySelector("[data-pop=paper]")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Change the paper" }));
+    expect(sync.request).toHaveBeenLastCalledWith({ k: "paper", paper: NIGHT_GRID });
+    expect(document.querySelector("[data-pop=paper]")).toBeNull();
+  });
+
   it("P21: picking the paper you already have, while yours waits, takes it back", () => {
     const { sync } = setup(withReq({ paper: { mine: NIGHT_GRID, theirs: null } }));
     fireEvent.click(screen.getByRole("button", { name: "Paper" }));

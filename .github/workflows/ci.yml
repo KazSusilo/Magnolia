@@ -254,7 +254,7 @@ jobs:
   proof84:
     name: "TEMPORARY #84 proof: ${{ matrix.name }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     container:
       image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
     strategy:
@@ -264,11 +264,11 @@ jobs:
           - name: phone connection note x5
             list: "true"
             run: '--project=chromium-media --project=firefox-media "--grep=#84: on a phone" --repeat-each=5'
-          - name: 1080p step-up beside Firefox x10
+          - name: 1080p step-up beside Firefox x30
             list: "true"
-            run: '--project=chromium-media --project=firefox-media "--grep=steps up to 1080p|P46" --repeat-each=10'
-          - name: camera lane 1/2 x3
-            list: node e2e/shards.ts list 1 2 shard.txt --per-project --project=chromium-media --project=firefox-media
+            run: '--project=chromium-media --project=firefox-media "--grep=steps up to 1080p|P46" --repeat-each=30'
+          - name: camera lane 2/2 x3
+            list: node e2e/shards.ts list 2 2 shard.txt --per-project --project=chromium-media --project=firefox-media
             run: --test-list=shard.txt --project=chromium-media --project=firefox-media --repeat-each=3
     steps:
       - uses: actions/checkout@v7

@@ -745,3 +745,92 @@ waits for messages is a hang to find, not a budget to raise.
 
 There's no separate speed lane: nothing here needs a real-speed number that the work bound doesn't already promise.
 The time budgets above are only so a heavy test isn't cut off, never what a test checks.
+
+## No retries, a quarantine, and shards by time (#84)
+
+**Retries: one, and it fails the run.** On CI each browser test gets one retry (`retries: 1`), and
+`failOnFlakyTests` turns the run red when a test needed it: a flake is a bug to find, never something a retry hides.
+The first failure's trace is kept (`trace: "retain-on-first-failure"`), so a test that passed on its retry still shows
+why it failed. On the laptop, none. No lane has its own retries (`lanes75.test.ts` checks all of this).
+
+**The quarantine, an escape hatch with an expiry.** When a flaky test can't be fixed in the PR that finds it, it goes in
+`apps/web/e2e/quarantine.ts`: the test's full name (as Playwright names it: file › describe › title), the GitHub issue
+tracking its fix, the day it was added and the day it expires, **at most 7 days later**. A quarantined test is skipped in
+the required browser jobs and runs in its own job (not required, only when the list isn't empty) 5 times over with no
+retries, so how flaky it still is stays measured. `apps/web/src/quarantine84.test.ts` (in `pnpm check`, so on every
+PR) fails once any entry is past its expiry, more than 7 days long, added in the future, without a link to one of this
+repo's issues, listed twice, or naming a test Playwright doesn't list (renamed or gone). Use it rarely: the list is
+empty almost always, and nothing stays in it past a week. Taking a test out is deleting its line.
+
+**Shards by time.** Playwright splits a run into shards by counting tests, so one machine got 6 minutes of work and
+another 2. `apps/web/e2e/shards.ts` gives each CI machine its share by time instead, from the times in
+`apps/web/e2e/durations.json` (each test's median seconds on CI, skipped ones included): longest first, each to the
+machine with the least so far, the same answer on every machine, every test exactly once (tests a line of the list
+would pick together go together). A test not timed yet still runs, counted at its browser's median. The camera and
+sound lane is balanced per browser: each machine runs one Chrome and one Firefox test at a time, so both get their
+share. `apps/web/src/shards84.test.ts` checks every test is in exactly one shard (by Playwright's own matching), the
+balance, the untimed and the tie cases, and that the times file is fresh (at most 10% of tests untimed).
+**Refresh the times** after a green CI run, when many tests were added or changed: `pnpm --filter @magnolia/web
+e2e:durations <run id>` (it downloads that run's reports with `gh` and rewrites the file; commit it).
+
+**The iPhone at its own size.** 23 test files set a 1280 × 800 window (`test.use(laptopSize)`, `e2e/fixtures.ts`); on
+the iPhone lane that made it Safari again at a laptop's size. There only their `@smoke` and `@phone` tests run now, at
+the phone's own size, with the partner on the same phone (`partnerContext`). The games' smoke tests are new phone-size
+coverage; at that size a page may scroll down, but never sideways. `@phone` keeps the phone-size tests in those files
+(the pages' picture loops on a phone, the phone lobby and tag menu, Random's roll) and a new one: on a touchscreen a
+tap leaves no hover lift or tint behind (`polishR5`), which was the touch branch of the laptop-size hover checks.
+**What only laptop sizes check now** (a known gap): the iPhone engine no longer runs the laptop-size tests'
+flows (Doodle's pictures and pixels, the lobby's tabs, the polish rounds' laptop layouts). Safari runs them all.
+
+**Chrome only, by tag.** `@game` (each game's long tests, #75) and `@chrome`: only Random's two "can land on it"
+rolls (`live66`, `live73`), where Random lands being the room's decision, tested in the room's own tests. The roll
+itself shows in every browser (`live58`'s P15, `@phone` too). The lane check fails on any other `@chrome` test, on a
+test that runs in Chrome only without a tag, and on Firefox and Safari not running the same tests.
+
+**Waiting for the real thing.** Fixed waits for something to settle are gone where there's an event to wait for:
+`still(locator)` and `settled(page)` wait for the element's or the page's animations to finish (`getAnimations()`,
+endless ones left out), and the pages' picture loops run on Playwright's fake clock (`stopClock`, `tickUntil`)
+instead of their real seconds. The ones that stay say why: a wait that proves something doesn't happen for a while
+(Random keeps the pick until it lands; a stopped picture stays put), a room's deliberate gap (Swap sides, Random's 3 s),
+and Dialed In's fit check while matching (its answer countdown is itself an animation, so "every animation finished"
+would wait out the round).
+
+**The flakes, at their causes** (each reproduced, then shown to hold 10 times over with no retries; WebKit, iPhone and
+the camera lane on CI through a temporary job):
+
+- `polish32r4` (Safari): "Ready" also matched "Not ready", so the test pressed Not ready twice; and the hover and
+  edge were read mid-transition, or on a page Safari wasn't drawing. Exact names, `still()`, the page to the front.
+- `analytics52`, `polishR5`'s Select: Select or Ready was sent before the room's echo of the last change, so it was
+  for the old layout or settings (the room rightly ignored it). The tests wait for the echo on both screens.
+- `lobby67` and `polishR5`'s halo: **the app's bug.** The room takes a pick, a layout, a style, a colour, a game's
+  settings or your local time at most one per 250 ms, measured when each arrives; the website spaced them by when it
+  queued them, and a refused one was lost (the room stayed on the older choice). Now the gap counts from when a change
+  really leaves, and a change refused as too quick goes again after the gap, the latest only.
+- `quality38` (Chrome's camera lane, 180p instead of 720p): **the app's bug.** The call switched to "keep the size"
+  only once connected, so on a busy machine the video started at a low size and stayed there. It starts that way now.
+- `doodle80` (WebKit): the pair was read once at "connected", before the browsers had chosen it, and the candidates
+  before gathering ended. The pair is now polled from the browser's own stats, and the test waits for gathering's end.
+  Then a third way, 1 in 10 on CI: WebKit stops looking for addresses once it's connected, so the second page can
+  connect through the first page's stand-in address without one of its own. The check now asks what's promised: the
+  pair used has the stand-in's address at one end, and no outside address anywhere.
+- `doodle80` in Firefox ("both saves are the same PNG"): Firefox adds a private chunk to a canvas's PNG that differs
+  per page (the pixels were identical). **The app** now saves only the picture's own chunks, so a save is the same
+  picture in every browser.
+- `video.spec`'s Try again (Safari): not caught failing in 51 runs; it now paints a first frame before the fake camera
+  starts and says what it saw when it fails.
+- `deploy44`'s flood tests: they waited up to 45 s for a fresh clock minute. They now flood until the first refusal,
+  noting each answer's minute, and check the limit exactly for the refusal's minute (or within the answers that
+  straddled two minutes).
+- The style tests' clock (seen on this PR's CI): it started at noon on 2026-12-24, which became the past that afternoon,
+  so the runtime ran the room's alarms by itself and ended a session. A year ahead now, as the rule above says.
+- The games' settings (found removing the tests' 300 ms waits): **the app's bug.** Colour Match, Dialed In and Stacked
+  sent a settings change straight away, and the room dropped one that came inside its 250 ms gap, so of two quick
+  clicks your partner saw the first. They're paced and resent like the other choices now, the latest only; your local
+  time too (the room used to drop it without a word; now it says so and the website sends it again).
+- Select before both picks (camera lane, Firefox): one screen pressed Select while the other screen hadn't shown the
+  last pick yet, so the two Selects were for different layouts. The tests wait for "You both picked" on every screen.
+- Get ready on a phone scrolled sideways (camera lane, both browsers, when a busy machine made the connection
+  "okay"): **the app's bug.** The connection note was up to 14rem wide on a tile narrower than that. It's capped at
+  its tile's width now; a test makes the connection weak on purpose so the note always shows.
+- The heavy unit tests (Stacked's rounds, Doodle's sync and area): the three packages now run side by side, so these
+  get explicit time budgets, as the fuzz rule above says, with what they took on CI written next to them.

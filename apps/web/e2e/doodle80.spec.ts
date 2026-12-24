@@ -40,6 +40,10 @@ async function inDoodle(
   await joinBooth(sam, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   for (const p of [page, sam]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+  // #84: Ready only once each screen shows Doodle picked (a Ready names the pick you saw; one for the old pick is rightly
+  // not counted, so the room waited for Sam: seen in Firefox, 1 in 10).
+  for (const p of [page, sam])
+    await expect(p.getByRole("radio", { name: /^Doodle/ })).toBeChecked();
   for (const p of [page, sam]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
@@ -105,13 +109,15 @@ async function noteLink(pages: Record<string, Page>) {
 }
 
 /** How many pairs the page's log has (e2e.ts). */
-const pairsLogged = (p: Page) =>
+const logged = (p: Page, kind: string) =>
   p.evaluate(
-    () =>
+    (kind) =>
       ((window as { __doodleE2E?: Array<Record<string, unknown>> }).__doodleE2E ?? []).filter(
-        (e) => e.kind === "pair",
+        (e) => e.kind === kind,
       ).length,
+    kind,
   );
+const pairsLogged = (p: Page) => logged(p, "pair");
 
 const sheet = (p: Page) => p.getByLabel("The page you both draw on");
 
@@ -176,6 +182,15 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       for (const [who, p] of Object.entries(pages))
         await expect
           .poll(() => pairsLogged(p), { message: `${who}: no pair recorded`, timeout: 10_000 })
+          .toBeGreaterThan(0);
+      // #84: the candidates are read only once each browser has finished finding them (on loopback WebKit can connect
+      // before the stand-in's answer arrives, so a list read at "connected" was sometimes missing it).
+      for (const [who, p] of Object.entries(pages))
+        await expect
+          .poll(() => logged(p, "gathered"), {
+            message: `${who}: never finished finding candidates`,
+            timeout: 10_000,
+          })
           .toBeGreaterThan(0);
       const links = await noteLink(pages);
       // P1: a blank page on both.
@@ -244,12 +259,14 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       await expect.poll(async () => (await inked(sam)) === (await inked(page))).toBe(true);
       expect(await inked(sam)).toBeGreaterThan(0);
       // P7, P13: the same picture on both, 1600 × 1200.
-      const [a, s] = [await save(page), await save(sam)];
+      const a = await save(page);
+      // #84: the notice right after Alex's save (it fades; read after Sam's slower save in Firefox, it was gone).
+      await expect(page.getByText("Saved as a picture (1600×1200)")).toBeVisible();
+      const s = await save(sam);
       expect(a.name).toMatch(/^magnolia-doodle-\d{4}-\d{2}-\d{2}\.png$/);
       expect(a.bytes.subarray(1, 4).toString()).toBe("PNG");
       expect([a.bytes.readUInt32BE(16), a.bytes.readUInt32BE(20)]).toEqual([1600, 1200]);
       expect(Buffer.compare(a.bytes, s.bytes)).toBe(0);
-      await expect(page.getByText("Saved as a picture (1600×1200)")).toBeVisible();
       await sam.context().close();
     },
   );

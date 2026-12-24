@@ -3,8 +3,10 @@ import {
   expect,
   type Browser,
   type BrowserContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
+import { quarantined } from "./quarantine";
 
 /**
  * The human check: every test uses the local stand-in that the test website loads from 127.0.0.1:3199
@@ -31,7 +33,24 @@ export async function newPerson(
  */
 export const FAST_CLOCK = 4;
 
-export const test = base.extend<{ realTurnstile: boolean; fastClock: boolean }>({
+export const test = base.extend<{
+  realTurnstile: boolean;
+  fastClock: boolean;
+  quarantine: void;
+}>({
+  /**
+   * #84 P4: a quarantined test (e2e/quarantine.ts) is skipped here, saying why and until when; with
+   * E2E_QUARANTINE=only (CI's non-required quarantine job) everything else is, so only those run.
+   */
+  quarantine: [
+    async ({}, use, info) => {
+      const q = quarantined(info.titlePath);
+      if (process.env.E2E_QUARANTINE === "only") info.skip(!q, "not quarantined");
+      else if (q) info.skip(true, `quarantined until ${q.expires}: ${q.issue}`);
+      await use();
+    },
+    { auto: true },
+  ],
   realTurnstile: [false, { option: true }],
   fastClock: [false, { option: true }],
   context: async ({ context, realTurnstile, fastClock }, provide) => {
@@ -88,4 +107,20 @@ export async function startPhotobooth(...pages: Page[]) {
   for (const p of pages) {
     await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
   }
+}
+
+/**
+ * #84: waits until every transition and animation on this element has finished (`getAnimations()`, which takes in a
+ * change made just now), however slow the machine: instead of a fixed wait for a hover or a press to settle. Endless
+ * ones (a pulse) are left out: they never finish.
+ */
+export async function still(l: Locator): Promise<void> {
+  await l.evaluate((e) =>
+    Promise.all(
+      e
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => null)),
+    ),
+  );
 }

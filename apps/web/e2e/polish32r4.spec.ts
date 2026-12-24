@@ -1,5 +1,5 @@
 import type { Browser, Locator, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, still, test } from "./fixtures";
 
 /** #32 round 4 in real browsers (written from the spec, P42–P47, before the code). */
 test.use({ viewport: { width: 1280, height: 800 } });
@@ -30,7 +30,7 @@ async function whilePressed(page: Page, l: Locator, check: () => Promise<unknown
   } finally {
     await page.mouse.move(0, 0);
     await page.mouse.up();
-    await page.waitForTimeout(200);
+    await still(l); // #84: released, back where it was (was a fixed 200 ms)
   }
 }
 const settles = <T>(read: () => Promise<T>) => expect.poll(read, { timeout: 2_000 });
@@ -40,7 +40,9 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   browser,
 }) => {
   const sienna = await together(page, browser);
-  const ready = page.getByRole("button", { name: "Ready" });
+  // #84: exactly "Ready" ("Not ready" holds the word too, and a click on it was a second Not ready: CI's "Choose layout
+  // never shows").
+  const ready = page.getByRole("button", { name: "Ready", exact: true });
   expect(await edge(ready)).toBe(4);
   // An action sinks by its edge… (#34 P3b: waits for it to get there, however slow the machine)
   await whilePressed(page, ready, () =>
@@ -63,19 +65,26 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   );
   await ready.click();
   const notReady = page.getByRole("button", { name: "Not ready" });
+  // #84: read once its press has let go and it has turned into Not ready (a read mid-way gave 3.4 px on Safari).
+  await still(notReady);
   expect(await edge(notReady)).toBe(4);
   await notReady.click();
+  // #84: the room has taken it back (the button says Ready again) before anyone presses Ready.
+  await expect(ready).toBeVisible();
   // Hover tint, on Layout (a pill you can hover that isn't yours).
-  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, sienna.page])
+    await p.getByRole("button", { name: "Ready", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
   const grid = page.getByRole("radio", { name: /^Grid/ });
+  // (Safari doesn't run a page's transitions while another is in front: this one to the front first, #75.)
+  await page.bringToFront();
   await grid.hover();
-  await page.waitForTimeout(250);
+  await still(grid); // #84: the tint's transition finished (was a fixed 250 ms)
   // Only with a mouse: a touchscreen (the iPhone lane) never gets a stuck tint after a tap.
   const mouse = await page.evaluate(() => matchMedia("(hover: hover)").matches);
   expect(await style(grid, "filter")).toBe(mouse ? "brightness(0.95)" : "none");
   await page.mouse.move(0, 0);
-  await page.waitForTimeout(250);
+  await still(grid);
   expect(await style(grid, "filter")).toMatch(/none|brightness\(1\)/);
   await sienna.context.close();
 });

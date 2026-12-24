@@ -9,14 +9,28 @@ const realCamera = (browserName: string) => browserName === "chromium" || browse
 
 /** Waits until a tile's <video> is really showing moving pictures. */
 async function expectPlaying(page: Page, testId: string) {
-  await page.waitForFunction(
-    (id) => {
-      const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
-      return !!v && v.readyState >= 2 && v.videoWidth > 0 && !v.paused;
-    },
-    testId,
-    { timeout: 20_000 },
-  );
+  try {
+    await page.waitForFunction(
+      (id) => {
+        const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
+        return !!v && v.readyState >= 2 && v.videoWidth > 0 && !v.paused;
+      },
+      testId,
+      { timeout: 20_000 },
+    );
+  } catch (e) {
+    // #84: say which part never came (video.spec:462 on Safari timed out with nothing to go on).
+    const seen = await page
+      .evaluate((id) => {
+        const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
+        const track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+        return v
+          ? `readyState ${v.readyState}, videoWidth ${v.videoWidth}, paused ${v.paused}, track ${track?.readyState ?? "none"}${track?.muted ? " (muted)" : ""}`
+          : "no video element";
+      }, testId)
+      .catch(() => "the page is gone");
+    throw new Error(`${testId} never played: ${seen}`, { cause: e });
+  }
 }
 
 async function turnOnCamera(page: Page) {
@@ -442,10 +456,14 @@ test.describe("camera problems (every browser)", () => {
         canvas.width = 320;
         canvas.height = 240;
         const ctx = canvas.getContext("2d")!;
-        setInterval(() => {
+        const paint = () => {
           ctx.fillStyle = `hsl(${Date.now() % 360} 80% 60%)`;
           ctx.fillRect(0, 0, 320, 240);
-        }, 50);
+        };
+        // #84: a first frame before the stream exists (a real camera's first frame is never blank; WebKit's stream
+        // from a canvas that hadn't been drawn yet sometimes never started playing: video.spec:462 on CI).
+        paint();
+        setInterval(paint, 50);
         const stream = canvas.captureStream(20);
         w.__streams.push(stream);
         return stream;

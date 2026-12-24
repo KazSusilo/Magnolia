@@ -143,7 +143,8 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   // The countdown.
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
-  await expect(page.getByText("You both picked")).toBeVisible();
+  // #84: on both screens before either Selects (a Select names the layout its screen shows).
+  for (const p of [page, sienna.page]) await expect(p.getByText("You both picked")).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();

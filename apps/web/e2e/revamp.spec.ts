@@ -24,20 +24,18 @@ const panel = (p: Page) => p.getByTestId("pick-panel");
 test.describe("#30 P15: each of you picks", () => {
   // Changed by #30 P22 (round 2): with only the Photobooth available you can't pick differently any more (Coming
   // soon isn't pickable), so "Go to Sam's pick" is covered by the unit tests (revamp30, RoomView.lobby).
-  test("both dots on the Photobooth; Coming soon can't be picked; Ready together starts it (changed by #32 P2: Questions is now Word Chain)", async ({
+  test("both dots on the Photobooth; nothing Coming soon (#83); Ready together starts it (changed by #32 P2: Questions is now Word Chain)", async ({
     page,
     browser,
   }) => {
     const { sam } = await together(page, browser);
     await expect(panel(page)).toContainText("You both picked");
-    // (#61: with the tests' preview switch, Suit Yourself takes Word Chain's place in the lobby: Doodle is the
-    // Coming soon one here.)
-    const questions = sam.page.getByRole("radio", { name: /^Doodle, coming soon/ });
-    await expect(questions).toHaveAttribute("aria-disabled", "true");
-    await questions.click({ force: true });
-    await expect(panel(page)).toContainText("You both picked");
-    await expect(page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAccessibleName(
-      /Sam's pick/,
+    // (#61: Suit Yourself takes Word Chain's place in the lobby; Doodle was the Coming soon one until #83 made it
+    // live. Coming soon not being pickable is the unit tests' now: revamp30.test.tsx's own list.)
+    await expect(sam.page.getByRole("radio", { name: /coming soon/ })).toHaveCount(0);
+    await expect(sam.page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
     );
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
     for (const p of [page, sam.page]) {

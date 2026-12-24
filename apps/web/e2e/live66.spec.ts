@@ -27,7 +27,9 @@ test("P17: the home page: at most 4 a row, split evenly (changed by #73: six car
   expect([top(4), top(5)].every((y) => y === top(3))).toBe(true);
   expect(top(3)).toBeGreaterThan(top(0));
   await expect(cards.nth(3)).toContainText("Dialed In");
-  await expect(cards.nth(5)).toContainText("Coming soon");
+  // (#83: Doodle sixth, live.)
+  await expect(cards.nth(5)).toContainText("Doodle");
+  await expect(cards.nth(5)).not.toContainText("Coming soon");
 });
 
 test("P17–P19: from the home page's card to its page; a room made there starts on Dialed In for both, and plays", async ({
@@ -106,8 +108,9 @@ test("P19: in the lobby, Random can land on it (rolled until it does)", async ({
   await joinBooth(sam, code, "Sam");
   const panel = page.getByTestId("pick-panel");
   const title = panel.getByRole("heading");
-  // (Each roll lands on one of the other three: a miss 2 times in 3, so 40 misses in a row about once in 11
-  // million runs.)
+  // (#83: rolled in Versus, where it is: with Doodle live, All has five others to land on. Each roll in Versus lands
+  // on one of the other three: a miss 2 times in 3, so 40 misses in a row about once in 11 million runs.)
+  await page.getByRole("tab", { name: /^Versus/ }).click();
   for (let i = 0; i < 40; i++) {
     const before = (await title.textContent())!;
     if (before.includes("Dialed In")) break;

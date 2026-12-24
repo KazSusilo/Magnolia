@@ -91,7 +91,7 @@ const LIVE_GAMES = ROOM_ACTIVITIES.filter((a) => a.available && a.id !== "photob
   (a) => a.id,
 );
 /** (#80 held Doodle, then on a preview copy of the site, to the same lanes; #83: it's live, so it's one of them.) */
-const GAMES = LIVE_GAMES;
+const GAMES: string[] = LIVE_GAMES;
 
 describe("#75 P1: the lanes, as Playwright runs them", () => {
   it("positive: each live game's one smoke test in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {

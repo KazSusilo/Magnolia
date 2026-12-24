@@ -226,9 +226,7 @@ describe("#83 P27: the loop's moments", { timeout: 60_000 }, () => {
       hexToRgb(PINK.colour),
     );
     const you = pointers().find((p) => p.tag !== "Partner")!;
-    expect(you.el.querySelector<HTMLElement>("span")!.style.background).toBe(
-      hexToRgb(BLUE.colour),
-    );
+    expect(you.el.querySelector<HTMLElement>("span")!.style.background).toBe(hexToRgb(BLUE.colour));
   });
 });
 
@@ -238,7 +236,9 @@ describe("#83 P27: the script", { timeout: 60_000 }, () => {
     await to(16_320);
     const fill = svg().querySelector("circle[fill='#ffe08a']")!;
     expect(fill).toBeTruthy();
-    const clip = svg().querySelector(`${cssId(fill.parentElement!.getAttribute("clip-path")!)} path`)!;
+    const clip = svg().querySelector(
+      `${cssId(fill.parentElement!.getAttribute("clip-path")!)} path`,
+    )!;
     expect(clip.getAttribute("clip-rule")).toBe("evenodd");
     // (Three shapes: the house, minus the door and the window.)
     expect(clip.getAttribute("d")!.match(/M/g)).toHaveLength(3);
@@ -267,7 +267,8 @@ describe("#83 P27: the script", { timeout: 60_000 }, () => {
       await to(clock + 40);
       const chip = pic().querySelector("[data-angle]");
       if (chip) angles.push(Number(chip.textContent!.replace("°", "")));
-      if (photo() && photo()!.parentElement!.querySelector("[stroke-dasharray]")) handlesSeen = true;
+      if (photo() && photo()!.parentElement!.querySelector("[stroke-dasharray]"))
+        handlesSeen = true;
     }
     expect(handlesSeen).toBe(true);
     expect(angles[0]).toBe(0);
@@ -379,7 +380,18 @@ describe("#83 P27: the hands", () => {
 
   it("a short line still takes at least 140 ms × 1.05; pauses are not slowed", () => {
     const p = person([0, 0]);
-    draw(p, [[0, 0], [1, 0]], "#000", 4, 0.2, 1, 0);
+    draw(
+      p,
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      "#000",
+      4,
+      0.2,
+      1,
+      0,
+    );
     expect(p.lines[0]!.t1 - p.lines[0]!.t0).toBeCloseTo(140 * 1.05, 6);
     const q = person([0, 0]);
     pause(q, 300);

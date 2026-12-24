@@ -283,7 +283,9 @@ describe("#83 P28: the lobby", () => {
     picker({ mine: "photobooth", theirs: "photobooth", onPick });
     fireEvent.click(screen.getByRole("tab", { name: /^Co-op/ }));
     expect(pills()).toEqual(["Photobooth", "Doodle"]);
-    fireEvent.click(within(screen.getByTestId("pick-list")).getByRole("radio", { name: /^Doodle/ }));
+    fireEvent.click(
+      within(screen.getByTestId("pick-list")).getByRole("radio", { name: /^Doodle/ }),
+    );
     expect(onPick).toHaveBeenCalledWith("draw");
   });
 
@@ -335,13 +337,16 @@ describe("#83 P28: the stats know Doodle", () => {
     expect(
       props("activity_finished", { booth: BOOTH, activity: "draw", seconds: 600 }),
     ).toMatchObject({ activity: "draw", seconds: 600 });
-    expect(props("activity_left", { booth: BOOTH, activity: "draw", step: "draw" })).toMatchObject(
-      { activity: "draw", step: "draw" },
-    );
+    expect(props("activity_left", { booth: BOOTH, activity: "draw", step: "draw" })).toMatchObject({
+      activity: "draw",
+      step: "draw",
+    });
   });
 
   it("negative: Doodle's name, its address or a made-up step are still dropped", () => {
-    expect(props("activity_started", { booth: BOOTH, activity: "doodle" }).activity).toBeUndefined();
+    expect(
+      props("activity_started", { booth: BOOTH, activity: "doodle" }).activity,
+    ).toBeUndefined();
     expect(props("page_viewed", { page: "draw" }).page).toBeUndefined();
     expect(
       props("activity_left", { booth: BOOTH, activity: "draw", step: "drawing" }).step,

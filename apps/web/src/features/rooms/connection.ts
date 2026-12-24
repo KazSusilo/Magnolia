@@ -138,6 +138,36 @@ const defaultDeps: ConnectionDeps = {
 export const PACING_MARGIN_MS = 100;
 /** What's paced that way: your activity pick, your local time, your layout and style picks. */
 type Paced = "pick" | "time" | "layout" | "frame";
+interface PacedState {
+  /** When the last one really left the browser (#84). */
+  sentAt: number;
+  timer: unknown;
+  pending: ClientMessage | null;
+  /** #84: the last one sent (sent again if the room refuses it as too quick), whether it's still in the send queue, and
+   * how many times in a row it's been sent again. */
+  last: ClientMessage | null;
+  queued: boolean;
+  retries: number;
+  gapMs: number;
+}
+const newPaced = (gapMs: number): PacedState => ({
+  sentAt: Number.NEGATIVE_INFINITY,
+  timer: null,
+  pending: null,
+  last: null,
+  queued: false,
+  retries: 0,
+  gapMs,
+});
+/** #84: how each paced message starts, as sent (`JSON.stringify` puts `type` first). */
+const PACED_TYPES: Array<[string, Paced]> = [
+  ['{"type":"set-activity"', "pick"],
+  ['{"type":"set-time"', "time"],
+  ['{"type":"set-layout"', "layout"],
+  ['{"type":"set-frame"', "frame"],
+];
+/** #84 P2: a change refused as too quick is sent again at most this many times in a row (as names, #75). */
+const PACED_RETRIES = 3;
 
 export const PING_INTERVAL_MS = 25_000;
 /** No reply to this many pings in a row → the connection is dead (e.g. a laptop woke from sleep): reconnect. */
@@ -212,6 +242,10 @@ export class RoomConnection {
   private nameRetries = 0;
   /** Colour changes (#20 P21): when the last one left, the one waiting for its turn, and its timer. */
   private colourSentAt = -Infinity;
+  /** #84: a colour change in the send queue (its gap starts when it really leaves). */
+  private colourQueued = false;
+  /** #84: colour changes sent again in a row after the room refused them as too quick. */
+  private colourRetries = 0;
   private pendingColour: ColourId | null = null;
   /** The name the room gave you when you came in (if it refuses a change before keeping one). */
   private welcomeName = "";
@@ -363,7 +397,9 @@ export class RoomConnection {
     this.set({ ...s, colourWish: colour });
     this.deps.saveColour(colour);
     this.pendingColour = colour;
-    if (this.colourTimer !== null) return; // the last one goes when it's its turn
+    this.colourRetries = 0;
+    // The last one goes when it's its turn (#84: counted from when the one before really left).
+    if (this.colourTimer !== null || this.colourQueued) return;
     const wait = this.colourSentAt + LIMITS.colourChangeGapMs - this.deps.now();
     if (wait <= 0) return this.sendPendingColour();
     this.colourTimer = this.deps.setTimer(() => {
@@ -376,8 +412,41 @@ export class RoomConnection {
     const colour = this.pendingColour;
     this.pendingColour = null;
     if (colour === null) return;
+    this.colourQueued = true; // #84: the gap starts when it really leaves (see flush), which may be right now
+    if (!this.send({ type: "set-colour", colour })) {
+      this.colourQueued = false;
+      this.dropColourWish();
+    }
+  }
+
+  /** #84: a colour change just left the browser: start the gap, and send the latest waiting colour after it. */
+  private colourLeft() {
+    this.colourQueued = false;
     this.colourSentAt = this.deps.now();
-    if (!this.send({ type: "set-colour", colour })) this.dropColourWish();
+    if (this.pendingColour !== null && this.colourTimer === null)
+      this.colourTimer = this.deps.setTimer(() => {
+        this.colourTimer = null;
+        this.sendPendingColour();
+      }, LIMITS.colourChangeGapMs);
+  }
+
+  /**
+   * #84 P2: the room refused your colour as too quick (it arrived within 250 ms of your last one: a delay on the way).
+   * Your colour stays on your screen and goes again once the room's gap has surely passed (at most 3 in a row). True
+   * if it will.
+   */
+  private retryRefusedColour(): boolean {
+    const s = this.state;
+    if (s.phase !== "in-room" || s.colourWish === null) return false;
+    if (this.pendingColour !== null || this.colourTimer !== null || this.colourQueued) return true;
+    if (this.colourRetries >= PACED_RETRIES) return false;
+    this.colourRetries++;
+    this.pendingColour = s.colourWish;
+    this.colourTimer = this.deps.setTimer(() => {
+      this.colourTimer = null;
+      this.sendPendingColour();
+    }, LIMITS.colourChangeGapMs + PACING_MARGIN_MS);
+    return true;
   }
 
   /** The room said no (or we're not connected): back to the room's colour. */
@@ -443,18 +512,20 @@ export class RoomConnection {
   }
 
   /** Messages the room takes at most one per gap: the latest waits its turn (never dropped, never sent early). */
-  private paced: Record<Paced, { sentAt: number; timer: unknown; pending: ClientMessage | null }> =
-    {
-      pick: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
-      time: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
-      layout: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
-      frame: { sentAt: Number.NEGATIVE_INFINITY, timer: null, pending: null },
-    };
+  private paced: Record<Paced, PacedState> = {
+    pick: newPaced(LIMITS.pickChangeGapMs),
+    time: newPaced(LIMITS.timeChangeGapMs),
+    layout: newPaced(LIMITS.pickChangeGapMs),
+    frame: newPaced(LIMITS.pickChangeGapMs),
+  };
 
   private sendPaced(kind: Paced, msg: ClientMessage, gapMs: number) {
     const p = this.paced[kind];
     p.pending = msg;
-    if (p.timer !== null) return; // the last one goes when it's its turn
+    p.gapMs = gapMs;
+    p.retries = 0;
+    // The last one goes when it's its turn (#84: counted from when the one before really left).
+    if (p.timer !== null || p.queued) return;
     // A little more than the room's gap: two messages can arrive closer together than they were sent (network
     // jitter), and the room would drop the second as too quick.
     const wait = p.sentAt + gapMs + PACING_MARGIN_MS - this.deps.now();
@@ -470,8 +541,40 @@ export class RoomConnection {
     const msg = p.pending;
     p.pending = null;
     if (msg === null || this.state.phase !== "in-room") return;
+    p.last = msg;
+    // #84: the gap starts when it really leaves the browser (see flush), which may be right now.
+    p.queued = true;
+    if (!this.send(msg)) p.queued = false;
+  }
+
+  /** #84: a paced change just left the browser: start its gap, and send the latest waiting one after it. */
+  private pacedLeft(kind: Paced) {
+    const p = this.paced[kind];
+    p.queued = false;
     p.sentAt = this.deps.now();
-    this.send(msg);
+    if (p.pending !== null && p.timer === null)
+      p.timer = this.deps.setTimer(() => {
+        p.timer = null;
+        this.flushPaced(kind);
+      }, p.gapMs + PACING_MARGIN_MS);
+  }
+
+  /**
+   * #84 P2: the room refused your pick, layout or style as too quick (it arrived within 250 ms of your last one: a delay
+   * on the way). Your latest goes again once the room's gap has surely passed (at most 3 in a row), as names do (#75).
+   * True if it will (or a newer one is on its way anyway).
+   */
+  private retryRefusedPaced(kind: Paced): boolean {
+    const p = this.paced[kind];
+    if (p.pending !== null || p.timer !== null || p.queued) return true;
+    if (p.last === null || p.retries >= PACED_RETRIES) return false;
+    p.retries++;
+    p.pending = p.last;
+    p.timer = this.deps.setTimer(() => {
+      p.timer = null;
+      this.flushPaced(kind);
+    }, p.gapMs + PACING_MARGIN_MS);
+    return true;
   }
 
   /**
@@ -925,10 +1028,22 @@ export class RoomConnection {
       case "error":
         // A colour the room didn't take (your partner's, too quick, or not in the lobby): back to the room's
         // (#20 P14). A name it refused (the activity started first): back to the room's name (P10).
-        if (msg.about === "colour" && this.pendingColour === null) this.dropColourWish();
+        // #84 P2: a pick, layout, style or colour refused as too quick goes again by itself (no notice needed).
+        const retried =
+          msg.code === "rate-limited" &&
+          (msg.about === "colour"
+            ? this.retryRefusedColour()
+            : msg.about === "activity"
+              ? this.retryRefusedPaced("pick")
+              : msg.about === "layout" || msg.about === "frame"
+                ? this.retryRefusedPaced(msg.about)
+                : false);
+        if (msg.about === "colour" && !retried && this.pendingColour === null)
+          this.dropColourWish();
         if (msg.about === "name") this.dropRefusedName();
         else if (msg.code === "rate-limited" && msg.about === undefined) this.retryRefusedName();
-        if (s.phase === "in-room" && msg.code !== "bad-message") this.showNotice(msg.message);
+        if (s.phase === "in-room" && msg.code !== "bad-message" && !retried)
+          this.showNotice(msg.message);
         return;
     }
   }
@@ -1010,6 +1125,7 @@ export class RoomConnection {
       this.tokensAt = this.deps.now();
       this.queue = [];
       this.nameQueued = false;
+      this.forgetQueued();
       if (this.paceTimer !== null) this.deps.clearTimer(this.paceTimer);
       this.paceTimer = null;
     }
@@ -1023,6 +1139,7 @@ export class RoomConnection {
     if (!socket || socket !== this.pacedFor || socket.readyState !== 1) {
       this.queue = [];
       this.nameQueued = false;
+      this.forgetQueued();
       return;
     }
     const now = this.deps.now();
@@ -1036,6 +1153,12 @@ export class RoomConnection {
       socket.send(data);
       this.tokens -= 1;
       if (data.startsWith('{"type":"set-name"')) this.nameLeft();
+      // #84: the paced changes' gaps start now, when they really leave.
+      else if (data.startsWith('{"type":"set-colour"')) this.colourLeft();
+      else {
+        const kind = PACED_TYPES.find(([prefix]) => data.startsWith(prefix))?.[1];
+        if (kind) this.pacedLeft(kind);
+      }
     }
     if (this.queue.length && this.paceTimer === null) {
       const wait = Math.ceil(((1 - this.tokens) * 1000) / PACE_PER_SECOND);
@@ -1048,15 +1171,27 @@ export class RoomConnection {
 
   private startPings() {
     this.stopPings();
+    let last = this.deps.now();
     const tick = () => {
       this.pingTimer = null;
       if (this.missedPongs >= MISSED_PONGS_LIMIT) return this.drop(); // silently dead: reconnect
+      // #84 P1 (M2): this page's timers slept (a phone in a pocket) for as long as the room waits before it treats a
+      // seat as gone quiet: reconnect, so the room hears from you (and starts anything you both agreed to meanwhile).
+      const now = this.deps.now();
+      if (now - last >= LIMITS.staleSeatMs) return this.drop();
+      last = now;
       if (this.socket?.readyState === 1) this.socket.send("ping");
       this.missedPongs++;
       if (this.state.phase === "in-room") touchSeatKey(this.code); // still here: keep the key fresh
       this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
     };
     this.pingTimer = this.deps.setTimer(tick, PING_INTERVAL_MS);
+  }
+
+  /** #84: the send queue was emptied (a new or lost connection): nothing paced is on its way any more. */
+  private forgetQueued() {
+    this.colourQueued = false;
+    for (const p of Object.values(this.paced)) p.queued = false;
   }
 
   /** Treat the current connection as dropped (it went silent or never let us in) and reconnect. */

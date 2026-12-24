@@ -1325,12 +1325,12 @@ describe("#20 review: what the room refuses is put back on your screen", () => {
     return s;
   };
 
-  it("a colour the room didn't take (inside its 250 ms gap): your screen goes back to the room's (changed by #36 P3: Lime for Teal)", async () => {
+  it("a colour the room didn't take (inside its 250 ms gap): it stays on your screen and goes again (changed by #84 P2: it used to go back to the room's, and your last pick was lost; #36 P3: Lime for Teal)", async () => {
     const { conn, ws } = await inLobby();
     conn.setColour("lime");
     expect(stateOf(conn).colourWish).toBe("lime");
     ws.serverSend({ type: "error", code: "rate-limited", message: "Too quick.", about: "colour" });
-    expect(stateOf(conn).colourWish).toBeNull();
+    expect(stateOf(conn).colourWish).toBe("lime");
   });
 
   it("a colour refused (your partner's): back to the room's, with no booth message needed (changed by #36 P3: Lime for Teal)", async () => {

@@ -502,3 +502,45 @@ describe("#19 (older booths): a booth saved before Style existed", () => {
     expect(b.date).toBeNull();
   });
 });
+
+describe("#84 P2: a layout or style inside the room's 250 ms is refused out loud (so the website sends it again)", () => {
+  const refusal = async (who: Socket, about: string) => {
+    for (;;) {
+      const m = await who.next("error");
+      if ((m as { about?: string }).about === about) return m;
+    }
+  };
+
+  it("Layout: a second pick 100 ms after the first is refused as too quick, about the layout; 250 ms after is fine", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "2-cut");
+    later(100);
+    room.host.send({ type: "set-layout", layout: "polaroid" } as never);
+    expect(await refusal(room.host, "layout")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).layouts.host).toBe("2-cut");
+    later(250);
+    room.host.send({ type: "set-layout", layout: "polaroid" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "polaroid");
+  });
+
+  it("Style: the same for a frame", async () => {
+    const room = await styling();
+    room.guest.send(frame("black"));
+    await untilBoth(room, (b) => b.frames.guest === "black");
+    later(100);
+    room.guest.send(frame("white"));
+    expect(await refusal(room.guest, "frame")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).frames.guest).toBe("black");
+  });
+
+  it("negative: a pick that changes nothing (the one you have) isn't refused, even inside the gap", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "2-cut");
+    later(100);
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await settle();
+    expect(room.host.messages.some((m) => m.type === "error")).toBe(false);
+  });
+});

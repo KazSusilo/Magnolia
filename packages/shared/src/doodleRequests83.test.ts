@@ -694,7 +694,9 @@ describe("#83 P21: everything dropped when it waits for nothing", () => {
   it("P21: the channel drops: every Clear and Paper request goes on both screens, with no message", () => {
     const c = couple();
     c.did("host", c.host.req.ask({ k: "clear" }));
-    c.did("guest", c.guest.req.ask({ k: "paper", paper: NIGHT }));
+    const mine = c.did("guest", c.guest.req.ask({ k: "paper", paper: NIGHT })).send[0] as {
+      id: number;
+    };
     c.pump();
     c.drop();
     const none = { clear: { mine: false, theirs: false }, paper: { mine: null, theirs: null } };
@@ -702,9 +704,16 @@ describe("#83 P21: everything dropped when it waits for nothing", () => {
     expect(c.guest.req.shown()).toEqual(none);
     // And none of them can be settled any more, on either side.
     expect(c.host.req.agree("paper").settle).toBeUndefined();
-    expect(c.guest.req.settles({ k: "paper", paper: NIGHT, req: { by: "guest", id: 5001 } })).toBe(
-      false,
-    );
+    expect(
+      c.guest.req.settles({ k: "paper", paper: NIGHT, req: { by: "guest", id: mine.id } }),
+    ).toBe(false);
+    // Nor a host request the guest had agreed to before the drop.
+    const d = couple();
+    d.did("host", d.host.req.ask({ k: "clear" }));
+    d.pump();
+    const agreed = d.guest.req.agree("clear").send[0] as { id: number };
+    d.drop();
+    expect(d.guest.req.settles({ k: "clear", req: { by: "host", id: agreed.id } })).toBe(false);
   });
 });
 

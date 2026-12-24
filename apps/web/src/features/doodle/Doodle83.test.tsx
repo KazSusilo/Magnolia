@@ -361,8 +361,14 @@ describe("#83 P22, P23: agreed", () => {
   });
 
   it("no toast for one agreed before this screen opened", () => {
-    setup({ agreed: { n: 3, k: "clear" } });
+    const { set } = setup({ agreed: { n: 3, k: "clear" } });
     expect(screen.queryByText("Cleared for both of you")).toBeNull();
+    // Nor when anything else on the page changes after.
+    set({ canUndo: true });
+    expect(screen.queryByText("Cleared for both of you")).toBeNull();
+    // The next one is news.
+    set({ agreed: { n: 4, k: "clear" } });
+    expect(screen.getByText("Cleared for both of you")).toBeInTheDocument();
   });
 
   it("P23: Ink flips to White on Night, and White back to Ink on White; another colour stays", () => {

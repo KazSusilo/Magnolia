@@ -10,7 +10,7 @@ import { silence } from "./silentAudio";
  * (The base URL is read as doodle80.spec.ts reads it at the moment: the preview copy, until going live moves Doodle's
  * tests onto the normal one.)
  */
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

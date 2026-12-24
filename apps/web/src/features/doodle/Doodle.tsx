@@ -45,14 +45,19 @@ import {
 import { button } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { saveFileInBrowser } from "@/features/photobooth/cardImage";
+import { track } from "@/lib/analytics";
 import { geometry, type Kind } from "./geometry";
 import { Pen } from "./Pen";
 import { e2eSignals } from "./e2e";
+import { LastLook, type EndChoice } from "./LastLook";
 import { AskedLine, Chip, hexToHsv, hsvToHex, WaitingLine, type Hsv } from "./parts";
 import { CANT_ADD, preparePicture } from "./picture";
 import { encodeArea, fillChanges, floodArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
 import { PART3_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
+
+/** #83: with the room, every tool is on (Finish is the room's). */
+const NOTHING_OFF: readonly never[] = [];
 import { stepSize } from "./stepSize";
 import type {
   DoodleSyncLike,
@@ -293,6 +298,25 @@ function useTouch(): boolean {
   );
 }
 
+/**
+ * #83 (#80 P21, P24): what the room says about Finish and the last look, and how to answer it (the room's Readys).
+ * Without it (a test, or before the room's state), Finish stays off.
+ */
+export interface DoodleRoom {
+  /** The page, or the last look. */
+  screen: "draw" | "done";
+  /** Who pressed Finish. */
+  finish: { me: boolean; partner: boolean };
+  /** The last look's picks. */
+  end: { me: EndChoice | null; partner: EndChoice | null };
+  /** You both picked, different ones. */
+  clash: boolean;
+  /** Finish, or (false) Cancel / Not now. */
+  onFinish: (ready: boolean) => void;
+  /** Keep drawing or Lobby, or (false) taking it back / Not now to your partner's. */
+  onEnd: (c: EndChoice, ready: boolean) => void;
+}
+
 export interface DoodleProps {
   sync: DoodleSyncLike;
   engine: PageEngineLike;
@@ -306,6 +330,8 @@ export interface DoodleProps {
   headingRef?: Ref<HTMLHeadingElement>;
   /** The clock your partner's pointer's `movedAt` is on (the sync's: Date.now()). */
   now?: () => number;
+  /** #83: Finish and the last look (the room's). */
+  room?: DoodleRoom;
 }
 
 const pageClock = () => Date.now();
@@ -357,6 +383,7 @@ export function Doodle({
   cameras,
   headingRef,
   now = pageClock,
+  room,
 }: DoodleProps) {
   const ME = colours.mine;
   const THEM = colours.theirs;
@@ -405,6 +432,10 @@ export function Doodle({
   const geo = geometry(kind, main.w, main.h, bar);
   const { pw, ph } = geo;
   const ready = main.w > 0;
+  /** #83 P24: the last look (the room's screen). */
+  const done = room?.screen === "done";
+  const doneRef = useRef(done);
+  doneRef.current = done;
 
   // --- The page: the sync's view, drawn by the engine (one update at a time; the latest wins) ---
   const drawPage = useCallback(
@@ -412,6 +443,7 @@ export function Doodle({
     [engine],
   );
   const paintRef = useRef<() => void>(() => {});
+  const lookRef = useRef<() => void>(() => {});
   useEffect(() => {
     let busy = false;
     let again = false;
@@ -428,6 +460,8 @@ export function Doodle({
           await engine.update(sync.getView());
           if (gone) return;
           if (canvas.current) drawPage(canvas.current);
+          // #83 P24: the last look shows the page as it is (anything still arriving lands on it).
+          if (doneRef.current) lookRef.current();
         } while (again);
       } finally {
         busy = false;
@@ -720,6 +754,8 @@ export function Doodle({
     void engine.savePng().then((blob) => {
       saveFileInBrowser(blob, `magnolia-doodle-${today()}.png`);
       say(`Saved as a picture (${DOODLE_W}×${DOODLE_H})`);
+      // #83 (#80 P28): the stats hear that a picture was kept, never what's in it.
+      track("keepsake_saved", { activity: "draw", format: "picture" });
     });
   }, [engine, say]);
 
@@ -775,6 +811,48 @@ export function Doodle({
       sync.request({ k: "paper", paper: p });
     },
     [sync],
+  );
+
+  // --- #83 P24: the last look. The page as a picture, drawn again whenever it changes; the newest only. ---
+  const [lookSrc, setLookSrc] = useState<string | null>(null);
+  const lookUrl = useRef<string | null>(null);
+  const lookRun = useRef(0);
+  useEffect(() => {
+    lookRef.current = () => {
+      const run = ++lookRun.current;
+      void engine.savePng().then((blob) => {
+        if (run !== lookRun.current || !doneRef.current) return;
+        const url = URL.createObjectURL(blob);
+        if (lookUrl.current) URL.revokeObjectURL(lookUrl.current);
+        lookUrl.current = url;
+        setLookSrc(url);
+      });
+    };
+  }, [engine]);
+  useEffect(() => {
+    if (!done) return;
+    // Nothing can be drawn on the last look: a line you were drawing is finished (it lands on both), what you were
+    // placing is put back where it was (nothing sent), and the pop-overs close.
+    if (stroke.current) {
+      const s = stroke.current;
+      stroke.current = null;
+      sync.endStroke();
+      if (s.tool === "brush") remember(s.colour);
+    }
+    gesture.current = null;
+    pointers.current.clear();
+    setPlacing(null);
+    setPop(null);
+    setMarquee(null);
+    lookRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
+  useEffect(
+    () => () => {
+      lookRun.current++;
+      if (lookUrl.current) URL.revokeObjectURL(lookUrl.current);
+    },
+    [],
   );
 
   const pickColour = (hex: string) => {
@@ -1176,8 +1254,23 @@ export function Doodle({
       />
     ) : null,
   ];
+  // #83 P21, P24: Finish, through the room (after Clear and Paper: the mockup's order).
+  const fin = room?.screen === "draw" ? room.finish : null;
+  const finishLine = fin?.me ? (
+    <WaitingLine key="end" who={whoIn} what="finish" onCancel={() => room!.onFinish(false)} />
+  ) : fin?.partner ? (
+    <AskedLine
+      key="end:asked"
+      who={Who}
+      what="finish"
+      pal={THEM}
+      onAgree={() => room!.onFinish(true)}
+      onNotNow={() => room!.onFinish(false)}
+    />
+  ) : null;
   const notices = [
     ...requestLines,
+    finishLine,
     sv.status === "new-person" ? (
       <Chip key="new-person">
         Someone new took your partner&apos;s seat
@@ -1377,7 +1470,7 @@ export function Doodle({
       notYet="lilac"
       width={kind === "stack" ? geo.col : undefined}
       barRef={barRef}
-      hidden={false}
+      hidden={done}
       tool={tool}
       setTool={setTool}
       colour={colour}
@@ -1402,15 +1495,36 @@ export function Doodle({
       clearPressed={sv.requests.clear.mine}
       onPicture={() => fileInput.current?.click()}
       save={save}
-      finishPressed={false}
-      onFinish={() => {}}
+      finishPressed={!!fin?.me}
+      onFinish={() => room?.onFinish(!fin?.me)}
       zoom={view.s}
       zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
       fit={fit}
-      unavailable={PART3_OFF}
+      unavailable={room ? NOTHING_OFF : PART3_OFF}
       needPartner={!sv.requests.ready}
     />
   );
+
+  // #83 P24: where the last look goes: the space the page takes while drawing (on a phone, the toolbar's too), from
+  // its top (the mockup's `stage`).
+  const lastLook = (w: number, h: number) =>
+    room ? (
+      <div className="flex shrink-0 items-start" style={{ width: w, height: h }}>
+        <LastLook
+          src={lookSrc}
+          phone={kind === "phone"}
+          w={w}
+          h={h}
+          onSave={save}
+          ask={room.end}
+          clash={room.clash}
+          onChoose={room.onEnd}
+          onNotNow={() => room.end.partner && room.onEnd(room.end.partner, false)}
+          partner={partnerName}
+          ink={THEM.ink}
+        />
+      </div>
+    ) : null;
 
   const camera = (who: "you" | "partner") => (
     <div
@@ -1429,7 +1543,11 @@ export function Doodle({
           {camera("partner")}
         </div>
         <div data-testid="doodle-toolbar-box">{barEl}</div>
-        <div className="flex justify-center">{page}</div>
+        {done ? (
+          lastLook(main.w, main.h - geo.camH - 12)
+        ) : (
+          <div className="flex justify-center">{page}</div>
+        )}
       </>
     ) : (
       <>
@@ -1438,7 +1556,9 @@ export function Doodle({
           {camera("partner")}
           <div data-testid="doodle-toolbar-box">{barEl}</div>
         </div>
-        <div className="flex min-w-0 flex-1 items-start justify-center">{page}</div>
+        <div className="flex min-w-0 flex-1 items-start justify-center">
+          {done ? lastLook(geo.centre, main.h) : page}
+        </div>
       </>
     );
 

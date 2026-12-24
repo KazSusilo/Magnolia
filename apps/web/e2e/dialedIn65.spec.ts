@@ -90,12 +90,12 @@ async function start(pages: Page[], answer = "10s") {
 }
 
 /**
- * Fits without scrolling, once what's coming in has settled (the cards rise in, 0.38 s; the screens fade up). (#84: a
- * fixed wait on purpose: while matching, the answer's countdown is itself an animation lasting the whole answer time,
- * so "every animation finished" would wait out the round.)
+ * Fits without scrolling, once what's coming in has settled (the cards rise in, 0.38 s; the screens fade up). (#84:
+ * waited for by their animations finishing, not a fixed 700 ms; the answer's countdown, lasting the whole answer
+ * time, is the screen's clock and isn't waited for.)
  */
 async function fits(p: Page) {
-  await p.waitForTimeout(700);
+  await pageSettled(p);
   return p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 }
 const dial = (p: Page) => p.getByRole("slider", { name: "Pitch" });

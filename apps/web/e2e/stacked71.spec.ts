@@ -77,12 +77,13 @@ async function start(pages: Page[], level = "Easy") {
 }
 
 /**
- * Fits without scrolling (P10: at 1280 × 800 and 1200 × 800), once what's coming in has settled (screens slide in over
- * 0.42 s: #84, waited for by their animations finishing, not a fixed 500 ms). On a phone (the iPhone lane's smoke test,
- * #84 P10) the page may scroll down, as every page does there, but never sideways.
+ * Fits without scrolling (P10: at 1280 × 800 and 1200 × 800), once the screen has slid in (0.42 s, `cc-enter`: #84,
+ * waited for by its animation finishing, not a fixed 500 ms; the reveal's pops after it take 3 s, longer than the
+ * reveal on the fast clock). On a phone (the iPhone lane's smoke test, #84 P10) the page may scroll down, as every
+ * page does there, but never sideways.
  */
-async function fits(p: Page, settle = true) {
-  if (settle) await settled(p);
+async function fits(p: Page, settle: false | string[] = ["cc-enter"]) {
+  if (settle) await settled(p, settle);
   return p.evaluate(() =>
     window.innerWidth >= 1000
       ? document.documentElement.scrollHeight <= window.innerHeight + 1
@@ -164,7 +165,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
       timeout: 10_000,
     });
     await expect(p.getByTestId("round-tile")).toHaveCount(10);
-    expect(await fits(p)).toBe(true);
+    expect(await fits(p, ["cc-enter", "cc-rise"])).toBe(true); // (and its round tiles risen, ~1 s)
   }
   // The same result on both screens, each from their own side.
   const alexSaw = await page.getByRole("heading", { name: /win!|wins!|Draw/ }).innerText();

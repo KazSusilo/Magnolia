@@ -126,19 +126,28 @@ export async function still(l: Locator): Promise<void> {
 }
 
 /**
- * #84: waits until every transition and animation on the page has finished (after the next frame, so one started by
- * a change just made counts): instead of a fixed wait for a screen to slide in. Endless ones (a pulse) are left out.
+ * #84: waits until every transition and animation on the page that's settling has finished (after the next frame, so
+ * one started by a change just made counts): instead of a fixed wait for a screen to slide in. Left out: endless ones
+ * (a pulse) and ones with more than 2 s still to run (a countdown bar lasting the whole answer time is the screen's
+ * clock, not the screen settling; waiting for it would wait out the round). `only`: just these CSS animations (a
+ * screen sliding in, not the pops that follow it).
  */
-export async function settled(p: Page): Promise<void> {
-  await p.evaluate(async () => {
+export async function settled(p: Page, only?: string[]): Promise<void> {
+  await p.evaluate(async (only) => {
     await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const settling = (a: Animation) => {
+      const t = a.effect?.getComputedTiming();
+      if (!t || t.iterations === Infinity) return false;
+      if (only && !only.includes((a as CSSAnimation).animationName)) return false;
+      return Number(t.endTime) - Number(t.localTime ?? 0) <= 2_000;
+    };
     await Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .filter(settling)
         .map((a) => a.finished.catch(() => null)),
     );
-  });
+  }, only);
 }
 
 /** #84 P10: the laptop window the laptop-size test files run at. */

@@ -27,7 +27,7 @@ export class QualityStepper {
     return this.current;
   }
 
-  /** #84 P11: the 720p cap raised to 1080p's for now, so the browser measures your upload again. */
+  /** #84 P11: the 720p cap raised over the step-up for now, so the browser measures your upload again. */
   get probing(): boolean {
     return this.probeAt !== null;
   }

@@ -286,7 +286,7 @@ describe("#38 testing aid: pretend your upload is slow, on the development serve
 /**
  * #84 P11 (the owner, 2026-12-24): Chrome's estimate of your upload settles once, early, and then stays put while the
  * call sends less than the 720p cap allows; landing under 4.5 Mbit/s kept a fast call at 720p for good. So a call
- * stuck at 720p asks again: the cap goes up to 1080p's for 3 s (still 720p), and the usual rule decides. At most 3
+ * stuck at 720p asks again: the cap goes up to 6 Mbit/s for 3 s (still 720p), and the usual rule decides. At most 3
  * times a call (at 10 s, then 20 s and 40 s after the last), never on a poor connection, a relay or a phone, nor once
  * this call has stepped down or the camera refused 1080p.
  */

@@ -182,12 +182,12 @@ describe("#38 P12: keep the size at the start (full size, squeezed harder, inste
   });
 });
 
-describe("#84 P11: a probe raises the 720p cap to 1080p's for a moment, at the same size", () => {
-  it("on: 4 Mbit/s at 720p; off: 2.5 Mbit/s again", async () => {
+describe("#84 P11: a probe raises the 720p cap for a moment, at the same size", () => {
+  it("on: 6 Mbit/s at 720p (over the 4.5 step-up, so Chrome measures past it); off: 2.5 Mbit/s again", async () => {
     const { link, pc } = setup();
     link.setProbe(true);
     await flush();
-    expect(sent(pc).maxBitrate).toBe(4_000_000);
+    expect(sent(pc).maxBitrate).toBe(6_000_000);
     expect(sent(pc).scaleResolutionDownBy).toBe(1.5);
     link.setProbe(false);
     await flush();
@@ -199,7 +199,7 @@ describe("#84 P11: a probe raises the 720p cap to 1080p's for a moment, at the s
     link.setProbe(true);
     link.setCallSize(720);
     await flush();
-    expect(sent(pc).maxBitrate).toBe(4_000_000);
+    expect(sent(pc).maxBitrate).toBe(6_000_000);
   });
 
   it("the route, from the same reading: a relay at either end; direct; not known", async () => {

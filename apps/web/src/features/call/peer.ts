@@ -99,7 +99,7 @@ export class PeerLink {
    * shrinkable at the low starting rate and stayed at 180p (quality38 on CI).
    */
   private keepSize = true;
-  /** #84 P11: the 720p cap raised to 1080p's for a moment, so the browser measures the upload again. */
+  /** #84 P11: the 720p cap raised over the step-up for a moment, so the browser measures the upload again. */
   private probing = false;
   /** #84 P11: whether the video goes through a relay, from the last upload reading (null: not known yet). */
   private relayNow: boolean | null = null;
@@ -318,7 +318,7 @@ export class PeerLink {
       void capBitrate(video, this.attached.get("video"), this.size, on, this.probing);
   }
 
-  /** #84 P11: the cap raised to 1080p's (on) or back (off), at the same size. */
+  /** #84 P11: the cap raised over the step-up (on) or back (off), at the same size. */
   setProbe(on: boolean) {
     if (this.probing === on) return;
     this.probing = on;
@@ -570,8 +570,14 @@ async function capBitrate(
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     for (const e of params.encodings) {
-      // (#84 P11: a probe lets 720p use 1080p's cap for a moment, at the same size.)
-      e.maxBitrate = size === 1080 || probe ? LIMITS.callBitrate1080Bps : LIMITS.callBitrate720Bps;
+      // (#84 P11: a probe lifts 720p's cap over the step-up for a moment, at the same size, so the browser measures
+      // past it.)
+      e.maxBitrate =
+        size === 1080
+          ? LIMITS.callBitrate1080Bps
+          : probe
+            ? LIMITS.qualityProbeBps
+            : LIMITS.callBitrate720Bps;
       e.scaleResolutionDownBy = callScale(track, size);
     }
     // (#38 P12; a browser that doesn't know it ignores it.)

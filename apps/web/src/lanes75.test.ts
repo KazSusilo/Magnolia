@@ -228,6 +228,13 @@ describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as
     expect(config.match(/\bretries:/g)).toHaveLength(1);
     expect(config).toMatch(/trace: "retain-on-failure"/);
   });
+
+  it("#84 step 3: 3 workers a machine on CI for the browser lanes; the camera lane one at a time per browser", () => {
+    const config = readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8");
+    expect(config).toMatch(/^ {2}workers: process\.env\.CI \? 3 : undefined,$/m);
+    for (const name of ["chromium-media", "firefox-media", "look"])
+      expect(config).toMatch(new RegExp(`name: "${name}",[^}]*workers: 1\\b`, "s"));
+  });
 });
 
 describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {

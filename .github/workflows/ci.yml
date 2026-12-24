@@ -98,7 +98,7 @@ jobs:
   # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine. #84 P9: split by measured time
   # (e2e/shards.ts, from e2e/durations.json), not by count.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/7
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -126,7 +126,7 @@ jobs:
       - name: This shard's tests (by time)
         working-directory: apps/web
         run: >-
-          node e2e/shards.ts list ${{ matrix.shard }} 7 shard.txt
+          node e2e/shards.ts list ${{ matrix.shard }} 6 shard.txt
           --project=chromium --project=firefox --project=webkit --project=iphone
       - run: >-
           pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
@@ -148,10 +148,10 @@ jobs:
 
   # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # In Playwright's image like the others (#34 P1). #84 P9: 2 machines, each with its share of Chrome's tests and of
+  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3), each with its share of Chrome's tests and of
   # Firefox's, by time (both workers busy: one Chrome test and one Firefox test at once).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/2
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -187,7 +187,7 @@ jobs:
       - name: This shard's tests (by time, each browser's share)
         working-directory: apps/web
         run: >-
-          node e2e/shards.ts list ${{ matrix.shard }} 2 shard.txt --per-project
+          node e2e/shards.ts list ${{ matrix.shard }} 3 shard.txt --per-project
           --project=chromium-media --project=firefox-media
       - run: >-
           pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt

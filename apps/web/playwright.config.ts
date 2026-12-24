@@ -143,6 +143,9 @@ export default defineConfig({
   // Creates one throwaway booth first, so the first test isn't timed against servers still starting up.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
+  // #84 step 3: 3 at a time on a CI machine (4 cores; Playwright's own default is 2), so 6 machines carry the browser
+  // lanes and the camera lane gets a third; the camera lane stays one at a time per browser (its projects say so).
+  workers: process.env.CI ? 3 : undefined,
   forbidOnly: !!process.env.CI,
   // #84 P3: no retries, on CI or the laptop: a flake is a bug to fix, never hidden. (After step 1 it was one retry
   // that failed the run; with every flake fixed it went to none, and the PR's last three runs passed so. If a retry

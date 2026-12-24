@@ -538,6 +538,16 @@ describe("#84 P2: a layout or style inside the room's 250 ms is refused out loud
     expect((await roomBooth(room.code)).frames.guest).toBe("black");
   });
 
+  it("your local time: a change 100 ms after the last is refused as too quick, about the time (it was dropped silently)", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-time", offset: 60 } as never);
+    await untilBoth(room, (b) => b.times.host === 60);
+    later(100);
+    room.host.send({ type: "set-time", offset: 120 } as never);
+    expect(await refusal(room.host, "time")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).times.host).toBe(60);
+  });
+
   it("negative: a pick that changes nothing (the one you have) isn't refused, even inside the gap", async () => {
     const room = await roomWithHost({ guest: true });
     room.host.send({ type: "set-layout", layout: "2-cut" } as never);

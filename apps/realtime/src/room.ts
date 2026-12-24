@@ -606,14 +606,16 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "set-time": {
-        // Your local time (#30 P11): your own, any step, at most one change per 250 ms.
+        // Your local time (#30 P11): your own, any step, at most one change per 250 ms. #84 P2: one inside the gap is
+        // refused out loud (it was dropped silently), so the website sends your latest again.
         const role = roleOf(me);
-        await this.changeBooth(
+        const result = await this.tryChangeBooth(
           ws,
           me,
           (b) => ({ ...b, times: { ...b.times, [role]: msg.offset } }),
           { gap: role === "host" ? "time-host" : "time-guest" },
         );
+        if (result === "gap") refuse(ws, "Changing too quickly.", "time", "rate-limited");
         return;
       }
       case "roll": {
@@ -785,7 +787,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "set-dialed-settings": {
@@ -807,7 +810,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "set-stacked-settings": {
@@ -829,7 +833,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "stacked-lock":
@@ -2559,7 +2564,7 @@ function byteLength(message: string | ArrayBuffer): number {
 function refuse(
   ws: WebSocket,
   message: string,
-  about?: "colour" | "name" | "activity" | "layout" | "frame",
+  about?: "colour" | "name" | "activity" | "layout" | "frame" | "settings" | "time",
   code: "not-allowed" | "rate-limited" = "not-allowed",
 ): void {
   send(ws, { type: "error", code, message, ...(about ? { about } : {}) });

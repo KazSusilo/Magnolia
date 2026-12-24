@@ -289,3 +289,116 @@ describe("#84 P1 (M2): a page whose timers slept past the room's 90 s reconnects
     expect(ws.readyState).toBe(1);
   });
 });
+
+describe("#84 P2: a game's settings changed twice inside the room's 250 ms: the latest is never lost", () => {
+  const settingsOf = (ws: FakeSocket) =>
+    ws.messages.filter((m) =>
+      ["set-colour-settings", "set-dialed-settings", "set-stacked-settings"].includes(
+        String(m.type),
+      ),
+    );
+
+  it("positive (Colour Match): two quick changes: the first goes, the second waits out the gap, then goes (never inside it)", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, { step: "colour-match" });
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 3 });
+    t = 50;
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 7 });
+    expect(settingsOf(ws)).toHaveLength(1);
+    advance(GAP + MARGIN - 51);
+    expect(settingsOf(ws)).toHaveLength(1);
+    advance(1);
+    expect(settingsOf(ws)).toEqual([
+      { type: "set-colour-settings", see: 5, answer: null, bestOf: 3 },
+      { type: "set-colour-settings", see: 5, answer: null, bestOf: 7 },
+    ]);
+  });
+
+  it("only the latest wins: three clicks inside the gap send the first and the last, never the middle one", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, { step: "colour-match" });
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 3 });
+    t = 20;
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 5 });
+    t = 40;
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 7 });
+    advance(1000);
+    expect(settingsOf(ws).map((m) => (m as { bestOf: number }).bestOf)).toEqual([3, 7]);
+  });
+
+  it("refused as too quick anyway (a delay on the way): the latest goes again after the gap, with no notice", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, { step: "colour-match" });
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 7 });
+    refuse(ws, "settings", "Changing too quickly.");
+    expect(stateOf(conn).notice ?? null).toBeNull();
+    advance(GAP + MARGIN - 1);
+    expect(settingsOf(ws)).toHaveLength(1);
+    advance(1);
+    expect(settingsOf(ws)).toHaveLength(2);
+    expect(settingsOf(ws).at(-1)).toEqual({
+      type: "set-colour-settings",
+      see: 5,
+      answer: null,
+      bestOf: 7,
+    });
+    // (Not mistaken for a refused name: no name sent again.)
+    expect(of(ws, "set-name")).toHaveLength(0);
+  });
+
+  it("Dialed In's and Stacked's settings are paced the same way (one gap per person for all three, as the room's)", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, { step: "dialed-in" });
+    conn.setDialedSettings({ hear: 3, answer: 20, firstTo: 3 });
+    t = 10;
+    conn.setDialedSettings({ hear: 5, answer: 20, firstTo: 3 });
+    expect(settingsOf(ws)).toHaveLength(1);
+    advance(1000);
+    expect(settingsOf(ws).at(-1)).toEqual({
+      type: "set-dialed-settings",
+      hear: 5,
+      answer: 20,
+      firstTo: 3,
+    });
+    const conn2 = connect();
+    const ws2 = await inStep(conn2, { step: "stacked" });
+    conn2.setStackedSettings("easy");
+    t += 10;
+    conn2.setStackedSettings("hard");
+    expect(settingsOf(ws2)).toHaveLength(1);
+    advance(1000);
+    expect(settingsOf(ws2).at(-1)).toEqual({ type: "set-stacked-settings", level: "hard" });
+  });
+
+  it("negative: changes far apart go at once; a refusal that isn't about the gap isn't retried", async () => {
+    const conn = connect();
+    const ws = await inStep(conn, { step: "colour-match" });
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 3 });
+    t = 1000;
+    conn.setColourSettings({ see: 5, answer: null, bestOf: 7 });
+    expect(settingsOf(ws)).toHaveLength(2);
+    ws.serverSend({
+      type: "error",
+      code: "not-allowed",
+      message: "Not now.",
+      about: "settings",
+    } as never);
+    advance(5000);
+    expect(settingsOf(ws)).toHaveLength(2);
+  });
+});
+
+describe("#84 P2: your local time refused as too quick goes again (the room used to drop it silently)", () => {
+  it("positive: refused, your latest time goes again after the gap, with no notice", async () => {
+    const conn = connect();
+    const ws = await inStep(conn);
+    conn.setTime(60);
+    refuse(ws, "time", "Changing too quickly.");
+    expect(stateOf(conn).notice ?? null).toBeNull();
+    advance(LIMITS.timeChangeGapMs + MARGIN);
+    expect(of(ws, "set-time")).toEqual([
+      { type: "set-time", offset: 60 },
+      { type: "set-time", offset: 60 },
+    ]);
+  });
+});

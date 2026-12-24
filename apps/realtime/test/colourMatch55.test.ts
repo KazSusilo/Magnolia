@@ -841,7 +841,11 @@ describe("#55 review (independent review, part 1)", () => {
     const room = await inColourMatch();
     setSettings(room.host, { see: 1, answer: null, bestOf: 3 });
     setSettings(room.host, { see: 3, answer: null, bestOf: 3 });
-    expect((await room.host.next("error")).code).toBe("rate-limited");
+    // (Changed by #84 P2: about the settings, so the website sends your latest again after the gap.)
+    expect(await room.host.next("error")).toMatchObject({
+      code: "rate-limited",
+      about: "settings",
+    });
   });
 
   it("L1: a refused lock-in is said out loud", async () => {

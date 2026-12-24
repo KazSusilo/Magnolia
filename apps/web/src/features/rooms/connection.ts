@@ -136,8 +136,11 @@ const defaultDeps: ConnectionDeps = {
 
 /** Extra time on top of the room's gap between paced messages (your pick, your time, #30). */
 export const PACING_MARGIN_MS = 100;
-/** What's paced that way: your activity pick, your local time, your layout and style picks. */
-type Paced = "pick" | "time" | "layout" | "frame";
+/**
+ * What's paced that way: your activity pick, your local time, your layout and style picks, and (#84) a game's settings
+ * (Colour Match's, Dialed In's, Stacked's: one gap for the three, as the room's).
+ */
+type Paced = "pick" | "time" | "layout" | "frame" | "settings";
 interface PacedState {
   /** When the last one really left the browser (#84). */
   sentAt: number;
@@ -165,6 +168,9 @@ const PACED_TYPES: Array<[string, Paced]> = [
   ['{"type":"set-time"', "time"],
   ['{"type":"set-layout"', "layout"],
   ['{"type":"set-frame"', "frame"],
+  ['{"type":"set-colour-settings"', "settings"],
+  ['{"type":"set-dialed-settings"', "settings"],
+  ['{"type":"set-stacked-settings"', "settings"],
 ];
 /** #84 P2: a change refused as too quick is sent again at most this many times in a row (as names, #75). */
 const PACED_RETRIES = 3;
@@ -517,6 +523,7 @@ export class RoomConnection {
     time: newPaced(LIMITS.timeChangeGapMs),
     layout: newPaced(LIMITS.pickChangeGapMs),
     frame: newPaced(LIMITS.pickChangeGapMs),
+    settings: newPaced(LIMITS.pickChangeGapMs),
   };
 
   private sendPaced(kind: Paced, msg: ClientMessage, gapMs: number) {
@@ -642,7 +649,13 @@ export class RoomConnection {
 
   /** Colour Match (#57 P1): your own settings (both see them; the room starts on them once you agree). */
   setColourSettings(settings: ColourSettings): void {
-    if (this.state.phase === "in-room") this.send({ type: "set-colour-settings", ...settings });
+    // #84 P2: paced, the latest always goes (two quick clicks inside the room's 250 ms lost the second).
+    if (this.state.phase === "in-room")
+      this.sendPaced(
+        "settings",
+        { type: "set-colour-settings", ...settings },
+        LIMITS.pickChangeGapMs,
+      );
   }
 
   /**
@@ -707,7 +720,11 @@ export class RoomConnection {
   setDialedSettings(settings: DialedSettings): void {
     const s = this.state;
     if (s.phase === "in-room" && s.booth.step === "dialed-in")
-      this.send({ type: "set-dialed-settings", ...settings });
+      this.sendPaced(
+        "settings",
+        { type: "set-dialed-settings", ...settings },
+        LIMITS.pickChangeGapMs,
+      ); // (#84 P2: paced, as Colour Match's)
   }
 
   /**
@@ -748,7 +765,7 @@ export class RoomConnection {
   setStackedSettings(level: StackedDifficulty): void {
     const s = this.state;
     if (s.phase === "in-room" && s.booth.step === "stacked")
-      this.send({ type: "set-stacked-settings", level });
+      this.sendPaced("settings", { type: "set-stacked-settings", level }, LIMITS.pickChangeGapMs); // (#84 P2)
   }
 
   /**
@@ -1028,14 +1045,17 @@ export class RoomConnection {
       case "error":
         // A colour the room didn't take (your partner's, too quick, or not in the lobby): back to the room's
         // (#20 P14). A name it refused (the activity started first): back to the room's name (P10).
-        // #84 P2: a pick, layout, style or colour refused as too quick goes again by itself (no notice needed).
+        // #84 P2: a pick, layout, style, game settings or colour refused as too quick goes again by itself (no notice).
         const retried =
           msg.code === "rate-limited" &&
           (msg.about === "colour"
             ? this.retryRefusedColour()
             : msg.about === "activity"
               ? this.retryRefusedPaced("pick")
-              : msg.about === "layout" || msg.about === "frame"
+              : msg.about === "layout" ||
+                  msg.about === "frame" ||
+                  msg.about === "settings" ||
+                  msg.about === "time"
                 ? this.retryRefusedPaced(msg.about)
                 : false);
         if (msg.about === "colour" && !retried && this.pendingColour === null)

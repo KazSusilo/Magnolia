@@ -298,6 +298,9 @@ describe("#65 P1 on screen: the settings", () => {
       firstTo: 3,
     });
     fireEvent.click(within(group("Match")).getByRole("button", { name: "First to 5" }));
+    // (Changed by #84 P2: a second change this quick waits out the room's 250 ms, then goes: it used to be lost.)
+    expect(sent(ws, "set-dialed-settings")).toHaveLength(1);
+    tick(350);
     expect(sent(ws, "set-dialed-settings").at(-1)).toMatchObject({ firstTo: 5 });
   });
 

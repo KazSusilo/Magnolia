@@ -6,7 +6,8 @@ import { silence } from "./silentAudio";
  * #83 Doodle part 3's end in real browsers (docs/specs/80-doodle.md P21, P24, P28; written before the screen was
  * joined to the room): Finish needs both (a pressed one lilac "Not yet"), the last look with Save, Keep drawing back to
  * the same page, Lobby, and the stats seen by the local stand-in (never PostHog), with nothing drawn in them. Two
- * people, real servers, no camera. All @game (Chrome; #75: Doodle's one @smoke test is doodle80's two people drawing).
+ * people, real servers, no camera. The happy path is @smoke (every browser: Doodle's second, lanes75's SMOKE_TESTS);
+ * the rest @game (Chrome).
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -91,6 +92,43 @@ async function finishBoth(page: Page, sam: Page) {
 }
 
 test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw" }, () => {
+  // #83: Doodle's second smoke test (lanes75's SMOKE_TESTS): the end in every browser, Safari and iPhone too, where
+  // the drawing's direct path differs (the local STUN stand-in and the connected signal, as doodle80's).
+  test(
+    "P21, P24: the happy path: Finish (both), the last look and How was your date?, Keep drawing back to the same page, Finish again, Lobby",
+    { tag: "@smoke" },
+    async ({ page, browser }) => {
+      const sam = await inDoodle(page, browser);
+      await stroke(page);
+      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(200);
+      const drawn = await inked(page);
+      await finishBoth(page, sam);
+      for (const p of [page, sam]) {
+        await expect(p.getByRole("img", { name: "What you drew together" })).toBeVisible();
+        await expect(p.getByText("How was your date?")).toBeVisible();
+      }
+      // Keep drawing: Alex asks, Sam agrees; the same page on both.
+      await page.bringToFront();
+      await page.getByRole("button", { name: "Keep drawing" }).click();
+      await sam.bringToFront();
+      await expect(sam.getByText("Alex wants to keep drawing")).toBeVisible();
+      await sam.getByRole("button", { name: "Agree" }).click();
+      for (const p of [page, sam]) await expect(sheet(p)).toBeVisible({ timeout: 10_000 });
+      await expect.poll(() => inked(page), { timeout: 10_000 }).toBe(drawn);
+      await expect.poll(() => inked(sam), { timeout: 10_000 }).toBeGreaterThan(200);
+      // Finish again, then Lobby: Alex asks, Sam agrees.
+      await finishBoth(page, sam);
+      await page.bringToFront();
+      await page.getByRole("button", { name: "Lobby" }).click();
+      await sam.bringToFront();
+      await expect(sam.getByText("Alex wants to go back to the lobby")).toBeVisible();
+      await sam.getByRole("button", { name: "Agree" }).click();
+      for (const p of [page, sam])
+        await expect(p.getByRole("button", { name: "Ready" })).toBeVisible({ timeout: 10_000 });
+      await sam.context().close();
+    },
+  );
+
   test(
     "P21, P24: Finish asked and agreed, the last look on both (the picture, Save), then Lobby, both",
     { tag: "@game" },

@@ -6,12 +6,19 @@ import { describe, expect, it } from "vitest";
 
 /**
  * #75 P1: the lane check. Every game is played in every browser; the long versions only in Chrome. Each live game has
- * exactly one @smoke test per browser (Chrome, Firefox, Safari, iPhone); every other test in a game's file is @game
+ * exactly one @smoke test per browser (Chrome, Firefox, Safari, iPhone; Doodle two, `SMOKE_TESTS`); every other test in a game's file is @game
  * and runs in Chrome only; a test in a game's file with neither tag (or both) fails, so a new test can't silently run
  * nowhere or everywhere; and a game that goes live later fails until it has its own smoke test. Read from Playwright's
  * own list of what each browser runs (`playwright test --list`: no servers, no browsers).
  */
 const BROWSERS = ["chromium", "firefox", "webkit", "iphone"] as const;
+/**
+ * How many smoke tests a game has in each browser (1 unless listed). #83: Doodle has two, drawing (doodle80) and its
+ * end (Finish, the last look, Keep drawing, Lobby: doodleEnd83). It's the only activity whose drawing goes directly
+ * between the browsers without the camera, so WebKit's path differs (where Doodle broke before: Safari's hidden local
+ * addresses), and the end must be proved there too.
+ */
+const SMOKE_TESTS: Record<string, number> = { draw: 2 };
 
 interface Listed {
   file: string;
@@ -41,7 +48,9 @@ function laneProblems(listed: Listed[], live: string[]): string[] {
       const n = listed.filter(
         (t) => t.project === project && t.tags.includes(game) && t.tags.includes("smoke"),
       ).length;
-      if (n !== 1) problems.push(`${game} has ${n} smoke tests in ${project} (needs exactly 1)`);
+      const want = SMOKE_TESTS[game] ?? 1;
+      if (n !== want)
+        problems.push(`${game} has ${n} smoke tests in ${project} (needs exactly ${want})`);
     }
   return problems;
 }
@@ -94,7 +103,7 @@ const LIVE_GAMES = ROOM_ACTIVITIES.filter((a) => a.available && a.id !== "photob
 const GAMES: string[] = LIVE_GAMES;
 
 describe("#75 P1: the lanes, as Playwright runs them", () => {
-  it("positive: each live game's one smoke test in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {
+  it("positive: each live game's smoke test (Doodle's two) in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {
     const tests = listed();
     expect(LIVE_GAMES).toEqual(["colour-match", "suit-yourself", "dialed-in", "stacked", "draw"]);
     // (#83: no preview copy of the site, and so no game switched on early, in the browser tests.)
@@ -104,7 +113,9 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
     expect(laneProblems(tests, GAMES)).toEqual([]);
     for (const game of GAMES) {
       const smoke = tests.filter((t) => t.tags.includes(game) && t.tags.includes("smoke"));
-      expect(smoke.map((t) => t.project).sort()).toEqual([...BROWSERS].sort());
+      expect(smoke.map((t) => t.project).sort()).toEqual(
+        [...BROWSERS].flatMap((b) => Array<string>(SMOKE_TESTS[game] ?? 1).fill(b)).sort(),
+      );
       const long = tests.filter((t) => t.tags.includes(game) && t.tags.includes("game"));
       expect(long.length).toBeGreaterThan(0);
       expect(new Set(long.map((t) => t.project))).toEqual(new Set(["chromium"]));
@@ -173,13 +184,31 @@ describe("#75 P1: the lane check itself", () => {
     ).toContainEqual(expect.stringMatching(/exactly one live game/));
   });
 
-  it("boundary: a game that goes live later (Doodle) fails until it has its own smoke test", () => {
+  it("boundary: a game that goes live later (Doodle) fails until it has its own smoke tests", () => {
     expect(laneProblems(fine, ["colour-match", "draw"])).toEqual(
-      BROWSERS.map((b) => `draw has 0 smoke tests in ${b} (needs exactly 1)`),
+      BROWSERS.map((b) => `draw has 0 smoke tests in ${b} (needs exactly 2)`),
     );
     expect(
-      laneProblems([...fine, ...smokeEverywhere("draw", "draw.spec.ts")], ["colour-match", "draw"]),
+      laneProblems(
+        [
+          ...fine,
+          ...smokeEverywhere("draw", "draw.spec.ts"),
+          ...smokeEverywhere("draw", "drawEnd.spec.ts"),
+        ],
+        ["colour-match", "draw"],
+      ),
     ).toEqual([]);
+  });
+
+  it("#83: Doodle has two smoke tests (drawing, and its end), every other game one; Doodle with one, or three, fails", () => {
+    expect(SMOKE_TESTS).toEqual({ draw: 2 });
+    expect(
+      laneProblems([...fine, ...smokeEverywhere("draw", "draw.spec.ts")], ["colour-match", "draw"]),
+    ).toEqual(BROWSERS.map((b) => `draw has 1 smoke tests in ${b} (needs exactly 2)`));
+    const three = [1, 2, 3].flatMap((n) => smokeEverywhere("draw", `draw${n}.spec.ts`));
+    expect(laneProblems([...fine, ...three], ["colour-match", "draw"])).toEqual(
+      BROWSERS.map((b) => `draw has 3 smoke tests in ${b} (needs exactly 2)`),
+    );
   });
 
   it("boundary: exactly one smoke test per game per browser: two fails too, and a missing browser", () => {

@@ -538,7 +538,13 @@ test, run in Chrome, Firefox, Safari and iPhone: two people start the game, play
 and reach who won, on both screens. Every other test in those files is `@game` and runs in Chrome only. A lane check
 in `pnpm check` (`apps/web/src/lanes75.test.ts`) reads Playwright's own list of what each browser runs and fails on
 a test in a game's file with neither tag (or both), a `@game` test outside Chrome, a live game with no smoke test (or
-two), or a skip inside a game's file (the list can't see one).
+two), or a skip inside a game's file (the list can't see one). **Doodle has two** (#83, `SMOKE_TESTS` in the lane
+check): drawing together (`doodle80`) and its end (`doodleEnd83`: Finish by both, the last look with "How was your
+date?", Keep drawing back to the same page, Finish again, Lobby). It's the only activity whose drawing goes directly
+between the browsers without the camera, so WebKit's path differs (where Doodle broke before: Safari's hidden local
+addresses), and the end has to be proved on Safari and iPhone too. It uses the local STUN stand-in and waits for the
+connected signal, as `doodle80`'s does. **What it adds:** one test per browser, about 3 s in Chrome and 5 s in Firefox
+on the laptop, so roughly 10 s per browser lane on CI (an estimate: CI's machines are about twice as slow).
 
 **What only Chrome checks now** (a known, written gap): in the four games, every round after the first, every screen
 size, reloads mid-round, time's up, Again, the fit at each moment, and the accessibility checks of each game screen.
@@ -635,6 +641,13 @@ date before the shoot still changes after midnight). The other tests that make a
 ignored Ready, `style.test.ts` in `packages/shared`) don't depend on the time of day: the first expects the date
 ignored, the second uses fixed times. Rule: **a test's pretend clock starts at a fixed time** (or a year ahead when the
 runtime's own alarms must never fire), never at the real one, unless the test is about the real clock.
+
+**A known cross-game issue: a stale seat on the second Ready (#83 review, not fixed).** Every game's both-Ready step
+(the lobby, Colour Match, Dialed In, Stacked, the photobooth's Done, and Doodle's Finish) needs both seats fresh
+(`isStale` in `room.ts`) when the second Ready arrives. If your partner's connection has gone quiet (not yet left) at
+that moment, both Readys are kept but nothing starts, and nothing checks again when they come back: both screens wait
+until someone takes theirs back and presses again. No test covers the comeback, as no fix is chosen yet. It's for the
+after-games security and consistency review (all games at once), not one game's PR.
 
 **Doodle's Recent slots (after trying part 1).** The browser test measures the 9 slots against the colour boxes
 (the row's width, each slot's size, one row) and checks an empty slot's dashed outline is the text colour at 25 % in

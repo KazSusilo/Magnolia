@@ -222,6 +222,7 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 test("@media #84: on a phone (390 px), the connection note stays on its tile and the screen", async ({
   browser,
 }) => {
+  test.setTimeout(60_000); // (two cameras, the bars' 2 s, then the lobby, Ready and Select)
   const phone = { viewport: { width: 390, height: 844 } };
   const noah = await browser.newContext(phone);
   const page = await noah.newPage();

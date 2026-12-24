@@ -723,10 +723,12 @@ function useBarsUi(signal: Placed | null, who: string, step: Step) {
     setHovered(false); // (they vanished under the mouse: no mouseleave came; #36 review)
   }, [bars]);
   const open = bars !== null && (hovered || tapped || autoOpen);
+  // (At most the tile's width less its margins, 100cqw being the tile's: on a phone's narrow tile it wraps instead of
+  // running off the screen; seen on CI in #84.)
   const bubble = (
     <span
       role="status"
-      className="block w-max max-w-56 rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
+      className="block w-max max-w-[min(14rem,calc(100cqw-1.25rem))] rounded-xl bg-popover px-3 py-1.5 text-xs font-bold text-popover-foreground shadow-lg"
     >
       {note.text}
     </span>

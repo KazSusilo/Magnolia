@@ -366,6 +366,19 @@ describe("#80 P24: the last look", () => {
     expect(theirs.onFinish).toHaveBeenCalledWith(false);
   });
 
+  it("P24 on a phone: the hidden toolbar takes no room, so the last look sits right under the cameras (fidelity review)", async () => {
+    desktop = false;
+    setup({}, { room: room({ screen: "done" }) });
+    await screen.findByRole("img", { name: "What you drew together" });
+    expect(screen.getByTestId("doodle-toolbar-box").className).toContain("hidden");
+  });
+
+  it("P24 on a phone: on the page, the toolbar is there", () => {
+    desktop = false;
+    setup({}, { room: room() });
+    expect(screen.getByTestId("doodle-toolbar-box").className).not.toContain("hidden");
+  });
+
   it("P28: Save on the last look is a keepsake, a picture (Doodle's)", async () => {
     setup({}, { room: room({ screen: "done" }) });
     await screen.findByRole("heading", { name: "Your Doodle" });

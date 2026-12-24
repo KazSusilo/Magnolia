@@ -7,6 +7,7 @@
 // your partner's pick shows "Your partner wants to keep drawing" with Not now and Agree, Agree on the right), and
 // "How was your date?". On a phone: the picture, then the buttons. What's real here: the room's picks and clash, your
 // partner's name, and their colour's ink for the status line (D12; the mockup's pink).
+import type { CSSProperties } from "react";
 import { Download } from "lucide-react";
 import { button } from "@/components/ui/styles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
@@ -103,8 +104,16 @@ export function LastLook({
     <div className="-my-1 flex min-h-5 flex-col gap-2">
       <p
         role="status"
-        className={`text-sm ${theirAsk ? "font-semibold" : "text-ink-soft"}`}
-        style={theirAsk ? { color: ink } : undefined}
+        className={`text-sm ${theirAsk ? "font-semibold text-[var(--ask-ink)] dark:text-[var(--ask-ink-dark)]" : "text-ink-soft"}`}
+        // (Their ink; in dark a lighter shade of it, as the mockup's pink-ink, so it reads on the dark card.)
+        style={
+          theirAsk
+            ? ({
+                "--ask-ink": ink,
+                "--ask-ink-dark": `color-mix(in srgb, ${ink} 40%, white)`,
+              } as CSSProperties)
+            : undefined
+        }
       >
         {status}
       </p>

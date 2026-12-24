@@ -1562,7 +1562,10 @@ export function Doodle({
           {camera("you")}
           {camera("partner")}
         </div>
-        <div data-testid="doodle-toolbar-box">{barEl}</div>
+        {/* (On the last look the toolbar takes no room: the picture sits right under the cameras, the mockup's.) */}
+        <div data-testid="doodle-toolbar-box" className={done ? "hidden" : undefined}>
+          {barEl}
+        </div>
         {done ? (
           lastLook(main.w, main.h - geo.camH - 12)
         ) : (

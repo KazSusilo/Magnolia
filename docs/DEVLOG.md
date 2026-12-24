@@ -2368,9 +2368,11 @@ never the drawing.
 6. CI on `main` after #82 failed the room's "the card's date is the host's" tests at 23:58 UTC: their pretend clock
    started at the real time, so a run just before midnight expected two different days. The clock now starts at noon
    on a fixed day (shown failing first by pinning it to 23:59:59.9), and the rule is in TESTING.
-7. #80 and #82 were both merged on 2026-12-23.
+7. The fidelity check (a fresh reviewer, the real screens against the mockup's) found two things: your partner's
+   pick on the last look was too dark on the dark card, and on a phone the last look sat 12 px low. Both fixed.
+8. #80 and #82 were both merged on 2026-12-23.
 
-**Numbers:** shared 982 + the 99 statistics tests, realtime 981, web 2,353, all passing (`pnpm check`). Mutations: 99
+**Numbers:** shared 982 + the 99 statistics tests, realtime 981, web 2,354, all passing (`pnpm check`). Mutations: 99
 planted across the requests, the surfaces, the room's Finish and last look, the stats, the screen's wiring and the
 review fixes, 97 caught, 2 equivalent (second guards whose first already holds). Browser tests on the laptop in Chrome
 and Firefox, 3 times each: Doodle's and the touched specs, all passing.

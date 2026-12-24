@@ -305,3 +305,11 @@ the last look, both picks and the clash; the home card; `/doodle` and its loop's
   TESTING.md, for the after-games review).
 - 2026-12-23 (the lanes): Doodle has two `@smoke` tests (drawing, and its end), the only game with two: its drawing goes
   directly between the browsers without the camera, so WebKit's path differs (TESTING.md).
+- 2026-12-23 (the fidelity check: a fresh reviewer, the real screens against the mockup's, light and dark, 1280 × 800,
+  1200 × 800 and a phone): fixed: your partner's pick on the last look was their light-mode ink on the dark card (now
+  a lighter shade of it in dark, as the mockup's pink-ink); on a phone the last look sat 12 px lower (the hidden
+  toolbar's box still took a gap). As the site does everywhere, the lines use your partner's name where the spec
+  writes "your partner" ("Sam wants to finish"), "Your partner" only when there's no name (the mockup's own pictures
+  use the name too). Left as they are (no mockup for them, low): a long "Waiting for…" line wraps on a phone with
+  Cancel under it; two requests at once stack, each as wide as its words; a pressed "Not yet" in dark is close to
+  Lobby's lilac (the mockup's two colours).

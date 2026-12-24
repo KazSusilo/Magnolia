@@ -88,7 +88,14 @@ describe("#80 P24: the last look on a computer", () => {
     const { props } = show({ ask: { me: null, partner: "keep" } });
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("Your partner wants to keep drawing");
-    expect(status.style.color).toBe("rgb(163, 36, 95)");
+    // Their ink in light; in dark, a lighter shade of it (the mockup's pink-ink is light pink there): readable on the
+    // dark card (fidelity review).
+    expect(status.style.getPropertyValue("--ask-ink")).toBe(INK);
+    expect(status.style.getPropertyValue("--ask-ink-dark")).toBe(
+      `color-mix(in srgb, ${INK} 40%, white)`,
+    );
+    expect(status.className).toContain("text-[var(--ask-ink)]");
+    expect(status.className).toContain("dark:text-[var(--ask-ink-dark)]");
     const notNow = btn("Not now");
     const agree = btn("Agree");
     expect(notNow.compareDocumentPosition(agree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

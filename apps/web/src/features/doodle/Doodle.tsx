@@ -830,7 +830,8 @@ export function Doodle({
     };
   }, [engine]);
   useEffect(() => {
-    if (!done) return;
+    // Keep drawing: the page's canvas is a new one, drawn now (not left blank until the next change).
+    if (!done) return void paintRef.current();
     // Nothing can be drawn on the last look: a line you were drawing is finished (it lands on both), what you were
     // placing is put back where it was (nothing sent), and the pop-overs close.
     if (stroke.current) {

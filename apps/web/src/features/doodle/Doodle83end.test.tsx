@@ -352,5 +352,10 @@ describe("#80 P24: the last look", () => {
     );
     expect(screen.getByLabelText("The page you both draw on")).toBeTruthy();
     expect(sync.destroy).not.toHaveBeenCalled();
+    // The page's canvas is a new one: it's drawn straight away, not left blank until the next change (found in e2e).
+    const fresh = document.querySelector("canvas[data-page]");
+    await vi.waitFor(() =>
+      expect(engine.drawTo.mock.calls.some(([c]: unknown[]) => c === fresh)).toBe(true),
+    );
   });
 });

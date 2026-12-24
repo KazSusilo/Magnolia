@@ -99,6 +99,10 @@ export class PeerLink {
    * shrinkable at the low starting rate and stayed at 180p (quality38 on CI).
    */
   private keepSize = true;
+  /** #84 P11: the 720p cap raised to 1080p's for a moment, so the browser measures the upload again. */
+  private probing = false;
+  /** #84 P11: whether the video goes through a relay, from the last upload reading (null: not known yet). */
+  private relayNow: boolean | null = null;
   private restarts = 0;
   private readonly senders = new Map<string, RTCRtpSender>();
   /** Which of our tracks is on each slot. */
@@ -299,7 +303,7 @@ export class PeerLink {
   fitVideo() {
     const video = this.senders.get("video");
     if (!this.closed && video)
-      void capBitrate(video, this.attached.get("video"), this.size, this.keepSize);
+      void capBitrate(video, this.attached.get("video"), this.size, this.keepSize, this.probing);
     this.sendCameraSize();
   }
 
@@ -310,7 +314,22 @@ export class PeerLink {
   setKeepSize(on: boolean) {
     this.keepSize = on;
     const video = this.senders.get("video");
-    if (!this.closed && video) void capBitrate(video, this.attached.get("video"), this.size, on);
+    if (!this.closed && video)
+      void capBitrate(video, this.attached.get("video"), this.size, on, this.probing);
+  }
+
+  /** #84 P11: the cap raised to 1080p's (on) or back (off), at the same size. */
+  setProbe(on: boolean) {
+    if (this.probing === on) return;
+    this.probing = on;
+    const video = this.senders.get("video");
+    if (!this.closed && video)
+      void capBitrate(video, this.attached.get("video"), this.size, this.keepSize, on);
+  }
+
+  /** #84 P11: the video goes through a relay (true), directly (false), or not known yet (null). */
+  get relay(): boolean | null {
+    return this.relayNow;
   }
 
   /** The call's size (#38 P1, P2): 720p at up to 2.5 Mbit/s, or 1080p at up to 4 Mbit/s. */
@@ -318,7 +337,7 @@ export class PeerLink {
     this.size = size;
     const video = this.senders.get("video");
     if (!this.closed && video)
-      void capBitrate(video, this.attached.get("video"), size, this.keepSize);
+      void capBitrate(video, this.attached.get("video"), size, this.keepSize, this.probing);
   }
 
   /**
@@ -333,12 +352,17 @@ export class PeerLink {
       state?: string;
       nominated?: boolean;
       availableOutgoingBitrate?: number;
+      localCandidateId?: string;
+      remoteCandidateId?: string;
+      candidateType?: string;
     };
+    const all = new Map<string, Report>();
     const pairs = new Map<string, Report>();
     let selected: string | undefined;
     let fallback: Report | undefined;
     try {
       (await this.pc.getStats()).forEach((r: Report, id: string) => {
+        all.set(id, r);
         if (r.type === "transport" && r.selectedCandidatePairId)
           selected = r.selectedCandidatePairId;
         if (r.type === "candidate-pair") {
@@ -350,6 +374,10 @@ export class PeerLink {
       return null;
     }
     const pair = (selected && pairs.get(selected)) || fallback;
+    // (#84 P11: the route, from the same reading: a relay at either end, or not known.)
+    const end = (id?: string) => (id ? (all.get(id)?.candidateType ?? null) : null);
+    const route = worstRoute(end(pair?.localCandidateId), end(pair?.remoteCandidateId));
+    this.relayNow = route === null ? null : route === "relay";
     const bps = pair?.availableOutgoingBitrate;
     return typeof bps === "number" && Number.isFinite(bps) ? bps : null;
   }
@@ -465,7 +493,8 @@ export class PeerLink {
       this.attached.set(track.kind, track);
       void t.sender.replaceTrack(track);
       this.senders.set(track.kind, t.sender);
-      if (track.kind === "video") void capBitrate(t.sender, track, this.size, this.keepSize);
+      if (track.kind === "video")
+        void capBitrate(t.sender, track, this.size, this.keepSize, this.probing);
     }
   }
 
@@ -496,7 +525,8 @@ export class PeerLink {
     if (state === "connected") {
       // Some browsers only accept the quality cap once connected: apply it (again) now.
       const video = this.senders.get("video");
-      if (video) void capBitrate(video, this.attached.get("video"), this.size, this.keepSize);
+      if (video)
+        void capBitrate(video, this.attached.get("video"), this.size, this.keepSize, this.probing);
       return this.opts.onState("connected");
     }
     if (state === "failed") {
@@ -534,12 +564,14 @@ async function capBitrate(
   track: MediaStreamTrack | undefined,
   size: CallSize,
   keepSize = false,
+  probe = false,
 ) {
   try {
     const params = sender.getParameters();
     if (!params.encodings?.length) params.encodings = [{}];
     for (const e of params.encodings) {
-      e.maxBitrate = size === 1080 ? LIMITS.callBitrate1080Bps : LIMITS.callBitrate720Bps;
+      // (#84 P11: a probe lets 720p use 1080p's cap for a moment, at the same size.)
+      e.maxBitrate = size === 1080 || probe ? LIMITS.callBitrate1080Bps : LIMITS.callBitrate720Bps;
       e.scaleResolutionDownBy = callScale(track, size);
     }
     // (#38 P12; a browser that doesn't know it ignores it.)

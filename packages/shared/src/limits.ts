@@ -251,6 +251,18 @@ export const LIMITS = {
   stepDownUnderBps: 4_000_000,
   stepDownAfterMs: 3_000,
   stepUpHoldMs: 10_000,
+  /**
+   * #84 P11 (the owner, 2026-12-24): Chrome's estimate settles once, early, then stays put while the call sends less
+   * than its cap; settling under the step-up kept a fast call at 720p for good. A call stuck at 720p (the estimate
+   * between the 720p cap and the step-up) asks again: the cap goes up to 1080p's for 3 s, at the same 720p size, and
+   * the usual rule decides. From 10 s in, at most 3 times a call, each 20 s, then 40 s, after the last; never on a
+   * relay or a phone, nor after a step down or the camera refusing 1080p. At most (4 - 2.5) Mbit/s × 3 s ≈ 0.56 MB
+   * more each time, directly between the browsers: under 1.7 MB a call.
+   */
+  qualityProbeAfterMs: 10_000,
+  qualityProbeMs: 3_000,
+  qualityProbeBackoffMs: 20_000,
+  qualityProbes: 3,
   sizeLabelMs: 3_000,
   /** Automatic video reconnects (ICE restarts) per video connection, in total; then "Try again". */
   maxIceRestarts: 3,

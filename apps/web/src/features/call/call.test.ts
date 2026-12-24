@@ -66,6 +66,9 @@ interface FakeLink {
   hang?: boolean;
   /** "Keep the size" turned on and off (#38 P12). */
   keeps: boolean[];
+  /** #84 P11: whether the video goes through a relay (null: not known yet), and the probe turned on and off. */
+  relay: boolean | null;
+  probes: boolean[];
 }
 
 let links: FakeLink[];
@@ -87,6 +90,8 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
         bps: null,
         sizes: [],
         keeps: [],
+        relay: false,
+        probes: [],
       };
       links.push(l);
       opts.onState("connecting");
@@ -111,6 +116,12 @@ function controller(room = fakeRoom(), extra: Partial<CallDeps> = {}) {
         },
         setKeepSize: (on) => {
           l.keeps.push(on);
+        },
+        setProbe: (on) => {
+          if (l.probes.at(-1) !== on) l.probes.push(on);
+        },
+        get relay() {
+          return l.relay;
         },
       };
     },
@@ -546,6 +557,8 @@ describe("audit fixes (tests written before the fix)", () => {
           bps: null,
           sizes: [],
           keeps: [],
+          relay: false,
+          probes: [],
         });
         return {
           session: opts.session,
@@ -873,6 +886,39 @@ describe("#38 P2–P5: the call steps between 720p and 1080p by itself", () => {
       await seconds(2);
       expect(height(track)).toBe(1080);
       expect(l.sizes.at(-1)).toBe(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("#84 P11: stuck between the 720p cap and the step-up, direct: the cap goes up at 10 s for 3 s, still 720p", async () => {
+    vi.useFakeTimers();
+    try {
+      const { l } = await inCall();
+      l.bps = 4_300_000;
+      await seconds(9);
+      expect(l.probes).not.toContain(true);
+      await seconds(2);
+      expect(l.probes.at(-1)).toBe(true);
+      await seconds(3);
+      expect(l.probes.at(-1)).toBe(false);
+      expect(l.sizes).not.toContain(1080);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("#84 P11: through a relay, or before the route is known: never", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const relay of [true, null]) {
+        links = [];
+        const { l } = await inCall();
+        l.relay = relay;
+        l.bps = 4_300_000;
+        await seconds(120);
+        expect(l.probes).not.toContain(true);
+      }
     } finally {
       vi.useRealTimers();
     }

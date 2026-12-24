@@ -90,6 +90,10 @@ describe("limits", () => {
       stepDownUnderBps: 4_000_000,
       stepDownAfterMs: 3_000,
       stepUpHoldMs: 10_000,
+      qualityProbeAfterMs: 10_000, // #84 P11: a call stuck at 720p asks again (the owner, 2026-12-24)
+      qualityProbeMs: 3_000,
+      qualityProbeBackoffMs: 20_000, // (then doubled)
+      qualityProbes: 3,
       sizeLabelMs: 3_000,
       maxIceRestarts: 3,
       maxPartnerSessionsPerMinute: 5,

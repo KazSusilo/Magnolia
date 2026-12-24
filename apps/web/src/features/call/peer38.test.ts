@@ -181,3 +181,51 @@ describe("#38 P12: keep the size at the start (full size, squeezed harder, inste
     expect(sent(pc).maxBitrate).toBe(4_000_000);
   });
 });
+
+describe("#84 P11: a probe raises the 720p cap to 1080p's for a moment, at the same size", () => {
+  it("on: 4 Mbit/s at 720p; off: 2.5 Mbit/s again", async () => {
+    const { link, pc } = setup();
+    link.setProbe(true);
+    await flush();
+    expect(sent(pc).maxBitrate).toBe(4_000_000);
+    expect(sent(pc).scaleResolutionDownBy).toBe(1.5);
+    link.setProbe(false);
+    await flush();
+    expect(sent(pc).maxBitrate).toBe(2_500_000);
+  });
+
+  it("the size changing during a probe keeps it until it's turned off", async () => {
+    const { link, pc } = setup();
+    link.setProbe(true);
+    link.setCallSize(720);
+    await flush();
+    expect(sent(pc).maxBitrate).toBe(4_000_000);
+  });
+
+  it("the route, from the same reading: a relay at either end; direct; not known", async () => {
+    const { link, pc } = setup();
+    expect(link.relay).toBeNull();
+    pc.stats.set("t", { type: "transport", selectedCandidatePairId: "p" });
+    pc.stats.set("p", {
+      type: "candidate-pair",
+      availableOutgoingBitrate: 4_300_000,
+      localCandidateId: "l",
+      remoteCandidateId: "r",
+    });
+    pc.stats.set("l", { type: "local-candidate", candidateType: "host" });
+    pc.stats.set("r", { type: "remote-candidate", candidateType: "srflx" });
+    await link.uploadBps();
+    expect(link.relay).toBe(false);
+    pc.stats.set("r", { type: "remote-candidate", candidateType: "relay" });
+    await link.uploadBps();
+    expect(link.relay).toBe(true);
+    pc.stats.set("r", { type: "remote-candidate", candidateType: "host" });
+    pc.stats.set("l", { type: "local-candidate", candidateType: "relay" });
+    await link.uploadBps();
+    expect(link.relay).toBe(true);
+    pc.stats.delete("l");
+    pc.stats.delete("r");
+    await link.uploadBps();
+    expect(link.relay).toBeNull();
+  });
+});

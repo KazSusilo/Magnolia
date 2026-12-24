@@ -282,3 +282,172 @@ describe("#38 testing aid: pretend your upload is slow, on the development serve
     }
   });
 });
+
+/**
+ * #84 P11 (the owner, 2026-12-24): Chrome's estimate of your upload settles once, early, and then stays put while the
+ * call sends less than the 720p cap allows; landing under 4.5 Mbit/s kept a fast call at 720p for good. So a call
+ * stuck at 720p asks again: the cap goes up to 1080p's for 3 s (still 720p), and the usual rule decides. At most 3
+ * times a call (at 10 s, then 20 s and 40 s after the last), never on a poor connection, a relay or a phone, nor once
+ * this call has stepped down or the camera refused 1080p.
+ */
+describe("#84 P11: a call stuck at 720p asks the browser again, a few times at most", () => {
+  const STUCK = 4_300_000; // between the 720p cap and the step-up: where Chrome settled on CI
+  const POOR = 2_400_000; // under the 720p cap: the picture itself doesn't fit
+  /** One reading a second from `from` for `seconds`; the seconds (from 0) each probe started. */
+  function probesIn(
+    q: QualityStepper,
+    from: number,
+    seconds: number,
+    bps: number | null,
+    opts?: { relay?: boolean },
+  ) {
+    const starts: number[] = [];
+    let was = q.probing;
+    for (let i = 0; i < seconds; i++) {
+      q.next(from + i * 1000, bps, opts);
+      if (q.probing && !was) starts.push((from + i * 1000) / 1000);
+      was = q.probing;
+    }
+    return starts;
+  }
+
+  it("stuck under the step-up: a probe at 10 s that lasts 3 s, still at 720p", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    const on: boolean[] = [];
+    for (let s = 0; s <= 14; s++) {
+      expect(q.next(s * 1000, STUCK)).toBe(720);
+      on.push(q.probing);
+    }
+    expect(on.map((p, s) => (p ? s : -1)).filter((s) => s >= 0)).toEqual([10, 11, 12]);
+  });
+
+  it("then at most twice more, backing off (20 s, then 40 s after the last ended), then never", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    expect(probesIn(q, 0, 600, STUCK)).toEqual([10, 33, 76]);
+    expect(q.size).toBe(720);
+  });
+
+  it("a probe never steps up by itself: the usual 5 s over 4.5 Mbit/s decides", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    feed(q, 0, 11, STUCK); // the probe from 10 s
+    expect(q.probing).toBe(true);
+    expect(q.next(11_000, FAST)).toBe(720); // the browser now says more
+    expect(q.next(15_900, FAST)).toBe(720);
+    expect(q.next(16_000, FAST)).toBe(1080); // 5 s in a row
+    expect(q.probing).toBe(false); // at 1080p, nothing to ask
+  });
+
+  it("a slow connection never probes and never steps up", () => {
+    for (const bps of [POOR, 1_000_000, 0]) {
+      const q = new QualityStepper();
+      q.restart(0);
+      expect(probesIn(q, 0, 600, bps)).toEqual([]);
+      expect(q.size).toBe(720);
+    }
+  });
+
+  it("boundary: exactly the 720p cap may probe; just under may not", () => {
+    const at = (bps: number) => {
+      const q = new QualityStepper();
+      q.restart(0);
+      return probesIn(q, 0, 15, bps);
+    };
+    expect(at(2_500_000)).toEqual([10]);
+    expect(at(2_499_999)).toEqual([]);
+  });
+
+  it("over the step-up already: no probe, the usual step up", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    expect(probesIn(q, 0, 60, FAST)).toEqual([]);
+    expect(q.size).toBe(1080);
+  });
+
+  it("boundary: exactly 4.5 Mbit/s is stuck (not 'over'); over it at 10 s, no probe, the usual step up", () => {
+    const at = (bps: number) => {
+      const q = new QualityStepper();
+      q.restart(0);
+      feed(q, 0, 10, STUCK); // 0–9 s
+      return { probes: probesIn(q, 10_000, 10, bps), size: q.size };
+    };
+    expect(at(4_500_000)).toEqual({ probes: [10], size: 720 });
+    expect(at(4_510_000)).toEqual({ probes: [], size: 1080 });
+  });
+
+  it("at 1080p, between the step down and the step up: nothing to ask", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    feed(q, 0, 7, FAST);
+    expect(q.size).toBe(1080);
+    expect(probesIn(q, 7_000, 600, STUCK)).toEqual([]);
+    expect(q.size).toBe(1080);
+  });
+
+  it("not before 10 s", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    expect(probesIn(q, 0, 10, STUCK)).toEqual([]); // readings 0–9 s
+    expect(probesIn(q, 10_000, 1, STUCK)).toEqual([10]);
+  });
+
+  it("never on a relay; one under way stops when the call moves to one", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    expect(probesIn(q, 0, 600, STUCK, { relay: true })).toEqual([]);
+    const r = new QualityStepper();
+    r.restart(0);
+    feed(r, 0, 11, STUCK);
+    expect(r.probing).toBe(true);
+    r.next(11_000, STUCK, { relay: true });
+    expect(r.probing).toBe(false);
+  });
+
+  it("never on a phone", () => {
+    const q = new QualityStepper({ phone: true });
+    q.restart(0);
+    expect(probesIn(q, 0, 600, STUCK)).toEqual([]);
+  });
+
+  it("never once this call has stepped down (its connection proved slow)", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    feed(q, 0, 12, FAST);
+    expect(q.size).toBe(1080);
+    feed(q, 12_000, 4, SLOW);
+    expect(q.size).toBe(720);
+    expect(probesIn(q, 16_000, 600, STUCK)).toEqual([]);
+  });
+
+  it("never once the camera refused 1080p (asking again would only ask the camera again)", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    q.refused(5_000);
+    expect(probesIn(q, 0, 600, STUCK)).toEqual([]);
+  });
+
+  it("a probe under way stops on a poor reading or none, and still counts", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    feed(q, 0, 11, STUCK);
+    expect(q.probing).toBe(true);
+    q.next(11_000, POOR);
+    expect(q.probing).toBe(false);
+    const n = new QualityStepper();
+    n.restart(0);
+    feed(n, 0, 11, STUCK);
+    n.next(11_000, null);
+    expect(n.probing).toBe(false);
+    expect(probesIn(n, 12_000, 600, STUCK)).toEqual([31, 74]); // 2 left, the backoff from when it stopped
+  });
+
+  it("a new call (or camera back on) gets its own 3, from its own 10 s", () => {
+    const q = new QualityStepper();
+    q.restart(0);
+    probesIn(q, 0, 600, STUCK);
+    q.restart(600_000);
+    expect(probesIn(q, 600_000, 600, STUCK)).toEqual([610, 633, 676]);
+  });
+});

@@ -13,6 +13,10 @@ export class QualityStepper {
   private fastSince: number | null = null;
   private slowSince: number | null = null;
   private downAt: number | null = null;
+  /** #84 P11: the probes (the cap raised for 3 s): how many this call, the current one's start, the next's earliest. */
+  private probes = 0;
+  private probeAt: number | null = null;
+  private probeNotBefore = 0;
   private readonly phone: boolean;
 
   constructor({ phone = false }: { phone?: boolean } = {}) {
@@ -23,11 +27,19 @@ export class QualityStepper {
     return this.current;
   }
 
+  /** #84 P11: the 720p cap raised to 1080p's for now, so the browser measures your upload again. */
+  get probing(): boolean {
+    return this.probeAt !== null;
+  }
+
   /** A new or reconnected call, or the camera back on: 720p, and the settle time starts again. */
   restart(at: number) {
     this.current = 720;
     this.startedAt = at;
     this.fastSince = this.slowSince = this.downAt = null;
+    this.probes = 0;
+    this.probeAt = null;
+    this.probeNotBefore = at + LIMITS.qualityProbeAfterMs;
   }
 
   /** The camera refused 1080p (#38 P2): back to 720p, and the same 10 s wait as after a step down. */
@@ -35,13 +47,24 @@ export class QualityStepper {
     this.current = 720;
     this.downAt = at;
     this.fastSince = this.slowSince = null;
+    this.noMoreProbes();
+  }
+
+  private noMoreProbes() {
+    this.probes = LIMITS.qualityProbes;
+    this.probeAt = null;
   }
 
   /** The next reading: how fast the browser says it can send (null: it doesn't say). Returns the size to send. */
-  next(at: number, uploadBps: number | null): CallSize {
+  next(
+    at: number,
+    uploadBps: number | null,
+    { relay = false }: { relay?: boolean } = {},
+  ): CallSize {
     if (this.phone) return this.current;
     if (uploadBps === null) {
       this.fastSince = this.slowSince = null;
+      this.probe(at, false);
       return this.current;
     }
     if (uploadBps > LIMITS.stepUpOverBps) {
@@ -69,8 +92,37 @@ export class QualityStepper {
       this.current = 720;
       this.downAt = at;
       this.slowSince = null;
+      // (Its connection proved slow: no asking again in this call.)
+      this.noMoreProbes();
     }
+    // A probe only when stuck: at 720p, the picture fits (at least the 720p cap) but not over the step-up.
+    const stuck =
+      this.current === 720 &&
+      !relay &&
+      uploadBps >= LIMITS.callBitrate720Bps &&
+      uploadBps <= LIMITS.stepUpOverBps;
+    this.probe(at, stuck);
     return this.current;
+  }
+
+  /**
+   * #84 P11: start a probe when stuck and one is due; end it after 3 s, or at once when no longer stuck. It never
+   * changes the size: the readings it brings go through the usual rule.
+   */
+  private probe(at: number, stuck: boolean) {
+    if (this.probeAt !== null && (!stuck || at - this.probeAt >= LIMITS.qualityProbeMs)) {
+      this.probeAt = null;
+      this.probeNotBefore = at + LIMITS.qualityProbeBackoffMs * 2 ** (this.probes - 1);
+    }
+    if (
+      stuck &&
+      this.probeAt === null &&
+      this.probes < LIMITS.qualityProbes &&
+      at >= this.probeNotBefore
+    ) {
+      this.probes++;
+      this.probeAt = at;
+    }
   }
 }
 

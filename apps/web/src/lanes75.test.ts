@@ -90,18 +90,17 @@ function listed(): Listed[] {
 const LIVE_GAMES = ROOM_ACTIVITIES.filter((a) => a.available && a.id !== "photobooth").map(
   (a) => a.id,
 );
-/** #80: the games the website's preview copy switches on for its own tests (playwright.config.ts's PREVIEW_BUILD):
- * held to the same lanes as a live game. */
-const PREVIEW_GAMES = /NEXT_PUBLIC_PREVIEW_ACTIVITIES=([a-z,-]+)/
-  .exec(readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8"))![1]!
-  .split(",");
-const GAMES = [...LIVE_GAMES, ...PREVIEW_GAMES];
+/** (#80 held Doodle, then on a preview copy of the site, to the same lanes; #83: it's live, so it's one of them.) */
+const GAMES = LIVE_GAMES;
 
 describe("#75 P1: the lanes, as Playwright runs them", () => {
   it("positive: each live game's one smoke test in all 4 browsers, its @game tests only in Chrome, nothing untagged", () => {
     const tests = listed();
-    expect(LIVE_GAMES).toEqual(["colour-match", "suit-yourself", "dialed-in", "stacked"]);
-    expect(PREVIEW_GAMES).toEqual(["draw"]);
+    expect(LIVE_GAMES).toEqual(["colour-match", "suit-yourself", "dialed-in", "stacked", "draw"]);
+    // (#83: no preview copy of the site, and so no game switched on early, in the browser tests.)
+    expect(readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8")).not.toMatch(
+      /NEXT_PUBLIC_PREVIEW_ACTIVITIES=[a-z]|PREVIEW_ACTIVITIES:[a-z]|PREVIEW_PORT|3102|8791/,
+    );
     expect(laneProblems(tests, GAMES)).toEqual([]);
     for (const game of GAMES) {
       const smoke = tests.filter((t) => t.tags.includes(game) && t.tags.includes("smoke"));

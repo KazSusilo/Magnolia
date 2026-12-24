@@ -1,7 +1,8 @@
 import { COLOURS } from "@magnolia/shared";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DoodlePicture, draw, mj, move, pause, person, pointerAt } from "./DoodlePicture";
+import { DoodlePicture } from "./DoodlePicture";
+import { draw, mj, move, pause, person, pointerAt } from "./loop";
 
 /**
  * #83 P27: Doodle's page picture, on a loop (tests written from docs/specs/80-doodle.md P27 before the code; the

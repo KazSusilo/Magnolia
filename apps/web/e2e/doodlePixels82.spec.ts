@@ -8,7 +8,7 @@ import { silence } from "./silentAudio";
  * pixel, on the other's screen; and a picture travels only between the two browsers, never through a server.
  * Chrome only on CI (@game, #75's lanes).
  */
-test.use({ viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3102" });
+test.use({ viewport: { width: 1280, height: 800 } });
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

@@ -110,9 +110,9 @@ describe("#20 P1: you start in the lobby", () => {
 
 describe("#20 P2: choose what to do", () => {
   // #30 P22 (round 2): back to #20's rule: a Coming soon activity can't be picked; the room refuses it.
-  it("attack: an activity that isn't available yet is refused by the room", async () => {
+  it("attack: an activity that isn't available yet is refused by the room (#83: Word Chain; Doodle is live)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.guest.send({ type: "set-activity", activity: "draw" });
+    room.guest.send({ type: "set-activity", activity: "word-chain" });
     expect((await room.guest.next("error")).code).toBe("not-allowed");
     await settle();
     expect((await roomBooth(room.code)).picks).toEqual({ host: "photobooth", guest: "photobooth" });

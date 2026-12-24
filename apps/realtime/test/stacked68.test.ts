@@ -217,21 +217,21 @@ describe("#68: Coming soon until part 3 (live since #73)", () => {
     await until(room.host, (b) => b.picks.host === "stacked");
   });
 
-  it("#73 P17: Random can land on it with no switch (a roll of 0.9 from the Photobooth: the last of the other four)", async () => {
+  it("#73 P17: Random can land on it with no switch (a roll of 0.7 from the Photobooth: the fourth of the other five; #83 added Doodle after it)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
-      a.fill(Math.floor(0.9 * 2 ** 32))) as never);
+      a.fill(Math.floor(0.7 * 2 ** 32))) as never);
     room.host.send({ type: "roll" });
     const b = await until(room.host, (x) => x.roll !== null);
     expect(b.roll!.activity).toBe("stacked");
     expect(b.picks).toEqual({ host: "stacked", guest: "stacked" });
   });
 
-  it("#73 P17: and the highest roll lands on it, never on Doodle or Word Chain (Coming soon)", async () => {
+  it("#73 P17: and Versus' highest roll lands on it, never on Word Chain (Coming soon) (changed by #83: in All the highest is Doodle, live)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
     vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint32Array) =>
       a.fill(Math.floor(0.999 * 2 ** 32))) as never);
-    room.host.send({ type: "roll" });
+    room.host.send({ type: "roll", tab: "play" });
     const b = await until(room.host, (x) => x.roll !== null);
     expect(b.roll!.activity).toBe("stacked");
   });

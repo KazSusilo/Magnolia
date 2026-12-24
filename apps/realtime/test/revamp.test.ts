@@ -166,9 +166,9 @@ describe("#30 P15: each of you picks", () => {
 });
 
 describe("#30 P22: Coming soon can't be picked", () => {
-  it("attack: picking one that isn't available is refused; your pick stays", async () => {
+  it("attack: picking one that isn't available is refused; your pick stays (#83: Word Chain; Doodle is live)", async () => {
     const room = await roomWithHost({ guest: true, lobby: true });
-    room.host.send(pick("draw"));
+    room.host.send(pick("word-chain"));
     expect((await room.host.next("error")).code).toBe("not-allowed");
     await settle();
     expect((await roomBooth(room.code)).picks.host).toBe("photobooth");

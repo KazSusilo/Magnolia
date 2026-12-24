@@ -106,7 +106,7 @@ describe("#73 P15: on the home page", () => {
     expect(ROOM_ACTIVITIES.find((a) => a.id === "stacked")?.available).toBe(true);
   });
 
-  it("fifth: Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, then Doodle sixth (Coming soon)", () => {
+  it("fifth: Photobooth, Colour Match, Suit Yourself, Dialed In, Stacked, then Doodle sixth (live since #83)", () => {
     render(<HomePage />);
     const items = within(screen.getByRole("list")).getAllByRole("listitem");
     const order = ["Photobooth", "Colour Match", "Suit Yourself", "Dialed In", "Stacked", "Doodle"];
@@ -114,7 +114,9 @@ describe("#73 P15: on the home page", () => {
       0, 1, 2, 3, 4, 5,
     ]);
     expect(items).toHaveLength(6);
-    expect(within(items[5]!).getByText("Coming soon")).toBeTruthy();
+    // (#83: Doodle is live, so nothing is Coming soon.)
+    expect(within(items[5]!).queryByText("Coming soon")).toBeNull();
+    expect(within(items[5]!).getByRole("link", { name: /Doodle/ })).toBeTruthy();
     expect(within(items[4]!).queryByText("Coming soon")).toBeNull();
   });
 

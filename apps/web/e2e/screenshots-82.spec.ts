@@ -3,7 +3,7 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
- * Progress screenshots of #82 (Doodle part 2), on the website's preview copy (Doodle switched on): the bucket, the
+ * Progress screenshots of #82 (Doodle part 2) (#83: on the normal copy, Doodle live; a preview copy until then): the bucket, the
  * colour picker, the wand, select (a box; turning it), a picture being placed and turned, and a file dragged over the
  * page; light and dark; 1280 × 800, 1200 × 800 and a phone (a touch screen: the small bar). The names follow the
  * mockup's screenshots, for the fidelity check. Not a test: skipped unless asked.
@@ -12,7 +12,6 @@ import { silence } from "./silentAudio";
 const dir = process.env.SCREENSHOTS;
 test.skip(!dir, "Only runs when SCREENSHOTS=<folder> is set");
 test.setTimeout(600_000);
-test.use({ baseURL: "http://127.0.0.1:3102" });
 
 const SIZES = {
   desk: { width: 1280, height: 800 },

@@ -14,8 +14,12 @@ import {
  * run near midnight UTC crossed into the next day during a test's pretend shoot and the expected dates moved; main's
  * CI after #82). The tests that need midnight move the clock there themselves.
  */
-/** Noon UTC on a fixed day: the pretend shoots (about 45 s) never reach midnight. */
-const START = Date.UTC(2026, 11, 24, 12, 0, 0);
+/**
+ * Noon UTC on a fixed day a year ahead: the pretend shoots (about 45 s) never reach midnight, and the runtime's own
+ * alarms never fire (#84: it was noon on 2026-12-24, which became the past at noon that day; the runtime then ran the
+ * room's alarms by itself and CI's coverage run failed 2 tests that evening).
+ */
+const START = Date.UTC(2031, 5, 10, 12, 0, 0);
 let now = 0;
 beforeEach(() => {
   mockTurnstile(true);

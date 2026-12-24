@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./fixtures";
 
 /**
  * #20 the lobby, in real browsers (tests written from docs/specs/20-lobby.md before the code): two people, real
  * servers, no seeded state.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 const lobbyHeading = (p: Page) => p.getByRole("heading", { name: "What shall we do?" });
 const tileWidths = (p: Page) =>
@@ -157,7 +157,7 @@ test.describe("#20 the lobby", () => {
   });
 });
 
-test.describe("#20 review: on a phone-sized screen", () => {
+test.describe("#20 review: on a phone-sized screen", { tag: "@phone" }, () => {
   test.use({ viewport: { width: 375, height: 700 } });
 
   test("P12: the colour panel shows whole (every colour can be clicked, nothing cut off) (changed by #30 P10: it's the tag menu, with no ✕)", async ({

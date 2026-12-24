@@ -1,6 +1,14 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  test,
+  windowSize,
+} from "./fixtures";
 
 /**
  * #61 Suit Yourself part 2 in real browsers (tests written from docs/specs/59-suit-yourself.md P12–P16 before the
@@ -12,12 +20,12 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
  * opening and a turn are played at real speed (a whole game can't be played to on purpose); the others on the
  * test-only fast clock (#75 P3).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function together(page: Page, browser: Browser, size = { width: 1280, height: 800 }) {
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: size });
+  const context = await partnerContext(browser, size);
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");

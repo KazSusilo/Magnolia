@@ -1,6 +1,15 @@
 import type { Browser, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  settled,
+  test,
+  windowSize,
+} from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -10,7 +19,7 @@ import { silence } from "./silentAudio";
  *
  * #75's lanes: the one @smoke test (two people draw) runs in every browser; the rest (@game) in Chrome only.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -27,12 +36,12 @@ async function inDoodle(
   watch: (p: Page) => void = () => {},
 ) {
   watch(page);
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
   // Sam in a browser of their own (its own process, as on another computer): in Safari, a page behind another in the
   // same browser is paused, and Doodle's messages with it.
   const own = await browser.browserType().launch();
-  const context = await own.newContext({ viewport: samSize });
+  const context = await partnerContext(own, samSize);
   context.on("close", () => void own.close());
   await silence(context);
   const sam = await context.newPage();
@@ -151,9 +160,9 @@ async function inked(p: Page) {
   });
 }
 
-/** Fits without scrolling (P2), once what's coming in has settled. */
+/** Fits without scrolling (P2), once what's coming in has settled (#84: its animations finished, not a fixed 500 ms). */
 async function fits(p: Page) {
-  await p.waitForTimeout(500);
+  await settled(p);
   return p.evaluate(
     () =>
       document.documentElement.scrollHeight <= window.innerHeight + 1 &&

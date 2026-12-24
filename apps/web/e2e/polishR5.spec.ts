@@ -1,8 +1,17 @@
 import type { Browser, Locator, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  newPerson,
+  startPhotobooth,
+  still,
+  test,
+} from "./fixtures";
 
 /** #36 polish round 5 in real browsers (written from docs/specs/36-polish-r5.md before the code). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 const dark = (page: Page) =>
   page.addInitScript(() => localStorage.setItem("magnolia:theme", "dark"));
@@ -89,7 +98,7 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
   if (await mouse(page)) {
     // #36 P4: no hover tint on it either (a free one tints: Lime above).
     await blue.hover();
-    await page.waitForTimeout(300); // (longer than the tint's 90 ms fade)
+    await still(blue); // (#84: any fade finished; was a fixed 300 ms)
     expect(await css(blue, "filter")).toBe("none");
   }
   await sienna.context.close();
@@ -283,3 +292,27 @@ test("@media #36 P8: Pick's card preview is dark in dark mode (Layout's stay whi
   expect(isDark(card), `Pick's card is ${card}`).toBe(true);
   await sienna.context.close();
 });
+
+test(
+  "#84 P10: on a touchscreen a tap leaves no hover lift or tint behind (with a mouse, hovering lifts your tag and tints a colour)",
+  // (The iPhone lane no longer runs this file's laptop-size tests, whose hover checks had this touch branch.)
+  { tag: "@phone" },
+  async ({ page }) => {
+    await createBooth(page, "Noah");
+    const hasMouse = await mouse(page);
+    expect(hasMouse).toBe(test.info().project.name !== "iphone");
+    const touch = async (l: Locator) => {
+      if (hasMouse) await l.hover();
+      else await l.tap();
+      await still(l);
+    };
+    const tag = page.getByRole("button", { name: /edit your name and colour/ });
+    await touch(tag);
+    expect(await css(tag, "transform")).toBe(hasMouse ? "matrix(1, 0, 0, 1, 0, -2)" : "none");
+    if (hasMouse) await tag.click();
+    const lime = page.getByRole("radio", { name: /Lime/ });
+    await expect(lime).toBeVisible();
+    await touch(lime);
+    expect(await css(lime, "filter")).toBe(hasMouse ? "brightness(0.95)" : "none");
+  },
+);

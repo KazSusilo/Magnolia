@@ -1,6 +1,6 @@
 import type { Browser, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { expect, joinBooth, test } from "./fixtures";
+import { expect, joinBooth, laptopSize, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -8,7 +8,7 @@ import { silence } from "./silentAudio";
  * "Going live" before the code): real servers, no preview switch, no seeded state. The "goes live" pages, as #73's:
  * in every browser (#75's lanes: not one game's file).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
 const fits = (p: Page) =>
@@ -87,25 +87,27 @@ test("P25, P26: from the card to /doodle to Create: a room on Doodle for both, a
   await context.close();
 });
 
-test("P25, P26 on a phone: card, page and Create to a room on Doodle; nothing spills out sideways", async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(90_000);
-  const phone = { width: 390, height: 844 };
-  await page.setViewportSize(phone);
-  await page.goto("/doodle");
-  expect(await noSideways(page)).toBe(true);
-  const pic = page.getByTestId("doodle-picture");
-  await pic.scrollIntoViewIfNeeded();
-  await expect(pic).toBeVisible();
-  const code = await cardToRoom(page);
-  await expect(doodlePick(page)).toHaveAttribute("aria-checked", "true");
-  expect(await noSideways(page)).toBe(true);
-  const { context, sam } = await partner(browser, code, phone);
-  await expect(doodlePick(sam)).toHaveAttribute("aria-checked", "true");
-  await context.close();
-});
+test(
+  "P25, P26 on a phone: card, page and Create to a room on Doodle; nothing spills out sideways",
+  // (#84 P10: a phone test: on the iPhone too.)
+  { tag: "@phone" },
+  async ({ page, browser }) => {
+    test.setTimeout(90_000);
+    const phone = { width: 390, height: 844 };
+    await page.setViewportSize(phone);
+    await page.goto("/doodle");
+    expect(await noSideways(page)).toBe(true);
+    const pic = page.getByTestId("doodle-picture");
+    await pic.scrollIntoViewIfNeeded();
+    await expect(pic).toBeVisible();
+    const code = await cardToRoom(page);
+    await expect(doodlePick(page)).toHaveAttribute("aria-checked", "true");
+    expect(await noSideways(page)).toBe(true);
+    const { context, sam } = await partner(browser, code, phone);
+    await expect(doodlePick(sam)).toHaveAttribute("aria-checked", "true");
+    await context.close();
+  },
+);
 
 test("P27: its picture plays on its clock: in one fixed-size box (28 rem), ticking, then round again", async ({
   page,

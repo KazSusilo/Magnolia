@@ -124,3 +124,86 @@ export async function still(l: Locator): Promise<void> {
     ),
   );
 }
+
+/**
+ * #84: waits until every transition and animation on the page has finished (after the next frame, so one started by
+ * a change just made counts): instead of a fixed wait for a screen to slide in. Endless ones (a pulse) are left out.
+ */
+export async function settled(p: Page): Promise<void> {
+  await p.evaluate(async () => {
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    await Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => null)),
+    );
+  });
+}
+
+/** #84 P10: the laptop window the laptop-size test files run at. */
+export const LAPTOP = { width: 1280, height: 800 };
+/** #84 P10: the lanes that are a phone (playwright.config.ts). */
+export const PHONE_PROJECTS = ["iphone"];
+const onPhone = () => PHONE_PROJECTS.includes(test.info().project.name);
+
+/**
+ * #84 P10: a laptop-size test file's window (`test.use(laptopSize)`): 1280 × 800, except on the iPhone lane. There only
+ * the file's @smoke and @phone tests run (playwright.config.ts finds these files by this line), at the phone's own
+ * size, instead of everything at a laptop's.
+ */
+export const laptopSize = {
+  viewport: async (
+    {}: object,
+    provide: (v: { width: number; height: number } | null) => Promise<void>,
+  ) => {
+    await provide(onPhone() ? (test.info().project.use.viewport ?? null) : LAPTOP);
+  },
+};
+
+/**
+ * #84 P10: the partner's own browser, the same kind as the first person's: a laptop window of `size`, or on the iPhone
+ * lane the same phone (its size, touch and screen).
+ */
+export async function partnerContext(
+  browser: Browser,
+  size: { width: number; height: number } = LAPTOP,
+): Promise<BrowserContext> {
+  if (!onPhone()) return browser.newContext({ viewport: size });
+  const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = test.info().project.use;
+  return browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
+}
+
+/** #84 P10: sizes a laptop-size test's window to `size`; on the iPhone lane it stays the phone's own size. */
+export async function windowSize(page: Page, size: { width: number; height: number }) {
+  if (!onPhone()) await page.setViewportSize(size);
+}
+
+/**
+ * #84 P9: a page's own picture loop on Playwright's fake clock (`await stopClock(page)` before opening it): moves the
+ * clock on a tenth of a second at a time until `l`'s `attr` is `value`, at most `within` ms of the page's time. Instead
+ * of waiting the loop's real seconds; its timings are the pictures' own unit tests'.
+ */
+export async function tickUntil(
+  page: Page,
+  l: Locator,
+  attr: string,
+  value: string,
+  within: number,
+): Promise<void> {
+  const step = 100;
+  for (let t = 0; t < within; t += step) {
+    if ((await l.getAttribute(attr)) === value) return;
+    await page.clock.runFor(step);
+  }
+  await expect(l, `${attr} "${value}" within ${within} ms of the page's clock`).toHaveAttribute(
+    attr,
+    value,
+  );
+}
+
+/** #84 P9: the page's clock stopped before it opens, so its pictures move only as the test moves them (tickUntil). */
+export async function stopClock(page: Page): Promise<void> {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(1_000);
+}

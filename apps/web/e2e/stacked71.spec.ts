@@ -1,6 +1,15 @@
 import type { Browser, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  settled,
+  test,
+  windowSize,
+} from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -11,7 +20,7 @@ import { silence } from "./silentAudio";
  * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
  * only. The whole game and the 3-2-1's timing are at real speed; the others on the test-only fast clock (#75 P3).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -19,9 +28,9 @@ test.beforeEach(async ({ context }) => silence(context));
 type Size = { width: number; height: number };
 
 async function together(page: Page, browser: Browser, size: Size, samSize: Size = size) {
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: samSize });
+  const context = await partnerContext(browser, samSize);
   await silence(context);
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
@@ -52,14 +61,13 @@ async function inStacked(
   return t;
 }
 
-/** Both pick `level` (one at a time: the room ignores a second change within 250 ms) and press Ready. */
+/** Both pick `level` and press Ready. */
 async function start(pages: Page[], level = "Easy") {
   for (const p of pages) {
     const b = p
       .getByRole("group", { name: "Difficulty" })
       .getByRole("button", { name: level, exact: true });
-    await p.waitForTimeout(300);
-    await b.click();
+    await b.click(); // (#84 P2: no 300 ms wait first: a change inside the room's gap is sent again after it)
     await expect(b).toHaveAttribute("aria-pressed", "true");
   }
   for (const p of pages) {
@@ -68,10 +76,18 @@ async function start(pages: Page[], level = "Easy") {
   }
 }
 
-/** Fits without scrolling (P10), once what's coming in has settled (screens slide in over 0.42 s). */
-async function fits(p: Page, settle = 500) {
-  if (settle) await p.waitForTimeout(settle);
-  return p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
+/**
+ * Fits without scrolling (P10: at 1280 × 800 and 1200 × 800), once what's coming in has settled (screens slide in over
+ * 0.42 s: #84, waited for by their animations finishing, not a fixed 500 ms). On a phone (the iPhone lane's smoke test,
+ * #84 P10) the page may scroll down, as every page does there, but never sideways.
+ */
+async function fits(p: Page, settle = true) {
+  if (settle) await settled(p);
+  return p.evaluate(() =>
+    window.innerWidth >= 1000
+      ? document.documentElement.scrollHeight <= window.innerHeight + 1
+      : document.documentElement.scrollWidth <= window.innerWidth + 1,
+  );
 }
 const counting = (p: Page) => p.getByTestId("cc-window").getByText("How many cubes?");
 
@@ -98,14 +114,14 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
         both.map(async (p) => {
           await expect(p.getByText(`Round ${round} of 10`)).toBeVisible({ timeout: 10_000 });
           await expect(p.getByText("Get ready to count")).toBeVisible();
-          expect(await fits(p, 0)).toBe(true);
+          expect(await fits(p, false)).toBe(true);
         }),
       );
       // The pile, on both screens.
       await Promise.all(
         both.map(async (p) => {
           await expect(p.getByTestId("cc-showing")).toBeVisible({ timeout: 5_000 });
-          expect(await fits(p, 0)).toBe(true);
+          expect(await fits(p, false)).toBe(true);
         }),
       );
     }
@@ -115,7 +131,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toBeVisible();
     await expect(page.getByTestId("cc-camera-you").getByTestId("locked-chip")).toBeVisible();
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
-    for (const p of both) expect(await fits(p, 0)).toBe(true);
+    for (const p of both) expect(await fits(p, false)).toBe(true);
     await count(sam, round);
     // The reveal: the same pile and sums on both screens. (Read first: on the fast clock the last round's reveal is
     // 6.5 s / 4 (and was / 8), gone before both screens' fit checks are done; seen on CI's Safari.)
@@ -148,7 +164,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
       timeout: 10_000,
     });
     await expect(p.getByTestId("round-tile")).toHaveCount(10);
-    expect(await fits(p, 1000)).toBe(true);
+    expect(await fits(p)).toBe(true);
   }
   // The same result on both screens, each from their own side.
   const alexSaw = await page.getByRole("heading", { name: /win!|wins!|Draw/ }).innerText();
@@ -201,7 +217,7 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
         { width: 1200, height: 800 },
       );
       await wholeGame(page, sam.page);
-      await page.waitForTimeout(800);
+      await settled(page); // (#84: who won faded fully in; was a fixed 800 ms)
       // (Known gap, as Dialed In's who won: the small coloured numbers are the mockup's colours.)
       await expectAccessible(page, { skip: ["color-contrast"] });
       for (const p of [page, sam.page]) await p.getByRole("button", { name: "Again" }).click();
@@ -220,11 +236,11 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
   test(
     "#73 (the owner): after Ready and after Next, the 3 of the 3-2-1 is on screen about a second and a half (it slides in, then a whole second)",
     { tag: "@game" },
-    async ({ page, browser }, info) => {
+    async ({ page, browser }) => {
       // (Timed frame by frame in Chrome only, at real speed (#75 P5), as the other real-speed checks: on CI's busy
       // machines the iPhone's frames came up to 0.4 s late either way (1.0 to 1.9 s). The room's start times are tested
-      // exactly in apps/realtime/test/stacked68.)
-      const timed = info.project.name === "chromium";
+      // exactly in apps/realtime/test/stacked68. #84 P9: a @game test runs in Chrome only, so the "only in Chrome" branch
+      // that was here never had anything to skip: gone.)
       const { sam } = await inStacked(page, browser);
       // Watch the 3-2-1 on Alex's screen, every frame: each number in turn, and how long the 3 was there.
       const watch = () =>
@@ -263,10 +279,8 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
       await start([page, sam.page]);
       const first = await watched();
       expect(first.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
-      if (timed) {
-        expect(first.threeFor).toBeGreaterThan(1350);
-        expect(first.threeFor).toBeLessThan(1700);
-      }
+      expect(first.threeFor).toBeGreaterThan(1350);
+      expect(first.threeFor).toBeLessThan(1700);
       await count(page, 1);
       await count(sam.page, 2);
       await expect(page.getByTestId("tally")).toHaveCount(2, { timeout: 5_000 });
@@ -276,10 +290,8 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
       const afterNext = await watched();
       expect(afterNext.seen.slice(0, 3)).toEqual(["3", "2", "1"]);
       // 0.72 s - 0.32 s + 1 s = 1.4 s (it was 0.68 s, the reveal still sliding away as the 3-2-1 began).
-      if (timed) {
-        expect(afterNext.threeFor).toBeGreaterThan(1250);
-        expect(afterNext.threeFor).toBeLessThan(1600);
-      }
+      expect(afterNext.threeFor).toBeGreaterThan(1250);
+      expect(afterNext.threeFor).toBeLessThan(1600);
       await sam.context.close();
     },
   );

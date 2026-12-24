@@ -1,11 +1,11 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
 
 /**
  * #30 the new look, in real browsers (tests written from docs/specs/30-ui-revamp.md before the code): two people,
  * real servers, no seeded state.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function together(
   page: Page,
@@ -136,7 +136,7 @@ test.describe("#30 P5: dark mode", () => {
   });
 });
 
-test.describe("#30 P12: phones", () => {
+test.describe("#30 P12: phones", { tag: "@phone" }, () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("no time and no buttons on the videos; your tag opens your menu, with Mic and Camera", async ({
     page,

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOM_ACTIVITIES } from "@magnolia/shared";
 import { describe, expect, it } from "vitest";
@@ -52,6 +52,58 @@ function laneProblems(listed: Listed[], live: string[]): string[] {
       if (n !== want)
         problems.push(`${game} has ${n} smoke tests in ${project} (needs exactly ${want})`);
     }
+  return problems;
+}
+
+/** #84 P9: the only tests that run in Chrome alone without being a game's long test (@chrome). */
+const CHROME_ONLY = [
+  /^live66\.spec\.ts .*P19: in the lobby, Random can land on it/,
+  /^live73\.spec\.ts .*P17: .*Random in Versus can land on it/,
+];
+/** #84 P9: the roll's display, still in every browser (and on the iPhone at its size). */
+const ROLL_SHOWN = /^live58\.spec\.ts P15: Random: the panel keeps the pick until the roll lands$/;
+
+/**
+ * #84 P8, P9, P10: what else is wrong with the lanes. Firefox and Safari run the same tests; Chrome runs all of them
+ * and its own (@game, @chrome); @chrome is only Random's two "can land on it" rolls, and the roll's display runs
+ * everywhere; the iPhone runs what Safari runs, except a laptop-size file's tests that aren't @smoke or @phone.
+ * `laptopFiles`: the files that set `test.use(laptopSize)`.
+ */
+function sizeProblems(listed: Listed[], laptopFiles: string[]): string[] {
+  const problems: string[] = [];
+  const id = (t: Listed) => `${t.file.replace(/^.*e2e\//, "")} ${t.title}`;
+  const ids = (project: string) => new Set(listed.filter((t) => t.project === project).map(id));
+  const [chromium, firefox, webkit, iphone] = BROWSERS.map(ids) as [
+    Set<string>,
+    Set<string>,
+    Set<string>,
+    Set<string>,
+  ];
+  const tagsOf = new Map(listed.map((t) => [id(t), t.tags] as const));
+  const laptop = (i: string) => laptopFiles.includes(i.split(" ")[0] ?? "");
+  const phoneToo = (i: string) => (tagsOf.get(i) ?? []).some((g) => g === "smoke" || g === "phone");
+  for (const i of firefox) if (!webkit.has(i)) problems.push(`${i}: in Firefox, not Safari`);
+  for (const i of webkit) if (!firefox.has(i)) problems.push(`${i}: in Safari, not Firefox`);
+  for (const i of firefox) if (!chromium.has(i)) problems.push(`${i}: in Firefox, not Chrome`);
+  for (const i of chromium) {
+    const tags = tagsOf.get(i) ?? [];
+    const chromeOnly = tags.includes("game") || tags.includes("chrome");
+    if (!chromeOnly && !firefox.has(i)) problems.push(`${i}: in Chrome only, untagged`);
+    if (tags.includes("chrome") && !CHROME_ONLY.some((r) => r.test(i)))
+      problems.push(`${i}: @chrome, but not one of Random's landing rolls`);
+  }
+  for (const r of CHROME_ONLY)
+    if (![...chromium].some((i) => r.test(i))) problems.push(`no Chrome test matches ${r}`);
+  for (const p of [chromium, firefox, webkit, iphone])
+    if (![...p].some((i) => ROLL_SHOWN.test(i)))
+      problems.push("the roll's display isn't in every browser");
+  for (const i of iphone) {
+    if (!webkit.has(i)) problems.push(`${i}: on the iPhone, not Safari`);
+    if (laptop(i) && !phoneToo(i)) problems.push(`${i}: laptop-size on the iPhone`);
+  }
+  for (const i of webkit)
+    if (!iphone.has(i) && !(laptop(i) && !phoneToo(i)))
+      problems.push(`${i}: in Safari, not the iPhone`);
   return problems;
 }
 
@@ -141,6 +193,138 @@ describe("#75 P1: the lanes, as Playwright runs them", () => {
       expect(text, file).not.toMatch(/\btest\.(skip|fixme)\(|browserName/);
     }
   }, 60_000);
+});
+
+const E2E = join(__dirname, "..", "e2e");
+/** The laptop-size files (as playwright.config.ts finds them). */
+const laptopFiles = () =>
+  readdirSync(E2E)
+    .filter((f) => f.endsWith(".spec.ts"))
+    .filter((f) => /^test\.use\(laptopSize\);/m.test(readFileSync(join(E2E, f), "utf8")));
+
+describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as Playwright runs them", () => {
+  it("positive: the same tests in Firefox and Safari; Chrome-only only by @game or Random's two rolls; the iPhone has Safari's minus the laptop-size ones, but their smoke tests", () => {
+    const files = laptopFiles();
+    // (The 23 files that set a 1280 × 800 window, and no other way of setting it at the top of a file.)
+    expect(files.length).toBe(23);
+    for (const f of readdirSync(E2E).filter((x) => x.endsWith(".spec.ts")))
+      expect(readFileSync(join(E2E, f), "utf8"), f).not.toMatch(
+        /^test\.use\(\{ viewport: \{ width: 1280, height: 800 \} \}\);/m,
+      );
+    const tests = listed();
+    expect(sizeProblems(tests, files)).toEqual([]);
+    // The games' smoke tests (Doodle's two) are on the iPhone, from the laptop-size files.
+    const phoneSmoke = tests.filter(
+      (t) => t.project === "iphone" && t.tags.includes("smoke") && files.includes(t.file),
+    );
+    expect(phoneSmoke.length).toBe(GAMES.length + 1);
+  }, 60_000);
+
+  it("P3: one retry on CI, never on the laptop, and a test that needed it fails the run; no lane has its own", () => {
+    const config = readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8");
+    expect(config).toMatch(/^ {2}retries: process\.env\.CI \? 1 : 0,$/m);
+    expect(config).toMatch(/^ {2}failOnFlakyTests: !!process\.env\.CI,$/m);
+    expect(config.match(/\bretries:/g)).toHaveLength(1);
+    expect(config).toMatch(/trace: "retain-on-first-failure"/);
+  });
+});
+
+describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {
+  const t = (file: string, title: string, project: string, tags: string[] = []): Listed => ({
+    file,
+    title,
+    tags,
+    project,
+  });
+  const everywhere = (
+    file: string,
+    title: string,
+    tags: string[] = [],
+    on: readonly string[] = BROWSERS,
+  ) => on.map((b) => t(file, title, b, tags));
+  const NOT_PHONE = BROWSERS.filter((b) => b !== "iphone");
+  const fine = [
+    ...everywhere("live58.spec.ts", "P15: Random: the panel keeps the pick until the roll lands", [
+      "phone",
+    ]),
+    t(
+      "live66.spec.ts",
+      "P19: in the lobby, Random can land on it (rolled until it does)",
+      "chromium",
+      ["chrome"],
+    ),
+    t(
+      "live73.spec.ts",
+      "P17: x; Random in Versus can land on it (rolled until it does)",
+      "chromium",
+      ["chrome"],
+    ),
+    ...everywhere("home.spec.ts", "a page"),
+    ...everywhere("lobby.spec.ts", "laptop only", [], NOT_PHONE),
+    ...everywhere("lobby.spec.ts", "a smoke", ["smoke"]),
+    ...everywhere("lobby.spec.ts", "a phone one", ["phone"]),
+    t("lobby.spec.ts", "a long one", "chromium", ["game"]),
+  ];
+  const laptop = ["live58.spec.ts", "live66.spec.ts", "live73.spec.ts", "lobby.spec.ts"];
+  const without = (l: Listed[], project: string, title: string) =>
+    l.filter((x) => !(x.project === project && x.title === title));
+
+  it("good lanes have no problems", () => {
+    expect(sizeProblems(fine, laptop)).toEqual([]);
+  });
+
+  it("negative: a laptop-size test on the iPhone fails, and a non-laptop one missing from it", () => {
+    expect(sizeProblems([...fine, t("lobby.spec.ts", "laptop only", "iphone")], laptop)).toEqual([
+      "lobby.spec.ts laptop only: laptop-size on the iPhone",
+    ]);
+    expect(sizeProblems(without(fine, "iphone", "a page"), laptop)).toEqual([
+      "home.spec.ts a page: in Safari, not the iPhone",
+    ]);
+    // (A laptop file's smoke or @phone test missing from the iPhone fails too.)
+    expect(sizeProblems(without(fine, "iphone", "a smoke"), laptop)).toEqual([
+      "lobby.spec.ts a smoke: in Safari, not the iPhone",
+    ]);
+    expect(sizeProblems(without(fine, "iphone", "a phone one"), laptop)).toEqual([
+      "lobby.spec.ts a phone one: in Safari, not the iPhone",
+    ]);
+  });
+
+  it("negative: a test in one of Firefox and Safari only, or on the iPhone only, fails", () => {
+    expect(sizeProblems(without(fine, "webkit", "a page"), laptop)).toEqual([
+      "home.spec.ts a page: in Firefox, not Safari",
+      "home.spec.ts a page: on the iPhone, not Safari",
+    ]);
+    expect(sizeProblems(without(fine, "firefox", "a page"), laptop)).toEqual([
+      "home.spec.ts a page: in Safari, not Firefox",
+      "home.spec.ts a page: in Chrome only, untagged",
+    ]);
+  });
+
+  it("negative: a test dropped to Chrome only without a tag, or @chrome on anything but Random's two rolls, fails", () => {
+    const chromeOnly = fine.filter((x) => !(x.title === "a page" && x.project !== "chromium"));
+    expect(sizeProblems(chromeOnly, laptop)).toEqual([
+      "home.spec.ts a page: in Chrome only, untagged",
+    ]);
+    expect(
+      sizeProblems([...fine, t("home.spec.ts", "something else", "chromium", ["chrome"])], laptop),
+    ).toEqual(["home.spec.ts something else: @chrome, but not one of Random's landing rolls"]);
+  });
+
+  it("negative: Random's roll display missing from a browser fails; a landing roll gone from Chrome fails", () => {
+    for (const b of BROWSERS)
+      expect(
+        sizeProblems(
+          without(fine, b, "P15: Random: the panel keeps the pick until the roll lands"),
+          laptop,
+        ),
+      ).toContain("the roll's display isn't in every browser");
+    expect(
+      sizeProblems(
+        fine.filter((x) => !x.title.startsWith("P19")),
+        laptop,
+      ),
+    ).toEqual([`no Chrome test matches ${CHROME_ONLY[0]}`]);
+  });
 });
 
 describe("#75 P1: the lane check itself", () => {

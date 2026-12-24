@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -10,7 +10,7 @@ import { silence } from "./silentAudio";
  * (The base URL is read as doodle80.spec.ts reads it at the moment: the preview copy, until going live moves Doodle's
  * tests onto the normal one.)
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));

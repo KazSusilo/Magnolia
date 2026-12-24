@@ -1,8 +1,8 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./fixtures";
 
 /** #34 in real browsers (written from docs/specs/34-instant-stop.md, P5–P6, before the code). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function shooting(page: Page, browser: Browser) {
   const code = await createBooth(page, "Noah");

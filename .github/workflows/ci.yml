@@ -18,8 +18,10 @@ env:
   NEXT_TELEMETRY_DISABLED: 1
 
 jobs:
+  # #84 P9: with the look (screenshot comparisons) in it, one machine fewer: GitHub's own machine image, the one its
+  # pictures were made on (not Playwright's: fonts render differently).
   checks:
-    name: Format, lint, typecheck, unit & integration tests (with coverage)
+    name: Format, lint, typecheck, unit & integration tests (with coverage), the look
     runs-on: ubuntu-latest
     # A stuck step (a hung download) fails within minutes instead of GitHub's default of 6 hours.
     timeout-minutes: 15
@@ -57,12 +59,46 @@ jobs:
             apps/*/coverage
             packages/*/coverage
           retention-days: 14
+      # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures come
+      # from the "Update screenshots" workflow (never from a Mac: fonts render differently).
+      - name: Browsers for the look (kept between runs, per Playwright version)
+        if: ${{ !cancelled() }}
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit != 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit == 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
+      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
+      # that exists must match. (Run even when a step above failed: the look is its own check.)
+      - name: The look (screenshot comparisons, Chrome)
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: look-screenshots
+          path: apps/web/e2e/look.spec.ts-snapshots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-look
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
 
   # The browser tests, split so they run side by side instead of one after another (the repo is public, so
   # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
-  # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine.
+  # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine. #84 P9: split by measured time
+  # (e2e/shards.ts, from e2e/durations.json), not by count.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/8
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
@@ -74,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -87,8 +123,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node .github/scripts/playwright-image.mjs
+      - name: This shard's tests (by time)
+        working-directory: apps/web
+        run: >-
+          node e2e/shards.ts list ${{ matrix.shard }} 7 shard.txt
+          --project=chromium --project=firefox --project=webkit --project=iphone
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/8
+          pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
           --project=chromium --project=firefox --project=webkit --project=iphone
         # (Firefox refuses to start when $HOME belongs to another user, as GitHub's does inside a container.)
         env:
@@ -99,59 +140,18 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-${{ matrix.shard }}
-          path: apps/web/playwright-report
+          # (With each test's time, results.json: `pnpm --filter @magnolia/web e2e:durations <run id>`.)
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
           retention-days: 7
 
-  # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures
-  # come from the "Update screenshots" workflow (never from a Mac: fonts render differently). It stays on GitHub's
-  # own machine (not Playwright's image, #34): its pictures depend on that machine's fonts.
-  look:
-    name: The look (screenshot comparisons, Chrome)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # (#44 P12: the token isn't left behind for later steps.)
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Browsers (kept between runs, per Playwright version)
-        uses: actions/cache@v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
-      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
-      # that exists must match.
-      - run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: look-screenshots
-          path: apps/web/e2e/look.spec.ts-snapshots
-          retention-days: 7
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: playwright-report-look
-          path: apps/web/playwright-report
-          retention-days: 7
-
-  # The camera and sound tests (@media): their own machines, one test at a time on each on purpose (sound
+  # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # Split in 4 (#34 P2 made it 3), in Playwright's image like the others (#34 P1).
+  # In Playwright's image like the others (#34 P1). #84 P9: 2 machines, each with its share of Chrome's tests and of
+  # Firefox's, by time (both workers busy: one Chrome test and one Firefox test at once).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/4
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/2
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -159,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -184,8 +184,13 @@ jobs:
           pactl set-default-sink virtual
         env:
           HOME: /root
+      - name: This shard's tests (by time, each browser's share)
+        working-directory: apps/web
+        run: >-
+          node e2e/shards.ts list ${{ matrix.shard }} 2 shard.txt --per-project
+          --project=chromium-media --project=firefox-media
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/4
+          pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
           --project=chromium-media --project=firefox-media
         env:
           HOME: /root
@@ -193,7 +198,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-media-${{ matrix.shard }}
-          path: apps/web/playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
           retention-days: 7
 
   # #84 P4: the quarantine (apps/web/e2e/quarantine.ts): tests taken out of the required jobs for at most a week while
@@ -241,10 +248,11 @@ jobs:
           path: apps/web/playwright-report
           retention-days: 7
 
-  # TEMPORARY (#84, removed before merge): each fixed flake, 10 times over with no retries, in the browsers it
-  # flaked in (WebKit, iPhone and the camera lane can't run on the laptop).
+  # TEMPORARY (#84, removed before merge): step 2's new lanes, repeated with no retries before relying on them: the
+  # camera and sound lane on 2 machines (Chrome's and Firefox's tests side by side), 3 times over; the iPhone's smoke
+  # and phone tests at its own size, 5 times over (neither can run on the laptop).
   proof84:
-    name: "TEMPORARY #84 proof: fixed flakes x10 (${{ matrix.project }})"
+    name: "TEMPORARY #84 proof: ${{ matrix.name }}"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -253,18 +261,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - project: webkit
-            files: polish32r4.spec.ts lobby67.spec.ts doodle80.spec.ts doodleEnd83.spec.ts video.spec.ts
-            grep: "P44: every edge|1280 × 800: the cameras|P1, P11: two people draw|P21, P24: the happy path|camera problems"
-          - project: iphone
-            files: polish32r4.spec.ts doodle80.spec.ts doodleEnd83.spec.ts video.spec.ts
-            grep: "P44: every edge|P1, P11: two people draw|P21, P24: the happy path|camera problems"
-          - project: chromium-media
-            files: quality38.spec.ts analytics52.spec.ts
-            grep: "720p\\) within 3 s|a whole date"
-          - project: firefox-media
-            files: polishR5.spec.ts
-            grep: "every colour's halo"
+          - name: camera lane 1/2 x3
+            list: node e2e/shards.ts list 1 2 shard.txt --per-project --project=chromium-media --project=firefox-media
+            run: --test-list=shard.txt --project=chromium-media --project=firefox-media --repeat-each=3
+          - name: camera lane 2/2 x3
+            list: node e2e/shards.ts list 2 2 shard.txt --per-project --project=chromium-media --project=firefox-media
+            run: --test-list=shard.txt --project=chromium-media --project=firefox-media --repeat-each=3
+          - name: iPhone at its size x5
+            list: "true"
+            run: '--project=iphone "--grep=@smoke|@phone" --repeat-each=5'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -284,14 +289,16 @@ jobs:
           pactl set-default-sink virtual
         env:
           HOME: /root
-      - run: >-
-          pnpm --filter @magnolia/web exec playwright test ${{ matrix.files }} -g "${{ matrix.grep }}"
-          --project=${{ matrix.project }} --repeat-each=10 --retries=0
+      - working-directory: apps/web
+        run: ${{ matrix.list }}
+      - run: pnpm --filter @magnolia/web exec playwright test ${{ matrix.run }} --retries=0
         env:
           HOME: /root
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report-proof-${{ matrix.project }}
-          path: apps/web/playwright-report
+          name: playwright-report-proof-${{ strategy.job-index }}
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
           retention-days: 7

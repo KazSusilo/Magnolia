@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -8,7 +8,7 @@ import { silence } from "./silentAudio";
  * "SECRET-LOCATION". What comes out must be a JPEG a partner accepts, with none of it left; and a photo stored on its
  * side (EXIF orientation 6) comes out upright. Chrome only on CI (@game, #75's lanes).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 test.beforeEach(async ({ context }) => silence(context));
 

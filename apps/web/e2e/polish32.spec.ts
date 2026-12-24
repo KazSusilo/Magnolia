@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./fixtures";
 
 /** #32 polish in real browsers: spacing, nothing moving, picking while you differ (written from the spec first). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 const box = async (p: Page, sel: ReturnType<Page["getByTestId"]>) => (await sel.boundingBox())!;
 /** The bottom of a button including its raised edge (the lip under it, 4–5 px). */

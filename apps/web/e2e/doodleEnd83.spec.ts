@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, partnerContext, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -9,7 +9,7 @@ import { silence } from "./silentAudio";
  * people, real servers, no camera. The happy path is @smoke (every browser: Doodle's second, lanes75's SMOKE_TESTS);
  * the rest @game (Chrome).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -23,7 +23,7 @@ const sheet = (p: Page) => p.getByLabel("The page you both draw on");
 async function inDoodle(page: Page, browser: Browser) {
   const code = await createBooth(page, "Alex");
   const own = await browser.browserType().launch();
-  const context = await own.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await partnerContext(own, { width: 1280, height: 800 });
   context.on("close", () => void own.close());
   await silence(context);
   const sam = await context.newPage();
@@ -91,8 +91,12 @@ async function finishBoth(page: Page, sam: Page) {
   const ask = sam.locator("[data-ask]");
   await expect(ask).toContainText("Alex wants to finish");
   await ask.getByRole("button", { name: "Agree" }).click();
+  // (#84 P10: the picture, there at every size; a phone's last look has no "Your Doodle" heading, by design: its unit
+  // tests, LastLook83.test.tsx.)
   for (const p of [page, sam])
-    await expect(p.getByRole("heading", { name: "Your Doodle" })).toBeVisible({ timeout: 10_000 });
+    await expect(p.getByRole("img", { name: "What you drew together" })).toBeVisible({
+      timeout: 10_000,
+    });
 }
 
 test.describe("#83 Doodle: Finish, the last look, and the lobby", { tag: "@draw" }, () => {

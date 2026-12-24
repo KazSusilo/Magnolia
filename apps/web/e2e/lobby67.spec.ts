@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -7,7 +7,7 @@ import { silence } from "./silentAudio";
  * (tests written from docs/specs/67-lobby-versus-coop.md P2–P4 before the code): two people, real servers, no
  * seeded state. The spec's numbers: fits 1280 × 800, never narrower than 1,024 px, two columns from 1,536 px wide.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
 

@@ -1,8 +1,16 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  newPerson,
+  startPhotobooth,
+  test,
+} from "./fixtures";
 
 /** #30 round 3 (P41), in real browsers: the shoot's layout (tests written from the spec before the code). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function together(page: Page, browser: Browser) {
   const code = await createBooth(page, "Alex");

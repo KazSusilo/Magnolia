@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 // The tests run their own website and realtime server on separate ports, so they never mix with `pnpm dev`.
@@ -108,7 +110,26 @@ const NOT_MEDIA_OR_LOOK = /@media|@look/;
  * #75 P1: the games' long tests (whole matches, reloads, time's up, every screen size), tagged @game, run in Chrome
  * only; each game's one @smoke test (start, a round, who won) runs in every browser. (e2e/lanes75.test.ts checks it.)
  */
-const NOT_MEDIA_LOOK_OR_GAME = /@media|@look|@game/;
+/**
+ * #84 P9: and tests that run in Chrome only (@chrome): Random's "can land on it" rolls, where Random lands being the
+ * room's decision (tested in the room's own tests); the roll's display is checked in every browser. (lanes75.test.ts.)
+ */
+const NOT_MEDIA_LOOK_GAME_OR_CHROME = /@media|@look|@game|@chrome/;
+
+const E2E_DIR = fileURLToPath(new URL("./e2e/", import.meta.url));
+/**
+ * #84 P10: the laptop-size test files (`test.use(laptopSize)`, e2e/fixtures.ts). On the iPhone lane they were Safari at
+ * a laptop's size again, so there only their @smoke and @phone tests run, at the phone's own size.
+ */
+export const LAPTOP_FILES = readdirSync(E2E_DIR)
+  .filter((f) => f.endsWith(".spec.ts"))
+  .filter((f) => /^test\.use\(laptopSize\);/m.test(readFileSync(E2E_DIR + f, "utf8")))
+  .sort();
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** (Playwright matches this against the file, the titles and the tags.) */
+const LAPTOP_NOT_PHONE = new RegExp(
+  `^(?=(?:.*[\\s/])?(?:${LAPTOP_FILES.map(escape).join("|")})(?:\\s|$))(?!.*@smoke\\b)(?!.*@phone\\b)`,
+);
 
 /**
  * End-to-end tests run real browsers against the app: Chrome, Firefox, Safari (WebKit) and an iPhone-sized
@@ -129,7 +150,14 @@ export default defineConfig({
   failOnFlakyTests: !!process.env.CI,
   // The look (#30 P21): a tiny difference (anti-aliasing) is fine; anything you would notice is not.
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // (#84 P9: on CI each test's time too, for e2e/durations.json: `pnpm --filter @magnolia/web e2e:durations <run id>`.)
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["html", { open: "never" }],
+        ["json", { outputFile: "playwright-report-json/results.json" }],
+      ]
+    : "list",
   use: {
     baseURL: BASE_URL,
     // #84: the trace of a test's first failure (the one that matters: a retry that passes says nothing about why).
@@ -137,9 +165,17 @@ export default defineConfig({
   },
   projects: [
     { name: "chromium", grepInvert: NOT_MEDIA_OR_LOOK, use: chrome },
-    { name: "firefox", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: firefox },
-    { name: "webkit", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["Desktop Safari"] } },
-    { name: "iphone", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["iPhone 15"] } },
+    { name: "firefox", grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME, use: firefox },
+    {
+      name: "webkit",
+      grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME,
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
+      name: "iphone",
+      grepInvert: [NOT_MEDIA_LOOK_GAME_OR_CHROME, LAPTOP_NOT_PHONE],
+      use: { ...devices["iPhone 15"] },
+    },
     // The look (see LOOK above): one at a time, so nothing else competes for the screen.
     { name: "look", grep: LOOK, use: chrome, workers: 1 },
     // The media lanes (see MEDIA above). Safari has no fake camera, so it has none yet.

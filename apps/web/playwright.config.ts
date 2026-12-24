@@ -98,7 +98,7 @@ const firefox = {
  * Tests tagged @media use the fake camera and mic with two people (two browsers each) and measure real sound.
  * Sound processing is sensitive to a busy computer: run four at once next to the other browsers and some miss
  * their sound (found on an overloaded laptop; alone, one at a time, they always passed). So they get their own
- * lane: one at a time per browser, with one automatic retry (shown as "flaky" in the report, never hidden).
+ * lane: one at a time per browser (#84: the same one retry on CI as everything else, and a flake fails the run).
  */
 const MEDIA = /@media/;
 /** #30 P21: the screenshot comparisons (e2e/look.spec.ts): their own lane, Chrome only, Linux reference pictures. */
@@ -123,13 +123,17 @@ export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // #84 P3: one retry on CI, and a test that needed it fails the run (a flake is a bug to fix, never hidden); its
+  // first failure's trace is kept. On the laptop, none.
+  retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   // The look (#30 P21): a tiny difference (anti-aliasing) is fine; anything you would notice is not.
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: BASE_URL,
-    trace: "on-first-retry",
+    // #84: the trace of a test's first failure (the one that matters: a retry that passes says nothing about why).
+    trace: "retain-on-first-failure",
   },
   projects: [
     { name: "chromium", grepInvert: NOT_MEDIA_OR_LOOK, use: chrome },
@@ -144,14 +148,12 @@ export default defineConfig({
       grep: MEDIA,
       use: chrome,
       workers: 1,
-      retries: process.env.CI ? 2 : 1,
     },
     {
       name: "firefox-media",
       grep: MEDIA,
       use: firefox,
       workers: 1,
-      retries: process.env.CI ? 2 : 1,
     },
   ],
   webServer: [

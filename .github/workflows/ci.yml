@@ -23,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     # A stuck step (a hung download) fails within minutes instead of GitHub's default of 6 hours.
     timeout-minutes: 15
+    outputs:
+      # #84 P4: whether any browser test is quarantined (the quarantine job runs only then).
+      quarantined: ${{ steps.quarantine.outputs.quarantined }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +37,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - id: quarantine
+        run: >-
+          node -e "import('./apps/web/e2e/quarantine.ts').then((m) => console.log('quarantined=' +
+          (m.QUARANTINE.length > 0)))" >> "$GITHUB_OUTPUT"
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -186,5 +193,105 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-media-${{ matrix.shard }}
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  # #84 P4: the quarantine (apps/web/e2e/quarantine.ts): tests taken out of the required jobs for at most a week while
+  # they're fixed. Not a required check. Only when the list isn't empty: each runs 5 times, with no retries, so how
+  # flaky it still is stays measured (a unit test in the checks fails every PR once an entry has expired).
+  quarantine:
+    name: Quarantined tests (not required; 5 runs each, no retries)
+    needs: checks
+    if: needs.checks.outputs.quarantined == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .github/scripts/playwright-image.mjs
+      - name: Start a virtual sound device
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
+        env:
+          HOME: /root
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test --repeat-each=5 --retries=0
+          --project=chromium --project=firefox --project=webkit --project=iphone
+          --project=chromium-media --project=firefox-media
+        env:
+          HOME: /root
+          E2E_QUARANTINE: only
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-quarantine
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  # TEMPORARY (#84, removed before merge): each fixed flake, 10 times over with no retries, in the browsers it
+  # flaked in (WebKit, iPhone and the camera lane can't run on the laptop).
+  proof84:
+    name: "TEMPORARY #84 proof: fixed flakes x10 (${{ matrix.project }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: webkit
+            files: polish32r4.spec.ts lobby67.spec.ts doodle80.spec.ts doodleEnd83.spec.ts video.spec.ts
+            grep: "P44: every edge|1280 × 800: the cameras|P1, P11: two people draw|P21, P24: the happy path|camera problems"
+          - project: iphone
+            files: polish32r4.spec.ts doodle80.spec.ts doodleEnd83.spec.ts video.spec.ts
+            grep: "P44: every edge|P1, P11: two people draw|P21, P24: the happy path|camera problems"
+          - project: chromium-media
+            files: quality38.spec.ts analytics52.spec.ts
+            grep: "720p\\) within 3 s|a whole date"
+          - project: firefox-media
+            files: polishR5.spec.ts
+            grep: "every colour's halo"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start a virtual sound device
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
+        env:
+          HOME: /root
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test ${{ matrix.files }} -g "${{ matrix.grep }}"
+          --project=${{ matrix.project }} --repeat-each=10 --retries=0
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-proof-${{ matrix.project }}
           path: apps/web/playwright-report
           retention-days: 7

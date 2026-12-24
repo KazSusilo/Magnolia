@@ -1,4 +1,14 @@
-import type { DoodleAction, Entry, HeavyAction, Paper, PixelBox, Pt, Role } from "@magnolia/shared";
+import type {
+  DoodleAction,
+  Entry,
+  HeavyAction,
+  Paper,
+  PixelBox,
+  Pt,
+  RequestKind,
+  Role,
+  Wanted,
+} from "@magnolia/shared";
 
 /**
  * #80 part 1: what Doodle's three parts agree on (the engine draws, the sync keeps the two browsers together, the
@@ -56,6 +66,41 @@ export interface PartnerPointer {
   movedAt: number;
 }
 
+/**
+ * #83 P21: the Clear and Paper requests, as the screen shows them: yours ("Waiting for your partner to agree to …",
+ * Cancel) and your partner's ("Your partner wants to …", Not now, Agree). One of each kind at most each way.
+ */
+export interface DoodleRequestsView {
+  clear: { mine: boolean; theirs: boolean };
+  paper: { mine: Paper | null; theirs: Paper | null };
+  /** Clear and Paper can be asked: your partner is connected and caught up (else "Your partner needs to be here"). */
+  ready: boolean;
+}
+
+/**
+ * #83 P22, P23: the last request agreed on this page (both screens, at its place in the list): the toast "Cleared for
+ * both of you" or "Changed the paper to {paper} for both of you". `n` counts up from 1, so each one is new.
+ */
+export type DoodleAgreed = { n: number; k: "clear" } | { n: number; k: "paper"; paper: Paper };
+
+/** #83 P28: what `doodle_done` needs (the host's browser sends it). */
+export interface DoodleStats {
+  /** Finished drawing actions (strokes, fills, cuts, pictures, moves; not undos, clears or paper) numbered on this
+   * page since this browser opened it, by who made them, each counted once as it got its number (an undone one
+   * stays counted). */
+  actions: { host: number; guest: number };
+  /** Pictures placed (`pic`), the same way. */
+  pictures: { host: number; guest: number };
+  /** How many agreed clears. */
+  clears: number;
+  /** The paper now. */
+  paper: Paper;
+}
+
+/** What asking says: "ok" (asked, or agreed if it matched theirs), "busy" (1 ask a second: nothing happens), "off"
+ * (your partner isn't connected). */
+export type RequestStart = "ok" | "busy" | "off";
+
 /** Everything the screen needs to draw the page and its notes, from the sync. */
 export interface DoodleView {
   page: number;
@@ -81,6 +126,10 @@ export interface DoodleView {
   pixelsFull: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  /** #83 P21: the Clear and Paper requests. */
+  requests: DoodleRequestsView;
+  /** #83 P22, P23: the last one agreed (null: none yet on this page). */
+  agreed: DoodleAgreed | null;
 }
 
 /** Whether a stroke started: "busy" (a wand clip over the heavy allowance), "full" (too much waiting). */
@@ -121,6 +170,19 @@ export interface DoodleSyncLike {
   pixels(a: HeavyAction): StrokeStart;
   /** #82: the engine couldn't draw a partner's pixels: counted toward the cut-off. */
   badPixels(): void;
+  /**
+   * #83 P21: Clear, or "Change the paper": asks your partner (a newer one replaces your waiting one of that kind;
+   * asking what your partner's waiting request asks is your Agree; the paper you already have takes yours back).
+   */
+  request(w: Wanted): RequestStart;
+  /** Agree to your partner's waiting request of this kind (Clear or Paper). */
+  agree(k: RequestKind): void;
+  /** Not now: your partner's waiting request goes, on both screens. */
+  notNow(k: RequestKind): void;
+  /** Cancel: your own waiting request goes, on both screens. */
+  cancel(k: RequestKind): void;
+  /** #83 P28: the counts for `doodle_done`. */
+  stats(): DoodleStats;
   /** After "failed". */
   retry(): void;
   /** After "new-person": connect to whoever is in the seat now. */

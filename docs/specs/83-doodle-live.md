@@ -230,3 +230,40 @@ the last look, both picks and the clash; the home card; `/doodle` and its loop's
 ## Changes
 
 - 2026-12-23: written for part 3; P21–P28 were already agreed in #80's spec (the owner: approved, carry straight on).
+- 2026-12-23 (Clear and Paper, as built): the choices made while building, closest to the spec and the mockup:
+  - **The messages:** `ask` carries `what` (`{k: "clear"}` or `{k: "paper", paper}`); `agree`, `no` and `cancel` carry
+    only the request's id (one counter for both kinds, starting at a random number). A numbered `clear` or `paper`
+    carries `req` (`by`, `id`): the request it settles. The host never sends `agree`: its numbering is its Agree.
+  - **Your own taken-back request and the host's order:** the guest's own request stays settleable (once, with exactly
+    its words) after you Cancel it or ask a newer one, until the host's order has passed it (a settlement of that kind,
+    or the host's Not now): that's what makes "a Cancel after it was numbered is too late" end the same on both. Your
+    partner's requests die on your side the moment their Cancel or newer ask arrives (ordered channel). At most the last
+    8 of each are remembered.
+  - **Both ask different papers at the same instant:** each screen shows the other's request ("Alex wants to…") and
+    neither its own; the host's order then decides: the host's Agree settles the guest's (it's the one the host saw
+    last), a guest's Agree for the host's one is for nothing. The pages never differ; only the pop-ups can, until one of
+    you answers.
+  - **"For no request that's waiting":** read literally: an answer for a request no longer shown (an honest race) is
+    counted too; it's one count against the cut-off's 40 a second, so harmless.
+  - **A catch-up after a clear or paper change:** a reconnect whose missed actions hold an agreed clear or paper change
+    sends one whole page instead of the actions (a browser can't check a request it missed, and a whole page is already
+    trusted, P10); a tail without one still goes as the actions. A host that reloaded catches up the same way.
+  - **Requests travel in order with the drawing:** a partner's request messages wait behind their throttled fills (#82)
+    like everything else, so a settlement never overtakes what came before it.
+  - **Requests are taken only once both browsers are caught up** (an honest browser asks only then; earlier ones are
+    counted as malformed); Clear and Paper are disabled, titled "Your partner needs to be here", until then and while
+    you're cut off; the paper pop-over closes.
+  - **1 ask a second** is shared by Clear and Paper (per person, as "at most 1 `ask` a second per person"): asking Clear
+    within a second of asking for a paper does nothing. Asking what your partner's request asks is an Agree and isn't
+    held to it; the paper you already have is a Cancel.
+  - **Picking the paper you already have** (in the pop-over, while yours waits) takes yours back at once; the mockup's
+    "Change the paper" stays disabled for the paper you have, so picking is the only way to say it.
+  - **Clear pressed while yours waits** takes it back (the mockup's toggle; the button shows pressed).
+  - **The toasts** "Cleared for both of you" and "Changed the paper to {paper} for both of you" show for clears and
+    paper changes agreed while the screen is open (not for one agreed before it opened). A clear also drops the page's
+    starting picture (a catch-up's or the engine's merged base), so it's empty everywhere.
+  - **The ink flip** is the mockup's: on an agreed Night paper, your brush's Ink becomes White; on White, White becomes
+    Ink; any other colour stays.
+  - **`stats()`** counts what the list took (`ok`) as it got its number on this browser: strokes, fills, cuts,
+    pictures and moves (an undone one stays counted, a redo is a new one, a resent copy isn't counted twice, a refused
+    one isn't counted), pictures (`pic`) and clears; a whole-page catch-up adds nothing; the paper is the current one.

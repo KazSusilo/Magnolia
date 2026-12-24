@@ -4,6 +4,7 @@ import {
   DoodleActionSchema,
   DoodleLedger,
   DoodleMeter,
+  DoodleRequests,
   HexColourSchema,
   LIMITS,
   PixelBoxSchema,
@@ -23,18 +24,26 @@ import {
   type HeavyAction,
   type Paper,
   type Pt,
+  type RequestKind,
+  type RequestMessage,
+  type RequestResult,
   type Role,
+  type Wanted,
+  samePaper,
 } from "@magnolia/shared";
 import type { RoomConnection } from "@/features/rooms/connection";
 import { getSeatKey } from "@/features/rooms/storage";
 import { DoodleCopies } from "./copy";
 import { DoodleConnection, type DoodleConnectionLike, type DoodleRoom } from "./doodleConnection";
 import type {
+  DoodleAgreed,
+  DoodleStats,
   DoodleSyncLike,
   DoodleView,
   Ink,
   LiveStroke,
   PartnerPointer,
+  RequestStart,
   StrokeClip,
 } from "./types";
 
@@ -120,7 +129,9 @@ interface IncomingPixels {
 type Held =
   | { act: Extract<DoodleMessage, { t: "act" }> }
   | { num: Extract<DoodleMessage, { t: "num" }> }
-  | { page: { seq: number; paper: Paper; png: Uint8Array<ArrayBuffer> } };
+  | { page: { seq: number; paper: Paper; png: Uint8Array<ArrayBuffer> } }
+  /** #83: a request message, in its turn with the rest (so a settlement and what follows it keep their order). */
+  | { req: RequestMessage };
 /** The pixel-area actions: each one reads an area on my screen (a fill's, a wand's cut or move, a wand-clipped line). */
 const readsArea = (a: DoodleAction) =>
   a.k === "fill" || a.k === "cut" || a.k === "move" || (a.k === "stroke" && a.area !== undefined);
@@ -145,6 +156,11 @@ export class DoodleSync implements DoodleSyncLike {
   private readonly deps: DoodleSyncDeps;
   private readonly ledger: DoodleLedger;
   private readonly meter: DoodleMeter;
+  /** #83 P21: the Clear and Paper requests (the host referees; the guest checks it agreed). */
+  private readonly requests: DoodleRequests;
+  /** #83: the clears and paper changes agreed since the last look (for the base, the toast). */
+  private settled: Array<Extract<DoodleAction, { k: "clear" | "paper" }>> = [];
+  private agreed: DoodleAgreed | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribe: Array<() => void> = [];
   private view: DoodleView;
@@ -234,7 +250,18 @@ export class DoodleSync implements DoodleSyncLike {
       hasSeatKey: deps.hasSeatKey ?? ((code) => getSeatKey(code) !== null),
     };
     this.nextId = firstId;
-    this.ledger = new DoodleLedger({ role: this.role, page: this.page, firstId });
+    this.requests = new DoodleRequests({ role: this.role, page: this.page });
+    this.ledger = new DoodleLedger({
+      role: this.role,
+      page: this.page,
+      firstId,
+      // (The guest's check: a partner's clear or paper only for a request it agreed to, P21.)
+      settles: (a) => {
+        const ok = this.requests.settles(a);
+        if (ok && (a.k === "clear" || a.k === "paper")) this.settled.push(a);
+        return ok;
+      },
+    });
     this.meter = new DoodleMeter({ now: this.deps.now });
     this.view = this.makeView();
     this.unsubscribe.push(
@@ -389,6 +416,90 @@ export class DoodleSync implements DoodleSyncLike {
     if (!this.cutOff) this.count("live");
   }
 
+  // --- #83 P21: Clear and Paper, agreed by both ---
+
+  request(w: Wanted): RequestStart {
+    if (!this.canAsk()) return "off";
+    const shown = this.requests.shown();
+    // Asking what your partner's waiting request asks is your Agree (no ask, so not held to 1 a second).
+    const theirs = w.k === "clear" ? shown.clear.theirs : shown.paper.theirs;
+    if (theirs === true || (w.k === "paper" && theirs && samePaper(theirs, w.paper))) {
+      this.handle(this.requests.agree(w.k));
+      return "ok";
+    }
+    // The paper you already have takes your request back.
+    if (w.k === "paper" && samePaper(w.paper, this.ledger.paper())) {
+      this.handle(this.requests.cancel("paper"));
+      return "ok";
+    }
+    const mine = w.k === "clear" ? shown.clear.mine : shown.paper.mine;
+    if (mine === true || (w.k === "paper" && mine && samePaper(mine, w.paper))) return "ok";
+    // 1 ask a second (P12): a second within the second does nothing.
+    if (!this.meter.canSend("request")) return "busy";
+    this.handle(this.requests.ask(w));
+    return "ok";
+  }
+
+  agree(k: RequestKind) {
+    if (this.canAsk()) this.handle(this.requests.agree(k));
+  }
+
+  notNow(k: RequestKind) {
+    if (this.canAsk()) this.handle(this.requests.notNow(k));
+  }
+
+  cancel(k: RequestKind) {
+    if (this.canAsk()) this.handle(this.requests.cancel(k));
+  }
+
+  stats(): DoodleStats {
+    return { ...this.ledger.stats(), paper: this.ledger.paper() };
+  }
+
+  /** Clear and Paper work only with your partner here: connected, caught up, and not cut off (D11). */
+  private canAsk(): boolean {
+    return this.canTalk() && !this.cutOff && !this.destroyed;
+  }
+
+  /** What a request did: its messages go (in order with the actions); the host numbers what it settled. */
+  private handle(r: RequestResult) {
+    this.out(...r.send);
+    if (r.settle) {
+      const n = this.ledger.local(r.settle);
+      if (n) {
+        this.out(...n.send);
+        this.settled.push(r.settle);
+      }
+    }
+    this.afterSettled();
+    if (r.changed || r.settle) this.changed();
+  }
+
+  /**
+   * A clear or paper change just went in the list (P22, P23): a clear empties the page's starting picture too (the
+   * engine's base and any whole page), and both screens get the toast's cue.
+   */
+  private afterSettled() {
+    const done = this.settled;
+    if (!done.length) return;
+    this.settled = [];
+    for (const a of done) {
+      if (a.k === "clear") this.setBase(null);
+      const n = (this.agreed?.n ?? 0) + 1;
+      this.agreed = a.k === "clear" ? { n, k: "clear" } : { n, k: "paper", paper: a.paper };
+    }
+  }
+
+  /** A request message from my partner, in its turn. */
+  private takeReq(m: RequestMessage) {
+    // (Only once we've both caught up: an honest partner asks only then.)
+    if (!this.ledger.joined()) return void this.count("live");
+    if (m.t === "ask" && this.count("request") !== "ok") return;
+    const r = this.requests.receive(m);
+    if (r.rejected && this.count("live") === "cut") return;
+    this.handle(r);
+  }
+
   retry() {
     if (this.stalled) {
       // The catch-up never came: start a fresh connection (both say hello again).
@@ -471,7 +582,7 @@ export class DoodleSync implements DoodleSyncLike {
       .join(",")}`;
   }
 
-  private setBase(png: Blob) {
+  private setBase(png: Blob | null) {
     this.base = png;
     this.baseKey++;
     this.prefix = [];
@@ -587,6 +698,8 @@ export class DoodleSync implements DoodleSyncLike {
     ch.onbufferedamountlow = null;
     this.ch = null;
     this.ledger.connected(false);
+    // #83 P21: every Clear and Paper request goes (on both screens: each browser drops its own copy).
+    this.requests.drop();
     this.outbox = [];
     this.incoming = null;
     this.pixelsIn = null;
@@ -777,6 +890,12 @@ export class DoodleSync implements DoodleSyncLike {
       }
       case "num":
         return this.land({ num: m });
+      case "ask":
+      case "agree":
+      case "no":
+      case "cancel":
+        if (m.p !== this.page) return void this.count("live");
+        return this.land({ req: m });
       case "page": {
         const verdict = this.count("catchUp");
         if (verdict === "cut") return;
@@ -842,6 +961,7 @@ export class DoodleSync implements DoodleSyncLike {
     this.heldSize -= heldBytes(h);
     if ("act" in h) return this.takeAct(h.act);
     if ("num" in h) return this.takeNum(h.num);
+    if ("req" in h) return this.takeReq(h.req);
     return this.takePage(h.page.seq, h.page.paper, h.page.png);
   }
 
@@ -871,6 +991,7 @@ export class DoodleSync implements DoodleSyncLike {
     if (m.by === this.partner && m.p === this.page) this.partnerLive.delete(m.id);
     const r = this.ledger.receive(m);
     this.out(...r.send);
+    this.afterSettled();
     this.progress();
     return r.changed ? this.changed() : this.emit();
   }
@@ -964,6 +1085,8 @@ export class DoodleSync implements DoodleSyncLike {
       this.pixelsIn = null;
       this.partnerLive.clear();
       this.partnerPointer = null;
+      // (Nothing more is heard from them on this connection: their requests and mine can't be answered.)
+      this.requests.drop();
       this.emit();
     }
     return r;
@@ -1260,6 +1383,8 @@ export class DoodleSync implements DoodleSyncLike {
       pixelsFull: this.isPixelsFull(),
       canUndo: this.ledger.canUndo(),
       canRedo: this.ledger.canRedo(),
+      requests: { ...this.requests.shown(), ready: this.canAsk() },
+      agreed: this.agreed,
     };
   }
 

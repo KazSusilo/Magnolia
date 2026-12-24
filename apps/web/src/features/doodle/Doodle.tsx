@@ -21,10 +21,13 @@ import {
   DOODLE_W,
   INK,
   LIMITS,
+  paperName,
+  WHITE,
   POINT_SCALE,
   ROT_MAX,
   ROT_SCALE,
   type HeavyAction,
+  type Paper,
   type PixelBox,
   type Pt,
 } from "@magnolia/shared";
@@ -45,11 +48,11 @@ import { saveFileInBrowser } from "@/features/photobooth/cardImage";
 import { geometry, type Kind } from "./geometry";
 import { Pen } from "./Pen";
 import { e2eSignals } from "./e2e";
-import { Chip, hexToHsv, hsvToHex, type Hsv } from "./parts";
+import { AskedLine, Chip, hexToHsv, hsvToHex, WaitingLine, type Hsv } from "./parts";
 import { CANT_ADD, preparePicture } from "./picture";
 import { encodeArea, fillChanges, floodArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
-import { PART2_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
+import { PART3_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 import { stepSize } from "./stepSize";
 import type {
   DoodleSyncLike,
@@ -359,6 +362,9 @@ export function Doodle({
   const THEM = colours.theirs;
   /** "Partner" on a tag, or their name. */
   const tag = partnerName || "Partner";
+  /** #83 P21: who a request names: their name, or "Your partner" / "your partner" (the mockup's). */
+  const Who = partnerName || "Your partner";
+  const whoIn = partnerName || "your partner";
   const desktop = useMedia("(min-width: 1024px)");
   const kind: Kind = desktop ? "stack" : "phone";
   const touch = useTouch();
@@ -716,6 +722,60 @@ export function Doodle({
       say(`Saved as a picture (${DOODLE_W}×${DOODLE_H})`);
     });
   }, [engine, say]);
+
+  // --- #83 P22, P23: a Clear or Paper agreed by both (at its place in the list, on both screens) ---
+  /** The last one this screen has shown (one agreed before it opened isn't news). */
+  const agreedSeen = useRef(sync.getView().agreed?.n ?? 0);
+  const onAgreed = useCallback(
+    (agreed: DoodleView["agreed"]) => {
+      if (!agreed || agreed.n <= agreedSeen.current) return;
+      agreedSeen.current = agreed.n;
+      if (agreed.k === "clear") {
+        // What you were placing (a selection or a picture) is dropped; nothing is sent. A line you're drawing
+        // carries on.
+        setPlacing(null);
+        say("Cleared for both of you");
+        return;
+      }
+      // The default ink flips so you can see it (White on Night, Ink on White), for your own brush (the mockup's).
+      const k: Paper = agreed.paper;
+      const flip = (c: string) =>
+        k.tone === "night" && c === INK ? WHITE : k.tone === "white" && c === WHITE ? INK : c;
+      setColour((c) => {
+        const next = flip(c);
+        if (next !== c) setHsv(hexToHsv(next));
+        return next;
+      });
+      say(`Changed the paper to ${paperName(k)} for both of you`);
+    },
+    [setPlacing, say],
+  );
+  // (Called from the sync's subscription: it's news from the other browser, not this screen's own state.)
+  const onAgreedRef = useRef(onAgreed);
+  useEffect(() => {
+    onAgreedRef.current = onAgreed;
+  }, [onAgreed]);
+  useEffect(() => sync.subscribe(() => onAgreedRef.current(sync.getView().agreed)), [sync]);
+  /** Your partner isn't here (D11): the paper pop-over closes; Clear and Paper wait. */
+  const partnerHere = sv.requests.ready;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (!partnerHere) setPop((k) => (k === "paper" ? null : k));
+  }, [partnerHere]);
+  /** Clear: asks; while yours waits, takes it back (the mockup's toggle); while theirs waits, it's your Agree. */
+  const onClear = useCallback(() => {
+    if (sync.getView().requests.clear.mine) sync.cancel("clear");
+    else sync.request({ k: "clear" });
+  }, [sync]);
+  /** "Change the paper" asks for the draft (the pop-over closes); the paper you already have takes yours back. */
+  const pickPaper = useCallback(
+    (p: Paper) => {
+      const now = sync.getView().paper;
+      if (!(p.tone === now.tone && p.pattern === now.pattern)) setPop(null);
+      sync.request({ k: "paper", paper: p });
+    },
+    [sync],
+  );
 
   const pickColour = (hex: string) => {
     setColour(hex);
@@ -1077,7 +1137,47 @@ export function Doodle({
 
   // --- What's on the page, above the drawing: the lines the mockup never needed (D11) ---
   const small = `${button.primary} h-8 px-3 py-0 text-sm`;
+  // #83 P21: the requests (the mockup's order: Clear, Paper, then Finish). Yours: one line and Cancel; theirs: two
+  // lines, Not now and Agree. (The room's Finish goes after these: `WaitingLine` "finish" / `AskedLine` "finish".)
+  const rq = sv.requests;
+  const requestLines = [
+    rq.clear.mine ? (
+      <WaitingLine
+        key="clear"
+        who={whoIn}
+        what="clear the page"
+        onCancel={() => sync.cancel("clear")}
+      />
+    ) : rq.clear.theirs ? (
+      <AskedLine
+        key="clear:asked"
+        who={Who}
+        what="clear the page"
+        pal={THEM}
+        onAgree={() => sync.agree("clear")}
+        onNotNow={() => sync.notNow("clear")}
+      />
+    ) : null,
+    rq.paper.mine ? (
+      <WaitingLine
+        key="paper"
+        who={whoIn}
+        what={`change the paper to ${paperName(rq.paper.mine)}`}
+        onCancel={() => sync.cancel("paper")}
+      />
+    ) : rq.paper.theirs ? (
+      <AskedLine
+        key={`paper:${paperName(rq.paper.theirs)}`}
+        who={Who}
+        what={`change the paper to ${paperName(rq.paper.theirs)}`}
+        pal={THEM}
+        onAgree={() => sync.agree("paper")}
+        onNotNow={() => sync.notNow("paper")}
+      />
+    ) : null,
+  ];
   const notices = [
+    ...requestLines,
     sv.status === "new-person" ? (
       <Chip key="new-person">
         Someone new took your partner&apos;s seat
@@ -1292,14 +1392,14 @@ export function Doodle({
       pop={pop}
       setPop={setPop}
       paper={sv.paper}
-      pickPaper={() => {}}
-      paperAsked={null}
+      pickPaper={pickPaper}
+      paperAsked={sv.requests.paper.mine}
       canUndo={sv.canUndo}
       canRedo={sv.canRedo}
       undo={undo}
       redo={redo}
-      onClear={() => {}}
-      clearPressed={false}
+      onClear={onClear}
+      clearPressed={sv.requests.clear.mine}
       onPicture={() => fileInput.current?.click()}
       save={save}
       finishPressed={false}
@@ -1307,7 +1407,8 @@ export function Doodle({
       zoom={view.s}
       zoomBy={(f) => zoomAt(f, pw / 2, ph / 2)}
       fit={fit}
-      unavailable={PART2_OFF}
+      unavailable={PART3_OFF}
+      needPartner={!sv.requests.ready}
     />
   );
 

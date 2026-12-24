@@ -151,6 +151,13 @@ export type DoodleState = z.infer<typeof DoodleStateSchema>;
 // --- Actions: what goes in the numbered list (P7) ---
 
 const ToolSchema = z.enum(["brush", "eraser"]);
+const RoleSchema = z.enum(["host", "guest"]);
+/**
+ * #83: the request a numbered clear or paper settles: who asked (`by`) and the asker's own id for it. The guest's
+ * browser takes one only if it agreed to that request (P21); without it, a partner's clear or paper is refused.
+ */
+export const RequestRefSchema = z.object({ by: RoleSchema, id: PositiveInt });
+export type RequestRef = z.infer<typeof RequestRefSchema>;
 const SizeSchema = z.number().int().min(SIZE_MIN).max(SIZE_MAX);
 
 // --- Part 2 (#82): the pixel actions. Their heavy part (an area, a picture) travels as bytes straight after the
@@ -241,9 +248,12 @@ export const DoodleActionSchema = z.discriminatedUnion("k", [
     .refine(atMostOne),
   /** Takes back the sender's own actions, by number (several: one multi-step action, part 2). */
   z.object({ k: z.literal("undo"), targets: z.array(PositiveInt).min(1).max(8) }),
-  /** Clear the page and change the paper: both need agreeing (part 3); refused from a partner until then. */
-  z.object({ k: z.literal("clear") }),
-  z.object({ k: z.literal("paper"), paper: PaperSchema }),
+  /**
+   * Clear the page and change the paper: both need agreeing (#83 P21). The host numbers one when a request is agreed,
+   * naming the request it settles (`req`); a partner's without one is refused.
+   */
+  z.object({ k: z.literal("clear"), req: RequestRefSchema.optional() }),
+  z.object({ k: z.literal("paper"), paper: PaperSchema, req: RequestRefSchema.optional() }),
   /** The paint bucket (P15): its colour, under the lines (an empty pixel) or over, and its area's byte count. */
   z.object({
     k: z.literal("fill"),
@@ -302,9 +312,16 @@ export function heavyLength(a: DoodleAction): number {
 
 // --- The channel's messages (P6, P7, P10) ---
 
-const RoleSchema = z.enum(["host", "guest"]);
 /** Every message names its page: anything for another page number is ignored (P1). */
 const p = PositiveInt;
+
+/** #83: what a request asks for: to clear the page, or one paper (its colour and pattern together). */
+export const WantedSchema = z.discriminatedUnion("k", [
+  z.object({ k: z.literal("clear") }),
+  z.object({ k: z.literal("paper"), paper: PaperSchema }),
+]);
+export type Wanted = z.infer<typeof WantedSchema>;
+export type RequestKind = Wanted["k"];
 
 const MainMessageSchema = z.discriminatedUnion("t", [
   /** The first message each way when the channel opens: the highest number I have, and whether I've caught up. */
@@ -344,6 +361,17 @@ const MainMessageSchema = z.discriminatedUnion("t", [
   }),
   /** From the host: your action `id` got number `seq`. */
   z.object({ t: z.literal("num"), p, id: PositiveInt, seq: PositiveInt }),
+  /**
+   * #83 P21: "I'd like to clear the page / change the paper to …", with the asker's own request id (a number that only
+   * grows, starting at a random one). A newer ask of the same kind replaces the waiting one.
+   */
+  z.object({ t: z.literal("ask"), p, id: PositiveInt, what: WantedSchema }),
+  /** An answer to the partner's waiting request, by its id (the guest's: the host numbers what it agrees to). */
+  z.object({ t: z.literal("agree"), p, id: PositiveInt }),
+  /** Not now: the partner's waiting request, declined. */
+  z.object({ t: z.literal("no"), p, id: PositiveInt }),
+  /** The asker takes their own waiting request back (Cancel, or picking the paper you already have). */
+  z.object({ t: z.literal("cancel"), p, id: PositiveInt }),
   /** A whole page follows: exactly `size` bytes of PNG (binary), the drawing at number `seq`, on this paper. */
   z.object({
     t: z.literal("page"),

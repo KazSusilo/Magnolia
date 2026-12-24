@@ -63,6 +63,10 @@ export const PART1_OFF: readonly Unavailable[] = [
 ];
 /** #82: part 2 switches on the pixel tools and pictures; Paper, Clear and Finish wait for part 3. */
 export const PART2_OFF: readonly Unavailable[] = ["paper", "clear", "finish"];
+/** #83: Clear and Paper are on (the requests over the channel); Finish is the room's (switched on with it). */
+export const PART3_OFF: readonly Unavailable[] = ["finish"];
+/** D11: the title of Clear and Paper while your partner isn't connected (they're disabled). */
+export const NEED_PARTNER = "Your partner needs to be here";
 
 export interface ToolbarProps {
   kind: Kind;
@@ -108,6 +112,8 @@ export interface ToolbarProps {
   fit: () => void;
   /** What's switched off in this part (shown, disabled). */
   unavailable?: readonly Unavailable[];
+  /** #83 D11: your partner isn't connected: Clear and Paper are disabled, titled "Your partner needs to be here". */
+  needPartner?: boolean;
 }
 
 /** P4: # and 6 hex digits (spaces round it ignored): the colour in lower case; anything else null (it changes
@@ -132,7 +138,7 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
     label: string,
     Icon: typeof Brush,
     onClick: () => void,
-    opts: { on?: boolean; disabled?: boolean; keys?: string; pop?: Popover } = {},
+    opts: { on?: boolean; disabled?: boolean; keys?: string; pop?: Popover; title?: string } = {},
   ) => (
     <button
       type="button"
@@ -140,7 +146,7 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
       aria-pressed={opts.pop ? undefined : opts.on || undefined}
       aria-expanded={opts.pop ? on(opts.pop) : undefined}
       data-pop-toggle={opts.pop ?? undefined}
-      title={opts.keys ? `${label} (${opts.keys})` : label}
+      title={opts.title ?? (opts.keys ? `${label} (${opts.keys})` : label)}
       disabled={opts.disabled}
       onClick={onClick}
       className={`press relative grid ${btn} shrink-0 place-items-center rounded-full disabled:opacity-40 ${opts.on || (opts.pop && on(opts.pop)) ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
@@ -222,7 +228,8 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
   });
   const paperBtn = icon("Paper", StickyNote, toggle("paper"), {
     pop: "paper",
-    disabled: off("paper"),
+    disabled: off("paper") || p.needPartner,
+    ...(p.needPartner ? { title: NEED_PARTNER } : {}),
   });
   const zoomBtn = icon("Zoom", ZoomIn, toggle("zoom"), {
     pop: "zoom",
@@ -231,7 +238,8 @@ export function Toolbar({ barRef, ...p }: ToolbarProps) {
   });
   const clear = icon("Clear the page", Trash2, p.onClear, {
     on: p.clearPressed,
-    disabled: off("clear"),
+    disabled: off("clear") || p.needPartner,
+    ...(p.needPartner ? { title: NEED_PARTNER } : {}),
   });
   const picture = icon("Add picture", ImagePlus, p.onPicture, {
     keys: "or paste it, or drop it on the page",
@@ -528,12 +536,17 @@ function PaperAsk({
   onAsk: (p: Paper) => void;
 }) {
   const [draft, setDraft] = useState<Paper>(asked ?? paper);
+  // #83 P21: picking the paper you already have, while yours waits, takes your request back.
+  const pick = (d: Paper) => {
+    setDraft(d);
+    if (asked && samePaper(d, paper)) onAsk(d);
+  };
   const same = samePaper(draft, paper);
   const pending = asked && samePaper(draft, asked);
   return (
     <div className="flex w-[15.5rem] flex-col gap-2.5">
       <p className="text-sm font-bold">Paper</p>
-      <PaperPicker paper={draft} onPick={setDraft} />
+      <PaperPicker paper={draft} onPick={pick} />
       <button
         type="button"
         disabled={same || !!pending}

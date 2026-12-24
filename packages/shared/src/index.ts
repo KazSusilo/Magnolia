@@ -24,3 +24,4 @@ export * from "./stackedPiles";
 export * from "./stackedMaker";
 export * from "./suitYourself";
 export * from "./clock";
+export * from "./doodleRequests";

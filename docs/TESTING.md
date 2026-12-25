@@ -853,6 +853,9 @@ the camera lane on CI through a temporary job):
   owner, 2026-12-25; DESIGN, signal bars): the test records what Sienna's browser said, where the app reads it, and
   accepts bars that stay only when it said "cpu" in the last 5 s. Anything else still fails: a planted bug where the
   bars never hide was caught on CI.
+- `booth-layout`'s ten window sizes (Safari, once, 3 tests at a time): the test pressed Select and Deselect at every
+  size, 10 clicks, and took 23 of its 30 s in Safari; a busy machine ran it out. It now checks every size, then
+  presses Select once and checks every size waiting: the same ten screens, two clicks.
 
 **Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the

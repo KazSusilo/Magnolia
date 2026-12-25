@@ -227,17 +227,18 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
       await fits("phone");
     } else {
       // Common window sizes, from a half-screen window to a desktop; also while waiting for your partner (an extra
-      // line of text).
-      for (const [width, height] of [
-        [1024, 768],
-        [1280, 720],
-        [1366, 768],
-        [1440, 900],
-        [1920, 1080],
-      ] as const) {
-        await page.setViewportSize({ width, height });
-        for (const waiting of [false, true]) {
-          if (waiting) await page.getByRole("button", { name: "Select" }).click();
+      // line of text). (#84: every size not waiting, then every size waiting: the same ten screens with one Select
+      // and one Deselect, not ten clicks; Safari took 23 s of its 30 s here, and ran out once on a busy machine.)
+      for (const waiting of [false, true]) {
+        if (waiting) await page.getByRole("button", { name: "Select" }).click();
+        for (const [width, height] of [
+          [1024, 768],
+          [1280, 720],
+          [1366, 768],
+          [1440, 900],
+          [1920, 1080],
+        ] as const) {
+          await page.setViewportSize({ width, height });
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
             waiting ? "Waiting for Sam" : "",
           );
@@ -253,8 +254,8 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
             .boundingBox())!;
           expect(select.y + select.height, at).toBeLessThanOrEqual(panel.y + panel.height);
           await fits(at);
-          if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
         }
+        if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
       }
     }
     await sam.context.close();

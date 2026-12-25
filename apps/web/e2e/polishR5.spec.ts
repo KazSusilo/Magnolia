@@ -15,14 +15,47 @@ test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smok
 
 const dark = (page: Page) =>
   page.addInitScript(() => localStorage.setItem("magnolia:theme", "dark"));
-async function together(page: Page, browser: Browser, { inDark = false } = {}) {
+async function together(
+  page: Page,
+  browser: Browser,
+  { inDark = false, watchSending = false } = {},
+) {
   if (inDark) await dark(page);
   const code = await createBooth(page, "Noah");
   const sienna = await newPerson(browser);
+  if (watchSending) await sienna.context.addInitScript(recordSending);
   await joinBooth(sienna.page, code, "Sienna");
   await expect(page.getByTestId("room-status")).toHaveText("Sienna is here!");
   return sienna;
 }
+/**
+ * #84 (the owner, 2026-12-25): what Sienna's browser said about the video it sends, each time the app reads its call
+ * statistics (once a second): `{ at, why }`, `why` being Chrome's qualityLimitationReason. Only watched, nothing
+ * changed. Firefox doesn't say (always undefined there).
+ */
+function recordSending() {
+  const w = window as unknown as { __why: { at: number; why: unknown }[] };
+  w.__why = [];
+  const real = RTCPeerConnection.prototype.getStats;
+  RTCPeerConnection.prototype.getStats = async function (
+    this: RTCPeerConnection,
+    ...args: unknown[]
+  ) {
+    const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+    report.forEach((r: Record<string, unknown>) => {
+      if (r.type === "outbound-rtp" && r.kind === "video" && w.__why.length < 600)
+        w.__why.push({ at: Date.now(), why: r.qualityLimitationReason });
+    });
+    return report;
+  } as typeof real;
+}
+/** Whether Sienna's browser said it held her picture back for its own processor ("cpu") in the last `ms`. */
+const cpuLimitedWithin = (p: Page, ms: number) =>
+  p.evaluate((ms) => {
+    const w = window as unknown as { __why?: { at: number; why: unknown }[] };
+    const since = Date.now() - ms;
+    return (w.__why ?? []).some((r) => r.at >= since && r.why === "cpu");
+  }, ms);
 const css = (l: Locator, prop: string) =>
   l.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
 const mouse = (page: Page) => page.evaluate(() => matchMedia("(hover: hover)").matches);
@@ -121,7 +154,7 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   browser,
 }) => {
   test.setTimeout(120_000);
-  const sienna = await together(page, browser);
+  const sienna = await together(page, browser, { watchSending: true });
   for (const p of [page, sienna.page])
     await p.getByRole("button", { name: "Turn on camera" }).click();
   // #36 P10: the signal bars show straight away at the start of the call (on either tile, by whose connection it
@@ -131,7 +164,20 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
     .locator("[data-testid=self-tile], [data-testid=partner-tile]")
     .getByRole("button", { name: /connection/ });
   await expect(bars.first()).toBeVisible({ timeout: 15_000 });
-  await expect(bars).toHaveCount(0, { timeout: 20_000 });
+  // #84 (the owner, 2026-12-25, a known limitation in DESIGN): when Sienna's own processor can't keep up, Chrome sends
+  // her picture smaller ("cpu"), it arrives under 720p, and Noah's bars say "okay" (on his tile: she isn't held back
+  // for bandwidth). Accepted, not a failure, but only when her browser said so in the last few seconds; bars that
+  // stay for any other reason still fail. (The 20 s is unchanged.)
+  try {
+    await expect(bars).toHaveCount(0, { timeout: 20_000 });
+  } catch (e) {
+    if (!(await cpuLimitedWithin(sienna.page, 5_000))) throw e;
+    test.info().annotations.push({
+      type: "accepted",
+      description:
+        "the bars stayed while Sienna's browser said her processor held her picture back (cpu)",
+    });
+  }
   // The camera and mic buttons lift 2 px on hover and push back down while pressed.
   const cameraButton = page.getByTestId("tile-buttons").getByRole("button").last();
   const micButton = page.getByTestId("tile-buttons").getByTestId("mic-toggle");

@@ -394,6 +394,11 @@ Chosen with the user over 9 rounds of clickable mockups (`exp/ui-directions`, ne
   yet, both tiles ("The connection"); your own upload held back, yours. The note: "… is weak / okay, photos aren't
   affected" / "… is good" (no photos part in the lobby); on hover or tap, above the tag; on Shoot it opens by
   itself once for red or yellow, at the top of the tile.
+  **A known limitation (the owner, 2026-12-25, #84):** when your partner's own computer can't keep up, Chrome sends
+  their picture smaller (its reason "cpu", not bandwidth), so it arrives under 720p and your bars say "okay" on
+  _your_ tile ("Your connection"), though neither connection is the problem. Accepted as it is: the picture really is
+  smaller, and it's rare on real devices (seen on busy CI machines, about 15% of readings there). The browser test
+  accepts exactly this, read from the sender's own statistics, and nothing else.
 
 ### Since #34 (instant stop, faster CI)
 

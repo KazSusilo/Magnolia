@@ -2414,3 +2414,13 @@ measured time; the look in the unit job; the iPhone at its own size.
    real thing (a wait for "every animation" first waited out Stacked's reveal: it now waits for the screen coming in).
 6. The independent review found no weakened test; its gaps (the quiet-seat fix in every photobooth step, "never
    twice", the spec's drift) were closed.
+7. Step 3, measured per step before changing anything: every job pays ~70–80 s before its first test (the container,
+   setup, the servers), and the tests are bound by the processor, so 3 at a time per machine (6 browser shards, 3
+   camera ones) helped the camera lane most. Caching the Next build would save 3–4 s, so it wasn't done. Two more
+   flakes on CI: the room's flood tests counted on the machine's clock (now stood still for the burst), and the bars
+   on a busy sender, whose own processor shrank her picture: the owner kept the app as it is (a known limitation),
+   and the test accepts exactly that, from the sender's own statistics; a planted "never hide" bug is still caught.
+
+**Numbers:** 16 machines → 10 (plus CodeQL); retries 2 → 0; runs needing a retry 35 of 64 → none; a run's median
+376 s → 340–409 s so far (P5's 300 s not met: the owner accepted about 5.5–6 min for now; the breakdown is in the
+spec).

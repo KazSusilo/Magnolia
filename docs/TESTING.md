@@ -848,6 +848,11 @@ the camera lane on CI through a temporary job):
   room's clock, and on a machine busy running three packages at once, sending 51 messages took long enough for the
   bucket to refill, so the "one over" never came and the test timed out. Shown first with a clock that moves 60 ms per
   read. The clock now stands still for the burst (a fixed time), so the test counts messages, not seconds.
+- `polishR5`'s "the bars settle" (camera lane, Chrome, once): Sienna's browser, on a busy machine, sent her picture
+  at 540p for its own processor ("cpu"), so Noah's bars said "okay" past the 20 s. **Accepted behaviour** (the
+  owner, 2026-12-25; DESIGN, signal bars): the test records what Sienna's browser said, where the app reads it, and
+  accepts bars that stay only when it said "cpu" in the last 5 s. Anything else still fails: a planted bug where the
+  bars never hide was caught on CI.
 
 **Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the

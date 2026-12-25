@@ -80,7 +80,7 @@ export class SignalMeter {
         this.phase = "showing";
         return grade;
       }
-      if (now - this.since >= GREEN_FOR_MS && false) {
+      if (now - this.since >= GREEN_FOR_MS) {
         this.phase = "hidden";
         return null;
       }

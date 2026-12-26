@@ -174,11 +174,15 @@ export default defineConfig({
       name: "webkit",
       grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME,
       use: { ...devices["Desktop Safari"] },
+      // (#84, TEMPORARY, measuring option (a) for the owner: Safari two at a time on a CI machine, not three; its
+      // clicks waited 1 to 4.5 s for the page to be still with three, and two-person tests went past 30 s.)
+      workers: process.env.CI ? 2 : undefined,
     },
     {
       name: "iphone",
       grepInvert: [NOT_MEDIA_LOOK_GAME_OR_CHROME, LAPTOP_NOT_PHONE],
       use: { ...devices["iPhone 15"] },
+      workers: process.env.CI ? 2 : undefined, // (#84, TEMPORARY: as the webkit project's, above)
     },
     // The look (see LOOK above): one at a time, so nothing else competes for the screen.
     { name: "look", grep: LOOK, use: chrome, workers: 1 },

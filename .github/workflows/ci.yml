@@ -204,7 +204,7 @@ jobs:
           retention-days: 7
 
   diag84:
-    name: TEMPORARY (#84) the bars test with a busy camera lane, repeated
+    name: TEMPORARY (#84) Colour Match's nobody-answers game, repeated, with the room's alarms logged
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -234,8 +234,9 @@ jobs:
         env:
           HOME: /root
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test e2e/polishR5.spec.ts:163 e2e/polish32r4.spec.ts
-          e2e/instantStop34.spec.ts --project=chromium-media --project=firefox-media --repeat-each=6
+          pnpm --filter @magnolia/web exec playwright test e2e/colourMatch57.spec.ts -g "nobody answers a best of 7"
+          --project=chromium --repeat-each=30 2>&1 | tee diag84.log; test "${PIPESTATUS[0]}" -eq 0
+        shell: bash
         env:
           HOME: /root
       - uses: actions/upload-artifact@v7
@@ -245,6 +246,7 @@ jobs:
           path: |
             apps/web/playwright-report
             apps/web/playwright-report-json
+            diag84.log
           retention-days: 7
 
   # #84 P4: the quarantine (apps/web/e2e/quarantine.ts): tests taken out of the required jobs for at most a week while

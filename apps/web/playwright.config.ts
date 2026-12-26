@@ -216,6 +216,7 @@ export default defineConfig({
       command: realtimeCommand,
       cwd: "../realtime",
       url: `${REALTIME_URL}/health`,
+      stdout: "pipe", // TEMPORARY (#84 diagnosis; removed next)
       reuseExistingServer: false,
       timeout: 120_000,
     },

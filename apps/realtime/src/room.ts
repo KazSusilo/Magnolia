@@ -1835,6 +1835,9 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     // (#75 P3: the games' deadlines are on the game clock.)
     const at = this.game(now);
+    // TEMPORARY (#84 diagnosis; removed next): when the alarm went off.
+    if (this.env.E2E_FAST_CLOCK === "true")
+      console.log("DIAG84 alarm " + JSON.stringify({ now, at }));
     if (!meta) {
       // A retired code's note has expired: forget it completely.
       const retired = await this.retired();
@@ -2461,6 +2464,21 @@ export class Room extends DurableObject<Env> {
     if (await this.makerDue(Date.now())) deadlines.push(Date.now());
     const at = Math.min(...deadlines);
     const current = this.inAlarm ? null : await this.ctx.storage.getAlarm();
+    // TEMPORARY (#84 diagnosis; removed next): what the alarm was set for.
+    if (this.env.E2E_FAST_CLOCK === "true")
+      console.log(
+        "DIAG84 schedule " +
+          JSON.stringify({
+            now: Date.now(),
+            at,
+            current,
+            inAlarm: this.inAlarm,
+            gameDue,
+            due,
+            step: booth?.step,
+            round: booth?.colourMatch?.rounds?.length,
+          }),
+      );
     // (Already set for then or sooner: kept. One for now that's still to go off counts too, #74.)
     if (current !== null && current <= at && (current > Date.now() || at <= Date.now())) return;
     this.writes++;

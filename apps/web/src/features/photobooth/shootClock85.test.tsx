@@ -31,8 +31,9 @@ afterEach(() => {
 });
 
 const deps: ShootDeps = {
-  capture: async () => {
-    captures.push(Date.now());
+  // (Each photo captures your half and your partner's preview: one entry per photo, when your half is taken.)
+  capture: async (_aspect, who) => {
+    if (who === "you") captures.push(Date.now());
     return new Blob(["x"], { type: "image/jpeg" });
   },
   toUrl: () => "blob:x",
@@ -96,20 +97,49 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
   it("boundary: a tab that slept 0.8 s (real) past a fast photo still takes it (the same real second as before); 1.2 s doesn't", async () => {
     const origin = T0;
     followClock({ speed: FAST, origin }, true);
+    // A sleeping tab: its timers stall, so its next tick (a quarter second away: a game second at 4×) comes late.
+    // (Jumping the system clock moves the pending timer with it, so the jump is to a quarter second before.)
+    const tickLate = async (lateMs: number) => {
+      vi.setSystemTime(T0 + 2_500 + lateMs - 250);
+      await later(250);
+    };
     const kept = shootAt(running(T0));
     await act(async () => {});
-    vi.setSystemTime(T0 + 2_500 + 800); // slept through the 10 s photo by 0.8 s real (3.2 s of game time)
-    await later(1);
-    expect(captures).toHaveLength(1);
+    await tickLate(800); // slept through the 10 s photo by 0.8 s real (3.2 s of game time)
+    expect(captures).toEqual([T0 + 3_300]);
     kept.unmount();
 
     captures = [];
     vi.setSystemTime(T0);
     shootAt(running(T0));
     await act(async () => {});
-    vi.setSystemTime(T0 + 2_500 + 1_200); // 1.2 s real late: not taken late
-    await later(1);
+    await tickLate(1_200); // 1.2 s real late: not taken late
     expect(captures).toEqual([]);
+  });
+
+  it("the room's stop keeping a photo this tab slept through: taken 0.8 s (real) late, not 1.2 s (#34 P6 on game time)", async () => {
+    followClock({ speed: FAST, origin: T0 }, true);
+    const stopped: BoothState = {
+      ...running(T0),
+      shoot: { ...running(T0).shoot, run: null, photos: ["host"], stopped: { by: "guest", reason: "stop" } },
+    };
+    for (const [lateMs, taken] of [
+      [800, 1],
+      [1_200, 0],
+    ] as const) {
+      captures = [];
+      vi.setSystemTime(T0);
+      const view = renderHook(
+        ({ booth }) => useShoot({ code: "ABCDEF", booth, you: "host", clockOffset: 0, canTake: true, deps }),
+        { initialProps: { booth: running(T0) } },
+      );
+      await act(async () => {});
+      vi.setSystemTime(T0 + 2_500 + lateMs); // (asleep: no tick since the start)
+      view.rerender({ booth: stopped });
+      await act(async () => {});
+      expect(captures).toHaveLength(taken);
+      view.unmount();
+    }
   });
 
   it("the draining bar lasts the real time: a 10 s countdown of game time is a 2.5 s sweep at 4×", () => {

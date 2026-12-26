@@ -102,7 +102,7 @@ async function save(p: Page) {
 
 test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, () => {
   test(
-    "P21, P22: Clear asked by one, agreed by the other: the page is empty on both",
+    "P21: Not now drops the request on both screens, nothing changes; P21, P22: Clear asked by one, agreed by the other: the page is empty on both (#84: one room)",
     { tag: "@game" },
     async ({ page, browser }) => {
       const sam = await inDoodle(page, browser);
@@ -110,6 +110,21 @@ test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, 
       await stroke(sam, 0.3, 0.7, 0.7, 0.8);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(200);
       await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(200);
+      // Not now (#84 list 2: was its own test): Sam asks, Alex says Not now; the request is gone on both screens and
+      // the page keeps its ink.
+      await sam.bringToFront();
+      await sam.getByRole("button", { name: "Clear the page" }).click();
+      await page.bringToFront();
+      const notNow = page.locator("[data-ask]");
+      await expect(notNow).toContainText("Sam wants to clear the page");
+      await notNow.getByRole("button", { name: "Not now" }).click();
+      await expect(page.locator("[data-ask]")).toHaveCount(0);
+      await sam.bringToFront();
+      await expect(sam.getByText(/Waiting for Alex/)).toHaveCount(0);
+      expect(await inked(sam)).toBeGreaterThan(100);
+      expect(await inked(page)).toBeGreaterThan(100);
+      // Clear: Alex asks, Sam agrees.
+      await page.bringToFront();
       await page.getByRole("button", { name: "Clear the page" }).click();
       await expect(page.getByText("Waiting for Sam to agree to clear the page")).toBeVisible();
       await sam.bringToFront();
@@ -152,24 +167,5 @@ test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, 
     },
   );
 
-  test(
-    "P21: Not now drops the request on both screens; nothing changes",
-    { tag: "@game" },
-    async ({ page, browser }) => {
-      const sam = await inDoodle(page, browser);
-      await stroke(page);
-      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);
-      await sam.getByRole("button", { name: "Clear the page" }).click();
-      await page.bringToFront();
-      const ask = page.locator("[data-ask]");
-      await expect(ask).toContainText("Sam wants to clear the page");
-      await ask.getByRole("button", { name: "Not now" }).click();
-      await expect(page.locator("[data-ask]")).toHaveCount(0);
-      await sam.bringToFront();
-      await expect(sam.getByText(/Waiting for Alex/)).toHaveCount(0);
-      expect(await inked(sam)).toBeGreaterThan(100);
-      expect(await inked(page)).toBeGreaterThan(100);
-      await sam.context().close();
-    },
-  );
+  // (#84 list 2: Not now is checked in the Clear test's room, above.)
 });

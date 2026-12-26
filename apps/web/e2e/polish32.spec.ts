@@ -114,7 +114,7 @@ test("P12, P15, P16: Layout while you differ, between two people", async ({ page
 });
 
 const S = "Sienna-Marguerite";
-test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's gaps", async ({
+test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's gaps; #30 P41: the cameras the same on Get ready and in the shoot (#84: folded in)", async ({
   page,
   browser,
 }) => {
@@ -143,6 +143,21 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByRole("heading", { name: "Photo 1 of 4" })).toBeVisible();
+  // #30 P41 (#84 list 2: was round3's own test): the cameras the same size and place on Get ready and in the shoot
+  // (nothing jumps); the photos on their left; it all fits 1280 × 800.
+  const shooting = await box(page, frame);
+  expect(Math.abs(shooting.width - cams.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shooting.x - cams.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shooting.y - cams.y)).toBeLessThanOrEqual(1);
+  const shootPhotos = await box(page, page.getByTestId("shoot-photos"));
+  expect(shootPhotos.x + shootPhotos.width).toBeLessThanOrEqual(shooting.x + 1);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        document.documentElement.scrollHeight <= innerHeight + 1,
+    ),
+  ).toBe(true);
   const swap = page.getByRole("button", { name: "Swap sides" });
   const before = (await swap.boundingBox())!;
   // You press Snap first: "Waiting for Sienna" under it mustn't push Swap sides (from mutation testing).

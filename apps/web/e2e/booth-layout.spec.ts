@@ -25,7 +25,7 @@ const chosen = (page: Page, name: RegExp) =>
   expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 
 test.describe("choosing the layout and swapping sides, together", () => {
-  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut)", async ({
+  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut); #30 P24: the panel previews your pick (#84: folded in)", async ({
     page,
     browser,
   }) => {
@@ -33,8 +33,12 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
+    // #30 P24 (#84 list 2: from round2's own test): the panel previews your own pick, the 4 cut to start with.
+    const preview = (p: Page) => p.getByTestId("layout-preview");
+    await expect(preview(page)).toHaveAttribute("data-layout", "4-cut");
     await sam.page.getByRole("radio", { name: /^Grid/ }).click();
     await chosen(sam.page, /^Grid$/);
+    await expect(preview(sam.page)).toHaveAttribute("data-layout", "grid");
     // Alex: still on the 4 cut, Sam's pick marked; Select still there (#32 P16), and Sam's pick named under it.
     await chosen(page, /^Classic$/);
     await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
@@ -48,6 +52,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await page.getByRole("button", { name: "Grid", exact: true }).click();
     await chosen(page, /^Grid$/);
     await chosen(sam.page, /^Grid$/);
+    await expect(preview(page)).toHaveAttribute("data-layout", "grid");
     await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
       "Alex chose the Grid",
     );
@@ -58,31 +63,8 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await sam.context.close();
   });
 
-  test("Swap sides flips both screens at once (like stepping round each other), and back", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await startPhotobooth(page, sam.page);
-    // Swap sides is on the Shoot step: get there together first.
-    await page.getByRole("button", { name: "Select" }).click();
-    await sam.page.getByRole("button", { name: "Select" }).click();
-    await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
-    await sam.page.getByRole("button", { name: "Swap sides" }).click();
-    await expect.poll(() => order(page)).toEqual(["guest", "host"]);
-    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
-    await sam.page.reload(); // kept across a reload
-    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
-    // Changes closer together than half a second are ignored by design (no flickering, no click fights);
-    // a test reloads faster than any person could react, so it waits that out.
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Swap sides" }).click();
-    await expect.poll(() => order(page)).toEqual(["host", "guest"]);
-    await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
-    await sam.context.close();
-  });
+  // (#84 list 2: Swap sides flipping both screens at once, kept across a reload, and back, is checked in P14's room
+  // below.)
 });
 
 test("P9: the Ready button stays still when pressed; its message goes on a line under it (changed by #32 W: no …); a new booth starts on Classic, host on the left; both Select: the Shoot step, no Back (#84: two tests folded in)", async ({
@@ -271,7 +253,7 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
   });
 });
 
-test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person (changed by #32 P18: no Back from Get ready, so nobody-ready is checked there)", async ({
+test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person (changed by #32 P18: no Back from Get ready, so nobody-ready is checked there); Swap sides flips both screens, kept across a reload, and back (#84: folded in)", async ({
   page,
   browser,
 }) => {
@@ -299,7 +281,12 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Swap sides" }).click();
+  // Swap sides flips both screens at once (like stepping round each other), kept across a reload (#84 list 2: was
+  // its own test).
   await expect.poll(() => order(page)).toEqual(["guest", "host"]);
+  await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
+  await sam.page.reload();
+  await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
   await leaveBooth(sam.page);
@@ -324,5 +311,10 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
     await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   }
+  // And back: Alex swaps, both screens flip again. (A swap within half a second of the last is ignored by design;
+  // Sam's was long before.)
+  await page.getByRole("button", { name: "Swap sides" }).click();
+  await expect.poll(() => order(page)).toEqual(["host", "guest"]);
+  await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
   await sam.context.close();
 });

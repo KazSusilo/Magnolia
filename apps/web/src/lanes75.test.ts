@@ -216,8 +216,9 @@ const laptopFiles = () =>
 describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as Playwright runs them", () => {
   it("positive: the same tests in Firefox and Safari; Chrome-only only by @game or the Chrome-only list; the iPhone has Safari's minus the laptop-size ones, but their smoke tests", () => {
     const files = laptopFiles();
-    // (The 23 files that set a 1280 × 800 window, and no other way of setting it at the top of a file.)
-    expect(files.length).toBe(23);
+    // (The 21 files that set a 1280 × 800 window, and no other way of setting it at the top of a file; 23 until #84's
+    // list 2 folded round3's and instantStop34's one test each into others.)
+    expect(files.length).toBe(21);
     for (const f of readdirSync(E2E).filter((x) => x.endsWith(".spec.ts")))
       expect(readFileSync(join(E2E, f), "utf8"), f).not.toMatch(
         /^test\.use\(\{ viewport: \{ width: 1280, height: 800 \} \}\);/m,

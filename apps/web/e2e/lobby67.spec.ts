@@ -24,6 +24,13 @@ async function together(page: Page, browser: Browser, size = { width: 1280, heig
 }
 const height = (p: Page) =>
   p.evaluate(() => ({ page: document.documentElement.scrollHeight, window: window.innerHeight }));
+/** The two cameras' widths, rounded (#20 P4). */
+const tileWidths = (p: Page) =>
+  p.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map(
+      (t) => Math.round(t.getBoundingClientRect().width),
+    ),
+  );
 const box = async (p: Page, id: string) => (await p.getByTestId(id).boundingBox())!;
 const openTab = (p: Page) => p.getByRole("tab", { selected: true });
 /**
@@ -84,8 +91,8 @@ const P2_SIZES = ["1280×800", "1440×900", "1920×1080"];
 
 test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", () => {
   // (#84 step 4: the tabs' row and the page's fit, at 1280 × 800, 1440 × 900 and 1920 × 1080 together, are checked in
-  // P3's tests at those sizes, the same two-person lobby: `tabsRowAndFits`.)
-  test("1280 × 800: the cameras as big as the rest allows (under 1 rem to spare); alone it fits too", async ({
+  // P3's test at those sizes, the same two-person lobby: `tabsRowAndFits`.)
+  test("1280 × 800: the cameras as big as the rest allows (under 1 rem to spare), at least 385 wide each and the same alone and together (#20 P4); alone it fits too", async ({
     page,
     browser,
   }, info) => {
@@ -95,11 +102,17 @@ test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", (
     const alone = await height(page);
     expect(alone.page).toBeLessThanOrEqual(alone.window);
     expect(await spare(page)).toBeGreaterThanOrEqual(0);
+    // #20 P4 (#84 list 2: was lobby.spec's own test): the two cameras at least 385 wide each, alone, and the same
+    // together (below).
+    const aloneTiles = await tileWidths(page);
+    expect(aloneTiles).toHaveLength(2);
+    for (const w of aloneTiles) expect(w).toBeGreaterThanOrEqual(385);
     await page.close();
     const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await silence(mine);
     const p2 = await mine.newPage();
     const { context, sam } = await together(p2, browser);
+    expect(await tileWidths(p2)).toEqual(aloneTiles);
     // Every pick (the panel's words differ in length) and while you differ ("Sam is looking at …"): it fits.
     let least = Infinity;
     for (const [mine, theirs] of [
@@ -134,7 +147,7 @@ test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", (
 });
 
 test.describe("P3: the cards as wide as the cameras", () => {
-  for (const size of [
+  const SIZES = [
     { width: 1200, height: 800 },
     { width: 1280, height: 800 },
     { width: 1440, height: 900 },
@@ -144,59 +157,66 @@ test.describe("P3: the cards as wide as the cameras", () => {
     { width: 1536, height: 864 },
     { width: 1600, height: 900 },
     { width: 1920, height: 1080 },
-  ]) {
-    const p2 = P2_SIZES.includes(`${size.width}×${size.height}`);
-    test(`${size.width} × ${size.height}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short${p2 ? "; P2: the tabs and Random on their row, the page no taller than the window" : ""}`, async ({
-      page,
-      browser,
-    }, info) => {
-      test.skip(info.project.name === "iphone", "a laptop's sizes");
-      const { context } = await together(page, browser, size);
-      const cams = await box(page, "lobby-cameras");
-      const list = await box(page, "pick-list");
-      const panel = await box(page, "pick-panel");
-      const left = list.x;
-      const right = panel.x + panel.width;
-      const width = right - left;
-      const page_ = await page.evaluate(() => document.documentElement.clientWidth);
-      console.log(`#67 at ${size.width}: cameras ${cams.width}, cards ${width}`);
-      if (cams.width >= 1024) {
-        expect(Math.abs(left - cams.x)).toBeLessThan(2);
-        expect(Math.abs(right - (cams.x + cams.width))).toBeLessThan(2);
-      } else {
-        expect(Math.abs(width - Math.min(1024, page_ - 64))).toBeLessThan(2);
-        // (Centred under the cameras.)
-        expect(Math.abs(left + width / 2 - (cams.x + cams.width / 2))).toBeLessThan(2);
-      }
-      expect(width).toBeGreaterThanOrEqual(Math.min(1024, page_ - 64) - 1);
-      // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (6 in All since #73); below, one.
-      const pills = page.getByTestId("pick-list").getByRole("radio");
-      await expect(pills).toHaveCount(6);
-      const xs = new Set<number>();
-      for (let i = 0; i < 6; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
-      // (Only when the cards are wider than the minimum too: 68 rem, 1,088 px; spec Changes.)
-      if (size.width >= 1536 && width >= 1088) {
-        expect(xs.size).toBe(2);
-        expect(Math.abs(list.width / panel.width - 2 / 3)).toBeLessThan(0.02);
-      } else {
-        expect(xs.size).toBe(1);
-      }
-      // Names never cut short.
-      const cut = await page
-        .getByTestId("pick-list")
-        .locator('[role="radio"] span.truncate')
-        .evaluateAll((spans) =>
-          spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+  ];
+  // (#84 list 2: one two-person lobby, its window resized to each size in turn, instead of a new lobby per size.)
+  test(`${SIZES.map((s) => `${s.width} × ${s.height}`).join(", ")}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short; P2 at ${P2_SIZES.join(", ")}: the tabs and Random on their row, the page no taller than the window`, async ({
+    page,
+    browser,
+  }, info) => {
+    test.skip(info.project.name === "iphone", "a laptop's sizes");
+    const { context } = await together(page, browser, SIZES[0]);
+    for (const size of SIZES)
+      await test.step(`${size.width} × ${size.height}`, async () => {
+        await page.setViewportSize(size);
+        // (Two frames: the page laid out again at its new size.)
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
         );
-      expect(cut).toEqual([]);
-      if (p2) await tabsRowAndFits(page, size);
-      await context.close();
-    });
-  }
+        const cams = await box(page, "lobby-cameras");
+        const list = await box(page, "pick-list");
+        const panel = await box(page, "pick-panel");
+        const left = list.x;
+        const right = panel.x + panel.width;
+        const width = right - left;
+        const page_ = await page.evaluate(() => document.documentElement.clientWidth);
+        console.log(`#67 at ${size.width}: cameras ${cams.width}, cards ${width}`);
+        if (cams.width >= 1024) {
+          expect(Math.abs(left - cams.x)).toBeLessThan(2);
+          expect(Math.abs(right - (cams.x + cams.width))).toBeLessThan(2);
+        } else {
+          expect(Math.abs(width - Math.min(1024, page_ - 64))).toBeLessThan(2);
+          // (Centred under the cameras.)
+          expect(Math.abs(left + width / 2 - (cams.x + cams.width / 2))).toBeLessThan(2);
+        }
+        expect(width).toBeGreaterThanOrEqual(Math.min(1024, page_ - 64) - 1);
+        // From 1,536 px wide: the list 2 parts to the panel's 3, two columns of pills (6 in All since #73); below, one.
+        const pills = page.getByTestId("pick-list").getByRole("radio");
+        await expect(pills).toHaveCount(6);
+        const xs = new Set<number>();
+        for (let i = 0; i < 6; i++) xs.add(Math.round((await pills.nth(i).boundingBox())!.x));
+        // (Only when the cards are wider than the minimum too: 68 rem, 1,088 px; spec Changes.)
+        if (size.width >= 1536 && width >= 1088) {
+          expect(xs.size).toBe(2);
+          expect(Math.abs(list.width / panel.width - 2 / 3)).toBeLessThan(0.02);
+        } else {
+          expect(xs.size).toBe(1);
+        }
+        // Names never cut short.
+        const cut = await page
+          .getByTestId("pick-list")
+          .locator('[role="radio"] span.truncate')
+          .evaluateAll((spans) =>
+            spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+          );
+        expect(cut).toEqual([]);
+        if (P2_SIZES.includes(`${size.width}×${size.height}`)) await tabsRowAndFits(page, size);
+      });
+    await context.close();
+  });
 });
 
 test.describe("P4: Random picks from the open tab and stays in it", () => {
-  test("Random in Co-op lands on a Co-op one for you both (the Photobooth or, since #83, Doodle); your partner's screen goes to Co-op too, and stays", async ({
+  test("Random in Co-op lands on a Co-op one for you both (the Photobooth or, since #83, Doodle); your partner's screen goes to Co-op too, and stays; then Random in Versus lands on a Versus one, and you stay in Versus", async ({
     page,
     browser,
   }) => {
@@ -226,15 +246,9 @@ test.describe("P4: Random picks from the open tab and stays in it", () => {
       );
       await expect(openTab(p)).toHaveText(/Co-op/);
     }
-    await context.close();
-  });
-
-  test("Random in Versus lands on a Versus one, and you stay in Versus", async ({
-    page,
-    browser,
-  }) => {
-    test.setTimeout(60_000);
-    const { sam, context } = await together(page, browser);
+    // Random in Versus lands on a Versus one, and you stay in Versus (#84 list 2: was its own test, the same room).
+    // (One roll per room every 3 s, #30 P17: past it first.)
+    await page.waitForTimeout(3100);
     await page.getByRole("tab", { name: /Versus/ }).click();
     await page.getByRole("button", { name: "Random" }).click();
     for (const p of [page, sam]) {

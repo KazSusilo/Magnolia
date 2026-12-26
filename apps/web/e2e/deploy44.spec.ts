@@ -5,7 +5,7 @@ import { expect, test } from "./fixtures";
  * headers (_headers), through Cloudflare's own local server (see playwright.config.ts).
  */
 test.describe("#44 P1: the static room page", () => {
-  // (#84 step 4: a lowercase, dashed link tidied in the browser is photobooth-lobby's "shared links are normalised".)
+  // (#84 step 4: a lowercase, dashed link tidied in the browser is rooms.spec's P6 old-link test.)
   test("a link whose code can't be a code says so", async ({ page }) => {
     await page.goto("/room/!!!");
     await expect(

@@ -290,8 +290,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **A browser whose clock is behind or ahead** is faked in web `RoomView.shoot.test.tsx` ("#34 instant stop"): the
   room's stop arrives 0.1 s before this browser's photo moment (it takes the photo then), or 0.1 s after a photo
   the room didn't keep (it's thrown away).
-- **Both screens freeze together:** `e2e/instantStop34.spec.ts` (two real browsers, @media) checks the partner's
-  countdown is gone within 0.5 s of the press, and both keep the photo.
+- **Both screens freeze together:** `e2e/polish32r4.spec.ts`'s P46 (two real browsers, @media; was
+  `instantStop34.spec.ts` until #84) checks the partner's countdown is gone within 0.5 s of Stop, and both keep the photo.
 - **Press tests wait for the value they expect** (`settles`, up to 2 s) instead of "two equal readings in a
   row", which could be two readings before the press had started moving (it failed once on main, iPhone lane).
 - **CI:** `.github/scripts/playwright-image.mjs` fails the run if Playwright's image and `@playwright/test`
@@ -877,6 +877,12 @@ checks; the owner approved the high-confidence ones. A duplicate is merged (each
 that already builds the same room, then deleted) or removed once the test that still covers it has been read. Four
 more run in Chrome only (the spec's P8 says each and why): the lane check's Chrome-only list is the one place a test
 can be added to Chrome alone, and a `@chrome` tag on anything else fails it.
+
+**Fewer tests, list 2 (#84).** The same rule as step 4, for the medium list the owner approved: several sizes in one
+room resized between them (lobby67's P3), and camera-lane checks folded into the camera tests that already reach
+that moment (polish32r4's P46 has instantStop34's and harden42's P2; polish32's shoot test has round3's P41). The
+spec's Changes list each one and what, if anything, it no longer checks. A merged test names everything it checks
+in its title, so a failure still says which promise broke.
 
 **Safari two at a time on CI (step 3 of #84).** Each CI machine runs 3 tests at once, but at most 2 of them in
 Safari or the iPhone (their projects' `workers: 2`). Safari is the heaviest browser: with three on a 4-core machine,

@@ -255,7 +255,8 @@ describe("#84 P9: the real tests and times", () => {
       [["chromium-media", "firefox-media"], 3, true],
     ] as const) {
       const tests = list([...projects]);
-      expect(tests.length).toBeGreaterThan(80);
+      // (Each lane really listed: about 80 camera tests and 500 browser ones after #84's list 2.)
+      expect(tests.length).toBeGreaterThan(60);
       expect(tests.filter((x) => unlistable(x))).toEqual([]);
       const shards = balance(tests, durations, n, { perProject });
       const lines = shards.flatMap((s) => s.lines);

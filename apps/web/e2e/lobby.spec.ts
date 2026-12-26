@@ -7,13 +7,6 @@ import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./f
  */
 test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
-const lobbyHeading = (p: Page) => p.getByRole("heading", { name: "What shall we do?" });
-const tileWidths = (p: Page) =>
-  p.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('section[aria-label="Booth"] [data-role]')].map(
-      (t) => Math.round(t.getBoundingClientRect().width),
-    ),
-  );
 /**
  * A video's person colour (#30 P8: the halo, a ring drawn from --person-color, replaced the border), read as the
  * colour the browser actually paints for the tag's dot, which uses the same --person-color.
@@ -25,8 +18,6 @@ const tileColour = (p: Page, id: string) =>
     .evaluate(
       (corner) => getComputedStyle(corner.querySelector("span[aria-hidden]")!).backgroundColor,
     );
-const pageScrolls = (p: Page) =>
-  p.evaluate(() => document.documentElement.scrollHeight > window.innerHeight + 1);
 
 async function together(page: Page, browser: import("@playwright/test").Browser) {
   const code = await createBooth(page, "Alex");
@@ -38,24 +29,7 @@ async function together(page: Page, browser: import("@playwright/test").Browser)
 
 test.describe("#20 the lobby", () => {
   // (#84 step 4: P1, P3, both starting in the lobby and both Ready taking you to Layout, are polish32's P10, P11.)
-  test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling (changed by #67 P2: the tabs' row's height shorter, about 405 wide; by #73: a sixth game, about 389 wide)", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    await expect(lobbyHeading(page)).toBeVisible();
-    const alone = await tileWidths(page);
-    expect(alone).toHaveLength(2);
-    for (const w of alone) expect(w).toBeGreaterThanOrEqual(385);
-    expect(await pageScrolls(page)).toBe(false);
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    expect(await tileWidths(page)).toEqual(alone);
-    expect(await pageScrolls(page)).toBe(false);
-    await sam.context.close();
-  });
-
+  // (#84 list 2: P4, the cameras' size alone and together at 1280 × 800, is in lobby67's 1280 × 800 cameras test.)
   test("P6: clicking the code copies it (changed by #30 P7: one chip copies the room link; #32 P43: the code copies the code)", async ({
     page,
     context,
@@ -119,24 +93,8 @@ test.describe("#20 the lobby", () => {
     await sam.context.close();
   });
 
-  test("P9: Sam drops out on Layout: Alex stays there; Sam comes back to Layout, not the lobby", async ({
-    page,
-    browser,
-  }) => {
-    const { code, sam } = await together(page, browser);
-    await page.getByRole("button", { name: "Ready" }).click();
-    await sam.page.getByRole("button", { name: "Ready" }).click();
-    await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    await sam.context.close();
-    await expect(page.getByTestId("partner-tile")).toContainText(
-      "Sam left. They can rejoin with the code.",
-    );
-    await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    const back = await newPerson(browser);
-    await joinBooth(back.page, code, "Sam");
-    await expect(back.page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    await back.context.close();
-  });
+  // (#84 list 2: P9, your partner gone and back on the same step, is booth-layout's P14, and closing the tab is
+  // rooms.spec's "leaving and coming back, and closing the tab".)
 });
 
 test.describe("#20 review: on a phone-sized screen", { tag: "@phone" }, () => {

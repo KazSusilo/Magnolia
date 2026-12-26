@@ -89,7 +89,7 @@ test("P44: every edge is 4 px, yellow or not; actions sink, choices shrink; hove
   await sienna.context.close();
 });
 
-test("@media P46: tapping a photo stops a Timed run at once on your screen, keeps it, rings it; Stop keeps it too; carrying on closes it", async ({
+test("@media P46: tapping a photo stops a Timed run at once on your screen, keeps it, rings it; Stop keeps it too, for both, your partner's countdown gone within 0.5 s (#34 P5, P6); your camera button gone in the countdown, back after Stop (#42 P2) (both folded in by #84); carrying on closes it", async ({
   page,
   browser,
 }) => {
@@ -109,6 +109,10 @@ test("@media P46: tapping a photo stops a Timed run at once on your screen, keep
     "false",
   );
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
+  // #42 P2 (#84 list 2: was harden42's own test): during the countdown your camera button is gone, the mic stays.
+  await expect(page.getByTestId("countdown")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("camera-toggle")).toHaveCount(0);
+  await expect(page.getByTestId("mic-toggle")).toBeVisible();
   const slots = page.getByTestId("shoot-photos").getByRole("listitem");
   // The first photo has just been taken: tap it straight away.
   await expect(page.getByRole("heading", { name: "Photo 2 of 4" })).toBeVisible({
@@ -131,9 +135,18 @@ test("@media P46: tapping a photo stops a Timed run at once on your screen, keep
   await expect(page.getByRole("heading", { name: "Photo 3 of 4" })).toBeVisible({
     timeout: 15_000,
   });
+  await expect(sienna.page.getByTestId("countdown-bar")).toHaveCount(1);
   await page.getByRole("button", { name: "Stop" }).click();
   await expect(page.getByTestId("countdown-bar")).toHaveCount(0, { timeout: 300 });
-  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 2_000 });
-  expect(await slots.nth(1).getByRole("button").count()).toBe(1);
+  // #34 P5, P6 (#84 list 2: was instantStop34's own test): your partner's countdown stops within half a second of the
+  // press (it used to run on for up to 1 s), and both of you keep the photo.
+  await expect(sienna.page.getByTestId("countdown-bar")).toHaveCount(0, { timeout: 500 });
+  for (const p of [page, sienna.page]) {
+    await expect(p.getByRole("button", { name: "Continue" })).toBeVisible({ timeout: 2_000 });
+    const second = p.getByTestId("shoot-photos").getByRole("listitem").nth(1);
+    await expect(second.getByRole("button")).toHaveCount(1);
+  }
+  // (#42 P2: and your camera button is back after Stop.)
+  await expect(page.getByTestId("camera-toggle")).toBeVisible();
   await sienna.context.close();
 });

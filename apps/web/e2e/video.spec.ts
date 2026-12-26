@@ -190,22 +190,9 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("your own tile glows when your mic picks you up, only when unmuted (so you know your mic works)", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await turnOnCamera(page);
-    await page.waitForTimeout(500);
-    await staysQuiet(page, "self-tile"); // muted to start
-    await unmute(page);
-    await expect(page.getByTestId("self-tile")).toHaveAttribute("data-speaking", "true", {
-      timeout: 10_000,
-    });
-    await sam.context.close();
-  });
-
-  test("each person glows in their own colour: the host's pink, the guest's blue, on both screens", async ({
+  // (#84 list 2: your own tile quiet while muted is checked in "your partner's tile glows…" below; glowing once
+  // unmuted, in "each person glows in their own colour".)
+  test("each person glows in their own colour: the host's pink, the guest's blue, on both screens (your own tile glowing once you unmute, so you know your mic works)", async ({
     page,
     browser,
   }) => {
@@ -231,7 +218,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("your partner's tile glows while sound from them arrives, and stops when they mute", async ({
+  test("your partner's tile glows while sound from them arrives, and stops when they mute; your own doesn't while you're muted", async ({
     page,
     browser,
   }) => {
@@ -240,6 +227,8 @@ test.describe("video call", { tag: "@media" }, () => {
     await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     await staysQuiet(sam.page, "partner-tile"); // Alex is muted: nothing to hear
+    // Your own tile doesn't glow while you're muted (#84 list 2: was "your own tile glows…", its first half).
+    await staysQuiet(page, "self-tile");
     await unmute(page);
     await expectHearing(sam.page);
     await page.getByRole("button", { name: "Mute" }).click();

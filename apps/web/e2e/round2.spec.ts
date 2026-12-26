@@ -27,28 +27,8 @@ const tiles = (p: Page) =>
   );
 
 // (#84 step 4: P23 is polish32's P10, P11 test: the panel wider than the list, the same height; the fit, lobby67's.)
-test("P24: Layout like the lobby: cameras on top, the list left, a preview of the card right", async ({
-  page,
-  browser,
-}) => {
-  const sam = await together(page, browser);
-  await startPhotobooth(page, sam.page);
-  const cams = await tiles(page);
-  const list = await box(page, "layout-list");
-  const panel = await box(page, "layout-panel");
-  expect(Math.max(...cams.map((c) => c.bottom))).toBeLessThanOrEqual(list.y + 1);
-  expect(list.x + list.width).toBeLessThanOrEqual(panel.x + 1);
-  const preview = page.getByTestId("layout-preview");
-  await expect(preview).toHaveAttribute("data-layout", "4-cut");
-  // (changed by #30 P33: each of you picks; the preview shows yours, Select once you agree)
-  await page.getByRole("radio", { name: /^Grid/ }).click();
-  await expect(preview).toHaveAttribute("data-layout", "grid");
-  await sam.page.getByRole("radio", { name: /^Grid/ }).click();
-  await expect(
-    page.getByTestId("layout-panel").getByRole("button", { name: "Select" }),
-  ).toBeVisible();
-  await sam.context.close();
-});
+// (#84 list 2: P24, the Layout step's cameras on top, the list left and the panel right, is booth-layout's P2 at every
+// laptop size; its preview of your pick, booth-layout's "either can choose a layout".)
 
 test("P25: Get ready: cameras centred, never overlapping; the photos on their right; the controls centred under them; P41: the slots on the frame's left, everything fits 1280 × 800", async ({
   page,

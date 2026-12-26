@@ -55,20 +55,7 @@ test.describe("@media #42", () => {
     await sam.context.close();
   });
 
-  test("P2: during the countdown your camera button is gone (the mic stays); back after Stop", async ({
-    page,
-    browser,
-  }) => {
-    const sam = await onGetReady(page, browser);
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    await expect(page.getByTestId("countdown")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("camera-toggle")).toHaveCount(0);
-    await expect(page.getByTestId("mic-toggle")).toBeVisible();
-    await page.getByRole("button", { name: "Stop" }).click();
-    await expect(page.getByTestId("camera-toggle")).toBeVisible();
-    await sam.context.close();
-  });
-
+  // (#84 list 2: P2, your camera button gone in the countdown and back after Stop, is polish32r4's P46.)
   test("P5: a photo already on the card can be dragged to another slot", async ({
     page,
     browser,

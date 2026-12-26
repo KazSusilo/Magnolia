@@ -296,6 +296,9 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   - skipped: M7, Doodle in the lobby's Co-op tab, Chrome only: no other browser test checks the Co-op list itself
     (lobby67's Random in Co-op only checks where it lands), so it stays in every browser. M2, M3, M5, M9 as the owner
     said.
+- 2026-12-26, a Pick bug found by a final run: two photos clicked before the room answered the first both named slot
+  1, and the room kept only the first (Next stayed off). Pick now remembers its own moves into empty slots until the
+  answer or 2 s; tested first (four new tests, one guarding the clearing), five of six mutants caught. No new message.
 - 2026-12-26, two tests at a time per CI machine (the owner): Safari alone at 2 (2026-12-25, chosen over a 60 s
   budget, which step 1 rules out) still let doodleEnd83's happy path run out of processor once in two runs (the
   trace: no paint for 7 s, a click waiting 7.8 s), so every browser lane is at 2 now (P9 above). The lane check

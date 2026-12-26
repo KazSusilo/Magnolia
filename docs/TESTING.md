@@ -866,6 +866,11 @@ the camera lane on CI through a temporary job):
   the round never ended. Found by logging the room's alarms on CI. A deadline that's due and not yet handled is now
   kept, outside the alarm itself (`colourMatch55.test.ts`, shown failing first); Dialed In, Stacked and Suit
   Yourself share the code.
+- `polish32`'s shoot test (Firefox, camera lane, once): **the app's bug.** Two photos clicked on Pick before the
+  room answered the first both went to the "earliest empty" slot, slot 1, and the room keeps the first move to a slot,
+  so the second was lost and Next stayed off. Pick now remembers the photos it has just sent to empty slots until the
+  room's answer (or 2 s), so the second goes to slot 2 (`RoomView.pick.test.tsx`'s #84 tests, shown failing first;
+  six mutants, five caught; the timer's same-photo guard survives, a narrow case).
 - `polish32`'s phone note: a note could be redrawn between finding it and measuring it (the bars are read each
   second); the notes are measured in one read now.
 - `suitYourself61`'s P12 sizes (Chrome, CI): they waited for "A fresh deck", which on the fast clock is up for only

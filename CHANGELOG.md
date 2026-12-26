@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/KazSusilo/Magnolia/compare/v1.5.0...v1.5.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* timed rounds that never end, no flaky tests, faster CI ([#84](https://github.com/KazSusilo/Magnolia/issues/84)) ([efdc268](https://github.com/KazSusilo/Magnolia/commit/efdc2682f111a443fe2eb0d77127abe9a7ba1957))
+
 ## [1.5.0](https://github.com/KazSusilo/Magnolia/compare/v1.4.2...v1.5.0) (2026-12-24)
 
 

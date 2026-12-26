@@ -1,7 +1,15 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  FAST_CLOCK,
+  joinBooth,
+  newPerson,
+  test,
+  startPhotobooth,
+} from "./fixtures";
 
 /** #30 P33: each of you picks a layout; it's the card's once you've both picked it (so both click it). */
 async function bothChoose(name: RegExp, ...people: import("@playwright/test").Page[]) {
@@ -46,7 +54,7 @@ async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await bothChoose(layout, page, sam.page); // (changed by #30 P33: both pick it)
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
-  await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
+  await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s (of game time: #85 P16)
   await expect(sam.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
     "aria-pressed",
     "false",
@@ -120,6 +128,11 @@ async function download(p: Page) {
 
 test.describe("@media style", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
+  // #85 P16: the rooms these tests make run on the fast clock, the shoot's countdowns included (a Polaroid's three
+  // 3 s photos take 2.5 s, not 10; a strip's or the Grid's six 4.75 s, not 19). Every check is the same: none of
+  // them is about how long the shoot takes. The two #27 tests make their own browsers and stay at real speed (said
+  // in each).
+  test.use({ fastClock: true });
 
   test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1371 JPEG (#27); both Again (changed by #30 P19: Go again is now Again, with the hint Download before you leave; by #32 P37: a shorter band, by #32 P30: the hint's new wording)", async ({
     page,
@@ -183,6 +196,9 @@ test.describe("@media style", () => {
     playwright,
   }) => {
     test.setTimeout(120_000);
+    // (#85 P16: at real speed. Its own browsers (a phone's for Alex, a Chrome each) don't ask for the fast clock:
+    // what it checks is the camera stepping between 720p and 1080p, which takes the camera's real time around a
+    // real shoot.)
     // (Changed by #38: a fast laptop call now steps up to 1080p by itself, Shoot or not (#38 P2), and its camera
     // goes to 1080p with it. On a phone the call always stays at 720p (#38 P5), so #27's promises still hold there:
     // Alex is on a phone.)
@@ -240,6 +256,8 @@ test.describe("@media style", () => {
     playwright,
   }) => {
     test.setTimeout(240_000);
+    // (#85 P16: at real speed. Its own browsers don't ask for the fast clock: it waits for each camera to step up
+    // to 1080p and settle, real time a faster shoot wouldn't give it, and its photos must be taken at that size.)
     // The scene: vertical stripes exactly 1 dot wide at 1080p (black, white, black…). Two cameras of it, as video
     // files Chrome plays as its camera (made here, a few MB, not kept in the repo): a 1080p one, and a 720p one
     // (the same scene shrunk to 1280 × 720, each dot the average of what it covers, as a 720p camera sees it).
@@ -382,13 +400,23 @@ test.describe("@media style", () => {
   test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
     page,
     browser,
+    fastClock,
   }) => {
     test.setTimeout(200_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    const other = await browser.newContext();
+    // (#85 P16: the other two booths' hosts ask for the fast clock too, as this test's own page does.)
+    const host = async () => {
+      const context = await browser.newContext();
+      if (fastClock)
+        await context.addInitScript((speed) => {
+          (window as { __MAGNOLIA_FAST_CLOCK__?: number }).__MAGNOLIA_FAST_CLOCK__ = speed;
+        }, FAST_CLOCK);
+      return context;
+    };
+    const other = await host();
     const page2 = await other.newPage();
     await page2.setViewportSize({ width: 1280, height: 800 });
-    const third = await browser.newContext();
+    const third = await host();
     const page3 = await third.newPage();
     await page3.setViewportSize({ width: 1280, height: 800 });
     // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)

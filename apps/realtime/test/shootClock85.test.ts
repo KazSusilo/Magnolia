@@ -47,7 +47,11 @@ async function fastRoom(): Promise<Room> {
   const res = await worker.fetch(
     new Request(`${LOOPBACK}/rooms`, {
       method: "POST",
-      headers: { Origin: ORIGIN, "CF-Connecting-IP": hostPerson.ip, "Content-Type": "application/json" },
+      headers: {
+        Origin: ORIGIN,
+        "CF-Connecting-IP": hostPerson.ip,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         deviceId: hostPerson.deviceId,
         turnstileToken: "valid-token",
@@ -178,7 +182,10 @@ describe("#85 P16: in a fast test room, the shoot is on the room's game clock", 
     const room = await fastRoom();
     await running(room);
     later(2_750);
-    const newTab = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const newTab = await joined(room.code, room.guestPerson, {
+      seatKey: room.guestKey,
+      name: "Sam",
+    });
     const { booth } = await newTab.next("welcome");
     expect(booth.shoot).toMatchObject({
       run: null,

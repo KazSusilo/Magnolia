@@ -39,7 +39,12 @@ const deps: ShootDeps = {
   toUrl: () => "blob:x",
   revoke: () => {},
   decode: async () => ({ width: 960, height: 1080 }),
-  store: { load: async () => [], save: async () => {}, remove: async () => {}, clear: async () => {} },
+  store: {
+    load: async () => [],
+    save: async () => {},
+    remove: async () => {},
+    clear: async () => {},
+  },
 };
 
 /** A run of 6 photos, a photo every 10 s (game time), that started at `startedAt` (room's game time). */
@@ -121,7 +126,12 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
     followClock({ speed: FAST, origin: T0 }, true);
     const stopped: BoothState = {
       ...running(T0),
-      shoot: { ...running(T0).shoot, run: null, photos: ["host"], stopped: { by: "guest", reason: "stop" } },
+      shoot: {
+        ...running(T0).shoot,
+        run: null,
+        photos: ["host"],
+        stopped: { by: "guest", reason: "stop" },
+      },
     };
     for (const [lateMs, taken] of [
       [800, 1],
@@ -130,7 +140,8 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
       captures = [];
       vi.setSystemTime(T0);
       const view = renderHook(
-        ({ booth }) => useShoot({ code: "ABCDEF", booth, you: "host", clockOffset: 0, canTake: true, deps }),
+        ({ booth }) =>
+          useShoot({ code: "ABCDEF", booth, you: "host", clockOffset: 0, canTake: true, deps }),
         { initialProps: { booth: running(T0) } },
       );
       await act(async () => {});
@@ -144,14 +155,24 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
 
   it("the draining bar lasts the real time: a 10 s countdown of game time is a 2.5 s sweep at 4×", () => {
     followClock({ speed: FAST, origin: T0 }, true);
-    render(<CountdownOverlay secondsLeft={10} msLeft={10_000} totalMs={10_000} photoAt={1} flash={null} />);
+    render(
+      <CountdownOverlay
+        secondsLeft={10}
+        msLeft={10_000}
+        totalMs={10_000}
+        photoAt={1}
+        flash={null}
+      />,
+    );
     const bar = screen.getByTestId("countdown-bar").firstElementChild as HTMLElement;
     expect(bar.style.animationDuration).toBe("2500ms");
     expect(bar.style.animationDelay).toBe("0ms");
   });
 
   it("…and at real speed, the sweep is the countdown itself", () => {
-    render(<CountdownOverlay secondsLeft={7} msLeft={7_000} totalMs={10_000} photoAt={1} flash={null} />);
+    render(
+      <CountdownOverlay secondsLeft={7} msLeft={7_000} totalMs={10_000} photoAt={1} flash={null} />,
+    );
     const bar = screen.getByTestId("countdown-bar").firstElementChild as HTMLElement;
     expect(bar.style.animationDuration).toBe("10000ms");
     expect(bar.style.animationDelay).toBe("-3000ms");

@@ -689,7 +689,10 @@ export function ShootSettingsBar({
  * real time (#85 P16: the same at real speed).
  */
 function DrainingBar({ msLeft, totalMs }: { msLeft: number; totalMs: number }) {
-  const [start] = useState(() => ({ left: realMs(Math.min(msLeft, totalMs)), total: realMs(totalMs) }));
+  const [start] = useState(() => ({
+    left: realMs(Math.min(msLeft, totalMs)),
+    total: realMs(totalMs),
+  }));
   return (
     <div
       className="countdown-drain h-full origin-left bg-primary"

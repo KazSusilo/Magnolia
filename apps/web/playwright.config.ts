@@ -143,9 +143,11 @@ export default defineConfig({
   // Creates one throwaway booth first, so the first test isn't timed against servers still starting up.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
-  // #84 step 3: 3 at a time on a CI machine (4 cores; Playwright's own default is 2), so 6 machines carry the browser
-  // lanes and the camera lane gets a third; the camera lane stays one at a time per browser (its projects say so).
-  workers: process.env.CI ? 3 : undefined,
+  // #84 step 3, the owner: 2 at a time on a CI machine (4 cores; Playwright's own default too). With 3, the machine ran
+  // out of processor: in the traces Safari didn't paint a page for 7 s and its clicks waited up to 8 s for the page to
+  // be still, so two-person tests went past their 30 s (the cause, not a longer timeout). The camera lane is one at a
+  // time per browser (its projects say so), so two there too: one Chrome test and one Firefox test.
+  workers: process.env.CI ? 2 : undefined,
   forbidOnly: !!process.env.CI,
   // #84 P3: no retries, on CI or the laptop: a flake is a bug to fix, never hidden. (After step 1 it was one retry
   // that failed the run; with every flake fixed it went to none, and the PR's last three runs passed so. If a retry
@@ -174,16 +176,11 @@ export default defineConfig({
       name: "webkit",
       grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME,
       use: { ...devices["Desktop Safari"] },
-      // (#84 step 3, the owner: Safari at most two at a time on a CI machine. With three, the machine ran out of
-      // processor: its clicks waited 1 to 4.5 s for the page to be still and two-person tests went past their 30 s.
-      // The cause, not a longer timeout.)
-      workers: process.env.CI ? 2 : undefined,
     },
     {
       name: "iphone",
       grepInvert: [NOT_MEDIA_LOOK_GAME_OR_CHROME, LAPTOP_NOT_PHONE],
       use: { ...devices["iPhone 15"] },
-      workers: process.env.CI ? 2 : undefined, // (#84 step 3: as the webkit project's, above)
     },
     // The look (see LOOK above): one at a time, so nothing else competes for the screen.
     { name: "look", grep: LOOK, use: chrome, workers: 1 },

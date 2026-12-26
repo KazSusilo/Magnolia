@@ -96,7 +96,7 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
     | Container start (browser jobs)                  | 21–29   | Playwright's image, with the browsers' system libraries; installing them on a bare machine is slower  |
     | Checkout, pnpm, Node, install                   | ~20     | The pnpm store is already cached                                                                      |
     | The servers starting (browser jobs)             | ~26     | Playwright starts them one after another; the Next build itself is 3–4 s, so caching it saves nothing |
-    | A browser shard's tests (6 shards, 3 at a time) | 198–287 | Bound by the processor: 3 at a time instead of 2 cut total machine time only 1581 → 1463 s            |
+    | A browser shard's tests (6 shards, 2 at a time) | 198–287 | Bound by the processor: 3 at a time had cut machine time only 1581 → 1463 s, and starved Safari       |
     | A camera shard's tests (3 shards)               | 156–213 | One test at a time per browser on purpose (sound and camera); the fixed waits add up to only ~10 s    |
     | The checks job: format, lint, typecheck         | ~51     |                                                                                                       |
     | The checks job: unit tests with coverage        | 189–265 | The three packages side by side, bound by the processor; varies run to run                            |
@@ -127,12 +127,13 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
     checked-in durations file (Playwright 1.66 has `--test-list` but no balancing by time), every test exactly once;
     a test it hasn't timed yet still runs (at the median time). One documented command refreshes the file from a CI
     run's reports.
-  - **Safari two at a time (step 3, the owner, 2026-12-25):** a CI machine runs 3 tests at once, but at most 2 of
-    them Safari (the `webkit` and `iphone` projects' `workers: 2`). With three, the machine ran out of processor:
-    Safari's clicks waited 1 to 4.5 s for the page to be still, and two two-person tests (booth-layout's P14,
-    doodleEnd83's happy path) went past their 30 s, neither stuck. Fixed at that cause, not with a longer timeout.
-    Measured: a temporary job repeating those two files beside Chrome, 4 times, all passed (P14 at 12 s, the happy
-    path at 16 s, were about 20 s).
+  - **Two tests at a time per CI machine (step 3, the owner, 2026-12-26):** every browser lane runs 2 at once
+    (Playwright's own default), not the 3 step 3 first chose. With 3, the machine ran out of processor: in the
+    traces Safari's clicks waited 1 to 8 s for the page to be still, and once it didn't paint a page at all for 7 s,
+    so two-person tests (booth-layout's P14, doodleEnd83's happy path) went past their 30 s, neither stuck. Capping
+    only Safari at 2 (the first try, 2026-12-25) wasn't enough: the happy path ran out again beside a Firefox game
+    smoke and another Safari test. Fixed at that cause, not with a longer timeout. 3 instead of 2 had saved only
+    about 8% of machine time (1581 → 1463 s). The camera lane was already one test at a time per browser.
   - The camera and sound lane stays on **every PR**; its shards hold Chrome and Firefox tests together so both
     workers work (still one camera test at a time per browser), proven on CI with `--repeat-each` before relying on it.
   - The picture loops (`live62:56`, `live66:77`, `live73:80`, `live73:97`) run on Playwright's fake clock if the
@@ -295,9 +296,10 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   - skipped: M7, Doodle in the lobby's Co-op tab, Chrome only: no other browser test checks the Co-op list itself
     (lobby67's Random in Co-op only checks where it lands), so it stays in every browser. M2, M3, M5, M9 as the owner
     said.
-- 2026-12-25, Safari two at a time (the owner chose it over a 60 s budget, which step 1 rules out): two Safari
-  tests went past 30 s on a machine out of processor (P9 above). It cost about a minute on the one run measured
-  (the slowest shard 298 → 360 s, before the shards' times were refreshed).
+- 2026-12-26, two tests at a time per CI machine (the owner): Safari alone at 2 (2026-12-25, chosen over a 60 s
+  budget, which step 1 rules out) still let doodleEnd83's happy path run out of processor once in two runs (the
+  trace: no paint for 7 s, a click waiting 7.8 s), so every browser lane is at 2 now (P9 above). The lane check
+  demands it (seen failing first against 3).
 - 2026-12-25, the bars (the owner): a stuck bar is also accepted when the sender sent under 20 frames a second in
   the last 5 s, not only for "cpu" (CI's records: 8 to 13 frames a second at full size, the reason "none"). At full
   speed it still fails: the planted never-hide bug was caught again in Chrome and Firefox. DESIGN's known limitation

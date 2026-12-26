@@ -885,12 +885,13 @@ that moment (polish32r4's P46 has instantStop34's and harden42's P2; polish32's 
 spec's Changes list each one and what, if anything, it no longer checks. A merged test names everything it checks
 in its title, so a failure still says which promise broke.
 
-**Safari two at a time on CI (step 3 of #84).** Each CI machine runs 3 tests at once, but at most 2 of them in
-Safari or the iPhone (their projects' `workers: 2`). Safari is the heaviest browser: with three on a 4-core machine,
-its clicks waited 1 to 4.5 s for the page to be still (the traces' "waiting for element to be visible, enabled and
-stable"), so a two-person test that takes 20 s there went past its 30 s, without being stuck. That's the cause; a
-longer timeout would only have hidden it. If Safari tests start running out of time again, look at how much runs at
-once on a machine before anything else.
+**Two tests at a time on a CI machine (step 3 of #84).** Every browser lane runs 2 at once (Playwright's default)
+on CI's 4-core machines. With 3, the machine ran out of processor: Safari, the heaviest browser, waited 1 to 8 s for
+a page to be still before a click (the traces' "waiting for element to be visible, enabled and stable"), and once
+didn't paint a page at all for 7 s, so a two-person test that takes 20 s there went past its 30 s without being
+stuck. Capping only Safari at 2 wasn't enough (a Firefox game beside it was enough to starve it). That's the cause;
+a longer timeout would only have hidden it. If tests start running out of time on CI again, look at how much runs at
+once on a machine before anything else. (`lanes75.test.ts` checks the 2.)
 
 **Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the

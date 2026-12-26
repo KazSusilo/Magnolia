@@ -241,9 +241,10 @@ describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as
     expect(config).toMatch(/trace: "retain-on-failure"/);
   });
 
-  it("#84 step 3: 3 workers a machine on CI for the browser lanes; the camera lane one at a time per browser", () => {
+  it("#84 step 3: 2 workers a machine on CI for every lane (3 starved the processor), none of them raised per browser; the camera lane one at a time per browser", () => {
     const config = readFileSync(join(__dirname, "..", "playwright.config.ts"), "utf8");
-    expect(config).toMatch(/^ {2}workers: process\.env\.CI \? 3 : undefined,$/m);
+    expect(config).toMatch(/^ {2}workers: process\.env\.CI \? 2 : undefined,$/m);
+    expect(config).not.toMatch(/workers: process\.env\.CI \? [3-9]/);
     for (const name of ["chromium-media", "firefox-media", "look"])
       expect(config).toMatch(new RegExp(`name: "${name}",[^}]*workers: 1\\b`, "s"));
   });

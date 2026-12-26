@@ -29,12 +29,14 @@ async function together(
   return sienna;
 }
 /**
- * #84 (the owner, 2026-12-25): what Sienna's browser said about the video it sends, each time the app reads its call
- * statistics (once a second): `{ at, why }`, `why` being Chrome's qualityLimitationReason. Only watched, nothing
- * changed. Firefox doesn't say (always undefined there).
+ * #84 (the owner, 2026-12-25): what a browser said about the call's video, each time the app reads its call
+ * statistics (once a second): what it sends (`why`, Chrome's qualityLimitationReason; its size and frames a second)
+ * and what it receives (size, frames a second, frames dropped). Only watched, nothing changed. Firefox doesn't give a
+ * reason (always undefined there).
  */
 function recordSending() {
-  const w = window as unknown as { __why: { at: number; why: unknown }[] };
+  type Row = Record<string, unknown> & { at: number };
+  const w = window as unknown as { __why: Row[] };
   w.__why = [];
   const real = RTCPeerConnection.prototype.getStats;
   RTCPeerConnection.prototype.getStats = async function (
@@ -42,13 +44,29 @@ function recordSending() {
     ...args: unknown[]
   ) {
     const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+    const row: Row = { at: Date.now() };
     report.forEach((r: Record<string, unknown>) => {
-      if (r.type === "outbound-rtp" && r.kind === "video" && w.__why.length < 600)
-        w.__why.push({ at: Date.now(), why: r.qualityLimitationReason });
+      if (r.kind !== "video") return;
+      if (r.type === "outbound-rtp")
+        Object.assign(row, {
+          why: r.qualityLimitationReason,
+          h: r.frameHeight,
+          fps: r.framesPerSecond,
+        });
+      if (r.type === "inbound-rtp")
+        Object.assign(row, {
+          inH: r.frameHeight,
+          inFps: r.framesPerSecond,
+          dropped: r.framesDropped,
+        });
     });
+    if (Object.keys(row).length > 1 && w.__why.length < 600) w.__why.push(row);
     return report;
   } as typeof real;
 }
+/** What `recordSending` kept on a page. */
+const recorded = (p: Page) =>
+  p.evaluate(() => (window as unknown as { __why?: unknown[] }).__why ?? []);
 /** Whether Sienna's browser said it held her picture back for its own processor ("cpu") in the last `ms`. */
 const cpuLimitedWithin = (p: Page, ms: number) =>
   p.evaluate((ms) => {
@@ -147,6 +165,7 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   browser,
 }) => {
   test.setTimeout(120_000);
+  await page.context().addInitScript(recordSending); // (Noah's side too, for the record kept below)
   const sienna = await together(page, browser, { watchSending: true });
   for (const p of [page, sienna.page])
     await p.getByRole("button", { name: "Turn on camera" }).click();
@@ -164,6 +183,15 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   try {
     await expect(bars).toHaveCount(0, { timeout: 20_000 });
   } catch (e) {
+    // (What both browsers said, kept with the results, so a failure says which picture and why.)
+    for (const [who, p] of [
+      ["Noah", page],
+      ["Sienna", sienna.page],
+    ] as const)
+      await test.info().attach(`what ${who}'s browser said about the video`, {
+        body: JSON.stringify(await recorded(p)),
+        contentType: "application/json",
+      });
     if (!(await cpuLimitedWithin(sienna.page, 5_000))) throw e;
     test.info().annotations.push({
       type: "accepted",

@@ -1,6 +1,6 @@
 # 85: Two-speed CI and a faster checks job
 
-**Status:** Draft · **PR:** #85 (built on #84's branch; rebased onto `main` once #84 merges) · **PR title:**
+**Status:** Agreed (2026-12-26), building · **PR:** #85 (built on #84's branch; rebased onto `main` once #84 merges) · **PR title:**
 `ci: two-speed CI and a faster checks job` (a `ci:` change: no release) · **Tag:** `progress/85-two-speed-ci`
 
 ## Goal
@@ -9,8 +9,9 @@ Today every push to a PR runs everything: 10 machines for about 400 s, about 11 
 checks job (not the browser tests) is now the slowest part. This PR makes a push cheap and quick (a fast lane of
 about 2 machines and about 3 minutes) and keeps the full browser and camera matrix, on clean machines, as a
 **required** step before anything merges: it runs when the PR is marked ready, on every push after that, on `main`
-and every night. It also makes the checks job itself faster, so the full run fits **under 300 s on at most 10
-machines**. Still $0.
+and every night. It also makes the checks job itself faster, and trims the full run's own work (server-decided tests
+in Chrome only, a shorter Stacked smoke, the photobooth's shoot on the tests' fast clock), so the full run fits
+**under 300 s, aiming for about 4 minutes, on at most 10 machines**. Still $0.
 
 Words used below:
 
@@ -125,14 +126,18 @@ ready, but the PR changes only docs or the version:
   - The machine comes from the browser lane: **5 browser shards** (was 6), re-balanced by `e2e/shards.ts` from fresh
     times. The camera lane stays 3. So a full run is **2 + 5 + 3 = 10 machines**, plus the two tiny jobs (`changes`
     and the gate, each est. under 15 s, no install). Said plainly: 12 jobs, 10 that do the work.
-- **P5. A full run under 300 s:** median ≤ 300 s, first job start to last job end, over the three final green full
-  runs, with **zero retries** (Playwright's flaky count 0 in every job). Measured both ways and both written in the
-  PR: a ready push (checks mostly replayed) and a `main`-style run (`--force`, nothing replayed).
-  - Honest estimate: the checks drop to ~195 s, so the browser shards set the time: 5 shards at ~2,014 test-seconds
-    over 2 workers is ~200 s of tests + ~70 s fixed + the shards' ±18% noise + ~10 s waiting for `changes` ≈
-    **280–320 s (est.)**. If the measured median is over 300 s, the next steps, in order, each measured before the
-    next: re-balance (6 browser + 2 camera shards, still 10 machines); then **ask the owner** (11 machines, or the test
-    cuts listed in "Not in scope"). Never longer timeouts, never retries.
+- **P5. A full run under 300 s, aiming for about 240 s:** median ≤ 300 s (the promise) and ~240 s (the owner's aim,
+  reported either way), first job start to last job end, over the three final green full runs, with **zero
+  retries** (Playwright's flaky count 0 in every job). Measured both ways and both written in the PR: a ready push
+  (checks mostly replayed) and a `main`-style run (`--force`, nothing replayed).
+  - Honest estimate: the checks drop to ~195 s, so the browser shards set the time. With P14–P16 the browser lanes go
+    from ~2,014 to ~1,740 test-seconds (est.); over 5 shards and 2 workers that's ~175 s of tests + ~70 s fixed + the
+    shards' ±15% noise + ~10 s waiting for `changes` ≈ **255–285 s (est.)**; the camera lane ~195 s. So 240 s is
+    likely **not** reached by this PR alone, and the PR says so with the measured numbers.
+  - Two layouts are measured, both 10 machines: 5 browser + 3 camera, and 6 browser + 2 camera (the camera lane has
+    room: est. ~260 s at 2 shards, the browser lane ~235 s at 6). The faster one ships; the other's numbers are
+    written down. If neither is under 300 s, **ask the owner** (11 machines, or room setup through the API, still out
+    of scope). Never longer timeouts, never retries.
 
 ### B: two speeds
 
@@ -228,15 +233,75 @@ ready, but the PR changes only docs or the version:
 - **P12. Least privilege.** The workflow's default stays `contents: read`; only the gate has `statuses: write`, only
   the nightly report has `issues: write`; checkout keeps `persist-credentials: false`; no `pull_request_target`; no
   secrets. A unit test reads the workflow and fails on any other permission.
-- **P13. Nothing lost from the full run.** The same tests, the same browsers, the same retries (0) and
-  `failOnFlakyTests` as #84; every test still exactly once per browser (`shards84.test.ts` at 5 shards).
+- **P13. Nothing lost from the full run beyond P14–P16's stated changes.** The same retries (0) and
+  `failOnFlakyTests` as #84; every test still exactly once per browser it runs in (`shards84.test.ts` at the shipped
+  shard counts).
+
+### D: less work in the full run (added by the owner, 2026-12-26)
+
+- **P14. Server-decided tests run in Chrome only.** The deep dive's list (H1, ~366 test-seconds) was checked one test
+  at a time against the owner's rule: **anything touching layout, focus, dialogs, hover, touch, the camera, CSP,
+  offline, tabs or storage stays in every browser.** These move to Chrome only (tagged `@chrome`, on lanes75's
+  Chrome-only list, seen failing first), each with why nothing a browser does differently is lost:
+
+  | Test                                                                                                        | Its seconds (Firefox + Safari + iPhone) | Why only Chrome                                                                                                                                                                                                                                                      |
+  | ----------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `rooms` "create, share the code, partner joins: both see each other"                                        | 13                                      | Who gets which seat and the "is here" lines are the room's decision. The create and join pop-ups it opens are opened in every browser by every two-person test (every game's smoke, `photobooth-lobby`'s pop-up tests)                                               |
+  | `rooms` "the partner can join straight from the shared link"                                                | 9                                       | Opening `/room/CODE` is a plain page load; the room seats them. Every browser still opens a room page in every two-person test                                                                                                                                       |
+  | `rooms` "P8: a code that leaked: … the stranger is left behind"                                             | 24                                      | A new code and the old room keeping the stranger are the server's decisions (also in the room's own tests); Leave going home is checked in every browser by `rooms`' "leaving and coming back" and `booth-layout`'s P14                                              |
+  | `rooms` "a partner named like HTML is shown as that text …; nothing runs"                                   | 16                                      | The name is put on the page as text by React, the same code in every engine (no HTML is ever parsed from it); the page's CSP is still checked in every browser (`deploy44`'s P3)                                                                                     |
+  | `rooms` "P6: an old /photobooth/CODE link (lowercase, with the dash) takes you to /room/CODE"               | 9                                       | The redirect is the server's (its 301 is already Chrome-only, #84 P8) and the room page tidies the code in JavaScript; the room page itself loads in every browser                                                                                                   |
+  | `rooms` "P6 (negative): a malformed old link: the 'doesn't look right' page"                                | 2                                       | Plain text from the server's page; the same page's broken-% cases (URL decoding, which browsers do differently) stay in every browser (`photobooth-lobby`'s #06 P10)                                                                                                 |
+  | `booth-layout` "either can choose a layout: both screens show it, with who chose it, and a reload keeps it" | 26                                      | Checks only the room's shared state (which radio is checked, the status line, the preview's `data-layout`, kept across a reload by the room); nothing is measured on screen. The layout list and preview's placement stay in every browser (`booth-layout`'s P2, P9) |
+  | `lobby` "P12, P14, P15: Alex picks Lime: Sam sees it …, and Lime is crossed out for Sam"                    | 11                                      | Which colours are taken is the room's decision; the tag menu it opens is opened, with its focus and Esc, in every browser by `rooms`' rename test and `lobby`'s P10                                                                                                  |
+  | `lobby67` "P4: Random in Co-op lands on a Co-op one … then Random in Versus …"                              | 35                                      | Where Random lands, and the partner's tab following, are the room's decisions (its own tests); the roll's display stays in every browser (`live58`'s P15, on lanes75's `ROLL_SHOWN`)                                                                                 |
+  | `photobooth-lobby` "a well-formed link to no booth is explained"                                            | 2                                       | The server says there's no room; plain text. The pop-up's own error message stays in every browser (the code box test)                                                                                                                                               |
+  | `analytics52` "#52 P7: the privacy page: linked from the home page; the four lines"                         | 4                                       | A static page and one link; the home page's layout and links stay in every browser (`home.spec`)                                                                                                                                                                     |
+
+  About **151 test-seconds** (of H1's ~366). **Kept in every browser, from H1's list, and why:** `rooms`' "both leave,
+  the host comes back first" and "reloading keeps your seat" (your seat key is in the browser's storage), "works while
+  you wait alone, and the lobby remembers your new name" (storage), the rename from your tag (focus, Esc, the menu),
+  "leaving and coming back, and closing the tab" (tabs, storage), "losing the internet" (offline), the second tab
+  (tabs); `booth-layout`'s P14 (the sides measured on screen); `polish32`'s P12/P15/P16 (Select lined up with the
+  panel's text, measured); `lobby`'s P10 (focus back on the tag after Esc); every `live*` "from the card to a room"
+  test and `live83`'s P28 (each checks the page or lobby fits the window, and runs an accessibility scan; Suit
+  Yourself's long line not cut off is text wrapping, which differs by engine); `photobooth-lobby`'s code box (#84 P8
+  relies on it to show the pop-up's error in every browser) and "create a booth: name is remembered" (storage).
+  - Negative: lanes75 fails if any of these runs outside Chrome, if any other test is `@chrome` without being on the
+    list, or if a listed one no longer exists.
+
+- **P15. A shorter Stacked smoke, the same proof.** Stacked's smoke test (every browser) played a whole 10-round game
+  on the fast clock (43–55 s per browser, the longest cross-browser test). It now plays a **2-round game**: a
+  test-only round count that a fast test room can ask for (2 is the only other allowed value), honoured exactly when
+  the fast clock is (the test server's `E2E_FAST_CLOCK`, reached at a loopback address) and followed only by the
+  tests' own build (`NEXT_PUBLIC_FAST_CLOCK`). A real room is always 10 rounds; a production build ignores it.
+  - **What the smoke still proves, in every browser:** two people start it (the same difficulty, Ready), each round's
+    counting, Alex locking in first and Sam seeing it on Alex's camera (never the number), the reveal with the same
+    pile and sums on both screens, **Next round** into round 2 ("Round 2 of 2"), and who won on both screens. **What
+    only Chrome proves now:** rounds 3–10 (the same code as rounds 1–2) and the real-speed whole game (`@game`
+    "P10-P14", 10 rounds at 1280 × 800 and 1200 × 800, unchanged).
+  - Tested first in the room's tests (a 2-round fast room ends after 2; a real room, a non-loopback request, a server
+    without the setting, or any other asked number (0, 1, 3, 11, "2", 2.5) plays 10) and the web's (the round count
+    shown comes from the room; a production build shows 10 whatever the room says).
+  - **The other games' smokes:** Colour Match's already plays Best of 3 and Dialed In's first to 3, their shortest
+    real settings, and Suit Yourself's plays one turn: the same doesn't hold, so they're unchanged. Doodle has no
+    rounds. Exactly one smoke per browser per game (two for Doodle) stays: lanes75 checks it.
+- **P16. The photobooth's shoot on the fast clock, for the style tests.** In a fast test room, the shoot's moments
+  (each countdown, the photo, the 1 s grace, Swap sides' 1 s lock, a Stop) are on the room's game clock, as the games'
+  are, in the room and on both screens; in a real room they're the real clock, exactly as now (game time is real time
+  at speed 1). The `@media` style tests (`style.spec.ts`, which waited out each 3 s automatic countdown) run on the
+  fast clock, **with every assertion kept**. Any style test whose check needs the camera's real time (the 1080p
+  sharpness test waits for the camera to step up) stays at real speed, said in its comment.
+  - Tested first: the room's tests (in a fast room a run's photos are taken at game time, a Stop and a dropout count
+    photos by game time, Swap sides' lock is game time; in a real room nothing changes) and the web's (`ShootStep`'s
+    countdown and its photo follow the room's clock; at speed 1 it's as before).
+  - The room's comment saying "the photobooth's shoot stays on the real clock" (#75) changes, and DESIGN says so.
 
 ## Not in scope (later owner decisions, from the deep dive)
 
-- Chrome-only for the server-decided cross-browser tests (~366 test-seconds, 18% of the browser lanes).
-- Shortening the Stacked smoke test (a test-only round count; ~200–240 test-seconds).
-- Setting up rooms through the server's API instead of the pop-ups (~400–470 test-seconds; bends "real flows").
-- The fast clock for `style.spec`'s automatic shoot (~100–150 s off Chrome's camera lane).
+- Setting up rooms through the server's API instead of the pop-ups (~400–470 test-seconds): **the owner keeps "real
+  flows only"** (2026-12-26).
+- The rest of H1's list: the tests kept in every browser in P14, each for its stated reason.
 - Caching the Next build (#84 measured: 3–4 s); a merge queue (not on a personal account's repo); a manual "run the
   full matrix now" button (`workflow_dispatch`).
 - Contributions from forks: their token can't set the status, so they can't merge until the owner pushes the branch
@@ -244,15 +309,17 @@ ready, but the PR changes only docs or the version:
 
 ## Decisions
 
-| Question                                   | Answer (and who decided)                                                                                                                                                                                                   |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| When does the full matrix run?             | **Marked ready (or opened ready), every push while ready, `main`, nightly.** Required before merge. (the main session, from the deep dive; owner to confirm)                                                               |
-| Firefox/Safari-only failures found later   | **At "ready", not on every push** (P11). Developers still run Chrome and Firefox locally. (assumed by the main session; **owner to confirm**)                                                                              |
-| How a draft shows the missing matrix       | Recommended: **a pending status** (not red, no emails, blocks merging). Alternative: a failing gate job (simpler, no `statuses: write`, but a red X and an email on every draft push). (**owner to decide**)               |
-| What's required by name                    | Recommended: **checks A, checks B, "Full browser tests", CodeQL's JavaScript analysis.** The shards aren't required one by one any more, so changing their number never needs a ruleset edit again. (**owner to confirm**) |
-| Nightly red                                | Recommended: **one `nightly-red` issue, commented on each red night, left open for the owner when green again.** (**owner to confirm**)                                                                                    |
-| Nightly: once, or each test several times? | Recommended: **once**, the same as the required run, so its result means the same; add `--repeat-each` later if flakes get through. (**owner to confirm**)                                                                 |
-| A "ready" label (the deep dive's idea)     | **Not used:** the ready-for-review button already exists and drafts can't merge; a label is one more thing to forget. (the main session's brief)                                                                           |
+| Question                                   | Answer (and who decided)                                                                                                                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| When does the full matrix run?             | **Marked ready (or opened ready), every push while ready, `main`, nightly.** Required before merge. (the owner, 2026-12-26)                                                                                                                                                                             |
+| Firefox/Safari-only failures found later   | **At "ready", not on every push** (P11). Developers still run Chrome and Firefox locally. (the owner, 2026-12-26)                                                                                                                                                                                       |
+| How a draft shows the missing matrix       | **A pending status** (not red, no emails, blocks merging). (the owner, 2026-12-26)                                                                                                                                                                                                                      |
+| What's required by name                    | **Checks A, checks B, "Full browser tests", CodeQL's JavaScript analysis.** The shards aren't required one by one any more. (the owner, 2026-12-26)                                                                                                                                                     |
+| Nightly red                                | **One `nightly-red` issue, commented on each red night, left open when green again.** (the owner, 2026-12-26)                                                                                                                                                                                           |
+| Nightly: once, or each test several times? | **Once**, the same as the required run. (recommended; the owner didn't object)                                                                                                                                                                                                                          |
+| A "ready" label (the deep dive's idea)     | **Not used:** the ready-for-review button already exists and drafts can't merge. (the main session's brief)                                                                                                                                                                                             |
+| The test PR for P8                         | **Allowed:** a throwaway PR against `main`, named obviously temporary, marked ready, verified, closed unmerged and its branch deleted. (the owner, 2026-12-26)                                                                                                                                          |
+| More cuts to the full run                  | **In scope (the owner, 2026-12-26), aiming for ~4 min on 10 machines:** server-decided tests in Chrome only (each checked against the rule in P14), a shorter Stacked smoke (P15), the shoot on the fast clock for the style tests (P16). **Room setup through the API stays out** ("real flows only"). |
 
 ## Cost and abuse (the 5 questions)
 
@@ -263,7 +330,7 @@ ready, but the PR changes only docs or the version:
   PR needs the owner's approval to run at all (GitHub's setting for first-time contributors), as before.
 - **Finding things:** nothing new is reachable. The nightly issue says only what's already public (the run, the
   commit, the job names). No secrets in any job.
-- **Bothering the partner:** none (no product change). The nearest thing, bothering the owner: one nightly issue, not
+- **Bothering the partner:** none: the only app changes (P15, P16) act in test rooms only, which a real server never makes. The nearest thing, bothering the owner: one nightly issue, not
   one a night; no failure email per draft push (the pending status).
 - **Growth:** more tests make the full run longer, not the fast lane's machine count; the shards are balanced by
   time, and the cache is bounded to one run's entries.
@@ -287,18 +354,21 @@ Any other open PR then needs a rebase onto `main` to get the new checks.
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                                                                                                            |
-| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | `apps/web/src/twoSpeed85.test.ts` (the cache steps: restored and saved per job, `--force` on `main` and nightly); `turboInputs85.test.ts` (every outside path a test reads is a listed input; seen failing first); CI: a web-only push replaying the rest                        |
-| P2      | `heavyTests85.test.ts` (every test file in exactly one of the covered and heavy runs; the heavy list is exactly the named files; thresholds unchanged); the coverage before/after table in the PR                                                                                |
-| P3      | `twoSpeed85.test.ts` (workers on CI ≤ 4 in total); CI timing of both mixes                                                                                                                                                                                                       |
-| P4, P13 | `shards84.test.ts` (5 browser shards, 3 camera, every test once); `twoSpeed85.test.ts` (the two checks jobs and their steps)                                                                                                                                                     |
-| P5, P6  | CI runs measured from GitHub's API and the Playwright reports (the table in the PR): 3 consecutive green full runs with zero retries; fast-lane runs cold, web-only and docs-only                                                                                                |
-| P7, P8  | `twoSpeed85.test.ts` (triggers, the `if:`s, the gate's `if: always()` and `needs`); `.github/scripts/two-speed.mjs`'s rules tested in `twoSpeed85.test.ts` (every result combination: draft, ready, docs-only, a failed, cancelled or wrongly skipped job); the test PR scenario |
-| P9      | `twoSpeed85.test.ts` (the classifier: docs, `*.md`, the manifest, a version-only `package.json`, a version plus a dependency, a rename into `docs/`, a deletion, `.github/`, the lockfile); the no-`.md`-reads check; the test PR's docs-only step                               |
-| P10     | `twoSpeed85.test.ts` (the schedule, `--force`, the report job's `if:`, its only permission, values passed by environment); one real red nightly on the test branch (a planted failure), then closed                                                                              |
-| P11     | DESIGN's decisions row and TESTING's "When tests run" table                                                                                                                                                                                                                      |
-| P12     | `twoSpeed85.test.ts` (every job's permissions, no `pull_request_target`, `persist-credentials: false` everywhere)                                                                                                                                                                |
+| Promise | Tests                                                                                                                                                                                                                                                                                  |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `apps/web/src/twoSpeed85.test.ts` (the cache steps: restored and saved per job, `--force` on `main` and nightly); `turboInputs85.test.ts` (every outside path a test reads is a listed input; seen failing first); CI: a web-only push replaying the rest                              |
+| P2      | `heavyTests85.test.ts` (every test file in exactly one of the covered and heavy runs; the heavy list is exactly the named files; thresholds unchanged); the coverage before/after table in the PR                                                                                      |
+| P3      | `twoSpeed85.test.ts` (workers on CI ≤ 4 in total); CI timing of both mixes                                                                                                                                                                                                             |
+| P4, P13 | `shards84.test.ts` (5 browser shards, 3 camera, every test once); `twoSpeed85.test.ts` (the two checks jobs and their steps)                                                                                                                                                           |
+| P5, P6  | CI runs measured from GitHub's API and the Playwright reports (the table in the PR): 3 consecutive green full runs with zero retries; fast-lane runs cold, web-only and docs-only                                                                                                      |
+| P7, P8  | `twoSpeed85.test.ts` (triggers, the `if:`s, the gate's `if: always()` and `needs`); `.github/scripts/two-speed.mjs`'s rules tested in `twoSpeed85.test.ts` (every result combination: draft, ready, docs-only, a failed, cancelled or wrongly skipped job); the test PR scenario       |
+| P9      | `twoSpeed85.test.ts` (the classifier: docs, `*.md`, the manifest, a version-only `package.json`, a version plus a dependency, a rename into `docs/`, a deletion, `.github/`, the lockfile); the no-`.md`-reads check; the test PR's docs-only step                                     |
+| P10     | `twoSpeed85.test.ts` (the schedule, `--force`, the report job's `if:`, its only permission, values passed by environment); the report script's rules (new issue, comment on the open one, green again) tested with a stand-in for `gh`; the first real nightly after the merge checked |
+| P11     | DESIGN's decisions row and TESTING's "When tests run" table                                                                                                                                                                                                                            |
+| P12     | `twoSpeed85.test.ts` (every job's permissions, no `pull_request_target`, `persist-credentials: false` everywhere)                                                                                                                                                                      |
+| P14     | `lanes75.test.ts` (the new Chrome-only entries; seen failing first)                                                                                                                                                                                                                    |
+| P15     | `apps/realtime/test/shortGame85.test.ts` (who may ask, the allowed count, a real room always 10); `packages/shared` clock tests; the web's Stacked test (rounds shown from the room); `stacked71.spec.ts`'s smoke in every browser; lanes75 (one smoke per browser per game)           |
+| P16     | `apps/realtime/test/shootClock85.test.ts` (photos, Stop, dropout, Swap's lock on game time in a fast room; unchanged in a real one); `ShootStep` tests; `style.spec.ts` on the fast clock, `--repeat-each` on CI                                                                       |
 
 All the workflow tests are written first and **seen failing** against #84's `ci.yml`.
 
@@ -311,3 +381,11 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   and look | units, which leaves the units machine ~60 s longer); "ready" is the ready-for-review button, not the
   deep dive's label; the tiny `changes` and gate jobs aren't counted as machines (each under 15 s, no install) but
   are said plainly in P4.
+- 2026-12-26, the owner approved the spec: the pending status, the four required names, one `nightly-red` issue left
+  open when green, the Firefox/Safari-at-ready trade-off, and a throwaway test PR for P8. The owner also moved three
+  cuts into scope, aiming for a full run of about 4 minutes: P14 (server-decided tests in Chrome only, each checked:
+  151 of H1's ~366 test-seconds qualify, the rest touch layout, focus, storage, tabs or offline and stay), P15 (a
+  2-round Stacked smoke; Colour Match and Dialed In already use their shortest real settings) and P16 (the shoot on
+  the fast clock for the style tests). API room setup stays out. P5 now aims at ~240 s, with the estimate saying it
+  likely lands at ~255–285 s; P10's test plan no longer plans a red nightly on a branch (a schedule runs only on
+  `main`).

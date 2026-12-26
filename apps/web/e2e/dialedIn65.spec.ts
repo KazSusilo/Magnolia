@@ -1,6 +1,15 @@
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  settled as pageSettled,
+  test,
+  windowSize,
+} from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -11,15 +20,15 @@ import { silence } from "./silentAudio";
  * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
  * only. The whole match is played at real speed; the others on the test-only fast clock (#75 P3).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
 
 async function together(page: Page, browser: Browser, size = { width: 1280, height: 800 }) {
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: size });
+  const context = await partnerContext(browser, size);
   await silence(context);
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
@@ -59,7 +68,7 @@ async function inDialed(page: Page, browser: Browser, size?: { width: number; he
 
 /** Both pick the quickest settings (hear 1 s, 10 s to answer) and press Ready: the first 3-2-1. */
 async function start(pages: Page[], answer = "10s") {
-  // (One choice at a time: the room ignores a second change from the same person within 250 ms.)
+  // (#84 P2: choices one after the other, no wait: a change inside the room's 250 ms is sent again after it.)
   for (const p of pages) {
     const hear = p
       .getByRole("group", { name: "Hear the note for" })
@@ -71,8 +80,7 @@ async function start(pages: Page[], answer = "10s") {
     const time = p
       .getByRole("group", { name: "Time to answer" })
       .getByRole("button", { name: answer, exact: true });
-    await p.waitForTimeout(300);
-    await time.click();
+    await time.click(); // (#84 P2: no 300 ms wait first: a change inside the room's gap is sent again after it)
     await expect(time).toHaveAttribute("aria-pressed", "true");
   }
   for (const p of pages) {
@@ -81,9 +89,13 @@ async function start(pages: Page[], answer = "10s") {
   }
 }
 
-/** Fits without scrolling, once what's coming in has settled (the cards rise in, 0.38 s; the screens fade up). */
+/**
+ * Fits without scrolling, once what's coming in has settled (the cards rise in, 0.38 s; the screens fade up). (#84:
+ * waited for by their animations finishing, not a fixed 700 ms; the answer's countdown, lasting the whole answer
+ * time, is the screen's clock and isn't waited for.)
+ */
 async function fits(p: Page) {
-  await p.waitForTimeout(700);
+  await pageSettled(p);
   return p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 }
 const dial = (p: Page) => p.getByRole("slider", { name: "Pitch" });
@@ -177,7 +189,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
         await expect(p.getByText("Sound check")).toBeVisible();
         expect(await fits(p)).toBe(true);
       }
-      await page.waitForTimeout(700);
+      await pageSettled(page); // (#84: faded fully in, so the colours checked are the real ones; was a fixed 700 ms)
       await expectAccessible(page);
       // Differ: "Alex wants 5s" on Sam's screen; Ready can't be pressed.
       await page
@@ -271,7 +283,7 @@ test.describe("#65 Dialed In, the screens", { tag: "@dialed-in" }, () => {
         await expect(p.getByTestId("round-card")).toHaveCount(rounds);
         expect(await fits(p)).toBe(true);
       }
-      await page.waitForTimeout(700);
+      await pageSettled(page); // (#84: faded fully in; was a fixed 700 ms)
       // (Known gap, the owner to decide: the small coloured numbers are the mockup's colours, under 4.5:1 for some
       // colours on white, as on Colour Match's who won. Everything else is checked.)
       await expectAccessible(page, { skip: ["color-contrast"] });

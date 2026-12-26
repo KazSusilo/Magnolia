@@ -290,8 +290,8 @@ You'll never be sure every edge case is covered; that isn't the bar. Merging to 
 - **A browser whose clock is behind or ahead** is faked in web `RoomView.shoot.test.tsx` ("#34 instant stop"): the
   room's stop arrives 0.1 s before this browser's photo moment (it takes the photo then), or 0.1 s after a photo
   the room didn't keep (it's thrown away).
-- **Both screens freeze together:** `e2e/instantStop34.spec.ts` (two real browsers, @media) checks the partner's
-  countdown is gone within 0.5 s of the press, and both keep the photo.
+- **Both screens freeze together:** `e2e/polish32r4.spec.ts`'s P46 (two real browsers, @media; was
+  `instantStop34.spec.ts` until #84) checks the partner's countdown is gone within 0.5 s of Stop, and both keep the photo.
 - **Press tests wait for the value they expect** (`settles`, up to 2 s) instead of "two equal readings in a
   row", which could be two readings before the press had started moving (it failed once on main, iPhone lane).
 - **CI:** `.github/scripts/playwright-image.mjs` fails the run if Playwright's image and `@playwright/test`
@@ -745,3 +745,160 @@ waits for messages is a hang to find, not a budget to raise.
 
 There's no separate speed lane: nothing here needs a real-speed number that the work bound doesn't already promise.
 The time budgets above are only so a heavy test isn't cut off, never what a test checks.
+
+## No retries, a quarantine, and shards by time (#84)
+
+**No retries.** A browser test runs once, on CI and on the laptop (`retries: 0`): a flake is a bug to find, never
+something a retry hides. A failing test's trace is kept (`trace: "retain-on-failure"`). `failOnFlakyTests` stays on
+CI as a guard: if a retry is ever added back, a test that needed it still turns the run red. No lane has its own
+retries (`lanes75.test.ts` checks all of this). (#84 went there in two steps: one retry that failed the run after its
+flakes were fixed, then none once they held.)
+
+**The quarantine, an escape hatch with an expiry.** When a flaky test can't be fixed in the PR that finds it, it goes in
+`apps/web/e2e/quarantine.ts`: the test's full name (as Playwright names it: file › describe › title), the GitHub issue
+tracking its fix, the day it was added and the day it expires, **at most 7 days later**. A quarantined test is skipped in
+the required browser jobs and runs in its own job (not required, only when the list isn't empty) 5 times over with no
+retries, so how flaky it still is stays measured. `apps/web/src/quarantine84.test.ts` (in `pnpm check`, so on every
+PR) fails once any entry is past its expiry, more than 7 days long, added in the future, without a link to one of this
+repo's issues, listed twice, or naming a test Playwright doesn't list (renamed or gone). Use it rarely: the list is
+empty almost always, and nothing stays in it past a week. Taking a test out is deleting its line.
+
+**Shards by time.** Playwright splits a run into shards by counting tests, so one machine got 6 minutes of work and
+another 2. `apps/web/e2e/shards.ts` gives each CI machine its share by time instead, from the times in
+`apps/web/e2e/durations.json` (each test's median seconds on CI, skipped ones included): longest first, each to the
+machine with the least so far, the same answer on every machine, every test exactly once (tests a line of the list
+would pick together go together). A test not timed yet still runs, counted at its browser's median. The camera and
+sound lane is balanced per browser: each machine runs one Chrome and one Firefox test at a time, so both get their
+share. `apps/web/src/shards84.test.ts` checks every test is in exactly one shard (by Playwright's own matching), the
+balance, the untimed and the tie cases, and that the times file is fresh (at most 10% of tests untimed).
+**Refresh the times** after a green CI run, when many tests were added or changed: `pnpm --filter @magnolia/web
+e2e:durations <run id>` (it downloads that run's reports with `gh` and rewrites the file; commit it).
+
+**The iPhone at its own size.** 23 test files set a 1280 × 800 window (`test.use(laptopSize)`, `e2e/fixtures.ts`); on
+the iPhone lane that made it Safari again at a laptop's size. There only their `@smoke` and `@phone` tests run now, at
+the phone's own size, with the partner on the same phone (`partnerContext`). The games' smoke tests are new phone-size
+coverage; at that size a page may scroll down, but never sideways. `@phone` keeps the phone-size tests in those files
+(the pages' picture loops on a phone, the phone lobby and tag menu, Random's roll) and a new one: on a touchscreen a
+tap leaves no hover lift or tint behind (`polishR5`), which was the touch branch of the laptop-size hover checks.
+**What only laptop sizes check now** (a known gap): the iPhone engine no longer runs the laptop-size tests'
+flows (Doodle's pictures and pixels, the lobby's tabs, the polish rounds' laptop layouts). Safari runs them all.
+
+**Chrome only, by tag.** `@game` (each game's long tests, #75) and `@chrome`: only Random's two "can land on it"
+rolls (`live66`, `live73`), where Random lands being the room's decision, tested in the room's own tests. The roll
+itself shows in every browser (`live58`'s P15, `@phone` too). The lane check fails on any other `@chrome` test, on a
+test that runs in Chrome only without a tag, and on Firefox and Safari not running the same tests.
+
+**Waiting for the real thing.** Fixed waits for something to settle are gone where there's an event to wait for:
+`still(locator)` and `settled(page)` wait for the element's or the page's animations to finish (`getAnimations()`,
+endless ones left out), and the pages' picture loops run on Playwright's fake clock (`stopClock`, `tickUntil`)
+instead of their real seconds. The ones that stay say why: a wait that proves something doesn't happen for a while
+(Random keeps the pick until it lands; a stopped picture stays put), a room's deliberate gap (Swap sides, Random's 3 s),
+and Dialed In's fit check while matching (its answer countdown is itself an animation, so "every animation finished"
+would wait out the round).
+
+**The flakes, at their causes** (each reproduced, then shown to hold 10 times over with no retries; WebKit, iPhone and
+the camera lane on CI through a temporary job):
+
+- `polish32r4` (Safari): "Ready" also matched "Not ready", so the test pressed Not ready twice; and the hover and
+  edge were read mid-transition, or on a page Safari wasn't drawing. Exact names, `still()`, the page to the front.
+- `analytics52`, `polishR5`'s Select: Select or Ready was sent before the room's echo of the last change, so it was
+  for the old layout or settings (the room rightly ignored it). The tests wait for the echo on both screens.
+- `lobby67` and `polishR5`'s halo: **the app's bug.** The room takes a pick, a layout, a style, a colour, a game's
+  settings or your local time at most one per 250 ms, measured when each arrives; the website spaced them by when it
+  queued them, and a refused one was lost (the room stayed on the older choice). Now the gap counts from when a change
+  really leaves, and a change refused as too quick goes again after the gap, the latest only.
+- `quality38` (Chrome's camera lane, 180p instead of 720p): **the app's bug.** The call switched to "keep the size"
+  only once connected, so on a busy machine the video started at a low size and stayed there. It starts that way now.
+- `doodle80` (WebKit): the pair was read once at "connected", before the browsers had chosen it, and the candidates
+  before gathering ended. The pair is now polled from the browser's own stats, and the test waits for gathering's end.
+  Then a third way, 1 in 10 on CI: WebKit stops looking for addresses once it's connected, so the second page can
+  connect through the first page's stand-in address without one of its own. The check now asks what's promised: the
+  pair used has the stand-in's address at one end, and no outside address anywhere.
+- `doodle80` in Firefox ("both saves are the same PNG"): Firefox adds a private chunk to a canvas's PNG that differs
+  per page (the pixels were identical). **The app** now saves only the picture's own chunks, so a save is the same
+  picture in every browser.
+- `video.spec`'s Try again (Safari): not caught failing in 51 runs; it now paints a first frame before the fake camera
+  starts and says what it saw when it fails.
+- `deploy44`'s flood tests: they waited up to 45 s for a fresh clock minute. They now flood until the first refusal,
+  noting each answer's minute, and check the limit exactly for the refusal's minute (or within the answers that
+  straddled two minutes).
+- The style tests' clock (seen on this PR's CI): it started at noon on 2026-12-24, which became the past that afternoon,
+  so the runtime ran the room's alarms by itself and ended a session. A year ahead now, as the rule above says.
+- The games' settings (found removing the tests' 300 ms waits): **the app's bug.** Colour Match, Dialed In and Stacked
+  sent a settings change straight away, and the room dropped one that came inside its 250 ms gap, so of two quick
+  clicks your partner saw the first. They're paced and resent like the other choices now, the latest only; your local
+  time too (the room used to drop it without a word; now it says so and the website sends it again).
+- Select before both picks (camera lane, Firefox): one screen pressed Select while the other screen hadn't shown the
+  last pick yet, so the two Selects were for different layouts. The tests wait for "You both picked" on every screen.
+- Get ready on a phone scrolled sideways (camera lane, both browsers, when a busy machine made the connection
+  "okay"): **the app's bug.** The connection note was up to 14rem wide on a tile narrower than that. It's capped at
+  its tile's width now; a test makes the connection weak on purpose so the note always shows.
+- `quality38`'s step-up to 1080p (Chrome's camera lane, 3 calls in 30): **the app's bug.** Chrome's estimate of your
+  upload settles once, a second into the call, and stays put while the call sends less than its cap allows (the test
+  now keeps a record of what Chrome said, read where the app reads it, watched only). Settled under the 4.5 Mbit/s
+  step-up, a fast call stayed at 720p for good. A call stuck at 720p now raises its cap for 3 s so Chrome measures
+  again, a few times at most (DESIGN, P11 of the spec). At 1080p's 4 Mbit/s that didn't help: Chrome only measures up
+  to a cap above its estimate, so the probe's cap is 6. Proven with `--repeat-each=30` on CI.
+- Stacked's and Dialed In's fit checks: waiting for "every animation finished" waited out a round's countdown and the
+  reveal's pops (Stacked's smoke test 60 s instead of 37). `settled()` leaves out anything with more than 2 s to run,
+  and Stacked's fit check waits for its screen coming in (`cc-enter`) only.
+- The heavy unit tests (Stacked's rounds, Doodle's sync and area, and later the magic wand on an empty page, 5.9 s on
+  CI): the three packages now run side by side, so these get explicit time budgets, as the fuzz rule above says, with
+  what they took on CI written next to them.
+- The room's flood tests (`join.test`, `limits40`; the unit job, once): the burst limit refills 20 a second on the
+  room's clock, and on a machine busy running three packages at once, sending 51 messages took long enough for the
+  bucket to refill, so the "one over" never came and the test timed out. Shown first with a clock that moves 60 ms per
+  read. The clock now stands still for the burst (a fixed time), so the test counts messages, not seconds.
+- `polishR5`'s "the bars settle" (camera lane, Chrome, once): Sienna's browser, on a busy machine, sent her picture
+  at 540p for its own processor ("cpu"), so Noah's bars said "okay" past the 20 s. **Accepted behaviour** (the
+  owner, 2026-12-25; DESIGN, signal bars): the test records what Sienna's browser said, where the app reads it, and
+  accepts bars that stay only when, in the last 5 s, it said "cpu" or sent under 20 frames a second. Later CI runs
+  showed the second more often: 8 to 13 frames a second at full size with the reason "none" (the owner widened it,
+  2026-12-25). A sender at full speed with bars that stay still fails: a planted bug where the bars never hide was
+  caught on CI, and again on the laptop in Chrome and Firefox after the widening (Sienna sending 29 to 30 frames a
+  second at 720p).
+- `booth-layout`'s ten window sizes (Safari, once, 3 tests at a time): the test pressed Select and Deselect at every
+  size, 10 clicks, and took 23 of its 30 s in Safari; a busy machine ran it out. It now checks every size, then
+  presses Select once and checks every size waiting: the same ten screens, two clicks.
+- `colourMatch57`'s "nobody answers a best of 7" (Chrome, CI only: 17 of 30 on a temporary CI job, never on the
+  laptop): **the room's bug.** A message that came just after a round's time was up, before the room's alarm had
+  gone off (a busy machine), left the round's deadline out as already past and moved the alarm to the 8-hour cap, so
+  the round never ended. Found by logging the room's alarms on CI. A deadline that's due and not yet handled is now
+  kept, outside the alarm itself (`colourMatch55.test.ts`, shown failing first); Dialed In, Stacked and Suit
+  Yourself share the code.
+- `polish32`'s shoot test (Firefox, camera lane, once): **the app's bug.** Two photos clicked on Pick before the
+  room answered the first both went to the "earliest empty" slot, slot 1, and the room keeps the first move to a slot,
+  so the second was lost and Next stayed off. Pick now remembers the photos it has just sent to empty slots until the
+  room's answer (or 2 s), so the second goes to slot 2 (`RoomView.pick.test.tsx`'s #84 tests, shown failing first;
+  six mutants, five caught; the timer's same-photo guard survives, a narrow case).
+- `polish32`'s phone note: a note could be redrawn between finding it and measuring it (the bars are read each
+  second); the notes are measured in one read now.
+- `suitYourself61`'s P12 sizes (Chrome, CI): they waited for "A fresh deck", which on the fast clock is up for only
+  about 0.75 s, and a busy machine's steps after Ready took longer (the trace shows it there, then gone). They don't
+  test the opening (the real-speed test does), so the 900 and 390 wide ones wait for the cameras and the 1200 one
+  measures the table straight away, in the opening if it's still on.
+
+**Fewer tests, the same checks (step 4 of #84).** A reviewer listed tests that checked what another test already
+checks; the owner approved the high-confidence ones. A duplicate is merged (each of its checks moved into the test
+that already builds the same room, then deleted) or removed once the test that still covers it has been read. Four
+more run in Chrome only (the spec's P8 says each and why): the lane check's Chrome-only list is the one place a test
+can be added to Chrome alone, and a `@chrome` tag on anything else fails it.
+
+**Fewer tests, list 2 (#84).** The same rule as step 4, for the medium list the owner approved: several sizes in one
+room resized between them (lobby67's P3), and camera-lane checks folded into the camera tests that already reach
+that moment (polish32r4's P46 has instantStop34's and harden42's P2; polish32's shoot test has round3's P41). The
+spec's Changes list each one and what, if anything, it no longer checks. A merged test names everything it checks
+in its title, so a failure still says which promise broke.
+
+**Two tests at a time on a CI machine (step 3 of #84).** Every browser lane runs 2 at once (Playwright's default)
+on CI's 4-core machines. With 3, the machine ran out of processor: Safari, the heaviest browser, waited 1 to 8 s for
+a page to be still before a click (the traces' "waiting for element to be visible, enabled and stable"), and once
+didn't paint a page at all for 7 s, so a two-person test that takes 20 s there went past its 30 s without being
+stuck. Capping only Safari at 2 wasn't enough (a Firefox game beside it was enough to starve it). That's the cause;
+a longer timeout would only have hidden it. If tests start running out of time on CI again, look at how much runs at
+once on a machine before anything else. (`lanes75.test.ts` checks the 2.)
+
+**Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
+could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the
+Playwright version (a new lockfile is a new cache). A cache must never hide a real failure: both are keyed on the
+lockfile, and clearing one is deleting it under the repo's Actions → Caches.

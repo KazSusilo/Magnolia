@@ -8,6 +8,8 @@ async function bothChoose(name: RegExp, ...people: import("@playwright/test").Pa
   for (const p of people) await p.getByRole("radio", { name }).click();
   for (const p of people)
     await expect(p.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+  // #84: and each screen has the other's pick too, before anyone Selects (a Select names the layout its screen shows).
+  for (const p of people) await expect(p.getByText("You both picked")).toBeVisible();
 }
 
 /**

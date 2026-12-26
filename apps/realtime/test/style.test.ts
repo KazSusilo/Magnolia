@@ -14,8 +14,12 @@ import {
  * run near midnight UTC crossed into the next day during a test's pretend shoot and the expected dates moved; main's
  * CI after #82). The tests that need midnight move the clock there themselves.
  */
-/** Noon UTC on a fixed day: the pretend shoots (about 45 s) never reach midnight. */
-const START = Date.UTC(2026, 11, 24, 12, 0, 0);
+/**
+ * Noon UTC on a fixed day a year ahead: the pretend shoots (about 45 s) never reach midnight, and the runtime's own
+ * alarms never fire (#84: it was noon on 2026-12-24, which became the past at noon that day; the runtime then ran the
+ * room's alarms by itself and CI's coverage run failed 2 tests that evening).
+ */
+const START = Date.UTC(2031, 5, 10, 12, 0, 0);
 let now = 0;
 beforeEach(() => {
   mockTurnstile(true);
@@ -500,5 +504,57 @@ describe("#19 (older booths): a booth saved before Style existed", () => {
     const b = await untilBoth(room, (b) => b.step === "done");
     expect(b.frame).toBe("white");
     expect(b.date).toBeNull();
+  });
+});
+
+describe("#84 P2: a layout or style inside the room's 250 ms is refused out loud (so the website sends it again)", () => {
+  const refusal = async (who: Socket, about: string) => {
+    for (;;) {
+      const m = await who.next("error");
+      if ((m as { about?: string }).about === about) return m;
+    }
+  };
+
+  it("Layout: a second pick 100 ms after the first is refused as too quick, about the layout; 250 ms after is fine", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "2-cut");
+    later(100);
+    room.host.send({ type: "set-layout", layout: "polaroid" } as never);
+    expect(await refusal(room.host, "layout")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).layouts.host).toBe("2-cut");
+    later(250);
+    room.host.send({ type: "set-layout", layout: "polaroid" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "polaroid");
+  });
+
+  it("Style: the same for a frame", async () => {
+    const room = await styling();
+    room.guest.send(frame("black"));
+    await untilBoth(room, (b) => b.frames.guest === "black");
+    later(100);
+    room.guest.send(frame("white"));
+    expect(await refusal(room.guest, "frame")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).frames.guest).toBe("black");
+  });
+
+  it("your local time: a change 100 ms after the last is refused as too quick, about the time (it was dropped silently)", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-time", offset: 60 } as never);
+    await untilBoth(room, (b) => b.times.host === 60);
+    later(100);
+    room.host.send({ type: "set-time", offset: 120 } as never);
+    expect(await refusal(room.host, "time")).toMatchObject({ code: "rate-limited" });
+    expect((await roomBooth(room.code)).times.host).toBe(60);
+  });
+
+  it("negative: a pick that changes nothing (the one you have) isn't refused, even inside the gap", async () => {
+    const room = await roomWithHost({ guest: true });
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await untilBoth(room, (b) => b.layouts.host === "2-cut");
+    later(100);
+    room.host.send({ type: "set-layout", layout: "2-cut" } as never);
+    await settle();
+    expect(room.host.messages.some((m) => m.type === "error")).toBe(false);
   });
 });

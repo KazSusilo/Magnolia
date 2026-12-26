@@ -89,7 +89,9 @@ describe("#82 the area on the wire: counts and the mask, both ways", () => {
     same(decodeArea(squeeze(RUNS_Z, raw.runs)), board);
     same(decodeArea(squeeze(MASK_Z, raw.mask)), board);
     same(decodeArea(squeeze(RUNS_Z, encodeAreaRaw(house).runs)), house);
-  });
+    // (A budget, not a check: two whole pages squeezed and read back. #84: 3.0 s on CI with the three packages' tests
+    // side by side, near the 5 s default.)
+  }, 30_000);
 
   it("the first count may be 0 (an area from the very first pixel); the whole page is one count", () => {
     same(

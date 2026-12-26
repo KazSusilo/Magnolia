@@ -27,6 +27,10 @@ export interface DoodleLinkOptions {
 /** Early candidates kept (a real connection has ~5–20). */
 const MAX_PENDING_CANDIDATES = 50;
 
+/** #84: (test-only) how often, and how many times, the chosen pair is looked for once connected: 10 s in all. */
+const PAIR_EVERY_MS = 250;
+const PAIR_TRIES = 40;
+
 export class DoodleLink {
   readonly session: string;
   readonly remoteSession: string;
@@ -53,6 +57,8 @@ export class DoodleLink {
       if (this.closed) return;
       const json = candidate?.toJSON();
       if (json?.candidate) recordE2E({ kind: "local", ...candidateKind(json.candidate) });
+      // #84: (test-only) no more candidates: a test reads the list only once it's complete.
+      if (!candidate) recordE2E({ kind: "gathered" });
       this.opts.send({
         kind: "doodle-candidate",
         session: this.session,
@@ -133,25 +139,44 @@ export class DoodleLink {
 
   // --- inside ---
 
-  /** (Test-only, e2e.ts: which kinds of candidate the connection went through.) */
+  /**
+   * (Test-only, e2e.ts: which kinds of candidate the connection went through.) #84: the pair the connection chose, read
+   * until the browser's stats show it (up to 10 s): at the moment it connects WebKit's may not have chosen one yet
+   * (passed its check, not yet nominated), and a single look then logged nothing (doodle80:169 on CI).
+   */
   private async recordPair() {
-    try {
-      const stats = await this.pc.getStats();
-      const all = new Map<string, Record<string, unknown>>();
-      stats.forEach((s: Record<string, unknown>) => all.set(s.id as string, s));
-      for (const s of all.values()) {
-        if (s.type !== "candidate-pair" || s.state !== "succeeded" || !s.nominated) continue;
-        const local = all.get(s.localCandidateId as string);
-        const remote = all.get(s.remoteCandidateId as string);
-        recordE2E({
-          kind: "pair",
-          local: String(local?.candidateType ?? "?"),
-          remote: String(remote?.candidateType ?? "?"),
-        });
-      }
-    } catch {
-      // (No stats: nothing to record.)
+    for (let i = 0; i < PAIR_TRIES && !this.closed; i++) {
+      const p = await this.chosenPair();
+      if (p) return recordE2E({ kind: "pair", ...p });
+      await new Promise((r) => setTimeout(r, PAIR_EVERY_MS));
     }
+    recordE2E({ kind: "pair-missing" });
+  }
+
+  /** The candidate pair in use (the transport's chosen one; else a nominated or selected one), or null. */
+  private async chosenPair(): Promise<{ local: string; remote: string } | null> {
+    let stats: RTCStatsReport;
+    try {
+      stats = await this.pc.getStats();
+    } catch {
+      return null; // (no stats: nothing yet)
+    }
+    const all = new Map<string, Record<string, unknown>>();
+    stats.forEach((s: Record<string, unknown>) => all.set(s.id as string, s));
+    const values = [...all.values()];
+    const transport = values.find((s) => s.type === "transport" && s.selectedCandidatePairId);
+    const pair = transport
+      ? all.get(transport.selectedCandidatePairId as string)
+      : values.find(
+          (s) =>
+            s.type === "candidate-pair" &&
+            (s.selected === true || (s.state === "succeeded" && s.nominated === true)),
+        );
+    if (!pair) return null;
+    return {
+      local: String(all.get(pair.localCandidateId as string)?.candidateType ?? "?"),
+      remote: String(all.get(pair.remoteCandidateId as string)?.candidateType ?? "?"),
+    };
   }
 
   /** The host's offer (also after a restart). The guest never offers. */

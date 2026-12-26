@@ -295,6 +295,60 @@ describe("#18 P6, P7: putting photos on the card", () => {
     expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 1, photo: 0, was: null });
   });
 
+  it("#84: two photos clicked before the room has answered the first: the second goes in the next empty slot (it was lost: both named slot 1)", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    fireEvent.click(photoButton(1));
+    fireEvent.click(photoButton(2));
+    expect(sent(ws, "set-pick")).toEqual([
+      { type: "set-pick", slot: 0, photo: 0, was: null },
+      { type: "set-pick", slot: 1, photo: 1, was: null },
+    ]);
+  });
+
+  it("#84 (negative): the same photo clicked twice before the answer isn't put in a second slot", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    fireEvent.click(photoButton(1));
+    fireEvent.click(photoButton(1));
+    expect(sent(ws, "set-pick")).toEqual([{ type: "set-pick", slot: 0, photo: 0, was: null }]);
+  });
+
+  it("#84: your partner took that slot first (the room's answer): your next photo goes in the earliest empty one again", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    fireEvent.click(photoButton(1));
+    server(ws, { type: "booth", booth: picking([3, null]), by: "guest" });
+    fireEvent.click(photoButton(2));
+    expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 1, photo: 1, was: null });
+  });
+
+  it("#84: once the room has answered, that slot is the card's again: taken off at once, it's the earliest empty one", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    fireEvent.click(photoButton(1));
+    server(ws, { type: "booth", booth: picking([0, null]), by: "host" });
+    server(ws, { type: "booth", booth: picking([null, null]), by: "guest" }); // (Sam takes it off)
+    fireEvent.click(photoButton(3));
+    expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 0, photo: 2, was: null });
+  });
+
+  it("#84 (boundary): a move the room never answers is forgotten after 2 s: that slot is empty again", async () => {
+    keptFromTheShoot([0, 1, 2, 3]);
+    const ws = await renderRoom(picking());
+    fireEvent.click(photoButton(1));
+    await act(async () => {
+      vi.advanceTimersByTime(1_999);
+    });
+    fireEvent.click(photoButton(2));
+    expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 1, photo: 1, was: null });
+    await act(async () => {
+      vi.advanceTimersByTime(2_001);
+    });
+    fireEvent.click(photoButton(3));
+    expect(sent(ws, "set-pick").at(-1)).toEqual({ type: "set-pick", slot: 0, photo: 2, was: null });
+  });
+
   it("the earliest empty slot, even before a filled one (slot 1 empty, slot 2 filled)", async () => {
     keptFromTheShoot([0, 1, 2, 3]);
     const ws = await renderRoom(picking([null, 3]));

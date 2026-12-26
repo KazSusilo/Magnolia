@@ -1,5 +1,6 @@
-# CodeQL: GitHub's static analysis. Scans our code for security bugs (injection, unsafe data flow, ...)
-# and our workflow files for risky patterns. Results show up under Security → Code scanning and on PRs.
+# CodeQL: GitHub's static analysis. Scans our code for security bugs (injection, unsafe data flow, ...).
+# Results show up under Security → Code scanning and on PRs. (#84 P6: the workflow files' own scan, `actions`, is in
+# codeql-actions.yml, so a PR that doesn't touch .github/ doesn't spend a machine on it.)
 name: CodeQL
 
 on:
@@ -23,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions]
+        language: [javascript-typescript]
     steps:
       - uses: actions/checkout@v7
         with:

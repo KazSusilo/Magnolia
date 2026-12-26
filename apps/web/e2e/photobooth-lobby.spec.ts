@@ -18,13 +18,7 @@ async function settled(page: Page) {
 }
 
 test.describe("photobooth lobby", () => {
-  test("home page card opens the lobby", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("link", { name: /photobooth/i }).click();
-    await expect(page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
-  });
-
+  // (#84 step 4: the home page's card opening the lobby is home.spec's "Photobooth card opens the photobooth page".)
   test("create a booth: name is remembered and you land in your new room (changed by #32 P8: your tag shows just your name)", async ({
     page,
   }) => {
@@ -63,19 +57,7 @@ test.describe("photobooth lobby", () => {
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
 
-  test("join explains a bad code instead of navigating (changed by #32 P6, P39: 'No room with that code')", async ({
-    page,
-  }) => {
-    await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a room" });
-    await dialog.getByLabel("Room code").fill("abc");
-    await dialog.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(
-      dialog.getByText("No room with that code, check with your partner", { exact: true }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/photobooth\?action=join$/);
-  });
-
+  // (#84 step 4: a short code's message is BoothDialogs.test.tsx's; the dialog's message in a browser, the test above.)
   test("Back button and Esc close the pop-up without leaving the lobby", async ({ page }) => {
     await page.goto("/photobooth");
     await page.getByRole("button", { name: /^join/i }).click();
@@ -91,17 +73,11 @@ test.describe("photobooth lobby", () => {
     await expect(page).toHaveURL(/\/photobooth$/);
   });
 
-  test("shared links are normalised and bad ones explained", async ({ page }) => {
-    const code = await createBooth(page, "Alex");
-    await page.goto(`/room/${code.toLowerCase()}`); // e.g. "abc-def"
-    await expect(page).toHaveURL(new RegExp(`/room/${code.replace("-", "")}$`));
-    await expect(page.getByTestId("room-code")).toHaveText(code);
-
+  // (#84 list 2: a lowercase, dashed link tidied into the room, and /photobooth/nope's "doesn't look right", are
+  // rooms.spec's P6 tests, in every browser.)
+  test("a well-formed link to no booth is explained", async ({ page }) => {
     await page.goto("/room/ABCDEF"); // well-formed but no such booth
     await expect(page.getByRole("heading", { name: "No room here" })).toBeVisible();
-
-    await page.goto("/photobooth/nope");
-    await expect(page.getByRole("heading", { name: /doesn't look right/i })).toBeVisible();
   });
 
   test("#06 P3: Esc, the Close (×) button and clicking the background each close the pop-up", async ({
@@ -138,22 +114,21 @@ test.describe("photobooth lobby", () => {
   test("#06 P3: closing a pop-up opened from a direct link leaves you on /photobooth", async ({
     page,
   }) => {
-    const closers: [string, () => Promise<void>][] = [
-      ["Esc", () => page.keyboard.press("Escape")],
-      ["Close (×)", () => page.getByRole("dialog").getByRole("button", { name: "Close" }).click()],
-      ["background", () => page.mouse.click(5, 5)],
+    // (#84 list 2: two of the six rounds, each pop-up once with a different closer; every closer runs the same close,
+    // and the test above tries all three on both pop-ups.)
+    const rounds: [string, () => Promise<void>, string][] = [
+      ["Esc", () => page.keyboard.press("Escape"), "join"],
+      ["background", () => page.mouse.click(5, 5), "create"],
     ];
-    for (const [how, close] of closers) {
-      for (const action of ["join", "create"]) {
-        await page.goto("/"); // somewhere else first: closing must not go back there
-        await page.goto(`/photobooth?action=${action}`);
-        await expect(page.getByRole("dialog")).toBeVisible();
-        await settled(page);
-        await close();
-        await expect(page.getByRole("dialog"), `${how} closes ?action=${action}`).toHaveCount(0);
-        await expect(page).toHaveURL(/\/photobooth$/);
-        await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
-      }
+    for (const [how, close, action] of rounds) {
+      await page.goto("/"); // somewhere else first: closing must not go back there
+      await page.goto(`/photobooth?action=${action}`);
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await settled(page);
+      await close();
+      await expect(page.getByRole("dialog"), `${how} closes ?action=${action}`).toHaveCount(0);
+      await expect(page).toHaveURL(/\/photobooth$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
     }
   });
 

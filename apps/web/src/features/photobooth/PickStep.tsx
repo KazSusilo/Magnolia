@@ -10,7 +10,7 @@ import {
   type Role,
 } from "@magnolia/shared";
 import { X } from "lucide-react";
-import { useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { ReadyBox } from "./LayoutStep";
 import { StepColumns, noSave } from "./StepColumns";
 import type { PartnerHas } from "./photoExchange";
@@ -110,6 +110,9 @@ export function photoStatus(
   return { shown: mine || !!photo?.partnerUrl, whole: mine && theirs, lost };
 }
 
+/** #84: how long a move into an empty slot is remembered while the room's answer is on its way. */
+const PENDING_MS = 2_000;
+
 export function PickStep({
   booth,
   photos,
@@ -149,9 +152,24 @@ export function PickStep({
   const status = (i: number) => photoStatus(photos.get(i), i, partnerHas, linkDown);
   const canPick = (i: number) => status(i).shown && !status(i).lost;
 
+  // #84: photos you've just put in an empty slot, until the room's answer shows them (or someone else's photo there),
+  // or at most 2 s. A second click before that answer went to the same "earliest empty" slot, and the room, which
+  // keeps the first move to a slot, dropped it.
+  const pending = useRef(new Map<number, number>()); // (slot → photo)
+  useEffect(() => {
+    for (const slot of [...pending.current.keys()])
+      if ((booth.pick[slot] ?? null) !== null) pending.current.delete(slot);
+  }, [booth.pick]);
   const put = (slot: number, photo: number | null) => {
     const was = booth.pick[slot] ?? null;
-    if (was !== photo) onMove(slot, photo, was);
+    if (was === photo) return;
+    if (was === null && photo !== null) {
+      pending.current.set(slot, photo);
+      setTimeout(() => {
+        if (pending.current.get(slot) === photo) pending.current.delete(slot);
+      }, PENDING_MS);
+    }
+    onMove(slot, photo, was);
   };
   const onSlot = (slot: number) => {
     const here = booth.pick[slot] ?? null;
@@ -164,8 +182,10 @@ export function PickStep({
   };
   const onPhoto = (i: number) => {
     if (selected?.photo === i) return setSelected(null);
+    const waiting = [...pending.current.values()].includes(i);
+    if (waiting) return; // (already on its way to the card)
     const at = booth.pick.indexOf(i);
-    const empty = booth.pick.indexOf(null);
+    const empty = booth.pick.findIndex((p, slot) => p === null && !pending.current.has(slot));
     if (at === -1 && empty !== -1) {
       put(empty, i); // (the earliest empty slot)
       setSelected(null);

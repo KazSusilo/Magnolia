@@ -89,16 +89,16 @@ No new screens; nothing looks different, it just happens sooner.
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | `.github/scripts/playwright-image.mjs` (runs in every browser job; checked by hand against a workflow with the wrong version); the CI runs themselves |
-| P2–P4   | the CI runs (job times and test totals in the PR)                                                                                                     |
-| P3b     | `e2e/polish32r4.spec.ts` (`settles`), 10× in four browsers                                                                                            |
-| P5      | web `RoomView.shoot.test.tsx` "#34 instant stop" (sent at once); `e2e/instantStop34.spec.ts` (partner frozen within 0.5 s)                            |
-| P6      | shared `instantStop34.test.ts` (0 ms, 0.1 s, 0.999 s after; 1 ms before); realtime `shoot.test.ts` "#34 instant stop"; web (clock behind, ahead); e2e |
-| P7      | shared `instantStop34.test.ts` (left, connection, camera-off); realtime `shoot.test.ts` (leaving, camera off 0.5 s after a photo)                     |
-| P8      | realtime `shoot.test.ts` (both at once, three stops)                                                                                                  |
-| P9      | unchanged; #17's and #32's 1-by-1 tests still pass                                                                                                    |
+| Promise | Tests                                                                                                                                                         |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | `.github/scripts/playwright-image.mjs` (runs in every browser job; checked by hand against a workflow with the wrong version); the CI runs themselves         |
+| P2–P4   | the CI runs (job times and test totals in the PR)                                                                                                             |
+| P3b     | `e2e/polish32r4.spec.ts` (`settles`), 10× in four browsers                                                                                                    |
+| P5      | web `RoomView.shoot.test.tsx` "#34 instant stop" (sent at once); `e2e/polish32r4.spec.ts` P46 (partner frozen within 0.5 s; was `instantStop34.spec.ts`, #84) |
+| P6      | shared `instantStop34.test.ts` (0 ms, 0.1 s, 0.999 s after; 1 ms before); realtime `shoot.test.ts` "#34 instant stop"; web (clock behind, ahead); e2e         |
+| P7      | shared `instantStop34.test.ts` (left, connection, camera-off); realtime `shoot.test.ts` (leaving, camera off 0.5 s after a photo)                             |
+| P8      | realtime `shoot.test.ts` (both at once, three stops)                                                                                                          |
+| P9      | unchanged; #17's and #32's 1-by-1 tests still pass                                                                                                            |
 
 ## Changes
 

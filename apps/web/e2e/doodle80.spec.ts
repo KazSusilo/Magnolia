@@ -1,6 +1,15 @@
 import type { Browser, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  settled,
+  test,
+  windowSize,
+} from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -10,7 +19,7 @@ import { silence } from "./silentAudio";
  *
  * #75's lanes: the one @smoke test (two people draw) runs in every browser; the rest (@game) in Chrome only.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -27,12 +36,12 @@ async function inDoodle(
   watch: (p: Page) => void = () => {},
 ) {
   watch(page);
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
   // Sam in a browser of their own (its own process, as on another computer): in Safari, a page behind another in the
   // same browser is paused, and Doodle's messages with it.
   const own = await browser.browserType().launch();
-  const context = await own.newContext({ viewport: samSize });
+  const context = await partnerContext(own, samSize);
   context.on("close", () => void own.close());
   await silence(context);
   const sam = await context.newPage();
@@ -40,6 +49,10 @@ async function inDoodle(
   await joinBooth(sam, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   for (const p of [page, sam]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+  // #84: Ready only once each screen shows Doodle picked (a Ready names the pick you saw; one for the old pick is rightly
+  // not counted, so the room waited for Sam: seen in Firefox, 1 in 10).
+  for (const p of [page, sam])
+    await expect(p.getByRole("radio", { name: /^Doodle/ })).toBeChecked();
   for (const p of [page, sam]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
@@ -105,13 +118,15 @@ async function noteLink(pages: Record<string, Page>) {
 }
 
 /** How many pairs the page's log has (e2e.ts). */
-const pairsLogged = (p: Page) =>
+const logged = (p: Page, kind: string) =>
   p.evaluate(
-    () =>
+    (kind) =>
       ((window as { __doodleE2E?: Array<Record<string, unknown>> }).__doodleE2E ?? []).filter(
-        (e) => e.kind === "pair",
+        (e) => e.kind === kind,
       ).length,
+    kind,
   );
+const pairsLogged = (p: Page) => logged(p, "pair");
 
 const sheet = (p: Page) => p.getByLabel("The page you both draw on");
 
@@ -145,9 +160,9 @@ async function inked(p: Page) {
   });
 }
 
-/** Fits without scrolling (P2), once what's coming in has settled. */
+/** Fits without scrolling (P2), once what's coming in has settled (#84: its animations finished, not a fixed 500 ms). */
 async function fits(p: Page) {
-  await p.waitForTimeout(500);
+  await settled(p);
   return p.evaluate(
     () =>
       document.documentElement.scrollHeight <= window.innerHeight + 1 &&
@@ -177,6 +192,15 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
         await expect
           .poll(() => pairsLogged(p), { message: `${who}: no pair recorded`, timeout: 10_000 })
           .toBeGreaterThan(0);
+      // #84: the candidates are read only once each browser has finished finding them (on loopback WebKit can connect
+      // before the stand-in's answer arrives, so a list read at "connected" was sometimes missing it).
+      for (const [who, p] of Object.entries(pages))
+        await expect
+          .poll(() => logged(p, "gathered"), {
+            message: `${who}: never finished finding candidates`,
+            timeout: 10_000,
+          })
+          .toBeGreaterThan(0);
       const links = await noteLink(pages);
       // P1: a blank page on both.
       expect(await inked(page)).toBe(0);
@@ -192,14 +216,30 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
           `${who}: an address from outside`,
         ).toEqual([]);
         expect(l.pair.length, `${who}: no pair recorded`).toBeGreaterThan(0);
-        if (l.browser === "webkit")
-          expect(srflx, `${who}: WebKit didn't go through the local STUN stand-in`).toEqual([
-            "srflx/udp/loopback",
-          ]);
-        else
+        if (l.browser === "webkit") {
+          // #84: the pair it used has an address from the stand-in at one end (WebKit's own addresses are hidden, so
+          // it can't connect without one). Not "each page has its own": WebKit stops looking for addresses once it's
+          // connected, and on one machine the first page's stand-in address can connect them both before the second
+          // page's answer arrives (CI, 1 in 10: Sam had none, and connected through Alex's).
+          for (const pair of l.pair)
+            expect(pair, `${who}: WebKit didn't go through the local STUN stand-in`).toMatch(
+              /(^|-)srflx(-|$)/,
+            );
+          expect(
+            Object.keys(l.remote).filter((k) => k.startsWith("srflx/") && !k.endsWith("/loopback")),
+            `${who}: the other page had an address from outside`,
+          ).toEqual([]);
+        } else
           for (const pair of l.pair)
             expect(pair, `${who}: not from its own address`).toMatch(/^host-/);
       }
+      // ...and at least one WebKit page had the stand-in's address (the one the pair used).
+      const webkit = Object.values(links).filter((l) => l.browser === "webkit");
+      if (webkit.length)
+        expect(
+          webkit.some((l) => Object.keys(l.local).includes("srflx/udp/loopback")),
+          "no WebKit page had an address from the stand-in",
+        ).toBe(true);
       // P11: no camera asked for, and the drawing gets through.
       await stroke(page);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);
@@ -244,12 +284,14 @@ test.describe("#80 Doodle, drawing together", { tag: "@draw" }, () => {
       await expect.poll(async () => (await inked(sam)) === (await inked(page))).toBe(true);
       expect(await inked(sam)).toBeGreaterThan(0);
       // P7, P13: the same picture on both, 1600 × 1200.
-      const [a, s] = [await save(page), await save(sam)];
+      const a = await save(page);
+      // #84: the notice right after Alex's save (it fades; read after Sam's slower save in Firefox, it was gone).
+      await expect(page.getByText("Saved as a picture (1600×1200)")).toBeVisible();
+      const s = await save(sam);
       expect(a.name).toMatch(/^magnolia-doodle-\d{4}-\d{2}-\d{2}\.png$/);
       expect(a.bytes.subarray(1, 4).toString()).toBe("PNG");
       expect([a.bytes.readUInt32BE(16), a.bytes.readUInt32BE(20)]).toEqual([1600, 1200]);
       expect(Buffer.compare(a.bytes, s.bytes)).toBe(0);
-      await expect(page.getByText("Saved as a picture (1600×1200)")).toBeVisible();
       await sam.context().close();
     },
   );

@@ -1,19 +1,84 @@
 import type { Browser, Locator, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, startPhotobooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  newPerson,
+  startPhotobooth,
+  still,
+  test,
+} from "./fixtures";
 
 /** #36 polish round 5 in real browsers (written from docs/specs/36-polish-r5.md before the code). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 const dark = (page: Page) =>
   page.addInitScript(() => localStorage.setItem("magnolia:theme", "dark"));
-async function together(page: Page, browser: Browser, { inDark = false } = {}) {
+async function together(
+  page: Page,
+  browser: Browser,
+  { inDark = false, watchSending = false } = {},
+) {
   if (inDark) await dark(page);
   const code = await createBooth(page, "Noah");
   const sienna = await newPerson(browser);
+  if (watchSending) await sienna.context.addInitScript(recordSending);
   await joinBooth(sienna.page, code, "Sienna");
   await expect(page.getByTestId("room-status")).toHaveText("Sienna is here!");
   return sienna;
 }
+/**
+ * #84 (the owner, 2026-12-25): what a browser said about the call's video, each time the app reads its call
+ * statistics (once a second): what it sends (`why`, Chrome's qualityLimitationReason; its size and frames a second)
+ * and what it receives (size, frames a second, frames dropped). Only watched, nothing changed. Firefox doesn't give a
+ * reason (always undefined there).
+ */
+function recordSending() {
+  type Row = Record<string, unknown> & { at: number };
+  const w = window as unknown as { __why: Row[] };
+  w.__why = [];
+  const real = RTCPeerConnection.prototype.getStats;
+  RTCPeerConnection.prototype.getStats = async function (
+    this: RTCPeerConnection,
+    ...args: unknown[]
+  ) {
+    const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+    const row: Row = { at: Date.now() };
+    report.forEach((r: Record<string, unknown>) => {
+      if (r.kind !== "video") return;
+      if (r.type === "outbound-rtp")
+        Object.assign(row, {
+          why: r.qualityLimitationReason,
+          h: r.frameHeight,
+          fps: r.framesPerSecond,
+        });
+      if (r.type === "inbound-rtp")
+        Object.assign(row, {
+          inH: r.frameHeight,
+          inFps: r.framesPerSecond,
+          dropped: r.framesDropped,
+        });
+    });
+    if (Object.keys(row).length > 1 && w.__why.length < 600) w.__why.push(row);
+    return report;
+  } as typeof real;
+}
+/** What `recordSending` kept on a page. */
+const recorded = (p: Page) =>
+  p.evaluate(() => (window as unknown as { __why?: unknown[] }).__why ?? []);
+/**
+ * Whether Sienna's browser said, in the last `ms`, that it couldn't keep up sending her picture: its own processor
+ * held it back ("cpu"), or it sent under 20 frames a second (the bars' "good" needs 20). At full speed, neither.
+ */
+const senderStruggledWithin = (p: Page, ms: number) =>
+  p.evaluate((ms) => {
+    const w = window as unknown as { __why?: { at: number; why?: unknown; fps?: unknown }[] };
+    const since = Date.now() - ms;
+    return (w.__why ?? []).some(
+      (r) => r.at >= since && (r.why === "cpu" || (typeof r.fps === "number" && r.fps < 20)),
+    );
+  }, ms);
 const css = (l: Locator, prop: string) =>
   l.evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
 const mouse = (page: Page) => page.evaluate(() => matchMedia("(hover: hover)").matches);
@@ -29,7 +94,7 @@ async function whilePressed(page: Page, l: Locator, check: () => Promise<unknown
 }
 const settles = <T>(read: () => Promise<T>) => expect.poll(read, { timeout: 2_000 });
 
-test("P1: the resting halo is the same pastel ring in dark mode as in light", async ({
+test("P1: the resting halo is the same pastel ring in dark mode as in light; P8: Layout's previews stay white in dark mode", async ({
   page,
   browser,
 }) => {
@@ -42,6 +107,11 @@ test("P1: the resting halo is the same pastel ring in dark mode as in light", as
   const darkPartner = await together(page2, browser, { inDark: true });
   await expect(page2.locator("html")).toHaveClass(/dark/);
   expect(await css(page2.getByTestId("self-tile"), "box-shadow")).toBe(lightHalo);
+  // P8 (#84 step 4: was its own test): Layout's previews stay white in dark mode (changed after trying it).
+  for (const p of [page2, darkPartner.page]) await p.getByRole("button", { name: "Ready" }).click();
+  await expect(page2.getByRole("heading", { name: "Choose layout" })).toBeVisible();
+  const sketch = page2.locator("[data-layout-sketch]").first();
+  expect(await css(sketch, "background-color")).toBe("rgb(255, 255, 255)");
   await darkPartner.context.close();
   await other.close();
 });
@@ -89,21 +159,9 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
   if (await mouse(page)) {
     // #36 P4: no hover tint on it either (a free one tints: Lime above).
     await blue.hover();
-    await page.waitForTimeout(300); // (longer than the tint's 90 ms fade)
+    await still(blue); // (#84: any fade finished; was a fixed 300 ms)
     expect(await css(blue, "filter")).toBe("none");
   }
-  await sienna.context.close();
-});
-
-test("P8: Layout's previews stay white in dark mode (changed after trying it)", async ({
-  page,
-  browser,
-}) => {
-  const sienna = await together(page, browser, { inDark: true });
-  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
-  await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-  const sketch = page.locator("[data-layout-sketch]").first();
-  expect(await css(sketch, "background-color")).toBe("rgb(255, 255, 255)");
   await sienna.context.close();
 });
 
@@ -112,7 +170,8 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   browser,
 }) => {
   test.setTimeout(120_000);
-  const sienna = await together(page, browser);
+  await page.context().addInitScript(recordSending); // (Noah's side too, for the record kept below)
+  const sienna = await together(page, browser, { watchSending: true });
   for (const p of [page, sienna.page])
     await p.getByRole("button", { name: "Turn on camera" }).click();
   // #36 P10: the signal bars show straight away at the start of the call (on either tile, by whose connection it
@@ -122,7 +181,29 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
     .locator("[data-testid=self-tile], [data-testid=partner-tile]")
     .getByRole("button", { name: /connection/ });
   await expect(bars.first()).toBeVisible({ timeout: 15_000 });
-  await expect(bars).toHaveCount(0, { timeout: 20_000 });
+  // #84 (the owner, 2026-12-25, a known limitation in DESIGN): when Sienna's computer can't keep up, her browser sends
+  // fewer frames or a smaller picture ("cpu"), and Noah's bars say "okay" (on his tile: she isn't held back for
+  // bandwidth). Accepted, not a failure, but only when her browser said so in the last few seconds (the reason "cpu",
+  // or under 20 frames a second); bars that stay while she sends at full speed still fail. (The 20 s is unchanged.)
+  try {
+    await expect(bars).toHaveCount(0, { timeout: 20_000 });
+  } catch (e) {
+    // (What both browsers said, kept with the results, so a failure says which picture and why.)
+    for (const [who, p] of [
+      ["Noah", page],
+      ["Sienna", sienna.page],
+    ] as const)
+      await test.info().attach(`what ${who}'s browser said about the video`, {
+        body: JSON.stringify(await recorded(p)),
+        contentType: "application/json",
+      });
+    if (!(await senderStruggledWithin(sienna.page, 5_000))) throw e;
+    test.info().annotations.push({
+      type: "accepted",
+      description:
+        "the bars stayed while Sienna's browser couldn't keep up sending (cpu, or under 20 frames a second)",
+    });
+  }
   // The camera and mic buttons lift 2 px on hover and push back down while pressed.
   const cameraButton = page.getByTestId("tile-buttons").getByRole("button").last();
   const micButton = page.getByTestId("tile-buttons").getByTestId("mic-toggle");
@@ -143,7 +224,8 @@ test("@media P2, P4, P5, P10: the countdown's clean outline; the camera button; 
   // The countdown.
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
-  await expect(page.getByText("You both picked")).toBeVisible();
+  // #84: on both screens before either Selects (a Select names the layout its screen shows).
+  for (const p of [page, sienna.page]) await expect(p.getByText("You both picked")).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
@@ -282,3 +364,28 @@ test("@media #36 P8: Pick's card preview is dark in dark mode (Layout's stay whi
   expect(isDark(card), `Pick's card is ${card}`).toBe(true);
   await sienna.context.close();
 });
+
+test(
+  "#84 P10: on a touchscreen a tap leaves no hover lift or tint behind (with a mouse, hovering lifts your tag and tints a colour)",
+  // (The iPhone lane no longer runs this file's laptop-size tests, whose hover checks had this touch branch.)
+  { tag: "@phone" },
+  async ({ page }) => {
+    // (#84 step 4: with a mouse this was P4, P5, P6's hover checks again, so it runs on a touchscreen only; it stays
+    // listed in every browser, so the lane check still holds. The check below fails if the iPhone ever has a mouse.)
+    const hasMouse = await mouse(page);
+    expect(hasMouse).toBe(test.info().project.name !== "iphone");
+    test.skip(hasMouse, "With a mouse: the hover checks in P4, P5, P6 above");
+    await createBooth(page, "Noah");
+    const touch = async (l: Locator) => {
+      await l.tap();
+      await still(l);
+    };
+    const tag = page.getByRole("button", { name: /edit your name and colour/ });
+    await touch(tag);
+    expect(await css(tag, "transform")).toBe("none");
+    const lime = page.getByRole("radio", { name: /Lime/ });
+    await expect(lime).toBeVisible();
+    await touch(lime);
+    expect(await css(lime, "filter")).toBe("none");
+  },
+);

@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, partnerContext, test } from "./fixtures";
 
 /**
  * #57 Colour Match in real browsers (tests written from docs/specs/55-colour-match.md before the code): two people,
@@ -8,11 +8,11 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
  * #75 P1: the one @smoke test (start, a round to its reveal, who won) runs in every browser; the rest (@game) in Chrome
  * only. The whole match (P2–P6) is played at real speed; the others on the test-only fast clock (#75 P3).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function together(page: Page, browser: Browser) {
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const context = await partnerContext(browser, { width: 1280, height: 800 });
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
@@ -45,7 +45,7 @@ async function inColourMatch(page: Page, browser: Browser) {
  */
 async function started(page: Page, browser: Browser) {
   const t = await inColourMatch(page, browser);
-  // (One choice at a time: the room ignores a second change from the same person within 250 ms.)
+  // (#84 P2: no wait between choices any more: a second change inside the room's 250 ms is sent again after it.)
   for (const p of [page, t.sam.page]) {
     const see = p
       .getByRole("group", { name: "See the colour for" })
@@ -57,7 +57,6 @@ async function started(page: Page, browser: Browser) {
     const best = p
       .getByRole("group", { name: "Match" })
       .getByRole("button", { name: "Best of 3", exact: true });
-    await p.waitForTimeout(300);
     await best.click();
     await expect(best).toHaveAttribute("aria-pressed", "true");
   }
@@ -115,6 +114,25 @@ test.describe("#57 Colour Match", { tag: "@colour-match" }, () => {
       await expect(page.getByText("Pick the same settings to start")).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Ready" })).toBeEnabled();
       expect(await fits(page)).toBe(true);
+      await sam.context.close();
+    },
+  );
+
+  test(
+    "#84 P2: two quick changes (inside the room's 250 ms): your partner sees the second, and nothing says it failed",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const { sam } = await inColourMatch(page, browser);
+      const match = page.getByRole("group", { name: "Match" });
+      // (One after the other at once: the second reaches the room well inside its gap.)
+      await match.getByRole("button", { name: "Best of 3", exact: true }).click();
+      await match.getByRole("button", { name: "Best of 7", exact: true }).click();
+      await expect(sam.page.getByRole("button", { name: "Alex wants best of 7" })).toBeVisible();
+      await expect(match.getByRole("button", { name: "Best of 7", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(page.getByText(/too quickly/)).toHaveCount(0);
       await sam.context.close();
     },
   );
@@ -219,9 +237,8 @@ test.describe("#57 Colour Match, on the fast clock (#75 P3)", { tag: "@colour-ma
       // (Chrome only, #75 P1: the layout's the same everywhere. On the fast clock, its 7 × 12 s of waiting is 7 × 3 s.)
       test.setTimeout(90_000);
       const { sam } = await inColourMatch(page, browser);
-      // (One choice at a time, each once the room has the last: it ignores a second change from the same person within
-      // 250 ms of the last one reaching it, and on CI's busy machines two clicks 0.3 s apart arrived closer than that:
-      // a choice lost, the settings different, Ready never enabled. Seen once on this PR's CI.)
+      // (#84 P2: no wait between choices any more. Two clicks inside the room's 250 ms used to lose the second: the
+      // settings different, Ready never enabled, seen on #57's CI and hidden by a 300 ms wait; now it's sent again.)
       for (const p of [page, sam.page])
         for (const [group, name] of [
           ["See the colour for", "1s"],
@@ -231,7 +248,6 @@ test.describe("#57 Colour Match, on the fast clock (#75 P3)", { tag: "@colour-ma
           const choice = p
             .getByRole("group", { name: group })
             .getByRole("button", { name, exact: true });
-          await p.waitForTimeout(300);
           await choice.click();
           await expect(choice).toHaveAttribute("aria-pressed", "true");
         }

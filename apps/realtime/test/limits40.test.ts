@@ -1062,6 +1062,8 @@ describe("#40 P9, P10: log lines for tuning, with nothing personal in them", () 
     await fill("ip", ip, "code-checks", 50);
     await check("ZZZZZZ", person(ip));
     expect(limitLines("codeChecksPerIpBeforeChallenge")[0]).toMatchObject({ scope: "network" });
+    // (#84: the burst counted, not timed: the clock stands still for it, a year ahead, as join.test's flood.)
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2031, 5, 10, 12, 0, 0));
     const room = await roomWithHost({ guest: true, lobby: true });
     for (let i = 0; i < 60; i++) room.guest.send({ type: "signal", signal: candidate });
     await room.guest.waitForClose();

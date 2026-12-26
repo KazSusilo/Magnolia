@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 
 // The tests run their own website and realtime server on separate ports, so they never mix with `pnpm dev`.
@@ -98,7 +100,7 @@ const firefox = {
  * Tests tagged @media use the fake camera and mic with two people (two browsers each) and measure real sound.
  * Sound processing is sensitive to a busy computer: run four at once next to the other browsers and some miss
  * their sound (found on an overloaded laptop; alone, one at a time, they always passed). So they get their own
- * lane: one at a time per browser, with one automatic retry (shown as "flaky" in the report, never hidden).
+ * lane: one at a time per browser (#84: no retries, as everything else).
  */
 const MEDIA = /@media/;
 /** #30 P21: the screenshot comparisons (e2e/look.spec.ts): their own lane, Chrome only, Linux reference pictures. */
@@ -108,7 +110,26 @@ const NOT_MEDIA_OR_LOOK = /@media|@look/;
  * #75 P1: the games' long tests (whole matches, reloads, time's up, every screen size), tagged @game, run in Chrome
  * only; each game's one @smoke test (start, a round, who won) runs in every browser. (e2e/lanes75.test.ts checks it.)
  */
-const NOT_MEDIA_LOOK_OR_GAME = /@media|@look|@game/;
+/**
+ * #84 P9: and tests that run in Chrome only (@chrome): Random's "can land on it" rolls, where Random lands being the
+ * room's decision (tested in the room's own tests); the roll's display is checked in every browser. (lanes75.test.ts.)
+ */
+const NOT_MEDIA_LOOK_GAME_OR_CHROME = /@media|@look|@game|@chrome/;
+
+const E2E_DIR = fileURLToPath(new URL("./e2e/", import.meta.url));
+/**
+ * #84 P10: the laptop-size test files (`test.use(laptopSize)`, e2e/fixtures.ts). On the iPhone lane they were Safari at
+ * a laptop's size again, so there only their @smoke and @phone tests run, at the phone's own size.
+ */
+export const LAPTOP_FILES = readdirSync(E2E_DIR)
+  .filter((f) => f.endsWith(".spec.ts"))
+  .filter((f) => /^test\.use\(laptopSize\);/m.test(readFileSync(E2E_DIR + f, "utf8")))
+  .sort();
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** (Playwright matches this against the file, the titles and the tags.) */
+const LAPTOP_NOT_PHONE = new RegExp(
+  `^(?=(?:.*[\\s/])?(?:${LAPTOP_FILES.map(escape).join("|")})(?:\\s|$))(?!.*@smoke\\b)(?!.*@phone\\b)`,
+);
 
 /**
  * End-to-end tests run real browsers against the app: Chrome, Firefox, Safari (WebKit) and an iPhone-sized
@@ -122,20 +143,45 @@ export default defineConfig({
   // Creates one throwaway booth first, so the first test isn't timed against servers still starting up.
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
+  // #84 step 3, the owner: 2 at a time on a CI machine (4 cores; Playwright's own default too). With 3, the machine ran
+  // out of processor: in the traces Safari didn't paint a page for 7 s and its clicks waited up to 8 s for the page to
+  // be still, so two-person tests went past their 30 s (the cause, not a longer timeout). The camera lane is one at a
+  // time per browser (its projects say so), so two there too: one Chrome test and one Firefox test.
+  workers: process.env.CI ? 2 : undefined,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // #84 P3: no retries, on CI or the laptop: a flake is a bug to fix, never hidden. (After step 1 it was one retry
+  // that failed the run; with every flake fixed it went to none, and the PR's last three runs passed so. If a retry
+  // is ever added back, failOnFlakyTests still turns a test that needed it red.)
+  retries: 0,
+  failOnFlakyTests: !!process.env.CI,
   // The look (#30 P21): a tiny difference (anti-aliasing) is fine; anything you would notice is not.
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // (#84 P9: on CI each test's time too, for e2e/durations.json: `pnpm --filter @magnolia/web e2e:durations <run id>`.)
+  reporter: process.env.CI
+    ? [
+        ["github"],
+        ["html", { open: "never" }],
+        ["json", { outputFile: "playwright-report-json/results.json" }],
+      ]
+    : "list",
   use: {
     baseURL: BASE_URL,
-    trace: "on-first-retry",
+    // #84: a failing test's trace, kept.
+    trace: "retain-on-failure",
   },
   projects: [
     { name: "chromium", grepInvert: NOT_MEDIA_OR_LOOK, use: chrome },
-    { name: "firefox", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: firefox },
-    { name: "webkit", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["Desktop Safari"] } },
-    { name: "iphone", grepInvert: NOT_MEDIA_LOOK_OR_GAME, use: { ...devices["iPhone 15"] } },
+    { name: "firefox", grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME, use: firefox },
+    {
+      name: "webkit",
+      grepInvert: NOT_MEDIA_LOOK_GAME_OR_CHROME,
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
+      name: "iphone",
+      grepInvert: [NOT_MEDIA_LOOK_GAME_OR_CHROME, LAPTOP_NOT_PHONE],
+      use: { ...devices["iPhone 15"] },
+    },
     // The look (see LOOK above): one at a time, so nothing else competes for the screen.
     { name: "look", grep: LOOK, use: chrome, workers: 1 },
     // The media lanes (see MEDIA above). Safari has no fake camera, so it has none yet.
@@ -144,14 +190,12 @@ export default defineConfig({
       grep: MEDIA,
       use: chrome,
       workers: 1,
-      retries: process.env.CI ? 2 : 1,
     },
     {
       name: "firefox-media",
       grep: MEDIA,
       use: firefox,
       workers: 1,
-      retries: process.env.CI ? 2 : 1,
     },
   ],
   webServer: [

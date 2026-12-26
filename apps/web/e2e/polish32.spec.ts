@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, newPerson, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, newPerson, test } from "./fixtures";
 
 /** #32 polish in real browsers: spacing, nothing moving, picking while you differ (written from the spec first). */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 const box = async (p: Page, sel: ReturnType<Page["getByTestId"]>) => (await sel.boundingBox())!;
 /** The bottom of a button including its raised edge (the lip under it, 4–5 px). */
@@ -26,13 +26,28 @@ async function together(
   return sienna;
 }
 
-test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; list and panel the same height", async ({
+test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; list and panel the same height, the panel wider (#30 P23); both start in the lobby, Ready together starts the Photobooth (#20 P1, P3; #30 P15)", async ({
   page,
   browser,
 }) => {
   const sienna = await together(page, browser);
+  // (#84 step 4: from lobby.spec's #20 P1, P3 and revamp's #30 P15.) You both start in the lobby, both on the
+  // Photobooth; nothing is Coming soon (#83: Doodle live, not disabled).
+  const lobbyHeading = (p: Page) => p.getByRole("heading", { name: "What shall we do?" });
+  for (const p of [page, sienna.page]) await expect(lobbyHeading(p)).toBeVisible();
+  await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
+  await expect(sienna.page.getByRole("radio", { name: /coming soon/ })).toHaveCount(0);
+  await expect(sienna.page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await sienna.page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByText("Sienna selected Photobooth")).toBeVisible();
+  // (changed by #32 W, P12: 'Waiting for Sam', 'Alex selected Photobooth')
+  await expect(sienna.page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Noah");
+  await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
+    "Sienna selected Photobooth",
+  );
   const items = page.getByRole("radiogroup").getByRole("radio");
   const n = await items.count();
   // Five since #65: Photobooth, Colour Match, Suit Yourself, Dialed In (the tests' preview switch, #63 P19), Doodle;
@@ -60,6 +75,14 @@ test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; 
   const list = await box(page, page.getByTestId("pick-list"));
   const panel = await box(page, page.getByTestId("pick-panel"));
   expect(Math.abs(list.height - panel.height)).toBeLessThanOrEqual(1);
+  // #30 P23 (#84 step 4: from round2's own test): the panel has more room than the list.
+  expect(panel.width).toBeGreaterThan(list.width);
+  // Both press Ready: you're both on the Photobooth's Layout, out of the lobby.
+  await page.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, sienna.page]) {
+    await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
+    await expect(lobbyHeading(p)).toHaveCount(0);
+  }
   await sienna.context.close();
 });
 
@@ -91,7 +114,7 @@ test("P12, P15, P16: Layout while you differ, between two people", async ({ page
 });
 
 const S = "Sienna-Marguerite";
-test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's gaps", async ({
+test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's gaps; #30 P41: the cameras the same on Get ready and in the shoot (#84: folded in)", async ({
   page,
   browser,
 }) => {
@@ -102,7 +125,8 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
     await p.getByRole("button", { name: "Turn on camera" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sienna.page]) await p.getByRole("radio", { name: /^2 cut/ }).click();
-  await expect(page.getByText("You both picked")).toBeVisible();
+  // #84: on both screens before either Selects (a Select names the layout its screen shows; seen on CI's camera lane).
+  for (const p of [page, sienna.page]) await expect(p.getByText("You both picked")).toBeVisible();
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Select" }).click();
   await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
   const frame = page.getByTestId("photo-frame");
@@ -119,6 +143,21 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
 
   for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByRole("heading", { name: "Photo 1 of 4" })).toBeVisible();
+  // #30 P41 (#84 list 2: was round3's own test): the cameras the same size and place on Get ready and in the shoot
+  // (nothing jumps); the photos on their left; it all fits 1280 × 800.
+  const shooting = await box(page, frame);
+  expect(Math.abs(shooting.width - cams.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shooting.x - cams.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shooting.y - cams.y)).toBeLessThanOrEqual(1);
+  const shootPhotos = await box(page, page.getByTestId("shoot-photos"));
+  expect(shootPhotos.x + shootPhotos.width).toBeLessThanOrEqual(shooting.x + 1);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <= innerWidth &&
+        document.documentElement.scrollHeight <= innerHeight + 1,
+    ),
+  ).toBe(true);
   const swap = page.getByRole("button", { name: "Swap sides" });
   const before = (await swap.boundingBox())!;
   // You press Snap first: "Waiting for Sienna" under it mustn't push Swap sides (from mutation testing).
@@ -211,6 +250,71 @@ test("@media P21–P25, P35, P36, P30: the shoot holds still; Pick's and Done's 
   expect(Math.abs((await gapUnder(lobby, waiting)) - 12)).toBeLessThanOrEqual(1.5);
   expect((await waiting.boundingBox())!.x).toBeCloseTo(lb.x, 0);
   await sienna.context.close();
+});
+
+/**
+ * #84 (seen on CI's camera lane: the test above failed when a busy machine made the connection "okay"): on a phone,
+ * the connection note that opens by itself on Get ready stays inside its tile. Sienna's browser is made to say her
+ * partner's picture arrives small (180p), so the bars and their note always show.
+ */
+test("@media #84: on a phone (390 px), the connection note stays on its tile and the screen", async ({
+  browser,
+}) => {
+  test.setTimeout(60_000); // (two cameras, the bars' 2 s, then the lobby, Ready and Select)
+  const phone = { viewport: { width: 390, height: 844 } };
+  const noah = await browser.newContext(phone);
+  const page = await noah.newPage();
+  const sienna = await browser.newContext(phone);
+  await sienna.addInitScript(() => {
+    const real = RTCPeerConnection.prototype.getStats;
+    RTCPeerConnection.prototype.getStats = async function (
+      this: RTCPeerConnection,
+      ...args: unknown[]
+    ) {
+      const report = await (real as (...a: unknown[]) => Promise<RTCStatsReport>).apply(this, args);
+      const small = new Map<string, unknown>();
+      report.forEach((v: { type?: string; kind?: string }, k: string) =>
+        small.set(
+          k,
+          v.type === "inbound-rtp" && v.kind === "video"
+            ? { ...v, frameWidth: 320, frameHeight: 180 }
+            : v,
+        ),
+      );
+      return small as unknown as RTCStatsReport;
+    } as typeof real;
+  });
+  const her = await sienna.newPage();
+  const code = await createBooth(page, "Alexandra-Catherine Rose");
+  await joinBooth(her, code, "Sienna-Marguerite Annabe");
+  for (const p of [page, her]) await p.getByRole("button", { name: "Turn on camera" }).click();
+  // Bars on her screen (her browser now says her partner's picture arrives small), then on to Get ready.
+  await expect(her.getByRole("button", { name: /connection: weak$/ }).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  for (const p of [page, her]) await p.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, her]) await p.getByRole("button", { name: "Select" }).click();
+  await expect(her.getByRole("heading", { name: "Get ready" })).toBeVisible();
+  // The note opens by itself there, at the top of the tile (on both tiles if her browser can't yet tell whose
+  // connection it is): each inside its tile, and the page never scrolls sideways.
+  const notes = her.getByTestId("tile-top-note");
+  await expect(notes.first()).toContainText("photos aren't affected");
+  // (#84: read in one go. The bars are read again each second and a note can be redrawn between two reads: once the
+  // second tile's note had no bubble yet when it was measured, seen on CI.)
+  const fits = () =>
+    her.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="tile-top-note"]')].map((el) => {
+        const bubble = el.firstElementChild?.getBoundingClientRect();
+        const t = el.parentElement!.getBoundingClientRect();
+        return bubble ? bubble.left >= t.left && t.right >= bubble.right : "no bubble yet";
+      }),
+    );
+  await expect.poll(async () => (await fits()).filter((f) => f !== true)).toEqual([]);
+  expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
+    false,
+  );
+  await noah.close();
+  await sienna.close();
 });
 
 test("@media review: on a phone (390 px), Get ready never scrolls sideways, even waiting for a 24-character name", async ({

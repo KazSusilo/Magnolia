@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "e2e:durations": "node e2e/shards.ts durations"
   },
   "dependencies": {
     "@magnolia/shared": "workspace:*",

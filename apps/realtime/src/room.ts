@@ -255,6 +255,11 @@ interface Attachment {
   usage?: Usage;
   /** #74: Stacked's building (see Maker). */
   stackedMaker?: Maker;
+  /**
+   * #84 P1 (M2): your last Ready, while the room holds it for you, so both-Ready can be checked again when a quiet seat
+   * is heard from (see recheckReady). Cleared once it's taken back, refused or used up.
+   */
+  lastReady?: Extract<ClientMessage, { type: "set-ready" }>;
   /** #80: when this connection's own "camera off" stopped the shoot (a closing page can send one just before it goes). */
   cameraOffStopAt?: number;
   /**
@@ -504,6 +509,8 @@ export class Room extends DurableObject<Env> {
 
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     await this.onMessage(ws, message);
+    // #84 P1 (M2): both Ready, nothing started (a seat was quiet at the second Ready): check again now.
+    await this.recheckReady(ws);
     // #74 P6: Stacked picked, a game started, someone back: the building's next slice, straight away (not every
     // message reschedules the alarm, and the one set may be seconds away).
     await this.makerKick();
@@ -599,14 +606,16 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "set-time": {
-        // Your local time (#30 P11): your own, any step, at most one change per 250 ms.
+        // Your local time (#30 P11): your own, any step, at most one change per 250 ms. #84 P2: one inside the gap is
+        // refused out loud (it was dropped silently), so the website sends your latest again.
         const role = roleOf(me);
-        await this.changeBooth(
+        const result = await this.tryChangeBooth(
           ws,
           me,
           (b) => ({ ...b, times: { ...b.times, [role]: msg.offset } }),
           { gap: role === "host" ? "time-host" : "time-guest" },
         );
+        if (result === "gap") refuse(ws, "Changing too quickly.", "time", "rate-limited");
         return;
       }
       case "roll": {
@@ -651,7 +660,10 @@ export class Room extends DurableObject<Env> {
         // Only while choosing: your own pick (#30 P33); the card's layout changes once you both picked the same. A
         // change clears both Selects. Each person's own, at most one per 250 ms.
         const role = roleOf(me);
-        return this.changeBooth(
+        // #84 P2: inside the gap, refused out loud (it used to be dropped silently), so the website sends it again;
+        // a pick that changes nothing is never refused.
+        if (me.booth?.step === "layout" && me.booth.layouts[role] === msg.layout) return;
+        const result = await this.tryChangeBooth(
           ws,
           me,
           (b) => {
@@ -667,6 +679,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "layout-host" : "layout-guest" },
         );
+        if (result === "gap") refuse(ws, "Picking too quickly.", "layout", "rate-limited");
+        return;
       }
       case "swap-sides":
         // Any time, even mid-countdown, except in the last second before a photo (each photo keeps its sides).
@@ -686,7 +700,9 @@ export class Room extends DurableObject<Env> {
         // Style: your own pick (#30 P38), only on Style; the card's style changes once you both picked the same. A
         // change clears both Dones. Each person's own, at most one per 250 ms.
         const role = roleOf(me);
-        return this.changeBooth(
+        // #84 P2: as the layout's.
+        if (me.booth?.step === "style" && me.booth.frames[role] === msg.frame) return;
+        const result = await this.tryChangeBooth(
           ws,
           me,
           (b) => {
@@ -702,6 +718,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "frame-host" : "frame-guest" },
         );
+        if (result === "gap") refuse(ws, "Picking too quickly.", "frame", "rate-limited");
+        return;
       }
       case "set-pick":
         // Pick (#18 P6, P7): one card, either of you; the first to a slot wins (a move names what it saw there).
@@ -769,7 +787,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "set-dialed-settings": {
@@ -791,7 +810,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "set-stacked-settings": {
@@ -813,7 +833,8 @@ export class Room extends DurableObject<Env> {
           },
           { gap: role === "host" ? "match-host" : "match-guest" },
         );
-        if (result === "gap") refuse(ws, "Changing too quickly.", undefined, "rate-limited");
+        // (#84 P2: about the settings, so the website sends your latest again after the gap.)
+        if (result === "gap") refuse(ws, "Changing too quickly.", "settings", "rate-limited");
         return;
       }
       case "stacked-lock":
@@ -901,207 +922,238 @@ export class Room extends DurableObject<Env> {
         return;
       }
       case "set-ready":
-        // No half-second gap: two Readys at the same instant must both count.
-        // (#74: Stacked's built piles, for a round that starts now; saved after, if one was taken.)
-        this.pendingMaker = await this.maker();
-        this.makerTaken = false;
-        await this.changeBooth(
-          ws,
-          me,
-          (current) => {
-            if (current.step === "colour-match")
-              return msg.dialedIn || msg.stacked
-                ? current
-                : this.colourReady(current, me, msg, Date.now());
-            if (current.step === "dialed-in")
-              return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
-            if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
-            // Doodle (#83: #80 P21, P24): Finish, and the last look's Keep drawing and Lobby; nothing else.
-            if (current.step === "draw") return this.doodleReady(current, me, msg, Date.now());
-            // (A Ready naming Doodle's screens anywhere else does nothing.)
-            if (msg.doodle) return current;
-            if (current.step === "suit-yourself") {
-              // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
-              const g = current.suitYourself;
-              if (!g?.outcome || !(msg.lobby || msg.again) || (msg.lobby && msg.again))
-                return current;
-              if (msg.colourMatch || msg.dialedIn || msg.stacked || msg.round !== undefined)
-                return current;
-              return this.doneChoice(
-                current,
-                me,
-                msg.lobby ? "lobby" : "again",
-                msg.ready,
-                Date.now(),
-              );
-            }
-            // The card's date is the host's own (#19 P9), if it's today somewhere on Earth: the latest until
-            // the shoot starts (the day of the shoot); after that only if there's none yet; never from Style on.
-            const beforeShoot =
-              current.step === "layout" ||
-              (current.step === "shoot" &&
-                current.shoot.screen === "get-ready" &&
-                current.shoot.photos.length === 0);
-            const b =
-              roleOf(me) === "host" &&
-              msg.date !== undefined &&
-              stepIndex(current.step) < stepIndex("style") &&
-              (beforeShoot || current.date === null) &&
-              plausibleCardDate(msg.date, Date.now())
-                ? { ...current, date: msg.date }
-                : current;
-            // A Ready for a layout your partner just switched away from doesn't count. On Layout it's your own pick
-            // (#30 P33), and only when you both picked the same.
-            if (b.step === "layout") {
-              if (msg.layout !== b.layouts[roleOf(me)]) return b;
-            } else if (msg.layout !== b.layout) return b;
-            // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
-            // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
-            if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again)))
-              return b;
-            if (b.step === "lobby") {
-              // The lobby (#30 P15): only for your own pick as you saw it, only when you both picked the same
-              // available activity, and not while a Random roll plays.
-              const mine = b.picks[roleOf(me)];
-              if (rolling(b, Date.now()) || msg.activity !== mine) return b;
-              if (!activityAvailable(mine, this.preview())) return b;
-            } else if (b.step === "shoot") {
-              // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
-              if (b.shoot.run) return b;
-              // …and only for the settings you saw.
-              const s = msg.shoot;
-              if (!s || s.timer !== b.shoot.timer || s.oneByOne !== b.shoot.oneByOne) return b;
-            } else if (b.step === "pick") {
-              // Next (#18 P8): only on a full card, and only for the card you saw.
-              if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
-            } else if (b.step === "style") {
-              // Done (#19 P4, #30 P38): only for your own pick, when you both picked the same (not a Go again).
-              if (msg.frame !== b.frames[roleOf(me)] || msg.again) return b;
-            } else if (b.step === "done") {
-              // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
-              // naming a frame, doesn't count).
-              if (!(msg.again || msg.lobby) || msg.frame !== undefined) return b;
-            } else if (b.step !== "layout") {
-              return b;
-            }
-            const now = Date.now();
-            if (b.step === "done")
-              return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
-            const ready = { ...b.ready, [roleOf(me)]: msg.ready };
-            // Lobby, Layout, Style (#32 P12): you can Select your own pick while you differ; if you both have, on
-            // different ones, both clear and you're told to pick the same one.
-            const picksOf = (x: BoothState) =>
-              x.step === "lobby"
-                ? x.picks
-                : x.step === "layout"
-                  ? x.layouts
-                  : x.step === "style"
-                    ? x.frames
-                    : null;
-            const picks = picksOf(b);
-            if (picks && picks.host !== picks.guest) {
-              if (ready.host && ready.guest) return { ...b, ready: NOBODY_READY, clash: true };
-              return { ...b, ready, clash: false };
-            }
-            // Both of you here (a connection gone silent doesn't count) and ready: move on together.
-            const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
-            if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
-            // From the lobby into the activity: the Photobooth's first step (#20 P3), or Colour Match's settings
-            // with the defaults (#55 P1).
-            if (b.step === "lobby") {
-              // Suit Yourself (#59 P1, P5): straight into the first game: a fresh deck, a random starter.
-              if (b.picks.host === "suit-yourself")
-                return {
-                  ...b,
-                  activity: b.picks.host,
-                  step: "suit-yourself",
-                  ready: NOBODY_READY,
-                  clash: false,
-                  colourMatch: null,
-                  suitYourself: newSuitGame({
-                    starter: randomInt(2) === 0 ? "host" : "guest",
-                    game: 1,
-                    now: this.game(now),
-                    randomInt,
-                  }),
-                };
-              // Dialed In (#63 P1): its settings screen with the defaults.
-              if (b.picks.host === "dialed-in")
-                return {
-                  ...b,
-                  activity: b.picks.host,
-                  step: "dialed-in",
-                  ready: NOBODY_READY,
-                  clash: false,
-                  colourMatch: null,
-                  dialedIn: DEFAULT_DIALED_IN,
-                };
-              // Doodle (#80 P1): straight to a blank page, with a new page number (never the last one).
-              if (b.picks.host === "draw")
-                return {
-                  ...b,
-                  activity: b.picks.host,
-                  step: "draw",
-                  ready: NOBODY_READY,
-                  clash: false,
-                  colourMatch: null,
-                  doodle: { page: newDoodlePage(b.doodle?.page), screen: "draw" },
-                };
-              // Stacked (#68 P1): its settings screen with Normal.
-              if (b.picks.host === "stacked")
-                return {
-                  ...b,
-                  activity: b.picks.host,
-                  step: "stacked",
-                  ready: NOBODY_READY,
-                  clash: false,
-                  colourMatch: null,
-                  stacked: DEFAULT_STACKED,
-                };
-              return {
-                ...b,
-                activity: b.picks.host,
-                step: b.picks.host === "colour-match" ? "colour-match" : "layout",
-                ready: NOBODY_READY,
-                clash: false,
-                colourMatch: b.picks.host === "colour-match" ? DEFAULT_COLOUR_MATCH : null,
-              };
-            }
-            if (b.step === "layout")
-              return { ...b, step: "shoot", ready: NOBODY_READY, clash: false };
-            if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
-            if (b.step === "style")
-              return { ...b, step: "done", ready: NOBODY_READY, choice: null, clash: false };
-            // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
-            if (b.shoot.screen === "done") {
-              return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
-            }
-            // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
-            const next: BoothState = { ...b, ready: NOBODY_READY };
-            if (b.shoot.screen === "get-ready") {
-              const shooting = { ...next, shoot: { ...next.shoot, screen: "shooting" as const } };
-              return b.shoot.oneByOne ? shooting : startRun(shooting, now);
-            }
-            return startRun(next, now);
-          },
-          { gap: false },
-        );
-        // #74: a round took one of the built piles (or the bank): kept with the building's records.
-        if (this.makerTaken && this.pendingMaker) this.saveMaker(this.pendingMaker, me);
-        this.pendingMaker = null;
-        this.makerTaken = false;
-        // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13); Colour Match: a new round's
-        // time's up (#55 P3). (Nothing on the photobooth's steps: #18 P10.)
-        // (Suit Yourself, #59 P7: its first pick's time's up.)
-        if (
-          me.partnerDroppedAt !== undefined ||
-          me.booth?.step === "colour-match" ||
-          me.booth?.step === "suit-yourself" ||
-          me.booth?.step === "dialed-in" ||
-          me.booth?.step === "stacked"
-        )
-          await this.scheduleAlarm();
-        return;
+        return this.applyReady(ws, me, msg);
+    }
+  }
+
+  /**
+   * A Ready (or Not ready) pressed: for every both-Ready step. #84 P1 (M2): a Ready the room keeps is remembered with
+   * its connection (`lastReady`), so when a quiet seat is heard from again the room can check both-Ready again with
+   * exactly the Readys it already holds (`recheckReady`).
+   */
+  private async applyReady(
+    ws: WebSocket,
+    me: Attachment,
+    msg: Extract<ClientMessage, { type: "set-ready" }>,
+  ): Promise<void> {
+    // No half-second gap: two Readys at the same instant must both count.
+    // (#74: Stacked's built piles, for a round that starts now; saved after, if one was taken.)
+    this.pendingMaker = await this.maker();
+    this.makerTaken = false;
+    await this.changeBooth(
+      ws,
+      me,
+      (current) => {
+        if (current.step === "colour-match")
+          return msg.dialedIn || msg.stacked
+            ? current
+            : this.colourReady(current, me, msg, Date.now());
+        if (current.step === "dialed-in")
+          return msg.stacked ? current : this.dialedReady(current, me, msg, Date.now());
+        if (current.step === "stacked") return this.stackedReady(current, me, msg, Date.now());
+        // Doodle (#83: #80 P21, P24): Finish, and the last look's Keep drawing and Lobby; nothing else.
+        if (current.step === "draw") return this.doodleReady(current, me, msg, Date.now());
+        // (A Ready naming Doodle's screens anywhere else does nothing.)
+        if (msg.doodle) return current;
+        if (current.step === "suit-yourself") {
+          // #59 P9: Lobby / Again, only once the game's over (as on the photobooth's Done).
+          const g = current.suitYourself;
+          if (!g?.outcome || !(msg.lobby || msg.again) || (msg.lobby && msg.again)) return current;
+          if (msg.colourMatch || msg.dialedIn || msg.stacked || msg.round !== undefined)
+            return current;
+          return this.doneChoice(current, me, msg.lobby ? "lobby" : "again", msg.ready, Date.now());
+        }
+        // The card's date is the host's own (#19 P9), if it's today somewhere on Earth: the latest until
+        // the shoot starts (the day of the shoot); after that only if there's none yet; never from Style on.
+        const beforeShoot =
+          current.step === "layout" ||
+          (current.step === "shoot" &&
+            current.shoot.screen === "get-ready" &&
+            current.shoot.photos.length === 0);
+        const b =
+          roleOf(me) === "host" &&
+          msg.date !== undefined &&
+          stepIndex(current.step) < stepIndex("style") &&
+          (beforeShoot || current.date === null) &&
+          plausibleCardDate(msg.date, Date.now())
+            ? { ...current, date: msg.date }
+            : current;
+        // A Ready for a layout your partner just switched away from doesn't count. On Layout it's your own pick
+        // (#30 P33), and only when you both picked the same.
+        if (b.step === "layout") {
+          if (msg.layout !== b.layouts[roleOf(me)]) return b;
+        } else if (msg.layout !== b.layout) return b;
+        // Back to lobby only from the Done screen (#25 P4); never at the same time as Go again.
+        // (Go again likewise: a late one arriving after you both moved on isn't a Ready on Layout.)
+        if ((msg.lobby || msg.again) && (b.step !== "done" || (msg.lobby && msg.again))) return b;
+        if (b.step === "lobby") {
+          // The lobby (#30 P15): only for your own pick as you saw it, only when you both picked the same
+          // available activity, and not while a Random roll plays.
+          const mine = b.picks[roleOf(me)];
+          if (rolling(b, Date.now()) || msg.activity !== mine) return b;
+          if (!activityAvailable(mine, this.preview())) return b;
+        } else if (b.step === "shoot") {
+          // I'm ready / Continue / Take photo / (all taken) on to Pick: not while a run is going…
+          if (b.shoot.run) return b;
+          // …and only for the settings you saw.
+          const s = msg.shoot;
+          if (!s || s.timer !== b.shoot.timer || s.oneByOne !== b.shoot.oneByOne) return b;
+        } else if (b.step === "pick") {
+          // Next (#18 P8): only on a full card, and only for the card you saw.
+          if (!cardFull(b) || !sameCard(msg.pick, b.pick)) return b;
+        } else if (b.step === "style") {
+          // Done (#19 P4, #30 P38): only for your own pick, when you both picked the same (not a Go again).
+          if (msg.frame !== b.frames[roleOf(me)] || msg.again) return b;
+        } else if (b.step === "done") {
+          // Go again (#19 P10) or Back to lobby (#25 P2): only when it says which (a late Done from Style,
+          // naming a frame, doesn't count).
+          if (!(msg.again || msg.lobby) || msg.frame !== undefined) return b;
+        } else if (b.step !== "layout") {
+          return b;
+        }
+        const now = Date.now();
+        if (b.step === "done")
+          return this.doneChoice(b, me, msg.lobby ? "lobby" : "again", msg.ready, now);
+        const ready = { ...b.ready, [roleOf(me)]: msg.ready };
+        // Lobby, Layout, Style (#32 P12): you can Select your own pick while you differ; if you both have, on
+        // different ones, both clear and you're told to pick the same one.
+        const picksOf = (x: BoothState) =>
+          x.step === "lobby"
+            ? x.picks
+            : x.step === "layout"
+              ? x.layouts
+              : x.step === "style"
+                ? x.frames
+                : null;
+        const picks = picksOf(b);
+        if (picks && picks.host !== picks.guest) {
+          if (ready.host && ready.guest) return { ...b, ready: NOBODY_READY, clash: true };
+          return { ...b, ready, clash: false };
+        }
+        // Both of you here (a connection gone silent doesn't count) and ready: move on together.
+        const bothHere = this.seated().filter((w) => !this.isStale(w, now)).length >= 2;
+        if (!(ready.host && ready.guest && bothHere)) return { ...b, ready };
+        // From the lobby into the activity: the Photobooth's first step (#20 P3), or Colour Match's settings
+        // with the defaults (#55 P1).
+        if (b.step === "lobby") {
+          // Suit Yourself (#59 P1, P5): straight into the first game: a fresh deck, a random starter.
+          if (b.picks.host === "suit-yourself")
+            return {
+              ...b,
+              activity: b.picks.host,
+              step: "suit-yourself",
+              ready: NOBODY_READY,
+              clash: false,
+              colourMatch: null,
+              suitYourself: newSuitGame({
+                starter: randomInt(2) === 0 ? "host" : "guest",
+                game: 1,
+                now: this.game(now),
+                randomInt,
+              }),
+            };
+          // Dialed In (#63 P1): its settings screen with the defaults.
+          if (b.picks.host === "dialed-in")
+            return {
+              ...b,
+              activity: b.picks.host,
+              step: "dialed-in",
+              ready: NOBODY_READY,
+              clash: false,
+              colourMatch: null,
+              dialedIn: DEFAULT_DIALED_IN,
+            };
+          // Doodle (#80 P1): straight to a blank page, with a new page number (never the last one).
+          if (b.picks.host === "draw")
+            return {
+              ...b,
+              activity: b.picks.host,
+              step: "draw",
+              ready: NOBODY_READY,
+              clash: false,
+              colourMatch: null,
+              doodle: { page: newDoodlePage(b.doodle?.page), screen: "draw" },
+            };
+          // Stacked (#68 P1): its settings screen with Normal.
+          if (b.picks.host === "stacked")
+            return {
+              ...b,
+              activity: b.picks.host,
+              step: "stacked",
+              ready: NOBODY_READY,
+              clash: false,
+              colourMatch: null,
+              stacked: DEFAULT_STACKED,
+            };
+          return {
+            ...b,
+            activity: b.picks.host,
+            step: b.picks.host === "colour-match" ? "colour-match" : "layout",
+            ready: NOBODY_READY,
+            clash: false,
+            colourMatch: b.picks.host === "colour-match" ? DEFAULT_COLOUR_MATCH : null,
+          };
+        }
+        if (b.step === "layout") return { ...b, step: "shoot", ready: NOBODY_READY, clash: false };
+        if (b.step === "pick") return { ...b, step: "style", ready: NOBODY_READY };
+        if (b.step === "style")
+          return { ...b, step: "done", ready: NOBODY_READY, choice: null, clash: false };
+        // All the photos taken: on to Pick (no retakes: the extra photos are the retakes; #17 P17).
+        if (b.shoot.screen === "done") {
+          return withCard({ ...b, step: "pick", ready: NOBODY_READY, pick: [] });
+        }
+        // On to the shoot screen; Timed starts counting at once, 1 by 1 waits for Take photo.
+        const next: BoothState = { ...b, ready: NOBODY_READY };
+        if (b.shoot.screen === "get-ready") {
+          const shooting = { ...next, shoot: { ...next.shoot, screen: "shooting" as const } };
+          return b.shoot.oneByOne ? shooting : startRun(shooting, now);
+        }
+        return startRun(next, now);
+      },
+      { gap: false },
+    );
+    // #74: a round took one of the built piles (or the bank): kept with the building's records.
+    if (this.makerTaken && this.pendingMaker) this.saveMaker(this.pendingMaker, me);
+    this.pendingMaker = null;
+    this.makerTaken = false;
+    // Back to lobby pressed alone after a dropout: the alarm for its 30 s (#42 P13); Colour Match: a new round's
+    // time's up (#55 P3). (Nothing on the photobooth's steps: #18 P10.)
+    // (Suit Yourself, #59 P7: its first pick's time's up.)
+    if (
+      me.partnerDroppedAt !== undefined ||
+      me.booth?.step === "colour-match" ||
+      me.booth?.step === "suit-yourself" ||
+      me.booth?.step === "dialed-in" ||
+      me.booth?.step === "stacked"
+    )
+      await this.scheduleAlarm();
+    // #84 P1: remembered only while it holds a Ready for you (a Ready taken back, refused or used up: gone).
+    const kept = me.booth?.ready[roleOf(me)] === true && msg.ready;
+    if (kept || me.lastReady) {
+      me.lastReady = kept ? msg : undefined;
+      ws.serializeAttachment(me);
+    }
+  }
+
+  /**
+   * #84 P1 (M2): both of you Ready but nothing started, because a seat had gone quiet (nothing heard for 90 s) when
+   * the second Ready came. Now everyone is heard from again: the room moves on as if the second Ready had just
+   * arrived, using only the Readys it already holds, each checked against the current step as any Ready is. Run
+   * after any message (a keep-alive doesn't wake the room, so the next message from either of you does it) and
+   * after sitting back down. No alarm, no storage read unless both are Ready and here.
+   */
+  private async recheckReady(from: WebSocket): Promise<void> {
+    const held = (w: WebSocket) => attachment(w).booth?.ready;
+    const both = (w: WebSocket) => held(w)?.host === true && held(w)?.guest === true;
+    if (attachment(from).state !== "seated" || !both(from)) return;
+    const now = Date.now();
+    const here = this.seated();
+    if (here.filter((w) => !this.isStale(w, now)).length < 2) return;
+    for (const w of here) {
+      const a = attachment(w);
+      if (!a.lastReady?.ready || a.booth?.ready[roleOf(a)] !== true) continue;
+      await this.applyReady(w, a, a.lastReady);
+      if (!both(from)) return;
     }
   }
 
@@ -2400,11 +2452,18 @@ export class Room extends DurableObject<Env> {
       ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth) ?? stackedAutoLockAt(booth))
       : null;
     const due = gameDue === null ? null : Math.ceil(realTime(this.clock, gameDue));
-    if (due !== null && due > Date.now()) deadlines.push(due);
+    // #84: one that's due already and not yet handled, outside the alarm (a message just after a round's time is up,
+    // on a busy machine before the alarm ran): straight away. Left out, it moved the alarm to the 8-hour cap and the
+    // round never ended (seen on CI). In the alarm itself a past one is left out, as before, so it can't repeat.
+    const pending = (t: number | null) =>
+      t === null ? null : t > Date.now() ? t : this.inAlarm ? null : Date.now();
+    const gameAt = pending(due);
+    if (gameAt !== null) deadlines.push(gameAt);
     // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
     const suitGameDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
     const suitDue = suitGameDue === null ? null : Math.ceil(realTime(this.clock, suitGameDue));
-    if (suitDue !== null && suitDue > Date.now()) deadlines.push(suitDue);
+    const suitAt = pending(suitDue);
+    if (suitAt !== null) deadlines.push(suitAt);
     // #74 P6: Stacked's building: the next slice straight away.
     if (await this.makerDue(Date.now())) deadlines.push(Date.now());
     const at = Math.min(...deadlines);
@@ -2512,7 +2571,7 @@ function byteLength(message: string | ArrayBuffer): number {
 function refuse(
   ws: WebSocket,
   message: string,
-  about?: "colour" | "name" | "activity",
+  about?: "colour" | "name" | "activity" | "layout" | "frame" | "settings" | "time",
   code: "not-allowed" | "rate-limited" = "not-allowed",
 ): void {
   send(ws, { type: "error", code, message, ...(about ? { about } : {}) });

@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -10,7 +10,7 @@ import { silence } from "./silentAudio";
  * (The base URL is read as doodle80.spec.ts reads it at the moment: the preview copy, until going live moves Doodle's
  * tests onto the normal one.)
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -28,6 +28,10 @@ async function inDoodle(page: Page, browser: Browser) {
   await joinBooth(sam, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   for (const p of [page, sam]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+  // #84: Ready only once each screen shows Doodle picked (a Ready names the pick you saw; one for the old pick is rightly
+  // not counted, so the room waited for Sam: seen in Firefox, 1 in 10).
+  for (const p of [page, sam])
+    await expect(p.getByRole("radio", { name: /^Doodle/ })).toBeChecked();
   for (const p of [page, sam]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();
@@ -98,7 +102,7 @@ async function save(p: Page) {
 
 test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, () => {
   test(
-    "P21, P22: Clear asked by one, agreed by the other: the page is empty on both",
+    "P21: Not now drops the request on both screens, nothing changes; P21, P22: Clear asked by one, agreed by the other: the page is empty on both (#84: one room)",
     { tag: "@game" },
     async ({ page, browser }) => {
       const sam = await inDoodle(page, browser);
@@ -106,6 +110,21 @@ test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, 
       await stroke(sam, 0.3, 0.7, 0.7, 0.8);
       await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(200);
       await expect.poll(() => inked(page), { timeout: 20_000 }).toBeGreaterThan(200);
+      // Not now (#84 list 2: was its own test): Sam asks, Alex says Not now; the request is gone on both screens and
+      // the page keeps its ink.
+      await sam.bringToFront();
+      await sam.getByRole("button", { name: "Clear the page" }).click();
+      await page.bringToFront();
+      const notNow = page.locator("[data-ask]");
+      await expect(notNow).toContainText("Sam wants to clear the page");
+      await notNow.getByRole("button", { name: "Not now" }).click();
+      await expect(page.locator("[data-ask]")).toHaveCount(0);
+      await sam.bringToFront();
+      await expect(sam.getByText(/Waiting for Alex/)).toHaveCount(0);
+      expect(await inked(sam)).toBeGreaterThan(100);
+      expect(await inked(page)).toBeGreaterThan(100);
+      // Clear: Alex asks, Sam agrees.
+      await page.bringToFront();
       await page.getByRole("button", { name: "Clear the page" }).click();
       await expect(page.getByText("Waiting for Sam to agree to clear the page")).toBeVisible();
       await sam.bringToFront();
@@ -148,24 +167,5 @@ test.describe("#83 Doodle: Clear and Paper need both of you", { tag: "@draw" }, 
     },
   );
 
-  test(
-    "P21: Not now drops the request on both screens; nothing changes",
-    { tag: "@game" },
-    async ({ page, browser }) => {
-      const sam = await inDoodle(page, browser);
-      await stroke(page);
-      await expect.poll(() => inked(sam), { timeout: 20_000 }).toBeGreaterThan(100);
-      await sam.getByRole("button", { name: "Clear the page" }).click();
-      await page.bringToFront();
-      const ask = page.locator("[data-ask]");
-      await expect(ask).toContainText("Sam wants to clear the page");
-      await ask.getByRole("button", { name: "Not now" }).click();
-      await expect(page.locator("[data-ask]")).toHaveCount(0);
-      await sam.bringToFront();
-      await expect(sam.getByText(/Waiting for Alex/)).toHaveCount(0);
-      expect(await inked(sam)).toBeGreaterThan(100);
-      expect(await inked(page)).toBeGreaterThan(100);
-      await sam.context().close();
-    },
-  );
+  // (#84 list 2: Not now is checked in the Clear test's room, above.)
 });

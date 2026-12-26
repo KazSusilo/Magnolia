@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import { expect, joinBooth, test } from "./fixtures";
+import { expect, joinBooth, laptopSize, test } from "./fixtures";
 
 /**
  * #58 Colour Match goes live, in real browsers (tests written from docs/specs/55-colour-match.md P10–P15 before the
  * code): two people, real servers, no seeded state.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 
@@ -46,26 +46,31 @@ test("P11–P14: from the home page's card to Colour Match's page; the room star
   await context.close();
 });
 
-test("P15: Random: the panel keeps the pick until the roll lands", async ({ page, browser }) => {
-  await page.goto("/colour-match?action=create");
-  const dialog = page.getByRole("dialog", { name: "Create a room" });
-  await dialog.getByLabel(/your name/i).fill("Alex");
-  await dialog.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page).toHaveURL(/\/room\//);
-  const code = (await page.getByTestId("room-code").textContent())!.trim();
-  const context = await browser.newContext();
-  const sam = await context.newPage();
-  await joinBooth(sam, code, "Sam");
-  const title = page.getByTestId("pick-panel").getByRole("heading");
-  await expect(title).toContainText("Colour Match");
-  // (Changed by #67 P2: Random on the tabs' row.)
-  await page.getByRole("button", { name: "Random" }).click();
-  await page.waitForTimeout(800);
-  // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #66, Dialed In too; since
-  // #73, Stacked; since #83, Doodle.)
-  await expect(title).toContainText("Colour Match");
-  await expect(title).toContainText(/Photobooth|Suit Yourself|Dialed In|Stacked|Doodle/, {
-    timeout: 4000,
-  });
-  await context.close();
-});
+test(
+  "P15: Random: the panel keeps the pick until the roll lands",
+  // #84 P9, P10: the roll's display, in every browser and on the iPhone at its size.
+  { tag: "@phone" },
+  async ({ page, browser }) => {
+    await page.goto("/colour-match?action=create");
+    const dialog = page.getByRole("dialog", { name: "Create a room" });
+    await dialog.getByLabel(/your name/i).fill("Alex");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page).toHaveURL(/\/room\//);
+    const code = (await page.getByTestId("room-code").textContent())!.trim();
+    const context = await browser.newContext();
+    const sam = await context.newPage();
+    await joinBooth(sam, code, "Sam");
+    const title = page.getByTestId("pick-panel").getByRole("heading");
+    await expect(title).toContainText("Colour Match");
+    // (Changed by #67 P2: Random on the tabs' row.)
+    await page.getByRole("button", { name: "Random" }).click();
+    await page.waitForTimeout(800);
+    // (Random always lands on another one: since #62, the Photobooth or Suit Yourself; since #66, Dialed In too; since
+    // #73, Stacked; since #83, Doodle.)
+    await expect(title).toContainText("Colour Match");
+    await expect(title).toContainText(/Photobooth|Suit Yourself|Dialed In|Stacked|Doodle/, {
+      timeout: 4000,
+    });
+    await context.close();
+  },
+);

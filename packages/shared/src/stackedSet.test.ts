@@ -16,6 +16,7 @@ import {
   unknowable,
   type StackedPile,
 } from "./index";
+import { STACKED_SET, stackedPile } from "./stackedSet";
 
 /**
  * (#85 P2: the sweep over every pile of the set, all 3,000, is stackedSet.bank.test.ts: it runs without coverage,
@@ -202,5 +203,15 @@ describe("#68's generator, kept for the page's picture (#73)", () => {
       expect(decodePile(encodePile(p), rule)).toEqual(p);
       expect(makePile(seed, rule)).toEqual(p);
     }
+  });
+});
+
+describe("#68 P3: a pile of the set, by its level, round and number (#85 P2: covered here; the 3,000 in the bank test)", () => {
+  it("is that round's pile, decoded, and fits the round's rule", () => {
+    const rule = STACKED_LEVELS.normal[4]!;
+    const p = stackedPile("normal", 4, 37);
+    expect(p).toEqual(decodePile(STACKED_SET.normal[4]![37]!, rule));
+    expect(looksRight(p.heights)).toBe(true);
+    expect(unknowable(p.heights, p.at)).toBe(false);
   });
 });

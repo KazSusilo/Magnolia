@@ -27,21 +27,7 @@ const fits = (p: Page) =>
       document.documentElement.scrollHeight <= innerHeight + 1,
   );
 
-test("P41: Get ready: the photo slots on the cameras' left; everything fits 1280 × 800", async ({
-  page,
-  browser,
-}) => {
-  const sam = await together(page, browser);
-  await startPhotobooth(page, sam.page);
-  for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
-  await expect(page.getByRole("heading", { name: "Get ready" })).toBeVisible();
-  const frame = await box(page, "photo-frame");
-  const photos = await box(page, "get-ready-photos");
-  expect(photos.x + photos.width).toBeLessThanOrEqual(frame.x + 1);
-  expect(await fits(page)).toBe(true);
-  await sam.context.close();
-});
-
+// (#84 step 4: P41's slots and fit are round2's P25 test.)
 test("@media P41: the cameras are the same size on Get ready and during the shoot (nothing jumps)", async ({
   page,
   browser,

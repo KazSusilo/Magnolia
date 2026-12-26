@@ -45,11 +45,8 @@ test("P17–P19: from the home page's card to its page; a room made there starts
   await expect(pick(sam)).toHaveAttribute("aria-checked", "true");
   for (const p of [page, sam]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sam]) await expect(p.getByText("A fresh deck")).toBeVisible();
-  await expect(async () => {
-    const mine = await page.getByTestId("sy-bar").getByText("Your turn").count();
-    const theirs = await sam.getByTestId("sy-bar").getByText("Your turn").count();
-    expect(mine + theirs).toBe(1);
-  }).toPass({ timeout: 15_000 });
+  // (#84 step 4: the first turn after that is suitYourself61's, the smoke test in every browser and the real-speed
+  // game in Chrome.)
   await context.close();
 });
 

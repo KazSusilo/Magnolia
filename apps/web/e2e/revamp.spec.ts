@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, startPhotobooth, test } from "./fixtures";
 
 /**
  * #30 the new look, in real browsers (tests written from docs/specs/30-ui-revamp.md before the code): two people,
@@ -19,45 +19,10 @@ async function together(
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   return { code, sam };
 }
-const panel = (p: Page) => p.getByTestId("pick-panel");
-
-test.describe("#30 P15: each of you picks", () => {
-  // Changed by #30 P22 (round 2): with only the Photobooth available you can't pick differently any more (Coming
-  // soon isn't pickable), so "Go to Sam's pick" is covered by the unit tests (revamp30, RoomView.lobby).
-  test("both dots on the Photobooth; nothing Coming soon (#83); Ready together starts it (changed by #32 P2: Questions is now Word Chain)", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await together(page, browser);
-    await expect(panel(page)).toContainText("You both picked");
-    // (#61: Suit Yourself takes Word Chain's place in the lobby; Doodle was the Coming soon one until #83 made it
-    // live. Coming soon not being pickable is the unit tests' now: revamp30.test.tsx's own list.)
-    await expect(sam.page.getByRole("radio", { name: /coming soon/ })).toHaveCount(0);
-    await expect(sam.page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-    }
-    await sam.context.close();
-  });
-
-  test("P14: the list and the panel are the same height, and the lobby fits at 1280 × 800", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await together(page, browser);
-    const list = await page.getByTestId("pick-list").boundingBox();
-    const box = await panel(page).boundingBox();
-    expect(Math.abs(list!.height - box!.height)).toBeLessThanOrEqual(2);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
-    ).toBe(true);
-    await sam.context.close();
-  });
-});
+// #30 P15 (changed by #30 P22, round 2: with only the Photobooth available you can't pick differently any more, so "Go
+// to Sam's pick" is covered by the unit tests, revamp30 and RoomView.lobby). (#84 step 4: both dots on the Photobooth,
+// nothing Coming soon, Ready together starting it (P15), and the list and panel the same height with the lobby
+// fitting (P14) are polish32's P10, P11 test and lobby67's at 1280 × 800.)
 
 test.describe("#30 P7: the room code is the copy button", () => {
   test("pressing the link icon copies the room link and says Link copied; the code copies the code (changed by #32 P43)", async ({
@@ -81,7 +46,7 @@ test.describe("#30 P7: the room code is the copy button", () => {
 });
 
 test.describe("#30 P11: local time", () => {
-  test("each sees the other's local time once turned on; switching yours off hides it on both (changed by #32 P7: off until you turn it on)", async ({
+  test("each sees the other's local time once turned on; switching yours off hides it on both (changed by #32 P7: off until you turn it on); only in the lobby, not on Layout (P30)", async ({
     browser,
   }) => {
     const alexContext = await browser.newContext({ timezoneId: "America/Toronto" });
@@ -114,6 +79,13 @@ test.describe("#30 P11: local time", () => {
     await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
     await sam.page.getByRole("switch", { name: /Show my local time/ }).click();
     await expect(samsTime).toHaveCount(0);
+    // #30 P30 (#84 step 4: from round2's own test): the local time only in the lobby, not on Layout.
+    await sam.page.keyboard.press("Escape");
+    await expect(
+      sam.page.getByTestId("partner-tile").getByTitle("Alex's local time"),
+    ).toBeVisible();
+    await startPhotobooth(page, sam.page);
+    for (const p of [page, sam.page]) await expect(p.getByTitle(/local time/)).toHaveCount(0);
     await sam.context.close();
     await alexContext.close();
   });

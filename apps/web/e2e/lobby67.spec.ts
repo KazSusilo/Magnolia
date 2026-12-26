@@ -50,48 +50,41 @@ async function spare(p: Page): Promise<number> {
   });
 }
 
-test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", () => {
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 1440, height: 900 },
-    { width: 1920, height: 1080 },
-  ]) {
-    test(`${size.width} × ${size.height}, together: the tabs and Random on their row; the page no taller than the window`, async ({
-      page,
-      browser,
-    }, info) => {
-      test.skip(info.project.name === "iphone", "a laptop's sizes");
-      const { context } = await together(page, browser, size);
-      await expect(page.getByRole("tablist")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Random" })).toBeVisible();
-      await expect(
-        page.getByTestId("pick-panel").getByRole("button", { name: "Random" }),
-      ).toHaveCount(0);
-      // (Random on the same row as the tabs, at its right end, above the list and the panel.)
-      const tabs = (await page.getByRole("tablist").boundingBox())!;
-      const random = (await page.getByRole("button", { name: "Random" }).boundingBox())!;
-      const list = await box(page, "pick-list");
-      const panel = await box(page, "pick-panel");
-      expect(Math.abs(random.y + random.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThan(4);
-      expect(random.y + random.height).toBeLessThanOrEqual(list.y);
-      expect(Math.abs(random.x + random.width - (panel.x + panel.width))).toBeLessThan(2);
-      // The mockup's page: up to 90 rem (1,440 px) wide, centred; its top bar 12 px from the top and the sides.
-      const bar = (await page.getByRole("banner").boundingBox())!;
-      const side = Math.max(0, (size.width - 1440) / 2) + 12;
-      expect(Math.abs(bar.x - side)).toBeLessThan(1);
-      expect(Math.abs(bar.width - (Math.min(size.width, 1440) - 24))).toBeLessThan(1);
-      expect(Math.abs(bar.y - 12)).toBeLessThan(1);
-      const h = await height(page);
-      const room = await spare(page);
-      console.log(
-        `#67 at ${size.width} × ${size.height}: page ${h.page} of ${h.window}; the lobby ${h.window - room} tall`,
-      );
-      expect(h.page).toBeLessThanOrEqual(h.window);
-      expect(room).toBeGreaterThanOrEqual(0);
-      await context.close();
-    });
-  }
+/** #67 P2 at a laptop's size, together: the tabs and Random on their row; the page no taller than the window. */
+async function tabsRowAndFits(page: Page, size: { width: number; height: number }) {
+  await expect(page.getByRole("tablist")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Random" })).toBeVisible();
+  await expect(page.getByTestId("pick-panel").getByRole("button", { name: "Random" })).toHaveCount(
+    0,
+  );
+  // (Random on the same row as the tabs, at its right end, above the list and the panel.)
+  const tabs = (await page.getByRole("tablist").boundingBox())!;
+  const random = (await page.getByRole("button", { name: "Random" }).boundingBox())!;
+  const list = await box(page, "pick-list");
+  const panel = await box(page, "pick-panel");
+  expect(Math.abs(random.y + random.height / 2 - (tabs.y + tabs.height / 2))).toBeLessThan(4);
+  expect(random.y + random.height).toBeLessThanOrEqual(list.y);
+  expect(Math.abs(random.x + random.width - (panel.x + panel.width))).toBeLessThan(2);
+  // The mockup's page: up to 90 rem (1,440 px) wide, centred; its top bar 12 px from the top and the sides.
+  const bar = (await page.getByRole("banner").boundingBox())!;
+  const side = Math.max(0, (size.width - 1440) / 2) + 12;
+  expect(Math.abs(bar.x - side)).toBeLessThan(1);
+  expect(Math.abs(bar.width - (Math.min(size.width, 1440) - 24))).toBeLessThan(1);
+  expect(Math.abs(bar.y - 12)).toBeLessThan(1);
+  const h = await height(page);
+  const room = await spare(page);
+  console.log(
+    `#67 at ${size.width} × ${size.height}: page ${h.page} of ${h.window}; the lobby ${h.window - room} tall`,
+  );
+  expect(h.page).toBeLessThanOrEqual(h.window);
+  expect(room).toBeGreaterThanOrEqual(0);
+}
+/** P2's sizes (#84 step 4: checked inside P3's tests). */
+const P2_SIZES = ["1280×800", "1440×900", "1920×1080"];
 
+test.describe("P2: the tabs' row, and the whole lobby fits with no scrolling", () => {
+  // (#84 step 4: the tabs' row and the page's fit, at 1280 × 800, 1440 × 900 and 1920 × 1080 together, are checked in
+  // P3's tests at those sizes, the same two-person lobby: `tabsRowAndFits`.)
   test("1280 × 800: the cameras as big as the rest allows (under 1 rem to spare); alone it fits too", async ({
     page,
     browser,
@@ -152,7 +145,8 @@ test.describe("P3: the cards as wide as the cameras", () => {
     { width: 1600, height: 900 },
     { width: 1920, height: 1080 },
   ]) {
-    test(`${size.width} × ${size.height}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short`, async ({
+    const p2 = P2_SIZES.includes(`${size.width}×${size.height}`);
+    test(`${size.width} × ${size.height}: the list and panel as wide as the cameras, never under 1,024 px; no name cut short${p2 ? "; P2: the tabs and Random on their row, the page no taller than the window" : ""}`, async ({
       page,
       browser,
     }, info) => {
@@ -195,6 +189,7 @@ test.describe("P3: the cards as wide as the cameras", () => {
           spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
         );
       expect(cut).toEqual([]);
+      if (p2) await tabsRowAndFits(page, size);
       await context.close();
     });
   }

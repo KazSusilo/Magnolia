@@ -20,6 +20,10 @@ test.describe("home page", () => {
     // Chain's place; by #66: Dialed In is live; by #83: Doodle, the last one, is live).
     await expect(page.getByText("Word Chain", { exact: true })).toHaveCount(0);
     await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(0);
+    // Every card is a link now (changed by #32 P2: Draw Together is Doodle; by #83: Doodle is live, to /doodle; a
+    // Coming soon card's not being a link is the unit tests', ActivityCard.test.tsx). (#84 step 4: was its own test.)
+    await expect(page.getByRole("main").getByRole("link")).toHaveCount(6);
+    await expect(page.getByRole("link", { name: /doodle/i })).toHaveAttribute("href", "/doodle");
   });
 
   test("Photobooth card opens the photobooth page", async ({ page }) => {
@@ -30,14 +34,6 @@ test.describe("home page", () => {
 
     await page.getByRole("link", { name: /all activities/i }).click();
     await expect(page).toHaveURL(/\/$/);
-  });
-
-  test("every card is a link now (changed by #32 P2: Draw Together is Doodle; by #83: Doodle is live, to /doodle; a Coming soon card's not being a link is the unit tests', ActivityCard.test.tsx)", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await expect(page.getByRole("main").getByRole("link")).toHaveCount(6);
-    await expect(page.getByRole("link", { name: /doodle/i })).toHaveAttribute("href", "/doodle");
   });
 
   test("lays out in 2 columns on a phone", async ({ page }) => {
@@ -65,6 +61,15 @@ test.describe("home page", () => {
     for (const box of boxes.slice(4)) expect(box!.y).toBeCloseTo(boxes[3]!.y, 0); // the second: 3
     expect(boxes[3]!.y).toBeGreaterThan(boxes[0]!.y);
     for (const i of [1, 2, 4, 5]) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x); // side by side, in order
+    // (#84 step 4: from the games' own "goes live" home tests, live66, live73 and live83.) Each column lines up, and
+    // the cards are in their order, each with its line: Dialed In fourth, Stacked fifth, Doodle sixth.
+    for (const i of [0, 1, 2]) expect(Math.abs(boxes[i]!.x - boxes[i + 3]!.x)).toBeLessThan(2);
+    await expect(cards.nth(3)).toContainText("Dialed In");
+    await expect(cards.nth(4)).toContainText("Stacked");
+    await expect(cards.nth(4)).toContainText("A counting game that piles on the pressure");
+    await expect(cards.nth(5)).toContainText("Doodle");
+    await expect(cards.nth(5)).toContainText("Draw on the same canvas to your heart's content");
+    await expect(cards.nth(5).getByRole("link")).toHaveAttribute("href", "/doodle");
   });
 
   test("#01 P7: opening the home page sends no requests to any other host (e.g. Google Fonts)", async ({

@@ -37,25 +37,7 @@ async function together(page: Page, browser: import("@playwright/test").Browser)
 }
 
 test.describe("#20 the lobby", () => {
-  test("P1, P3: you both start in the lobby; both press Ready: you're both on the Photobooth's Layout (changed by #32 W, P12: 'Waiting for Sam', 'Alex selected Photobooth')", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await together(page, browser);
-    for (const p of [page, sam.page]) await expect(lobbyHeading(p)).toBeVisible();
-    await page.getByRole("button", { name: "Ready" }).click();
-    await expect(page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Sam");
-    await expect(sam.page.getByRole("status", { name: "Ready" })).toHaveText(
-      "Alex selected Photobooth",
-    );
-    await sam.page.getByRole("button", { name: "Ready" }).click();
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-      await expect(lobbyHeading(p)).toHaveCount(0);
-    }
-    await sam.context.close();
-  });
-
+  // (#84 step 4: P1, P3, both starting in the lobby and both Ready taking you to Layout, are polish32's P10, P11.)
   test("P4: bigger cameras in the lobby at 1280 × 800 (today 375 wide): the same alone and together, no scrolling (changed by #67 P2: the tabs' row's height shorter, about 405 wide; by #73: a sixth game, about 389 wide)", async ({
     page,
     browser,

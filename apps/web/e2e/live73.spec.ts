@@ -15,28 +15,7 @@ const fits = (p: Page) =>
 const ABOUT =
   "See a stack of cubes for a moment, then count them from memory, ignore the distractions, quickest and closest wins";
 
-test("P15: the home page: six cards, at most 4 a row, split evenly (3 and 3), Stacked fifth, Doodle sixth", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const cards = page.getByRole("list").first().getByRole("listitem");
-  await expect(cards).toHaveCount(6);
-  const boxes = await Promise.all(
-    [0, 1, 2, 3, 4, 5].map(async (i) => (await cards.nth(i).boundingBox())!),
-  );
-  const top = (i: number) => Math.round(boxes[i]!.y);
-  expect([top(1), top(2)].every((y) => y === top(0))).toBe(true);
-  expect([top(4), top(5)].every((y) => y === top(3))).toBe(true);
-  expect(top(3)).toBeGreaterThan(top(0));
-  // (Each column lines up: 3 and 3.)
-  for (const i of [0, 1, 2]) expect(Math.abs(boxes[i]!.x - boxes[i + 3]!.x)).toBeLessThan(2);
-  await expect(cards.nth(4)).toContainText("Stacked");
-  await expect(cards.nth(4)).toContainText("A counting game that piles on the pressure");
-  await expect(cards.nth(5)).toContainText("Doodle");
-  // (#83: live.)
-  await expect(cards.nth(5)).not.toContainText("Coming soon");
-});
-
+// (#84 step 4: the home page's grid is home.spec's, at 1280 px in every browser.)
 test("P15–P17: from the home page's card to its page; a room made there starts on Stacked for both, and plays", async ({
   page,
   browser,

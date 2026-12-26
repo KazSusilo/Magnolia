@@ -18,13 +18,7 @@ async function settled(page: Page) {
 }
 
 test.describe("photobooth lobby", () => {
-  test("home page card opens the lobby", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("link", { name: /photobooth/i }).click();
-    await expect(page).toHaveURL(/\/photobooth$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Photobooth" })).toBeVisible();
-  });
-
+  // (#84 step 4: the home page's card opening the lobby is home.spec's "Photobooth card opens the photobooth page".)
   test("create a booth: name is remembered and you land in your new room (changed by #32 P8: your tag shows just your name)", async ({
     page,
   }) => {
@@ -63,19 +57,7 @@ test.describe("photobooth lobby", () => {
     await expect(page).toHaveURL(/\/photobooth\?action=join$/);
   });
 
-  test("join explains a bad code instead of navigating (changed by #32 P6, P39: 'No room with that code')", async ({
-    page,
-  }) => {
-    await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a room" });
-    await dialog.getByLabel("Room code").fill("abc");
-    await dialog.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(
-      dialog.getByText("No room with that code, check with your partner", { exact: true }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/photobooth\?action=join$/);
-  });
-
+  // (#84 step 4: a short code's message is BoothDialogs.test.tsx's; the dialog's message in a browser, the test above.)
   test("Back button and Esc close the pop-up without leaving the lobby", async ({ page }) => {
     await page.goto("/photobooth");
     await page.getByRole("button", { name: /^join/i }).click();

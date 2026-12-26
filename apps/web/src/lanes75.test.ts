@@ -55,17 +55,28 @@ function laneProblems(listed: Listed[], live: string[]): string[] {
   return problems;
 }
 
-/** #84 P9: the only tests that run in Chrome alone without being a game's long test (@chrome). */
+/**
+ * #84 P9: the only tests that run in Chrome alone without being a game's long test (@chrome): Random's two landing
+ * rolls; and (#84 P8, step 4) a booth that's full, the wrong-code lockout, the tab title, and the plain requests
+ * (redirects, 404, headers), each the room's or the server's decision, with nothing a browser draws differently.
+ */
 const CHROME_ONLY = [
   /^live66\.spec\.ts .*P19: in the lobby, Random can land on it/,
   /^live73\.spec\.ts .*P17: .*Random in Versus can land on it/,
+  /^rooms\.spec\.ts a third person is told the booth is full$/,
+  /^rooms\.spec\.ts counts down, then blocks for 15 minutes/,
+  /^rooms\.spec\.ts #12 P6 \(#25 P8\): in a room the tab title is exactly/,
+  /^rooms\.spec\.ts P6: the old link's redirect is permanent/,
+  /^rooms\.spec\.ts P6 \(attack\): an old link can't send you anywhere else/,
+  /^deploy44\.spec\.ts a page that doesn't exist is the site's own 'not found' \(404\)$/,
+  /^deploy44\.spec\.ts \/(photobooth|room\/ABCDEF)?: no framing, no referrer/,
 ];
 /** #84 P9: the roll's display, still in every browser (and on the iPhone at its size). */
 const ROLL_SHOWN = /^live58\.spec\.ts P15: Random: the panel keeps the pick until the roll lands$/;
 
 /**
  * #84 P8, P9, P10: what else is wrong with the lanes. Firefox and Safari run the same tests; Chrome runs all of them
- * and its own (@game, @chrome); @chrome is only Random's two "can land on it" rolls, and the roll's display runs
+ * and its own (@game, @chrome); @chrome is only the Chrome-only list (CHROME_ONLY), and the roll's display runs
  * everywhere; the iPhone runs what Safari runs, except a laptop-size file's tests that aren't @smoke or @phone.
  * `laptopFiles`: the files that set `test.use(laptopSize)`.
  */
@@ -90,7 +101,7 @@ function sizeProblems(listed: Listed[], laptopFiles: string[]): string[] {
     const chromeOnly = tags.includes("game") || tags.includes("chrome");
     if (!chromeOnly && !firefox.has(i)) problems.push(`${i}: in Chrome only, untagged`);
     if (tags.includes("chrome") && !CHROME_ONLY.some((r) => r.test(i)))
-      problems.push(`${i}: @chrome, but not one of Random's landing rolls`);
+      problems.push(`${i}: @chrome, but not on the Chrome-only list`);
   }
   for (const r of CHROME_ONLY)
     if (![...chromium].some((i) => r.test(i))) problems.push(`no Chrome test matches ${r}`);
@@ -203,7 +214,7 @@ const laptopFiles = () =>
     .filter((f) => /^test\.use\(laptopSize\);/m.test(readFileSync(join(E2E, f), "utf8")));
 
 describe("#84 P3, P8–P10: retries, Chrome-only tests and the iPhone's size, as Playwright runs them", () => {
-  it("positive: the same tests in Firefox and Safari; Chrome-only only by @game or Random's two rolls; the iPhone has Safari's minus the laptop-size ones, but their smoke tests", () => {
+  it("positive: the same tests in Firefox and Safari; Chrome-only only by @game or the Chrome-only list; the iPhone has Safari's minus the laptop-size ones, but their smoke tests", () => {
     const files = laptopFiles();
     // (The 23 files that set a 1280 × 800 window, and no other way of setting it at the top of a file.)
     expect(files.length).toBe(23);
@@ -267,6 +278,18 @@ describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {
       "chromium",
       ["chrome"],
     ),
+    // (#84 step 4: the rest of the Chrome-only list.)
+    ...[
+      ["rooms.spec.ts", "a third person is told the booth is full"],
+      ["rooms.spec.ts", "counts down, then blocks for 15 minutes (even a correct code)"],
+      ["rooms.spec.ts", '#12 P6 (#25 P8): in a room the tab title is exactly "Room · Magnolia"'],
+      ["rooms.spec.ts", "P6: the old link's redirect is permanent (301)"],
+      ["rooms.spec.ts", "P6 (attack): an old link can't send you anywhere else"],
+      ["deploy44.spec.ts", "a page that doesn't exist is the site's own 'not found' (404)"],
+      ["deploy44.spec.ts", "/: no framing, no referrer, camera and mic only here"],
+      ["deploy44.spec.ts", "/photobooth: no framing, no referrer, camera and mic only here"],
+      ["deploy44.spec.ts", "/room/ABCDEF: no framing, no referrer, camera and mic only here"],
+    ].map(([file, title]) => t(file!, title!, "chromium", ["chrome"])),
     ...everywhere("home.spec.ts", "a page"),
     ...everywhere("lobby.spec.ts", "laptop only", [], NOT_PHONE),
     ...everywhere("lobby.spec.ts", "a smoke", ["smoke"]),
@@ -308,14 +331,14 @@ describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {
     ]);
   });
 
-  it("negative: a test dropped to Chrome only without a tag, or @chrome on anything but Random's two rolls, fails", () => {
+  it("negative: a test dropped to Chrome only without a tag, or @chrome on anything not on the Chrome-only list, fails", () => {
     const chromeOnly = fine.filter((x) => !(x.title === "a page" && x.project !== "chromium"));
     expect(sizeProblems(chromeOnly, laptop)).toEqual([
       "home.spec.ts a page: in Chrome only, untagged",
     ]);
     expect(
       sizeProblems([...fine, t("home.spec.ts", "something else", "chromium", ["chrome"])], laptop),
-    ).toEqual(["home.spec.ts something else: @chrome, but not one of Random's landing rolls"]);
+    ).toEqual(["home.spec.ts something else: @chrome, but not on the Chrome-only list"]);
   });
 
   it("negative: Random's roll display missing from a browser fails; a landing roll gone from Chrome fails", () => {

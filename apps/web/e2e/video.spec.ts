@@ -74,15 +74,7 @@ test.describe("video call", { tag: "@media" }, () => {
     test.setTimeout(60_000);
   });
 
-  test("both turn their cameras on: each sees the other", async ({ page, browser }) => {
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await turnOnCamera(page);
-    await turnOnCamera(sam.page);
-    await expectPlaying(page, "partner-video");
-    await expectPlaying(sam.page, "partner-video");
-    await sam.context.close();
-  });
-
+  // (#84 step 4: both cameras on, each seeing the other, is checked by the next test and by the photobooth one below.)
   test("both cameras on: each gets the other's sound as well as video", async ({
     page,
     browser,
@@ -471,11 +463,9 @@ test.describe("camera problems (every browser)", () => {
     }, errorName);
   }
 
-  const cases: Array<[string, RegExp]> = [
-    ["NotAllowedError", /Camera access is blocked/],
-    ["NotFoundError", /couldn't find a camera/],
-    ["NotReadableError", /camera is busy/],
-  ];
+  // (#84 step 4: the other errors, NotFoundError and NotReadableError, run the same alert and Try again here; their
+  // words are media.test.ts's and CallTiles.test.tsx's.)
+  const cases: Array<[string, RegExp]> = [["NotAllowedError", /Camera access is blocked/]];
   for (const [error, message] of cases) {
     test(`${error}: explains what to do, and Try again works once it's fixed`, async ({ page }) => {
       await pretendCamera(page, error);

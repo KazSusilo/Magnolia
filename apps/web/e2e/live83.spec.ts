@@ -41,26 +41,7 @@ async function partner(browser: Browser, code: string, viewport = { width: 1280,
 }
 const doodlePick = (p: Page) => p.getByRole("radio", { name: /^Doodle/ });
 
-test("P25: the home page: six cards, 3 and 3, Doodle sixth, live, linking to /doodle", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const cards = page.getByRole("list").first().getByRole("listitem");
-  await expect(cards).toHaveCount(6);
-  const boxes = await Promise.all(
-    [0, 1, 2, 3, 4, 5].map(async (i) => (await cards.nth(i).boundingBox())!),
-  );
-  const top = (i: number) => Math.round(boxes[i]!.y);
-  expect([top(1), top(2)].every((y) => y === top(0))).toBe(true);
-  expect([top(4), top(5)].every((y) => y === top(3))).toBe(true);
-  expect(top(3)).toBeGreaterThan(top(0));
-  await expect(cards.nth(5)).toContainText("Doodle");
-  await expect(cards.nth(5)).toContainText("Draw on the same canvas to your heart's content");
-  await expect(cards.nth(5)).not.toContainText("Coming soon");
-  await expect(cards.nth(5).getByRole("link")).toHaveAttribute("href", "/doodle");
-  await expect(page.getByText("Coming soon", { exact: true })).toHaveCount(0);
-});
-
+// (#84 step 4: the home page's grid is home.spec's, at 1280 px in every browser.)
 test("P25, P26: from the card to /doodle to Create: a room on Doodle for both, and into its page", async ({
   page,
   browser,

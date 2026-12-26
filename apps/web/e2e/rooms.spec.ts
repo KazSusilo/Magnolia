@@ -150,34 +150,26 @@ test.describe("being in a booth together", () => {
     await sam.context.close();
   });
 
-  test("changing your name updates it for your partner", async ({ page, browser }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+  test(
+    "a third person is told the booth is full",
+    // #84 P8: Chrome only (the room refuses a third person, tested in its own tests; the message is drawn in the same spot every browser already draws in photobooth-lobby).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, "Sam");
+      await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
-    await ownTag(sam.page, "guest").click();
-    // (#30 P10: the tag menu saves as you type; no Enter needed.)
-    await sam.page.getByRole("textbox", { name: "Your name" }).fill("Samantha");
-    await expect(page.getByTestId("room-status")).toHaveText("Samantha is here!");
-    await sam.context.close();
-  });
-
-  test("a third person is told the booth is full", async ({ page, browser }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-
-    const third = await newPerson(browser);
-    await joinBooth(third.page, code, "Extra");
-    await expect(
-      third.page.getByRole("dialog").getByText("This room is already full."),
-    ).toBeVisible();
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    await sam.context.close();
-    await third.context.close();
-  });
+      const third = await newPerson(browser);
+      await joinBooth(third.page, code, "Extra");
+      await expect(
+        third.page.getByRole("dialog").getByText("This room is already full."),
+      ).toBeVisible();
+      await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+      await sam.context.close();
+      await third.context.close();
+    },
+  );
 
   test("opening the booth in a second tab moves you there; the first tab can take it back", async ({
     page,
@@ -214,6 +206,8 @@ test.describe("P1–P3: your name, on your name tag", () => {
     await page.keyboard.type("Lex"); // the name was selected, so this replaces it
     await expect(ownTag(page, "host")).toHaveText("Lex", VISIBLE);
     await expect(samSeesAlex).toContainText("Lex");
+    // (#84 step 4: from the old "changing your name updates it for your partner": the line saying who's here too.)
+    await expect(sam.page.getByTestId("room-status")).toHaveText("Lex is here!");
     // Esc closes the menu (the name stays: it's already saved) and focus goes back to your tag.
     await page.keyboard.press("Escape");
     await expect(box).toHaveCount(0);
@@ -286,43 +280,45 @@ test.describe("P8: a code that leaked: leave and make a new booth", () => {
 });
 
 test.describe("wrong codes", () => {
-  test("counts down, then blocks for 15 minutes (even a correct code) (changed by #32 P6: the new wording, 'tries')", async ({
-    page,
-    browser,
-  }) => {
-    const host = await newPerson(browser);
-    const realCode = await createBooth(host.page, "Alex");
+  test(
+    "counts down, then blocks for 15 minutes (even a correct code) (changed by #32 P6: the new wording, 'tries')",
+    // #84 P8: Chrome only (the countdown and the block are the room's decision, tested in its own tests; the dialog's errors show in every browser in photobooth-lobby).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const host = await newPerson(browser);
+      const realCode = await createBooth(host.page, "Alex");
 
-    await page.goto("/photobooth?action=join");
-    const dialog = page.getByRole("dialog", { name: "Join a room" });
-    const box = dialog.getByLabel("Room code");
-    const join = dialog.getByRole("button", { name: "Join", exact: true });
-    const wrong = ["ZZZZZZ", "ZZZZZY", "ZZZZZX", "ZZZZZW", "ZZZZZV"];
+      await page.goto("/photobooth?action=join");
+      const dialog = page.getByRole("dialog", { name: "Join a room" });
+      const box = dialog.getByLabel("Room code");
+      const join = dialog.getByRole("button", { name: "Join", exact: true });
+      const wrong = ["ZZZZZZ", "ZZZZZY", "ZZZZZX", "ZZZZZW", "ZZZZZV"];
 
-    await box.fill(wrong[0]!);
-    await join.click();
-    await expect(
-      dialog.getByText("No room with that code, check with your partner", { exact: true }),
-    ).toBeVisible();
-    for (const [i, left] of [
-      "\\(3 tries left\\)",
-      "\\(2 tries left\\)",
-      "\\(1 try left\\)",
-    ].entries()) {
-      await box.fill(wrong[i + 1]!);
+      await box.fill(wrong[0]!);
       await join.click();
-      await expect(dialog.getByText(new RegExp(left))).toBeVisible();
-    }
-    await box.fill(wrong[4]!);
-    await join.click();
-    await expect(dialog.getByText(/Too many tries\. Try again in 15 minutes\./)).toBeVisible();
+      await expect(
+        dialog.getByText("No room with that code, check with your partner", { exact: true }),
+      ).toBeVisible();
+      for (const [i, left] of [
+        "\\(3 tries left\\)",
+        "\\(2 tries left\\)",
+        "\\(1 try left\\)",
+      ].entries()) {
+        await box.fill(wrong[i + 1]!);
+        await join.click();
+        await expect(dialog.getByText(new RegExp(left))).toBeVisible();
+      }
+      await box.fill(wrong[4]!);
+      await join.click();
+      await expect(dialog.getByText(/Too many tries\. Try again in 15 minutes\./)).toBeVisible();
 
-    await box.fill(realCode);
-    await join.click();
-    await expect(dialog.getByText(/Too many tries/)).toBeVisible();
-    await expect(page).toHaveURL(/action=join$/);
-    await host.context.close();
-  });
+      await box.fill(realCode);
+      await join.click();
+      await expect(dialog.getByText(/Too many tries/)).toBeVisible();
+      await expect(page).toHaveURL(/action=join$/);
+      await host.context.close();
+    },
+  );
 });
 
 test("P1: your tag fits what it shows (no empty space): your dot, name and pencil, at rest and on hover alike (changed by #30 P9: the tag starts with your colour dot; by #32 P8: just your name; by #36 P6: the pencil always shows)", async ({
@@ -361,26 +357,28 @@ test("P1: your tag fits what it shows (no empty space): your dot, name and penci
 });
 
 test.describe("privacy and names on screen", () => {
-  test('#12 P6 (#25 P8): in a room the tab title is exactly "Room · Magnolia" and never shows the code', async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const bare = code.replace("-", "");
-    await expect(page).toHaveTitle("Room · Magnolia");
+  test(
+    '#12 P6 (#25 P8): in a room the tab title is exactly "Room · Magnolia" and never shows the code',
+    // #84 P8: Chrome only (the title is plain text: nothing for a browser to draw differently).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const bare = code.replace("-", "");
+      await expect(page).toHaveTitle("Room · Magnolia");
 
-    // Still generic once the partner is in (nothing rewrites it later), on both screens.
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
-    for (const p of [page, sam.page]) {
-      await expect(p).toHaveTitle("Room · Magnolia");
-      const title = await p.title();
-      expect(title).not.toContain(code);
-      expect(title).not.toContain(bare);
-    }
-    await sam.context.close();
-  });
+      // Still generic once the partner is in (nothing rewrites it later), on both screens.
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, "Sam");
+      await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+      for (const p of [page, sam.page]) {
+        await expect(p).toHaveTitle("Room · Magnolia");
+        const title = await p.title();
+        expect(title).not.toContain(code);
+        expect(title).not.toContain(bare);
+      }
+      await sam.context.close();
+    },
+  );
 
   test("#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs (changed by #32 P8: your tag shows just the name)", async ({
     page,
@@ -407,11 +405,7 @@ test.describe("privacy and names on screen", () => {
 });
 
 test.describe("#25 P5, P6: room links", () => {
-  test("P5: a new room's page is /room/CODE", async ({ page }) => {
-    await createBooth(page, "Alex"); // (checks the address is /room/CODE)
-    await expect(page).toHaveURL(/\/room\/[A-Z0-9]{6}$/);
-  });
-
+  // (#84 step 4: P5, a new room's page is /room/CODE, is checked by createBooth in nearly every test.)
   test("P6: an old /photobooth/CODE link (lowercase, with the dash) takes you to /room/CODE, into the room", async ({
     page,
     browser,
@@ -424,16 +418,18 @@ test.describe("#25 P5, P6: room links", () => {
     await sam.context.close();
   });
 
-  test("P6: the old link's redirect is permanent (301, changed by #44: Cloudflare's rule), to /room/CODE, tidied by the room page", async ({
-    request,
-    page,
-  }) => {
-    const res = await request.get("/photobooth/abc-def", { maxRedirects: 0 });
-    expect(res.status()).toBe(301);
-    expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/room/abc-def");
-    await page.goto("/photobooth/abc-def");
-    await expect(page).toHaveURL(/\/room\/ABCDEF$/);
-  });
+  test(
+    "P6: the old link's redirect is permanent (301, changed by #44: Cloudflare's rule), to /room/CODE, tidied by the room page",
+    // #84 P8: Chrome only (a redirect is Cloudflare's, the same for every browser).
+    { tag: "@chrome" },
+    async ({ request, page }) => {
+      const res = await request.get("/photobooth/abc-def", { maxRedirects: 0 });
+      expect(res.status()).toBe(301);
+      expect(new URL(res.headers()["location"]!, "http://x").pathname).toBe("/room/abc-def");
+      await page.goto("/photobooth/abc-def");
+      await expect(page).toHaveURL(/\/room\/ABCDEF$/);
+    },
+  );
 
   test("P6 (negative): a malformed old link: the 'doesn't look right' page (changed by #44: at /room/<what you opened>)", async ({
     page,
@@ -448,25 +444,28 @@ test.describe("#25 P5, P6: room links", () => {
     await expect(page).toHaveURL(/\/room\/nope$/);
   });
 
-  test("P6 (attack): an old link can't send you anywhere else (only ever to /room/ on this site)", async ({
-    request,
-  }) => {
-    for (const path of [
-      "/photobooth/%2F%2Fevil.example",
-      "/photobooth/..%2F..%2Fx",
-      "/photobooth/ABCDEF%3Fx=1",
-    ]) {
-      const res = await request.get(path, { maxRedirects: 0 });
-      const to = res.headers()["location"];
-      // (Changed by #44: Cloudflare's rule keeps what came after /photobooth/; the room page then shows "doesn't
-      // look right". Still never another site.)
-      if (to) {
-        const url = new URL(to, "http://x");
-        expect(url.host).toBe("x");
-        expect(url.pathname.startsWith("/room/")).toBe(true);
-      } else expect(res.status()).toBe(200);
-    }
-  });
+  test(
+    "P6 (attack): an old link can't send you anywhere else (only ever to /room/ on this site)",
+    // #84 P8: Chrome only (plain requests, no browser).
+    { tag: "@chrome" },
+    async ({ request }) => {
+      for (const path of [
+        "/photobooth/%2F%2Fevil.example",
+        "/photobooth/..%2F..%2Fx",
+        "/photobooth/ABCDEF%3Fx=1",
+      ]) {
+        const res = await request.get(path, { maxRedirects: 0 });
+        const to = res.headers()["location"];
+        // (Changed by #44: Cloudflare's rule keeps what came after /photobooth/; the room page then shows "doesn't
+        // look right". Still never another site.)
+        if (to) {
+          const url = new URL(to, "http://x");
+          expect(url.host).toBe("x");
+          expect(url.pathname.startsWith("/room/")).toBe(true);
+        } else expect(res.status()).toBe(200);
+      }
+    },
+  );
 });
 
 test.describe("#75 Decision 6: a rename held up on the way", () => {

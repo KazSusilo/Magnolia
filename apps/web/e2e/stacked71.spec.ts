@@ -296,16 +296,7 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
       await sam.context.close();
     },
   );
-
-  test(
-    "P10-P14: a round on both screens, 3-2-1 to its reveal, then Next into the next one; fits",
-    { tag: "@game" },
-    async ({ page, browser }) => {
-      const { sam } = await inStacked(page, browser);
-      await wholeGame(page, sam.page, 1);
-      await sam.context.close();
-    },
-  );
+  // (#84 step 4: one round then Next is the whole game's first round above, the same code.)
 });
 
 test.describe("#71 Stacked, on the fast clock (#75 P3)", { tag: "@stacked" }, () => {

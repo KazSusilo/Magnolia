@@ -26,21 +26,7 @@ const tiles = (p: Page) =>
     ),
   );
 
-test("P23: the panel has more room than the list; same height; the lobby fits", async ({
-  page,
-  browser,
-}) => {
-  const sam = await together(page, browser);
-  const list = await box(page, "pick-list");
-  const panel = await box(page, "pick-panel");
-  expect(panel.width).toBeGreaterThan(list.width);
-  expect(Math.abs(panel.height - list.height)).toBeLessThanOrEqual(2);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
-    true,
-  );
-  await sam.context.close();
-});
-
+// (#84 step 4: P23 is polish32's P10, P11 test: the panel wider than the list, the same height; the fit, lobby67's.)
 test("P24: Layout like the lobby: cameras on top, the list left, a preview of the card right", async ({
   page,
   browser,
@@ -64,7 +50,7 @@ test("P24: Layout like the lobby: cameras on top, the list left, a preview of th
   await sam.context.close();
 });
 
-test("P25: Get ready: cameras centred, never overlapping; the photos on their right; the controls centred under them", async ({
+test("P25: Get ready: cameras centred, never overlapping; the photos on their right; the controls centred under them; P41: the slots on the frame's left, everything fits 1280 × 800", async ({
   page,
   browser,
 }) => {
@@ -84,6 +70,12 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   expect(photos.x + photos.width).toBeLessThanOrEqual(camsLeft + 1);
   // No sideways scrolling (#30 P21), with the 4-cut's 6 photo slots.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // #30 P41 (#84 step 4: from round3's own test): the slots on the frame's left, and everything fits 1280 × 800.
+  const frame = await box(page, "photo-frame");
+  expect(photos.x + photos.width).toBeLessThanOrEqual(frame.x + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
+    true,
+  );
   const controls = await box(page, "shoot-controls");
   expect(controls.y).toBeGreaterThanOrEqual(Math.max(a!.bottom, b!.bottom));
   // The main button (Ready) exactly under the cameras' centre (the row is symmetric about it).
@@ -95,18 +87,4 @@ test("P25: Get ready: cameras centred, never overlapping; the photos on their ri
   await sam.context.close();
 });
 
-test("P30: the local time only in the lobby (not on Layout) (changed by #32 P7: Sam turns it on first)", async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext({ timezoneId: "Asia/Seoul" });
-  const page = await ctx.newPage();
-  const sam = await together(page, browser);
-  await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
-  await sam.page.getByRole("switch", { name: /Show my local time/ }).click();
-  await sam.page.keyboard.press("Escape");
-  await expect(page.getByTestId("partner-tile").getByTitle(/local time/)).toBeVisible();
-  await startPhotobooth(page, sam.page);
-  await expect(page.getByTitle(/local time/)).toHaveCount(0);
-  await sam.context.close();
-  await ctx.close();
-});
+// (#84 step 4: P30, the local time only in the lobby, is revamp's #30 P11 test.)

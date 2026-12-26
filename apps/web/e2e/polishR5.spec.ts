@@ -71,7 +71,7 @@ async function whilePressed(page: Page, l: Locator, check: () => Promise<unknown
 }
 const settles = <T>(read: () => Promise<T>) => expect.poll(read, { timeout: 2_000 });
 
-test("P1: the resting halo is the same pastel ring in dark mode as in light", async ({
+test("P1: the resting halo is the same pastel ring in dark mode as in light; P8: Layout's previews stay white in dark mode", async ({
   page,
   browser,
 }) => {
@@ -84,6 +84,11 @@ test("P1: the resting halo is the same pastel ring in dark mode as in light", as
   const darkPartner = await together(page2, browser, { inDark: true });
   await expect(page2.locator("html")).toHaveClass(/dark/);
   expect(await css(page2.getByTestId("self-tile"), "box-shadow")).toBe(lightHalo);
+  // P8 (#84 step 4: was its own test): Layout's previews stay white in dark mode (changed after trying it).
+  for (const p of [page2, darkPartner.page]) await p.getByRole("button", { name: "Ready" }).click();
+  await expect(page2.getByRole("heading", { name: "Choose layout" })).toBeVisible();
+  const sketch = page2.locator("[data-layout-sketch]").first();
+  expect(await css(sketch, "background-color")).toBe("rgb(255, 255, 255)");
   await darkPartner.context.close();
   await other.close();
 });
@@ -134,18 +139,6 @@ test("P4, P5, P6: the pencil always shows; your tag lifts 2 px; a colour shrinks
     await still(blue); // (#84: any fade finished; was a fixed 300 ms)
     expect(await css(blue, "filter")).toBe("none");
   }
-  await sienna.context.close();
-});
-
-test("P8: Layout's previews stay white in dark mode (changed after trying it)", async ({
-  page,
-  browser,
-}) => {
-  const sienna = await together(page, browser, { inDark: true });
-  for (const p of [page, sienna.page]) await p.getByRole("button", { name: "Ready" }).click();
-  await expect(page.getByRole("heading", { name: "Choose layout" })).toBeVisible();
-  const sketch = page.locator("[data-layout-sketch]").first();
-  expect(await css(sketch, "background-color")).toBe("rgb(255, 255, 255)");
   await sienna.context.close();
 });
 
@@ -344,21 +337,22 @@ test(
   // (The iPhone lane no longer runs this file's laptop-size tests, whose hover checks had this touch branch.)
   { tag: "@phone" },
   async ({ page }) => {
-    await createBooth(page, "Noah");
+    // (#84 step 4: with a mouse this was P4, P5, P6's hover checks again, so it runs on a touchscreen only; it stays
+    // listed in every browser, so the lane check still holds. The check below fails if the iPhone ever has a mouse.)
     const hasMouse = await mouse(page);
     expect(hasMouse).toBe(test.info().project.name !== "iphone");
+    test.skip(hasMouse, "With a mouse: the hover checks in P4, P5, P6 above");
+    await createBooth(page, "Noah");
     const touch = async (l: Locator) => {
-      if (hasMouse) await l.hover();
-      else await l.tap();
+      await l.tap();
       await still(l);
     };
     const tag = page.getByRole("button", { name: /edit your name and colour/ });
     await touch(tag);
-    expect(await css(tag, "transform")).toBe(hasMouse ? "matrix(1, 0, 0, 1, 0, -2)" : "none");
-    if (hasMouse) await tag.click();
+    expect(await css(tag, "transform")).toBe("none");
     const lime = page.getByRole("radio", { name: /Lime/ });
     await expect(lime).toBeVisible();
     await touch(lime);
-    expect(await css(lime, "filter")).toBe(hasMouse ? "brightness(0.95)" : "none");
+    expect(await css(lime, "filter")).toBe("none");
   },
 );

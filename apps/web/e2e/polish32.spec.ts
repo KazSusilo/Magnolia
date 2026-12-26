@@ -26,13 +26,28 @@ async function together(
   return sienna;
 }
 
-test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; list and panel the same height", async ({
+test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; list and panel the same height, the panel wider (#30 P23); both start in the lobby, Ready together starts the Photobooth (#20 P1, P3; #30 P15)", async ({
   page,
   browser,
 }) => {
   const sienna = await together(page, browser);
+  // (#84 step 4: from lobby.spec's #20 P1, P3 and revamp's #30 P15.) You both start in the lobby, both on the
+  // Photobooth; nothing is Coming soon (#83: Doodle live, not disabled).
+  const lobbyHeading = (p: Page) => p.getByRole("heading", { name: "What shall we do?" });
+  for (const p of [page, sienna.page]) await expect(lobbyHeading(p)).toBeVisible();
+  await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
+  await expect(sienna.page.getByRole("radio", { name: /coming soon/ })).toHaveCount(0);
+  await expect(sienna.page.getByRole("radio", { name: /^Doodle/ })).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await sienna.page.getByRole("button", { name: "Ready" }).click();
   await expect(page.getByText("Sienna selected Photobooth")).toBeVisible();
+  // (changed by #32 W, P12: 'Waiting for Sam', 'Alex selected Photobooth')
+  await expect(sienna.page.getByRole("status", { name: "Ready" })).toHaveText("Waiting for Noah");
+  await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
+    "Sienna selected Photobooth",
+  );
   const items = page.getByRole("radiogroup").getByRole("radio");
   const n = await items.count();
   // Five since #65: Photobooth, Colour Match, Suit Yourself, Dialed In (the tests' preview switch, #63 P19), Doodle;
@@ -60,6 +75,14 @@ test("P10, P11: the lobby's list is evenly spaced; the gap under Ready matches; 
   const list = await box(page, page.getByTestId("pick-list"));
   const panel = await box(page, page.getByTestId("pick-panel"));
   expect(Math.abs(list.height - panel.height)).toBeLessThanOrEqual(1);
+  // #30 P23 (#84 step 4: from round2's own test): the panel has more room than the list.
+  expect(panel.width).toBeGreaterThan(list.width);
+  // Both press Ready: you're both on the Photobooth's Layout, out of the lobby.
+  await page.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, sienna.page]) {
+    await expect(p.getByRole("heading", { name: "Choose layout" })).toBeVisible();
+    await expect(lobbyHeading(p)).toHaveCount(0);
+  }
   await sienna.context.close();
 });
 

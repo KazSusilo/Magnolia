@@ -856,6 +856,14 @@ the camera lane on CI through a temporary job):
 - `booth-layout`'s ten window sizes (Safari, once, 3 tests at a time): the test pressed Select and Deselect at every
   size, 10 clicks, and took 23 of its 30 s in Safari; a busy machine ran it out. It now checks every size, then
   presses Select once and checks every size waiting: the same ten screens, two clicks.
+- `colourMatch57`'s "nobody answers a best of 7" (Chrome, CI only: 17 of 30 on a temporary CI job, never on the
+  laptop): **the room's bug.** A message that came just after a round's time was up, before the room's alarm had
+  gone off (a busy machine), left the round's deadline out as already past and moved the alarm to the 8-hour cap, so
+  the round never ended. Found by logging the room's alarms on CI. A deadline that's due and not yet handled is now
+  kept, outside the alarm itself (`colourMatch55.test.ts`, shown failing first); Dialed In, Stacked and Suit
+  Yourself share the code.
+- `polish32`'s phone note: a note could be redrawn between finding it and measuring it (the bars are read each
+  second); the notes are measured in one read now.
 
 **Fewer tests, the same checks (step 4 of #84).** A reviewer listed tests that checked what another test already
 checks; the owner approved the high-confidence ones. A duplicate is merged (each of its checks moved into the test

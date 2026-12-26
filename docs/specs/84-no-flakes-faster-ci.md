@@ -271,6 +271,10 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
     createBooth, photobooth-lobby, BoothDialogs);
   - Chrome only: the four in P8 above;
   - on a touchscreen only: polishR5's tap check (with a mouse it was P4–P6's hover checks again).
+- 2026-12-25, step 4's CI found two more: **a room bug** (a message just after a timed round's time was up, before
+  its alarm ran, moved the alarm to the 8-hour cap: the round never ended; found by logging the room's alarms on a
+  temporary CI job, 17 of 30; fixed test-first for every timed game, at most one extra alarm per message while a
+  deadline is due and not yet handled), and the phone note test measuring a note mid-redraw.
 - 2026-12-24, the independent review: no test weakened without saying so. Acted on: P1 now tested in every
   photobooth step (Shoot, Pick, Style, Done's Go again) and a game's Next round, and "never twice" checked after
   more messages from both; the spec's trace setting and test path corrected; the times refresh takes only the

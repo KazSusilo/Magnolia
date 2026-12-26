@@ -29,13 +29,40 @@ const wrangler = JSON.parse(
 };
 
 /**
- * The flood limits count per clock minute (Cloudflare's, and the local stand-in's, windows start at :00). A test that
- * crosses :00 sees the count start again, so the "one over" request would pass (it failed CI once, 2026-12-13). Start
- * such a test early enough in a minute to finish inside it.
+ * The flood limits count per clock minute (Cloudflare's, and the local stand-in's, windows start at :00), on the real
+ * clock, so a flood can cross :00 and start counting again. #84: never wait for a fresh minute. Flood until the first
+ * refusal, noting the clock minute each request was sent and answered in, then count what was accepted in the
+ * refusal's minute: exactly the limit. (A request sent in one minute and answered in the next could have been counted
+ * in either: then the refusal's minute is checked both ways. A whole flood takes seconds, so at most one :00.)
  */
-async function freshMinute(needMs: number): Promise<void> {
-  const left = 60_000 - (Date.now() % 60_000);
-  if (left < needMs) await new Promise((r) => setTimeout(r, left + 250));
+async function floodUntilRefused(
+  limit: number,
+  send: (i: number) => Promise<Response>,
+): Promise<{ accepted: number; refused: Response }> {
+  const minute = () => Math.floor(Date.now() / 60_000);
+  const accepted: Array<{ sent: number; answered: number }> = [];
+  // (At most two minutes' worth, then it's a failure: the limit isn't holding.)
+  for (let i = 0; i <= 2 * limit + 1; i++) {
+    const sent = minute();
+    const res = await send(i);
+    const answered = minute();
+    if (res.status === 429) {
+      const inMinute = (m: number) =>
+        accepted.filter((a) => a.sent === m && a.answered === m).length;
+      const either = (m: number) => accepted.filter((a) => a.answered === m && a.sent !== m).length;
+      const ok = [...new Set([sent, answered])].some((m) => {
+        const sure = inMinute(m);
+        return sure <= limit && limit <= sure + either(m);
+      });
+      expect(ok, `accepted in the refusal's minute: ${inMinute(answered)} (limit ${limit})`).toBe(
+        true,
+      );
+      return { accepted: inMinute(answered), refused: res };
+    }
+    expect(res.status).toBe(400);
+    accepted.push({ sent, answered });
+  }
+  throw new Error(`no refusal after ${2 * limit + 2} requests`);
 }
 
 describe("#44 P4: no extra addresses, no addresses in logs", () => {
@@ -58,21 +85,17 @@ describe("#44 P5: a flood is refused before it reaches anything that costs", () 
   });
 
   it("the 61st request in a minute from one address is refused at once; another address is fine", async () => {
-    await freshMinute(20_000);
     const ip = newIp();
     const flood = realLimits("FLOOD", "FLOOD_WIDE");
     // (Badly formed checks: answered without touching any counter object, so this is cheap to test.)
-    for (let i = 0; i < 60; i++) {
-      const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip, body: "{" });
-      expect(res.status).toBe(400);
-    }
-    const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip, body: "{" });
-    expect(res.status).toBe(429);
-    expect(await res.json()).toMatchObject({ error: "too-many-requests" });
+    const { refused } = await floodUntilRefused(60, () =>
+      callWith(flood, "/rooms/ZZZZZZ/check", { ip, body: "{" }),
+    );
+    expect(await refused.json()).toMatchObject({ error: "too-many-requests" });
     expect((await callWith(flood, "/rooms/ZZZZZZ/check", { ip: newIp(), body: "{" })).status).toBe(
       400,
     );
-  }, 120_000);
+  }, 60_000);
 
   it("the health check isn't counted (Cloudflare and our checks can always reach it)", async () => {
     const ip = newIp();
@@ -156,17 +179,14 @@ describe("#44 review: IPv6 can't rotate around the flood limit", () => {
   });
 
   it("301 requests a minute from different /64s of one /48: the last is refused", async () => {
-    await freshMinute(45_000);
     const p = `2001:db8:${Math.floor(Math.random() * 0xffff).toString(16)}`;
     const flood = realLimits("FLOOD", "FLOOD_WIDE");
-    for (let i = 0; i < 300; i++) {
-      const res = await callWith(flood, "/rooms/ZZZZZZ/check", {
+    // (Each from its own /64, so only the /48's limit can refuse it.)
+    await floodUntilRefused(300, (i) =>
+      callWith(flood, "/rooms/ZZZZZZ/check", {
         ip: `${p}:${(i % 0xffff).toString(16)}::1`,
         body: "{",
-      });
-      expect(res.status).toBe(400);
-    }
-    const res = await callWith(flood, "/rooms/ZZZZZZ/check", { ip: `${p}:ffff::1`, body: "{" });
-    expect(res.status).toBe(429);
-  }, 240_000);
+      }),
+    );
+  }, 120_000);
 });

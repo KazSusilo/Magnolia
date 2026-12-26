@@ -1,12 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { expect, joinBooth, test } from "./fixtures";
+import { expect, joinBooth, laptopSize, stopClock, test, tickUntil, windowSize } from "./fixtures";
 
 /**
  * #62 Suit Yourself goes live, in real browsers (tests written from docs/specs/59-suit-yourself.md P17–P19 before the
  * code): two people, real servers, no preview switch, no seeded state.
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 
@@ -45,18 +45,21 @@ test("P17–P19: from the home page's card to its page; a room made there starts
   await expect(pick(sam)).toHaveAttribute("aria-checked", "true");
   for (const p of [page, sam]) await p.getByRole("button", { name: "Ready" }).click();
   for (const p of [page, sam]) await expect(p.getByText("A fresh deck")).toBeVisible();
-  await expect(async () => {
-    const mine = await page.getByTestId("sy-bar").getByText("Your turn").count();
-    const theirs = await sam.getByTestId("sy-bar").getByText("Your turn").count();
-    expect(mine + theirs).toBe(1);
-  }).toPass({ timeout: 15_000 });
+  // (#84 step 4: the first turn after that is suitYourself61's, the smoke test in every browser and the real-speed
+  // game in Chrome.)
   await context.close();
 });
 
-test("P18: the page fits a phone, and its picture loops", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/suit-yourself");
-  const turn = page.getByTestId("streak-turn");
-  await expect(turn).toHaveAttribute("data-who", "you");
-  await expect(turn).toHaveAttribute("data-who", "partner", { timeout: 15_000 });
-});
+test(
+  "P18: the page fits a phone, and its picture loops",
+  // (#84 P10: a phone test: on the iPhone too, at its size. #84 P9: the loop on the fake clock.)
+  { tag: "@phone" },
+  async ({ page }) => {
+    await windowSize(page, { width: 390, height: 844 });
+    await stopClock(page);
+    await page.goto("/suit-yourself");
+    const turn = page.getByTestId("streak-turn");
+    await expect(turn).toHaveAttribute("data-who", "you");
+    await tickUntil(page, turn, "data-who", "partner", 15_000);
+  },
+);

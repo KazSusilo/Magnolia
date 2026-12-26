@@ -90,6 +90,11 @@ describe("limits", () => {
       stepDownUnderBps: 4_000_000,
       stepDownAfterMs: 3_000,
       stepUpHoldMs: 10_000,
+      qualityProbeBps: 6_000_000, // #84 P11: a call stuck at 720p asks again (the owner, 2026-12-24)
+      qualityProbeAfterMs: 10_000,
+      qualityProbeMs: 3_000,
+      qualityProbeBackoffMs: 20_000, // (then doubled)
+      qualityProbes: 3,
       sizeLabelMs: 3_000,
       maxIceRestarts: 3,
       maxPartnerSessionsPerMinute: 5,
@@ -133,5 +138,12 @@ describe("limits", () => {
       turnCredentialTtlSeconds: 7200, // 2 h
       turnCredentialRequestsPerHour: 5,
     });
+  });
+});
+
+describe("#84 P11: a probe's cap is over the step-up (Chrome measures again only up to its cap)", () => {
+  it("over 4.5 Mbit/s, with room, and over 1080p's own cap", () => {
+    expect(LIMITS.qualityProbeBps).toBeGreaterThanOrEqual(LIMITS.stepUpOverBps * 1.25);
+    expect(LIMITS.qualityProbeBps).toBeGreaterThan(LIMITS.callBitrate1080Bps);
   });
 });

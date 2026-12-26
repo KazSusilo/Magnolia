@@ -1266,3 +1266,15 @@ describe("#68: cost (the 5 questions)", () => {
     expect(writes.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe("#84 P2: a level changed inside the room's 250 ms", () => {
+  it("is refused out loud, about the settings (so the website sends the latest again)", async () => {
+    const room = await inStacked();
+    setLevel(room.host, "easy");
+    setLevel(room.host, "hard");
+    expect(await room.host.next("error")).toMatchObject({
+      code: "rate-limited",
+      about: "settings",
+    });
+  });
+});

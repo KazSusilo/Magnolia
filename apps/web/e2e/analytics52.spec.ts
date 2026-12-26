@@ -51,9 +51,26 @@ test.describe("@media #52: a whole date", () => {
     await startPhotobooth(page, sam.page);
     await sam.page.getByRole("button", { name: "Turn on camera" }).click();
     for (const p of [page, sam.page]) await p.getByRole("radio", { name: /^Polaroid/ }).click();
+    // #84: Select only once the room has both picks (a Select for the layout your screen still showed, 4-cut, is
+    // rightly not counted: CI's "Waiting for Theodora").
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("radio", { name: /^Polaroid/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect(p.getByText("You both picked")).toBeVisible();
+    }
     for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
     await page.getByRole("button", { name: "1 by 1" }).click();
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
+    // #84: …and Ready only once both screens show it switched to Timed (a Ready names the shoot's settings it saw;
+    // one for the old ones is rightly not counted: CI's "Pick your photos" never came).
+    for (const p of [page, sam.page])
+      await expect(p.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      );
+    for (const p of [page, sam.page])
+      await p.getByRole("button", { name: "Ready", exact: true }).click();
     for (const p of [page, sam.page]) {
       await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
         timeout: 20_000,

@@ -1,6 +1,14 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import {
+  createBooth,
+  expect,
+  joinBooth,
+  laptopSize,
+  partnerContext,
+  test,
+  windowSize,
+} from "./fixtures";
 
 /**
  * #61 Suit Yourself part 2 in real browsers (tests written from docs/specs/59-suit-yourself.md P12–P16 before the
@@ -12,12 +20,12 @@ import { createBooth, expect, joinBooth, test } from "./fixtures";
  * opening and a turn are played at real speed (a whole game can't be played to on purpose); the others on the
  * test-only fast clock (#75 P3).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 async function together(page: Page, browser: Browser, size = { width: 1280, height: 800 }) {
-  await page.setViewportSize(size);
+  await windowSize(page, size);
   const code = await createBooth(page, "Alex");
-  const context = await browser.newContext({ viewport: size });
+  const context = await partnerContext(browser, size);
   const sam = { context, page: await context.newPage() };
   await joinBooth(sam.page, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
@@ -40,6 +48,12 @@ async function inSuit(page: Page, browser: Browser, size?: { width: number; heig
   return t;
 }
 
+/** P9, P14: who won's “How was your date?”, Lobby lilac and Again yellow. */
+async function whoWon(p: Page) {
+  await expect(p.getByText("How was your date?")).toBeVisible();
+  await expect(p.getByRole("button", { name: "Lobby" })).toHaveAttribute("data-look", "lilac");
+  await expect(p.getByRole("button", { name: "Again" })).toHaveAttribute("data-look", "yellow");
+}
 const fits = (p: Page) =>
   p.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
 const bar = (p: Page) => p.getByTestId("sy-bar");
@@ -197,7 +211,7 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
   test.use({ fastClock: true });
 
   test(
-    "#75 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens",
+    "#75 P1: smoke: two people start it, play a turn (its card on both screens), and reach who won, on both screens; P9, P14: who won fits 1280 × 800 with “How was your date?”; Lobby and Again (#84: folded in)",
     { tag: "@smoke" },
     async ({ page, browser }) => {
       let over = false;
@@ -225,6 +239,9 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       await expect(sam.page.getByRole("heading", { name: "Alex wins!" })).toBeVisible({
         timeout: 15_000,
       });
+      await whoWon(page);
+      // (P9: fits 1280 × 800; on the iPhone lane this test is at the phone's size, where who won may scroll.)
+      if (test.info().project.name !== "iphone") expect(await fits(page)).toBe(true);
       await sam.context.close();
     },
   );
@@ -243,18 +260,34 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
     },
   );
 
-  test("P12: fits a 1200 × 800 screen too", { tag: "@game" }, async ({ page, browser }) => {
-    const size = { width: 1200, height: 800 };
-    const { sam } = await inSuit(page, browser, size);
-    await expect(page.getByText("A fresh deck")).toBeVisible();
-    expect(await fits(page)).toBe(true);
-    const [me, them] = await firstTurn(page, sam.page);
-    for (const p of [me, them]) expect(await fits(p)).toBe(true);
-    await choices(me).first().click();
-    await me.waitForTimeout(1_000);
-    for (const p of [me, them]) expect(await fits(p)).toBe(true);
-    await sam.context.close();
-  });
+  test(
+    "P12: fits a 1200 × 800 screen too; P9, P14: who won fits it with “How was your date?”; Lobby and Again (#84: folded in)",
+    { tag: "@game" },
+    async ({ page, browser }) => {
+      const size = { width: 1200, height: 800 };
+      // (What Alex's browser is told says the game's over, Alex the winner, once asked: after the pick below.)
+      let over = false;
+      await overOnceAsked(page, () => over);
+      const { sam } = await inSuit(page, browser, size);
+      // (#84: on the fast clock "A fresh deck" is up for only about 0.75 s, less than a busy machine's gap between
+      // steps (seen on CI), so it isn't waited for: the table fits from the start, through the opening if still on;
+      // the opening itself is checked at real speed, above.)
+      expect(await fits(page)).toBe(true);
+      const [me, them] = await firstTurn(page, sam.page);
+      for (const p of [me, them]) expect(await fits(p)).toBe(true);
+      await choices(me).first().click();
+      await me.waitForTimeout(1_000);
+      for (const p of [me, them]) expect(await fits(p)).toBe(true);
+      over = true;
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "You win!" })).toBeVisible({
+        timeout: 15_000,
+      });
+      await whoWon(page);
+      expect(await fits(page)).toBe(true);
+      await sam.context.close();
+    },
+  );
 
   for (const size of [
     { width: 900, height: 900 },
@@ -265,7 +298,9 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       { tag: "@game" },
       async ({ page, browser }) => {
         const { sam } = await inSuit(page, browser, size);
-        await expect(page.getByText("A fresh deck")).toBeVisible();
+        // (#84: not "A fresh deck", up for only about 0.75 s on the fast clock: the cameras, there all game.)
+        for (const id of ["sy-camera-you", "sy-camera-partner"])
+          await expect(page.getByTestId(id)).toBeVisible();
         const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
         const you = await box("sy-camera-you");
         const partner = await box("sy-camera-partner");
@@ -282,36 +317,5 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       },
     );
 
-  for (const size of [
-    { width: 1280, height: 800 },
-    { width: 1200, height: 800 },
-  ])
-    test(
-      `P9, P14: who won fits ${size.width} × ${size.height} with “How was your date?”; Lobby and Again`,
-      { tag: "@game" },
-      async ({ page, browser }) => {
-        // (Only this test: what Alex's browser is told says the game's over, Alex the winner.)
-        let over = false;
-        await overOnceAsked(page, () => over);
-        const { sam } = await inSuit(page, browser, size);
-        await firstTurn(page, sam.page);
-        over = true;
-        // (Any message from the room now: Sam's pick, or a booth update.)
-        await page.reload();
-        await expect(page.getByRole("heading", { name: "You win!" })).toBeVisible({
-          timeout: 15_000,
-        });
-        await expect(page.getByText("How was your date?")).toBeVisible();
-        await expect(page.getByRole("button", { name: "Lobby" })).toHaveAttribute(
-          "data-look",
-          "lilac",
-        );
-        await expect(page.getByRole("button", { name: "Again" })).toHaveAttribute(
-          "data-look",
-          "yellow",
-        );
-        expect(await fits(page)).toBe(true);
-        await sam.context.close();
-      },
-    );
+  // (#84 list 2: who won at 1280 × 800 is checked in the smoke above, and at 1200 × 800 in P12's 1200 test.)
 });

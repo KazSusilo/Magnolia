@@ -22,6 +22,7 @@ import type {
   PixelSelection,
   StrokeClip,
 } from "./types";
+import { cleanPngBlob } from "./pngClean";
 
 /**
  * #80 P3, P5, P7, P8, P10, P13: the page engine. The page's own pixels are always 1600 × 1200, whatever the screen.
@@ -320,7 +321,8 @@ export class PageEngine implements PageEngineLike {
     const t = c.getContext("2d")!;
     drawPaper(t, this.paper, DOODLE_W, DOODLE_H);
     t.drawImage(this.drawing, 0, 0, DOODLE_W, DOODLE_H);
-    return this.opts.toPng(c);
+    // #84: only the picture (Firefox adds a chunk of its own that differs on every page).
+    return this.opts.toPng(c).then(cleanPngBlob);
   }
 
   /** The drawing's colour (r, g, b, a) at a page pixel (held to the page). */

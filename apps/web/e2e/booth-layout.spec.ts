@@ -17,11 +17,15 @@ const order = (page: Page) =>
       .map((t) => t.dataset.role),
   );
 
+/** The step you're on, in the steps list. */
+const step = (p: Page) =>
+  p.getByRole("list", { name: "Photobooth steps" }).locator('[aria-current="step"]');
+
 const chosen = (page: Page, name: RegExp) =>
   expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 
 test.describe("choosing the layout and swapping sides, together", () => {
-  test("a new booth: the classic strip, the host on the left, on both screens", async ({
+  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut); #30 P24: the panel previews your pick (#84: folded in)", async ({
     page,
     browser,
   }) => {
@@ -29,23 +33,12 @@ test.describe("choosing the layout and swapping sides, together", () => {
     const sam = await newPerson(browser);
     await joinBooth(sam.page, code, "Sam");
     await startPhotobooth(page, sam.page);
-    for (const p of [page, sam.page]) {
-      await chosen(p, /^Classic$/); // (changed by #30 P33: the 4 cut is called Classic)
-      expect(await order(p)).toEqual(["host", "guest"]);
-    }
-    await sam.context.close();
-  });
-
-  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut)", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await startPhotobooth(page, sam.page);
+    // #30 P24 (#84 list 2: from round2's own test): the panel previews your own pick, the 4 cut to start with.
+    const preview = (p: Page) => p.getByTestId("layout-preview");
+    await expect(preview(page)).toHaveAttribute("data-layout", "4-cut");
     await sam.page.getByRole("radio", { name: /^Grid/ }).click();
     await chosen(sam.page, /^Grid$/);
+    await expect(preview(sam.page)).toHaveAttribute("data-layout", "grid");
     // Alex: still on the 4 cut, Sam's pick marked; Select still there (#32 P16), and Sam's pick named under it.
     await chosen(page, /^Classic$/);
     await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
@@ -59,6 +52,7 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await page.getByRole("button", { name: "Grid", exact: true }).click();
     await chosen(page, /^Grid$/);
     await chosen(sam.page, /^Grid$/);
+    await expect(preview(page)).toHaveAttribute("data-layout", "grid");
     await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
       "Alex chose the Grid",
     );
@@ -69,59 +63,11 @@ test.describe("choosing the layout and swapping sides, together", () => {
     await sam.context.close();
   });
 
-  test("Swap sides flips both screens at once (like stepping round each other), and back", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await startPhotobooth(page, sam.page);
-    // Swap sides is on the Shoot step: get there together first.
-    await page.getByRole("button", { name: "Select" }).click();
-    await sam.page.getByRole("button", { name: "Select" }).click();
-    await expect(sam.page.getByRole("button", { name: "Swap sides" })).toBeVisible();
-    await sam.page.getByRole("button", { name: "Swap sides" }).click();
-    await expect.poll(() => order(page)).toEqual(["guest", "host"]);
-    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
-    await sam.page.reload(); // kept across a reload
-    await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
-    // Changes closer together than half a second are ignored by design (no flickering, no click fights);
-    // a test reloads faster than any person could react, so it waits that out.
-    await page.waitForTimeout(600);
-    await page.getByRole("button", { name: "Swap sides" }).click();
-    await expect.poll(() => order(page)).toEqual(["host", "guest"]);
-    await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
-    await sam.context.close();
-  });
+  // (#84 list 2: Swap sides flipping both screens at once, kept across a reload, and back, is checked in P14's room
+  // below.)
 });
 
-test.describe("Ready: moving on together", () => {
-  const step = (p: Page) =>
-    p.getByRole("list", { name: "Photobooth steps" }).locator('[aria-current="step"]');
-
-  test("both press Ready: both screens move to the Shoot step; no Back from it (changed by #32 P15: 'Alex selected Classic', 'Waiting for Sam'; by #32 P18: no Back)", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await startPhotobooth(page, sam.page);
-    await page.getByRole("button", { name: "Select" }).click();
-    await expect(sam.page.getByText("Alex selected Classic")).toBeVisible();
-    await expect(page.getByText("Waiting for Sam", { exact: true })).toBeVisible();
-    await sam.page.getByRole("button", { name: "Select" }).click();
-    for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
-      await expect(p.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
-    }
-    await sam.context.close();
-  });
-});
-
-test("P9: the Ready button stays still when pressed; its message goes on a line under it (changed by #32 W: no …)", async ({
+test("P9: the Ready button stays still when pressed; its message goes on a line under it (changed by #32 W: no …); a new booth starts on Classic, host on the left; both Select: the Shoot step, no Back (#84: two tests folded in)", async ({
   page,
   browser,
 }) => {
@@ -129,6 +75,12 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   const sam = await newPerson(browser);
   await joinBooth(sam.page, code, "Sam");
   await startPhotobooth(page, sam.page);
+  // (#84 step 4: from the old "a new booth" test) A new booth: the classic strip, the host on the left, on both
+  // screens.
+  for (const p of [page, sam.page]) {
+    await chosen(p, /^Classic$/); // (changed by #30 P33: the 4 cut is called Classic)
+    expect(await order(p)).toEqual(["host", "guest"]);
+  }
   // (#30 P24: on a phone Select is in the panel under the videos and the list, below the fold: scroll to it first,
   // so the click's own scrolling isn't counted as the button moving.)
   await page.getByRole("button", { name: "Select" }).scrollIntoViewIfNeeded();
@@ -154,6 +106,16 @@ test("P9: the Ready button stays still when pressed; its message goes on a line 
   }
   const line = (await status.boundingBox())!;
   expect(line.y).toBeGreaterThanOrEqual(after.y + after.height); // under the button
+  // (#84 step 4: from the old "both press Ready" test) Sam sees who selected what; once Sam selects too, both screens
+  // move to the Shoot step, with no Back from it (changed by #32 P15: 'Alex selected Classic', 'Waiting for Sam'; by
+  // #32 P18: no Back).
+  await expect(sam.page.getByText("Alex selected Classic")).toBeVisible();
+  await sam.page.getByRole("button", { name: "Select" }).click();
+  for (const p of [page, sam.page]) await expect(step(p)).toHaveText(/Shoot/);
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+    await expect(p.getByRole("button", { name: /^Back to/ })).toHaveCount(0);
+  }
   await sam.context.close();
 });
 
@@ -173,7 +135,7 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
       return { x: left, y: top, width: right - left, height: bottom - top };
     });
 
-  test("laptop/PC (1280px+): the list on the left and the panel on its right, under the videos, lined up top; a phone: the panel under the list (changed by #30 P24)", async ({
+  test("laptop/PC (1280px+): the list on the left and the panel on its right, under the videos, lined up top; a phone: the panel under the list (changed by #30 P24); from 1440px the page grows (#15 P9, folded in by #84)", async ({
     page,
     browser,
     isMobile,
@@ -227,17 +189,18 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
       await fits("phone");
     } else {
       // Common window sizes, from a half-screen window to a desktop; also while waiting for your partner (an extra
-      // line of text).
-      for (const [width, height] of [
-        [1024, 768],
-        [1280, 720],
-        [1366, 768],
-        [1440, 900],
-        [1920, 1080],
-      ] as const) {
-        await page.setViewportSize({ width, height });
-        for (const waiting of [false, true]) {
-          if (waiting) await page.getByRole("button", { name: "Select" }).click();
+      // line of text). (#84: every size not waiting, then every size waiting: the same ten screens with one Select
+      // and one Deselect, not ten clicks; Safari took 23 s of its 30 s here, and ran out once on a busy machine.)
+      for (const waiting of [false, true]) {
+        if (waiting) await page.getByRole("button", { name: "Select" }).click();
+        for (const [width, height] of [
+          [1024, 768],
+          [1280, 720],
+          [1366, 768],
+          [1440, 900],
+          [1920, 1080],
+        ] as const) {
+          await page.setViewportSize({ width, height });
           await expect(page.getByRole("status", { name: "Ready" })).toHaveText(
             waiting ? "Waiting for Sam" : "",
           );
@@ -253,15 +216,44 @@ test.describe("P2: the steps panel next to the videos (changed by #30 P24: like 
             .boundingBox())!;
           expect(select.y + select.height, at).toBeLessThanOrEqual(panel.y + panel.height);
           await fits(at);
-          if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
         }
+        if (waiting) await page.getByRole("button", { name: "Deselect" }).click();
       }
+      // P9 (#15, #84 step 4: was its own test): from 1440px wide the page grows and the layout cards get bigger;
+      // 1280–1439px stays as before (changed by #30 P24: the cards are now the lobby's pills with small drawings, all
+      // the same size; only the page and videos grow).
+      await expect(page.getByRole("radio", { name: "Classic" })).toBeVisible(); // (#30 P33: the 4 cut)
+      const measure = async (width: number) => {
+        await page.setViewportSize({ width, height: 900 });
+        return page.evaluate(() => {
+          const tile = document.querySelector('section[aria-label="Booth"] [data-role]')!;
+          const radio = document.querySelector('[role="radio"]')!;
+          const sketch = radio.querySelector('[aria-hidden="true"]')!;
+          return {
+            tile: tile.getBoundingClientRect().width,
+            sketch: sketch.getBoundingClientRect().height,
+            text: parseFloat(getComputedStyle(radio).fontSize),
+          };
+        });
+      };
+      const at1280 = await measure(1280);
+      const at1366 = await measure(1366);
+      const at1440 = await measure(1440);
+      const at1920 = await measure(1920);
+      expect(at1366).toEqual(at1280); // below 1440: unchanged
+      for (const big of [at1440, at1920]) {
+        expect(big.tile).toBeGreaterThan(at1280.tile); // bigger videos (a wider page)
+        // (#30 P24 replaced the big layout cards with the lobby's pills: "bigger sketches and text" went with them.)
+      }
+      expect(at1280.sketch).toBeGreaterThan(0);
+      // The page stops growing at 1360px: 1920 shows the same size as a 1360px page would.
+      expect(at1920).toEqual(await measure(1600));
     }
     await sam.context.close();
   });
 });
 
-test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person (changed by #32 P18: no Back from Get ready, so nobody-ready is checked there)", async ({
+test("P14: your partner leaves and comes back: the same step and sides, and the colours follow the person (changed by #32 P18: no Back from Get ready, so nobody-ready is checked there); Swap sides flips both screens, kept across a reload, and back (#84: folded in)", async ({
   page,
   browser,
 }) => {
@@ -289,7 +281,12 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   await page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Select" }).click();
   await sam.page.getByRole("button", { name: "Swap sides" }).click();
+  // Swap sides flips both screens at once (like stepping round each other), kept across a reload (#84 list 2: was
+  // its own test).
   await expect.poll(() => order(page)).toEqual(["guest", "host"]);
+  await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
+  await sam.page.reload();
+  await expect.poll(() => order(sam.page)).toEqual(["guest", "host"]);
 
   // Sam leaves: Alex waits with Sam's empty tile still on the left, and keeps their own colour.
   await leaveBooth(sam.page);
@@ -314,45 +311,10 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
     await expect(p.getByRole("status", { name: "Ready" })).toHaveText("");
     await expect(p.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
   }
-  await sam.context.close();
-});
-
-test("P9 (#15): from 1440px wide the page grows and the layout cards get bigger; 1280–1439px stays as before (changed by #30 P24: the cards are now the lobby's pills with small drawings, all the same size; only the page and videos grow)", async ({
-  page,
-  browser,
-  isMobile,
-}) => {
-  test.skip(isMobile, "Laptop/PC sizes only");
-  const code = await createBooth(page, "Alex");
-  const sam = await newPerson(browser);
-  await joinBooth(sam.page, code, "Sam");
-  await startPhotobooth(page, sam.page);
-  await expect(page.getByRole("radio", { name: "Classic" })).toBeVisible(); // (#30 P33: the 4 cut)
-  await page.evaluate(() => document.fonts.ready);
-  const measure = async (width: number) => {
-    await page.setViewportSize({ width, height: 900 });
-    return page.evaluate(() => {
-      const tile = document.querySelector('section[aria-label="Booth"] [data-role]')!;
-      const radio = document.querySelector('[role="radio"]')!;
-      const sketch = radio.querySelector('[aria-hidden="true"]')!;
-      return {
-        tile: tile.getBoundingClientRect().width,
-        sketch: sketch.getBoundingClientRect().height,
-        text: parseFloat(getComputedStyle(radio).fontSize),
-      };
-    });
-  };
-  const at1280 = await measure(1280);
-  const at1366 = await measure(1366);
-  const at1440 = await measure(1440);
-  const at1920 = await measure(1920);
-  expect(at1366).toEqual(at1280); // below 1440: unchanged
-  for (const big of [at1440, at1920]) {
-    expect(big.tile).toBeGreaterThan(at1280.tile); // bigger videos (a wider page)
-    // (#30 P24 replaced the big layout cards with the lobby's pills: "bigger sketches and text" went with them.)
-  }
-  expect(at1280.sketch).toBeGreaterThan(0);
-  // The page stops growing at 1360px: 1920 shows the same size as a 1360px page would.
-  expect(at1920).toEqual(await measure(1600));
+  // And back: Alex swaps, both screens flip again. (A swap within half a second of the last is ignored by design;
+  // Sam's was long before.)
+  await page.getByRole("button", { name: "Swap sides" }).click();
+  await expect.poll(() => order(page)).toEqual(["host", "guest"]);
+  await expect.poll(() => order(sam.page)).toEqual(["host", "guest"]);
   await sam.context.close();
 });

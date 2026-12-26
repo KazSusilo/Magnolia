@@ -1,5 +1,5 @@
 import type { Browser, Page } from "@playwright/test";
-import { createBooth, expect, joinBooth, test } from "./fixtures";
+import { createBooth, expect, joinBooth, laptopSize, test } from "./fixtures";
 import { silence } from "./silentAudio";
 
 /**
@@ -8,7 +8,7 @@ import { silence } from "./silentAudio";
  * pixel, on the other's screen; and a picture travels only between the two browsers, never through a server.
  * Chrome only on CI (@game, #75's lanes).
  */
-test.use({ viewport: { width: 1280, height: 800 } });
+test.use(laptopSize); // #84 P10: 1280 × 800 (on the iPhone lane, only the smoke and @phone tests, at its size)
 
 // Silent: nothing reaches your speakers or headphones (see silentAudio.ts).
 test.beforeEach(async ({ context }) => silence(context));
@@ -26,6 +26,10 @@ async function inDoodle(page: Page, browser: Browser) {
   await joinBooth(sam, code, "Sam");
   await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
   for (const p of [page, sam]) await p.getByRole("radio", { name: /^Doodle/ }).click();
+  // #84: Ready only once each screen shows Doodle picked (a Ready names the pick you saw; one for the old pick is rightly
+  // not counted, so the room waited for Sam: seen in Firefox, 1 in 10).
+  for (const p of [page, sam])
+    await expect(p.getByRole("radio", { name: /^Doodle/ })).toBeChecked();
   for (const p of [page, sam]) {
     await expect(p.getByRole("button", { name: "Ready" })).toBeEnabled();
     await p.getByRole("button", { name: "Ready" }).click();

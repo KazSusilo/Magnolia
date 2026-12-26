@@ -32,6 +32,9 @@ apps/web/public/_headers
 # Testing
 coverage/
 playwright-report/
+playwright-report-json/
+# #84: a CI shard's test list (e2e/shards.ts)
+apps/web/shard.txt
 test-results/
 blob-report/
 playwright/.cache/

@@ -1522,7 +1522,9 @@ describe("#80 review: the points in finished actions are metered, and the free b
       const inWindow = acts.filter((b) => b.at >= a.at && b.at - a.at < 10_000);
       expect(inWindow.reduce((n, b) => n + b.n, 0)).toBeLessThanOrEqual(20_000);
     }
-  });
+    // (A budget, not a check: the same 50,000 points everywhere. #84: 4.4 s on CI with the three packages' tests side by
+    // side, near the 5 s default.)
+  }, 30_000);
 });
 
 const w2Seq = (v: { entries: readonly Entry[]; flattenUpTo: number }) =>

@@ -1051,6 +1051,10 @@ describe("#63: cost (the 5 questions)", () => {
     const room = await inDialedIn();
     setSettings(room.host, { hear: 1, answer: 20, firstTo: 3 });
     setSettings(room.host, { hear: 5, answer: 20, firstTo: 3 });
-    expect((await room.host.next("error")).code).toBe("rate-limited");
+    // (Changed by #84 P2: about the settings, so the website sends your latest again after the gap.)
+    expect(await room.host.next("error")).toMatchObject({
+      code: "rate-limited",
+      about: "settings",
+    });
   });
 });

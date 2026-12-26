@@ -18,11 +18,16 @@ env:
   NEXT_TELEMETRY_DISABLED: 1
 
 jobs:
+  # #84 P9: with the look (screenshot comparisons) in it, one machine fewer: GitHub's own machine image, the one its
+  # pictures were made on (not Playwright's: fonts render differently).
   checks:
-    name: Format, lint, typecheck, unit & integration tests (with coverage)
+    name: Format, lint, typecheck, unit & integration tests (with coverage), the look
     runs-on: ubuntu-latest
     # A stuck step (a hung download) fails within minutes instead of GitHub's default of 6 hours.
     timeout-minutes: 15
+    outputs:
+      # #84 P4: whether any browser test is quarantined (the quarantine job runs only then).
+      quarantined: ${{ steps.quarantine.outputs.quarantined }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +39,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - id: quarantine
+        run: >-
+          node -e "import('./apps/web/e2e/quarantine.ts').then((m) => console.log('quarantined=' +
+          (m.QUARANTINE.length > 0)))" >> "$GITHUB_OUTPUT"
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
@@ -50,12 +59,46 @@ jobs:
             apps/*/coverage
             packages/*/coverage
           retention-days: 14
+      # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures come
+      # from the "Update screenshots" workflow (never from a Mac: fonts render differently).
+      - name: Browsers for the look (kept between runs, per Playwright version)
+        if: ${{ !cancelled() }}
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit != 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit == 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
+      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
+      # that exists must match. (Run even when a step above failed: the look is its own check.)
+      - name: The look (screenshot comparisons, Chrome)
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: look-screenshots
+          path: apps/web/e2e/look.spec.ts-snapshots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-look
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
 
   # The browser tests, split so they run side by side instead of one after another (the repo is public, so
   # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
-  # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine.
+  # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine. #84 P9: split by measured time
+  # (e2e/shards.ts, from e2e/durations.json), not by count.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/8
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
@@ -67,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -80,8 +123,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node .github/scripts/playwright-image.mjs
+      - name: This shard's tests (by time)
+        working-directory: apps/web
+        run: >-
+          node e2e/shards.ts list ${{ matrix.shard }} 6 shard.txt
+          --project=chromium --project=firefox --project=webkit --project=iphone
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/8
+          pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
           --project=chromium --project=firefox --project=webkit --project=iphone
         # (Firefox refuses to start when $HOME belongs to another user, as GitHub's does inside a container.)
         env:
@@ -92,59 +140,18 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-${{ matrix.shard }}
-          path: apps/web/playwright-report
+          # (With each test's time, results.json: `pnpm --filter @magnolia/web e2e:durations <run id>`.)
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
           retention-days: 7
 
-  # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures
-  # come from the "Update screenshots" workflow (never from a Mac: fonts render differently). It stays on GitHub's
-  # own machine (not Playwright's image, #34): its pictures depend on that machine's fonts.
-  look:
-    name: The look (screenshot comparisons, Chrome)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # (#44 P12: the token isn't left behind for later steps.)
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Browsers (kept between runs, per Playwright version)
-        uses: actions/cache@v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
-      - if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
-      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
-      # that exists must match.
-      - run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: look-screenshots
-          path: apps/web/e2e/look.spec.ts-snapshots
-          retention-days: 7
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: playwright-report-look
-          path: apps/web/playwright-report
-          retention-days: 7
-
-  # The camera and sound tests (@media): their own machines, one test at a time on each on purpose (sound
+  # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # Split in 4 (#34 P2 made it 3), in Playwright's image like the others (#34 P1).
+  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3), each with its share of Chrome's tests and of
+  # Firefox's, by time (both workers busy: one Chrome test and one Firefox test at once).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/4
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -152,7 +159,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -177,8 +184,13 @@ jobs:
           pactl set-default-sink virtual
         env:
           HOME: /root
+      - name: This shard's tests (by time, each browser's share)
+        working-directory: apps/web
+        run: >-
+          node e2e/shards.ts list ${{ matrix.shard }} 3 shard.txt --per-project
+          --project=chromium-media --project=firefox-media
       - run: >-
-          pnpm --filter @magnolia/web exec playwright test --shard=${{ matrix.shard }}/4
+          pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
           --project=chromium-media --project=firefox-media
         env:
           HOME: /root
@@ -186,5 +198,52 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: playwright-report-media-${{ matrix.shard }}
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
+
+  # #84 P4: the quarantine (apps/web/e2e/quarantine.ts): tests taken out of the required jobs for at most a week while
+  # they're fixed. Not a required check. Only when the list isn't empty: each runs 5 times, with no retries, so how
+  # flaky it still is stays measured (a unit test in the checks fails every PR once an entry has expired).
+  quarantine:
+    name: Quarantined tests (not required; 5 runs each, no retries)
+    needs: checks
+    if: needs.checks.outputs.quarantined == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .github/scripts/playwright-image.mjs
+      - name: Start a virtual sound device
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
+        env:
+          HOME: /root
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test --repeat-each=5 --retries=0
+          --project=chromium --project=firefox --project=webkit --project=iphone
+          --project=chromium-media --project=firefox-media
+        env:
+          HOME: /root
+          E2E_QUARANTINE: only
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-quarantine
           path: apps/web/playwright-report
           retention-days: 7

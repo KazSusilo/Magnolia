@@ -18,8 +18,15 @@
       "outputs": []
     },
     "test:coverage": {
-      "dependsOn": ["^test:coverage"],
+      "dependsOn": ["transit"],
       "outputs": ["coverage/**"]
+    },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "test:piles": {
+      "dependsOn": ["transit"],
+      "outputs": []
     }
   }
 }

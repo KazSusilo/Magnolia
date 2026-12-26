@@ -371,6 +371,10 @@ describe("join passes on busy networks", () => {
 
 describe("flooding", () => {
   it("disconnects a connection that sends a burst of more than 50 messages; the partner stays connected", async () => {
+    // #84: the room refills 20 a second, by its clock: on a busy machine the 51 took long enough to earn a refill,
+    // so nothing was cut off (a hang, seen on CI). The clock stands still here (a fixed time a year ahead, so no
+    // alarm fires by itself): the burst is counted, not timed.
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2031, 5, 10, 12, 0, 0));
     const { host: calm, guest: flooder } = await roomWithHost({ guest: true });
     for (let i = 0; i <= LIMITS.messageBurst; i++) {
       flooder.send({ type: "set-name", name: `n${i}` });

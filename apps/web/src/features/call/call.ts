@@ -71,6 +71,8 @@ export type LinkHandle = Pick<PeerLink, "session" | "setLocalStream" | "handle" 
       | "uploadBps"
       | "setCallSize"
       | "setKeepSize"
+      | "setProbe"
+      | "relay"
       | "route"
     >
   >;
@@ -617,7 +619,9 @@ export class CallController {
           new Promise<null>((r) => setTimeout(() => r(null), READING_GIVE_UP_MS)),
         ]));
       if (link !== this.link || this.destroyed || !this.qualityTimer) return;
-      const size = this.stepper.next(Date.now(), bps);
+      // #84 P11: a call stuck at 720p may raise its cap for a moment (never on a relay, nor before the route is known).
+      const size = this.stepper.next(Date.now(), bps, { relay: link.relay ?? true });
+      link.setProbe?.(this.stepper.probing);
       if (size !== this.callSize && !(size === 1080 && this.refusals >= MAX_REFUSALS))
         this.stepTo(size);
     } finally {

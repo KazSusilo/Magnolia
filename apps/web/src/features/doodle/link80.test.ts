@@ -235,3 +235,71 @@ describe("#80 P11: closing", () => {
     expect(h.sent).toHaveLength(n);
   });
 });
+
+describe("#84 P2 (doodle80:169 on WebKit): the test-only connection log, complete", () => {
+  const log = () => (window as { __doodleE2E?: Array<Record<string, unknown>> }).__doodleE2E ?? [];
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_E2E_SIGNALS", "1");
+    (window as { __doodleE2E?: unknown }).__doodleE2E = [];
+  });
+
+  it("the end of gathering is logged, so a test reads the candidates only once there are no more", async () => {
+    await pair();
+    expect(log().some((e) => e.kind === "gathered")).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it("the pair is logged once the browser's stats show the one it chose, even if they don't at the moment it connects", async () => {
+    const h = makeLink(false, HOST, GUEST);
+    const pc = h.pc() as unknown as { getStats: () => Promise<Map<string, unknown>> };
+    let calls = 0;
+    // (WebKit: at "connected" the pair has passed its check but isn't chosen yet; a moment later it is.)
+    pc.getStats = async () => {
+      calls++;
+      const pairState =
+        calls < 3
+          ? { state: "succeeded", nominated: false }
+          : { state: "succeeded", nominated: true };
+      return new Map<string, unknown>([
+        [
+          "T",
+          { id: "T", type: "transport", ...(calls < 3 ? {} : { selectedCandidatePairId: "P" }) },
+        ],
+        [
+          "P",
+          {
+            id: "P",
+            type: "candidate-pair",
+            localCandidateId: "L",
+            remoteCandidateId: "R",
+            ...pairState,
+          },
+        ],
+        ["L", { id: "L", type: "local-candidate", candidateType: "prflx" }],
+        ["R", { id: "R", type: "remote-candidate", candidateType: "srflx" }],
+      ]);
+    };
+    (h.pc() as unknown as { setState(s: string): void }).setState("connected");
+    for (let i = 0; i < 40 && !log().some((e) => e.kind === "pair"); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    expect(log().filter((e) => e.kind === "pair")).toEqual([
+      expect.objectContaining({ kind: "pair", local: "prflx", remote: "srflx" }),
+    ]);
+    vi.unstubAllEnvs();
+  });
+
+  it("negative: the signal off (every real build): nothing is logged and the stats are never read", async () => {
+    vi.unstubAllEnvs();
+    const h = makeLink(false, HOST, GUEST);
+    const pc = h.pc() as unknown as { getStats: () => Promise<Map<string, unknown>> };
+    let calls = 0;
+    pc.getStats = async () => {
+      calls++;
+      return new Map();
+    };
+    (h.pc() as unknown as { setState(s: string): void }).setState("connected");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(calls).toBe(0);
+    expect(log()).toEqual([]);
+  });
+});

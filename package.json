@@ -12,7 +12,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:coverage": "turbo run test:coverage",
+    "test:coverage": "turbo run test:coverage test:piles",
     "test:e2e": "pnpm --filter @magnolia/web test:e2e",
     "coverage:summary": "node scripts/coverage-summary.mjs",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:coverage",

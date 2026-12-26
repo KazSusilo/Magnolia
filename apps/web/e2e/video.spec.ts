@@ -9,14 +9,28 @@ const realCamera = (browserName: string) => browserName === "chromium" || browse
 
 /** Waits until a tile's <video> is really showing moving pictures. */
 async function expectPlaying(page: Page, testId: string) {
-  await page.waitForFunction(
-    (id) => {
-      const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
-      return !!v && v.readyState >= 2 && v.videoWidth > 0 && !v.paused;
-    },
-    testId,
-    { timeout: 20_000 },
-  );
+  try {
+    await page.waitForFunction(
+      (id) => {
+        const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
+        return !!v && v.readyState >= 2 && v.videoWidth > 0 && !v.paused;
+      },
+      testId,
+      { timeout: 20_000 },
+    );
+  } catch (e) {
+    // #84: say which part never came (video.spec:462 on Safari timed out with nothing to go on).
+    const seen = await page
+      .evaluate((id) => {
+        const v = document.querySelector<HTMLVideoElement>(`[data-testid="${id}"]`);
+        const track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+        return v
+          ? `readyState ${v.readyState}, videoWidth ${v.videoWidth}, paused ${v.paused}, track ${track?.readyState ?? "none"}${track?.muted ? " (muted)" : ""}`
+          : "no video element";
+      }, testId)
+      .catch(() => "the page is gone");
+    throw new Error(`${testId} never played: ${seen}`, { cause: e });
+  }
 }
 
 async function turnOnCamera(page: Page) {
@@ -60,15 +74,7 @@ test.describe("video call", { tag: "@media" }, () => {
     test.setTimeout(60_000);
   });
 
-  test("both turn their cameras on: each sees the other", async ({ page, browser }) => {
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await turnOnCamera(page);
-    await turnOnCamera(sam.page);
-    await expectPlaying(page, "partner-video");
-    await expectPlaying(sam.page, "partner-video");
-    await sam.context.close();
-  });
-
+  // (#84 step 4: both cameras on, each seeing the other, is checked by the next test and by the photobooth one below.)
   test("both cameras on: each gets the other's sound as well as video", async ({
     page,
     browser,
@@ -184,22 +190,9 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("your own tile glows when your mic picks you up, only when unmuted (so you know your mic works)", async ({
-    page,
-    browser,
-  }) => {
-    const { sam } = await twoPeopleInABooth(page, browser);
-    await turnOnCamera(page);
-    await page.waitForTimeout(500);
-    await staysQuiet(page, "self-tile"); // muted to start
-    await unmute(page);
-    await expect(page.getByTestId("self-tile")).toHaveAttribute("data-speaking", "true", {
-      timeout: 10_000,
-    });
-    await sam.context.close();
-  });
-
-  test("each person glows in their own colour: the host's pink, the guest's blue, on both screens", async ({
+  // (#84 list 2: your own tile quiet while muted is checked in "your partner's tile glows…" below; glowing once
+  // unmuted, in "each person glows in their own colour".)
+  test("each person glows in their own colour: the host's pink, the guest's blue, on both screens (your own tile glowing once you unmute, so you know your mic works)", async ({
     page,
     browser,
   }) => {
@@ -225,7 +218,7 @@ test.describe("video call", { tag: "@media" }, () => {
     await sam.context.close();
   });
 
-  test("your partner's tile glows while sound from them arrives, and stops when they mute", async ({
+  test("your partner's tile glows while sound from them arrives, and stops when they mute; your own doesn't while you're muted", async ({
     page,
     browser,
   }) => {
@@ -234,6 +227,8 @@ test.describe("video call", { tag: "@media" }, () => {
     await turnOnCamera(sam.page);
     await expectPlaying(sam.page, "partner-video");
     await staysQuiet(sam.page, "partner-tile"); // Alex is muted: nothing to hear
+    // Your own tile doesn't glow while you're muted (#84 list 2: was "your own tile glows…", its first half).
+    await staysQuiet(page, "self-tile");
     await unmute(page);
     await expectHearing(sam.page);
     await page.getByRole("button", { name: "Mute" }).click();
@@ -442,10 +437,14 @@ test.describe("camera problems (every browser)", () => {
         canvas.width = 320;
         canvas.height = 240;
         const ctx = canvas.getContext("2d")!;
-        setInterval(() => {
+        const paint = () => {
           ctx.fillStyle = `hsl(${Date.now() % 360} 80% 60%)`;
           ctx.fillRect(0, 0, 320, 240);
-        }, 50);
+        };
+        // #84: a first frame before the stream exists (a real camera's first frame is never blank; WebKit's stream
+        // from a canvas that hadn't been drawn yet sometimes never started playing: video.spec:462 on CI).
+        paint();
+        setInterval(paint, 50);
         const stream = canvas.captureStream(20);
         w.__streams.push(stream);
         return stream;
@@ -453,11 +452,9 @@ test.describe("camera problems (every browser)", () => {
     }, errorName);
   }
 
-  const cases: Array<[string, RegExp]> = [
-    ["NotAllowedError", /Camera access is blocked/],
-    ["NotFoundError", /couldn't find a camera/],
-    ["NotReadableError", /camera is busy/],
-  ];
+  // (#84 step 4: the other errors, NotFoundError and NotReadableError, run the same alert and Try again here; their
+  // words are media.test.ts's and CallTiles.test.tsx's.)
+  const cases: Array<[string, RegExp]> = [["NotAllowedError", /Camera access is blocked/]];
   for (const [error, message] of cases) {
     test(`${error}: explains what to do, and Try again works once it's fixed`, async ({ page }) => {
       await pretendCamera(page, error);

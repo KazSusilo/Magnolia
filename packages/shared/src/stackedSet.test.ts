@@ -245,6 +245,9 @@ describe("#68 P3: every pile in the set is fair (all 3,000; #74 P7: the bank, re
         });
         expect(problems).toEqual([]);
       },
+      // (A budget, not a check: 100 piles, the same work everywhere. #84: on CI, with the three packages' tests now
+      // side by side on its 4 cores, a round took up to 7.2 s, over the 5 s default; at most 2.1 s when it ran first.)
+      30_000,
     );
   });
 

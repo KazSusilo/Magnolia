@@ -1308,7 +1308,9 @@ export class Room extends DurableObject<Env> {
         screen: "round",
         rounds: g.screen === "settings" ? [] : g.rounds,
         // #85 P15: a test room's short game (its clock says so, only on the browser tests' own servers).
-        ...(this.clock.stackedRounds === STACKED_SHORT_ROUNDS ? { length: STACKED_SHORT_ROUNDS } : {}),
+        ...(this.clock.stackedRounds === STACKED_SHORT_ROUNDS
+          ? { length: STACKED_SHORT_ROUNDS }
+          : {}),
         round: {
           // #73 (the owner): once the screen before has slid away, so the 3 shows a whole second.
           startedAt:

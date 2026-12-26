@@ -25,5 +25,7 @@ export function clockFor(
   const speed = allowedSpeed(asked);
   if (speed === 1) return REAL_CLOCK;
   const stackedRounds = allowedStackedRounds(askedRounds);
-  return stackedRounds === undefined ? { speed, origin: now } : { speed, origin: now, stackedRounds };
+  return stackedRounds === undefined
+    ? { speed, origin: now }
+    : { speed, origin: now, stackedRounds };
 }

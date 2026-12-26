@@ -47,7 +47,7 @@ describe("#85 P15: a game's length", () => {
     const real = newStacked();
     const short = { ...newStacked(), length: 2 as const };
     expect(stackedRounds(real)).toBe(10);
-    expect(stackedRounds(short)).toBe(10 - 8);
+    expect(stackedRounds(short)).toBe(2);
     expect(stackedRounds(short, false)).toBe(10);
     expect(stackedRounds({ ...newStacked(), length: 3 } as never)).toBe(10);
   });

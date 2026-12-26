@@ -1197,16 +1197,31 @@ describe("#85 P15: a test room's 2-round game", () => {
     build.follows = true;
     const ws = await renderRoom(playing(0, {}, { length: 2 }));
     expect(screen.getByText("Round 1 of 2")).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
     update(ws, revealing([played()], { length: 2 }));
     expect(screen.queryByText("That was the last round")).toBeNull();
     update(ws, revealing([played(), played()], { length: 2 }));
     expect(screen.getByText("That was the last round")).toBeTruthy();
   });
 
+  it("the tests' build: who won after the 2 rounds, with a tile for each", async () => {
+    build.follows = true;
+    const two = [
+      played({ totals: { host: 2000, guest: 3000 } }),
+      played({ totals: { host: 2000, guest: 3000 } }),
+    ];
+    await renderRoom(booth({ screen: "end", rounds: two, length: 2 }));
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
+    expect(screen.getAllByTestId("round-tile")).toHaveLength(2);
+  });
+
   it("a real build shows 10 whatever the room says", async () => {
     await renderRoom(playing(0, {}, { length: 2 }));
     expect(screen.getByText("Round 1 of 10")).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem")).toHaveLength(10);
+    expect(
+      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem"),
+    ).toHaveLength(10);
   });
 });

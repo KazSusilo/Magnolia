@@ -82,9 +82,19 @@ async function playing(made: Awaited<ReturnType<typeof make>>) {
   for (const who of [a, b]) await until(who, (x) => x.step === ("stacked" as never));
   for (const who of [a, b]) who.send({ type: "set-stacked-settings", level: "easy" } as never);
   for (const who of [a, b])
-    await until(who, (x) => (game(x) as unknown as { picks: { guest: { level: string } } }).picks.guest.level === "easy");
+    await until(
+      who,
+      (x) =>
+        (game(x) as unknown as { picks: { guest: { level: string } } }).picks.guest.level ===
+        "easy",
+    );
   for (const who of [a, b])
-    who.send({ type: "set-ready", ready: true, layout: "4-cut", stacked: { level: "easy" } } as never);
+    who.send({
+      type: "set-ready",
+      ready: true,
+      layout: "4-cut",
+      stacked: { level: "easy" },
+    } as never);
   const started = await until(a, (x) => game(x).screen === "round");
   await buildAll(made.code);
   return { a, b, started };
@@ -102,7 +112,8 @@ async function playRound(a: Socket, b: Socket, code: string, index: number): Pro
   return done;
 }
 async function next(a: Socket, b: Socket, index: number) {
-  for (const who of [a, b]) who.send({ type: "set-ready", ready: true, layout: "4-cut", round: index });
+  for (const who of [a, b])
+    who.send({ type: "set-ready", ready: true, layout: "4-cut", round: index });
   await until(a, (x) => game(x).screen === "round" && game(x).rounds.length === index + 1);
 }
 
@@ -165,7 +176,12 @@ describe("#85 P15: a fast test room can ask for a 2-round Stacked game", () => {
       who.send({ type: "set-ready", ready: true, layout: "4-cut", again: true });
     await until(a, (x) => game(x).screen === "settings");
     for (const who of [a, b])
-      who.send({ type: "set-ready", ready: true, layout: "4-cut", stacked: { level: "easy" } } as never);
+      who.send({
+        type: "set-ready",
+        ready: true,
+        layout: "4-cut",
+        stacked: { level: "easy" },
+      } as never);
     await until(a, (x) => game(x).screen === "round");
     await buildAll(made.code);
     await playRound(a, b, made.code, 0);

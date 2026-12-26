@@ -174,6 +174,19 @@ describe("#85 P16: in a fast test room, the shoot is on the room's game clock", 
     expect(b.shoot.stopped).toEqual({ by: "guest", reason: "left" });
   });
 
+  it("a new tab mid-shoot on game time: 2.75 s (real) in, 11 s of game time, the 10 s photo is kept", async () => {
+    const room = await fastRoom();
+    await running(room);
+    later(2_750);
+    const newTab = await joined(room.code, room.guestPerson, { seatKey: room.guestKey, name: "Sam" });
+    const { booth } = await newTab.next("welcome");
+    expect(booth.shoot).toMatchObject({
+      run: null,
+      photos: ["host"],
+      stopped: { by: "guest", reason: "connection" },
+    });
+  });
+
   it("Swap sides' lock on game time: refused 0.8 s of game time before a photo (2.3 s real); a real room at 2.3 s allows it", async () => {
     const fast = await fastRoom();
     await running(fast);

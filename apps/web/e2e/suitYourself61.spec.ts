@@ -254,7 +254,9 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
   test("P12: fits a 1200 × 800 screen too", { tag: "@game" }, async ({ page, browser }) => {
     const size = { width: 1200, height: 800 };
     const { sam } = await inSuit(page, browser, size);
-    await expect(page.getByText("A fresh deck")).toBeVisible();
+    // (#84: on the fast clock "A fresh deck" is up for only about 0.75 s, less than a busy machine's gap between
+    // steps (seen on CI), so it isn't waited for: the table fits from the start, through the opening if still on;
+    // the opening itself is checked at real speed, above.)
     expect(await fits(page)).toBe(true);
     const [me, them] = await firstTurn(page, sam.page);
     for (const p of [me, them]) expect(await fits(p)).toBe(true);
@@ -273,7 +275,9 @@ test.describe("#61 Suit Yourself, on the fast clock (#75 P3)", { tag: "@suit-you
       { tag: "@game" },
       async ({ page, browser }) => {
         const { sam } = await inSuit(page, browser, size);
-        await expect(page.getByText("A fresh deck")).toBeVisible();
+        // (#84: not "A fresh deck", up for only about 0.75 s on the fast clock: the cameras, there all game.)
+        for (const id of ["sy-camera-you", "sy-camera-partner"])
+          await expect(page.getByTestId(id)).toBeVisible();
         const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
         const you = await box("sy-camera-you");
         const partner = await box("sy-camera-partner");

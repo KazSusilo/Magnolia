@@ -557,7 +557,9 @@ DESIGN.md §9. On the fast clock, moments that pass in a blink (the 3-2-1, the p
 not checked; each game's real-speed game in Chrome checks every one, and so do the real-speed timing tests (Stacked's
 3-2-1 frame by frame). Suit Yourself's real-speed play is its opening, a turn, a miss and a reload (its deck is random,
 so its who won is reached by rewriting the room's messages, as since #61). Time's up with a guess moved is tested at
-real speed only: the screens tick every real tenth of a second, 0.4 s of game time at 4×, close to the room's 1 s grace (0.25 s real).
+real speed only: the screens tick every real tenth of a second, 0.4 s of game time at 4×, close to the room's 1 s grace (0.25 s real). Since #85 P16 the photobooth's shoot follows the fast clock too: `style.spec.ts`'s shoots
+use it (every check kept); its two #27 tests (the camera stepping up to 1080p, and the sharpness it gives) wait on the
+camera's real time and stay at real speed.
 
 **The flaky tests, at their causes.** A score is compared on both screens once it has stopped counting up, with each
 screen brought to the front first (Safari doesn't draw a page behind another); the accessibility check holds a fading

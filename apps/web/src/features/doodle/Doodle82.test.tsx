@@ -320,7 +320,9 @@ describe("#82 P17: the magic wand", () => {
     click(canvas, 100, 100);
     await toast("Nothing to select there");
     expect(placed()).toBeNull();
-  });
+    // (A budget, not a check: the wand floods the whole empty page, 1600 × 1200 pixels. #84: 0.3 s on the laptop under
+    // coverage, 5.9 s on CI with the three packages' tests side by side, past the 5 s default.)
+  }, 30_000);
 });
 
 describe("#82 P18: select", () => {

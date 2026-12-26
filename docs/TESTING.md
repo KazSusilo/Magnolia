@@ -842,8 +842,9 @@ the camera lane on CI through a temporary job):
 - Stacked's and Dialed In's fit checks: waiting for "every animation finished" waited out a round's countdown and the
   reveal's pops (Stacked's smoke test 60 s instead of 37). `settled()` leaves out anything with more than 2 s to run,
   and Stacked's fit check waits for its screen coming in (`cc-enter`) only.
-- The heavy unit tests (Stacked's rounds, Doodle's sync and area): the three packages now run side by side, so these
-  get explicit time budgets, as the fuzz rule above says, with what they took on CI written next to them.
+- The heavy unit tests (Stacked's rounds, Doodle's sync and area, and later the magic wand on an empty page, 5.9 s on
+  CI): the three packages now run side by side, so these get explicit time budgets, as the fuzz rule above says, with
+  what they took on CI written next to them.
 - The room's flood tests (`join.test`, `limits40`; the unit job, once): the burst limit refills 20 a second on the
   room's clock, and on a machine busy running three packages at once, sending 51 messages took long enough for the
   bucket to refill, so the "one over" never came and the test timed out. Shown first with a clock that moves 60 ms per

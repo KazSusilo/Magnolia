@@ -878,6 +878,13 @@ that already builds the same room, then deleted) or removed once the test that s
 more run in Chrome only (the spec's P8 says each and why): the lane check's Chrome-only list is the one place a test
 can be added to Chrome alone, and a `@chrome` tag on anything else fails it.
 
+**Safari two at a time on CI (step 3 of #84).** Each CI machine runs 3 tests at once, but at most 2 of them in
+Safari or the iPhone (their projects' `workers: 2`). Safari is the heaviest browser: with three on a 4-core machine,
+its clicks waited 1 to 4.5 s for the page to be still (the traces' "waiting for element to be visible, enabled and
+stable"), so a two-person test that takes 20 s there went past its 30 s, without being stuck. That's the cause; a
+longer timeout would only have hidden it. If Safari tests start running out of time again, look at how much runs at
+once on a machine before anything else.
+
 **Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the
 Playwright version (a new lockfile is a new cache). A cache must never hide a real failure: both are keyed on the

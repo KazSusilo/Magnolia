@@ -284,15 +284,17 @@ test("@media #84: on a phone (390 px), the connection note stays on its tile and
   // connection it is): each inside its tile, and the page never scrolls sideways.
   const notes = her.getByTestId("tile-top-note");
   await expect(notes.first()).toContainText("photos aren't affected");
-  for (const note of await notes.all()) {
-    const fit = await note.evaluate((el) => {
-      const b = el.firstElementChild!.getBoundingClientRect();
-      const t = el.parentElement!.getBoundingClientRect();
-      return { left: b.left - t.left, right: t.right - b.right };
-    });
-    expect(fit.left).toBeGreaterThanOrEqual(0);
-    expect(fit.right).toBeGreaterThanOrEqual(0);
-  }
+  // (#84: read in one go. The bars are read again each second and a note can be redrawn between two reads: once the
+  // second tile's note had no bubble yet when it was measured, seen on CI.)
+  const fits = () =>
+    her.evaluate(() =>
+      [...document.querySelectorAll('[data-testid="tile-top-note"]')].map((el) => {
+        const bubble = el.firstElementChild?.getBoundingClientRect();
+        const t = el.parentElement!.getBoundingClientRect();
+        return bubble ? bubble.left >= t.left && t.right >= bubble.right : "no bubble yet";
+      }),
+    );
+  await expect.poll(async () => (await fits()).filter((f) => f !== true)).toEqual([]);
   expect(await her.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(
     false,
   );

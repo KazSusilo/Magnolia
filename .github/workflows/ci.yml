@@ -146,6 +146,38 @@ jobs:
             apps/web/playwright-report-json
           retention-days: 7
 
+  diag84:
+    name: TEMPORARY (#84) Safari two at a time, the slow two-person files repeated beside Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # (#44 P12: the token isn't left behind for later steps.)
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .github/scripts/playwright-image.mjs
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test e2e/booth-layout.spec.ts e2e/doodleEnd83.spec.ts
+          --project=chromium --project=webkit --repeat-each=4
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: diag84
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
+
   # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
   # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3), each with its share of Chrome's tests and of

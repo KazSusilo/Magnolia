@@ -1835,9 +1835,6 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     // (#75 P3: the games' deadlines are on the game clock.)
     const at = this.game(now);
-    // TEMPORARY (#84 diagnosis; removed next): when the alarm went off.
-    if (this.env.E2E_FAST_CLOCK === "true")
-      console.log("DIAG84 alarm " + JSON.stringify({ now, at }));
     if (!meta) {
       // A retired code's note has expired: forget it completely.
       const retired = await this.retired();
@@ -2455,30 +2452,22 @@ export class Room extends DurableObject<Env> {
       ? (noAnswerAt(booth) ?? dialedNoAnswerAt(booth) ?? stackedAutoLockAt(booth))
       : null;
     const due = gameDue === null ? null : Math.ceil(realTime(this.clock, gameDue));
-    if (due !== null && due > Date.now()) deadlines.push(due);
+    // #84: one that's due already and not yet handled, outside the alarm (a message just after a round's time is up,
+    // on a busy machine before the alarm ran): straight away. Left out, it moved the alarm to the 8-hour cap and the
+    // round never ended (seen on CI). In the alarm itself a past one is left out, as before, so it can't repeat.
+    const pending = (t: number | null) =>
+      t === null ? null : t > Date.now() ? t : this.inAlarm ? null : Date.now();
+    const gameAt = pending(due);
+    if (gameAt !== null) deadlines.push(gameAt);
     // Suit Yourself (#59 P7): 1 s after the pick's time is up (none while it stands still or is paused).
     const suitGameDue = booth?.suitYourself ? suitDueAt(booth.suitYourself) : null;
     const suitDue = suitGameDue === null ? null : Math.ceil(realTime(this.clock, suitGameDue));
-    if (suitDue !== null && suitDue > Date.now()) deadlines.push(suitDue);
+    const suitAt = pending(suitDue);
+    if (suitAt !== null) deadlines.push(suitAt);
     // #74 P6: Stacked's building: the next slice straight away.
     if (await this.makerDue(Date.now())) deadlines.push(Date.now());
     const at = Math.min(...deadlines);
     const current = this.inAlarm ? null : await this.ctx.storage.getAlarm();
-    // TEMPORARY (#84 diagnosis; removed next): what the alarm was set for.
-    if (this.env.E2E_FAST_CLOCK === "true")
-      console.log(
-        "DIAG84 schedule " +
-          JSON.stringify({
-            now: Date.now(),
-            at,
-            current,
-            inAlarm: this.inAlarm,
-            gameDue,
-            due,
-            step: booth?.step,
-            round: booth?.colourMatch?.rounds?.length,
-          }),
-      );
     // (Already set for then or sooner: kept. One for now that's still to go off counts too, #74.)
     if (current !== null && current <= at && (current > Date.now() || at <= Date.now())) return;
     this.writes++;

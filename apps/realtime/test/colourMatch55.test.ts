@@ -438,6 +438,36 @@ describe("#55 P3: matching it", () => {
       expect(await alarmAt(room.code)).toBe(game(started.host).round!.startedAt + 12_000);
     });
 
+    it("#84: a message just after the round's due time, before its alarm has gone off, keeps that alarm (it used to be moved to the 8-hour cap, so the round never ended: seen on CI)", async () => {
+      const { room, started } = await playing(s);
+      later(10_000); // (past the joins' own 10 s hello deadlines, which come first)
+      await runDurableObjectAlarm(roomStub(room.code));
+      const due = game(started.host).round!.startedAt + 12_000;
+      expect(await alarmAt(room.code)).toBe(due);
+      // 5 ms late (a busy machine), a lock-in arrives before the alarm runs (too late to count; any message will do).
+      now = due + 5;
+      lock(room.host, 0, { h: 1, s: 2, b: 3 });
+      await settle();
+      expect(await alarmAt(room.code)).toBe(due);
+      await runDurableObjectAlarm(roomStub(room.code));
+      const b = await until(room.host, (x) => game(x).rounds.length === 1);
+      expect(game(b).rounds[0]!.point).toBe("none");
+    });
+
+    it("#84 (cost): once that round has ended, a message doesn't set an alarm for straight away (nothing to wake for)", async () => {
+      const { room, started } = await playing(s);
+      later(10_000);
+      await runDurableObjectAlarm(roomStub(room.code));
+      const due = game(started.host).round!.startedAt + 12_000;
+      now = due + 5;
+      await runDurableObjectAlarm(roomStub(room.code));
+      await until(room.host, (x) => game(x).rounds.length === 1);
+      now = due + 50;
+      lock(room.host, 0, { h: 1, s: 2, b: 3 });
+      await settle();
+      expect(await alarmAt(room.code)).toBeGreaterThan(now + 60_000);
+    });
+
     it("a browser that sent nothing by then (a stuck tab) gets no answer: 0, and the point goes to the other", async () => {
       const { room } = await playing(s);
       const target = game(await roomBooth(room.code)).round!.target;

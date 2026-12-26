@@ -17,6 +17,11 @@ export const CreateRoomRequestSchema = z.object({
    * honours it only on a test server on this machine; anywhere else, or anything but an allowed speed: real speed.
    */
   clock: z.unknown().optional(),
+  /**
+   * #85 P15: the browser tests asking for a short (2-round) Stacked game. Checked by the server the same way: honoured
+   * only with the fast clock, on a test server on this machine; anything else: 10 rounds.
+   */
+  stackedRounds: z.unknown().optional(),
 });
 export type CreateRoomRequest = z.infer<typeof CreateRoomRequestSchema>;
 

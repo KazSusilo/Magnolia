@@ -203,6 +203,50 @@ jobs:
             apps/web/playwright-report-json
           retention-days: 7
 
+  diag84:
+    name: TEMPORARY (#84) the bars test with a busy camera lane, repeated
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # (#44 P12: the token isn't left behind for later steps.)
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node .github/scripts/playwright-image.mjs
+      # GitHub's Linux machines have no sound device (every real computer does). Without one, Firefox never runs
+      # its sound processing, so the tests that check sound arriving can't hear anything. A silent virtual one
+      # (one small package: the browsers' own needs are already in the image).
+      - name: Start a virtual sound device
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=virtual
+          pactl set-default-sink virtual
+        env:
+          HOME: /root
+      - run: >-
+          pnpm --filter @magnolia/web exec playwright test e2e/polishR5.spec.ts:163 e2e/polish32r4.spec.ts
+          e2e/instantStop34.spec.ts --project=chromium-media --project=firefox-media --repeat-each=6
+        env:
+          HOME: /root
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: diag84
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
+
   # #84 P4: the quarantine (apps/web/e2e/quarantine.ts): tests taken out of the required jobs for at most a week while
   # they're fixed. Not a required check. Only when the list isn't empty: each runs 5 times, with no retries, so how
   # flaky it still is stays measured (a unit test in the checks fails every PR once an entry has expired).

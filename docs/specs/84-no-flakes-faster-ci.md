@@ -108,6 +108,15 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   runs on a PR only when `.github/` changes; on `main` and weekly it always runs. `javascript-typescript` runs always.
 - **P7. Zero retries used** in each of the three final green runs (Playwright's flaky count 0 in every job).
 - **P8. No coverage lost beyond what's written here** (P10 is the one stated change), and no seeded-state shortcuts.
+  - **Step 4 (the owner, 2026-12-25): these now run in Chrome only** (tagged `@chrome`, on the lane check's
+    Chrome-only list), each the room's or the server's decision, with nothing a browser draws differently:
+    - a third person told the booth is full (`rooms`): the room refuses them (its own tests); the message is drawn in
+      the dialog's error spot, which every browser still draws (`photobooth-lobby`'s bad-code test);
+    - wrong codes counting down, then the 15-minute block (`rooms`): the room's and the server's counting (its own
+      tests, `security.test.ts`, `BoothDialogs.test.tsx`); the same dialog spot in every browser;
+    - the tab title, exactly "Room · Magnolia" (`rooms`): plain text, nothing to draw;
+    - the old link's 301, an old link never sending you elsewhere (`rooms`), the 404 and the security headers
+      (`deploy44`): plain requests, no browser at all.
 - **P9. The work, done faster:**
   - The unit job runs the three packages side by side (`^test:coverage` dropped from `turbo.json`; turbo still
     reruns web and realtime when `packages/shared` changes, by a transit task, so #58's cache fix holds), and
@@ -246,6 +255,22 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   (~10 s in all). Two more flakes found on CI and fixed at their causes: the room's flood tests counted on the
   machine's clock (it now stands still for the burst), and the bars on a busy sender (the owner's decision above).
   P5 not met; the breakdown is under P5.
+- 2026-12-25, step 4 (the owner approved a separate reviewer's high-confidence list, 22 items; the medium list and
+  the dead-branch cleanups wait for the new times): tests that checked what another test already checks, merged
+  (every check moved into the receiving test first) or removed (the "still covered by" test read first):
+  - merged: lobby67's P2 into P3's tests at its 3 sizes; booth-layout's "both press Ready" and "a new booth"
+    (Classic and host-left on both screens, now asserted directly for Sam too) into P9, and its "grows from 1440 px"
+    into the sizes test; the rename's "who's here" line into rooms' tag test; polishR5's P8 into P1's dark room;
+    round2's P30 into revamp's local time; round3's P41 into round2's P25; revamp's P15, lobby's P1/P3 and round2's
+    P23 ("panel wider") into polish32's P10, P11; live66, live73 and live83's home grids into home.spec (card order,
+    the columns, each card's line), and home's "every card is a link" into its grid test;
+  - removed: revamp's P14 (polish32, lobby67); video's NotFoundError and NotReadableError cases (the same alert and
+    Try again as NotAllowedError; their words in the unit tests); the camera lane's "each sees the other" (the next
+    two tests); stacked71's one round (the whole game's first round); live62's first turn (suitYourself61);
+    photobooth-lobby's card and short code, rooms' /room/CODE, deploy44's tidied and broken links (home,
+    createBooth, photobooth-lobby, BoothDialogs);
+  - Chrome only: the four in P8 above;
+  - on a touchscreen only: polishR5's tap check (with a mouse it was P4–P6's hover checks again).
 - 2026-12-24, the independent review: no test weakened without saying so. Acted on: P1 now tested in every
   photobooth step (Shoot, Pick, Style, Done's Go again) and a game's Next round, and "never twice" checked after
   more messages from both; the spec's trace setting and test path corrected; the times refresh takes only the

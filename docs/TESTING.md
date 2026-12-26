@@ -857,6 +857,12 @@ the camera lane on CI through a temporary job):
   size, 10 clicks, and took 23 of its 30 s in Safari; a busy machine ran it out. It now checks every size, then
   presses Select once and checks every size waiting: the same ten screens, two clicks.
 
+**Fewer tests, the same checks (step 4 of #84).** A reviewer listed tests that checked what another test already
+checks; the owner approved the high-confidence ones. A duplicate is merged (each of its checks moved into the test
+that already builds the same room, then deleted) or removed once the test that still covers it has been read. Four
+more run in Chrome only (the spec's P8 says each and why): the lane check's Chrome-only list is the one place a test
+can be added to Chrome alone, and a `@chrome` tag on anything else fails it.
+
 **Caches (step 3 of #84).** None added. The Next build takes 3–4 s cold on CI, so caching it would save nothing and
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the
 Playwright version (a new lockfile is a new cache). A cache must never hide a real failure: both are keyed on the

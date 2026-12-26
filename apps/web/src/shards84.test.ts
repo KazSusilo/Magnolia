@@ -274,15 +274,15 @@ describe("#84 P9: the real tests and times", () => {
     }
   }, 60_000);
 
-  it("CI runs the shards it balanced: 6 browser shards and 3 camera ones (#84 step 3), from the test lists, with the same browsers", () => {
+  it("CI runs the shards it balanced: 5 browser shards (#85 P4: one machine went to the checks; 6 in #84 step 3) and 3 camera ones, from the test lists, with the same browsers", () => {
     const ci = readFileSync(
       join(__dirname, "..", "..", "..", ".github", "workflows", "ci.yml"),
       "utf8",
     );
-    expect(ci).toMatch(/shard: \[1, 2, 3, 4, 5, 6\]\n/);
+    expect(ci).toMatch(/shard: \[1, 2, 3, 4, 5\]\n/);
     expect(ci).toMatch(/shard: \[1, 2, 3\]\n/);
     expect(ci).toMatch(
-      /node e2e\/shards\.ts list \$\{\{ matrix\.shard \}\} 6 shard\.txt\s+--project=chromium --project=firefox --project=webkit --project=iphone\n/,
+      /node e2e\/shards\.ts list \$\{\{ matrix\.shard \}\} 5 shard\.txt\s+--project=chromium --project=firefox --project=webkit --project=iphone\n/,
     );
     expect(ci).toMatch(
       /node e2e\/shards\.ts list \$\{\{ matrix\.shard \}\} 3 shard\.txt --per-project\s+--project=chromium-media --project=firefox-media\n/,

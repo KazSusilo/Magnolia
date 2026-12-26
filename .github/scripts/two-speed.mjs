@@ -193,7 +193,12 @@ async function main(command) {
     console.log(`${STATUS_CONTEXT}: ${state} (${description})`);
     await api(`${repo}/statuses/${env.HEAD_SHA}`, {
       method: "POST",
-      body: JSON.stringify({ state, description, context: STATUS_CONTEXT, target_url: env.RUN_URL }),
+      body: JSON.stringify({
+        state,
+        description,
+        context: STATUS_CONTEXT,
+        target_url: env.RUN_URL,
+      }),
     });
     // (The status is the gate; the job itself fails too when it's red, so the run shows it.)
     if (state === "failure") process.exitCode = 1;

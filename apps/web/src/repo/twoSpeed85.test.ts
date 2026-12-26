@@ -36,7 +36,11 @@ function jobs(yml: string): Record<string, string> {
 const J = jobs(CI);
 /** The workflow's top part (before `jobs:`). */
 const TOP = CI.slice(0, CI.indexOf("\njobs:\n"));
-const nameOf = (job: string) => /^ {4}name: (.+)$/m.exec(J[job] ?? "")?.[1]?.trim();
+const nameOf = (job: string) =>
+  /^ {4}name: (.+)$/m
+    .exec(J[job] ?? "")?.[1]
+    ?.trim()
+    .replace(/^"(.*)"$/, "$1");
 const ifOf = (job: string) => /^ {4}if: (.+)$/m.exec(J[job] ?? "")?.[1]?.trim();
 const needsOf = (job: string) => {
   const m = /^ {4}needs: \[?([^\]\n]+)\]?$/m.exec(J[job] ?? "");

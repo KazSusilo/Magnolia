@@ -18,16 +18,22 @@ const tracked = (dir: string) =>
     .filter((f) => /\.(ts|tsx|mts|mjs|js)$/.test(f));
 
 /** The repo paths a file names outside its package (imports, globs, `join(__dirname, …)`, `new URL(…)`, reads). */
-export function outsideRefs(file: string, text: string, pkg: string): string[] {
+export function outsideRefs(
+  file: string,
+  text: string,
+  pkg: string,
+  importsOnly = false,
+): string[] {
   const here = dirname(join(ROOT, file));
   const found: string[] = [];
   const add = (abs: string) => {
     const rel = relative(ROOT, abs.replace(/\?.*$/, ""));
-    if (!rel.startsWith(`${pkg}/`) && !rel.startsWith("node_modules")) found.push(rel);
+    if (rel !== pkg && !rel.startsWith(`${pkg}/`) && !rel.includes("node_modules")) found.push(rel);
   };
-  for (const m of text.matchAll(
-    /(?:from\s+|import\(\s*|import\.meta\.glob\(\s*)["'](\.{1,2}\/[^"']+)["']/g,
-  ))
+  for (const m of text.matchAll(/(?:from\s+|import\(\s*)["'](\.{1,2}\/[^"']+)["']/g))
+    add(resolve(here, m[1]!));
+  if (importsOnly) return found;
+  for (const m of text.matchAll(/import\.meta\.glob\(\s*["'](\.{1,2}\/[^"']+)["']/g))
     add(resolve(here, m[1]!));
   for (const m of text.matchAll(/new URL\(\s*["'](\.{1,2}\/[^"']*)["']\s*,\s*import\.meta\.url/g))
     add(resolve(here, m[1]!));
@@ -64,10 +70,11 @@ describe("#85 P1: the turbo cache's inputs", () => {
         (t) => scripts(pkg)[t],
       );
       for (const file of tracked(pkg)) {
-        // (The repo-wide checks read anything, and are never cached: test:repo.)
-        if (file.includes("/src/repo/")) continue;
-        for (const ref of outsideRefs(file, readFileSync(join(ROOT, file), "utf8"), pkg))
+        // (The repo-wide checks read anything and are never cached, test:repo: only their imports, for typecheck.)
+        const repo = file.includes("/src/repo/");
+        for (const ref of outsideRefs(file, readFileSync(join(ROOT, file), "utf8"), pkg, repo))
           for (const task of names) {
+            if (repo && task !== "typecheck") continue;
             const inputs = [...(tasks[task]?.inputs ?? []), ...global];
             if (!inputs.some((g) => globTest(g).test(ref)))
               problems.push(`${file} reads ${ref}: not an input of ${pkg}'s ${task}`);
@@ -117,15 +124,17 @@ describe("#85 P1: the turbo cache's inputs", () => {
 
 /** #85 P2: the heavy files, named in the spec, each with why. */
 const HEAVY: Record<string, string[]> = {
+  // The piles' statistics (#74, uncovered since #84) and the sweep over all 3,000 piles of the set (12× slower
+  // covered); doodleArea82 and stackedMaker.test.ts stay covered: without them their modules lose over 5 points.
   "packages/shared": [
-    "src/doodleArea82.test.ts",
     "src/stackedMaker.easy.test.ts",
     "src/stackedMaker.hard.test.ts",
     "src/stackedMaker.normal.test.ts",
-    "src/stackedMaker.test.ts",
-    "src/stackedSet.test.ts",
+    "src/stackedSet.bank.test.ts",
   ],
-  "apps/web": ["src/features/doodle/pixels82.test.ts", "src/features/doodle/sync82rate.test.ts"],
+  // The partner's fills paced at 5 a second (5.9 s covered, 1.1 s not); pixels82 stays covered (pixels.ts would
+  // lose 12 points of branches without it).
+  "apps/web": ["src/features/doodle/sync82rate.test.ts"],
   "apps/realtime": [],
 };
 /** The file arguments of a script (quoted or not), after the command and its flags. */

@@ -2,6 +2,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // #85 P3: on CI, how many test workers each package may use (the machine's 4 CPUs shared: ci.yml); else vitest's own.
+    ...(process.env.MAGNOLIA_VITEST_WORKERS
+      ? { maxWorkers: Number(process.env.MAGNOLIA_VITEST_WORKERS) }
+      : {}),
     include: ["src/**/*.test.ts"],
     coverage: {
       provider: "v8",

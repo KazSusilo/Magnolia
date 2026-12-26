@@ -275,9 +275,6 @@ test("P14: your partner leaves and comes back: the same step and sides, and the 
   page,
   browser,
 }) => {
-  // (#84: two people, a leave and a rejoin: about 8 to 10 s in Chrome and Firefox and 20 s in WebKit on CI, and once
-  // 30 s there on a busy machine, each click waiting 1.5 to 4 s for the page to be still: so a budget of its own.)
-  test.setTimeout(60_000);
   // A tile's colour. The screen rebuilds when your partner arrives or the step changes, and a tile caught at that
   // instant (already replaced) reads as "": so every check waits for the colour rather than reading it once.
   const color = (p: Page, role: string) =>

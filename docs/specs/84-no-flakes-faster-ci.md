@@ -275,8 +275,7 @@ with `--repeat-each=10` or more (on the laptop for Chrome and Firefox; on CI, th
   its alarm ran, moved the alarm to the 8-hour cap: the round never ended; found by logging the room's alarms on a
   temporary CI job, 17 of 30; fixed test-first for every timed game, at most one extra alarm per message while a
   deadline is due and not yet handled), and the phone note test measuring a note mid-redraw. The next run: Suit
-  Yourself's P12 sizes waiting for the fast clock's 0.75 s opening note (they wait for the cameras now), and
-  booth-layout's P14 over its 30 s in Safari on a busy machine (a 60 s budget of its own).
+  Yourself's P12 sizes waiting for the fast clock's 0.75 s opening note (they wait for the cameras now).
 - 2026-12-24, the independent review: no test weakened without saying so. Acted on: P1 now tested in every
   photobooth step (Shoot, Pick, Style, Done's Go again) and a game's Next round, and "never twice" checked after
   more messages from both; the spec's trace setting and test path corrected; the times refresh takes only the

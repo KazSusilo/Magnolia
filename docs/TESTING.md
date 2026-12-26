@@ -868,8 +868,6 @@ the camera lane on CI through a temporary job):
   about 0.75 s, and a busy machine's steps after Ready took longer (the trace shows it there, then gone). They don't
   test the opening (the real-speed test does), so the 900 and 390 wide ones wait for the cameras and the 1200 one
   measures the table straight away, in the opening if it's still on.
-- `booth-layout`'s P14 (Safari, CI): not stuck, just slow: two people, a leave and a rejoin, about 20 s in Safari on
-  CI, and 30 s once with every click waiting 1.5 to 4 s for the page to be still. It has a 60 s budget of its own.
 
 **Fewer tests, the same checks (step 4 of #84).** A reviewer listed tests that checked what another test already
 checks; the owner approved the high-confidence ones. A duplicate is merged (each of its checks moved into the test

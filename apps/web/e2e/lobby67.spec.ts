@@ -216,48 +216,50 @@ test.describe("P3: the cards as wide as the cameras", () => {
 });
 
 test.describe("P4: Random picks from the open tab and stays in it", () => {
-  test("Random in Co-op lands on a Co-op one for you both (the Photobooth or, since #83, Doodle); your partner's screen goes to Co-op too, and stays; then Random in Versus lands on a Versus one, and you stay in Versus", async ({
-    page,
-    browser,
-  }) => {
-    test.setTimeout(60_000);
-    const { sam, context } = await together(page, browser);
-    // (You both move to Dialed In first, so the landing shows.)
-    for (const p of [page, sam]) await p.getByRole("radio", { name: /^Dialed In/ }).click();
-    await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
-    await page.getByRole("tab", { name: /Co-op/ }).click();
-    await expect(sam.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
-    await page.waitForTimeout(3100);
-    await page.getByRole("button", { name: "Random" }).click();
-    await expect(openTab(sam)).toHaveText(/Co-op/);
-    const status = page.getByRole("status", { name: "Random" });
-    await expect(status).toHaveText(/^Random picked (Photobooth|Doodle) for you both$/, {
-      timeout: 6000,
-    });
-    const landed = /Doodle/.test((await status.textContent())!) ? "Doodle" : "Photobooth";
-    for (const p of [page, sam]) {
-      await expect(p.getByRole("status", { name: "Random" })).toHaveText(
-        `Random picked ${landed} for you both`,
-        { timeout: 6000 },
-      );
-      await expect(p.getByRole("radio", { name: new RegExp(`^${landed}`) })).toHaveAttribute(
-        "aria-checked",
-        "true",
-      );
-      await expect(openTab(p)).toHaveText(/Co-op/);
-    }
-    // Random in Versus lands on a Versus one, and you stay in Versus (#84 list 2: was its own test, the same room).
-    // (One roll per room every 3 s, #30 P17: past it first.)
-    await page.waitForTimeout(3100);
-    await page.getByRole("tab", { name: /Versus/ }).click();
-    await page.getByRole("button", { name: "Random" }).click();
-    for (const p of [page, sam]) {
-      await expect(p.getByRole("status", { name: "Random" })).toHaveText(
-        /^Random picked (Colour Match|Suit Yourself|Dialed In|Stacked) for you both$/,
-        { timeout: 6000 },
-      );
-      await expect(openTab(p)).toHaveText(/Versus/);
-    }
-    await context.close();
-  });
+  test(
+    "Random in Co-op lands on a Co-op one for you both (the Photobooth or, since #83, Doodle); your partner's screen goes to Co-op too, and stays; then Random in Versus lands on a Versus one, and you stay in Versus",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      test.setTimeout(60_000);
+      const { sam, context } = await together(page, browser);
+      // (You both move to Dialed In first, so the landing shows.)
+      for (const p of [page, sam]) await p.getByRole("radio", { name: /^Dialed In/ }).click();
+      await expect(page.getByTestId("pick-panel")).toContainText("You both picked");
+      await page.getByRole("tab", { name: /Co-op/ }).click();
+      await expect(sam.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+      await page.waitForTimeout(3100);
+      await page.getByRole("button", { name: "Random" }).click();
+      await expect(openTab(sam)).toHaveText(/Co-op/);
+      const status = page.getByRole("status", { name: "Random" });
+      await expect(status).toHaveText(/^Random picked (Photobooth|Doodle) for you both$/, {
+        timeout: 6000,
+      });
+      const landed = /Doodle/.test((await status.textContent())!) ? "Doodle" : "Photobooth";
+      for (const p of [page, sam]) {
+        await expect(p.getByRole("status", { name: "Random" })).toHaveText(
+          `Random picked ${landed} for you both`,
+          { timeout: 6000 },
+        );
+        await expect(p.getByRole("radio", { name: new RegExp(`^${landed}`) })).toHaveAttribute(
+          "aria-checked",
+          "true",
+        );
+        await expect(openTab(p)).toHaveText(/Co-op/);
+      }
+      // Random in Versus lands on a Versus one, and you stay in Versus (#84 list 2: was its own test, the same room).
+      // (One roll per room every 3 s, #30 P17: past it first.)
+      await page.waitForTimeout(3100);
+      await page.getByRole("tab", { name: /Versus/ }).click();
+      await page.getByRole("button", { name: "Random" }).click();
+      for (const p of [page, sam]) {
+        await expect(p.getByRole("status", { name: "Random" })).toHaveText(
+          /^Random picked (Colour Match|Suit Yourself|Dialed In|Stacked) for you both$/,
+          { timeout: 6000 },
+        );
+        await expect(openTab(p)).toHaveText(/Versus/);
+      }
+      await context.close();
+    },
+  );
 });

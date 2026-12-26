@@ -225,6 +225,44 @@ describe("#85 P16: in a fast test room, the shoot is on the room's game clock", 
     ]);
   });
 
+  it("Swap sides after a photo: the photo keeps the sides it was taken with (game time), the next has the new ones", async () => {
+    const room = await fastRoom();
+    await running(room);
+    later(3_000); // 12 s of game time: the 10 s photo taken with the host on the left
+    room.host.send({ type: "swap-sides" });
+    await untilBoth(room, (b) => b.left === "guest");
+    later(2_250); // 21 s of game time
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual([
+      "host",
+      "guest",
+    ]);
+  });
+
+  it("1 by 1: each Take photo starts its run at the room's game time; a Stop 0.8 s (real) in keeps it", async () => {
+    const room = await fastRoom();
+    const oneByOne = { timer: 3, oneByOne: true } as const;
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut" });
+    // (1 by 1, every 3 s: the Get ready settings to begin with.)
+    expect((await untilBoth(room, (b) => b.step === "shoot")).shoot).toMatchObject(oneByOne);
+    later(600);
+    for (const who of [room.host, room.guest])
+      who.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
+    const shooting = await untilBoth(room, (b) => b.shoot.screen === "shooting");
+    expect(shooting.shoot.run).toBeNull(); // (waiting for Take photo)
+    later(2_000);
+    room.host.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
+    await untilBoth(room, (b) => b.ready.host);
+    room.guest.send({ type: "set-ready", ready: true, layout: "4-cut", shoot: oneByOne });
+    const realStart = Date.now();
+    const b = await untilBoth(room, (b) => b.shoot.run !== null);
+    expect(b.shoot.run!.startedAt).toBe(room.origin + (realStart - room.origin) * FAST);
+    later(800); // 3.2 s of game time: the 3 s photo taken
+    room.host.send({ type: "stop-shoot", reason: "stop" });
+    expect((await untilBoth(room, (b) => b.shoot.run === null)).shoot.photos).toEqual(["host"]);
+  });
+
   it("the shoot settles on game time: a Polaroid's 3 photos (10, 20, 30 s) are done 7.75 s (real) in, straight to Pick", async () => {
     const room = await fastRoom();
     await running(room, "polaroid");
@@ -238,6 +276,8 @@ describe("#85 P16: in a fast test room, the shoot is on the room's game clock", 
     const { booth } = await again.next("welcome");
     expect(booth.step).toBe("pick");
     expect(booth.shoot.photos).toHaveLength(3);
+    // (Over on its own: not stopped by the reload.)
+    expect(booth.shoot.stopped).toBeNull();
   });
 
   it("negative: a real room's Polaroid isn't done 7.8 s in (its photos are 10 s apart of real time)", async () => {

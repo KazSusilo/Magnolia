@@ -88,6 +88,54 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
     expect(captures[0]! - T0).toBeGreaterThanOrEqual(2_500);
   });
 
+  it("from its very first frame, the countdown is on the room's clock (10, never the real clock's 22)", () => {
+    const origin = T0 - 4_000;
+    followClock({ speed: FAST, origin }, true);
+    const startedAt = origin + (T0 - origin) * FAST;
+    const frames: Array<number | null> = [];
+    renderHook(() => {
+      const s = useShoot({
+        code: "ABCDEF",
+        booth: running(startedAt),
+        you: "host",
+        clockOffset: 0,
+        canTake: true,
+        deps,
+      });
+      frames.push(s.secondsLeft);
+      return s;
+    });
+    expect(frames[0]).toBe(10);
+    expect(frames.every((f) => f === 10)).toBe(true);
+  });
+
+  it("the run's last tick wakes in real time: a 1-photo run (10 s of game time) is over on this screen 2.75 s (real) in", async () => {
+    followClock({ speed: FAST, origin: T0 }, true);
+    const one = running(T0);
+    const { result } = shootAt({
+      ...one,
+      shoot: { ...one.shoot, run: { startedAt: T0, count: 1, sides: [] } },
+    });
+    await act(async () => {});
+    await later(2_740); // 10.96 s of game time: the photo not yet 1 s old
+    expect(result.current.shown.shoot.run).not.toBeNull();
+    await later(30); // 2.77 s real: 11.08 s of game time
+    expect(result.current.shown.shoot.run).toBeNull();
+    expect(result.current.shown.shoot.photos).toEqual(["host"]);
+  });
+
+  it("'Taken' stays up for 1.5 s of real time, as at real speed (it's only for the eye)", async () => {
+    followClock({ speed: FAST, origin: T0 }, true);
+    const { result } = shootAt(running(T0));
+    await act(async () => {});
+    await later(2_510); // the 10 s photo
+    expect(result.current.justTaken).toBe(true);
+    await later(1_250); // 1.26 s (real) after it: 5 s of game time
+    expect(result.current.justTaken).toBe(true);
+    await later(500); // 1.76 s after it
+    expect(result.current.justTaken).toBe(false);
+  });
+
   it("negative (unchanged at real speed): the first photo is 10 s (real) in", async () => {
     const { result } = shootAt(running(T0));
     await act(async () => {});

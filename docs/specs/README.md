@@ -48,6 +48,7 @@ spec is the agreement for one PR.
 | #82                     | [Doodle, the pixel tools and pictures (part 2 of 3)](82-doodle-pixels.md)                                             | Agreed (P15–P20 in #80); building           |
 | #83                     | [Doodle: agreeing, the end, and live (part 3 of 3)](83-doodle-live.md)                                                | Agreed (P21–P28 in #80); built, in review   |
 | #84                     | [No more flaky tests, faster runs](84-no-flakes-faster-ci.md)                                                         | Draft                                       |
+| #85                     | [Two-speed CI and a faster checks job](85-two-speed-ci.md)                                                            | Draft                                       |
 
 #3 was closed without merging; #8 is the open automatic release PR. The specs written after the fact (#1–#13)
 come from each PR's description, the DESIGN doc and the tests; where later PRs changed something, each says so

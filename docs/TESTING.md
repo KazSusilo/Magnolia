@@ -851,8 +851,11 @@ the camera lane on CI through a temporary job):
 - `polishR5`'s "the bars settle" (camera lane, Chrome, once): Sienna's browser, on a busy machine, sent her picture
   at 540p for its own processor ("cpu"), so Noah's bars said "okay" past the 20 s. **Accepted behaviour** (the
   owner, 2026-12-25; DESIGN, signal bars): the test records what Sienna's browser said, where the app reads it, and
-  accepts bars that stay only when it said "cpu" in the last 5 s. Anything else still fails: a planted bug where the
-  bars never hide was caught on CI.
+  accepts bars that stay only when, in the last 5 s, it said "cpu" or sent under 20 frames a second. Later CI runs
+  showed the second more often: 8 to 13 frames a second at full size with the reason "none" (the owner widened it,
+  2026-12-25). A sender at full speed with bars that stay still fails: a planted bug where the bars never hide was
+  caught on CI, and again on the laptop in Chrome and Firefox after the widening (Sienna sending 29 to 30 frames a
+  second at 720p).
 - `booth-layout`'s ten window sizes (Safari, once, 3 tests at a time): the test pressed Select and Deselect at every
   size, 10 clicks, and took 23 of its 30 s in Safari; a busy machine ran it out. It now checks every size, then
   presses Select once and checks every size waiting: the same ten screens, two clicks.

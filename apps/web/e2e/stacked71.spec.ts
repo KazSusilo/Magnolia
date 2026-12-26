@@ -114,7 +114,9 @@ async function watchFor(p: Page, text: string): Promise<() => Promise<unknown>> 
         (e) => e.textContent?.trim() === text && e.checkVisibility(),
       );
     const watch = new MutationObserver(() => {
-      if (seen()) (watch.disconnect(), (w.__seen85 = true));
+      if (!seen()) return;
+      watch.disconnect();
+      w.__seen85 = true;
     });
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
   }, text);

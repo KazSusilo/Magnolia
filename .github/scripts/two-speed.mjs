@@ -127,7 +127,9 @@ export function nightlyAction({ needs, openIssue, sha, runUrl }) {
 
 /** P1: the cache files to delete: every entry not used by this run (hashes from turbo's run summaries). */
 export function staleCacheFiles(files, keep) {
-  return files.filter((f) => !keep.has(f.replace(/(-meta\.json|\.tar\.zst|\.tar)$/, "")));
+  return files.filter(
+    (f) => !keep.has(f.replace(/(-meta\.json|-manifest\.json|\.tar\.zst|\.tar)$/, "")),
+  );
 }
 
 async function api(path, init = {}) {

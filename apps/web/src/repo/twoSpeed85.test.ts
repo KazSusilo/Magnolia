@@ -258,11 +258,20 @@ describe("#85 P10: the nightly report", () => {
 });
 
 describe("#85 P1: the turbo cache keeps only this run's entries", () => {
-  it("entries whose hash this run used are kept (both files), the rest dropped", () => {
-    const files = ["aaa.tar.zst", "aaa-meta.json", "bbb.tar.zst", "bbb-meta.json", "ccc.tar.zst"];
+  it("entries whose hash this run used are kept (all three of its files: the archive, -meta and -manifest), the rest dropped", () => {
+    const files = [
+      "aaa.tar.zst",
+      "aaa-meta.json",
+      "aaa-manifest.json",
+      "bbb.tar.zst",
+      "bbb-meta.json",
+      "bbb-manifest.json",
+      "ccc.tar.zst",
+    ];
     expect(staleCacheFiles(files, new Set(["aaa", "ccc"]))).toEqual([
       "bbb.tar.zst",
       "bbb-meta.json",
+      "bbb-manifest.json",
     ]);
     expect(staleCacheFiles(files, new Set())).toEqual(files);
   });

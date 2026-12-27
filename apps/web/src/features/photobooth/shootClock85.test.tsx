@@ -1,4 +1,4 @@
-import { DEFAULT_BOOTH, type BoothState } from "@magnolia/shared";
+import { canSwap, DEFAULT_BOOTH, type BoothState } from "@magnolia/shared";
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { followClock } from "@/features/rooms/gameClock";
@@ -134,6 +134,28 @@ describe("#85 P16: the shoot follows the room's game clock", () => {
     expect(result.current.justTaken).toBe(true);
     await later(500); // 1.76 s after it
     expect(result.current.justTaken).toBe(false);
+  });
+
+  it("Swap sides' lock on this screen is game time, with the room's clock ahead: locked 0.8 s of game time before a photo, open 2 s before", async () => {
+    // (This browser's clock 3 s behind the room's: the offset is added before the game clock's speed.)
+    const offset = 3_000;
+    followClock({ speed: FAST, origin: T0 }, true);
+    const startedAt = T0 + offset * FAST; // (the room's game time now)
+    const { result } = renderHook(() =>
+      useShoot({
+        code: "ABCDEF",
+        booth: running(startedAt),
+        you: "host",
+        clockOffset: offset,
+        canTake: true,
+        deps,
+      }),
+    );
+    await act(async () => {});
+    await later(2_000); // 8 s of game time: 2 s to the photo
+    expect(canSwap(result.current.shown, result.current.now)).toBe(true);
+    await later(300); // 9.2 s of game time
+    expect(canSwap(result.current.shown, result.current.now)).toBe(false);
   });
 
   it("negative (unchanged at real speed): the first photo is 10 s (real) in", async () => {

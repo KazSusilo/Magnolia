@@ -395,4 +395,6 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   up to when they were last heard, on game time, but it can't happen mid-run (a seat goes silent after 90 s, a run
   lasts at most 61 s), so it has no test of its own. Both #27 style tests stay at real speed (P1, P2 waits for the
   camera to step to 1080p and back, P8 for it to settle at 1080p); P12's other two booths' hosts ask for the fast
-  clock as the test's own page does.
+  clock as the test's own page does. One visible difference on the fast clock only: "Photo taken" stays up its real
+  1.5 s, longer than a 3 s timer's 0.75 s real between photos, so in a fast Timed run the read-aloud line stays on
+  "Photo taken"; no fast test checks that line, and the real-speed `shoot.spec.ts` still does.

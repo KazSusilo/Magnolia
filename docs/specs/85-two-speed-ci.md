@@ -389,3 +389,12 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   the fast clock for the style tests). API room setup stays out. P5 now aims at ~240 s, with the estimate saying it
   likely lands at ~255–285 s; P10's test plan no longer plans a red nightly on a branch (a schedule runs only on
   `main`).
+- 2026-12-26, P16, choices made where the spec left room (closest to it): "Taken" and the flash stay real time (only
+  for the eye), and so does a sleeping tab's 1 s allowance (how late a tab or a message may be, which a fast room
+  doesn't speed up); "camera off, then left" (#80) stays a real-time limit. A silent partner's dropout counts photos
+  up to when they were last heard, on game time, but it can't happen mid-run (a seat goes silent after 90 s, a run
+  lasts at most 61 s), so it has no test of its own. Both #27 style tests stay at real speed (P1, P2 waits for the
+  camera to step to 1080p and back, P8 for it to settle at 1080p); P12's other two booths' hosts ask for the fast
+  clock as the test's own page does. One visible difference on the fast clock only: "Photo taken" stays up its real
+  1.5 s, longer than a 3 s timer's 0.75 s real between photos, so in a fast Timed run the read-aloud line stays on
+  "Photo taken"; no fast test checks that line; the real-speed `polish32` browser tests and `RoomView.shoot` unit tests still do.

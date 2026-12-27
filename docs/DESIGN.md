@@ -917,8 +917,11 @@ that must both hold:
   when it's built); a production build with it set refuses to build (`buildChecks.ts`).
 
 In a fast room the room keeps a game clock (`origin + (real − origin) × speed`, from when the room was made) for every
-game moment, and sets its alarms back on the real clock; limits, staleness, the photobooth and the 8-hour cap stay
-real. At real speed every game time is the real time, exactly as before. Each game keeps one real-speed game in
+game moment, and sets its alarms back on the real clock; limits, staleness and the 8-hour cap stay real. Since #85
+P16 the photobooth's shoot is on the game clock too (each countdown and photo, the 1 s grace, Swap sides' 1 s lock,
+a Stop or a dropout counting photos), in the room and on both screens, whose timers and countdown bar wait the real
+time (`realMs`); a sleeping tab's 1 s allowance and the flash stay real time. At real speed every game time is the
+real time, exactly as before. Each game keeps one real-speed game in
 Chrome (Decision 4 of the spec), plus the real-speed timing tests.
 
 ### No retries, a quarantine, shards by time (#84)

@@ -340,8 +340,9 @@ export class Room extends DurableObject<Env> {
   private writes = 0;
   /**
    * #75 P3: the room's game clock (real speed unless the room was made fast on a test server), read once from its
-   * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it; the
-   * rest (limits, seats, the photobooth's shoot, the 8 hours) stays on the real clock.
+   * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it, and
+   * (#85 P16) the photobooth's shoot (each photo's moment, the 1 s grace, Swap sides' lock, a Stop, a dropout); the
+   * rest (limits, seats, the 8 hours) stays on the real clock.
    */
   private clock: GameClock = REAL_CLOCK;
   private clockRead = false;
@@ -690,8 +691,9 @@ export class Room extends DurableObject<Env> {
           (b) => {
             const now = Date.now();
             // (Not in the lobby: the sides are the Photobooth's.)
-            if (b.step === "lobby" || !canSwap(b, now)) return b;
-            const kept = recordSides(b, now);
+            // (#85 P16: the shoot's moments are on the room's game clock.)
+            if (b.step === "lobby" || !canSwap(b, this.game(now))) return b;
+            const kept = recordSides(b, this.game(now));
             return { ...kept, left: kept.left === "host" ? "guest" : "host" };
           },
           { gap: "sides" },
@@ -911,7 +913,7 @@ export class Room extends DurableObject<Env> {
         const result = await this.tryChangeBooth(
           ws,
           me,
-          (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason),
+          (b) => stopShoot(b, this.game(), roleOf(me), msg.reason),
           { gap: false },
         );
         // (#80: noted, so a leave straight after it is told as a leave. No storage write.)
@@ -1106,9 +1108,9 @@ export class Room extends DurableObject<Env> {
         const next: BoothState = { ...b, ready: NOBODY_READY };
         if (b.shoot.screen === "get-ready") {
           const shooting = { ...next, shoot: { ...next.shoot, screen: "shooting" as const } };
-          return b.shoot.oneByOne ? shooting : startRun(shooting, now);
+          return b.shoot.oneByOne ? shooting : startRun(shooting, this.game(now));
         }
-        return startRun(next, now);
+        return startRun(next, this.game(now));
       },
       { gap: false },
     );
@@ -1617,7 +1619,7 @@ export class Room extends DurableObject<Env> {
       booth: withStacked(
         withDialedIn(
           withSuit(
-            withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+            withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, this.game()))))),
           ),
         ),
       ),
@@ -2093,7 +2095,7 @@ export class Room extends DurableObject<Env> {
     let booth = current.booth;
     if (booth.shoot.run) {
       // Back (or in a new tab) mid-shoot: the old tab's camera is gone, so the shoot stops (#17 P23).
-      booth = stopShoot(booth, Date.now(), roleOf(me), "connection");
+      booth = stopShoot(booth, this.game(), roleOf(me), "connection");
     }
     // Colour Match (#55 P7): back with your partner here, the round carries on where it stood.
     const partnerAround = others.some(
@@ -2296,8 +2298,8 @@ export class Room extends DurableObject<Env> {
         // A dropout stops the shoot (photos kept); a silent one counts up to when they were last heard.
         const booth =
           silentSince === undefined
-            ? stopShoot(current.booth, Date.now(), roleOf(me), "left")
-            : stopShoot(current.booth, silentSince, roleOf(me), "connection");
+            ? stopShoot(current.booth, this.game(), roleOf(me), "left")
+            : stopShoot(current.booth, this.game(silentSince), roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else {

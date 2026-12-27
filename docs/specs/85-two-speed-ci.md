@@ -397,4 +397,4 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   camera to step to 1080p and back, P8 for it to settle at 1080p); P12's other two booths' hosts ask for the fast
   clock as the test's own page does. One visible difference on the fast clock only: "Photo taken" stays up its real
   1.5 s, longer than a 3 s timer's 0.75 s real between photos, so in a fast Timed run the read-aloud line stays on
-  "Photo taken"; no fast test checks that line, and the real-speed `shoot.spec.ts` still does.
+  "Photo taken"; no fast test checks that line; the real-speed `polish32` browser tests and `RoomView.shoot` unit tests still do.

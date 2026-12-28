@@ -921,6 +921,13 @@ game moment, and sets its alarms back on the real clock; limits, staleness, the 
 real. At real speed every game time is the real time, exactly as before. Each game keeps one real-speed game in
 Chrome (Decision 4 of the spec), plus the real-speed timing tests.
 
+**A 2-round Stacked game (#85 P15).** A fast test room may also ask for a 2-round Stacked game (2 is the only other
+count; anything else, or no ask, is 10), so Stacked's smoke test reaches who won without playing all 10 rounds in
+every browser. It rides on the fast clock's two locks: kept with the room's clock, so it's honoured exactly when the
+fast clock is, and a website follows the room's count only in the tests' own build (a production build shows 10
+whatever a room says). A short game builds piles for its 2 rounds only. Rounds 3–10 are the same code, played in
+Chrome by the real-speed whole game.
+
 ### No retries, a quarantine, shards by time (#84)
 
 A browser test gets no retries: a flake is a bug to fix. A test that can't be fixed in the PR
@@ -1266,3 +1273,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 267 | No retries (one that failed the run first), and a 7-day quarantine enforced by a unit test                                            | Two retries; no quarantine                                                | A flake is a bug to fix, never hidden (#84)                                                                                                                                                |
 | 268 | Browser shards balanced by measured time, from a checked-in file                                                                      | Playwright's count-based shards                                           | One machine got 6 minutes and another 2 (#84)                                                                                                                                              |
 | 269 | The iPhone lane at the iPhone's size: smoke and @phone tests                                                                          | Laptop-size tests on the iPhone engine                                    | At a laptop's size it was Safari again (#84)                                                                                                                                               |
+| 270 | A test-only 2-round Stacked game for the smoke test, only on the fast clock and the tests' build                                      | Ten rounds in every browser; a shorter real setting                       | Stacked has no shorter real setting; the smoke still checks every moment, rounds 3–10 are the same code (#85 P15)                                                                          |

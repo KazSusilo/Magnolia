@@ -1217,6 +1217,11 @@ describe("#85 P15: a test room's 2-round game", () => {
     expect(screen.getAllByTestId("round-tile")).toHaveLength(2);
   });
 
+  it("a real build: round 2's reveal is not the last, whatever the room says", async () => {
+    await renderRoom(revealing([played(), played()], { length: 2 }));
+    expect(screen.queryByText("That was the last round")).toBeNull();
+  });
+
   it("a real build shows 10 whatever the room says", async () => {
     await renderRoom(playing(0, {}, { length: 2 }));
     expect(screen.getByText("Round 1 of 10")).toBeTruthy();

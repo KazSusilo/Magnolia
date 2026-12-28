@@ -389,3 +389,12 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   the fast clock for the style tests). API room setup stays out. P5 now aims at ~240 s, with the estimate saying it
   likely lands at ~255–285 s; P10's test plan no longer plans a red nightly on a branch (a schedule runs only on
   `main`).
+- 2026-12-27, P15 as built: the test asks with `window.__MAGNOLIA_STACKED_ROUNDS__ = 2` (as the fast clock's
+  `__MAGNOLIA_FAST_CLOCK__`); the room keeps the count with its clock and puts `length: 2` on the game it starts, and the
+  screens read the game's count (the welcome's clock no longer carries it). A short game builds piles for its 2 rounds
+  only (the review). "Round 2 of 2" is watched for from inside each page, because on the fast clock the 3-2-1 is gone
+  in under a second. Tests seen failing first against d62b58d's code (the code and tests had landed together in the
+  salvaged commit): shared 18 failed, web 7 failed, realtime 2 failed (the 2-round game and Again; its negatives
+  passed, as guards should), the smoke in Chrome timed out waiting for "Round 2 of 2" while the web still said 10;
+  the pile-building cost test failed (9 built, not 1) before its fix. Mutation: one survivor, the room's ask taking 3,
+  is equivalent (the room checks the count again before starting a game; the shared check's test catches it).

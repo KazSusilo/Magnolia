@@ -102,8 +102,8 @@ async function playing(made: Awaited<ReturnType<typeof make>>) {
 
 /** Plays round `index` (both lock in, well inside the time, on any clock) to its reveal or who won. */
 async function playRound(a: Socket, b: Socket, code: string, index: number): Promise<Booth> {
-  // (20 s of real time: past the 3-2-1 and the pile at real speed too, and inside the 60 s to count at 4×: 80 s
-  // would be past it, so the fast room's round is played in 12 s of real time instead.)
+  // (12 s of real time: past the 3-2-1 and the pile at real speed, and inside the 60 s to count at 4× (48 s of game
+  // time); 20 s would be 80 s of game time, past it.)
   later(12_000);
   for (const who of [a, b])
     who.send({ type: "stacked-lock", round: index, count: 3, ms: 2000 } as never);
@@ -187,5 +187,22 @@ describe("#85 P15: a fast test room can ask for a 2-round Stacked game", () => {
     await playRound(a, b, made.code, 0);
     await next(a, b, 0);
     expect(game(await playRound(a, b, made.code, 1)).screen).toBe("end");
+  });
+
+  it("cost: a 2-round game builds piles for its 2 rounds only (none for rounds 3-10)", async () => {
+    const built = async (code: string) =>
+      runInDurableObject(roomStub(code), async (i) => {
+        const m = await (
+          i as unknown as { maker(): Promise<{ game: { piles: unknown[] } | null }> }
+        ).maker();
+        return m.game!.piles.filter((p) => p !== null).length;
+      });
+    const short = await make(LOOPBACK, TEST_SERVER, { clock: FAST, stackedRounds: 2 });
+    await playing(short);
+    expect(await built(short.code)).toBe(1); // round 2's (round 1's was built before the game)
+    // (A 10-round game builds rounds 2-10's: 9.)
+    const full = await make(LOOPBACK, TEST_SERVER, { clock: FAST });
+    await playing(full);
+    expect(await built(full.code)).toBe(9);
   });
 });

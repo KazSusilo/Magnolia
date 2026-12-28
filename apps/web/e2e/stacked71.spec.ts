@@ -120,7 +120,10 @@ async function watchFor(p: Page, text: string): Promise<() => Promise<unknown>> 
     });
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
   }, text);
-  return () => p.waitForFunction(() => (window as { __seen85?: boolean }).__seen85 === true);
+  return () =>
+    p.waitForFunction(() => (window as { __seen85?: boolean }).__seen85 === true, undefined, {
+      timeout: 10_000,
+    });
 }
 
 /**
@@ -154,6 +157,11 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false, lengt
     await count(page, round % 3);
     await expect(sam.getByText("Alex locked in")).toBeVisible();
     await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toBeVisible();
+    // (#85 P15: never Alex's number: the chip says only "Locked in", and Sam's own count is still 0.)
+    await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toHaveText(
+      "Locked in",
+    );
+    await expect(sam.getByTestId("count")).toContainText("0");
     await expect(page.getByTestId("cc-camera-you").getByTestId("locked-chip")).toBeVisible();
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
     for (const p of both) expect(await fits(p, false)).toBe(true);
@@ -329,7 +337,8 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
 });
 
 test.describe("#71 Stacked, on the fast clock (#75 P3)", { tag: "@stacked" }, () => {
-  test.describe.configure({ timeout: 150_000 });
+  // (#85 P15: the smoke is a 2-round game now, ~12 s; the reload test ~6 s.)
+  test.describe.configure({ timeout: 60_000 });
   test.use({ fastClock: true });
 
   test(

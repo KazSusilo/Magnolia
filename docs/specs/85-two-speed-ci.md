@@ -396,5 +396,7 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   in under a second. Tests seen failing first against d62b58d's code (the code and tests had landed together in the
   salvaged commit): shared 18 failed, web 7 failed, realtime 2 failed (the 2-round game and Again; its negatives
   passed, as guards should), the smoke in Chrome timed out waiting for "Round 2 of 2" while the web still said 10;
-  the pile-building cost test failed (9 built, not 1) before its fix. Mutation: one survivor, the room's ask taking 3,
-  is equivalent (the room checks the count again before starting a game; the shared check's test catches it).
+  the pile-building cost test failed (9 built, not 1) before its fix. Mutation: two survivors, both equivalent because a
+  second guard stands: the room's ask taking 3 (the room checks the count again before starting a game; the shared
+  check's test catches it), and the pile builder's loop going to 10 (a short game's pile list holds 2; with both
+  undone the cost test fails).

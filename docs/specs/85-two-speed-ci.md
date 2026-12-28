@@ -439,3 +439,8 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   tab's allowance) isn't taken. Nothing in the app counted a real-time allowance in game time: the rule held, the CI
   machine was too busy. The fix is P12's: its three booths still set up side by side, but shoot one at a time (each
   once the one before is on Pick), about 8 s more; every check kept. No unit test (the app is unchanged).
+- 2026-12-28, P16, the same flake again with the shoots taking turns (run 52221596701: "Photo 2, lost" in P12): the
+  camera lane's other tests share the machine, so a photo every 0.75 s was still too much. P12 is back at real speed,
+  exactly as before #85 (its three booths side by side, as #34 made it); its checks are sizes on Pick and Style, not
+  the shoot. The other five style tests stay on the fast clock; the two #27 ones stay real. So P16 saves less than
+  planned: P12 was the longest shoot.

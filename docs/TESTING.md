@@ -561,7 +561,8 @@ not checked; each game's real-speed game in Chrome checks every one, and so do t
 so its who won is reached by rewriting the room's messages, as since #61). Time's up with a guess moved is tested at
 real speed only: the screens tick every real tenth of a second, 0.4 s of game time at 4×, close to the room's 1 s grace (0.25 s real). Since #85 P16 the photobooth's shoot follows the fast clock too: `style.spec.ts`'s shoots
 use it (every check kept); its two #27 tests (the camera stepping up to 1080p, and the sharpness it gives) wait on the
-camera's real time and stay at real speed.
+camera's real time and stay at real speed, and so does P12 (three booths at once: a photo every 0.75 s on a shared CI
+machine lost one, twice; its checks are sizes, not the shoot).
 
 **Stacked's 2-round smoke (#85 P15).** Stacked's smoke test asks for a 2-round game (`window.__MAGNOLIA_STACKED_ROUNDS__
 = 2`, from the test; the room takes it only on the fast clock) and checks every moment of its 2 rounds, Next into

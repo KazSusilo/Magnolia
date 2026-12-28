@@ -1,15 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  createBooth,
-  expect,
-  FAST_CLOCK,
-  joinBooth,
-  newPerson,
-  test,
-  startPhotobooth,
-} from "./fixtures";
+import { createBooth, expect, joinBooth, newPerson, test, startPhotobooth } from "./fixtures";
 
 /** #30 P33: each of you picks a layout; it's the card's once you've both picked it (so both click it). */
 async function bothChoose(name: RegExp, ...people: import("@playwright/test").Page[]) {
@@ -44,32 +36,8 @@ function jpegSize(bytes: Buffer): { width: number; height: number } | null {
 type Page = import("@playwright/test").Page;
 type Browser = import("@playwright/test").Browser;
 
-/** Runs a shoot now (the default), or when it's this booth's turn (P12's booths shoot one at a time). */
-type ShootTurn = (shoot: () => Promise<void>) => Promise<void>;
-
-/**
- * #85 P16: booths that shoot one at a time, each starting once the one before is on Pick. On the fast clock a
- * shoot's photos come every 0.75 s, so three at once on one CI machine (each photo two frame grabs and JPEGs per
- * screen, yours at 1080p, then sent across) kept a screen busy past a photo's moment: a photo more than 1 s late
- * (real time) isn't taken, and showed as lost on Pick.
- */
-function oneShootAtATime(): ShootTurn {
-  let last: Promise<void> = Promise.resolve();
-  return (shoot) => {
-    const mine = last.then(shoot);
-    last = mine.catch(() => {}); // (a failed shoot fails its own booth's test, not the next booth's turn)
-    return mine;
-  };
-}
-
 /** Two people through a shoot (a Polaroid, or `layout` with `picks`) and Pick to Style. */
-async function toStyle(
-  page: Page,
-  browser: Browser,
-  layout = /^Polaroid/,
-  picks = [2],
-  shootTurn: ShootTurn = (shoot) => shoot(),
-) {
+async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks = [2]) {
   const code = await createBooth(page, "Alex");
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
@@ -83,14 +51,12 @@ async function toStyle(
     "aria-pressed",
     "false",
   );
-  await shootTurn(async () => {
-    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
-        timeout: 20_000,
-      });
-    }
-  });
+  for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
+  for (const p of [page, sam.page]) {
+    await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+      timeout: 20_000,
+    });
+  }
   // (The cameras' size on Pick, for P12.)
   const onPick = await page.getByRole("region", { name: "Booth" }).boundingBox();
   for (const [n, photo] of picks.entries()) {
@@ -423,57 +389,52 @@ test.describe("@media style", () => {
     await expect(page.getByRole("button", { name: "Again", exact: true })).toBeDisabled();
   });
 
-  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
-    page,
-    browser,
-    fastClock,
-  }) => {
-    test.setTimeout(200_000);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    // (#85 P16: the other two booths' hosts ask for the fast clock too, as this test's own page does.)
-    const host = async () => {
-      const context = await browser.newContext();
-      if (fastClock)
-        await context.addInitScript((speed) => {
-          (window as { __MAGNOLIA_FAST_CLOCK__?: number }).__MAGNOLIA_FAST_CLOCK__ = speed;
-        }, FAST_CLOCK);
-      return context;
-    };
-    const other = await host();
-    const page2 = await other.newPage();
-    await page2.setViewportSize({ width: 1280, height: 800 });
-    const third = await host();
-    const page3 = await third.newPage();
-    await page3.setViewportSize({ width: 1280, height: 800 });
-    // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait;
-    // #85 P16: their shoots one at a time, so no screen is too busy at a photo's moment on the fast clock)
-    const turn = oneShootAtATime();
-    const [strip, polaroid, grid] = await Promise.all([
-      toStyle(page, browser, /^Classic/, [2, 5, 1, 4], turn),
-      toStyle(page2, browser, /^Polaroid/, [2], turn),
-      toStyle(page3, browser, /^Grid/, [2, 5, 1, 4], turn),
-    ]);
-    for (const b of [strip, polaroid, grid]) await b.sam.context.close();
-    // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
-    expect(strip.card!.height).toBeGreaterThan(580);
-    expect(grid.card!.width).toBeLessThan(1280 * 0.5);
-    for (const box of [
-      strip.onPick,
-      strip.onStyle,
-      polaroid.onPick,
-      polaroid.onStyle,
-      grid.onPick,
-      grid.onStyle,
-    ]) {
-      expect(box!.width).toBeGreaterThan(240); // (a real size, not collapsed; changed by #30 P39: a 17rem column of two stacked cameras)
-      expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
-      expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
-      // (#30 P39: and in the same place: nothing moves between Pick and Style, whatever the layout)
-      expect(Math.abs(box!.x - strip.onPick!.x)).toBeLessThan(2);
-      expect(Math.abs(box!.y - strip.onPick!.y)).toBeLessThan(2);
-    }
-    await other.close();
-    await third.close();
+  // #85 P16: P12 stays at real speed. On the fast clock a shoot takes a photo every 0.75 s; with its three booths
+  // (and the camera lane's other tests on the same CI machine) a screen was still busy past a photo's moment twice in
+  // two runs, so a photo was lost, even with the shoots taking turns. Its checks are sizes, not the shoot.
+  test.describe("at real speed", () => {
+    test.use({ fastClock: false });
+
+    test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
+      page,
+      browser,
+    }) => {
+      test.setTimeout(200_000);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const other = await browser.newContext();
+      const page2 = await other.newPage();
+      await page2.setViewportSize({ width: 1280, height: 800 });
+      const third = await browser.newContext();
+      const page3 = await third.newPage();
+      await page3.setViewportSize({ width: 1280, height: 800 });
+      // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)
+      const [strip, polaroid, grid] = await Promise.all([
+        toStyle(page, browser, /^Classic/, [2, 5, 1, 4]),
+        toStyle(page2, browser),
+        toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]),
+      ]);
+      for (const b of [strip, polaroid, grid]) await b.sam.context.close();
+      // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
+      expect(strip.card!.height).toBeGreaterThan(580);
+      expect(grid.card!.width).toBeLessThan(1280 * 0.5);
+      for (const box of [
+        strip.onPick,
+        strip.onStyle,
+        polaroid.onPick,
+        polaroid.onStyle,
+        grid.onPick,
+        grid.onStyle,
+      ]) {
+        expect(box!.width).toBeGreaterThan(240); // (a real size, not collapsed; changed by #30 P39: a 17rem column of two stacked cameras)
+        expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
+        expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
+        // (#30 P39: and in the same place: nothing moves between Pick and Style, whatever the layout)
+        expect(Math.abs(box!.x - strip.onPick!.x)).toBeLessThan(2);
+        expect(Math.abs(box!.y - strip.onPick!.y)).toBeLessThan(2);
+      }
+      await other.close();
+      await third.close();
+    });
   });
 
   test("(review) on a phone, the style previews are a real size (not shrunk to nothing) (changed by #30 P18: a 4 cut says Style your strip; by #30 P38: small round swatches in two tabs, none cut off; by #32 P27, P28: the Special tab, rounded squares)", async ({

@@ -1068,8 +1068,9 @@ function Won({
 // --- The glass bar (P10) ---
 
 /**
- * In the room's glass bar: the name at the settings; then a pill per round (all 10, or a test room's 2: #85 P15), the current dark,
- * a played one faded with a dot in the colour of whoever was quicker in it (penalties included; a tie: both).
+ * In the room's glass bar: the name at the settings; then a pill per round (all 10, or a test room's 2: #85 P15), the
+ * current dark, a played one faded with a dot in the colour of whoever was quicker in it (penalties included; a tie:
+ * both).
  */
 export function StackedBar({
   m,

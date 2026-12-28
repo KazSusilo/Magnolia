@@ -268,10 +268,10 @@ export function newStacked(settings: StackedSettings = DEFAULT_STACKED_SETTINGS)
 export const DEFAULT_STACKED: StackedState = newStacked();
 
 /**
- * #85 P15: how many rounds this game has: 10, or 2 in a test room's short game. `follows`: whether this build follows
- * a test room (a real website never does, so it always shows 10).
+ * #85 P15: how many rounds this game has: 10, or 2 in a test room's short game. `follows` (always said, so it's never
+ * left out by accident): whether this follows a test room: the room itself does; a real website never does (10).
  */
-export function stackedRounds(g: Pick<StackedState, "length">, follows = true): number {
+export function stackedRounds(g: Pick<StackedState, "length">, follows: boolean): number {
   return follows && g.length === STACKED_SHORT_ROUNDS ? STACKED_SHORT_ROUNDS : STACKED_ROUNDS;
 }
 

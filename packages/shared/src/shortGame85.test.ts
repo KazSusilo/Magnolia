@@ -46,10 +46,10 @@ describe("#85 P15: a game's length", () => {
   it("a game is 10 rounds unless the room says 2; a build that doesn't follow test rooms always shows 10", () => {
     const real = newStacked();
     const short = { ...newStacked(), length: 2 as const };
-    expect(stackedRounds(real)).toBe(10);
-    expect(stackedRounds(short)).toBe(2);
+    expect(stackedRounds(real, true)).toBe(10);
+    expect(stackedRounds(short, true)).toBe(2);
     expect(stackedRounds(short, false)).toBe(10);
-    expect(stackedRounds({ ...newStacked(), length: 3 } as never)).toBe(10);
+    expect(stackedRounds({ ...newStacked(), length: 3 } as never, true)).toBe(10);
   });
 
   it("who won comes after the game's last round: 10, or 2 in a short game", () => {

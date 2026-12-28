@@ -161,7 +161,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false, lengt
     await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toHaveText(
       "Locked in",
     );
-    await expect(sam.getByTestId("count")).toContainText("0");
+    await expect(sam.getByTestId("count")).toHaveText(/^\D*0\D*$/);
     await expect(page.getByTestId("cc-camera-you").getByTestId("locked-chip")).toBeVisible();
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
     for (const p of both) expect(await fits(p, false)).toBe(true);

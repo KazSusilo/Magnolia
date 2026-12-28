@@ -2690,7 +2690,7 @@ function makerWant(b: BoothState, m: Maker): { level: StackedDifficulty; index: 
   if (g && (g.screen === "round" || g.screen === "reveal") && m.game?.level === g.settings.level) {
     const from = g.screen === "round" ? g.rounds.length + 1 : g.rounds.length;
     // (#85 P15: a test room's short game has only its 2 rounds to build for.)
-    for (let i = Math.max(1, from); i < stackedRounds(g); i++)
+    for (let i = Math.max(1, from); i < stackedRounds(g, true); i++)
       if (m.game.piles[i] === null) return { level: g.settings.level, index: i };
   }
   const order: StackedDifficulty[] = g
@@ -3020,7 +3020,7 @@ function stackedScore(b: BoothState): BoothState {
       ...g,
       round: null,
       rounds,
-      screen: stackedOutcome(rounds, stackedRounds(g)) ? "end" : "reveal",
+      screen: stackedOutcome(rounds, stackedRounds(g, true)) ? "end" : "reveal",
     },
   };
 }

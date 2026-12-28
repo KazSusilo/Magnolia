@@ -239,7 +239,7 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
   const parsed = CreateRoomRequestSchema.safeParse(await readJson(request));
   if (!parsed.success || !isValidDeviceId(parsed.data.deviceId))
     return apiError("bad-request", origin);
-  const { deviceId, turnstileToken, clock: askedClock } = parsed.data;
+  const { deviceId, turnstileToken, clock: askedClock, stackedRounds: askedRounds } = parsed.data;
   const brake = await braked(env, origin);
   if (brake) return brake;
 
@@ -303,8 +303,8 @@ async function createRoom(request: Request, env: Env, origin: string): Promise<R
     const code = generateRoomCode();
     const room = env.ROOMS.get(env.ROOMS.idFromName(code));
     const boothId = newBoothId();
-    // (#75 P4: real speed unless this is a test server on this machine; see clock.ts.)
-    const clock = clockFor(request, env, askedClock, Date.now());
+    // (#75 P4: real speed unless this is a test server on this machine; see clock.ts. #85 P15: and 10 Stacked rounds.)
+    const clock = clockFor(request, env, askedClock, Date.now(), askedRounds);
     if (await room.create(LIMITS.defaultMaxParticipants, hostKeyHash, code, boothId, clock)) {
       // The creator just passed the human check: let their first connection in without another one.
       await device.grantJoinPass(code, LIMITS.joinPassMs);

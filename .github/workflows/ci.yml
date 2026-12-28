@@ -49,6 +49,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          # (Only a PR into main may skip the full matrix; a PR into any other branch runs everything.)
+          BASE_REF: ${{ github.base_ref }}
 
   # #85 P4: the fast lane's first machine: format, lint, typecheck, the heavy number-crunching tests (no coverage,
   # P2), the repo-wide checks, and the look. GitHub's own machine image, the one the look's pictures were made on.

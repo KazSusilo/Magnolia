@@ -44,8 +44,32 @@ function jpegSize(bytes: Buffer): { width: number; height: number } | null {
 type Page = import("@playwright/test").Page;
 type Browser = import("@playwright/test").Browser;
 
+/** Runs a shoot now (the default), or when it's this booth's turn (P12's booths shoot one at a time). */
+type ShootTurn = (shoot: () => Promise<void>) => Promise<void>;
+
+/**
+ * #85 P16: booths that shoot one at a time, each starting once the one before is on Pick. On the fast clock a
+ * shoot's photos come every 0.75 s, so three at once on one CI machine (each photo two frame grabs and JPEGs per
+ * screen, yours at 1080p, then sent across) kept a screen busy past a photo's moment: a photo more than 1 s late
+ * (real time) isn't taken, and showed as lost on Pick.
+ */
+function oneShootAtATime(): ShootTurn {
+  let last: Promise<void> = Promise.resolve();
+  return (shoot) => {
+    const mine = last.then(shoot);
+    last = mine.catch(() => {}); // (a failed shoot fails its own booth's test, not the next booth's turn)
+    return mine;
+  };
+}
+
 /** Two people through a shoot (a Polaroid, or `layout` with `picks`) and Pick to Style. */
-async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks = [2]) {
+async function toStyle(
+  page: Page,
+  browser: Browser,
+  layout = /^Polaroid/,
+  picks = [2],
+  shootTurn: ShootTurn = (shoot) => shoot(),
+) {
   const code = await createBooth(page, "Alex");
   await page.getByRole("button", { name: "Turn on camera" }).click();
   const sam = await newPerson(browser);
@@ -59,12 +83,14 @@ async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks
     "aria-pressed",
     "false",
   );
-  for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
-  for (const p of [page, sam.page]) {
-    await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
-      timeout: 20_000,
-    });
-  }
+  await shootTurn(async () => {
+    for (const p of [page, sam.page]) await p.getByRole("button", { name: "Ready" }).click();
+    for (const p of [page, sam.page]) {
+      await expect(p.getByRole("heading", { name: "Pick your photos" })).toBeVisible({
+        timeout: 20_000,
+      });
+    }
+  });
   // (The cameras' size on Pick, for P12.)
   const onPick = await page.getByRole("region", { name: "Booth" }).boundingBox();
   for (const [n, photo] of picks.entries()) {
@@ -419,11 +445,13 @@ test.describe("@media style", () => {
     const third = await host();
     const page3 = await third.newPage();
     await page3.setViewportSize({ width: 1280, height: 800 });
-    // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)
+    // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait;
+    // #85 P16: their shoots one at a time, so no screen is too busy at a photo's moment on the fast clock)
+    const turn = oneShootAtATime();
     const [strip, polaroid, grid] = await Promise.all([
-      toStyle(page, browser, /^Classic/, [2, 5, 1, 4]),
-      toStyle(page2, browser),
-      toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]),
+      toStyle(page, browser, /^Classic/, [2, 5, 1, 4], turn),
+      toStyle(page2, browser, /^Polaroid/, [2], turn),
+      toStyle(page3, browser, /^Grid/, [2, 5, 1, 4], turn),
     ]);
     for (const b of [strip, polaroid, grid]) await b.sam.context.close();
     // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.

@@ -5,14 +5,16 @@ How Magnolia is tested, when to add tests, and how we decide a change is tested 
 
 ## When tests run
 
-| When                  | Who / what                                 | What runs                                                                                                                                                                  |
-| --------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                         |
-| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                           |
-| Every PR push         | GitHub Actions                             | The same, on clean machines, in 4 browsers, plus CodeQL (the browser tests split over 12 machines side by side: 8 for the everyday tests, 4 for the camera and sound lane) |
-| Every merge to `main` | GitHub Actions                             | The same again, plus CodeQL on `main`                                                                                                                                      |
-| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                   |
-| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                        |
+| When                  | Who / what                                 | What runs                                                                                                                                                                                                                                                                 |
+| --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| While building        | Developer                                  | Tests for the code being changed, re-run as you go                                                                                                                                                                                                                        |
+| Before pushing        | Developer                                  | `pnpm check` (format, lint, types, all unit/integration tests with coverage) and `pnpm test:e2e`                                                                                                                                                                          |
+| Every PR push         | GitHub Actions                             | The fast lane (#85): format, lint, types, the heavy tests, the repo-wide checks and the look on one machine; the unit and integration tests with coverage on another; plus CodeQL. A package nothing changed in replays its last pass (the turbo cache)                   |
+| When a PR is ready    | GitHub Actions                             | Also the full browser tests in 4 browsers (5 machines for the everyday tests, 3 for the camera and sound lane), on marking it ready and on every push after. Merging needs them ("Full browser tests"); a PR into `main` that changes only docs or the version skips them |
+| Every merge to `main` | GitHub Actions                             | Everything, nothing replayed, plus CodeQL on `main`                                                                                                                                                                                                                       |
+| Every night           | GitHub Actions                             | Everything on `main`, nothing replayed; a red night opens (or comments on) one `nightly-red` issue                                                                                                                                                                        |
+| Ongoing               | Dependabot, CodeQL weekly, secret scanning | Vulnerable dependencies, new security rules, leaked keys                                                                                                                                                                                                                  |
+| Before merging        | A human                                    | Using the running app: does it look and feel right?                                                                                                                                                                                                                       |
 
 ## Kinds of tests
 
@@ -910,3 +912,36 @@ once on a machine before anything else. (`lanes75.test.ts` checks the 2.)
 could serve a stale build; pnpm's store is cached by `setup-node` as before, and the look's browsers by the
 Playwright version (a new lockfile is a new cache). A cache must never hide a real failure: both are keyed on the
 lockfile, and clearing one is deleting it under the repo's Actions → Caches.
+
+## Two speeds, a cache, and the heavy tests on their own (#85)
+
+**Two speeds.** A draft PR gets the fast lane only (two machines, a few minutes); its "Full browser tests" status
+says pending, so it can't be merged. Marking it ready runs the full matrix too, and every push after that does. The
+gate job sets the status from every job's result (`.github/scripts/two-speed.mjs`, tested in
+`apps/web/src/repo/twoSpeed85.test.ts`): green only when the matrix ran and passed on that commit, or when a ready PR
+into `main` changes only docs or the version (judged on the PR's whole diff against `main`, an allowlist: `*.md`,
+`docs/`, the release manifest, a `package.json` whose only change is its version). Anything unexpected (a job
+cancelled or skipped when it should have run, a PR into another branch) fails closed. A Firefox- or Safari-only
+failure shows up when the PR is marked ready, not on a draft: the trade-off the owner chose.
+
+**The turbo cache.** Each checks job restores its turbo cache from GitHub's Actions cache, so a push that changes
+only the website replays the shared package's and the server's passes. A task's fingerprint is its package's files
+plus its listed `inputs`; a test that reads a file outside its package must list it, and
+`apps/web/src/repo/inputs85.test.ts` fails if one doesn't (it finds imports, globs, `join(__dirname, …)`, paths kept
+in a variable, and folders that are listed). `main` and the nightly never restore it (`TURBO_FORCE`), so a wrong
+replay is caught there at the latest. The repo-wide checks (`test:repo`: the workflow, the inputs) are never cached.
+
+**The heavy tests, without coverage.** The pile statistics (`stackedMaker.{easy,normal,hard}`), the 3,000-pile
+sweep (`stackedSet.bank`) and the stroke rate test (`sync82rate`) run in `test:heavy`, without coverage (it made them
+several times slower). Every test file runs exactly once, in one run or the other (a unit test checks it), and the
+coverage minimums didn't change; a file whose module would lose more than 5 points stays covered. On CI at most 4 test
+workers run at once on a 4-CPU machine (`MAGNOLIA_VITEST_WORKERS`); the laptop is unchanged. `pnpm check` still runs
+everything.
+
+**Chrome only, since #85 P14.** Eleven tests whose outcome the server decides (room links, a leaked code, a name shown
+as text, a layout choice kept by the room, the lobby's picks, the privacy page's text) run in Chrome only, each listed
+in `lanes75.test.ts` with its reason in the spec. Anything about layout, focus, dialogs, hover, touch, the camera, the
+page's security policy, offline, tabs or storage stays in every browser.
+
+**Nightly.** GitHub turns a schedule off after 60 days without activity in the repo; the Actions page says so, and
+any push turns it back on.

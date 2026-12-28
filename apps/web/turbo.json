@@ -6,7 +6,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/.github/workflows/ci.yml",
+        "$TURBO_ROOT$/.github/workflows/*.yml",
         "$TURBO_ROOT$/docs/FILMING.md"
       ]
     },
@@ -14,7 +14,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/.github/workflows/ci.yml",
+        "$TURBO_ROOT$/.github/workflows/*.yml",
         "$TURBO_ROOT$/docs/FILMING.md"
       ]
     },
@@ -22,7 +22,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/.github/workflows/ci.yml",
+        "$TURBO_ROOT$/.github/workflows/*.yml",
         "$TURBO_ROOT$/docs/FILMING.md"
       ]
     },
@@ -30,7 +30,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/.github/workflows/ci.yml",
+        "$TURBO_ROOT$/.github/workflows/*.yml",
         "$TURBO_ROOT$/docs/FILMING.md",
         "$TURBO_ROOT$/.github/scripts/two-speed.*"
       ]

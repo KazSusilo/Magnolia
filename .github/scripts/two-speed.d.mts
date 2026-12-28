@@ -7,6 +7,12 @@ export interface Need {
 export const STATUS_CONTEXT: string;
 export const NIGHTLY_LABEL: string;
 export function classify(paths: string[], versionOnly: (path: string) => boolean): Kind;
+export function diffKind(x: {
+  event: string;
+  base: string | undefined;
+  paths: string[];
+  versionOnly: (path: string) => boolean;
+}): Kind;
 export function onlyVersionChanged(before: string, after: string): boolean;
 export function lanes(x: { event: string; draft: boolean; kind: string }): {
   full: boolean;

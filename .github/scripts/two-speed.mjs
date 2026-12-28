@@ -38,6 +38,15 @@ export function classify(paths, versionOnly) {
   return kind;
 }
 
+/**
+ * P9: what a run's diff counts as. Only a pull request into main may skip: a status belongs to the commit, so one
+ * earned against another base (a stacked PR's branch) would still count when the PR is retargeted to main.
+ */
+export function diffKind({ event, base, paths, versionOnly }) {
+  if (event !== "pull_request" || base !== "main") return "code";
+  return classify(paths, versionOnly);
+}
+
 /** P9: true when two package.json texts differ only in "version" (any text that doesn't parse: false). */
 export function onlyVersionChanged(before, after) {
   try {
@@ -158,27 +167,32 @@ async function main(command) {
   const repo = `/repos/${env.GITHUB_REPOSITORY}`;
   if (command === "changes") {
     const event = env.EVENT;
-    let kind = "code";
+    let paths = [];
     if (event === "pull_request") {
       // The commit GitHub tests is the PR merged into the current main: against its first parent, that's everything
       // the PR would change on main today, not just the last push. Renames as a deletion and an addition.
-      const paths = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD")
+      paths = git("diff", "--name-only", "--no-renames", "HEAD^1", "HEAD")
         .split("\n")
         .filter(Boolean);
-      const show = (rev, p) => {
-        try {
-          return git("show", `${rev}:${p}`);
-        } catch {
-          return null;
-        }
-      };
-      kind = classify(paths, (p) => {
+      console.log(paths.join("\n"));
+    }
+    const show = (rev, p) => {
+      try {
+        return git("show", `${rev}:${p}`);
+      } catch {
+        return null;
+      }
+    };
+    const kind = diffKind({
+      event,
+      base: env.BASE_REF,
+      paths,
+      versionOnly: (p) => {
         const before = show("HEAD^1", p);
         const after = show("HEAD", p);
         return before !== null && after !== null && onlyVersionChanged(before, after);
-      });
-      console.log(paths.join("\n"));
-    }
+      },
+    });
     const l = lanes({ event, draft: env.DRAFT === "true", kind });
     out(`kind=${kind}`);
     out(`full=${l.full}`);
@@ -237,7 +251,13 @@ async function main(command) {
     const runs = ".turbo/runs";
     const cache = ".turbo/cache";
     const keep = new Set();
-    for (const f of readdirSync(runs).filter((x) => x.endsWith(".json")))
+    let summaries = [];
+    try {
+      summaries = readdirSync(runs).filter((x) => x.endsWith(".json"));
+    } catch {
+      // (No run summary: turbo stopped before writing one. Keep nothing, so the save step can't grow the cache.)
+    }
+    for (const f of summaries)
       for (const t of JSON.parse(readFileSync(join(runs, f), "utf8")).tasks ?? []) keep.add(t.hash);
     let files = [];
     try {

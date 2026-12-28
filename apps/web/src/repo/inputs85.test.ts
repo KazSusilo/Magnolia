@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -27,7 +27,7 @@ export function outsideRefs(
   const here = dirname(join(ROOT, file));
   const found: string[] = [];
   const add = (abs: string) => {
-    const rel = relative(ROOT, abs.replace(/\?.*$/, ""));
+    const rel = relative(ROOT, abs.replace(/\?.*$/, "")) + (abs.endsWith("/") ? "/" : "");
     if (rel !== pkg && !rel.startsWith(`${pkg}/`) && !rel.includes("node_modules")) found.push(rel);
   };
   for (const m of text.matchAll(/(?:from\s+|import\(\s*)["'](\.{1,2}\/[^"']+)["']/g))
@@ -43,6 +43,27 @@ export function outsideRefs(
   }
   for (const m of text.matchAll(/readFileSync\(\s*["'](\.\.\/[^"']+)["']/g))
     add(resolve(join(ROOT, pkg), m[1]!));
+  // A path kept in a variable and built on (`const web = join(__dirname, …)`, then `join(web, "../x")`); a folder
+  // is named with a trailing slash (its files are read: an input must cover the folder's files).
+  const strings = (args: string) => [...args.matchAll(/["']([^"']+)["']/g)].map((x) => x[1]!);
+  const addPath = (abs: string) =>
+    add(existsSync(abs) && statSync(abs).isDirectory() ? `${abs}/` : abs);
+  const bases = new Map([["__dirname", here]]);
+  for (const m of text.matchAll(
+    /(?:const|let)\s+(\w+)\s*=\s*(join|resolve)\(\s*(\w+)\s*,([^)]*)\)/g,
+  )) {
+    const base = bases.get(m[3]!);
+    if (base === undefined) continue;
+    const abs = resolve(base, ...strings(m[4]!));
+    bases.set(m[1]!, abs);
+    if (m[3] !== "__dirname" || m[2] === "resolve") addPath(abs);
+  }
+  for (const m of text.matchAll(/(?<!=\s*)\b(?:join|resolve)\(\s*(\w+)\s*,([^)]*)\)/g)) {
+    const base = bases.get(m[1]!);
+    const parts = strings(m[2]!);
+    if (base === undefined || m[1] === "__dirname" || parts.length === 0) continue;
+    addPath(resolve(base, ...parts));
+  }
   return found;
 }
 
@@ -76,7 +97,11 @@ describe("#85 P1: the turbo cache's inputs", () => {
           for (const task of names) {
             if (repo && task !== "typecheck") continue;
             const inputs = [...(tasks[task]?.inputs ?? []), ...global];
-            if (!inputs.some((g) => globTest(g).test(ref)))
+            const covers = (g: string) =>
+              ref.endsWith("/")
+                ? g.replace(/^\$TURBO_ROOT\$\//, "").startsWith(`${ref}*`)
+                : globTest(g).test(ref);
+            if (!inputs.some(covers))
               problems.push(`${file} reads ${ref}: not an input of ${pkg}'s ${task}`);
           }
       }
@@ -96,14 +121,23 @@ describe("#85 P1: the turbo cache's inputs", () => {
       'import x from "./near";',
       'const e = join(__dirname, "..", "..", "e2e");',
       'const c = readFileSync("src/app/globals.css");',
+      // (A folder named through a variable, then listed: e2e80's shape.)
+      'const web = join(__dirname, "../..");',
+      'const flows = join(web, "../../.github/workflows");',
+      "const all = readdirSync(flows);",
+      'const s = resolve(__dirname, "../../../../SECURITY.md");',
     ].join("\n");
-    expect(outsideRefs("apps/web/src/app/x.ts", text, "apps/web")).toEqual([
-      "package.json",
-      ".github/workflows/*.yml",
-      "apps/realtime/wrangler.jsonc",
-      "docs/FILMING.md",
-      "package.json",
-    ]);
+    expect(outsideRefs("apps/web/src/app/x.ts", text, "apps/web").sort()).toEqual(
+      [
+        "package.json",
+        ".github/workflows/*.yml",
+        "apps/realtime/wrangler.jsonc",
+        "docs/FILMING.md",
+        "package.json",
+        ".github/workflows/",
+        "SECURITY.md",
+      ].sort(),
+    );
   });
 
   it("the root configs every task reads are global inputs", () => {

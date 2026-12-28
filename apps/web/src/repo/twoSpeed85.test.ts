@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   classify,
+  diffKind,
   gateState,
   lanes,
   nightlyAction,
@@ -46,6 +47,24 @@ const needsOf = (job: string) => {
   const m = /^ {4}needs: \[?([^\]\n]+)\]?$/m.exec(J[job] ?? "");
   return m ? m[1]!.split(",").map((s) => s.trim()) : [];
 };
+/** Every `run:` step's command, with the lines of a multi-line one (`|`, `>-`): those indented past `run:`. */
+function runSteps(yml: string): string[] {
+  const lines = yml.split("\n");
+  const out: string[] = [];
+  lines.forEach((line, i) => {
+    const m = /^( *(?:- )?)run: (.*)$/.exec(line);
+    if (!m) return;
+    const col = m[1]!.length;
+    const body = [m[2]!];
+    for (let j = i + 1; j < lines.length; j++) {
+      const l = lines[j]!;
+      if (l.trim() !== "" && l.length - l.trimStart().length <= col) break;
+      body.push(l);
+    }
+    out.push(body.join("\n"));
+  });
+  return out;
+}
 /** A job's own `permissions:` block (scope → access), or null if it has none. */
 const permissionsOf = (job: string) => {
   const m = /^ {4}permissions:\n((?: {6}[a-z-]+: [a-z]+\n)+)/m.exec(J[job] ?? "");
@@ -114,13 +133,29 @@ describe("#85 P9: what a PR's whole diff is", () => {
 
   it("attack: a code file renamed into docs/ counts its old path too (the workflow diffs with --no-renames)", () => {
     expect(classify(["apps/web/src/lib/room.ts", "docs/room.ts.md"], no)).toBe("code");
-    expect(CI).toMatch(/git diff --name-only --no-renames HEAD\^1 HEAD|two-speed\.mjs changes/);
+    expect(J.changes).toMatch(/two-speed\.mjs changes/);
     const script = readFileSync(join(ROOT, ".github", "scripts", "two-speed.mjs"), "utf8");
     expect(script).toMatch(/"--no-renames", "HEAD\^1", "HEAD"/);
   });
 
   it("boundary: an empty diff is code (nothing to judge by: run everything)", () => {
     expect(classify([], no)).toBe("code");
+  });
+
+  it("attack: only a PR into main may skip: a docs-only diff against another branch is code (a status is the commit's, so one earned against a side branch would carry over when the PR is retargeted to main)", () => {
+    const docs = ["docs/DEVLOG.md"];
+    expect(diffKind({ event: "pull_request", base: "main", paths: docs, versionOnly: no })).toBe(
+      "docs",
+    );
+    for (const base of ["feat-a", "", "Main", "main2"])
+      expect(diffKind({ event: "pull_request", base, paths: docs, versionOnly: no }), base).toBe(
+        "code",
+      );
+    for (const event of ["push", "schedule"])
+      expect(diffKind({ event, base: "main", paths: docs, versionOnly: no }), event).toBe("code");
+    expect(J.changes).toMatch(/BASE_REF: \$\{\{ github\.base_ref \}\}/);
+    const script = readFileSync(join(ROOT, ".github", "scripts", "two-speed.mjs"), "utf8");
+    expect(script).toMatch(/diffKind\(\{\s*event,\s*base: env\.BASE_REF/);
   });
 });
 
@@ -393,7 +428,11 @@ describe("#85 the workflow (ci.yml)", () => {
   });
 
   it("P12: least privilege: contents read by default; statuses only for the gate, issues only for the nightly report; no secrets; no token left behind", () => {
-    expect(TOP).toMatch(/^permissions:\n {2}contents: read\n/m);
+    // Exactly one line at the top (a second, say `statuses: write`, would reach every job), and no job may set
+    // its permissions inline (`permissions: write-all`) where the block reader below wouldn't see it.
+    expect(TOP).toMatch(/^permissions:\n {2}contents: read\n(?! )/m);
+    expect(TOP.match(/^permissions:/gm)).toHaveLength(1);
+    expect(CI).not.toMatch(/permissions: *[^\s#]/);
     for (const job of Object.keys(J)) {
       const p = permissionsOf(job);
       if (job === "gate") expect(p).toEqual({ contents: "read", statuses: "write" });
@@ -407,8 +446,19 @@ describe("#85 the workflow (ci.yml)", () => {
     expect(kept.length).toBe(checkouts.length);
   });
 
-  it("P10: the nightly's values reach the script by environment, never pasted into a command", () => {
-    for (const line of CI.split("\n").filter((l) => /^\s+run: /.test(l)))
-      expect(line).not.toMatch(/\$\{\{ (github\.event|needs)/);
+  it("P10, P12: values reach the scripts by environment, never pasted into a command (only the matrix's own number is)", () => {
+    const runs = runSteps(CI);
+    expect(runs.length).toBeGreaterThan(10);
+    expect(runs.some((r) => r.includes("--test-list=shard.txt"))).toBe(true);
+    for (const run of runs)
+      for (const x of run.match(/\$\{\{[^}]*\}\}/g) ?? [])
+        expect(x, run.split("\n")[0]).toMatch(/^\$\{\{ matrix\.[a-z]+ \}\}$/);
+  });
+
+  it("the run-step reader itself: a pasted value inside a multi-line command is found", () => {
+    const yml =
+      "      - run: >-\n          echo hi\n          ${{ github.event.pull_request.title }}\n      - name: x\n";
+    const runs = runSteps(yml);
+    expect(runs[0]).toContain("github.event.pull_request.title");
   });
 });

@@ -420,3 +420,14 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   second guard stands: the room's ask taking 3 (the room checks the count again before starting a game; the shared
   check's test catches it), and the pile builder's loop going to 10 (a short game's pile list holds 2; with both
   undone the cost test fails).
+- 2026-12-28, from the independent review and mutation testing: only a PR into `main` may skip the full matrix (a
+  status belongs to the commit, so a docs-only pass against a stacked PR's branch would have counted after a
+  retarget to `main`; a PR into any other branch now runs everything, closest to P9's "judged on what it would
+  change on `main`"). Web's tests list every workflow as an input (`e2e80` reads them all, not only `ci.yml`), and the
+  input finder now follows a path kept in a variable and a folder that's listed (it missed that shape). The
+  least-privilege test rejects a second top-level permission or an inline one, and the injection test reads
+  multi-line commands too (only `${{ matrix.* }}` may be pasted). `prune-cache` keeps nothing when turbo wrote no
+  summary. Mutation testing: 49 planted bugs in the rules, the workflow and the inputs, 48 caught; the one left is
+  the coverage summary's `if: always()` (a report, no promise rests on it). Left as they are (each fails closed):
+  re-running an old run can post an older verdict on the same commit (a draft's pending, or a flaky failure), and a
+  fork PR or a Dependabot PR without `statuses: write` gets no status and stays blocked.

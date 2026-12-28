@@ -420,3 +420,11 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   second guard stands: the room's ask taking 3 (the room checks the count again before starting a game; the shared
   check's test catches it), and the pile builder's loop going to 10 (a short game's pile list holds 2; with both
   undone the cost test fails).
+- 2026-12-27, P16, a flake found on CI (run 52219019190, chromium-media): P12's strip booth showed "Photo 1, lost" on
+  both screens. Its trace shows all three booths starting their shoots within 1 s of each other, and the screens
+  running 0.5–1.3 s behind (the Ready click took 0.7 s to land; the countdown froze on "2" for over a second): on the
+  fast clock each booth takes a photo every 0.75 s (two frame grabs and JPEGs per screen, then sent across), so three
+  shoots at once kept a screen busy past photo 1's moment, and a photo more than 1 s late (real time, the sleeping
+  tab's allowance) isn't taken. Nothing in the app counted a real-time allowance in game time: the rule held, the CI
+  machine was too busy. The fix is P12's: its three booths still set up side by side, but shoot one at a time (each
+  once the one before is on Pick), about 8 s more; every check kept. No unit test (the app is unchanged).

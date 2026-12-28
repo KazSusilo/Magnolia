@@ -81,6 +81,11 @@ describe("#85 P9: what a PR's whole diff is", () => {
       "apps/web/src/app/page.tsx",
       "apps/realtime/wrangler.jsonc",
       "release-please-config.json",
+      // Only a path ending in .md, or starting with docs/, is docs (found by mutation testing):
+      "apps/web/src/content/notes.mdx",
+      "apps/web/src/notes.md.ts",
+      "apps/web/docs/setup.ts",
+      "apps/web/public/docs/index.html",
     ])
       expect(classify(["docs/DEVLOG.md", p], no), p).toBe("code");
   });
@@ -171,6 +176,10 @@ describe("#85 P8: the gate's status", () => {
         state: "pending",
         description: "Draft: the full browser tests run when it's marked ready for review",
       });
+    // Only a pull request can be a draft: anywhere else the flag is ignored (a failed push to main stays a failure).
+    expect(
+      gateState({ event: "push", draft: true, needs: full({ e2e: { result: "failure" } }) }).state,
+    ).toBe("failure");
   });
 
   it("negative: a failed, cancelled or skipped browser or camera shard is a failure when the matrix should have run", () => {
@@ -184,9 +193,11 @@ describe("#85 P8: the gate's status", () => {
 
   it("negative: a failed fast-lane check is a failure too; so is a `changes` job that didn't succeed", () => {
     for (const job of ["checks-a", "checks-b"])
-      expect(gateState({ ...pr, needs: full({ [job]: { result: "failure" } }) }).state).toBe(
-        "failure",
-      );
+      for (const result of ["failure", "cancelled", "skipped"])
+        expect(
+          gateState({ ...pr, needs: full({ [job]: { result } }) }).state,
+          `${job} ${result}`,
+        ).toBe("failure");
     expect(gateState({ ...pr, needs: full({ changes: { result: "failure" } }) }).state).toBe(
       "failure",
     );
@@ -361,6 +372,24 @@ describe("#85 the workflow (ci.yml)", () => {
     const workers = Number(/MAGNOLIA_VITEST_WORKERS: (\d+)/.exec(b)?.[1]);
     expect(conc * workers).toBeLessThanOrEqual(4);
     expect(conc * workers).toBeGreaterThanOrEqual(3);
+    // The cap reaches vitest: turbo passes the variable through (its strict mode drops unlisted ones), and every
+    // package's config reads it.
+    const turbo = JSON.parse(readFileSync(join(ROOT, "turbo.json"), "utf8"));
+    expect(turbo.globalPassThroughEnv).toContain("MAGNOLIA_VITEST_WORKERS");
+    for (const pkg of ["apps/web", "apps/realtime", "packages/shared"])
+      expect(readFileSync(join(ROOT, pkg, "vitest.config.ts"), "utf8"), pkg).toMatch(
+        /maxWorkers: Number\(process\.env\.MAGNOLIA_VITEST_WORKERS\)/,
+      );
+  });
+
+  it("P9: every step of the look is skipped on a docs-only diff (and still runs when a step above failed)", () => {
+    const look = J["checks-a"]!.slice(J["checks-a"]!.indexOf("# The look (#30 P21)"));
+    const steps = look.split(/\n {6}- /).slice(1);
+    expect(steps.length).toBe(6);
+    for (const step of steps)
+      expect(step, step.split("\n")[0]).toMatch(
+        /if: \$\{\{ !cancelled\(\) && needs\.changes\.outputs\.look == 'true'( && [^}]+)? \}\}/,
+      );
   });
 
   it("P12: least privilege: contents read by default; statuses only for the gate, issues only for the nightly report; no secrets; no token left behind", () => {

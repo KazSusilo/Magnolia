@@ -180,6 +180,11 @@ describe("#85 P2: the heavy tests, without coverage, and every test file exactly
     const root = scripts(".");
     expect(root["test:coverage"]).toBe("turbo run test:coverage test:heavy test:repo");
     expect(root.check).toMatch(/pnpm test:coverage$/);
+    // (turbo skips a package without the script, silently: so the repo checks' script must exist, and find them.)
+    expect(scripts("apps/web")["test:repo"]).toBe("vitest run --config vitest.repo.config.ts");
+    expect(readFileSync(join(ROOT, "apps/web/vitest.repo.config.ts"), "utf8")).toContain(
+      'include: ["src/repo/**/*.test.ts"]',
+    );
   });
 
   it("the coverage minimums are unchanged (#85 P2: never lowered to fit)", () => {

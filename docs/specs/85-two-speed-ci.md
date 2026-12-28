@@ -104,10 +104,11 @@ ready, but the PR changes only docs or the version:
     `main` reads only `main`'s. So nothing a PR (or a fork's PR) saves can reach `main` or another PR. `main` doesn't
     read the turbo cache at all (`--force`).
 - **P2. The heavy number-crunching tests run without coverage, in their own task.** A new `test:heavy` task (it
-  replaces `test:piles`) runs, without coverage: in shared `stackedSet.test.ts`, `stackedMaker.test.ts`,
-  `stackedMaker.{easy,normal,hard}.test.ts` (the piles, already uncovered) and `doodleArea82.test.ts`; in web
-  `pixels82.test.ts` and `sync82rate.test.ts`. `test:coverage` leaves exactly those out. Realtime's
-  `stackedRandom74` stays covered (Istanbul costs it nothing).
+  replaces `test:piles`) runs, without coverage: in shared the piles (`stackedMaker.{easy,normal,hard}.test.ts`,
+  already uncovered) and `stackedSet.bank.test.ts` (the 3,000-pile fairness sweep, moved out of `stackedSet.test.ts`);
+  in web `sync82rate.test.ts`. `test:coverage` leaves exactly those out. Realtime's `stackedRandom74` stays covered
+  (Istanbul costs it nothing). `stackedMaker.test.ts`, `doodleArea82.test.ts` and `pixels82.test.ts` stay covered:
+  measured, their modules would each lose more than 5 points without them (the rule below).
   - Positive: every test file runs on CI **exactly once**, in the covered run or the heavy one (a unit test checks it
     by the globs, so a heavy file can't end up running nowhere, or twice).
   - **Coverage kept honest:** the thresholds in each `vitest.config.ts` **don't change**. The PR lists, for each module
@@ -205,9 +206,11 @@ ready, but the PR changes only docs or the version:
     `.github/**`, the lockfile, configs and e2e files, runs the full matrix.
   - **Renames and deletions count both ways** (`--no-renames`): moving a code file into `docs/` lists the deleted code
     path too, so it runs everything.
-  - **Nothing that runs reads a `.md` file or `docs/`:** a unit test fails if any source, test or config file has a
-    quoted path ending in `.md` or starting with `docs/` (comments that cite a spec are fine: they aren't quoted
-    paths). That's what makes "docs can't break a browser test" true, and keeps it true.
+  - **Nothing the browser tests run reads a `.md` file or `docs/`:** a unit test fails if any app source, e2e or
+    config file has a quoted path ending in `.md` or starting with `docs/` (comments that cite a spec are fine: they
+    aren't quoted paths). That's what makes "docs can't break a browser test" true, and keeps it true. Unit tests
+    may read a doc (`filming38` reads `docs/FILMING.md`) only if it's a listed turbo input, so the fast lane, which
+    still runs on docs-only PRs, reruns them.
   - The fast lane still runs on these PRs (format checks the Markdown; the unit tests that read the root
     `package.json` run again because it's in their inputs: the home page's version test).
   - **The branch name and the author are never trusted;** only the files. A release-please PR skips because of what
@@ -356,8 +359,8 @@ Any other open PR then needs a rebase onto `main` to get the new checks.
 
 | Promise | Tests                                                                                                                                                                                                                                                                                  |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | `apps/web/src/twoSpeed85.test.ts` (the cache steps: restored and saved per job, `--force` on `main` and nightly); `turboInputs85.test.ts` (every outside path a test reads is a listed input; seen failing first); CI: a web-only push replaying the rest                              |
-| P2      | `heavyTests85.test.ts` (every test file in exactly one of the covered and heavy runs; the heavy list is exactly the named files; thresholds unchanged); the coverage before/after table in the PR                                                                                      |
+| P1      | `apps/web/src/repo/twoSpeed85.test.ts` (the cache steps: restored and saved per job, `--force` on `main` and nightly); `apps/web/src/repo/inputs85.test.ts` (every outside path a test reads is a listed input; seen failing first); CI: a web-only push replaying the rest            |
+| P2      | `inputs85.test.ts` (every test file in exactly one of the covered and heavy runs; the heavy list is exactly the named files; thresholds unchanged); the coverage before/after table in the PR                                                                                          |
 | P3      | `twoSpeed85.test.ts` (workers on CI ≤ 4 in total); CI timing of both mixes                                                                                                                                                                                                             |
 | P4, P13 | `shards84.test.ts` (5 browser shards, 3 camera, every test once); `twoSpeed85.test.ts` (the two checks jobs and their steps)                                                                                                                                                           |
 | P5, P6  | CI runs measured from GitHub's API and the Playwright reports (the table in the PR): 3 consecutive green full runs with zero retries; fast-lane runs cold, web-only and docs-only                                                                                                      |
@@ -398,3 +401,11 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   clock as the test's own page does. One visible difference on the fast clock only: "Photo taken" stays up its real
   1.5 s, longer than a 3 s timer's 0.75 s real between photos, so in a fast Timed run the read-aloud line stays on
   "Photo taken"; no fast test checks that line; the real-speed `polish32` browser tests and `RoomView.shoot` unit tests still do.
+- 2026-12-27, while building: the heavy set is narrower than P2 first named. Leaving out `stackedMaker.test.ts`,
+  `doodleArea82` and `pixels82` cost their modules more than 5 points each (`pixels.ts` lost 12 branch points), so
+  they stay covered; the fairness sweep moved into its own `stackedSet.bank.test.ts`, and one fast covered test keeps
+  `stackedSet.ts` at 100%. Totals before → after: web lines 95.78 → 95.77, branches 89.88 → 89.85; shared unchanged
+  (97.9 lines). P9's no-docs check covers what the browser tests run; unit tests that read a doc list it as an input.
+  #84 merged while this was open: `main` was merged in (no rebase, so no force-push); the required checks were
+  switched in "Protect main" by the main session. A throwaway PR (`tmp/85-ready-check`) carries its own commit, so
+  its statuses can't land on this PR's head.

@@ -561,6 +561,12 @@ real speed only: the screens tick every real tenth of a second, 0.4 s of game ti
 use it (every check kept); its two #27 tests (the camera stepping up to 1080p, and the sharpness it gives) wait on the
 camera's real time and stay at real speed.
 
+**Stacked's 2-round smoke (#85 P15).** Stacked's smoke test asks for a 2-round game (`window.__MAGNOLIA_STACKED_ROUNDS__
+= 2`, from the test; the room takes it only on the fast clock) and checks every moment of its 2 rounds, Next into
+"Round 2 of 2" (watched for from inside each page: on the fast clock the 3-2-1 is gone in under a second) and who won
+on both screens. The real-speed whole game in Chrome still plays all 10. (Stacked's stats are off in the tests, as
+every game's analytics, so a 2-round game's stats need nothing.)
+
 **The flaky tests, at their causes.** A score is compared on both screens once it has stopped counting up, with each
 screen brought to the front first (Safari doesn't draw a page behind another); the accessibility check holds a fading
 banner at full strength (and fails if there's nothing to hold); "we're in the settings" waits for the settings

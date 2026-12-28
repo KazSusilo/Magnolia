@@ -8,6 +8,7 @@ import {
 } from "@magnolia/shared";
 import { getBooth, setBooth, track } from "@/lib/analytics";
 import type { RoomState } from "./connection";
+import { shownStackedRounds } from "./gameClock";
 
 /** #52 P4: you typed the code (Join a booth) for the room you're about to enter (in memory: P2). */
 let arrivedByCode = false;
@@ -264,7 +265,7 @@ export class RoomStats {
           (r) => `${stackedSeconds(r.ms.host).toFixed(1)}-${stackedSeconds(r.ms.guest).toFixed(1)}`,
         )
         .join(","),
-      draw: stackedOutcome(g.rounds) === "draw",
+      draw: stackedOutcome(g.rounds, shownStackedRounds(g)) === "draw",
       auto_locked: g.rounds.filter((r) => r.auto.host || r.auto.guest).length,
       // #74 P7: rounds whose pile came from the bank (the room's wasn't built in time).
       banked: g.rounds.filter((r) => r.from === "bank").length,

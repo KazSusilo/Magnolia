@@ -6,7 +6,6 @@ import {
   STACKED_LAST_REVEAL_MS,
   STACKED_MAX_COUNT,
   STACKED_NEXT_SPACE_MS,
-  STACKED_ROUNDS,
   encodePile,
   pileCount,
   stackedGameTotals,
@@ -36,7 +35,7 @@ import { button, panel } from "@/components/ui/styles";
 import type { Palette } from "@/features/call/CallTiles";
 import { DateFeedback } from "@/features/photobooth/DateFeedback";
 import { ReadyBox } from "@/features/photobooth/LayoutStep";
-import { realMs, roomGameNow } from "@/features/rooms/gameClock";
+import { realMs, roomGameNow, shownStackedRounds } from "@/features/rooms/gameClock";
 import { getBooth } from "@/lib/analytics";
 import { CountNumber, CubePile, Kbd, LockedMark, PENALTY_S, Tally, off, useHold } from "./draw";
 
@@ -506,7 +505,7 @@ function GetReady({
       {/* Which round: the glass bar shows it, and the top of this box (locked in, round 7). */}
       <div className="relative grid aspect-square w-full place-items-center rounded-[22px] bg-card shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge)]">
         <span className="absolute top-5 rounded-full bg-secondary px-3 py-1 text-sm font-bold text-ink-soft tabular-nums">
-          Round {index + 1} of {STACKED_ROUNDS}
+          Round {index + 1} of {shownStackedRounds(m)}
         </span>
         <span
           key={left}
@@ -563,7 +562,7 @@ function PlayRound({
   const played = m.rounds[i];
   const round = m.round;
   const pile: StackedPile = (screen === "show" || screen === "count" ? round?.pile : played?.pile)!;
-  const lastRound = i + 1 >= STACKED_ROUNDS;
+  const lastRound = i + 1 >= shownStackedRounds(m); // (#85 P15: 2 in a test room's short game)
   // (Your partner away: you can still count and lock in, as Dialed In; your time stands still with the round, P9.)
   const canCount = screen === "count" && !youIn;
 
@@ -926,7 +925,7 @@ function Won({
   const who = partnerName || "Your partner";
   const tallest = stackedTallest(m.settings.level);
   const totals = stackedGameTotals(m.rounds);
-  const outcome = stackedOutcome(m.rounds);
+  const outcome = stackedOutcome(m.rounds, shownStackedRounds(m));
   const sum = (role: Role) => {
     const time = m.rounds.reduce((t, r) => t + r.ms[role], 0);
     return { time, total: totals[role], penalty: totals[role] - time };
@@ -1069,8 +1068,9 @@ function Won({
 // --- The glass bar (P10) ---
 
 /**
- * In the room's glass bar: the name at the settings; then a pill per round (all 10: a set number), the current dark,
- * a played one faded with a dot in the colour of whoever was quicker in it (penalties included; a tie: both).
+ * In the room's glass bar: the name at the settings; then a pill per round (all 10, or a test room's 2: #85 P15), the
+ * current dark, a played one faded with a dot in the colour of whoever was quicker in it (penalties included; a tie:
+ * both).
  */
 export function StackedBar({
   m,
@@ -1098,7 +1098,7 @@ export function StackedBar({
   const them = partnerName || "Your partner";
   return (
     <ol aria-label="Rounds" className="flex flex-wrap items-center justify-center gap-1.5 text-sm">
-      {Array.from({ length: STACKED_ROUNDS }, (_, k) => {
+      {Array.from({ length: shownStackedRounds(m) }, (_, k) => {
         const r = m.rounds[k];
         const done = !!r && (k < i || screen === "reveal" || screen === "won");
         const now = k === i && screen !== "won";

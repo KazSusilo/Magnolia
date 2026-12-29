@@ -75,9 +75,10 @@ export const DUST_ALPHA = 2;
  */
 export function wandArea(data: Uint8ClampedArray, at: readonly [number, number]): Uint8Array {
   const { mask } = floodArea(data, at);
-  const dust: number[] = [];
+  // (Marked 2 while scanning, so each is taken once and dust never grows from dust; then made 1.)
+  let dust = 0;
   for (let i = 0; i < W * H; i++) {
-    if (!mask[i]) continue;
+    if (mask[i] !== 1) continue;
     const x = i % W;
     const y = (i - x) / W;
     for (let dy = -1; dy <= 1; dy++)
@@ -87,10 +88,13 @@ export function wandArea(data: Uint8ClampedArray, at: readonly [number, number])
         if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
         const j = ny * W + nx;
         const a = data[j * 4 + 3]!;
-        if (!mask[j] && a > 0 && a <= DUST_ALPHA) dust.push(j);
+        if (!mask[j] && a > 0 && a <= DUST_ALPHA) {
+          mask[j] = 2;
+          dust++;
+        }
       }
   }
-  for (const j of dust) mask[j] = 1;
+  if (dust) for (let i = 0; i < W * H; i++) if (mask[i] === 2) mask[i] = 1;
   return mask;
 }
 
@@ -104,24 +108,21 @@ function floodMask(
   work?: { reads: number },
 ) {
   const i0 = (sy * W + sx) * 4;
-  // #91 P2: compared premultiplied (colour × opacity, as you see it), so a nearly invisible pixel is nearly empty
-  // whatever its colour (the browsers' dust, e.g. (255, 0, 0, 2), is 4 from empty, not 257). Opaque: as before.
-  const a = data[i0 + 3]!;
+  // #91 P2: alike as stored (as #82) **or** premultiplied (colour × opacity, as you see it), so a nearly invisible
+  // pixel is nearly empty whatever its colour (the browsers' dust, e.g. (255, 0, 0, 2), is 4 from empty, not 257),
+  // and nothing #82 joined is lost (premultiplied alone, White at 240 is 60 from opaque White: the review's case).
+  const [r, g, b, a] = [data[i0]!, data[i0 + 1]!, data[i0 + 2]!, data[i0 + 3]!];
   const s0 = a / 255;
-  const [r, g, b] = [data[i0]! * s0, data[i0 + 1]! * s0, data[i0 + 2]! * s0];
+  const [pr, pg, pb] = [r * s0, g * s0, b * s0];
   const like = (i: number) => {
     if (work) work.reads++;
     if (within && !within[i]) return false;
     const k = i * 4;
-    const ka = data[k + 3]!;
+    const [kr, kg, kb, ka] = [data[k]!, data[k + 1]!, data[k + 2]!, data[k + 3]!];
+    const da = Math.abs(ka - a);
+    if (Math.abs(kr - r) + Math.abs(kg - g) + Math.abs(kb - b) + da <= TOLERANCE) return true;
     const s = ka / 255;
-    return (
-      Math.abs(data[k]! * s - r) +
-        Math.abs(data[k + 1]! * s - g) +
-        Math.abs(data[k + 2]! * s - b) +
-        Math.abs(ka - a) <=
-      TOLERANCE
-    );
+    return Math.abs(kr * s - pr) + Math.abs(kg * s - pg) + Math.abs(kb * s - pb) + da <= TOLERANCE;
   };
   const stack = [sx, sy];
   while (stack.length) {

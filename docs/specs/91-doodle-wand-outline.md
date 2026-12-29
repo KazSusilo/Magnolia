@@ -40,13 +40,14 @@ Words used below:
     3 rings); dust 2 rings out (past a dust pixel) isn't.
   - Negative: the dust ring is the wand's only: the bucket's area is unchanged by it (#80 P15's "alpha 3 of 255 in,
     2 out" still holds for a fill over a line); inside a selection the wand still takes only what's inside it.
-- **P2. The bucket compares colours as you see them (premultiplied).** The flood's tolerance is still **48**, the
-  sum of the four channels' differences, but on premultiplied colour. A pixel that's nearly invisible is nearly
-  empty, whatever its colour.
+- **P2. The bucket also compares colours as you see them (premultiplied).** Two pixels are alike if they're within
+  **48** (the sum of the four channels' differences) as stored, as before, **or** premultiplied. A pixel that's nearly
+  invisible is nearly empty, whatever its colour, and nothing #82 joined is lost.
   - Positive: on an empty page with dust on it, a fill from an empty pixel covers **every** pixel; after a wand
     delete and a fill, the page is **exactly the fill colour** everywhere.
   - Boundary: red at opacity 24 is premultiplied `(24, 0, 0, 24)`, 48 from empty: joins; at 25 (50): doesn't.
-  - Unchanged for opaque colours (premultiplied is the same at full opacity): #80 P15's 48 in, 49 out holds.
+  - Unchanged: everything that joined before still joins (#80 P15's 48 in, 49 out holds). White at 240 next to
+    opaque White (15 off as stored, 60 premultiplied) still joins, so it doesn't use up a ring of the soft edge.
 - **P3. Nothing else changes.** A fill on a coloured area still stops at a different colour; the fill under the
   lines leaves no halo and keeps their soft edges (#80 P15's measurements); a wand delete still leaves no ring where
   lines cross (#80 P17); a fill outside a thin (1 px) Ink ring doesn't leak inside it; the flood's cost stays within
@@ -79,7 +80,7 @@ Words used below:
 | Promise | Tests                                                                                                                                                                                                                                                                                                                                                                                                |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | P1      | web unit `pixels91` (the browsers' measured dust; drawn rings of Ink, White and red with 1 and 2 px soft edges; opacity 2 in, 3 in the 4th ring out, 2 rings of dust out; dust not next to the area stays; the bucket's own area unchanged); e2e `doodlePixels82`'s #91 test (Red, Thin: no pixel left after Delete); the existing wand-in-a-box tests (`Doodle82sel`, e2e) for the selection's clip |
-| P2      | web unit `pixels91` (a page of dust fills whole; red at 24 in, 25 out; wand delete then fill: exactly the fill colour); e2e `doodlePixels82`'s #91 test (draw, wand, Delete, fill: exactly the fill colour; `@game`, so Chrome on CI; run in Firefox too on the laptop)                                                                                                                              |
+| P2      | web unit `pixels91` (a page of dust fills whole; red at 24 in, 25 out; near-opaque White still joins, its 4-pixel edge deleted leaves nothing; wand delete then fill: exactly the fill colour); e2e `doodlePixels82`'s #91 test (draw, wand, Delete, fill: exactly the fill colour; `@game`, so Chrome on CI; run in Firefox too on the laptop)                                                      |
 | P3      | web unit `pixels91` (a coloured area stops at another colour; a thin Ink ring holds); the unchanged `pixels82` suite (halo, soft edges, crossing lines, tolerance, work budgets)                                                                                                                                                                                                                     |
 
 ## Changes
@@ -89,4 +90,14 @@ Words used below:
   count `lanes75` pins at 21), and draws Red at Thin: with Alex's colour at the default size it passed on the old
   code (no dust).
 - 2026-12-29: the mutation run's one survivor (dust only from 4 sides) got a test: dust at a corner is taken.
+- 2026-12-29, after the independent review: P2 was "premultiplied" alone, which made near-opaque light pixels
+  (White at 240 next to opaque White) drop out of the flood into the soft edge's first ring, so a White line with a
+  4-pixel edge left an alpha-20 ring after a wand delete (a test showed it: 20 pixels). Now alike as stored **or**
+  premultiplied (the review's suggestion), so nothing #82 joined is lost. Also from the review: dust at the page's
+  edge got a test (no wrap to the row's other end), and the dust ring marks each pixel once instead of a list with
+  repeats.
+- 2026-12-29, noted for the owner (not changed): the wand on a page with only dust (a blank-looking page) now selects
+  the whole page instead of saying "Nothing to select there", because the flood takes the dust and the dust counts
+  as drawn. Before, the flood went round it. Left as it is: the bug case clears the dust anyway, and changing
+  "drawn" also changes Select's box. Ask the owner.
 - 2026-12-29: before/after crops in `docs/progress/91-doodle-wand-outline/`.

@@ -714,8 +714,8 @@ The pixel tools and pictures (`docs/specs/82-doodle-pixels.md`; still behind the
   Ctrl/Cmd+D, and while it's there your tools work only inside it: strokes are clipped (a box clip in the stroke's
   message; a wand clip as its area after it, a pixel action), the bucket and the wand only inside, the picker
   anywhere. No Move tool: with Select a drag inside moves it; placed, it stays round the placed pixels.
-- **Nothing left after a wand delete (#91):** the bucket's flood compares colours premultiplied (colour × opacity,
-  as you see them), so nearly invisible is nearly empty; the wand also takes the dust next to its area (opacity 1 or 2
+- **Nothing left after a wand delete (#91):** the bucket's flood also compares colours premultiplied (colour ×
+  opacity, as you see them; alike either way joins), so nearly invisible is nearly empty; the wand also takes the dust next to its area (opacity 1 or 2
   of 255, which the soft edge's 1 % leaves), so a Delete leaves no pixel of the line and a fill then covers the page.
 
 ### Doodle (#83, part 3: live)
@@ -1269,4 +1269,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 267 | No retries (one that failed the run first), and a 7-day quarantine enforced by a unit test                                            | Two retries; no quarantine                                                | A flake is a bug to fix, never hidden (#84)                                                                                                                                                |
 | 268 | Browser shards balanced by measured time, from a checked-in file                                                                      | Playwright's count-based shards                                           | One machine got 6 minutes and another 2 (#84)                                                                                                                                              |
 | 269 | The iPhone lane at the iPhone's size: smoke and @phone tests                                                                          | Laptop-size tests on the iPhone engine                                    | At a laptop's size it was Safari again (#84)                                                                                                                                               |
-| 270 | The bucket compares premultiplied; the wand also takes opacity 1–2 dust next to its area                                              | Opacity under N counts as empty; a 4th ring of soft edge                  | The same rule the soft edge uses, no new number, opaque colours unchanged; a fill over a line stays its width (#91)                                                                        |
+| 270 | The bucket compares as stored or premultiplied; the wand also takes opacity 1–2 dust next to its area                                 | Opacity under N counts as empty; a 4th ring of soft edge                  | The same rule the soft edge uses, no new number, opaque colours unchanged; a fill over a line stays its width (#91)                                                                        |

@@ -2448,7 +2448,10 @@ compares colours as you see them (premultiplied), so a blank-looking page fills 
    the wand's only (for a fill over a line it would make the fill a pixel wider).
 4. The browser test first passed on the old code: a medium line in Alex's colour leaves no dust. Red at Thin, the
    measured case, leaves 58 pixels; that's what it draws now.
+5. The independent review found a hole: premultiplied alone pushed near-opaque White out of the flood, which used up
+   a ring of the soft edge, so a White line could leave an alpha-20 ring. Shown failing, then fixed: alike as stored
+   **or** premultiplied, so nothing that joined before is lost.
 
-**Numbers:** web unit 2,437 → 2,454 (+17, `pixels91`); 1 new e2e (Chromium 3 times and Firefox 3 times
-on the laptop; Chrome on CI); 8 bugs planted, 8 caught (one survivor, dust at a corner, got its own test first); a
+**Numbers:** web unit 2,437 → 2,456 (+19, `pixels91`); 1 new e2e (Chromium 3 times and Firefox 3 times
+on the laptop; Chrome on CI); 11 bugs planted, 11 caught (one survivor, dust at a corner, got its own test first); a
 fresh-subagent check of the fix against the spec.

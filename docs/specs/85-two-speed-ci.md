@@ -449,3 +449,12 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   52236463321: 552 s, one shard's checkout alone took 184 s); 6 browser + 2 camera, 316 s (52450317966: the browser
   shards' tests 154–220 s, the camera ones 207–210 s). 6 + 2 ships, as P5 says, and its three green runs are on the
   second throwaway PR. P5's 300 s median isn't met by 5 + 3; the PR gives 6 + 2's median.
+- 2026-12-29, P5 measured on 6 + 2 (the second throwaway PR, its tree the same as this branch's): three consecutive
+  green full runs with no retries, 358 s, 359 s and 336 s (median 358 s; 52461494951, 52462557799, 52463567168). P5's
+  300 s is **not met**; the ~240 s aim neither. The long poles are the camera shards (255–323 s each, ~60 s of it
+  setup) and the browser shards (205–269 s). Against 5 + 3 it is about the same at best (340 s) and steadier. One run
+  before those three failed in a test this PR doesn't change (`video.spec.ts:242`, Firefox's browser closed mid-run,
+  after "script terminated by timeout" warnings on a busy machine); not fixed here, reported. GitHub's own steps were
+  slow at times (a checkout of 184 s and of 255 s, a sound device start of 179 s): counted in the times above.
+  The draft lane: 247 s cold, 183 s after a website-only push, 138 s after a docs-only push (every package
+  replayed); a docs-only PR into `main` also skips the look (~50 s), so ~90 s (est.: provable only after merge).

@@ -2458,4 +2458,8 @@ or the version skips the browser tests. Everything runs again every night.
 7. Mutation testing: 49 planted bugs in the gate's rules, the workflow and the cache inputs, 48 caught (the one left
    is a report step's condition).
 
-**Numbers:** see the PR's table (draft lane, full run, the three consecutive green runs with no retries).
+**Numbers:** the draft lane (2 machines): 247 s cold, 183 s after a website-only change, 138 s after a docs-only
+push (every package replayed from the cache). The full run (10 machines, 6 browser + 2 camera, measured faster
+than 5 + 3): three consecutive green runs with no retries, 358 s, 359 s and 336 s (P5's 300 s not met; it was 340–409 s
+after #84, on 10 machines too, but every push paid it). Browser test time 2,827 → 2,545 test-seconds; the Stacked
+smoke 45 s → 13 s per browser; four style tests about half.

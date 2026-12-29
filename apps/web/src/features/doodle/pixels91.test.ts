@@ -132,6 +132,14 @@ describe("#91 P1: a magic-wand delete leaves nothing of the line", () => {
     expect(at(mask, 804, 10)).toBe(0);
   });
 
+  it("dust touching the area only at a corner is taken (its 8 neighbours, not 4)", () => {
+    const d = rect(blank(), 0, 0, 10, 10, [...RED, 255]);
+    d.set([...RED, 2], (10 * W + 10) * 4);
+    const mask = wandArea(d, [5, 5]);
+    expect(at(mask, 10, 10)).toBe(1);
+    expect(count(mask)).toBe(101);
+  });
+
   it("dust that isn't next to the area stays", () => {
     const d = fading([]);
     d.set([...RED, 2], (10 * W + 900) * 4);

@@ -349,13 +349,15 @@ describe("#85 the workflow (ci.yml)", () => {
     expect(J["checks-b"]).toMatch(/coverage:summary/);
   });
 
-  it("P7, P13: the browser and camera shards run only when `changes` says the full matrix is needed (5 and 3 machines)", () => {
+  it("P7, P13: the browser and camera shards run only when `changes` says the full matrix is needed (6 and 2 machines, each named with its count)", () => {
     for (const job of ["e2e", "e2e-media"]) {
       expect(needsOf(job), job).toEqual(["changes"]);
       expect(ifOf(job), job).toBe("needs.changes.outputs.full == 'true'");
     }
-    expect(J.e2e).toMatch(/shard: \[1, 2, 3, 4, 5\]\n/);
-    expect(J["e2e-media"]).toMatch(/shard: \[1, 2, 3\]\n/);
+    expect(J.e2e).toMatch(/shard: \[1, 2, 3, 4, 5, 6\]\n/);
+    expect(J["e2e-media"]).toMatch(/shard: \[1, 2\]\n/);
+    expect(nameOf("e2e")).toMatch(/\$\{\{ matrix\.shard \}\}\/6$/);
+    expect(nameOf("e2e-media")).toMatch(/\$\{\{ matrix\.shard \}\}\/2$/);
   });
 
   it("P8: the gate runs after everything, always, and only it can set the status", () => {

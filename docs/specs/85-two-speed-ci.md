@@ -444,3 +444,8 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   exactly as before #85 (its three booths side by side, as #34 made it); its checks are sizes on Pick and Style, not
   the shoot. The other five style tests stay on the fast clock; the two #27 ones stay real. So P16 saves less than
   planned: P12 was the longest shoot.
+- 2026-12-29, P5, the two layouts measured (both 10 machines): 5 browser + 3 camera, three consecutive green full runs
+  on the throwaway PR (52222784984: 483 s, its shard times still #84's; 52235255214: 340 s, times refreshed;
+  52236463321: 552 s, one shard's checkout alone took 184 s); 6 browser + 2 camera, 316 s (52450317966: the browser
+  shards' tests 154–220 s, the camera ones 207–210 s). 6 + 2 ships, as P5 says, and its three green runs are on the
+  second throwaway PR. P5's 300 s median isn't met by 5 + 3; the PR gives 6 + 2's median.

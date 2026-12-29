@@ -148,7 +148,10 @@ describe("#91 P1: a magic-wand delete leaves nothing of the line", () => {
   for (const hex of ["#2a2340", "#ffffff", "#ef4444"])
     for (const ramp of [1, 2])
       it(`a ${hex} ring (a ${ramp} px soft edge) deleted leaves no pixel with any opacity`, () => {
-        const d = drawn([{ hex, dist: ring(800, 600, 200), hw: 9, box: [580, 380, 1020, 820] }], ramp);
+        const d = drawn(
+          [{ hex, dist: ring(800, 600, 200), hw: 9, box: [580, 380, 1020, 820] }],
+          ramp,
+        );
         cut(d, wandArea(d, [1000, 600]));
         expect(anyLeft(d)).toBe(0);
       });
@@ -180,7 +183,12 @@ describe("#91 P2: the bucket compares colours as you see them (premultiplied)", 
 
   it("a red line and an Ink ring, wand-deleted, then a fill: the page is exactly the fill colour", () => {
     const d = drawn([
-      { hex: "#ef4444", dist: segment(100.3, 100.7, 1500.6, 400.4), hw: 3, box: [90, 90, 1510, 410] },
+      {
+        hex: "#ef4444",
+        dist: segment(100.3, 100.7, 1500.6, 400.4),
+        hw: 3,
+        box: [90, 90, 1510, 410],
+      },
       { hex: "#2a2340", dist: ring(800, 700, 250), hw: 9, box: [540, 440, 1060, 960] },
     ]);
     cut(d, wandArea(d, [800, 250])); // (on the red line: it crosses x 800 at y 250.4)
@@ -204,7 +212,9 @@ describe("#91 P3: nothing else changes", () => {
   });
 
   it("a fill outside a thin (1 px) Ink ring doesn't leak inside it", () => {
-    const d = drawn([{ hex: "#2a2340", dist: ring(800, 600, 100), hw: 0.5, box: [690, 490, 910, 710] }]);
+    const d = drawn([
+      { hex: "#2a2340", dist: ring(800, 600, 100), hw: 0.5, box: [690, 490, 910, 710] },
+    ]);
     const { mask } = floodArea(d, [5, 5]);
     expect(at(mask, 800, 600)).toBe(0);
     expect(at(mask, 750, 620)).toBe(0);

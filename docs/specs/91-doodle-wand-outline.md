@@ -76,11 +76,11 @@ Words used below:
 
 ## Test plan
 
-| Promise | Tests                                                                                                                                                                                    |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P1      | web unit `pixels91` (the browsers' measured dust; drawn rings of Ink, White and red with 1 and 2 px soft edges; opacity 2 in, 3 in the 4th ring out, 2 rings of dust out; inside a box) |
-| P2      | web unit `pixels91` (a page of dust fills whole; red at 24 in, 25 out; wand delete then fill: exactly the fill colour); e2e `doodleWand91` (Chromium, Firefox: draw, wand, Delete, fill) |
-| P3      | web unit `pixels91` (a coloured area stops at another colour; a thin Ink ring holds); the unchanged `pixels82` suite (halo, soft edges, crossing lines, tolerance, work budgets)         |
+| Promise | Tests                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1      | web unit `pixels91` (the browsers' measured dust; drawn rings of Ink, White and red with 1 and 2 px soft edges; opacity 2 in, 3 in the 4th ring out, 2 rings of dust out; dust not next to the area stays; the bucket's own area unchanged); e2e `doodlePixels82`'s #91 test (Red, Thin: no pixel left after Delete); the existing wand-in-a-box tests (`Doodle82sel`, e2e) for the selection's clip |
+| P2      | web unit `pixels91` (a page of dust fills whole; red at 24 in, 25 out; wand delete then fill: exactly the fill colour); e2e `doodlePixels82`'s #91 test (draw, wand, Delete, fill: exactly the fill colour; `@game`, so Chrome on CI; run in Firefox too on the laptop)                                                                                                                              |
+| P3      | web unit `pixels91` (a coloured area stops at another colour; a thin Ink ring holds); the unchanged `pixels82` suite (halo, soft edges, crossing lines, tolerance, work budgets)                                                                                                                                                                                                                     |
 
 ## Changes
 

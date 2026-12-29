@@ -140,6 +140,13 @@ describe("#91 P1: a magic-wand delete leaves nothing of the line", () => {
     expect(count(mask)).toBe(101);
   });
 
+  it("dust at the page's edge: only its real neighbours (no wrap to the row's other end)", () => {
+    // Red down the left edge; dust at the right edge of the row above. Wrapping, x 0's left would be x 1599.
+    const d = rect(blank(), 0, 0, 1, H, [...RED, 255]);
+    d.set([...RED, 2], (10 * W + W - 1) * 4);
+    expect(at(wandArea(d, [0, 20]), W - 1, 10)).toBe(0);
+  });
+
   it("dust that isn't next to the area stays", () => {
     const d = fading([]);
     d.set([...RED, 2], (10 * W + 900) * 4);
@@ -210,6 +217,25 @@ describe("#91 P2: the bucket compares colours as you see them (premultiplied)", 
 });
 
 describe("#91 P3: nothing else changes", () => {
+  it("near-opaque pixels of the same colour still join the flood (not only both opaque): no ring used up", () => {
+    // The reviewer's case: opaque White, then its edge 240, 128, 60, 20. Compared premultiplied alone, White at 240 is
+    // 60 from opaque White and drops to the soft edge's 1st ring, so the alpha-20 pixel was left (about 8 %).
+    const d = rect(blank(), 0, 0, 800, 20, [255, 255, 255, 255]);
+    [240, 128, 60, 20].forEach((a, k) => rect(d, 800 + k, 0, 801 + k, 20, [255, 255, 255, a]));
+    cut(d, wandArea(d, [10, 10]));
+    expect(anyLeft(d)).toBe(0);
+    // And a fill over: White at 230 next to opaque White joins (25 off, as before), the whole strip.
+    const e = rect(
+      rect(blank(), 0, 0, 800, 20, [255, 255, 255, 255]),
+      800,
+      0,
+      W,
+      20,
+      [255, 255, 255, 230],
+    );
+    expect(count(floodArea(e, [10, 10]).mask)).toBe(W * 20);
+  });
+
   it("a fill on a coloured area stops at a different colour (opaque, and both half-opaque)", () => {
     for (const a of [255, 100]) {
       const d = rect(rect(blank(), 0, 0, 800, 20, [...RED, a]), 800, 0, W, 20, [0, 0, 255, a]);

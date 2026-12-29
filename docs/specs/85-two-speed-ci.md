@@ -1,6 +1,6 @@
 # 85: Two-speed CI and a faster checks job
 
-**Status:** Agreed (2026-12-26), building · **PR:** #85 (built on #84's branch; rebased onto `main` once #84 merges) · **PR title:**
+**Status:** Built (2026-12-29), for review · **PR:** #85 (#84 merged in from `main`) · **PR title:**
 `ci: two-speed CI and a faster checks job` (a `ci:` change: no release) · **Tag:** `progress/85-two-speed-ci`
 
 ## Goal

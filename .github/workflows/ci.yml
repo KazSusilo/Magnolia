@@ -191,7 +191,7 @@ jobs:
   # the run fails. Locally, `pnpm test:e2e` still runs everything on one machine. #84 P9: split by measured time
   # (e2e/shards.ts, from e2e/durations.json), not by count.
   e2e:
-    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/5
+    name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/6
     # #85 P7: the full matrix only when it's needed (ready, main, nightly; not docs or the version only). Skipped, it
     # counts as passing for GitHub, so it isn't required by name: the gate below is.
     needs: changes
@@ -245,10 +245,10 @@ jobs:
 
   # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3), each with its share of Chrome's tests and of
+  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3); #85 P5: 2 (6 + 2 measured faster than 5 + 3), each with its share of Chrome's tests and of
   # Firefox's, by time (both workers busy: one Chrome test and one Firefox test at once).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/2
     needs: changes
     if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest

@@ -64,6 +64,15 @@ import {
   type DialedInProps,
 } from "@/features/dialed-in/DialedIn";
 import { Stacked, StackedBar, type StackedProps } from "@/features/stacked/Stacked";
+// MOCKUP ONLY (exp/room-time-warning-mockups): the room-time warning's options.
+import {
+  NoticeASpot,
+  PillB,
+  PillBPhone,
+  TimeUp,
+  ToastC,
+  useRoomTimeMock,
+} from "@/features/mockup-room-time/RoomTime";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
@@ -472,6 +481,7 @@ function InRoom({
   shootDeps?: ShootDeps;
 }) {
   const isBrowser = useIsBrowser();
+  const mock = useRoomTimeMock();
   const shareUrl = isBrowser ? `${window.location.origin}${roomPath(code)}` : roomPath(code);
   const partner: Peer | undefined = state.peers[0];
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
@@ -721,6 +731,7 @@ function InRoom({
     </>
   );
 
+  if (mock === "end") return <TimeUp partnerName={partnerName} />;
   return (
     <div
       data-testid="room-page"
@@ -807,10 +818,17 @@ function InRoom({
           data-testid="booth-chip"
           className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end"
         >
+          {(mock === "B" || mock === "B1") && (
+            <span className="hidden sm:inline-flex">
+              <PillB last={mock === "B1"} />
+            </span>
+          )}
           {leaveButton}
           <RoomChip code={formatRoomCode(code)} link={shareUrl} />
           <ThemeToggle />
         </div>
+        {mock === "A" && !inDraw && <NoticeASpot />}
+        {(mock === "B" || mock === "B1") && <PillBPhone last={mock === "B1"} />}
       </header>
       <main className={inDraw ? "flex min-h-0 flex-1 flex-col" : "flex flex-col"}>
         {state.reconnecting && (
@@ -1121,6 +1139,7 @@ function InRoom({
           </p>
         )}
       </main>
+      {(mock === "C" || mock === "C1") && <ToastC last={mock === "C1"} />}
     </div>
   );
 }

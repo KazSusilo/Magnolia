@@ -183,7 +183,7 @@ describe("#91 P2: the bucket compares colours as you see them (premultiplied)", 
       { hex: "#ef4444", dist: segment(100.3, 100.7, 1500.6, 400.4), hw: 3, box: [90, 90, 1510, 410] },
       { hex: "#2a2340", dist: ring(800, 700, 250), hw: 9, box: [540, 440, 1060, 960] },
     ]);
-    cut(d, wandArea(d, [800, 255]));
+    cut(d, wandArea(d, [800, 250])); // (on the red line: it crosses x 800 at y 250.4)
     cut(d, wandArea(d, [1050, 700]));
     const { mask, empty } = floodArea(d, [5, 5]);
     expect(empty).toBe(true);

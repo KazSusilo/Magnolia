@@ -63,6 +63,37 @@ export function floodArea(
   return { mask, empty: data[(sy * W + sx) * 4 + 3]! < 128 };
 }
 
+/** #91 P1: dust, a pixel the soft edge leaves (under its 1 %, so invisible): opacity 1 or 2 of 255. */
+export const DUST_ALPHA = 2;
+
+/**
+ * #80 P17, #91 P1: the magic wand's area at a page pixel (whole numbers): the bucket's flood and soft edge, then the
+ * dust next to it (one ring of its 8 neighbours with opacity 1 or 2), so a Delete leaves nothing of the line. (The
+ * browsers' soft edges fade out to pixels of the line's full colour at opacity 1 or 2, which the soft edge's 1 % leaves.)
+ * The bucket doesn't take the dust: painted over a line it would make the fill a pixel wider; on an empty pixel the
+ * flood already takes it (premultiplied, it's nearly empty).
+ */
+export function wandArea(data: Uint8ClampedArray, at: readonly [number, number]): Uint8Array {
+  const { mask } = floodArea(data, at);
+  const dust: number[] = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const x = i % W;
+    const y = (i - x) / W;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        const a = data[j * 4 + 3]!;
+        if (!mask[j] && a > 0 && a <= DUST_ALPHA) dust.push(j);
+      }
+  }
+  for (const j of dust) mask[j] = 1;
+  return mask;
+}
+
 function floodMask(
   data: Uint8ClampedArray,
   mask: Uint8Array,
@@ -73,16 +104,22 @@ function floodMask(
   work?: { reads: number },
 ) {
   const i0 = (sy * W + sx) * 4;
-  const [r, g, b, a] = [data[i0]!, data[i0 + 1]!, data[i0 + 2]!, data[i0 + 3]!];
+  // #91 P2: compared premultiplied (colour × opacity, as you see it), so a nearly invisible pixel is nearly empty
+  // whatever its colour (the browsers' dust, e.g. (255, 0, 0, 2), is 4 from empty, not 257). Opaque: as before.
+  const a = data[i0 + 3]!;
+  const s0 = a / 255;
+  const [r, g, b] = [data[i0]! * s0, data[i0 + 1]! * s0, data[i0 + 2]! * s0];
   const like = (i: number) => {
     if (work) work.reads++;
     if (within && !within[i]) return false;
     const k = i * 4;
+    const ka = data[k + 3]!;
+    const s = ka / 255;
     return (
-      Math.abs(data[k]! - r) +
-        Math.abs(data[k + 1]! - g) +
-        Math.abs(data[k + 2]! - b) +
-        Math.abs(data[k + 3]! - a) <=
+      Math.abs(data[k]! * s - r) +
+        Math.abs(data[k + 1]! * s - g) +
+        Math.abs(data[k + 2]! * s - b) +
+        Math.abs(ka - a) <=
       TOLERANCE
     );
   };

@@ -1064,3 +1064,23 @@ two browsers on a phone-sized window with the connection note inside its tile.
 
 **Where it's recorded:** the DEVLOG entry; `docs/specs/84-no-flakes-faster-ci.md`; TESTING.md's "No retries, a
 quarantine, and shards by time"; the `progress/84-no-flakes-faster-ci` tag when it merges.
+
+## Chapter 45: Doodle: no outline after a wand delete and a fill (#91)
+
+**Goal:** the owner, playing live, cleared a drawing with the magic wand and filled the "blank" page: the old outline
+still showed. A blank-looking page must fill as a blank page.
+
+**Key moments**
+
+- Measuring before guessing: lines drawn in real Chrome and Firefox, read back pixel by pixel. What the wand leaves is
+  invisible dust: a line's full colour at 1 or 2 out of 255 opacity.
+- Why the bucket saw it: it compared colours as stored, where faint red is still "red", so it filled round the dust and
+  left paper-white specks in the shape of the old line.
+- The fix, in two small parts: compare colours as you see them, and let the wand sweep up the dust next to it.
+- The browser test that passed on the old code (a darker, medium line leaves no dust), redone with Red at Thin.
+
+**Show on screen:** the before and after crops (`docs/progress/91-doodle-wand-outline/`, six times zoomed: 58 specks,
+then none); the failing tests, then passing; the mutation run's 8 of 8.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/91-doodle-wand-outline.md`; TESTING.md's "Real browser pixels,
+measured before the fix"; the `progress/91-doodle-wand-outline` tag when it merges.

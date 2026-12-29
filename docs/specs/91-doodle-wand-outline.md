@@ -85,3 +85,8 @@ Words used below:
 ## Changes
 
 - 2026-12-29: written; the cause measured in Chromium and Firefox before any code.
+- 2026-12-29: the browser test went into `doodlePixels82.spec.ts` (a new file would change the laptop-size file
+  count `lanes75` pins at 21), and draws Red at Thin: with Alex's colour at the default size it passed on the old
+  code (no dust).
+- 2026-12-29: the mutation run's one survivor (dust only from 4 sides) got a test: dust at a corner is taken.
+- 2026-12-29: before/after crops in `docs/progress/91-doodle-wand-outline/`.

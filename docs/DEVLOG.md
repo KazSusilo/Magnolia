@@ -2424,3 +2424,31 @@ measured time; the look in the unit job; the iPhone at its own size.
 **Numbers:** 16 machines → 10 (plus CodeQL); retries 2 → 0; runs needing a retry 35 of 64 → none; a run's median
 376 s → 340–409 s so far (P5's 300 s not met: the owner accepted about 5.5–6 min for now; the breakdown is in the
 spec).
+
+---
+
+## 55. Doodle: no outline left after a magic-wand delete and a fill
+
+**When:** PR opened 2026-12-29 (after 1.5.1) · **PR:** #91 · **Version:** a `fix:` (a 1.5.x patch, the owner picks)
+
+**What:** the owner, playing live, drew something, selected it all with the magic wand, pressed Delete so the page
+looked blank, and filled the page with the bucket: the old drawing's outline still showed, as specks of paper
+through the fill. Now the wand also takes the faint "dust" next to its area (opacity 1 or 2 of 255), and the bucket
+compares colours as you see them (premultiplied), so a blank-looking page fills as a blank page.
+
+**Story beats:**
+
+1. Measured before guessing: three lines drawn in real Chromium and Firefox as the app draws them, each wand-cut, then
+   a fill at a corner. Both browsers left about 238 pixels of a line's **full colour at opacity 1 or 2** (e.g.
+   `(255, 0, 0, 2)` for red), and the bucket skipped about 132 of them.
+2. Two causes, both needed for the owner's bug: the soft-edge step stops at 1 % (alpha 3), so the faintest pixels
+   stay after a Delete; and the bucket compared the browser's stored colour, where that dust is 257 away from empty
+   (tolerance 48), so it treated the dust as a line and filled round it.
+3. The fix keeps #82's numbers: premultiplied is exactly the old compare for opaque colours, and the dust ring is
+   the wand's only (for a fill over a line it would make the fill a pixel wider).
+4. The browser test first passed on the old code: a medium line in Alex's colour leaves no dust. Red at Thin, the
+   measured case, leaves 58 pixels; that's what it draws now.
+
+**Numbers:** web unit 2,437 → 2,454 (+17, `pixels91`); 1 new e2e (Chromium 3 times and Firefox 3 times
+on the laptop; Chrome on CI); 8 bugs planted, 8 caught (one survivor, dust at a corner, got its own test first); a
+fresh-subagent check of the fix against the spec.

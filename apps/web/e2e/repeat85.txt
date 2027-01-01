@@ -1,0 +1,16 @@
+[chromium-media] › quality38.spec.ts › #38 call quality › P2, P6: a fast call steps up to 1080p; the other screen shows '1080p' for about 3 s
+[chromium-media] › style.spec.ts › @media style › #27 P8: measurably sharper: a 1080p test pattern keeps its 1-dot stripes on the card; at 720p (the old way) they blur (changed by #32 P37: the Polaroid is 2086 × 1371)
+[firefox-media] › video.spec.ts › video call › Turn on camera asks for the camera only, never the mic (unless the mic is already allowed for the site)
+[firefox-media] › video.spec.ts › video call › both cameras on: each gets the other's sound as well as video
+[firefox-media] › video.spec.ts › video call › like a real photobooth: host on the left, guest on the right, everyone mirrored, on BOTH screens (so the photo strip is exactly what each of you saw)
+[firefox-media] › video.spec.ts › video call › privacy: your browser sends nothing about the call (no network addresses) until YOU turn your camera on
+[firefox-media] › video.spec.ts › video call › reloading the page: the call starts again
+[firefox-media] › video.spec.ts › video call › the mic starts muted; unmuting and turning the camera off show up for the partner (changed by #30 P8b: camera off is a named picture)
+[firefox-media] › video.spec.ts › video call › your partner's tile glows while sound from them arrives, and stops when they mute; your own doesn't while you're muted
+[chromium-media] › style.spec.ts › @media style › at real speed › P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)
+[firefox-media] › video.spec.ts › video call › camera allowed but mic blocked: you're in with video, no mic controls; your partner sees you, with no mic icon (changed by #30 P9: your tag's name also says muted, so the icon is matched exactly)
+[firefox-media] › video.spec.ts › video call › each person glows in their own colour: the host's pink, the guest's blue, on both screens (your own tile glowing once you unmute, so you know your mic works)
+[firefox-media] › video.spec.ts › video call › losing the internet: the video comes back with it
+[firefox-media] › video.spec.ts › video call › no camera (or it's busy) but a working mic: you're told why and stay out until it works (the booth is about video)
+[firefox-media] › video.spec.ts › video call › only one camera on: nobody connects; each is told what to do (changed by #30 P8b: camera off is a named picture with a Camera off badge)
+[firefox-media] › video.spec.ts › video call › the partner leaves and comes back: video comes back too (changed by #30 sketch 3: the empty seat is a dashed Waiting for your partner… box)

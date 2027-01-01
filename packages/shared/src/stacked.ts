@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STACKED_SHORT_ROUNDS } from "./clock";
 import {
   STACKED_FLOOR,
   STACKED_LEVELS,
@@ -148,11 +149,15 @@ export function stackedGameTotals(
   );
 }
 
-/** P6: who won (null: not over yet, under 10 rounds): the lower game total, as shown; equal: a draw. */
+/**
+ * P6: who won (null: not over yet, under the game's `length` rounds: 10, or a test room's 2, #85 P15): the lower game
+ * total, as shown; equal: a draw.
+ */
 export function stackedOutcome(
   rounds: ReadonlyArray<{ totals: { host: number; guest: number } }>,
+  length: number = STACKED_ROUNDS,
 ): "host" | "guest" | "draw" | null {
-  if (rounds.length < STACKED_ROUNDS) return null;
+  if (rounds.length < length) return null;
   const won = stackedRoundWon(stackedGameTotals(rounds));
   return won === "both" ? "draw" : won;
 }
@@ -242,6 +247,11 @@ export const StackedStateSchema = z.object({
       }),
     )
     .max(STACKED_ROUNDS),
+  /**
+   * #85 P15: a test room's short game (only ever 2, and only on the browser tests' own servers: see clock.ts). Absent:
+   * 10 rounds.
+   */
+  length: z.literal(STACKED_SHORT_ROUNDS).optional(),
 });
 export type StackedState = z.infer<typeof StackedStateSchema>;
 
@@ -256,6 +266,14 @@ export function newStacked(settings: StackedSettings = DEFAULT_STACKED_SETTINGS)
 }
 
 export const DEFAULT_STACKED: StackedState = newStacked();
+
+/**
+ * #85 P15: how many rounds this game has: 10, or 2 in a test room's short game. `follows` (always said, so it's never
+ * left out by accident): whether this follows a test room: the room itself does; a real website never does (10).
+ */
+export function stackedRounds(g: Pick<StackedState, "length">, follows: boolean): number {
+  return follows && g.length === STACKED_SHORT_ROUNDS ? STACKED_SHORT_ROUNDS : STACKED_ROUNDS;
+}
 
 /** What one of you is told: your partner's count and time stay hidden until the round is scored (P5). */
 export function stackedFor(s: StackedState, role: "host" | "guest"): StackedState {

@@ -1,4 +1,11 @@
-import { checkedClock, gameTime, REAL_CLOCK, type GameClock } from "@magnolia/shared";
+import {
+  checkedClock,
+  gameTime,
+  REAL_CLOCK,
+  stackedRounds,
+  type GameClock,
+  type StackedState,
+} from "@magnolia/shared";
 
 /**
  * #75 P3, P4: the browser tests' fast game clock, on this side. Only the tests' own build follows a room's fast clock:
@@ -35,4 +42,24 @@ export function askedClock(follows: boolean = FOLLOWS_FAST_CLOCK): number | unde
   if (!follows || typeof window === "undefined") return undefined;
   const asked = (window as { __MAGNOLIA_FAST_CLOCK__?: unknown }).__MAGNOLIA_FAST_CLOCK__;
   return typeof asked === "number" ? asked : undefined;
+}
+
+/**
+ * #85 P15: the tests' ask for a 2-round Stacked game, when making a room: only from the tests' own build, and only
+ * when the test set it to a number (`window.__MAGNOLIA_STACKED_ROUNDS__`). The realtime server decides whether to
+ * honour it (only 2, only on the fast clock).
+ */
+export function askedStackedRounds(follows: boolean = FOLLOWS_FAST_CLOCK): number | undefined {
+  if (!follows || typeof window === "undefined") return undefined;
+  const asked = (window as { __MAGNOLIA_STACKED_ROUNDS__?: unknown }).__MAGNOLIA_STACKED_ROUNDS__;
+  return typeof asked === "number" ? asked : undefined;
+}
+
+/** #85 P15: how many rounds this Stacked game has, on screen: the room's (2 in a test room's short game), only if this
+ * build follows test rooms; a real build always shows 10. */
+export function shownStackedRounds(
+  g: Pick<StackedState, "length">,
+  follows: boolean = FOLLOWS_FAST_CLOCK,
+): number {
+  return stackedRounds(g, follows);
 }

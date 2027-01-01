@@ -1,27 +1,62 @@
-# Runs every check on each push to main and on every pull request.
+# CI (#85: two speeds). Every push to a PR runs the fast lane (the two checks jobs). The full matrix (the browser and
+# camera tests) runs when the PR is ready for review and on every push while it is, on main, and every night. The
+# gate sets the "Full browser tests" status the ruleset requires: green only when the full matrix really ran and
+# passed on this commit (or a ready PR changes only docs or the version). Rules: .github/scripts/two-speed.mjs.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # #85 P10: every night on main, nothing replayed (free: scheduled runs on a public repo).
+  schedule:
+    - cron: "23 9 * * *"
 
 permissions:
   contents: read
 
+# (A newer push cancels the older run on the same branch; the nightly and a push to main never cancel each other.)
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
   NEXT_TELEMETRY_DISABLED: 1
+  # #85 P1: main and the nightly never trust the turbo cache: every task runs from scratch there.
+  TURBO_FORCE: ${{ github.event_name != 'pull_request' }}
 
 jobs:
-  # #84 P9: with the look (screenshot comparisons) in it, one machine fewer: GitHub's own machine image, the one its
-  # pictures were made on (not Playwright's: fonts render differently).
-  checks:
-    name: Format, lint, typecheck, unit & integration tests (with coverage), the look
+  # #85 P7, P9: which lanes this run needs: a draft gets the fast lane only; a ready PR the full matrix unless its whole
+  # diff (the tested merge commit against main) is docs or the version only; main and the nightly everything.
+  changes:
+    name: What changed (which lanes run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.lanes.outputs.full }}
+      kind: ${{ steps.lanes.outputs.kind }}
+      look: ${{ steps.lanes.outputs.look }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # (The merge commit and its first parent, main.)
+          fetch-depth: 2
+      - id: lanes
+        run: node .github/scripts/two-speed.mjs changes
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          # (Only a PR into main may skip the full matrix; a PR into any other branch runs everything.)
+          BASE_REF: ${{ github.base_ref }}
+
+  # #85 P4: the fast lane's first machine: format, lint, typecheck, the heavy number-crunching tests (no coverage,
+  # P2), the repo-wide checks, and the look. GitHub's own machine image, the one the look's pictures were made on.
+  checks-a:
+    name: "Checks: format, lint, typecheck, heavy tests, the look"
+    needs: changes
     runs-on: ubuntu-latest
     # A stuck step (a hung download) fails within minutes instead of GitHub's default of 6 hours.
     timeout-minutes: 15
@@ -44,10 +79,101 @@ jobs:
           node -e "import('./apps/web/e2e/quarantine.ts').then((m) => console.log('quarantined=' +
           (m.QUARANTINE.length > 0)))" >> "$GITHUB_OUTPUT"
       - run: pnpm format:check
-      - run: pnpm lint
-      - run: pnpm typecheck
+      # #85 P1: the turbo cache, kept between runs in GitHub's free Actions cache. Restored only on a PR (a PR can
+      # read its own entries and main's, never another PR's); main and the nightly run everything (TURBO_FORCE) and
+      # save fresh results for the PRs after them.
+      - name: The turbo cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: .turbo/cache
+          key: turbo-a-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: turbo-a-
+      - run: pnpm exec turbo run lint typecheck test:heavy test:repo --summarize
+      # (Only the entries this run used are kept, so the cache never grows run after run.)
+      - name: The turbo cache (only this run's entries, saved)
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/two-speed.mjs prune-cache
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: .turbo/cache
+          key: turbo-a-${{ github.run_id }}-${{ github.run_attempt }}
+      # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures come
+      # from the "Update screenshots" workflow (never from a Mac: fonts render differently). #85 P9: not when the
+      # whole diff is docs only. (Run even when a step above failed: the look is its own check.)
+      - name: Browsers for the look (kept between runs, per Playwright version)
+        if: ${{ !cancelled() && needs.changes.outputs.look == 'true' }}
+        uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: ${{ !cancelled() && needs.changes.outputs.look == 'true' && steps.browsers.outputs.cache-hit != 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
+      - if: ${{ !cancelled() && needs.changes.outputs.look == 'true' && steps.browsers.outputs.cache-hit == 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
+      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
+      # that exists must match.
+      - name: The look (screenshot comparisons, Chrome)
+        if: ${{ !cancelled() && needs.changes.outputs.look == 'true' }}
+        run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && needs.changes.outputs.look == 'true' }}
+        with:
+          name: look-screenshots
+          path: apps/web/e2e/look.spec.ts-snapshots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && needs.changes.outputs.look == 'true' }}
+        with:
+          name: playwright-report-look
+          path: |
+            apps/web/playwright-report
+            apps/web/playwright-report-json
+          retention-days: 7
+
+  # #85 P4: the fast lane's second machine: the unit and integration tests with coverage. P3: at most 4 test workers
+  # at once on its 4 CPUs (turbo's concurrency times each vitest's workers).
+  checks-b:
+    name: "Checks: unit and integration tests (with coverage)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # (#44 P12: the token isn't left behind for later steps.)
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # #85 P1: the turbo cache, kept between runs in GitHub's free Actions cache. Restored only on a PR (a PR can
+      # read its own entries and main's, never another PR's); main and the nightly run everything (TURBO_FORCE) and
+      # save fresh results for the PRs after them.
+      - name: The turbo cache (restore)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v6
+        with:
+          path: .turbo/cache
+          key: turbo-b-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: turbo-b-
       # Fails if any package's coverage drops below its minimum (see each vitest.config.ts).
-      - run: pnpm test:coverage
+      - run: pnpm exec turbo run test:coverage --summarize --concurrency=2
+        env:
+          MAGNOLIA_VITEST_WORKERS: 2
+      # (Only the entries this run used are kept, so the cache never grows run after run.)
+      - name: The turbo cache (only this run's entries, saved)
+        if: ${{ !cancelled() }}
+        run: node .github/scripts/two-speed.mjs prune-cache
+      - if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: .turbo/cache
+          key: turbo-b-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Coverage summary
         if: always()
         run: pnpm --silent coverage:summary >> "$GITHUB_STEP_SUMMARY"
@@ -59,39 +185,6 @@ jobs:
             apps/*/coverage
             packages/*/coverage
           retention-days: 14
-      # The look (#30 P21): screenshot comparisons against the committed Linux pictures. New or changed pictures come
-      # from the "Update screenshots" workflow (never from a Mac: fonts render differently).
-      - name: Browsers for the look (kept between runs, per Playwright version)
-        if: ${{ !cancelled() }}
-        uses: actions/cache@v6
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-look-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit != 'true' }}
-        run: pnpm --filter @magnolia/web exec playwright install --with-deps chromium
-      - if: ${{ !cancelled() && steps.browsers.outputs.cache-hit == 'true' }}
-        run: pnpm --filter @magnolia/web exec playwright install-deps chromium
-      # A picture that doesn't exist yet is made (and uploaded below to be checked and committed); every picture
-      # that exists must match. (Run even when a step above failed: the look is its own check.)
-      - name: The look (screenshot comparisons, Chrome)
-        if: ${{ !cancelled() }}
-        run: pnpm --filter @magnolia/web exec playwright test --project=look --update-snapshots=missing
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: look-screenshots
-          path: apps/web/e2e/look.spec.ts-snapshots
-          retention-days: 7
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: playwright-report-look
-          path: |
-            apps/web/playwright-report
-            apps/web/playwright-report-json
-          retention-days: 7
 
   # The browser tests, split so they run side by side instead of one after another (the repo is public, so
   # GitHub's machines are free). Every test still runs exactly once in each of its browsers; if any part fails,
@@ -99,6 +192,10 @@ jobs:
   # (e2e/shards.ts, from e2e/durations.json), not by count.
   e2e:
     name: End-to-end tests (Chrome, Firefox, Safari, iPhone) ${{ matrix.shard }}/6
+    # #85 P7: the full matrix only when it's needed (ready, main, nightly; not docs or the version only). Skipped, it
+    # counts as passing for GitHub, so it isn't required by name: the gate below is.
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # (#34 P1) Playwright's own image: the browsers and everything they need are already in it, so nothing is
@@ -148,10 +245,12 @@ jobs:
 
   # The camera and sound tests (@media): their own machines, one test at a time per browser on purpose (sound
   # measurement is sensitive to a busy computer; see playwright.config.ts), alongside the rest instead of after it.
-  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3), each with its share of Chrome's tests and of
+  # In Playwright's image like the others (#34 P1). #84 P9: 3 machines (step 3); #85 P5: 2 (6 + 2 measured faster than 5 + 3), each with its share of Chrome's tests and of
   # Firefox's, by time (both workers busy: one Chrome test and one Firefox test at once).
   e2e-media:
-    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/3
+    name: End-to-end tests (camera and sound, Chrome and Firefox) ${{ matrix.shard }}/2
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     container:
@@ -159,7 +258,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -187,7 +286,7 @@ jobs:
       - name: This shard's tests (by time, each browser's share)
         working-directory: apps/web
         run: >-
-          node e2e/shards.ts list ${{ matrix.shard }} 3 shard.txt --per-project
+          node e2e/shards.ts list ${{ matrix.shard }} 2 shard.txt --per-project
           --project=chromium-media --project=firefox-media
       - run: >-
           pnpm --filter @magnolia/web exec playwright test --test-list=shard.txt
@@ -208,8 +307,8 @@ jobs:
   # flaky it still is stays measured (a unit test in the checks fails every PR once an entry has expired).
   quarantine:
     name: Quarantined tests (not required; 5 runs each, no retries)
-    needs: checks
-    if: needs.checks.outputs.quarantined == 'true'
+    needs: [changes, checks-a]
+    if: needs.changes.outputs.full == 'true' && needs.checks-a.outputs.quarantined == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -247,3 +346,54 @@ jobs:
           name: playwright-report-quarantine
           path: apps/web/playwright-report
           retention-days: 7
+
+  # #85 P8: the gate. Always runs, after everything (even when a job failed or was cancelled), and sets the commit
+  # status "Full browser tests" on the PR's head commit: success only when the full matrix ran and passed (or a ready
+  # PR's whole diff is docs or the version only); pending on a draft (so marking it ready can't make it mergeable
+  # before the matrix has run); failure otherwise. The ruleset requires that status, not the shards by name. Its
+  # own name must never be the status's (a passing job of that name would satisfy the rule).
+  gate:
+    name: "Gate: sets the full browser tests status"
+    needs: [changes, checks-a, checks-b, e2e, e2e-media]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: node .github/scripts/two-speed.mjs gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  # #85 P10: the nightly run's report: red opens one "nightly-red" issue (or comments on the open one); green again
+  # comments on it and leaves it for the owner to close. Only on the schedule; GitHub's own token, issues only.
+  nightly:
+    name: Nightly report
+    needs: [changes, checks-a, checks-b, e2e, e2e-media]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - run: node .github/scripts/two-speed.mjs nightly
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

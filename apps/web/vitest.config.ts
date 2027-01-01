@@ -8,9 +8,15 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
+    // #85 P3: on CI, how many test workers each package may use (the machine's 4 CPUs shared: ci.yml); else vitest's own.
+    ...(process.env.MAGNOLIA_VITEST_WORKERS
+      ? { maxWorkers: Number(process.env.MAGNOLIA_VITEST_WORKERS) }
+      : {}),
     environment: "jsdom",
     setupFiles: ["./vitest.setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // #85: the repo-wide checks run on their own, never cached (vitest.repo.config.ts, `test:repo`).
+    exclude: ["src/repo/**", "**/node_modules/**"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

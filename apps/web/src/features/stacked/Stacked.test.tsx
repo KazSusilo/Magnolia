@@ -24,6 +24,15 @@ import { RoomView } from "@/features/photobooth/RoomView";
  */
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 vi.mock("@/features/rooms/Turnstile", () => ({ Turnstile: () => null }));
+/** #85 P15: whether this pretend build follows a test room's round count (a real build never does). */
+const build = vi.hoisted(() => ({ follows: false }));
+vi.mock("@/features/rooms/gameClock", async (actual) => {
+  const real = await actual<typeof import("@/features/rooms/gameClock")>();
+  return {
+    ...real,
+    shownStackedRounds: (g: StackedState) => real.shownStackedRounds(g, build.follows),
+  };
+});
 
 const NOW = 1_000_000;
 const host: Peer = { role: "host", name: "Alex" };
@@ -57,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  build.follows = false;
 });
 
 const deps = (): Partial<ConnectionDeps> => ({
@@ -1177,5 +1187,46 @@ describe("#71: behind the preview switch", () => {
     expect(web.filter((a) => a.available).map((a) => a.id)).toEqual(
       rollableActivities(["stacked"]),
     );
+  });
+});
+
+// --- #85 P15: the browser tests' 2-round game ---
+
+describe("#85 P15: a test room's 2-round game", () => {
+  it("the tests' build shows the room's count: Round 1 of 2, two rounds on the strip, and round 2 is the last", async () => {
+    build.follows = true;
+    const ws = await renderRoom(playing(0, {}, { length: 2 }));
+    expect(screen.getByText("Round 1 of 2")).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
+    update(ws, revealing([played()], { length: 2 }));
+    expect(screen.queryByText("That was the last round")).toBeNull();
+    update(ws, revealing([played(), played()], { length: 2 }));
+    expect(screen.getByText("That was the last round")).toBeTruthy();
+  });
+
+  it("the tests' build: who won after the 2 rounds, with a tile for each", async () => {
+    build.follows = true;
+    const two = [
+      played({ totals: { host: 2000, guest: 3000 } }),
+      played({ totals: { host: 2000, guest: 3000 } }),
+    ];
+    await renderRoom(booth({ screen: "end", rounds: two, length: 2 }));
+    expect(screen.getByRole("heading", { name: "You win!" })).toBeTruthy();
+    expect(screen.getAllByTestId("round-tile")).toHaveLength(2);
+  });
+
+  it("a real build: round 2's reveal is not the last, whatever the room says", async () => {
+    await renderRoom(revealing([played(), played()], { length: 2 }));
+    expect(screen.queryByText("That was the last round")).toBeNull();
+  });
+
+  it("a real build shows 10 whatever the room says", async () => {
+    await renderRoom(playing(0, {}, { length: 2 }));
+    expect(screen.getByText("Round 1 of 10")).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Rounds" })).getAllByRole("listitem"),
+    ).toHaveLength(10);
   });
 });

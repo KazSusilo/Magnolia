@@ -20,32 +20,42 @@ const ownTag = (p: Page, role: "host" | "guest") =>
  * server. These are the "does it actually work end to end" tests for rooms.
  */
 test.describe("being in a booth together", () => {
-  test("create, share the code, partner joins: both see each other", async ({ page, browser }) => {
-    const code = await createBooth(page, "Alex");
-    await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
+  test(
+    "create, share the code, partner joins: both see each other",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
 
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await expect(sam.page.getByTestId("booth-chip")).toContainText(code); // (the small chip: you're both here)
-    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, "Sam");
+      await expect(sam.page.getByTestId("booth-chip")).toContainText(code); // (the small chip: you're both here)
+      await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+      await expect(page.getByTestId("room-status")).toHaveText("Sam is here!");
 
-    // Each of you is in your own seat (your tag is the one you can edit); nobody has Refresh room (P6).
-    await expect(ownTag(page, "host")).toBeVisible();
-    await expect(ownTag(sam.page, "guest")).toBeVisible();
-    for (const p of [page, sam.page]) {
-      await expect(p.getByRole("button", { name: /refresh/i })).toHaveCount(0);
-    }
-    await sam.context.close();
-  });
+      // Each of you is in your own seat (your tag is the one you can edit); nobody has Refresh room (P6).
+      await expect(ownTag(page, "host")).toBeVisible();
+      await expect(ownTag(sam.page, "guest")).toBeVisible();
+      for (const p of [page, sam.page]) {
+        await expect(p.getByRole("button", { name: /refresh/i })).toHaveCount(0);
+      }
+      await sam.context.close();
+    },
+  );
 
-  test("the partner can join straight from the shared link", async ({ page, browser }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await sam.page.goto(`/room/${code.replace("-", "")}`);
-    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await sam.context.close();
-  });
+  test(
+    "the partner can join straight from the shared link",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await sam.page.goto(`/room/${code.replace("-", "")}`);
+      await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+      await sam.context.close();
+    },
+  );
 
   test("leaving and coming back, and closing the tab", async ({ page, browser }) => {
     const code = await createBooth(page, "Alex");
@@ -260,23 +270,27 @@ test.describe("P1–P3: your name, on your name tag", () => {
 });
 
 test.describe("P8: a code that leaked: leave and make a new booth", () => {
-  test("the new booth has a new code; the stranger is left behind in the old one", async ({
-    page,
-    browser,
-  }) => {
-    const oldCode = await createBooth(page, "Alex");
-    const stranger = await newPerson(browser);
-    await joinBooth(stranger.page, oldCode, "Stranger");
-    await expect(page.getByTestId("room-status")).toHaveText("Stranger is here!");
+  test(
+    "the new booth has a new code; the stranger is left behind in the old one",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const oldCode = await createBooth(page, "Alex");
+      const stranger = await newPerson(browser);
+      await joinBooth(stranger.page, oldCode, "Stranger");
+      await expect(page.getByTestId("room-status")).toHaveText("Stranger is here!");
 
-    await leaveBooth(page);
-    await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
-    const newCode = await createBooth(page, "Alex");
-    expect(newCode).not.toBe(oldCode);
-    await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
-    await expect(stranger.page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
-    await stranger.context.close();
-  });
+      await leaveBooth(page);
+      await expect(page).toHaveURL(/\/$/); // (changed by #58 P14: Leave goes home);
+      const newCode = await createBooth(page, "Alex");
+      expect(newCode).not.toBe(oldCode);
+      await expect(page.getByTestId("room-status")).toHaveText(/waiting for your partner/i);
+      await expect(stranger.page.getByTestId("room-status")).toHaveText(
+        /waiting for your partner/i,
+      );
+      await stranger.context.close();
+    },
+  );
 });
 
 test.describe("wrong codes", () => {
@@ -380,43 +394,47 @@ test.describe("privacy and names on screen", () => {
     },
   );
 
-  test("#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs (changed by #32 P8: your tag shows just the name)", async ({
-    page,
-    browser,
-  }) => {
-    // Names are at most 24 characters (#06 P4), so this is an attack that fits: an <img> whose onerror sets a global.
-    const evil = "<img src=x onerror=_x=1>";
-    expect(evil).toHaveLength(24);
+  test(
+    "#06 P5 / #12 P5: a partner named like HTML is shown as that text on both screens; nothing runs (changed by #32 P8: your tag shows just the name)",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      // Names are at most 24 characters (#06 P4), so this is an attack that fits: an <img> whose onerror sets a global.
+      const evil = "<img src=x onerror=_x=1>";
+      expect(evil).toHaveLength(24);
 
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, evil);
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, evil);
 
-    await expect(page.getByTestId("room-status")).toHaveText(`${evil} is here!`);
-    await expect(page.getByTestId("partner-tile")).toContainText(evil);
-    await expect(ownTag(sam.page, "guest")).toHaveText(evil, VISIBLE);
+      await expect(page.getByTestId("room-status")).toHaveText(`${evil} is here!`);
+      await expect(page.getByTestId("partner-tile")).toContainText(evil);
+      await expect(ownTag(sam.page, "guest")).toHaveText(evil, VISIBLE);
 
-    for (const p of [page, sam.page]) {
-      await expect(p.locator('img[src="x"]')).toHaveCount(0);
-      expect(await p.evaluate(() => (window as unknown as { _x?: unknown })._x)).toBeUndefined();
-    }
-    await sam.context.close();
-  });
+      for (const p of [page, sam.page]) {
+        await expect(p.locator('img[src="x"]')).toHaveCount(0);
+        expect(await p.evaluate(() => (window as unknown as { _x?: unknown })._x)).toBeUndefined();
+      }
+      await sam.context.close();
+    },
+  );
 });
 
 test.describe("#25 P5, P6: room links", () => {
   // (#84 step 4: P5, a new room's page is /room/CODE, is checked by createBooth in nearly every test.)
-  test("P6: an old /photobooth/CODE link (lowercase, with the dash) takes you to /room/CODE, into the room", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await sam.page.goto(`/photobooth/${code.toLowerCase()}`);
-    await expect(sam.page).toHaveURL(new RegExp(`/room/${code.replace("-", "")}$`));
-    await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
-    await sam.context.close();
-  });
+  test(
+    "P6: an old /photobooth/CODE link (lowercase, with the dash) takes you to /room/CODE, into the room",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await sam.page.goto(`/photobooth/${code.toLowerCase()}`);
+      await expect(sam.page).toHaveURL(new RegExp(`/room/${code.replace("-", "")}$`));
+      await expect(sam.page.getByTestId("room-status")).toHaveText("Alex is here!");
+      await sam.context.close();
+    },
+  );
 
   test(
     "P6: the old link's redirect is permanent (301, changed by #44: Cloudflare's rule), to /room/CODE, tidied by the room page",
@@ -431,18 +449,21 @@ test.describe("#25 P5, P6: room links", () => {
     },
   );
 
-  test("P6 (negative): a malformed old link: the 'doesn't look right' page (changed by #44: at /room/<what you opened>)", async ({
-    page,
-  }) => {
-    await page.goto("/photobooth/nope");
-    await expect(
-      page.getByRole("heading", { name: "Hmm, that code doesn't look right" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Room codes are 6 characters, like ABC-DEF.", { exact: false }),
-    ).toBeVisible();
-    await expect(page).toHaveURL(/\/room\/nope$/);
-  });
+  test(
+    "P6 (negative): a malformed old link: the 'doesn't look right' page (changed by #44: at /room/<what you opened>)",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page }) => {
+      await page.goto("/photobooth/nope");
+      await expect(
+        page.getByRole("heading", { name: "Hmm, that code doesn't look right" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("Room codes are 6 characters, like ABC-DEF.", { exact: false }),
+      ).toBeVisible();
+      await expect(page).toHaveURL(/\/room\/nope$/);
+    },
+  );
 
   test(
     "P6 (attack): an old link can't send you anywhere else (only ever to /room/ on this site)",

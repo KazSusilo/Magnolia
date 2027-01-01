@@ -2424,3 +2424,42 @@ measured time; the look in the unit job; the iPhone at its own size.
 **Numbers:** 16 machines → 10 (plus CodeQL); retries 2 → 0; runs needing a retry 35 of 64 → none; a run's median
 376 s → 340–409 s so far (P5's 300 s not met: the owner accepted about 5.5–6 min for now; the breakdown is in the
 spec).
+
+## 55. Two speeds
+
+**When:** PR opened 2026-12-26 · **Version:** none (a `ci:` change; its app changes are test-only switches)
+
+**What:** most pushes are work in progress, so a draft PR now gets a fast answer (two machines: the static checks,
+the heavy tests and the look on one, the unit and integration tests with coverage on the other), and the full
+browser tests run once it's marked ready, and on every push after. Merging needs a "Full browser tests" status that
+only a gate job sets, and only when the full matrix passed on that commit. A PR into `main` that changes only docs
+or the version skips the browser tests. Everything runs again every night.
+
+**Story beats:**
+
+1. GitHub counts a skipped job as passing, so skipping the browser tests on drafts would have let a draft merge
+   untested. The answer: one commit status, set by a gate job from every job's result, that the ruleset requires;
+   pending on a draft, failing closed on anything unexpected.
+2. "Only docs" is an allowlist judged on the PR's whole diff against `main` (so a code push and then a docs push
+   still runs everything), and only for a PR into `main`: the independent review spotted that a status belongs to
+   the commit, so a docs-only pass against a stacked PR's branch would have carried over after a retarget.
+3. The turbo cache in GitHub's free Actions cache: a website-only push replays the server's and the shared
+   package's passes. A unit test finds every file a test reads outside its package and checks it's a cache input;
+   the review found a shape it missed (a folder kept in a variable, `e2e80` reading every workflow), now covered.
+4. The heavy number-crunching tests (the pile statistics, the 3,000-pile sweep, the stroke rate) run without
+   coverage, and every test file still runs exactly once. Moving out three more files cost their modules over 5
+   points of coverage, so they stayed covered; the minimums didn't move.
+5. Less work in the full run: eleven server-decided tests in Chrome only (each checked, and listed with its reason),
+   a 2-round Stacked smoke (a test-only switch the room takes only on the fast clock), and the photobooth's shoot on
+   the fast clock. One style test (three booths at once) lost a photo twice on CI at the fast pace, even with the
+   shoots taking turns, so it went back to real speed: its checks are sizes, not the shoot.
+6. Proven on the real ruleset with a throwaway PR (closed unmerged): a draft was pending and blocked; marked ready it
+   stayed blocked until the browser tests passed; a real failure blocked it; a new push blocked it again.
+7. Mutation testing: 49 planted bugs in the gate's rules, the workflow and the cache inputs, 48 caught (the one left
+   is a report step's condition).
+
+**Numbers:** the draft lane (2 machines): 247 s cold, 183 s after a website-only change, 138 s after a docs-only
+push (every package replayed from the cache). The full run (10 machines, 6 browser + 2 camera, measured faster
+than 5 + 3): three consecutive green runs with no retries, 358 s, 359 s and 336 s (P5's 300 s not met; it was 340–409 s
+after #84, on 10 machines too, but every push paid it). Browser test time 2,827 → 2,545 test-seconds; the Stacked
+smoke 45 s → 13 s per browser; four style tests about half.

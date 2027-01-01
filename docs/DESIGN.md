@@ -917,9 +917,19 @@ that must both hold:
   when it's built); a production build with it set refuses to build (`buildChecks.ts`).
 
 In a fast room the room keeps a game clock (`origin + (real − origin) × speed`, from when the room was made) for every
-game moment, and sets its alarms back on the real clock; limits, staleness, the photobooth and the 8-hour cap stay
-real. At real speed every game time is the real time, exactly as before. Each game keeps one real-speed game in
+game moment, and sets its alarms back on the real clock; limits, staleness and the 8-hour cap stay real. Since #85
+P16 the photobooth's shoot is on the game clock too (each countdown and photo, the 1 s grace, Swap sides' 1 s lock,
+a Stop or a dropout counting photos), in the room and on both screens, whose timers and countdown bar wait the real
+time (`realMs`); a sleeping tab's 1 s allowance and the flash stay real time. At real speed every game time is the
+real time, exactly as before. Each game keeps one real-speed game in
 Chrome (Decision 4 of the spec), plus the real-speed timing tests.
+
+**A 2-round Stacked game (#85 P15).** A fast test room may also ask for a 2-round Stacked game (2 is the only other
+count; anything else, or no ask, is 10), so Stacked's smoke test reaches who won without playing all 10 rounds in
+every browser. It rides on the fast clock's two locks: kept with the room's clock, so it's honoured exactly when the
+fast clock is, and a website follows the room's count only in the tests' own build (a production build shows 10
+whatever a room says). A short game builds piles for its 2 rounds only. Rounds 3–10 are the same code, played in
+Chrome by the real-speed whole game.
 
 ### No retries, a quarantine, shards by time (#84)
 
@@ -1266,3 +1276,8 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 267 | No retries (one that failed the run first), and a 7-day quarantine enforced by a unit test                                            | Two retries; no quarantine                                                | A flake is a bug to fix, never hidden (#84)                                                                                                                                                |
 | 268 | Browser shards balanced by measured time, from a checked-in file                                                                      | Playwright's count-based shards                                           | One machine got 6 minutes and another 2 (#84)                                                                                                                                              |
 | 269 | The iPhone lane at the iPhone's size: smoke and @phone tests                                                                          | Laptop-size tests on the iPhone engine                                    | At a laptop's size it was Safari again (#84)                                                                                                                                               |
+| 270 | A test-only 2-round Stacked game for the smoke test, only on the fast clock and the tests' build                                      | Ten rounds in every browser; a shorter real setting                       | Stacked has no shorter real setting; the smoke still checks every moment, rounds 3–10 are the same code (#85 P15)                                                                          |
+| 271 | Two speeds: the fast lane on every push, the browser tests from "ready", required by a status a gate job sets                         | Every browser on every push; a label to ask for them                      | Most pushes are drafts; a skipped job counts as passing, so only a status is a safe gate (#85)                                                                                             |
+| 272 | Docs- or version-only PRs into `main` skip the browser tests, judged on the whole diff by an allowlist                                | Path filters; trusting the branch name                                    | A filtered-out run leaves required checks waiting; a name proves nothing (#85)                                                                                                             |
+| 273 | The turbo cache in GitHub's Actions cache, every outside read a listed input; never on `main` or nightly                              | No cache; a remote cache service                                          | Free and scoped per PR; a wrong replay is caught on `main` (#85)                                                                                                                           |
+| 274 | Server-decided browser tests in Chrome only; everything again every night                                                             | Every test in every browser                                               | They test the room, not the engine; the nightly catches what a skip missed (#85)                                                                                                           |

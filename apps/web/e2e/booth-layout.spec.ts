@@ -25,43 +25,45 @@ const chosen = (page: Page, name: RegExp) =>
   expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
 
 test.describe("choosing the layout and swapping sides, together", () => {
-  test("either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut); #30 P24: the panel previews your pick (#84: folded in)", async ({
-    page,
-    browser,
-  }) => {
-    const code = await createBooth(page, "Alex");
-    const sam = await newPerson(browser);
-    await joinBooth(sam.page, code, "Sam");
-    await startPhotobooth(page, sam.page);
-    // #30 P24 (#84 list 2: from round2's own test): the panel previews your own pick, the 4 cut to start with.
-    const preview = (p: Page) => p.getByTestId("layout-preview");
-    await expect(preview(page)).toHaveAttribute("data-layout", "4-cut");
-    await sam.page.getByRole("radio", { name: /^Grid/ }).click();
-    await chosen(sam.page, /^Grid$/);
-    await expect(preview(sam.page)).toHaveAttribute("data-layout", "grid");
-    // Alex: still on the 4 cut, Sam's pick marked; Select still there (#32 P16), and Sam's pick named under it.
-    await chosen(page, /^Classic$/);
-    await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
-    await expect(page.getByRole("button", { name: "Select" })).toBeEnabled();
-    await expect(page.getByText("Sam is looking at Grid")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Go to/ })).toHaveCount(0);
-    // Alex goes to Sam's choice (the "Grid" in that line): both on the Grid, with who made it so.
-    await page.getByRole("button", { name: "Grid", exact: true }).click();
-    await chosen(page, /^Grid$/);
-    await chosen(sam.page, /^Grid$/);
-    await expect(preview(page)).toHaveAttribute("data-layout", "grid");
-    await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
-      "Alex chose the Grid",
-    );
-    await expect(page.getByRole("button", { name: "Select" })).toBeVisible();
-    await page.reload();
-    await chosen(page, /^Grid$/);
-    await expect(page.getByRole("radio", { name: /Sam's pick/ })).toHaveCount(0);
-    await sam.context.close();
-  });
+  test(
+    "either can choose a layout: both screens show it, with who chose it, and a reload keeps it (changed by #30 P33: each picks; Sam's pick shows as Sam's until Alex picks it too; by #32 P16: Select stays, 'Sam is looking at Grid', Grid the shortcut); #30 P24: the panel previews your pick (#84: folded in)",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const code = await createBooth(page, "Alex");
+      const sam = await newPerson(browser);
+      await joinBooth(sam.page, code, "Sam");
+      await startPhotobooth(page, sam.page);
+      // #30 P24 (#84 list 2: from round2's own test): the panel previews your own pick, the 4 cut to start with.
+      const preview = (p: Page) => p.getByTestId("layout-preview");
+      await expect(preview(page)).toHaveAttribute("data-layout", "4-cut");
+      await sam.page.getByRole("radio", { name: /^Grid/ }).click();
+      await chosen(sam.page, /^Grid$/);
+      await expect(preview(sam.page)).toHaveAttribute("data-layout", "grid");
+      // Alex: still on the 4 cut, Sam's pick marked; Select still there (#32 P16), and Sam's pick named under it.
+      await chosen(page, /^Classic$/);
+      await expect(page.getByRole("radio", { name: "Grid, Sam's pick" })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+      await expect(page.getByRole("button", { name: "Select" })).toBeEnabled();
+      await expect(page.getByText("Sam is looking at Grid")).toBeVisible();
+      await expect(page.getByRole("button", { name: /Go to/ })).toHaveCount(0);
+      // Alex goes to Sam's choice (the "Grid" in that line): both on the Grid, with who made it so.
+      await page.getByRole("button", { name: "Grid", exact: true }).click();
+      await chosen(page, /^Grid$/);
+      await chosen(sam.page, /^Grid$/);
+      await expect(preview(page)).toHaveAttribute("data-layout", "grid");
+      await expect(sam.page.getByRole("status", { name: "Booth changes" })).toHaveText(
+        "Alex chose the Grid",
+      );
+      await expect(page.getByRole("button", { name: "Select" })).toBeVisible();
+      await page.reload();
+      await chosen(page, /^Grid$/);
+      await expect(page.getByRole("radio", { name: /Sam's pick/ })).toHaveCount(0);
+      await sam.context.close();
+    },
+  );
 
   // (#84 list 2: Swap sides flipping both screens at once, kept across a reload, and back, is checked in P14's room
   // below.)

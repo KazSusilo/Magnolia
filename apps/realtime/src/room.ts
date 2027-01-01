@@ -72,6 +72,9 @@ import {
   stackedFor,
   stackedKeptMs,
   stackedOutcome,
+  STACKED_ROUNDS,
+  stackedRounds,
+  STACKED_SHORT_ROUNDS,
   stackedRoundWon,
   stackedTimes,
   stackedTotalMs,
@@ -340,8 +343,9 @@ export class Room extends DurableObject<Env> {
   private writes = 0;
   /**
    * #75 P3: the room's game clock (real speed unless the room was made fast on a test server), read once from its
-   * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it; the
-   * rest (limits, seats, the photobooth's shoot, the 8 hours) stays on the real clock.
+   * details: it never changes. Every game time (a round's start, a lock-in, a turn's 30 s, a pause) is on it, and
+   * (#85 P16) the photobooth's shoot (each photo's moment, the 1 s grace, Swap sides' lock, a Stop, a dropout); the
+   * rest (limits, seats, the 8 hours) stays on the real clock.
    */
   private clock: GameClock = REAL_CLOCK;
   private clockRead = false;
@@ -690,8 +694,9 @@ export class Room extends DurableObject<Env> {
           (b) => {
             const now = Date.now();
             // (Not in the lobby: the sides are the Photobooth's.)
-            if (b.step === "lobby" || !canSwap(b, now)) return b;
-            const kept = recordSides(b, now);
+            // (#85 P16: the shoot's moments are on the room's game clock.)
+            if (b.step === "lobby" || !canSwap(b, this.game(now))) return b;
+            const kept = recordSides(b, this.game(now));
             return { ...kept, left: kept.left === "host" ? "guest" : "host" };
           },
           { gap: "sides" },
@@ -911,7 +916,7 @@ export class Room extends DurableObject<Env> {
         const result = await this.tryChangeBooth(
           ws,
           me,
-          (b) => stopShoot(b, Date.now(), roleOf(me), msg.reason),
+          (b) => stopShoot(b, this.game(), roleOf(me), msg.reason),
           { gap: false },
         );
         // (#80: noted, so a leave straight after it is told as a leave. No storage write.)
@@ -1106,9 +1111,9 @@ export class Room extends DurableObject<Env> {
         const next: BoothState = { ...b, ready: NOBODY_READY };
         if (b.shoot.screen === "get-ready") {
           const shooting = { ...next, shoot: { ...next.shoot, screen: "shooting" as const } };
-          return b.shoot.oneByOne ? shooting : startRun(shooting, now);
+          return b.shoot.oneByOne ? shooting : startRun(shooting, this.game(now));
         }
-        return startRun(next, now);
+        return startRun(next, this.game(now));
       },
       { gap: false },
     );
@@ -1305,6 +1310,10 @@ export class Room extends DurableObject<Env> {
         settings,
         screen: "round",
         rounds: g.screen === "settings" ? [] : g.rounds,
+        // #85 P15: a test room's short game (its clock says so, only on the browser tests' own servers).
+        ...(this.clock.stackedRounds === STACKED_SHORT_ROUNDS
+          ? { length: STACKED_SHORT_ROUNDS }
+          : {}),
         round: {
           // #73 (the owner): once the screen before has slid away, so the 3 shows a whole second.
           startedAt:
@@ -1338,7 +1347,12 @@ export class Room extends DurableObject<Env> {
       code = m.first[level] ?? null;
       delete m.first[level];
       // A new game: its piles from now on (a job for an old game's round is dropped).
-      m.game = { level, piles: Array<string | null>(10).fill(null) };
+      m.game = {
+        level,
+        piles: Array<string | null>(
+          this.clock.stackedRounds === STACKED_SHORT_ROUNDS ? STACKED_SHORT_ROUNDS : STACKED_ROUNDS,
+        ).fill(null),
+      };
       if (m.job && m.job.index !== 0) m.job = null;
     } else if (m.game?.level === level) {
       code = m.game.piles[index] ?? null;
@@ -1617,7 +1631,7 @@ export class Room extends DurableObject<Env> {
       booth: withStacked(
         withDialedIn(
           withSuit(
-            withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, Date.now()))))),
+            withColourMatch(withLobby(withStyle(withCard(settleShoot(found.booth, this.game()))))),
           ),
         ),
       ),
@@ -2093,7 +2107,7 @@ export class Room extends DurableObject<Env> {
     let booth = current.booth;
     if (booth.shoot.run) {
       // Back (or in a new tab) mid-shoot: the old tab's camera is gone, so the shoot stops (#17 P23).
-      booth = stopShoot(booth, Date.now(), roleOf(me), "connection");
+      booth = stopShoot(booth, this.game(), roleOf(me), "connection");
     }
     // Colour Match (#55 P7): back with your partner here, the round carries on where it stood.
     const partnerAround = others.some(
@@ -2194,7 +2208,10 @@ export class Room extends DurableObject<Env> {
       at: Date.now(),
       ...(meta.boothId ? { boothId: meta.boothId, openedAt: meta.createdAt } : {}),
       // #75 P3: a fast room tells both screens its game clock (a real room says nothing).
-      ...(this.clock.speed !== 1 ? { clock: this.clock } : {}),
+      // (#85 P15: not its round count: the screens read that from the game.)
+      ...(this.clock.speed !== 1
+        ? { clock: { speed: this.clock.speed, origin: this.clock.origin } }
+        : {}),
     });
     for (const o of others) {
       send(o, { type: "peer-joined", peer: peerOf(me), ...(takeover ? { takeover: true } : {}) });
@@ -2296,8 +2313,8 @@ export class Room extends DurableObject<Env> {
         // A dropout stops the shoot (photos kept); a silent one counts up to when they were last heard.
         const booth =
           silentSince === undefined
-            ? stopShoot(current.booth, Date.now(), roleOf(me), "left")
-            : stopShoot(current.booth, silentSince, roleOf(me), "connection");
+            ? stopShoot(current.booth, this.game(), roleOf(me), "left")
+            : stopShoot(current.booth, this.game(silentSince), roleOf(me), "connection");
         me.booth = booth;
         this.shareBooth(booth, current.version + 1, current.changedAt, roleOf(me));
       } else {
@@ -2674,7 +2691,8 @@ function makerWant(b: BoothState, m: Maker): { level: StackedDifficulty; index: 
   const g = b.step === "stacked" ? b.stacked : null;
   if (g && (g.screen === "round" || g.screen === "reveal") && m.game?.level === g.settings.level) {
     const from = g.screen === "round" ? g.rounds.length + 1 : g.rounds.length;
-    for (let i = Math.max(1, from); i < 10; i++)
+    // (#85 P15: a test room's short game has only its 2 rounds to build for.)
+    for (let i = Math.max(1, from); i < stackedRounds(g, true); i++)
       if (m.game.piles[i] === null) return { level: g.settings.level, index: i };
   }
   const order: StackedDifficulty[] = g
@@ -3000,7 +3018,12 @@ function stackedScore(b: BoothState): BoothState {
   return {
     ...b,
     ready: NOBODY_READY,
-    stacked: { ...g, round: null, rounds, screen: stackedOutcome(rounds) ? "end" : "reveal" },
+    stacked: {
+      ...g,
+      round: null,
+      rounds,
+      screen: stackedOutcome(rounds, stackedRounds(g, true)) ? "end" : "reveal",
+    },
   };
 }
 

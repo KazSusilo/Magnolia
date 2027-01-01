@@ -70,6 +70,19 @@ const CHROME_ONLY = [
   /^rooms\.spec\.ts P6 \(attack\): an old link can't send you anywhere else/,
   /^deploy44\.spec\.ts a page that doesn't exist is the site's own 'not found' \(404\)$/,
   /^deploy44\.spec\.ts \/(photobooth|room\/ABCDEF)?: no framing, no referrer/,
+  // #85 P14: the server's decisions, each checked against the rule (nothing touching layout, focus, dialogs, hover,
+  // touch, the camera, CSP, offline, tabs or storage); why each loses nothing a browser does differently: spec 85 P14.
+  /^rooms\.spec\.ts create, share the code, partner joins: both see each other$/,
+  /^rooms\.spec\.ts the partner can join straight from the shared link$/,
+  /^rooms\.spec\.ts the new booth has a new code; the stranger is left behind in the old one$/,
+  /^rooms\.spec\.ts #06 P5 \/ #12 P5: a partner named like HTML is shown as that text/,
+  /^rooms\.spec\.ts P6: an old \/photobooth\/CODE link \(lowercase, with the dash\)/,
+  /^rooms\.spec\.ts P6 \(negative\): a malformed old link/,
+  /^booth-layout\.spec\.ts either can choose a layout: both screens show it/,
+  /^lobby\.spec\.ts P12, P14, P15: Alex picks Lime/,
+  /^lobby67\.spec\.ts Random in Co-op lands on a Co-op one for you both/,
+  /^photobooth-lobby\.spec\.ts a well-formed link to no booth is explained$/,
+  /^analytics52\.spec\.ts linked from the home page; the four lines; nothing else to click but home$/,
 ];
 /** #84 P9: the roll's display, still in every browser (and on the iPhone at its size). */
 const ROLL_SHOWN = /^live58\.spec\.ts P15: Random: the panel keeps the pick until the roll lands$/;
@@ -105,6 +118,15 @@ function sizeProblems(listed: Listed[], laptopFiles: string[]): string[] {
   }
   for (const r of CHROME_ONLY)
     if (![...chromium].some((i) => r.test(i))) problems.push(`no Chrome test matches ${r}`);
+  // #85 P14: and a test on the list runs in Chrome alone (tagged @chrome), never in the other browsers.
+  for (const [name, p] of [
+    ["firefox", firefox],
+    ["webkit", webkit],
+    ["iphone", iphone],
+  ] as const)
+    for (const i of p)
+      if (CHROME_ONLY.some((r) => r.test(i)))
+        problems.push(`${i}: on the Chrome-only list, in ${name}`);
   for (const p of [chromium, firefox, webkit, iphone])
     if (![...p].some((i) => ROLL_SHOWN.test(i)))
       problems.push("the roll's display isn't in every browser");
@@ -291,6 +313,21 @@ describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {
       ["deploy44.spec.ts", "/: no framing, no referrer, camera and mic only here"],
       ["deploy44.spec.ts", "/photobooth: no framing, no referrer, camera and mic only here"],
       ["deploy44.spec.ts", "/room/ABCDEF: no framing, no referrer, camera and mic only here"],
+      // (#85 P14.)
+      ["rooms.spec.ts", "create, share the code, partner joins: both see each other"],
+      ["rooms.spec.ts", "the partner can join straight from the shared link"],
+      ["rooms.spec.ts", "the new booth has a new code; the stranger is left behind in the old one"],
+      ["rooms.spec.ts", "#06 P5 / #12 P5: a partner named like HTML is shown as that text"],
+      ["rooms.spec.ts", "P6: an old /photobooth/CODE link (lowercase, with the dash) takes you"],
+      ["rooms.spec.ts", "P6 (negative): a malformed old link"],
+      ["booth-layout.spec.ts", "either can choose a layout: both screens show it"],
+      ["lobby.spec.ts", "P12, P14, P15: Alex picks Lime"],
+      ["lobby67.spec.ts", "Random in Co-op lands on a Co-op one for you both"],
+      ["photobooth-lobby.spec.ts", "a well-formed link to no booth is explained"],
+      [
+        "analytics52.spec.ts",
+        "linked from the home page; the four lines; nothing else to click but home",
+      ],
     ].map(([file, title]) => t(file!, title!, "chromium", ["chrome"])),
     ...everywhere("home.spec.ts", "a page"),
     ...everywhere("lobby.spec.ts", "laptop only", [], NOT_PHONE),
@@ -341,6 +378,21 @@ describe("#84 P8–P10: the size and Chrome-only checks themselves", () => {
     expect(
       sizeProblems([...fine, t("home.spec.ts", "something else", "chromium", ["chrome"])], laptop),
     ).toEqual(["home.spec.ts something else: @chrome, but not on the Chrome-only list"]);
+  });
+
+  it("#85 P14 negative: a test on the Chrome-only list that still runs in another browser fails", () => {
+    const leaked = [
+      ...fine,
+      t(
+        "live66.spec.ts",
+        "P19: in the lobby, Random can land on it (rolled until it does)",
+        "firefox",
+        ["chrome"],
+      ),
+    ];
+    expect(sizeProblems(leaked, laptop)).toContain(
+      "live66.spec.ts P19: in the lobby, Random can land on it (rolled until it does): on the Chrome-only list, in firefox",
+    );
   });
 
   it("negative: Random's roll display missing from a browser fails; a landing roll gone from Chrome fails", () => {

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": { "inputs": ["$TURBO_DEFAULT$"] },
+    "test:coverage": { "inputs": ["$TURBO_DEFAULT$"] },
+    "test:heavy": { "inputs": ["$TURBO_DEFAULT$"] },
+    "typecheck": { "inputs": ["$TURBO_DEFAULT$"] }
+  }
+}

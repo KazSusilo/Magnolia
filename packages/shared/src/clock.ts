@@ -11,6 +11,11 @@ export interface GameClock {
   speed: number;
   /** The real time (ms) the game clock starts from: the room's creation. */
   origin: number;
+  /**
+   * #85 P15: a test room's short Stacked game (2 rounds, so the browser tests' smoke reaches who won quickly). Only ever
+   * on a fast room, asked for and honoured exactly as the fast clock is; absent: 10 rounds, as every real game.
+   */
+  stackedRounds?: number;
 }
 
 /**
@@ -19,6 +24,14 @@ export interface GameClock {
  */
 export const FAST_CLOCK_SPEED = 4;
 export const CLOCK_SPEEDS: readonly number[] = [1, FAST_CLOCK_SPEED];
+
+/** #85 P15: the only other Stacked game length a test room can ask for. */
+export const STACKED_SHORT_ROUNDS = 2;
+
+/** The short game's count, if that's what was asked; anything else (0, 3, "2", 2.5): undefined, a 10-round game. */
+export function allowedStackedRounds(asked: unknown): number | undefined {
+  return asked === STACKED_SHORT_ROUNDS ? STACKED_SHORT_ROUNDS : undefined;
+}
 
 /** Real speed. */
 export const REAL_CLOCK: GameClock = { speed: 1, origin: 0 };
@@ -31,10 +44,15 @@ export function allowedSpeed(asked: unknown): number {
 /** A clock as sent by the room, checked: an allowed speed and a finite origin, else real speed. */
 export function checkedClock(clock: unknown): GameClock {
   if (typeof clock !== "object" || clock === null) return REAL_CLOCK;
-  const { speed, origin } = clock as { speed?: unknown; origin?: unknown };
+  const { speed, origin, stackedRounds } = clock as {
+    speed?: unknown;
+    origin?: unknown;
+    stackedRounds?: unknown;
+  };
   const s = allowedSpeed(speed);
   if (s === 1 || typeof origin !== "number" || !Number.isFinite(origin)) return REAL_CLOCK;
-  return { speed: s, origin };
+  const rounds = allowedStackedRounds(stackedRounds);
+  return rounds === undefined ? { speed: s, origin } : { speed: s, origin, stackedRounds: rounds };
 }
 
 /** The game time at real time `real`. */

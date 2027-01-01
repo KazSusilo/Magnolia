@@ -42,29 +42,31 @@ test.describe("#20 the lobby", () => {
     await expect(bar).toContainText("Code copied");
   });
 
-  test("P12, P14, P15: Alex picks Lime: Sam sees it on Alex's video at once, and Lime is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo) (changed by #36 P3: Teal is gone, Lime instead)", async ({
-    page,
-    browser,
-  }) => {
-    const lime = "rgb(163, 230, 53)";
-    const { sam } = await together(page, browser);
-    await page.getByRole("button", { name: /edit your name and colour/ }).click();
-    await page.getByRole("radio", { name: "Lime", exact: true }).click();
-    await expect(page.getByRole("radio", { name: "Lime", exact: true })).toHaveAttribute(
-      "aria-checked",
-      "true",
-    );
-    await expect.poll(() => tileColour(page, "self-tile")).toBe(lime);
-    await expect.poll(() => tileColour(sam.page, "partner-tile")).toBe(lime);
-    await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
-    const taken = sam.page.getByRole("radio", { name: "Lime, Alex's colour" });
-    await expect(taken).toHaveAttribute("aria-disabled", "true");
-    // Tapping it anyway changes nothing (force: it's marked disabled, so Playwright would otherwise wait).
-    await taken.click({ force: true });
-    await expect(taken).toHaveAttribute("aria-checked", "false");
-    await expect.poll(() => tileColour(sam.page, "self-tile")).not.toBe(lime);
-    await sam.context.close();
-  });
+  test(
+    "P12, P14, P15: Alex picks Lime: Sam sees it on Alex's video at once, and Lime is crossed out for Sam (changed by #30 P8, P10: the tag menu, the halo) (changed by #36 P3: Teal is gone, Lime instead)",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page, browser }) => {
+      const lime = "rgb(163, 230, 53)";
+      const { sam } = await together(page, browser);
+      await page.getByRole("button", { name: /edit your name and colour/ }).click();
+      await page.getByRole("radio", { name: "Lime", exact: true }).click();
+      await expect(page.getByRole("radio", { name: "Lime", exact: true })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await expect.poll(() => tileColour(page, "self-tile")).toBe(lime);
+      await expect.poll(() => tileColour(sam.page, "partner-tile")).toBe(lime);
+      await sam.page.getByRole("button", { name: /edit your name and colour/ }).click();
+      const taken = sam.page.getByRole("radio", { name: "Lime, Alex's colour" });
+      await expect(taken).toHaveAttribute("aria-disabled", "true");
+      // Tapping it anyway changes nothing (force: it's marked disabled, so Playwright would otherwise wait).
+      await taken.click({ force: true });
+      await expect(taken).toHaveAttribute("aria-checked", "false");
+      await expect.poll(() => tileColour(sam.page, "self-tile")).not.toBe(lime);
+      await sam.context.close();
+    },
+  );
 
   test("P10: once the Photobooth starts, no 🖌 or ✏; a reload keeps your colour (changed by #30 P9: your tag is a button only in the lobby; by #32 P8: it shows just your name)", async ({
     page,

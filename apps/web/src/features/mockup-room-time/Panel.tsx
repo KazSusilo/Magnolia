@@ -7,7 +7,7 @@
  */
 import { ChevronDown, FlaskConical } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
-import { setRoomTime, useRoomTimeMock, type RoomTimeState } from "./RoomTime";
+import { PILL_S, setRoomTime, useRoomTimeMock, type RoomTimeState } from "./RoomTime";
 
 const OPEN_KEY = "magnolia:mock:roomtime:panel";
 
@@ -35,18 +35,16 @@ export function RoomTimePanel() {
   const [open, setOpen] = useOpen();
   const s = view.state;
   const actions: Array<{ label: string; on: boolean; next: (now: number) => RoomTimeState }> = [
-    { label: "5 min note (A)", on: !!s.a && !s.comboAt, next: () => ({ a: true }) },
     {
-      label: view.pillLeft !== null && s.pillAt !== undefined ? `Pill (B): restart` : "Pill (B)",
-      on: s.pillAt !== undefined,
-      next: (now) => ({ pillAt: now }),
+      label: "5-min warning (pop-up, then timer)",
+      on: s.pillAt !== undefined && !view.end && (view.pillLeft ?? PILL_S) >= 60,
+      next: (now) => ({ pillAt: now, toast: true }),
     },
-    { label: "5 min pop-up (C)", on: s.toast === "5", next: () => ({ toast: "5" }) },
-    { label: "1 min pop-up (C)", on: s.toast === "1", next: () => ({ toast: "1" }) },
     {
-      label: "A + 1-min pop-up (recommended)",
-      on: s.comboAt !== undefined || (!!s.a && view.toast === "1"),
-      next: (now) => ({ a: true, comboAt: now }),
+      label: "Jump to last minute (red)",
+      on: !view.end && view.pillLeft !== null && view.pillLeft < 60,
+      // (Starts at 1:05, so the red shows within seconds.)
+      next: (now) => ({ pillAt: now - (PILL_S - 65) * 1000 }),
     },
     { label: "End screen", on: view.end, next: () => ({ end: true }) },
   ];
@@ -73,7 +71,7 @@ export function RoomTimePanel() {
             <ChevronDown aria-hidden className="size-4" />
           </button>
           <p className="mb-2 px-1 text-[11px] leading-snug font-semibold text-muted-foreground">
-            Room time warning. This window only; nothing is sent or limited.
+            Room time warning. This window only; nothing is sent or limited. Press in each window.
           </p>
           <div className="flex flex-col gap-1.5">
             {actions.map((a) => (
@@ -85,12 +83,6 @@ export function RoomTimePanel() {
                 className={`${small} ${a.on ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]" : "bg-secondary text-secondary-foreground shadow-[0_3px_0_var(--edge)]"}`}
               >
                 {a.label}
-                {a.on &&
-                s.pillAt !== undefined &&
-                a.label.startsWith("Pill") &&
-                view.pillLeft !== null
-                  ? ` (${Math.floor(view.pillLeft / 60)}:${String(view.pillLeft % 60).padStart(2, "0")})`
-                  : ""}
               </button>
             ))}
             <button

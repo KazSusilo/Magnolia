@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { button } from "@/components/ui/styles";
 import { ThemeToggle } from "@/features/theme/theme";
-import { NoticeA, PillB } from "./RoomTime";
+import { Pill } from "./RoomTime";
 
 /**
  * MOCKUP ONLY: how to try the room-time warning. In any room, the "Mockup controls" panel (bottom left) triggers each
@@ -16,13 +16,12 @@ export function RoomTimePicker() {
       <h1 className="font-hand text-5xl font-bold">Room time warning</h1>
       <p className="text-ink-soft">
         Mockup only. Open a room, then use <b>Mockup controls</b> at the bottom left to show the
-        note (A), the countdown pill (B), the pop-ups (C), the recommended mix, or the end screen.
-        Each window has its own panel.
+        5-minute warning (a pop-up, then a timer in the top bar), the last minute (red), or the end
+        screen. Each window has its own panel.
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <NoticeA />
-        <PillB left={299} />
-        <PillB left={59} />
+        <Pill left={299} />
+        <Pill left={59} />
       </div>
       <Link href="/photobooth?action=create" className={button.primary}>
         Create a room

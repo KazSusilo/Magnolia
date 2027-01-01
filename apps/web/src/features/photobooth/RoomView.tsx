@@ -67,11 +67,10 @@ import { Stacked, StackedBar, type StackedProps } from "@/features/stacked/Stack
 // MOCKUP ONLY (exp/room-time-warning-mockups): the room-time warning's options.
 import {
   dismissToast,
-  NoticeASpot,
-  PillB,
-  PillBPhone,
+  Pill,
+  PillPhone,
   TimeUp,
-  ToastC,
+  Toast,
   useRoomTimeMock,
 } from "@/features/mockup-room-time/RoomTime";
 import { RoomTimePanel } from "@/features/mockup-room-time/Panel";
@@ -735,7 +734,7 @@ function InRoom({
     </>
   );
 
-  if (mock.end) return <TimeUp partnerName={partnerName} />;
+  if (mock.end) return <TimeUp />;
   return (
     <div
       data-testid="room-page"
@@ -824,15 +823,14 @@ function InRoom({
         >
           {mock.pillLeft !== null && (
             <span className="hidden sm:inline-flex">
-              <PillB left={mock.pillLeft} />
+              <Pill left={mock.pillLeft} />
             </span>
           )}
           {leaveButton}
           <RoomChip code={formatRoomCode(code)} link={shareUrl} />
           <ThemeToggle />
         </div>
-        {mock.a && !inDraw && <NoticeASpot />}
-        {mock.pillLeft !== null && <PillBPhone left={mock.pillLeft} />}
+        {mock.pillLeft !== null && <PillPhone left={mock.pillLeft} />}
       </header>
       <main className={inDraw ? "flex min-h-0 flex-1 flex-col" : "flex flex-col"}>
         {state.reconnecting && (
@@ -1143,7 +1141,7 @@ function InRoom({
           </p>
         )}
       </main>
-      {mock.toast && <ToastC last={mock.toast === "1"} onClose={dismissToast} />}
+      {mock.toast && <Toast onClose={dismissToast} />}
     </div>
   );
 }

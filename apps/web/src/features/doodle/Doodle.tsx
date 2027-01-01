@@ -51,8 +51,6 @@ import { Pen } from "./Pen";
 import { e2eSignals } from "./e2e";
 import { LastLook, type EndChoice } from "./LastLook";
 import { AskedLine, Chip, hexToHsv, hsvToHex, WaitingLine, type Hsv } from "./parts";
-// MOCKUP ONLY (exp/room-time-warning-mockups): option A, in Doodle's own notice line.
-import { NoticeA, useRoomTimeMock } from "@/features/mockup-room-time/RoomTime";
 import { CANT_ADD, preparePicture } from "./picture";
 import { encodeArea, fillChanges, floodArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
@@ -414,7 +412,6 @@ export function Doodle({
     [tool],
   );
   const [pop, setPop] = useState<Popover>(null);
-  const roomTimeMock = useRoomTimeMock();
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<View>({ s: 1, tx: 0, ty: 0 });
   // #82: what's being placed (a picture, or a selection), the angle chip while turning, a file dragged over the page,
@@ -1292,7 +1289,6 @@ export function Doodle({
     />
   ) : null;
   const notices = [
-    roomTimeMock.a ? <NoticeA key="room-time" /> : null,
     ...requestLines,
     finishLine,
     sv.status === "new-person" ? (

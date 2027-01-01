@@ -458,3 +458,13 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   slow at times (a checkout of 184 s and of 255 s, a sound device start of 179 s): counted in the times above.
   The draft lane: 247 s cold, 183 s after a website-only push, 138 s after a docs-only push (every package
   replayed); a docs-only PR into `main` also skips the look (~50 s), so ~90 s (est.: provable only after merge).
+- 2027-01-01, the Firefox failure in `video.spec.ts:242` (run 52460143214), looked into as the owner asked. What the
+  trace shows: Sam's new page never opened because Firefox's main process had gone ("Exiting due to channel error"
+  from its page processes). The "script terminated by timeout" warning next to it (PostHog reading its consent from
+  storage on `pagehide`) turned out to be routine: a temporary repeat job (run 53188951808: Firefox's video tests 20
+  times, beside the heaviest Chrome camera tests, on the camera lane's machine set-up, with Firefox's own output
+  logged on every test) printed it about 230 times per machine while every test passed, and the WebRTC and Juggler
+  errors just as often. No run lost Firefox, and memory never went above 5.9 of 16 GB (so not out of memory). The
+  failure didn't come back in 20 repeats or in the seven full runs since; nothing in the tests or the app
+  (the sound check runs every 100 ms, no long loop) points at a cause we own. Not fixed, not quarantined, no retries:
+  if it happens again, its browser log now has a known baseline to compare against. The repeat job is removed.

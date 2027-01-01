@@ -10,10 +10,12 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --exclude \"src/features/doodle/sync82rate.test.ts\"",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "e2e:durations": "node e2e/shards.ts durations"
+    "e2e:durations": "node e2e/shards.ts durations",
+    "test:heavy": "vitest run src/features/doodle/sync82rate.test.ts",
+    "test:repo": "vitest run --config vitest.repo.config.ts"
   },
   "dependencies": {
     "@magnolia/shared": "workspace:*",

@@ -7,7 +7,7 @@ import {
   type CreateRoomRequest,
 } from "@magnolia/shared";
 import { config, isConfigured } from "@/lib/config";
-import { askedClock } from "./gameClock";
+import { askedClock, askedStackedRounds } from "./gameClock";
 import { getDeviceId, getSeatKey } from "./storage";
 
 /** Why a request didn't work. `unreachable` = no answer (offline, server down); `unknown` = odd answer. */
@@ -76,10 +76,13 @@ function failure(json: unknown): Failure {
 export async function createRoom(turnstileToken: string): Promise<CreateResult> {
   // (#75 P3: the browser tests' ask for a fast room; only ever from their own build.)
   const clock = askedClock();
+  // (#85 P15: and for the 2-round Stacked game; the same.)
+  const stackedRounds = askedStackedRounds();
   const body: CreateRoomRequest = {
     deviceId: getDeviceId(),
     turnstileToken,
     ...(clock !== undefined ? { clock } : {}),
+    ...(stackedRounds !== undefined ? { stackedRounds } : {}),
   };
   const res = await post("/rooms", body);
   if ("ok" in res) return res;

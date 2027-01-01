@@ -46,7 +46,7 @@ async function toStyle(page: Page, browser: Browser, layout = /^Polaroid/, picks
   await sam.page.getByRole("button", { name: "Turn on camera" }).click();
   await bothChoose(layout, page, sam.page); // (changed by #30 P33: both pick it)
   for (const p of [page, sam.page]) await p.getByRole("button", { name: "Select" }).click();
-  await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s
+  await page.getByRole("button", { name: "1 by 1" }).click(); // automatic, 3 s (of game time: #85 P16)
   await expect(sam.page.getByRole("button", { name: "1 by 1" })).toHaveAttribute(
     "aria-pressed",
     "false",
@@ -120,6 +120,11 @@ async function download(p: Page) {
 
 test.describe("@media style", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "Needs a fake camera: Chrome");
+  // #85 P16: the rooms these tests make run on the fast clock, the shoot's countdowns included (a Polaroid's three
+  // 3 s photos take 2.5 s, not 10; a strip's or the Grid's six 4.75 s, not 19). Every check is the same: none of
+  // them is about how long the shoot takes. The two #27 tests make their own browsers and stay at real speed (said
+  // in each).
+  test.use({ fastClock: true });
 
   test("P3–P10: a Polaroid in Gradient; each downloads the same 2086 × 1371 JPEG (#27); both Again (changed by #30 P19: Go again is now Again, with the hint Download before you leave; by #32 P37: a shorter band, by #32 P30: the hint's new wording)", async ({
     page,
@@ -183,6 +188,9 @@ test.describe("@media style", () => {
     playwright,
   }) => {
     test.setTimeout(120_000);
+    // (#85 P16: at real speed. Its own browsers (a phone's for Alex, a Chrome each) don't ask for the fast clock:
+    // what it checks is the camera stepping between 720p and 1080p, which takes the camera's real time around a
+    // real shoot.)
     // (Changed by #38: a fast laptop call now steps up to 1080p by itself, Shoot or not (#38 P2), and its camera
     // goes to 1080p with it. On a phone the call always stays at 720p (#38 P5), so #27's promises still hold there:
     // Alex is on a phone.)
@@ -240,6 +248,8 @@ test.describe("@media style", () => {
     playwright,
   }) => {
     test.setTimeout(240_000);
+    // (#85 P16: at real speed. Its own browsers don't ask for the fast clock: it waits for each camera to step up
+    // to 1080p and settle, real time a faster shoot wouldn't give it, and its photos must be taken at that size.)
     // The scene: vertical stripes exactly 1 dot wide at 1080p (black, white, black…). Two cameras of it, as video
     // files Chrome plays as its camera (made here, a few MB, not kept in the repo): a 1080p one, and a 720p one
     // (the same scene shrunk to 1280 × 720, each dot the average of what it covers, as a 720p camera sees it).
@@ -379,45 +389,52 @@ test.describe("@media style", () => {
     await expect(page.getByRole("button", { name: "Again", exact: true })).toBeDisabled();
   });
 
-  test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
-    page,
-    browser,
-  }) => {
-    test.setTimeout(200_000);
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const other = await browser.newContext();
-    const page2 = await other.newPage();
-    await page2.setViewportSize({ width: 1280, height: 800 });
-    const third = await browser.newContext();
-    const page3 = await third.newPage();
-    await page3.setViewportSize({ width: 1280, height: 800 });
-    // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)
-    const [strip, polaroid, grid] = await Promise.all([
-      toStyle(page, browser, /^Classic/, [2, 5, 1, 4]),
-      toStyle(page2, browser),
-      toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]),
-    ]);
-    for (const b of [strip, polaroid, grid]) await b.sam.context.close();
-    // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
-    expect(strip.card!.height).toBeGreaterThan(580);
-    expect(grid.card!.width).toBeLessThan(1280 * 0.5);
-    for (const box of [
-      strip.onPick,
-      strip.onStyle,
-      polaroid.onPick,
-      polaroid.onStyle,
-      grid.onPick,
-      grid.onStyle,
-    ]) {
-      expect(box!.width).toBeGreaterThan(240); // (a real size, not collapsed; changed by #30 P39: a 17rem column of two stacked cameras)
-      expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
-      expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
-      // (#30 P39: and in the same place: nothing moves between Pick and Style, whatever the layout)
-      expect(Math.abs(box!.x - strip.onPick!.x)).toBeLessThan(2);
-      expect(Math.abs(box!.y - strip.onPick!.y)).toBeLessThan(2);
-    }
-    await other.close();
-    await third.close();
+  // #85 P16: P12 stays at real speed. On the fast clock a shoot takes a photo every 0.75 s; with its three booths
+  // (and the camera lane's other tests on the same CI machine) a screen was still busy past a photo's moment twice in
+  // two runs, so a photo was lost, even with the shoots taking turns. Its checks are sizes, not the shoot.
+  test.describe("at real speed", () => {
+    test.use({ fastClock: false });
+
+    test("P12: the cameras are the same size on Pick and Style for a 4 cut, a Polaroid and the Grid; the strip tall, the Grid's card at most half the width (changed by #30 P18: a 4 cut says Style your strip; by #30 P39: the cameras stacked on the left, in the same place on Pick and Style)", async ({
+      page,
+      browser,
+    }) => {
+      test.setTimeout(200_000);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      const other = await browser.newContext();
+      const page2 = await other.newPage();
+      await page2.setViewportSize({ width: 1280, height: 800 });
+      const third = await browser.newContext();
+      const page3 = await third.newPage();
+      await page3.setViewportSize({ width: 1280, height: 800 });
+      // (#34: three separate booths, side by side rather than one after another: the same checks, a third of the wait)
+      const [strip, polaroid, grid] = await Promise.all([
+        toStyle(page, browser, /^Classic/, [2, 5, 1, 4]),
+        toStyle(page2, browser),
+        toStyle(page3, browser, /^Grid/, [2, 5, 1, 4]),
+      ]);
+      for (const b of [strip, polaroid, grid]) await b.sam.context.close();
+      // The strip uses the screen's height (#18's size: about 600 px at 1280 × 800); the Grid at most half the width.
+      expect(strip.card!.height).toBeGreaterThan(580);
+      expect(grid.card!.width).toBeLessThan(1280 * 0.5);
+      for (const box of [
+        strip.onPick,
+        strip.onStyle,
+        polaroid.onPick,
+        polaroid.onStyle,
+        grid.onPick,
+        grid.onStyle,
+      ]) {
+        expect(box!.width).toBeGreaterThan(240); // (a real size, not collapsed; changed by #30 P39: a 17rem column of two stacked cameras)
+        expect(Math.abs(box!.width - strip.onPick!.width)).toBeLessThan(2);
+        expect(Math.abs(box!.height - strip.onPick!.height)).toBeLessThan(2);
+        // (#30 P39: and in the same place: nothing moves between Pick and Style, whatever the layout)
+        expect(Math.abs(box!.x - strip.onPick!.x)).toBeLessThan(2);
+        expect(Math.abs(box!.y - strip.onPick!.y)).toBeLessThan(2);
+      }
+      await other.close();
+      await third.close();
+    });
   });
 
   test("(review) on a phone, the style previews are a real size (not shrunk to nothing) (changed by #30 P18: a 4 cut says Style your strip; by #30 P38: small round swatches in two tabs, none cut off; by #32 P27, P28: the Special tab, rounded squares)", async ({

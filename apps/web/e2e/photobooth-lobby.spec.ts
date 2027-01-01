@@ -74,11 +74,16 @@ test.describe("photobooth lobby", () => {
   });
 
   // (#84 list 2: a lowercase, dashed link tidied into the room, and /photobooth/nope's "doesn't look right", are
-  // rooms.spec's P6 tests, in every browser.)
-  test("a well-formed link to no booth is explained", async ({ page }) => {
-    await page.goto("/room/ABCDEF"); // well-formed but no such booth
-    await expect(page.getByRole("heading", { name: "No room here" })).toBeVisible();
-  });
+  // rooms.spec's P6 tests: in Chrome since #85 P14; the broken-% links below stay in every browser.)
+  test(
+    "a well-formed link to no booth is explained",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page }) => {
+      await page.goto("/room/ABCDEF"); // well-formed but no such booth
+      await expect(page.getByRole("heading", { name: "No room here" })).toBeVisible();
+    },
+  );
 
   test("#06 P3: Esc, the Close (×) button and clicking the background each close the pop-up", async ({
     page,

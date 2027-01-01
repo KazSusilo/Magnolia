@@ -1065,7 +1065,34 @@ two browsers on a phone-sized window with the connection note inside its tile.
 **Where it's recorded:** the DEVLOG entry; `docs/specs/84-no-flakes-faster-ci.md`; TESTING.md's "No retries, a
 quarantine, and shards by time"; the `progress/84-no-flakes-faster-ci` tag when it merges.
 
-## Chapter 45: Doodle: no outline after a wand delete and a fill (#91)
+## Chapter 45: Two speeds (#85)
+
+**Goal:** most pushes are work in progress. Give them a quick answer (a few minutes on two machines) and keep the
+full browser tests for when a PR is ready, without ever letting a PR merge untested.
+
+**Key moments**
+
+- The catch that shapes everything: GitHub counts a skipped job as passing. So the browser tests can't just be
+  skipped on drafts; a small gate job sets one status, "Full browser tests", that the ruleset requires, and it says
+  pending on a draft.
+- What counts as "only docs": an allowlist judged on the whole PR, not the last push, and only for a PR into `main`
+  (a status belongs to the commit, so one earned against another branch would carry over).
+- The turbo cache: a push that changes only the website replays the server's tests. The test that keeps it honest
+  finds every file a test reads from outside its package, and it caught one the first version missed.
+- The heavy number-crunching tests run without coverage, on their own, and every test file still runs exactly once.
+- Less work in the full run: eleven server-decided tests in Chrome only, a 2-round Stacked smoke, and the
+  photobooth's shoot on the fast test clock.
+- A throwaway PR to prove it on the real ruleset: draft (pending, blocked), ready (blocked until the browser tests
+  pass), a planted failure (blocked), docs only (green).
+
+**Show on screen:** a draft PR's checks with "Full browser tests: pending"; the same PR marked ready, the browser
+shards starting; the merge button blocked, then green; a docs-only PR going green in about a minute and a half;
+a turbo "cache hit, replaying" line; the mutation-testing tally.
+
+**Where it's recorded:** the DEVLOG entry; `docs/specs/85-two-speed-ci.md`; TESTING.md's "Two speeds, a cache, and
+the heavy tests on their own"; the `progress/85-two-speed-ci` tag when it merges.
+
+## Chapter 46: Doodle: no outline after a wand delete and a fill (#91)
 
 **Goal:** the owner, playing live, cleared a drawing with the magic wand and filled the "blank" page: the old outline
 still showed. A blank-looking page must fill as a blank page.

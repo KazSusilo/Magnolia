@@ -24,16 +24,19 @@ async function kept(page: Page): Promise<string[]> {
 }
 
 test.describe("#52 P7: the privacy page", () => {
-  test("linked from the home page; the four lines; nothing else to click but home", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await page.getByRole("link", { name: "Privacy" }).click();
-    await expect(page).toHaveURL(/\/privacy\/?$/);
-    await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
-    await expect(page.getByRole("listitem")).toHaveCount(4);
-    await expect(page.getByText("Nothing is stored on your device to track you.")).toBeVisible();
-  });
+  test(
+    "linked from the home page; the four lines; nothing else to click but home",
+    // #85 P14: Chrome only, the server's decision (why nothing a browser does differently is lost: spec 85 P14).
+    { tag: "@chrome" },
+    async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("link", { name: "Privacy" }).click();
+      await expect(page).toHaveURL(/\/privacy\/?$/);
+      await expect(page.getByRole("heading", { name: "Privacy" })).toBeVisible();
+      await expect(page.getByRole("listitem")).toHaveCount(4);
+      await expect(page.getByText("Nothing is stored on your device to track you.")).toBeVisible();
+    },
+  );
 });
 
 test.describe("@media #52: a whole date", () => {

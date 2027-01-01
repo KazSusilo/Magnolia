@@ -52,6 +52,10 @@ export default defineConfig({
     }),
   ],
   test: {
+    // #85 P3: on CI, how many test workers each package may use (the machine's 4 CPUs shared: ci.yml); else vitest's own.
+    ...(process.env.MAGNOLIA_VITEST_WORKERS
+      ? { maxWorkers: Number(process.env.MAGNOLIA_VITEST_WORKERS) }
+      : {}),
     include: ["test/**/*.test.ts"],
     // CI's machines run these about 4× slower than a laptop: a test making ~50 requests took 6 s there (1.5 s
     // here) against the 5 s default. 15 s still catches a real hang; the very heaviest tests set 30 s themselves.

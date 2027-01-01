@@ -101,11 +101,38 @@ async function count(p: Page, n: number) {
 }
 
 /**
- * Plays an Easy game (`rounds` of it: all 10 by default), checking each moment on both screens, and that each fits.
- * `fast` (#75 P3, on the fast clock): the 3-2-1 and the pile pass in a moment, so only the moments that wait for you
- * (counting, the reveal, who won) are checked; the real-speed game checks every one.
+ * Starts watching for `text` on screen, from inside the page, checked on every change (on the fast clock the 3-2-1 is
+ * gone in under a second, too quick for a check from outside the page to be sure of seeing it). Returns the wait for
+ * it to have been seen.
  */
-async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
+async function watchFor(p: Page, text: string): Promise<() => Promise<unknown>> {
+  await p.evaluate((text) => {
+    const w = window as { __seen85?: boolean };
+    w.__seen85 = false;
+    const seen = () =>
+      [...document.querySelectorAll("span")].some(
+        (e) => e.textContent?.trim() === text && e.checkVisibility(),
+      );
+    const watch = new MutationObserver(() => {
+      if (!seen()) return;
+      watch.disconnect();
+      w.__seen85 = true;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }, text);
+  return () =>
+    p.waitForFunction(() => (window as { __seen85?: boolean }).__seen85 === true, undefined, {
+      timeout: 10_000,
+    });
+}
+
+/**
+ * Plays an Easy game (`rounds` of it: all `length` by default), checking each moment on both screens, and that each
+ * fits. `fast` (#75 P3, on the fast clock): the 3-2-1 and the pile pass in a moment, so only the moments that wait for
+ * you (counting, the reveal, who won) are checked; the real-speed game checks every one. `length` (#85 P15): the
+ * game's rounds, 10, or 2 in a test room that asked for the short game.
+ */
+async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false, length = 10) {
   const both = [page, sam];
   await start(both);
   for (let round = 1; round <= rounds; round++) {
@@ -113,7 +140,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
       // The 3-2-1: "Round 3 of 10" on both screens at once.
       await Promise.all(
         both.map(async (p) => {
-          await expect(p.getByText(`Round ${round} of 10`)).toBeVisible({ timeout: 10_000 });
+          await expect(p.getByText(`Round ${round} of ${length}`)).toBeVisible({ timeout: 10_000 });
           await expect(p.getByText("Get ready to count")).toBeVisible();
           expect(await fits(p, false)).toBe(true);
         }),
@@ -130,6 +157,11 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     await count(page, round % 3);
     await expect(sam.getByText("Alex locked in")).toBeVisible();
     await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toBeVisible();
+    // (#85 P15: never Alex's number: the chip says only "Locked in", and Sam's own count is still 0.)
+    await expect(sam.getByTestId("cc-camera-partner").getByTestId("locked-chip")).toHaveText(
+      "Locked in",
+    );
+    await expect(sam.getByTestId("count")).toHaveText(/^\D*0\D*$/);
     await expect(page.getByTestId("cc-camera-you").getByTestId("locked-chip")).toBeVisible();
     await expect(page.getByTestId("cc-window").getByText("Waiting for Sam…")).toBeVisible();
     for (const p of both) expect(await fits(p, false)).toBe(true);
@@ -140,20 +172,25 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     expect(await page.getByTestId("cubes").innerText()).toBe(
       await sam.getByTestId("cubes").innerText(),
     );
-    if (!(fast && round === 10)) for (const p of both) expect(await fits(p)).toBe(true);
-    if (round === 10) break;
+    if (!(fast && round === length)) for (const p of both) expect(await fits(p)).toBe(true);
+    if (round === length) break;
     // Next: Alex with Space (after the reveal's first 0.6 s), Sam with the button.
     await page.waitForTimeout(700);
     await page.keyboard.press(" ");
     await expect(page.getByRole("button", { name: "Not yet" })).toBeVisible();
+    // (#85 P15: on the fast clock, the next round's "Round 2 of 2" is watched for from inside each page.)
+    const next = fast
+      ? await Promise.all(both.map((p) => watchFor(p, `Round ${round + 1} of ${length}`)))
+      : [];
     await sam.getByRole("button", { name: /^Next/ }).click();
+    for (const seen of next) await seen();
   }
-  if (rounds < 10) {
+  if (rounds < length) {
     // (Part of a game: the next round's 3-2-1 on both screens.)
     for (const p of both)
-      await expect(p.getByText(fast ? "How many cubes?" : `Round ${rounds + 1} of 10`)).toBeVisible(
-        { timeout: 10_000 },
-      );
+      await expect(
+        p.getByText(fast ? "How many cubes?" : `Round ${rounds + 1} of ${length}`),
+      ).toBeVisible({ timeout: 10_000 });
     return;
   }
   // (On the fast clock the last reveal's 6.5 s pass in under a second: who won is what's checked.)
@@ -164,7 +201,7 @@ async function wholeGame(page: Page, sam: Page, rounds = 10, fast = false) {
     await expect(p.getByRole("heading", { name: /win!|wins!|Draw/ })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(p.getByTestId("round-tile")).toHaveCount(10);
+    await expect(p.getByTestId("round-tile")).toHaveCount(length);
     expect(await fits(p, ["cc-enter", "cc-rise"])).toBe(true); // (and its round tiles risen, ~1 s)
   }
   // The same result on both screens, each from their own side.
@@ -300,15 +337,20 @@ test.describe("#71 Stacked, the screens", { tag: "@stacked" }, () => {
 });
 
 test.describe("#71 Stacked, on the fast clock (#75 P3)", { tag: "@stacked" }, () => {
-  test.describe.configure({ timeout: 150_000 });
+  // (#85 P15: the smoke is a 2-round game now, ~12 s; the reload test ~6 s.)
+  test.describe.configure({ timeout: 60_000 });
   test.use({ fastClock: true });
 
   test(
     "#75 P1: smoke: two people start it, play a round to its reveal, and reach who won, on both screens",
     { tag: "@smoke" },
     async ({ page, browser }) => {
+      // #85 P15: Alex's room asks for the test-only 2-round game (honoured only on the fast clock's test servers).
+      await page.context().addInitScript(() => {
+        (window as { __MAGNOLIA_STACKED_ROUNDS__?: number }).__MAGNOLIA_STACKED_ROUNDS__ = 2;
+      });
       const { sam } = await inStacked(page, browser);
-      await wholeGame(page, sam.page, 10, true);
+      await wholeGame(page, sam.page, 2, true, 2);
       await sam.context.close();
     },
   );

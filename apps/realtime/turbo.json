@@ -1,0 +1,33 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/web/.env.example",
+        "$TURBO_ROOT$/apps/web/playwright.config.ts",
+        "$TURBO_ROOT$/.github/workflows/*.yml"
+      ]
+    },
+    "test:coverage": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/web/.env.example",
+        "$TURBO_ROOT$/apps/web/playwright.config.ts",
+        "$TURBO_ROOT$/.github/workflows/*.yml"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/web/.env.example",
+        "$TURBO_ROOT$/apps/web/playwright.config.ts",
+        "$TURBO_ROOT$/.github/workflows/*.yml"
+      ]
+    }
+  }
+}

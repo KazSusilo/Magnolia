@@ -24,6 +24,7 @@ import {
   type ReactNode,
 } from "react";
 import type { TileShape } from "@/features/call/CallTiles";
+import { realMs, roomGameNow } from "@/features/rooms/gameClock";
 import { capturePhoto } from "./photo";
 import {
   PhotoExchange,
@@ -89,7 +90,11 @@ function releasePhoto(p: LocalPhoto | undefined, revoke: (url: string) => void) 
   if (p?.partnerUrl) revoke(p.partnerUrl);
 }
 
-/** A photo whose moment passed more than this long ago (the tab was asleep) isn't taken late. */
+/**
+ * A photo whose moment passed more than this long ago (the tab was asleep) isn't taken late. Real time on purpose
+ * (#85 P16): it's how long a sleeping tab or a slow message may be, which a fast test room doesn't speed up, so it's
+ * compared with the real time since the moment (`realMs`), not the game time.
+ */
 const LATE_MS = 1000;
 const FLASH_MS = 400;
 const TAKEN_SAY_MS = 1500;
@@ -108,7 +113,9 @@ function usePrefersReducedMotion(): boolean {
 
 /**
  * The shoot's clock and your photos: ticks on the room's clock, takes your photo at each moment of a run
- * (never late), and keeps only the photos the room counts.
+ * (never late), and keeps only the photos the room counts. The room's clock is its game clock (#85 P16): real time
+ * in a real room; in a fast test room its moments come sooner, and this browser's timers wait the real time
+ * (`realMs`). The flash and "Taken" stay real time (they're only for the eye).
  */
 export function useShoot({
   code,
@@ -132,7 +139,7 @@ export function useShoot({
   channel?: PhotoChannelLike | null;
   deps?: ShootDeps;
 }) {
-  const [now, setNow] = useState(() => Date.now() + clockOffset);
+  const [now, setNow] = useState(() => roomGameNow(clockOffset));
   const partnerIsNew = booth.newPerson[you === "host" ? "guest" : "host"];
   const [photos, setPhotos] = useState<Map<number, LocalPhoto>>(() => new Map());
   // The photos as of right now (not the last render): changes go through here, so two arriving before a
@@ -283,13 +290,13 @@ export function useShoot({
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       const { booth: b, canTake: ok, clockOffset: offset } = live.current;
-      const t = Date.now() + offset;
+      const t = roomGameNow(offset);
       for (let j = 0; j < run.count; j++) {
         const at = photoMoment(run, timerSeconds, j);
         const key = `${run.startedAt}:${j}`;
         if (at > t || handled.current.has(key)) continue;
         handled.current.add(key);
-        if (!ok || t - at > LATE_MS) continue; // (camera off, offline, or the tab slept through it)
+        if (!ok || realMs(t - at) > LATE_MS) continue; // (camera off, offline, or the tab slept through it)
         take(base + j, b.left, t);
       }
       setNow(t);
@@ -298,11 +305,11 @@ export function useShoot({
       if (next === null) {
         // One last tick when the last photo is 1 s old: the shoot is over (as the room will say too).
         const over = photoMoment(run, timerSeconds, run.count - 1) + 1000 - t;
-        if (over > 0) timeout = setTimeout(tick, over);
+        if (over > 0) timeout = setTimeout(tick, realMs(over));
         return;
       }
       const untilNextSecond = (next - t) % 1000 || 1000;
-      timeout = setTimeout(tick, Math.max(16, untilNextSecond));
+      timeout = setTimeout(tick, Math.max(16, realMs(untilNextSecond)));
     };
     tick();
     return () => clearTimeout(timeout);
@@ -316,13 +323,13 @@ export function useShoot({
     lastRun.current = run ? { run, base, timer: secondsPerPhoto(booth.shoot) } : null;
     if (run || !before) return;
     const { canTake: ok, booth: b, clockOffset: offset } = live.current;
-    const t = Date.now() + offset;
+    const t = roomGameNow(offset);
     for (let j = 0; before.base + j < base && j < before.run.count; j++) {
       const key = `${before.run.startedAt}:${j}`;
       if (handled.current.has(key)) continue;
       handled.current.add(key);
       const at = photoMoment(before.run, before.timer, j);
-      if (!ok || t - at > LATE_MS) continue;
+      if (!ok || realMs(t - at) > LATE_MS) continue;
       take(before.base + j, b.shoot.photos[before.base + j] ?? b.left, t);
     }
   }, [run, base, booth.shoot, take]);
@@ -405,7 +412,7 @@ export function useShoot({
     nextNumber,
     /** The room's clock at the last tick. */
     now,
-    justTaken: takenAt !== null && now - takenAt < TAKEN_SAY_MS,
+    justTaken: takenAt !== null && realMs(now - takenAt) < TAKEN_SAY_MS,
     flash,
   };
 }
@@ -678,10 +685,14 @@ export function ShootSettingsBar({
 
 /**
  * One sweep from full to empty over the whole countdown (#32 P22): started where the countdown is when it
- * appears, then left to the browser (no restart every second).
+ * appears, then left to the browser (no restart every second). The countdown is game time; the animation runs in
+ * real time (#85 P16: the same at real speed).
  */
 function DrainingBar({ msLeft, totalMs }: { msLeft: number; totalMs: number }) {
-  const [start] = useState(() => ({ left: Math.min(msLeft, totalMs), total: totalMs }));
+  const [start] = useState(() => ({
+    left: realMs(Math.min(msLeft, totalMs)),
+    total: realMs(totalMs),
+  }));
   return (
     <div
       className="countdown-drain h-full origin-left bg-primary"

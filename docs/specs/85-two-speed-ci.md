@@ -465,6 +465,6 @@ All the workflow tests are written first and **seen failing** against #84's `ci.
   times, beside the heaviest Chrome camera tests, on the camera lane's machine set-up, with Firefox's own output
   logged on every test) printed it about 230 times per machine while every test passed, and the WebRTC and Juggler
   errors just as often. No run lost Firefox, and memory never went above 5.9 of 16 GB (so not out of memory). The
-  failure didn't come back in 20 repeats or in the seven full runs since; nothing in the tests or the app
+  failure didn't come back in 20 repeats nor in the three full runs since (nor the seven before it); nothing in the tests or the app
   (the sound check runs every 100 ms, no long loop) points at a cause we own. Not fixed, not quarantined, no retries:
   if it happens again, its browser log now has a known baseline to compare against. The repeat job is removed.

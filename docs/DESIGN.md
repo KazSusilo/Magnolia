@@ -714,6 +714,9 @@ The pixel tools and pictures (`docs/specs/82-doodle-pixels.md`; still behind the
   Ctrl/Cmd+D, and while it's there your tools work only inside it: strokes are clipped (a box clip in the stroke's
   message; a wand clip as its area after it, a pixel action), the bucket and the wand only inside, the picker
   anywhere. No Move tool: with Select a drag inside moves it; placed, it stays round the placed pixels.
+- **Nothing left after a wand delete (#91):** the bucket's flood also compares colours premultiplied (colour ×
+  opacity, as you see them; alike either way joins), so nearly invisible is nearly empty; the wand also takes the dust next to its area (opacity 1 or 2
+  of 255, which the soft edge's 1 % leaves), so a Delete leaves no pixel of the line and a fill then covers the page.
 
 ### Doodle (#83, part 3: live)
 
@@ -1281,3 +1284,4 @@ couples who met online, guest mode with friends, leaked links, breakups, privacy
 | 272 | Docs- or version-only PRs into `main` skip the browser tests, judged on the whole diff by an allowlist                                | Path filters; trusting the branch name                                    | A filtered-out run leaves required checks waiting; a name proves nothing (#85)                                                                                                             |
 | 273 | The turbo cache in GitHub's Actions cache, every outside read a listed input; never on `main` or nightly                              | No cache; a remote cache service                                          | Free and scoped per PR; a wrong replay is caught on `main` (#85)                                                                                                                           |
 | 274 | Server-decided browser tests in Chrome only; everything again every night                                                             | Every test in every browser                                               | They test the room, not the engine; the nightly catches what a skip missed (#85)                                                                                                           |
+| 275 | The bucket compares as stored or premultiplied; the wand also takes opacity 1–2 dust next to its area                                 | Opacity under N counts as empty; a 4th ring of soft edge                  | The same rule the soft edge uses, no new number, opaque colours unchanged; a fill over a line stays its width (#91)                                                                        |

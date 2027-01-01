@@ -2463,3 +2463,34 @@ push (every package replayed from the cache). The full run (10 machines, 6 brows
 than 5 + 3): three consecutive green runs with no retries, 358 s, 359 s and 336 s (P5's 300 s not met; it was 340–409 s
 after #84, on 10 machines too, but every push paid it). Browser test time 2,827 → 2,545 test-seconds; the Stacked
 smoke 45 s → 13 s per browser; four style tests about half.
+
+---
+
+## 56. Doodle: no outline left after a magic-wand delete and a fill
+
+**When:** PR opened 2026-12-29 (after 1.5.1) · **PR:** #91 · **Version:** a `fix:` (a 1.5.x patch, the owner picks)
+
+**What:** the owner, playing live, drew something, selected it all with the magic wand, pressed Delete so the page
+looked blank, and filled the page with the bucket: the old drawing's outline still showed, as specks of paper
+through the fill. Now the wand also takes the faint "dust" next to its area (opacity 1 or 2 of 255), and the bucket
+compares colours as you see them (premultiplied), so a blank-looking page fills as a blank page.
+
+**Story beats:**
+
+1. Measured before guessing: three lines drawn in real Chromium and Firefox as the app draws them, each wand-cut, then
+   a fill at a corner. Both browsers left about 238 pixels of a line's **full colour at opacity 1 or 2** (e.g.
+   `(255, 0, 0, 2)` for red), and the bucket skipped about 132 of them.
+2. Two causes, both needed for the owner's bug: the soft-edge step stops at 1 % (alpha 3), so the faintest pixels
+   stay after a Delete; and the bucket compared the browser's stored colour, where that dust is 257 away from empty
+   (tolerance 48), so it treated the dust as a line and filled round it.
+3. The fix keeps #82's numbers: premultiplied is exactly the old compare for opaque colours, and the dust ring is
+   the wand's only (for a fill over a line it would make the fill a pixel wider).
+4. The browser test first passed on the old code: a medium line in Alex's colour leaves no dust. Red at Thin, the
+   measured case, leaves 58 pixels; that's what it draws now.
+5. The independent review found a hole: premultiplied alone pushed near-opaque White out of the flood, which used up
+   a ring of the soft edge, so a White line could leave an alpha-20 ring. Shown failing, then fixed: alike as stored
+   **or** premultiplied, so nothing that joined before is lost.
+
+**Numbers:** web unit 2,437 → 2,456 (+19, `pixels91`); 1 new e2e (Chromium 3 times and Firefox 3 times
+on the laptop; Chrome on CI); 11 bugs planted, 11 caught (one survivor, dust at a corner, got its own test first); a
+fresh-subagent check of the fix against the spec.

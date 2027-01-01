@@ -478,3 +478,58 @@ test.describe(
     });
   },
 );
+
+// --- #91 (docs/specs/91-doodle-wand-outline.md): no outline left after a magic-wand delete and a fill ---
+
+/** The page as the screen shows it: how many pixels aren't exactly `hex` (fully opaque, as the paper makes them). */
+async function notExactly(p: Page, hex: string) {
+  await p.bringToFront();
+  await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  return p.evaluate((hex) => {
+    const c = document.querySelector<HTMLCanvasElement>("canvas[data-page]")!;
+    const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] !== r || d[i + 1] !== g || d[i + 2] !== b) n++;
+    return n;
+  }, hex);
+}
+
+test.describe("#91 Doodle, the magic wand and the bucket", { tag: ["@draw", "@game"] }, () => {
+  test("P1, P2: draw, select it all with the wand, Delete, fill: the page is exactly the fill colour, no outline", async ({
+    page,
+    browser,
+  }) => {
+    const sam = await inDoodle(page, browser);
+    // Red, Thin: the line the browsers leave dust of (measured: full red at opacity 1 or 2 of 255).
+    await page.getByRole("button", { name: /^Brush \(/ }).click();
+    await page.getByRole("button", { name: "Red", exact: true }).click();
+    await page
+      .getByRole("group", { name: "Brush sizes" })
+      .getByRole("button", { name: /Thin/ })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("group", { name: "Brush sizes" })).toHaveCount(0);
+    // A slanted, closed shape and a line across it: one drawing, joined.
+    await stroke(page, 0.45, 0.2, 0.9, 0.35);
+    await stroke(page, 0.9, 0.35, 0.75, 0.85);
+    await stroke(page, 0.75, 0.85, 0.4, 0.6);
+    await stroke(page, 0.4, 0.6, 0.45, 0.2);
+    await stroke(page, 0.45, 0.2, 0.75, 0.85);
+    const fill = (await brushHex(page)).toLowerCase();
+    await expect.poll(() => notExactly(sam, "#ffffff"), { timeout: 20_000 }).toBeGreaterThan(1000);
+    // The wand on the line, Delete, and Esc (so the bucket isn't kept inside the selection).
+    await page.keyboard.press("w");
+    await tap(page, 0.6, 0.525); // (the middle of the line across)
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Escape");
+    for (const p of [page, sam])
+      await expect.poll(() => notExactly(p, "#ffffff"), { timeout: 20_000 }).toBe(0);
+    // The bucket on the blank page: every pixel the fill's colour, on both screens.
+    await page.keyboard.press("g");
+    await tap(page, 0.1, 0.1);
+    for (const p of [page, sam])
+      await expect.poll(() => notExactly(p, fill), { timeout: 20_000 }).toBe(0);
+    await sam.context().close();
+  });
+});

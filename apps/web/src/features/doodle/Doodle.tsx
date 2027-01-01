@@ -52,7 +52,7 @@ import { e2eSignals } from "./e2e";
 import { LastLook, type EndChoice } from "./LastLook";
 import { AskedLine, Chip, hexToHsv, hsvToHex, WaitingLine, type Hsv } from "./parts";
 import { CANT_ADD, preparePicture } from "./picture";
-import { encodeArea, fillChanges, floodArea } from "./pixels";
+import { encodeArea, fillChanges, floodArea, wandArea } from "./pixels";
 import { MIN_BOX, Placed, type Geom } from "./Placed";
 import { PART3_OFF, Toolbar, type Popover, type Tool } from "./Toolbar";
 
@@ -989,7 +989,8 @@ export function Doodle({
   const wandAt = (p: Pt, within?: Placing) => {
     if (within && !insideSel(p, within)) return say(NOTHING_TO_SELECT);
     const data = engine.drawingPixels();
-    const { mask } = floodArea(data, pixelAt(p));
+    // (#91 P1: the flood, its soft edge and the dust next to it, so a Delete leaves nothing.)
+    const mask = wandArea(data, pixelAt(p));
     if (within) {
       const b = within.box!;
       for (let i = 0; i < mask.length; i++) {

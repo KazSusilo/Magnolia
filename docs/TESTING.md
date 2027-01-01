@@ -946,3 +946,13 @@ page's security policy, offline, tabs or storage stays in every browser.
 
 **Nightly.** GitHub turns a schedule off after 60 days without activity in the repo; the Actions page says so, and
 any push turns it back on.
+
+## Real browser pixels, measured before the fix (#91)
+
+The wand-then-fill bug was confirmed in real Chromium and Firefox before any test was written: a throwaway script drew
+lines as the app does (`drawStroke`'s round caps and curves), read them back with `getImageData`, and ran the real
+`floodArea` on them. That gave the exact dust to test with: a line's full colour at opacity 1 or 2 (`(255, 0, 0, 2)`
+for red), which `pixels91` builds by hand and by coverage. The 7.7 MB pages aren't checked in; the e2e test in
+`doodlePixels82.spec.ts` ("#91 ...") is the real-browser check, and it draws **Red at Thin** on purpose: a medium line
+in a darker colour leaves no dust, and the first version of the test passed on the old code. A known gap: the dust
+was measured in Chromium and Firefox only (the test is `@game`, so CI runs it in Chrome).

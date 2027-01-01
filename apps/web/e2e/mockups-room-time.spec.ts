@@ -138,3 +138,29 @@ for (const theme of THEMES)
       await s.context.close();
     });
   }
+
+/** The mockup controls (bottom left): collapsed, open with the pill counting down, and the recommended mix. */
+for (const [size, theme] of [
+  ["laptop", "light"],
+  ["phone", "dark"],
+] as const)
+  test(`panel ${size} ${theme}`, async ({ browser }) => {
+    const { a, s } = await together(browser, size, theme);
+    await a.page.waitForTimeout(1500);
+    await shot(a.page, `panel-collapsed-${size}-${theme}`);
+    await a.page.getByRole("button", { name: "Mockup controls" }).click();
+    await a.page.getByRole("button", { name: "Pill (B)" }).click();
+    await a.page.waitForTimeout(2200);
+    await shot(a.page, `panel-pill-${size}-${theme}`);
+    await a.page.getByRole("button", { name: "A + 1-min pop-up (recommended)" }).click();
+    await a.page.waitForTimeout(11_000);
+    await shot(a.page, `panel-recommended-${size}-${theme}`);
+    await a.page.getByRole("button", { name: "Got it" }).click();
+    await a.page.getByRole("button", { name: "End screen" }).click();
+    await a.page.waitForTimeout(500);
+    await shot(a.page, `panel-end-${size}-${theme}`);
+    await a.page.getByRole("button", { name: "Hide all" }).click();
+    await expect(a.page.getByTestId("room-status")).toBeVisible();
+    await a.context.close();
+    await s.context.close();
+  });

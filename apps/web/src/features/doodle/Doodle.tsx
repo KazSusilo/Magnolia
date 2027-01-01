@@ -1292,7 +1292,7 @@ export function Doodle({
     />
   ) : null;
   const notices = [
-    roomTimeMock === "A" ? <NoticeA key="room-time" /> : null,
+    roomTimeMock.a ? <NoticeA key="room-time" /> : null,
     ...requestLines,
     finishLine,
     sv.status === "new-person" ? (

@@ -66,6 +66,7 @@ import {
 import { Stacked, StackedBar, type StackedProps } from "@/features/stacked/Stacked";
 // MOCKUP ONLY (exp/room-time-warning-mockups): the room-time warning's options.
 import {
+  dismissToast,
   NoticeASpot,
   PillB,
   PillBPhone,
@@ -73,6 +74,7 @@ import {
   ToastC,
   useRoomTimeMock,
 } from "@/features/mockup-room-time/RoomTime";
+import { RoomTimePanel } from "@/features/mockup-room-time/Panel";
 import { saveDisplayName, useDisplayName } from "./displayName";
 import { PickStep } from "./PickStep";
 import { StyleStep } from "./StyleStep";
@@ -222,6 +224,8 @@ export function RoomView({ code, connectionDeps, callDeps, shootDeps, createDood
           onSolve={(t) => connection.solveChallenge(t)}
         />
       )}
+      {/* MOCKUP ONLY (exp/room-time-warning-mockups): the room-time warning's controls. */}
+      <RoomTimePanel />
     </div>
   );
 }
@@ -731,7 +735,7 @@ function InRoom({
     </>
   );
 
-  if (mock === "end") return <TimeUp partnerName={partnerName} />;
+  if (mock.end) return <TimeUp partnerName={partnerName} />;
   return (
     <div
       data-testid="room-page"
@@ -818,17 +822,17 @@ function InRoom({
           data-testid="booth-chip"
           className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end"
         >
-          {(mock === "B" || mock === "B1") && (
+          {mock.pillLeft !== null && (
             <span className="hidden sm:inline-flex">
-              <PillB last={mock === "B1"} />
+              <PillB left={mock.pillLeft} />
             </span>
           )}
           {leaveButton}
           <RoomChip code={formatRoomCode(code)} link={shareUrl} />
           <ThemeToggle />
         </div>
-        {mock === "A" && !inDraw && <NoticeASpot />}
-        {(mock === "B" || mock === "B1") && <PillBPhone last={mock === "B1"} />}
+        {mock.a && !inDraw && <NoticeASpot />}
+        {mock.pillLeft !== null && <PillBPhone left={mock.pillLeft} />}
       </header>
       <main className={inDraw ? "flex min-h-0 flex-1 flex-col" : "flex flex-col"}>
         {state.reconnecting && (
@@ -1139,7 +1143,7 @@ function InRoom({
           </p>
         )}
       </main>
-      {(mock === "C" || mock === "C1") && <ToastC last={mock === "C1"} />}
+      {mock.toast && <ToastC last={mock.toast === "1"} onClose={dismissToast} />}
     </div>
   );
 }

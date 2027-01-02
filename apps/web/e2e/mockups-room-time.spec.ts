@@ -19,7 +19,7 @@ const SIZES = {
 const THEMES = ["light", "dark"] as const;
 type Size = keyof typeof SIZES;
 type Theme = (typeof THEMES)[number];
-const OPTIONS = ["C", "B", "B1"] as const;
+const OPTIONS = ["A", "B", "B1"] as const;
 
 async function open(browser: Browser, size: Size, theme: Theme) {
   const context = await browser.newContext({
@@ -139,22 +139,51 @@ for (const theme of THEMES)
     });
   }
 
-/** The mockup controls (bottom left): the warning (pop-up, then the timer), the last minute (red), the end screen. */
+/** Each transition (a–e), held at its moments: start, mid, splash or land, end. Laptop, light, the lobby. */
+const FRAMES: Array<[string, string, number[]]> = [
+  ["a", "drip", [120, 420, 850, 1150]],
+  ["b", "goo", [200, 480, 760, 1150]],
+  ["c", "ripple", [180, 450, 720, 1100]],
+  ["d", "slide", [90, 220, 600]],
+  ["e", "bubble", [160, 520, 860, 1150]],
+];
+test("transitions laptop light", async ({ browser }) => {
+  const { a, s } = await together(browser, "laptop", "light");
+  await a.page.waitForTimeout(1500);
+  for (const [letter, id, times] of FRAMES)
+    for (const [i, ms] of times.entries()) {
+      await setMock(a.page, "");
+      await setMock(a.page, `M:${id}:${ms}`);
+      await shot(a.page, `anim-${letter}-${i + 1}`);
+    }
+  await a.context.close();
+  await s.context.close();
+});
+
+/** The mockup controls (bottom left): the warning (note → timer, live), replay, the last minute (red), the end page. */
 for (const [size, theme] of [
   ["laptop", "light"],
   ["phone", "dark"],
 ] as const)
   test(`panel ${size} ${theme}`, async ({ browser }) => {
+    test.setTimeout(120_000);
     const { a, s } = await together(browser, size, theme);
     await a.page.waitForTimeout(1500);
     await shot(a.page, `panel-collapsed-${size}-${theme}`);
     await a.page.getByRole("button", { name: "Mockup controls" }).click();
-    await a.page.getByRole("button", { name: "5-min warning (pop-up, then timer)" }).click();
+    await a.page.getByRole("button", { name: "5-min warning (note → timer)" }).click();
     await a.page.waitForTimeout(800);
-    await shot(a.page, `panel-warning-${size}-${theme}`);
-    await a.page.getByRole("button", { name: "Got it" }).click();
-    await a.page.waitForTimeout(2000);
+    await shot(a.page, `panel-note-${size}-${theme}`);
+    // A live frame, part way through (the default, Drip: 6 s + about 700 ms).
+    await a.page.waitForTimeout(5_900);
+    await shot(a.page, `panel-live-morph-${size}-${theme}`);
+    await expect(a.page.getByTestId("room-time-note")).toHaveCount(0, { timeout: 5_000 });
+    await a.page.waitForTimeout(800);
     await shot(a.page, `panel-timer-${size}-${theme}`);
+    await a.page.getByRole("radio", { name: "Bubble" }).click();
+    await a.page.getByRole("button", { name: "Replay animation" }).click();
+    await expect(a.page.getByTestId("room-time-note")).toHaveCount(1);
+    await expect(a.page.getByTestId("room-time-note")).toHaveCount(0, { timeout: 5_000 });
     await a.page.getByRole("button", { name: "Jump to last minute (red)" }).click();
     await expect(a.page.getByTestId("room-time").first()).toHaveAttribute("data-last", "", {
       timeout: 10_000,

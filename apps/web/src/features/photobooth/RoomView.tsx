@@ -66,11 +66,11 @@ import {
 import { Stacked, StackedBar, type StackedProps } from "@/features/stacked/Stacked";
 // MOCKUP ONLY (exp/room-time-warning-mockups): the room-time warning's options.
 import {
-  dismissToast,
+  Note,
   Pill,
   PillPhone,
   TimeUp,
-  Toast,
+  useMorph,
   useRoomTimeMock,
 } from "@/features/mockup-room-time/RoomTime";
 import { RoomTimePanel } from "@/features/mockup-room-time/Panel";
@@ -485,6 +485,10 @@ function InRoom({
 }) {
   const isBrowser = useIsBrowser();
   const mock = useRoomTimeMock();
+  const mockNote = useRef<HTMLSpanElement>(null);
+  const mockPill = useRef<HTMLSpanElement>(null);
+  const mockPhonePill = useRef<HTMLSpanElement>(null);
+  useMorph(mock, mockNote, [mockPill, mockPhonePill]);
   const shareUrl = isBrowser ? `${window.location.origin}${roomPath(code)}` : roomPath(code);
   const partner: Peer | undefined = state.peers[0];
   // Their name stays known after they leave ("Sam left, so the shoot stopped", not "Your partner left").
@@ -821,8 +825,11 @@ function InRoom({
           data-testid="booth-chip"
           className="flex items-center gap-1.5 sm:gap-2.5 lg:justify-self-end"
         >
-          {mock.pillLeft !== null && (
-            <span className="hidden sm:inline-flex">
+          {mock.phase && mock.pillLeft !== null && (
+            <span
+              ref={mockPill}
+              className={`hidden sm:inline-flex ${mock.phase === "note" ? "invisible" : ""}`}
+            >
               <Pill left={mock.pillLeft} />
             </span>
           )}
@@ -830,7 +837,10 @@ function InRoom({
           <RoomChip code={formatRoomCode(code)} link={shareUrl} />
           <ThemeToggle />
         </div>
-        {mock.pillLeft !== null && <PillPhone left={mock.pillLeft} />}
+        {(mock.phase === "note" || mock.phase === "morph") && <Note innerRef={mockNote} />}
+        {mock.phase && mock.pillLeft !== null && (
+          <PillPhone left={mock.pillLeft} innerRef={mockPhonePill} hidden={mock.phase === "note"} />
+        )}
       </header>
       <main className={inDraw ? "flex min-h-0 flex-1 flex-col" : "flex flex-col"}>
         {state.reconnecting && (
@@ -1141,7 +1151,6 @@ function InRoom({
           </p>
         )}
       </main>
-      {mock.toast && <Toast onClose={dismissToast} />}
     </div>
   );
 }

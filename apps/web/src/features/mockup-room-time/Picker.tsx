@@ -16,8 +16,9 @@ export function RoomTimePicker() {
       <h1 className="font-hand text-5xl font-bold">Room time warning</h1>
       <p className="text-ink-soft">
         Mockup only. Open a room, then use <b>Mockup controls</b> at the bottom left to show the
-        5-minute warning (a pop-up, then a timer in the top bar), the last minute (red), or the end
-        screen. Each window has its own panel.
+        5-minute warning (a note that turns into a timer in the top bar), the last minute (red), or
+        the end page, and compare five ways for the note to turn into the timer. Each window has its
+        own panel.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Pill left={299} />

@@ -7,7 +7,17 @@
  */
 import { ChevronDown, FlaskConical } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
-import { PILL_S, setRoomTime, useRoomTimeMock, type RoomTimeState } from "./RoomTime";
+import {
+  NOTE_MS,
+  PILL_S,
+  REPLAY_NOTE_MS,
+  setRoomTime,
+  setTransition,
+  useRoomTimeMock,
+  useTransition,
+  type RoomTimeState,
+} from "./RoomTime";
+import { TRANSITIONS } from "./transitions";
 
 const OPEN_KEY = "magnolia:mock:roomtime:panel";
 
@@ -34,12 +44,22 @@ export function RoomTimePanel() {
   const view = useRoomTimeMock();
   const [open, setOpen] = useOpen();
   const s = view.state;
-  const actions: Array<{ label: string; on: boolean; next: (now: number) => RoomTimeState }> = [
+  const anim = useTransition();
+  type Action = { label: string; on: boolean; next: (now: number) => RoomTimeState };
+  const warning: Action[] = [
     {
-      label: "5-min warning (pop-up, then timer)",
+      label: "5-min warning (note → timer)",
       on: s.pillAt !== undefined && !view.end && (view.pillLeft ?? PILL_S) >= 60,
-      next: (now) => ({ pillAt: now, toast: true }),
+      next: (now) => ({ pillAt: now }),
     },
+    {
+      label: "Replay animation",
+      on: false,
+      // (The note for a moment, then the transition.)
+      next: (now) => ({ pillAt: now - (NOTE_MS - REPLAY_NOTE_MS) }),
+    },
+  ];
+  const actions: Action[] = [
     {
       label: "Jump to last minute (red)",
       on: !view.end && view.pillLeft !== null && view.pillLeft < 60,
@@ -50,6 +70,17 @@ export function RoomTimePanel() {
   ];
   const small =
     "press inline-flex w-full items-center justify-start rounded-full px-3 py-1.5 text-left text-xs font-extrabold";
+  const button = (a: Action) => (
+    <button
+      key={a.label}
+      type="button"
+      aria-pressed={a.on}
+      onClick={() => setRoomTime(a.next(Date.now()))}
+      className={`${small} ${a.on ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]" : "bg-secondary text-secondary-foreground shadow-[0_3px_0_var(--edge)]"}`}
+    >
+      {a.label}
+    </button>
+  );
   return (
     <div
       data-testid="mockup-controls"
@@ -74,17 +105,25 @@ export function RoomTimePanel() {
             Room time warning. This window only; nothing is sent or limited. Press in each window.
           </p>
           <div className="flex flex-col gap-1.5">
-            {actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                aria-pressed={a.on}
-                onClick={() => setRoomTime(a.next(Date.now()))}
-                className={`${small} ${a.on ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--primary-edge)]" : "bg-secondary text-secondary-foreground shadow-[0_3px_0_var(--edge)]"}`}
-              >
-                {a.label}
-              </button>
-            ))}
+            {warning.map(button)}
+            <div className="mt-0.5 px-1 text-[11px] font-black tracking-wide text-muted-foreground uppercase">
+              Animation
+            </div>
+            <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Animation">
+              {TRANSITIONS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={anim === t.id}
+                  onClick={() => setTransition(t.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold ${anim === t.id ? "bg-foreground text-background" : "bg-secondary text-secondary-foreground"}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {actions.map(button)}
             <button
               type="button"
               onClick={() => setRoomTime({})}

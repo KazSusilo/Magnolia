@@ -1,113 +1,216 @@
 "use client";
 
 /**
- * MOCKUP ONLY (exp/room-time-warning-mockups, never merged), round 2 (the owner's picks): about 5 minutes before the
- * room's time runs out, a pop-up (Got it); once it's closed (or after a few seconds) a small timer in the top bar counts
- * down, a gentle red pulse in the last minute (steady red with reduced motion); at 0:00, "This room has closed".
- * Switched on per browser with localStorage "magnolia:mock:roomtime" (the Mockup controls panel sets it). Nothing here
- * talks to the server: the times are the panel's.
+ * MOCKUP ONLY (exp/room-time-warning-mockups, never merged), round 3 (the owner's picks): about 5 minutes before the
+ * room's time runs out, a note centred under the top bar ("5 minutes remaining in this room"); after 6 s it turns into
+ * a small timer in the top bar, by one of five transitions the owner is choosing between (transitions.ts; a plain fade
+ * with reduced motion). A gentle red pulse in the last minute; at 0:00, the end page. Switched on per browser with
+ * localStorage "magnolia:mock:roomtime" (the Mockup controls panel sets it). Nothing here talks to the server.
  */
 import { Clock } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
 import { button } from "@/components/ui/styles";
+import { Chip } from "@/features/doodle/parts";
+import { runTransition, TRANSITION_MS, TRANSITIONS, type TransitionId } from "./transitions";
 
 /**
- * What's switched on. `pillAt`: when the 5-minute warning started (the timer counts down from 4:59 from then);
- * `toast`: the pop-up is up (until Got it, or `TOAST_MS`). The screenshot script's one-word values still work, frozen:
- * C (the pop-up), B (the timer at 4:59), B1 (at 0:59, red), end.
+ * What's switched on. `pillAt`: when the 5-minute warning started (the timer counts down from 4:59 from then; the note
+ * shows for `NOTE_MS` first). The screenshot script's one-word values still work, frozen: A (the note), B (the timer
+ * at 4:59), B1 (at 0:59, red), end, and "M:<transition>:<ms>" (a transition held at that moment).
  */
 export interface RoomTimeState {
   pillAt?: number;
   /** A frozen timer (the screenshots'): seconds left. */
   pillFixed?: number;
-  toast?: boolean;
+  /** The note, held (the screenshots'). */
+  noteFixed?: boolean;
+  /** A transition, held this many ms in (the screenshots'). */
+  morphFixed?: number;
+  /** (The screenshots': which transition; otherwise the panel's choice.) */
+  anim?: TransitionId;
   end?: boolean;
 }
 export const ROOM_TIME_KEY = "magnolia:mock:roomtime";
+const ANIM_KEY = "magnolia:mock:roomtime:anim";
 /** The timer starts at this (4:59). */
 export const PILL_S = 299;
-/** The pop-up goes by itself after this (Got it closes it sooner); then the timer shows. */
-const TOAST_MS = 8_000;
+/** The note shows this long, then turns into the timer (within `TRANSITION_MS`). */
+export const NOTE_MS = 6_000;
+/** Replay: the note shows this long first. */
+export const REPLAY_NOTE_MS = 700;
+const MORPH_MS = TRANSITION_MS;
 
 function parse(raw: string): RoomTimeState {
   switch (raw) {
     case "":
       return {};
-    case "C":
-      return { toast: true };
+    case "A":
+      return { noteFixed: true };
     case "B":
       return { pillFixed: PILL_S };
     case "B1":
       return { pillFixed: 59 };
     case "end":
       return { end: true };
-    default:
+    default: {
+      const m = /^M:(\w+):(\d+)$/.exec(raw);
+      if (m) return { anim: m[1] as TransitionId, morphFixed: Number(m[2]) };
       try {
         return JSON.parse(raw) as RoomTimeState;
       } catch {
         return {};
       }
+    }
   }
+}
+
+function notify() {
+  window.dispatchEvent(new StorageEvent("storage"));
 }
 
 export function setRoomTime(next: RoomTimeState) {
   const empty = Object.values(next).every((v) => v === undefined || v === false);
   if (empty) localStorage.removeItem(ROOM_TIME_KEY);
   else localStorage.setItem(ROOM_TIME_KEY, JSON.stringify(next));
-  window.dispatchEvent(new StorageEvent("storage"));
+  notify();
 }
 
-export function readRoomTime(): RoomTimeState {
-  return parse(localStorage.getItem(ROOM_TIME_KEY) ?? "");
+export function setTransition(id: TransitionId) {
+  localStorage.setItem(ANIM_KEY, id);
+  notify();
 }
 
-/** Got it: the pop-up goes; the timer stays. */
-export function dismissToast() {
-  setRoomTime({ ...readRoomTime(), toast: undefined });
-}
-
-function useRaw(): string {
+function useStored(key: string): string {
   return useSyncExternalStore(
     (cb) => {
       window.addEventListener("storage", cb);
       return () => window.removeEventListener("storage", cb);
     },
-    () => localStorage.getItem(ROOM_TIME_KEY) ?? "",
+    () => localStorage.getItem(key) ?? "",
     () => "",
   );
 }
 
-/** What to show now: the pop-up, the timer's seconds left (null: none), the end screen. Ticks while timed. */
+export function useTransition(): TransitionId {
+  const v = useStored(ANIM_KEY);
+  return TRANSITIONS.some((t) => t.id === v) ? (v as TransitionId) : "drip";
+}
+
+/**
+ * What to show now. `phase`: the note, the morph (note → timer), or the timer (with `pillLeft` seconds); null: nothing.
+ * Ticks while timed, and wakes exactly when the note's time is up and when the morph ends.
+ */
 export interface RoomTimeView {
-  toast: boolean;
+  phase: "note" | "morph" | "pill" | null;
   pillLeft: number | null;
+  /** (Held, for the screenshots.) */
+  morphFixed: number | null;
+  /** The transition to play. */
+  anim: TransitionId;
   end: boolean;
   state: RoomTimeState;
 }
 
 export function useRoomTimeMock(): RoomTimeView {
-  const raw = useRaw();
+  const raw = useStored(ROOM_TIME_KEY);
+  const chosen = useTransition();
   const state = useMemo(() => parse(raw), [raw]);
-  const timed = state.pillAt !== undefined;
+  const at = state.pillAt;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!timed) return;
-    const t = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(t);
-  }, [timed]);
-  const since = state.pillAt !== undefined ? Math.max(0, now - state.pillAt) : 0;
+    if (at === undefined) return;
+    const tick = setInterval(() => setNow(Date.now()), 250);
+    const wake = [at + NOTE_MS, at + NOTE_MS + MORPH_MS]
+      .map((t) => t - Date.now())
+      .filter((ms) => ms > 0)
+      .map((ms) => setTimeout(() => setNow(Date.now()), ms));
+    return () => {
+      clearInterval(tick);
+      wake.forEach(clearTimeout);
+    };
+  }, [at]);
+  const since = at !== undefined ? Math.max(0, now - at) : 0;
   const left =
-    state.pillAt !== undefined
-      ? Math.max(0, PILL_S - Math.floor(since / 1000))
-      : (state.pillFixed ?? null);
-  // The pop-up: until Got it, or TOAST_MS after the warning started.
-  const toast = !!state.toast && (state.pillAt === undefined || since < TOAST_MS);
-  // The timer: once the pop-up has gone.
-  const pillLeft = toast ? null : left;
+    at !== undefined ? Math.max(0, PILL_S - Math.floor(since / 1000)) : (state.pillFixed ?? null);
+  const phase: RoomTimeView["phase"] = state.noteFixed
+    ? "note"
+    : state.morphFixed !== undefined
+      ? "morph"
+      : at !== undefined
+        ? since < NOTE_MS
+          ? "note"
+          : since < NOTE_MS + MORPH_MS
+            ? "morph"
+            : "pill"
+        : left !== null
+          ? "pill"
+          : null;
   // 0:00: the room's time is up (as the server would close it).
-  const end = !!state.end || (state.pillAt !== undefined && left === 0);
-  return { toast, pillLeft, end, state };
+  const end = !!state.end || (at !== undefined && left === 0);
+  return {
+    phase,
+    pillLeft: state.morphFixed !== undefined ? PILL_S - 6 : left,
+    morphFixed: state.morphFixed ?? null,
+    anim: state.anim ?? chosen,
+    end,
+    state,
+  };
+}
+
+/**
+ * The note → timer transition, when the morph starts: measured once, played (or, for the screenshots, held). `pills`:
+ * the laptop's and the phone's timer (whichever is on screen).
+ */
+export function useMorph(
+  view: RoomTimeView,
+  note: RefObject<HTMLElement | null>,
+  pills: Array<RefObject<HTMLElement | null>>,
+) {
+  const morphing = view.phase === "morph";
+  const held = view.morphFixed;
+  const anim = view.anim;
+  const started = view.state.pillAt;
+  useLayoutEffect(() => {
+    if (!morphing) return;
+    const n = note.current;
+    const p = pills.map((r) => r.current).find((el) => el && el.getClientRects().length > 0);
+    if (!n || !p) return;
+    const run = runTransition(anim, n, p);
+    if (held !== null) {
+      for (const a of run.animations) {
+        a.pause();
+        a.currentTime = held;
+      }
+    }
+    return () => {
+      run.animations.forEach((a) => a.cancel());
+      run.cleanup();
+    };
+    // (Measured once, when the morph starts.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [morphing, held, anim, started]);
+}
+
+/** The note, centred under the top bar (over the page, so nothing moves). */
+export function Note({ innerRef }: { innerRef: RefObject<HTMLSpanElement | null> }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-[calc(100%-0.3rem)] z-30 flex justify-center px-3 sm:top-[calc(100%-0.85rem)]">
+      <span ref={innerRef} data-testid="room-time-note" className="inline-flex">
+        <Chip>
+          <Clock aria-hidden className="size-4 text-muted-foreground" />5 minutes remaining in this
+          room
+        </Chip>
+      </span>
+    </div>
+  );
 }
 
 const PULSE_CSS = `
@@ -149,44 +252,27 @@ export function Pill({ left, phone }: { left: number; phone?: boolean }) {
 }
 
 /** The timer's spot on a phone: hanging from the bar's bottom right. */
-export function PillPhone({ left }: { left: number }) {
+export function PillPhone({
+  left,
+  innerRef,
+  hidden,
+}: {
+  left: number;
+  innerRef?: RefObject<HTMLSpanElement | null>;
+  hidden?: boolean;
+}) {
   return (
     <div className="pointer-events-none absolute top-[calc(100%-0.3rem)] right-5 z-30 sm:hidden">
-      <Pill left={left} phone />
-    </div>
-  );
-}
-
-/** The 5-minute pop-up: top right on a laptop, at the bottom on a phone; Got it closes it. */
-export function Toast({ onClose }: { onClose?: () => void }) {
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-16 z-50 flex justify-center px-4 lg:inset-x-auto lg:top-[5.9rem] lg:right-8 lg:bottom-auto lg:px-0">
-      <div
-        role="status"
-        className="dd-pop pointer-events-auto flex max-w-md items-center gap-3 rounded-[22px] bg-card py-2.5 pr-2.5 pl-4 text-sm font-bold text-card-foreground shadow-[0_0_0_2px_var(--border),0_5px_0_var(--edge),0_12px_32px_rgba(0,0,0,0.18)]"
-      >
-        <Clock aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-        <span className="flex flex-col">
-          <span>About 5 minutes left in this room</span>
-          <span className="text-xs font-semibold text-muted-foreground">
-            A good moment to start finishing up.
-          </span>
-        </span>
-        <button
-          type="button"
-          onClick={onClose}
-          className="press inline-flex h-9 items-center gap-1 rounded-full bg-secondary px-3 text-xs font-extrabold text-secondary-foreground"
-        >
-          Got it
-        </button>
-      </div>
+      <span ref={innerRef} className={`inline-flex ${hidden ? "invisible" : ""}`}>
+        <Pill left={left} phone />
+      </span>
     </div>
   );
 }
 
 /**
- * When the time runs out: the room has closed for you both (the server retires its code). One way out, as the room's
- * other "ended" screen: Back, to the home page (the room's lobby is gone with it).
+ * When the time runs out: the room has closed for you both (the server retires its code). One way out, to the home
+ * page (the room's lobby is gone with it).
  */
 export function TimeUp() {
   return (
@@ -194,13 +280,15 @@ export function TimeUp() {
       <span className="grid size-16 place-items-center rounded-full bg-secondary text-secondary-foreground shadow-[0_4px_0_var(--edge)]">
         <Clock aria-hidden className="size-8" />
       </span>
-      <h1 className="text-4xl font-black tracking-tight sm:text-5xl">This room has closed</h1>
+      <h1 className="max-w-3xl text-4xl font-black tracking-tight text-balance sm:text-5xl">
+        This room has reached its time limit
+      </h1>
       <p role="alert" className="max-w-md text-ink-soft">
-        It reached its time limit. Create a new room to keep playing together.
+        Create a new room to continue
       </p>
       <div className="flex flex-wrap justify-center gap-3">
         <Link href="/" className={button.primary}>
-          Back
+          Return
         </Link>
       </div>
     </main>
